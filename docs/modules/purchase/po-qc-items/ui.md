@@ -17,10 +17,10 @@ the identity column. Data names come from `@erp/shared` after the contract lock 
 | Amend (`Ubah PO`) | A buyer changes an ORDERED PO | dialog (unchanged) | dialog | unchanged | A line without a shipment or receipt may change "Satuan" (BR24); after the first shipment the Select is disabled with the hint "Satuan terkunci setelah ada pengiriman" |
 | Kandidat WO `/purchase/candidates` (fragrance, local, import) | A buyer turns item Work Orders into PO lines (daily) | worklist (unchanged) | – | unchanged | Rows are item Work Orders (BR4); identity "SKU" + "Nama" + chip. Quantity in the item unit. Supplier compare dialog reads `item_suppliers` |
 | PO list `/purchase/po/*` and approvals | A buyer or approver finds a PO | list report (unchanged) | – | unchanged | Only POs with item lines show (BR3). The item filter uses the item options lookup (SKU) |
-| PO Tracking detail, shipment sheet (`Tambah Pengiriman`) | Purchasing records a shipment | object page + sheet (unchanged) | sheet (unchanged) | unchanged | Items table and shipment items show SKU, name, and quantities in the line unit. "Gudang tujuan" per item: an FG item line may pick a STANDARD FINISH_GOODS Warehouse (BR13); an RM item line uses the shipment destination only. S4-1: every shipment save needs a document and a destination (termin-tracking BR36), so a save for a PO with item lines shows the 409 `QC_ITEM_FLOW_PENDING` message of BR22 in the sheet and keeps the sheet open (BR22) |
+| PO Tracking detail, shipment sheet (`Tambah Pengiriman`) | Purchasing records a shipment | object page + sheet (unchanged) | sheet (unchanged) | unchanged | Items table and shipment items show SKU, name, and quantities in the line unit. "Gudang tujuan" per item: an FG item line may pick a STANDARD FINISH_GOODS Warehouse (BR13); an RM item line uses the shipment destination only. S4-1: a save for a PO with item lines shows the 409 `QC_ITEM_FLOW_PENDING` message of BR22 and keeps the sheet open (implemented). S4-2: the 409 goes (BR27); the save creates the QC incoming of the item lines; a save on an old-row PO answers 404 (BR28) |
 | PO Tracking `/purchase/tracking` tab Produksi (production items) and PO Delivery `/purchase/delivery` (deliveries; pages split by staging #923) | Purchasing follows production and shipments | list report (unchanged) | – (production dialog unchanged) | unchanged | Production rows of item lines: column "SKU" then "Nama" with the type chip; quantities in the line unit with "= n <item unit>" when the line unit differs (BR26). Search finds the SKU and the item name. Only POs with item lines show (BR3). The Pengiriman tab is per shipment and shows no item: only the BR3 filter changes |
-| QC Incoming detail, `Terima Fisik`, count, correction, decision, sampling plan, coverage (S4-2) | QC and the warehouse receive and check a lot | object page + dialogs (unchanged) | dialogs | unchanged | Lot identity: SKU, name, chip; quantities in the line unit with "= n <item unit>" when they differ. The sampling plan shows the lot size in `PCS` and the lot quantity in the line unit when it differs (BR16). FG item quantity fields take whole numbers only |
-| QC Issue dialog and detail (S4-2) | QC issues decided GOOD from a lot | dialog (unchanged) | dialog | unchanged | Same identity and unit display as the lot |
+| QC Incoming list and detail, `Terima Fisik`, count, correction, decision, sampling plan, coverage (S4-2) | QC and the warehouse receive and check a lot | object page + dialogs (unchanged) | dialogs | unchanged | The list shows incomings of item lines only; old `rm_id` incomings do not show (BR3). Lot identity: SKU, name, chip, never "Raw Material" (BR29); quantities in the line unit with "= n <item unit>" when they differ. `Terima Fisik` "Gudang tujuan": every line may take a STANDARD RAW_MATERIAL Warehouse; only an FG item line may also take a STANDARD FINISH_GOODS Warehouse (BR13). The sampling plan shows the lot size in `PCS` and the lot quantity in the line unit when it differs (BR16). FG item quantity fields take whole numbers only, at any destination (BR15) |
+| QC Issue list, dialog, and detail (S4-2) | QC issues decided GOOD from a lot | dialog (unchanged) | dialog | unchanged | The list shows goods issues of item lots only (BR3). Same identity and unit display as the lot (BR29) |
 
 List loading mode: no new list screen. Each list keeps its current mode and page size.
 
@@ -115,8 +115,8 @@ Floorplan: object page with dialogs (unchanged). Only the identity, the unit dis
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Lot row | `sku`, `name`, `item_type`, `unit` (line), `item_unit_qty`, destination | read → `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` | AC13 |
-| Terima Fisik dialog | received quantity in the line unit, destination per item (FG options for an FG item line) | `POST /api/app/qc/incoming/:slug/receive`; options → `GET /api/app/qc/incoming/destination-warehouses` | `qc:incoming:receive` | AC12, AC13, AC16 |
+| Lot row | `sku`, `name`, `item_type`, `unit` (line), `item_unit_qty`, destination | read → `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` | AC13, AC35 |
+| Terima Fisik dialog | received quantity in the line unit, `Tanggal Terima`, destination per item (RAW_MATERIAL options for every line; FINISH_GOODS options only for an FG item line) | `POST /api/app/qc/incoming/:slug/receive`; options → `GET /api/app/qc/incoming/destination-warehouses` | `qc:incoming:receive` | AC12, AC13, AC16, AC38–AC41 |
 | Count dialog | counted quantity in the line unit, "= n <item unit>" | `POST /api/app/qc/incoming/:slug/counts` | `qc:incoming:count` | AC14 |
 | Decision dialog (REJECT) | rejected quantity in the line unit | `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` | AC15 |
 | Count correction dialog | corrected quantity in the line unit, reason | `POST /api/app/qc/incoming/:slug/corrections` | `qc:incoming:correct` | AC14 |
@@ -127,10 +127,10 @@ Floorplan: object page with dialogs (unchanged). Only the identity, the unit dis
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Issue list and detail | lot `sku`, `name`, `item_type`, `unit` (line), issued, returned, settled quantities | read → `GET /api/app/qc/issue`, `GET /api/app/qc/issue/:slug` | `qc:issue:read` | AC15 |
+| Issue list and detail | lot `sku`, `name`, `item_type`, `unit` (line), issued, returned, settled quantities | read → `GET /api/app/qc/issue`, `GET /api/app/qc/issue/:slug` | `qc:issue:read` | AC15, AC35 |
 | Issue dialog (from a lot) | quantity in the line unit | `POST /api/app/qc/issue` | `qc:issue:write` | AC15 |
-| Return dialog | returned quantity in the line unit | `POST /api/app/qc/issue/:slug/returns` | `qc:issue:return` | – |
-| Settlement dialog | settled quantity in the line unit | `POST /api/app/qc/issue/:slug/settlements` | `qc:issue:settle` | – |
+| Return dialog | returned quantity in the line unit | `POST /api/app/qc/issue/:slug/returns` | `qc:issue:return` | AC42 |
+| Settlement dialog | settled quantity in the line unit; no stock change (BR14) | `POST /api/app/qc/issue/:slug/settlements` | `qc:issue:settle` | AC42 |
 | Reverse (issue, return, settlement) | reason | `POST /api/app/qc/issue/:slug/reverse`, `…/returns/:event_slug/reverse`, `…/settlements/:event_slug/reverse` | `qc:issue:reverse` | – |
 
 ## Permission matrix

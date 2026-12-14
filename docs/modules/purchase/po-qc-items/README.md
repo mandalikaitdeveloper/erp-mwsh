@@ -1,6 +1,6 @@
 # PO and QC on items (item slice S4)
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plan after S4-1 merges).
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 in discovery (delta 2026-12-15, branch `feature/item-s4-2-qc`).
 Owner modules: backend `apps/api/src/modules/application/purchase/` (po, candidates, amend, approval, suppliers,
 prodev-source, internal, tracking), `apps/api/src/modules/application/qc/` (incoming, issue, internal),
 `apps/api/src/modules/integration/purchase-order/` (removed, BR19), `apps/api/src/modules/application/forecast/rm/internal/rm-open-po.shared.ts`;
@@ -40,11 +40,13 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
   - **S4-2 QC.** `Terima Fisik`, QC count, decision, reject, goods issue, return, loan settlement, and their
     corrections on item lots, posted to the item stock ledger; the sampling unit by id.
   - Between S4-1 and S4-2, an item PO cannot get a shipment (BR22): since termin-tracking S3-C every shipment
-    needs a document, so every shipment creates a QC incoming.
+    needs a document, so every shipment creates a QC incoming. S4-2 removes this block (BR27).
 - **Non-goals.**
-  - The old QC flow (HOLD in a QC Warehouse, count, decision, `Penyerahan RM` handover) and the paired RM → FG
-    handover. Item arrivals use only the direct receipt flow (arrival-document BR20). The handover module keeps
-    the old `rm_id` rows until S5 and S12.
+  - The old QC flow (HOLD in a QC Warehouse, count, decision) on old `rm_id` rows. Item arrivals use only the
+    direct receipt flow (arrival-document BR12–BR19). On `staging`, old QC rows stay hidden until S12 (BR3).
+  - The `Penyerahan RM` handover. #925 (`main`) and #926 (`staging`) removed the handover module
+    (`docs/modules/qc/handover-to-fg/README.md:3`). Only the dormant column `handed_over_qty` stays
+    (`qc.shared.ts:321-327`). The Kertas Tester pair (`fg-pair.shared.ts`) serves old rows only; an item has no pair.
   - The old PO receipt endpoint and its reversal (`receipt.service.ts:188-513`): replay of receipts made before the
     QC cutover only. Old rows, untouched.
   - Prodev and Forecast Discontinue Work Orders (`rm_id`) to PO: they stop on `staging` until S9 (BR4).
@@ -59,7 +61,8 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
   `purchase_tracking_shipment_items`, `purchase_tracking_productions`, `purchase_reject_followups`,
   `purchase_order_changes`, `qc_issue_items`. `purchase_approval_corrections.anchor_rm_id` stays for old rows.
   Readers on items: `items`, `item_suppliers`, `unit_conversions` and levels, `rm_work_orders` item rows (S3b),
-  `item_stock_balances` and `item_stock_movements` (ADR 0023).
+  `item_stock_balances` and `item_stock_movements` (ADR 0023). S4-2 also changes the item Trash move
+  (`item/item-trash.service.ts`, BR30).
 
 ### Weak points of the request
 
@@ -85,6 +88,16 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 8. **No wire baseline for the integration purchase order.** Only `forecast-group.baseline.test.ts` exists.
    Closed: the user removes the endpoint in S4-1 (BR19), so no baseline is needed. A client that still calls it
    gets 404. [Certain]
+9. **S4-2: the item ledger refuses two entries of one key in one posting.** `item_stock_movements` has
+   `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])` (`schema.prisma:4673`), and
+   `insertMovements` maps that P2002 to 409 `STOCK_POSTING_CONFLICT` (`item-stock-ledger.ts:741-777`). QC posts one
+   posting group per action with one entry per row. Two rows of one item at one destination collide. The user
+   allows such an action (BR32); ARC chooses the posting shape. [Certain]
+10. **S4-2: most QC and tracking tests seed old rows.** `seedTrackingPo` has 343 calls in 25 files; 21 QC test files
+    seed old rows. BR28 closes the old-row shipment save, so these tests move to item POs (`seedItemTrackingPo`). [Certain]
+11. **S4-2: an item can go to Trash while QC waits for it.** `trashItem` checks only active transfers and opnames
+    (`item-trash.service.ts:78-108`). The item ledger then refuses the receive with 404 `STOCK_ITEM_NOT_FOUND`
+    (`item-stock-ledger.ts:497-500`). Closed by BR30 (user, 2026-12-15). [Certain]
 
 ## Codebase findings
 
@@ -156,6 +169,32 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
   server-set dates (BR35) and the finished-production guard (BR37) key on the PO line slug and its production row,
   not on an RM. BR37 applies to item lines unchanged; in S4-1 it is never reached on an item PO because BR22 refuses
   the save first, and S4-2 tests it with the item flow. [Certain]
+- Exists (S4-2 inventory, 2026-12-15, HEAD `bbadad37f`): the BR22 409 is one check in `prepareShipmentFiles`
+  (`tracking.service.ts:1276-1288`, code `QC_ITEM_FLOW_PENDING` at `packages/shared/src/purchase/tracking/tracking.schema.ts:52`).
+  The arrival path reads only `rm_id` lines (`incoming-arrival.shared.ts:61-72`) and writes `rm_id` and the RM unit text
+  (`:310-331`). The QC Prisma relations `po_item` and `incoming_item` follow the RM key; the item relations are
+  `po_item_by_item` and `incoming_item_by_item` (`schema.prisma:3555-3557,3611-3613`). [Certain]
+- Exists: the QC incoming list and the goods issue list have no item filter (`incoming.service.ts:640-668`,
+  `issue.service.ts:334-363`). The detail of an item row fails with 500 in `oldRowOf` (`qc.shared.ts:297-302`). [Certain]
+- Exists: the shipment save of an old-row PO stays open (plan N14): `itemPoOnly` (`tracking.service.ts:199-203`) is not
+  applied to the save (`:672`). [Certain]
+- Exists: destinations. The shipment save keeps one STANDARD RAW_MATERIAL Warehouse; only a Kertas Tester RM with an
+  active paired FG may take an FG Warehouse (`incoming-arrival.shared.ts:160-199`). At `Terima Fisik`, QC may change the
+  destination; FG is allowed only for a paired RM, and rows of one PO line name one Warehouse (`:212-258`).
+  `GET /qc/incoming/destination-warehouses` lists every STANDARD RM and FG Warehouse without item context
+  (`destination-warehouse.shared.ts:10-24`). Item transfers accept any Warehouse type (`transfer-item.shared.ts:28-35`). [Certain]
+- Exists: the QC FG whole-number check keys on the destination kind, not on the item type (`qc.shared.ts:308-319`,
+  422 `QC_FG_QTY_NOT_WHOLE`). The item ledger refuses a bad amount with 400 `STOCK_QTY_INVALID`
+  (`item-stock-ledger.ts:397-403`). [Certain]
+- Exists: a loan settlement posts no stock (QC-13, `issue.service.ts:545-552`). [Certain]
+- Exists: `Tanggal Terima` (`received_on`) may be up to 6 months back and never after today, else 400
+  `STOCK_DATE_INVALID` (`qc.shared.ts:108-118`). The old ledger posts in that month; the item ledger has no month. [Certain]
+- Exists: the item Trash move refuses an item with an active transfer or opname with 409 `ITEM_HAS_ACTIVE_TRANSFER` or
+  `ITEM_HAS_ACTIVE_OPNAME` (`item-trash.service.ts:36-39,64-65`); it does not check PO lines or QC rows.
+  `ITEM_HAS_PURCHASE` guards only the permanent delete (`:228`). [Certain]
+- Exists: PO detail receipts (`po.schema.ts:559-594`) and QC lot references (`incoming.schema.ts:56-86`, used by
+  `qc/issue/issue.schema.ts:22,139`) still carry `rm`, `fg`, and `paired_fg` (plan S4-1 N8: "Receipt and QC schemas follow
+  in S4-2"). [Certain]
 - Practice: ADR 0029 (same table, second key; readers filter); ADR 0023 (live balance, post at posting time, no
   back-dating). [Certain]
 - Practice: SAP MM keeps an order unit per PO line beside the base unit, with the conversion stored on the line;
@@ -180,7 +219,7 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 |---|---|---|---|---|
 | BR1 | A PO line buys one item: an RM item, or an FG item with "Rencanakan Pembelian", not in Trash. An old RM, and an FG item without the flag, are refused | rm-items BR1; item purchase BR1 | service | implemented |
 | BR2 | `purchase_order_items`, `qc_incoming_items`, and `qc_lots` keep their rows. Each gets `item_id` and `item_type`. Old rows keep `rm_id` with an empty `item_id`. The composite keys of the chain carry the owner key. The migration writes no row | ADR 0029; user, 2026-12-08 | DB | implemented |
-| BR3 | Every PO, Kandidat WO, PO Tracking, Delivery list (production items and deliveries), payment, shipment, QC incoming, QC lot, goods issue, Open PO, and integration read uses rows with an `item_id` only. Old rows never show, count, lock, or change on `staging` until S12. Exception until S4-2: the shipment save of an old-row PO stays open as the legacy entry of the old QC flow (no screen reaches it; plan N14) | ADR 0029 decision 6; user, 2026-12-11 (Q2) | service | implemented (S4-1 reads); QC incoming, QC lot, and goods issue reads planned (S4-2) |
+| BR3 | Every PO, Kandidat WO, PO Tracking, Delivery list (production items and deliveries), payment, shipment, QC incoming, QC lot, goods issue, Open PO, and integration read uses rows with an `item_id` only. Old rows never show, count, lock, or change on `staging` until S12. An old QC incoming that is not closed stops on `staging`: it does not finish on the old flow, and arrival-document BR20 does not apply on `staging` (user, 2026-12-15, Q1). Production keeps the old flow until the S12 release. Exception in S4-1 only: the shipment save of an old-row PO stayed open (plan N14); S4-2 closes it (BR28) | ADR 0029 decision 6; user, 2026-12-11 (Q2); user, 2026-12-15 (Q1) | service | implemented (S4-1 reads); QC incoming, QC lot, and goods issue reads planned (S4-2) |
 | BR4 | Kandidat WO lists open item Work Orders (DRAFT or APPROVED, signed stage as today). Prodev and Discontinue Work Orders (`rm_id`) are not candidates and cannot be allocated until S9 | rm-items BR15; user, 2026-12-11 | service | implemented |
 | BR5 | Bucket of an item candidate and the PO category: from the preferred `item_suppliers` row (fragrance supplier → fragrance; else LOCAL or IMPORT). An item without one active preferred supplier is not a candidate | Old rule, key change only (`candidates.open-work-orders.shared.ts:10-28`) | service | implemented |
 | BR6 | Every PO line holds a unit: the item unit, or a unit of the item's unit conversion. A unit outside it is refused (unit conversion BR6). Ordered, cancelled, and manual quantity, unit price, and line total are in the line unit | User, 2026-12-07, 2026-12-11 (option A) | contract + service | implemented |
@@ -190,20 +229,27 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 | BR10 | A candidate added to a PO creates a line in the item unit with the open Work Order quantity. The buyer may change the unit and the quantity by hand. No default purchase unit exists | User, 2026-12-11 (Q8) | service + UI | implemented |
 | BR11 | One active PO per item per month (old BR-1 rule, key change only): another PO with status DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED, source not MANUAL, and `po_date` in the same calendar month that holds the item refuses the save with 422. Lines of one item in two units in one PO are allowed | `po.service.ts:1294-1355` | service | implemented |
 | BR12 | A line in the item unit gets its master price from the `item_suppliers` row of the PO supplier when its currency equals the PO currency, and may sync it (old BR6 and `sync_master_price`, key change). A line in another unit has no master price, and a sync request for it is refused with 422 | `po.service.ts:1236-1262,1431-1441`; user, 2026-12-11 (Q8) | service | implemented |
-| BR13 | The shipment destination stays one STANDARD RAW_MATERIAL Warehouse (arrival-document BR12). A line of an FG item may take, per item, a STANDARD FINISH_GOODS Warehouse instead; the item posts itself there. An RM item never takes an FG-only Warehouse. This is a change: today only a Kertas Tester RM with an active paired FG gets the FG option (`incoming-arrival.shared.ts:158-190`, arrival-document BR13); S4-2 decides it by the item type of the line, with no pair | User, 2026-12-11 (D13: "Sama seperti BR13") | contract + service + form | planned (S4-2) |
-| BR14 | S4-2: `Terima Fisik` of an item lot posts GOOD of that item at its destination in the item stock ledger, at the posting time. Count, REJECT, goods issue, return, loan settlement, and corrections adjust that balance (arrival-document BR15–BR19 on items). Stock never goes negative | ADR 0023; arrival-document BR15–BR19 | service | planned (S4-2) |
-| BR15 | The item-unit quantity of a PO line, shipment, receipt, count, reject, or goods issue is whole for an FG item and has at most 2 decimals for an RM item. A quantity whose conversion breaks this is refused with 422; nothing is rounded | `item-stock-ledger.ts:399-402`; user, 2026-12-11 (Q7: bought FG items are `KT*` in PCS, KA is bought by KG); ASSUMPTION A1 | contract + service | implemented (PO line and shipment); QC count, reject, and goods issue planned (S4-2) |
+| BR13 | The shipment destination stays one STANDARD RAW_MATERIAL Warehouse (arrival-document BR12). A line of an FG item may take, per item, a STANDARD FINISH_GOODS Warehouse instead; the FG item posts itself there. The FG Warehouse is optional: an FG item line without one goes to the shipment destination, and its FG item stock stays in that RAW_MATERIAL Warehouse. An RM item line never takes a FINISH_GOODS Warehouse. The same rule applies when QC changes the destination at `Terima Fisik` (arrival-document BR14). This is a change: today only a Kertas Tester RM with an active paired FG gets the FG option (shipment save `incoming-arrival.shared.ts:160-199`, `Terima Fisik` `:212-258`, arrival-document BR13); S4-2 decides it by the item type of the line, with no pair | User, 2026-12-11 (D13: "Sama seperti BR13"); user, 2026-12-15 (Q2) | contract + service + form | planned (S4-2) |
+| BR14 | S4-2: `Terima Fisik` of an item lot posts GOOD of that item at its destination in the item stock ledger, at the posting time (BR31). Count, REJECT, and their corrections adjust that balance (arrival-document BR15–BR19 on items). A goods issue, its return, and its settlement follow BR33. Stock never goes negative | ADR 0023; arrival-document BR15–BR19; QC-13 | service | planned (S4-2) |
+| BR15 | The item-unit quantity of a PO line, shipment, receipt, count, reject, or goods issue is whole for an FG item and has at most 2 decimals for an RM item. A quantity whose conversion breaks this is refused with 422; nothing is rounded. In QC the rule keys on the item type of the line and on the quantity × the line factor (BR8), not on the destination Warehouse type (today `qc.shared.ts:308-319` keys on the destination kind), and it refuses before the item ledger | `item-stock-ledger.ts:399-402`; user, 2026-12-11 (Q7: bought FG items are `KT*` in PCS, KA is bought by KG); ASSUMPTION A1 | contract + service | implemented (PO line and shipment); QC count, reject, and goods issue planned (S4-2) |
 | BR16 | S4-2: AQL (sampling-standard BR7) applies to an item lot when its line unit or its item unit is a unit whose current name passes the BR7 text test (`PCS`, case and outer spaces ignored). The units are found by id (`purchase_order_items.unit_id`, `items.unit_id`), not by the text snapshot. The lot quantity of the plan is the lot quantity in that `PCS` unit: the lot quantity when the line unit is `PCS`, else the lot quantity × the line factor. A lot with neither unit `PCS` shows "Tidak berlaku". The plan screen shows the lot size in `PCS` and, for a line in another unit, the lot quantity in the line unit beside it. This is a change: today `lot-unit.shared.ts:11,23-28` reads the snapshot text or the RM unit name, and `sampling-plan.calc.utils.ts:112-117` tests that text only | sampling-standard flow.md → Notes for S4; user, 2026-12-11 (design Q3: "cari cara handle") | service | planned (S4-2) |
 | BR17 | Open PO of an item in RM Recommendation = Σ open quantity of its item PO lines in the item unit (BR8), by the existing Open PO rules (arrival-document BR21). Replaces rm-items BR9 for PO | rm-items BR9; user, 2026-12-11 | service | implemented |
 | BR18 | Items replace RM and FG in the purchase contract. Requests name an item by `item_id` and a PO line by `po_item_slug`. Every S4-1 purchase response that shows a PO line, a PO line list row, a Kandidat WO row, an approval correction, an amend audit line (PO change history), a PO Tracking item, a shipment item, or a Delivery production row carries `item { id, sku, name, type }`, the line unit, `item_unit_ratio`, `item_unit`, and `item_unit_qty`, and no RM or FG identity (`rm`, `rm_slug`, `rm_code`, `rm_name`, `uom`, `paired_fg`). The API stops sending these fields in the BE tasks; the final S4-1 contract (plan T34) has no such field, and the transition contract between the lock and T34 (plan T33) only keeps them optional so that the lock stays additive (L212). The screens show "SKU" and "Item", never "Raw Material". The frozen compat schemas no longer parse PO responses (H06 break, web reload after deploy). The database snapshot columns keep their `rm_*_snapshot` names until S12 (ADR 0029) | User, 2026-12-11 (Q-picker); user, 2026-12-13 ("items adalah pengganti mereka") | contract, UI | implemented |
 | BR19 | S4-1 removes the integration purchase order endpoints (list and detail): route, service, `@erp/shared` schema, OpenAPI entries, the web integration docs, Postman entries, and their tests. A call to the old path answers 404 | User, 2026-12-11 ("Hapus endpoint di S4-1") | route + contract | implemented |
 | BR20 | Permission keys stay. Approval policy, amend, cancel, PO number, payment terms, charges, documents, print, and CSV keep their behavior on item lines | In place decision | route + service | implemented |
 | BR21 | An approval correction on an item line names the line by `po_item_slug` (BR7 allows two lines of one item); the correction row has no RM anchor (`anchor_rm_id` empty) and the response shows `anchor_po_item_slug`. The anchor group is removed on items | rm-items BR12; `approval.service.ts:433-447`; user, 2026-12-13 | service | implemented |
-| BR22 | S4-1 only: a shipment save that would create or change the QC incoming of a PO with item lines is refused with 409 `QC_ITEM_FLOW_PENDING` until S4-2 is merged. The trigger is the existing `touchesIncoming` test (`tracking.service.ts:876-881`), checked before the termin-tracking document checks and before any object is stored (the multipart files are read and hashed, not stored). Since termin-tracking BR36 every shipment save needs a document, so in S4-1 an item PO gets no shipment at all. PO, approval, amend, payment, and production tracking of the item PO still work | User, 2026-12-11 (split); user, 2026-12-13 (block every shipment) | service | implemented (S4-1 only; S4-2 removes it) |
+| BR22 | S4-1 only: a shipment save that would create or change the QC incoming of a PO with item lines is refused with 409 `QC_ITEM_FLOW_PENDING` until S4-2 is merged. The trigger is the existing `touchesIncoming` test (`tracking.service.ts:876-881`), checked before the termin-tracking document checks and before any object is stored (the multipart files are read and hashed, not stored). Since termin-tracking BR36 every shipment save needs a document, so in S4-1 an item PO gets no shipment at all. PO, approval, amend, payment, and production tracking of the item PO still work | User, 2026-12-11 (split); user, 2026-12-13 (block every shipment) | service | implemented (S4-1 only); removed in S4-2 (BR27) |
 | BR23 | Every write keeps the snapshots (code = SKU, name, unit name) on the PO line at insert (T5) | Item README T5 | service | implemented |
 | BR25 | The production auto-start selects the waiting item lines of the PO and takes the planned days of each from earlier productions of item lines of the same `item_id` at the same supplier. Old `rm_id` lines are neither started nor read (BR3) | Termin-tracking auto-start; ADR 0029 | service | implemented |
 | BR26 | A Delivery production row of an item line shows the item identity (`item`, `unit_id`, `item_unit_ratio`, `item_unit`, `item_unit_qty`), as a PO Tracking item does (BR18). Quantities and the unit summary stay in the line unit. Search matches the SKU and the item name | User, 2026-12-13 ("ikut items") | service, UI | implemented |
 | BR24 | The unit of a line can change in the draft, and through amend while the line has no shipment and no receipt. After the first shipment or receipt of the line, a unit change is refused with 409. A line with a cancelled quantity also refuses a unit change (422 at `unit_id`): the cancelled quantity is in the old unit. With Work Order allocations (item unit), the manual quantity becomes the new quantity minus the allocations divided by the new ratio; a negative result or more than 2 decimals is refused (422 at `ordered_qty`) | User, 2026-12-11 (Q10) | service | implemented |
+| BR27 | S4-2 removes the BR22 409. A shipment save of an item PO with a document and a destination creates or changes the QC incoming of its item lines, as the direct receipt flow does (arrival-document BR12, shipment-arrival). The error code `QC_ITEM_FLOW_PENDING` retires from the contract and the screens | Plan S4-1 N5; BR22 | service + contract + UI | planned (S4-2) |
+| BR28 | S4-2 closes the shipment save (create, update, close) of an old-row PO: the save answers 404 and stores nothing, as the shipment read and the change journal of an old-row PO do since S4-1. After S4-2, no old-row QC incoming is created or changed on `staging` | Plan S4-1 N14; BR3; user, 2026-12-15 (Q1) | service | planned (S4-2) |
+| BR29 | Items replace RM and FG in the QC and receipt contract (BR18 on S4-2 rows). Every S4-2 response that shows a QC incoming item, a QC lot, a goods issue lot reference, or a PO detail receipt row carries `item { id, sku, name, type }`, the line unit, `item_unit_ratio`, `item_unit`, and `item_unit_qty`, and no RM or FG identity (`rm`, `rm_slug`, `rm_code`, `rm_name`, `uom`, `paired_fg`, the lot `fg`). The QC screens show "SKU" and "Item". The old receipt endpoint stays old-row (non-goal) | Plan S4-1 N8 ("Receipt and QC schemas follow in S4-2"); user, 2026-12-13 | contract, UI | planned (S4-2) |
+| BR30 | An item cannot move to Trash while an open PO line or an open QC incoming item names it. Open PO line: its PO has status DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED (the BR11 set). Open QC incoming item: its QC incoming has status AWAITING_RECEIPT, QUANTITY_CHECK, or QUALITY_CHECK. The Trash move answers 409, and the item stays live. Restore and the permanent delete (`ITEM_HAS_PURCHASE`) do not change An open LOAN goods issue (status POSTED or PARTIALLY_RETURNED) of the item also blocks Trash: its settlement still posts REJECT stock (BR33) | User, 2026-12-15 (Q3); precedent `ITEM_HAS_ACTIVE_TRANSFER` (`item-trash.service.ts:36-39`); open set: SA, from BR11 and `QCIncomingStatus` | service (item Trash) | planned (S4-2) |
+| BR31 | `Tanggal Terima` keeps its current limits: not after today and at most 6 months back, else 400 `STOCK_DATE_INVALID` (`qc.shared.ts:108-118`). The date stays on the receipt and the QC rows. The item stock moves at the posting time: no item stock movement is back-dated | ADR 0023 (post at posting time, no back-dating); arrival-document BR15, BR16; decision 2026-12-15, no question | service | planned (S4-2) |
+| BR32 | One QC action (`Terima Fisik`, count, decision, correction, goods issue, return) may hold two or more rows of one item at one destination Warehouse: two supplier batches of one PO line, or two PO lines of one item in two units (BR7). The action is allowed. Each row posts its own item stock movement, so the stock history shows one movement per row | User, 2026-12-15 (Q5); today one receipt row = one movement (`incoming.service.ts:1111-1124`) | service + DB | planned (S4-2) |
+| BR33 | S4-2 goods issue on items (CONSUMPTION or LOAN, any purpose) moves the issued quantity from GOOD to REJECT of the item at the lot's destination Warehouse; the stock stays in the Warehouse, owned and not usable. A LOAN return moves no stock: the returned goods stay REJECT until a stock condition change (existing item stock condition flow) releases them to GOOD after a check, or a disposal (existing flow) removes them. A LOAN settlement (goods not returned) removes the settled quantity from REJECT. A CONSUMPTION issue stays REJECT until a disposal removes it. The reversal of each event posts the opposite movement. Quantities convert by the line ratio (BR8, BR15) | User, 2026-12-15 ("Keduanya ke REJECT"); research: SAP samples are destructive withdrawals (movement 331, 333), returns go to blocked or inspection stock (651, 655, 657, 322); Odoo quarantine and failure locations | service | planned (S4-2) |
 
 ## Acceptance criteria
 
@@ -224,10 +270,10 @@ FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, p
 | AC10 | BR8, BR10, BR15 | Given an item Work Order `SHR-10` 2027-01 = 1,234 PCS (1 ROLL = 500 PCS), when the buyer adds it to a draft, the line is 1,234 PCS with an allocation of 1,234 PCS; when the buyer changes the line to 3 ROLL with an allocation of 1,000 PCS and saves, then the manual quantity is 1 ROLL and 234 PCS of the Work Order stay free; the same change with the allocation kept at 1,234 PCS needs a manual quantity of 0.532 ROLL, which the request schema refuses with 400 at `items.<i>.manual_qty` (at most 2 decimals, BR15; `PurchaseNonnegativeDecimalSchema`). Corrected 2026-12-14: the first example (266 PCS free) broke BR15 | `/purchase/po/candidates` | service test |
 | AC11 | BR11 | Given an ORDERED PO of supplier S with `SHR-10` for 2027-01, when a buyer saves another PO of supplier T with `SHR-10` for 2027-01, then 422 with the active PO number | `/purchase/po` | route test |
 | AC12 | BR13 | Given a shipment to RAW_MATERIAL Warehouse W1 with lines `SHR-10` and `KTP-GOR`, when Purchasing sets `KTP-GOR` to FINISH_GOODS Warehouse F1, then the save passes and `KTP-GOR` posts as FG item stock at F1 on `Terima Fisik`; setting `SHR-10` to F1 is refused with 422 | `/purchase/tracking` | route test (S4-2) |
-| AC13 | BR9, BR14 | Given an item lot of `SHR-10` line unit ROLL with shipped 3 ROLL, when the warehouse runs `Terima Fisik` with 3 ROLL to W1, then the item stock of `SHR-10` at W1 GOOD grows by 1,500 and one item stock movement exists | `/qc/incoming` | service test (S4-2) |
-| AC14 | BR14 | Given AC13 and a QC count of 2.9 ROLL, when QC saves the count, then GOOD at W1 drops by 50 PCS and Open PO rises by 0.1 ROLL | `/qc/incoming` | service test (S4-2) |
+| AC13 | BR9, BR14 | Given an item lot of `SHR-10` line unit ROLL with shipped 3 ROLL, when the warehouse runs `Terima Fisik` with 3 ROLL to W1, then the item stock of `SHR-10` at W1 GOOD grows by 1,500 PCS and one item stock movement exists (one row; two rows: AC39) | `/qc/incoming` | service test (S4-2) |
+| AC14 | BR14 | Given AC13 and a QC count of 2.9 ROLL, when QC saves the count, then GOOD of `SHR-10` at W1 drops by 50 PCS (0.1 ROLL × 500), the open quantity of the PO line rises by 0.1 ROLL, and Open PO of `SHR-10` in RM Recommendation rises by 50 PCS (BR17) | `/qc/incoming` | service test (S4-2) |
 | AC15 | BR14 | Given GOOD of `SHR-10` at W1 = 100 PCS after an opname, when QC rejects 1 ROLL (500 PCS) of the lot, then 400 `STOCK_INSUFFICIENT` with the message to run a stock opname first (`direct-stock.shared.ts:74-75`), and nothing posts | `/qc/incoming` | service test (S4-2) |
-| AC16 | BR15 | Given `KTP-GOR` (FG, PCS) on a line, when QC counts 10.5, then 422 | `/qc/incoming` | route test (S4-2) |
+| AC16 | BR15 | Given a lot of `KTP-GOR` (FG, PCS, factor 1) received at RAW_MATERIAL Warehouse W1 (no FG Warehouse, BR13), when QC counts 10.5, then 422 and nothing posts; a count of 10 passes | `/qc/incoming` | route test (S4-2) |
 | AC17 | BR16 | Given an item lot of `SHR-10` (item unit PCS) on a line of 3 ROLL (factor 500) and a sampling standard whose range 1,201–3,200 has sample size 125, when QC opens the lot, then the plan applies to lot quantity 1,500 PCS with sample size 125; a lot of `KA-0.6MM` (KG) on a KG line shows "Tidak berlaku" | `/qc/incoming` | service test (S4-2) |
 | AC18 | BR17 | Given an ORDERED item PO line `SHR-10` 3 ROLL for 2027-01 with 1 ROLL received, when a planner opens RM Recommendation 2027-01, then Open PO of `SHR-10` = 1,000 | `/forecast/rm` | service test |
 | AC19 | BR18 | Given an item PO with a line of 3 ROLL of `SHR-10` (1 ROLL = 500 PCS) that an amend changed, when a client reads the PO detail, the PO line list, the PO change history, the Kandidat WO row, the PO Tracking detail, and the Delivery production list, then each row shows `item.id`, `item.sku`, `item.name`, `item.type`, the line unit ROLL, `item_unit_ratio` 500/1, `item_unit` PCS, and `item_unit_qty` 1500 (the audit line shows the SKU, the item name, and the line unit), and no row has `rm`, `rm_slug`, `rm_code`, `rm_name`, `uom`, or `paired_fg` | - | contract test, route test |
@@ -245,9 +291,21 @@ FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, p
 | AC30 | BR11 | Given two buyers saving drafts of suppliers S and T with `SHR-10` for 2027-01 at the same time, when both commit, then one saves and the other gets 422 with the first PO | `/purchase/po` | race test |
 | AC31 | BR25 | Given supplier S with an item line of `SHR-10` produced in 20 days and an old `rm_id` line of the same code produced in 40 days, when the first payment of a new item PO of S with `SHR-10` is recorded, then its production starts with 20 planned days | `/purchase/po/:slug` | service test |
 | AC32 | BR26 | Given an ORDERED item PO with 3 ROLL of `SHR-10` (1 ROLL = 500 PCS) not shipped, when Purchasing opens PO Tracking → Produksi and searches `SHR-10`, then the row shows `SHR-10`, the item name, 3 ROLL, and = 1500 PCS; an old-row PO does not show | `/purchase/tracking` | route test, black box |
+| AC33 | BR27 | Given an ORDERED item PO with line `SHR-10` 3 ROLL and a finished production of 3 ROLL, when Purchasing saves a new shipment of 3 ROLL with a Surat Jalan file and RAW_MATERIAL Warehouse W1, then the save passes and a QC incoming in `AWAITING_RECEIPT` holds `SHR-10` 3 ROLL for W1; no response carries `QC_ITEM_FLOW_PENDING` | `/purchase/tracking` | route test (S4-2) |
+| AC34 | BR28 | Given an ORDERED old-row PO (a line with `rm_id`, empty `item_id`) on `staging`, when a client saves a new shipment of it with a document and a destination, then 404, and no shipment, QC incoming, or stored file exists for it | - | route test (S4-2) |
+| AC35 | BR29 | Given the lot of AC13 (`SHR-10`, 3 ROLL, 1 ROLL = 500 PCS) and a goods issue of 1 ROLL from it, when a client reads the QC incoming detail, the goods issue detail, and the PO detail receipts, then the lot row shows `item.sku` `SHR-10`, line unit ROLL, `item_unit_ratio` 500/1, `item_unit` PCS, and `item_unit_qty` 1500; the goods issue row shows `item_unit_qty` 500; no row has `rm`, `rm_slug`, `rm_code`, `rm_name`, `uom`, `paired_fg`, or `fg` | `/qc/incoming`, `/qc/issue` | contract test, route test (S4-2) |
+| AC36 | BR30 | Given an ORDERED item PO with line `SHR-10` 3 ROLL, when an editor moves `SHR-10` to Trash, then 409 and `SHR-10` stays live; after the PO is RECEIVED and its QC incoming is INSPECTION_COMPLETED, the same move passes | `/item/rm`, `/item/fg` (Trash) | route test (S4-2) |
+| AC37 | BR30 | Given a RECEIVED item PO (all 100 PCS of `KTP-GOR` received) whose QC incoming is in QUANTITY_CHECK, when an editor moves `KTP-GOR` to Trash, then 409; a CANCELLED PO of `KTP-GOR` with no open QC incoming does not block the move | `/item/rm`, `/item/fg` (Trash) | route test (S4-2) |
+| AC38 | BR31 | Given today 2026-12-15 and a lot of `SHR-10` shipped 3 ROLL to W1, when the warehouse runs `Terima Fisik` with `Tanggal Terima` 2026-12-01, then the receipt and the lot show 2026-12-01, and the item stock movement of +1,500 PCS has the posting time of the request (2026-12-15); `Tanggal Terima` 2026-12-16 answers 400 `STOCK_DATE_INVALID`, and nothing posts | `/qc/incoming` | service test (S4-2) |
+| AC39 | BR32 | Given a PO with lines `SHR-10` 3 ROLL and `SHR-10` 200 PCS shipped to W1, when the warehouse runs `Terima Fisik` of both rows in one request, then GOOD of `SHR-10` at W1 grows by 1,700 PCS and the stock history shows two movements, +1,500 and +200; the same line 3 ROLL received as two supplier batches of 2 ROLL and 1 ROLL in one request gives two movements, +1,000 and +500 | `/qc/incoming` | service test (S4-2) |
+| AC40 | BR13 | Given a shipment to RAW_MATERIAL Warehouse W1 with line `KTP-GOR` 100 PCS and no FG Warehouse for it, when the warehouse runs `Terima Fisik` of 100 PCS, then FG item stock of `KTP-GOR` at W1 GOOD grows by 100 | `/qc/incoming` | service test (S4-2) |
+| AC41 | BR13 | Given the incoming of AC12 before `Terima Fisik` (both lines at W1), when QC changes `KTP-GOR` to FINISH_GOODS Warehouse F1, then the receive passes and posts `KTP-GOR` at F1; when QC changes `SHR-10` to F1, then 422 `QC_DESTINATION_NOT_ALLOWED` and nothing posts | `/qc/incoming` | route test (S4-2) |
+| AC42 | BR33 | Given a LOAN goods issue of 1 ROLL (500 PCS) of decided GOOD from the `SHR-10` lot at W1, when QC posts it, then GOOD at W1 falls by 500 PCS and REJECT at W1 grows by 500 PCS; when QC records a return of 0.6 ROLL, then no item stock movement is written and REJECT stays 500 PCS; when QC settles the other 0.4 ROLL, then REJECT at W1 falls by 200 PCS | `/qc/issue` | service test (S4-2) |
+| AC43 | BR33 | Given a CONSUMPTION goods issue (SAMPLING) of 3 PCS of decided GOOD from the `KTP-GOR` lot at W1, when QC posts it, then GOOD at W1 falls by 3 and REJECT at W1 grows by 3; a reversal of that issue moves 3 PCS back from REJECT to GOOD; a goods issue of 4 PCS when GOOD holds 3 is refused with 422 and writes nothing | `/qc/issue` | service test (S4-2) |
+| AC44 | BR30, BR33 | Given an item whose only open document is a LOAN goods issue with status PARTIALLY_RETURNED, when a user moves the item to Trash, then 409 and nothing changes; after the remaining quantity is settled (status closed), the Trash move passes | `/item` | service test (S4-2) |
 
-QA scope: S4-1 black box AC1–AC11, AC18–AC30; white box BR1–BR13, BR15, BR17–BR24. S4-2 black box AC12–AC17; white box BR9,
-BR13–BR16.
+QA scope: S4-1 black box AC1–AC11, AC18–AC30; white box BR1–BR13, BR15, BR17–BR24. S4-2 black box AC12–AC17,
+AC33–AC44; white box BR3 (QC reads), BR9, BR13–BR16, BR27–BR33.
 
 ## Abuse cases
 
@@ -259,24 +317,29 @@ BR13–BR16.
 | AB4 | A line in a large unit hides a stock fraction that the ledger rounds | BR15; AC16, AC26 |
 | AB5 | A line unit changes after a shipment and changes the meaning of the shipped quantity | BR24; AC27 |
 | AB6 | A price per ROLL is synced as the master price per PCS | BR12; AC25 |
+| AB7 | An item goes to Trash while its PO line or QC incoming is open, and the receive then fails or posts to a trashed item | BR30; AC36, AC37 |
+| AB8 | A client calls the old-row shipment save and creates an old QC incoming on `staging` | BR28; AC34 |
+| AB9 | A back-dated `Tanggal Terima` moves item stock into the past and changes an earlier balance | BR31; AC38 |
+| AB10 | Two rows of one item at one destination in one action collide in the ledger, or merge and lose the per-row audit | BR32; AC39 |
+| AB11 | Goods back from a loan go straight to usable GOOD stock without a check, or an issued sample stays in GOOD | BR33; AC42, AC43 |
 
 ## Coverage
 
 | # | Category | Status | Source |
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | This README |
-| C2 | Actors, permissions, scope | Clear | Existing keys (BR20) |
-| C3 | Scope and non-goals | Clear | User, 2026-12-11 (split, old PO, handover out) |
-| C4 | Rules and examples | Clear | BR1–BR24, AC1–AC30 |
-| C5 | Data, lifecycle, delete | Clear | BR2 (ADR 0029); posted records unchanged |
-| C6 | States and transitions | Clear | PO and incoming states unchanged |
-| C7 | UX flow and list mode | Clear | Same screens and list modes; a unit picker on the PO line; quantities in the line unit (BR9). `ui.md` in design |
-| C8 | Edge, failure, abuse | Clear | AB1–AB6, weak points 1–8 |
+| C2 | Actors, permissions, scope | Clear | Existing keys (BR20); S4-2: QC keys and the item Trash key unchanged (BR30) |
+| C3 | Scope and non-goals | Clear | User, 2026-12-11 (split, old PO, handover out); S4-2: handover module removed (#925, #926), old QC rows hidden (user, 2026-12-15, Q1) |
+| C4 | Rules and examples | Clear | BR1–BR32, AC1–AC42; S4-2 rows checked against BR8 (exact factor) and BR15 (FG whole, RM 2 decimals) |
+| C5 | Data, lifecycle, delete | Clear | BR2 (ADR 0029); posted records unchanged; S4-2: Trash blocked while a PO line or QC incoming item is open (BR30, user Q3) |
+| C6 | States and transitions | Clear | PO and incoming states unchanged; S4-2: old QC incomings in progress stop on `staging` (BR3, user Q1); the BR30 open sets use the BR11 PO statuses and the QC incoming statuses before INSPECTION_COMPLETED |
+| C7 | UX flow and list mode | Clear | Same screens and list modes; a unit picker on the PO line; quantities in the line unit (BR9). S4-2: QC lists show item rows only (BR3); FG destination optional per item (BR13); `ui.md` QC rows |
+| C8 | Edge, failure, abuse | Clear | AB1–AB10, weak points 1–11; S4-2: two rows of one item at one destination allowed (BR32, user Q5); the ledger shape is ARC's (weak point 9) |
 | C9 | Integrations and background | Clear | Integration purchase order removed (BR19); no queue |
-| C10 | Non-functional | Clear | Dev volume: 607 lines, 123 POs |
-| C11 | Impact on modules and contract | Clear | Findings; `@erp/shared` purchase, qc, integration |
+| C10 | Non-functional | Clear | Dev volume: 607 lines, 123 POs; S4-2: posting time, no back-dated stock (BR31, ADR 0023); stock never negative (BR14) |
+| C11 | Impact on modules and contract | Clear | Findings; `@erp/shared` purchase, qc, integration; S4-2: `qc/incoming`, `qc/issue`, PO detail receipts, tracking error code (BR27, BR29), item Trash (BR30) |
 | C12 | Terminology | Clear | Item, SKU, unit conversion, line unit (`docs/product-context.md`) |
-| C13 | Completion signal | Clear | AC1–AC24; release gate with ID1–ID5 |
+| C13 | Completion signal | Clear | AC1–AC32 (S4-1); AC12–AC17, AC33–AC44 (S4-2); release gate with ID1–ID5 |
 
 ## SOP decisions
 
@@ -347,6 +410,37 @@ BR13–BR16.
   Applied: BR18, BR21, AC19, H06, `api.md` → Contract rules, plan T33 and T34. Supersedes the 2026-12-11 ARC
   decisions on `item_lines` and the compat `rm` object.
 
+### Session 2026-12-15 (S4-2 discovery delta)
+
+- Q1: Old QC rows on `staging` after S4-2 (QC incomings, lots, and goods issues with `rm_id`)? → A: hide them
+  everywhere (BR3, ADR 0029). Old incomings in progress stop on `staging`; production waits for S12. Applied: BR3
+  (replaces arrival-document BR20 on `staging`), BR28, non-goals, C3, C6.
+- Q2: Destination of FG item lines? → A: an FG Warehouse is optional per item (D13, BR13). The default stays the
+  shipment destination, so FG item stock may sit in a RAW_MATERIAL Warehouse. Applied: BR13, AC16, AC40, AC41, `ui.md`.
+- Q3: An item goes to Trash while its PO line or QC lot is open? → A: block the Trash move with 409, after
+  `ITEM_HAS_ACTIVE_TRANSFER` (`item-trash.service.ts:36-39`). `ITEM_HAS_PURCHASE` already blocks only the permanent
+  delete. Applied: BR30, AC36, AC37, AB7, weak point 11, C5.
+- Decision (no question, source ADR 0023): a back-dated `Tanggal Terima` stays on the receipt and the QC rows; the
+  item stock moves at the posting time, never back-dated. Arrival-document BR15 and BR16 keep the receive date as
+  the arrival date. Applied: BR14, BR31, AC38, AB9.
+- Q5: Two rows of one item at one destination in one QC action? → A: allowed; one stock movement per row (audit). ARC
+  designs the posting group. Applied: BR32, AC39, AB10, weak point 9.
+- Inventory fixes (`/tmp/item-s4-2-qc/discovery-inventory.md` §9, SA): the handover non-goal reworded (module removed);
+  BR13 line references and the `Terima Fisik` change; BR14 (a loan settlement posts no stock), AC42; AC14 (open
+  quantity 0.1 ROLL on the line, Open PO +50 PCS); AC16 (RAW_MATERIAL Warehouse W1); BR15 (QC keys on the item type).
+- S4-2 items from plan S4-1: BR22 removed (BR27, AC33); N14 old-row shipment save closed (BR28, AC34); N8 on QC and
+  receipt responses (BR29, AC35).
+
+### Session 2026-12-15 (S4-2 goods issue)
+
+- Q: How do goods issues of items move stock? Research: SAP books a sample withdrawal as destructive (movement 331, 333)
+  and posts returns to blocked or inspection stock (651, 655, 657; 322 after the receipt); Odoo uses a quarantine or a
+  failure location before stock. → A: "Keduanya ke REJECT": the issue moves GOOD to REJECT (the goods stay in the
+  Warehouse), a LOAN return moves no stock (the goods stay REJECT until a condition change or a disposal), a LOAN
+  settlement removes REJECT. Applied: BR14, BR33, AC42–AC44, BR30 (an open LOAN blocks Trash).
+- Decision (SA, from BR11 and the purchase flow, no question): the open sets of BR30 are the BR11 PO status set and the
+  QC incoming statuses before the end of the flow (user: the rules already exist).
+
 ## Ready
 
 Ready: 2026-12-11, user (SA: mikaeladityan.99@gmail.com). Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
@@ -358,3 +452,13 @@ every changed screen has a Screen flow node and an Elements table; no empty matr
 the PO line key and unique keys with the unit (BR7), the frozen factor columns (BR8), the item posting link on
 `purchase_receipt_items`, and the removal list of the integration purchase order (BR19). SA executor: claude opus 5.5
 (this session). Next: ARC.
+
+S4-2 Ready: 2026-12-15, user (SA: mikaeladityan.99@gmail.com). Goods issue rule BR33 and AC43–AC44 added at the Ready stop. SA delta 2026-12-15: BR3, BR13, BR14, BR15, BR22 (status) changed; BR27–BR32 new; AC13, AC14,
+AC16 changed; AC33–AC42 new; AB7–AB10; Coverage C2–C13 updated; `ui.md` QC rows (BR3 lists, BR13 destination, BR29
+identity). Self-review: PASS. Every 2026-12-15 answer is in a BR, an AC, or `ui.md`; each new rule has an example,
+and each rule that refuses has a negative example; every number was checked against BR8 and BR15. Open questions for
+ARC: the posting shape of BR32 against the ledger key `(posting_group_id, item_id, warehouse_id, stock_condition)` and
+the planned UNIQUE `purchase_receipt_items.item_stock_movement_id` (weak point 9); the 409 code of BR30; the
+sampling-plan field for the lot quantity in the line unit (BR16, `lot_qty` is an int in `PCS`); the stored-plan lot
+size; `GET /qc/incoming/destination-warehouses` (no change expected, BR13 is a receive check); the LEGACY create path
+of QC incoming. Resolved at the Ready stop: the BR30 open sets (from BR11, no question) and an open LOAN goods issue blocks Trash (BR33). SA executor: claude opus 5.5 (subagent). Next: user (Ready stop), then ARC.
