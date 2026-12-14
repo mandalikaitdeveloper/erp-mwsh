@@ -15,13 +15,16 @@ Modules: [purchase/tracking](../modules/purchase/tracking/README.md), [purchase/
 1. Merge the batch branch (it contains the cards) into a branch from `origin/main` 826486538, then merge the packing list branch. The only conflict is `docs/prd/README.md` (two rows): keep main's `Purchase orders` row (it has the #924 note) and take the batch branch's `Purchase Order Tracking` row (it links the two plans).
 2. Migration order (L138): the batch migration `20261214080123_tracking_production_batches` sorts before main's newest migration `20261214120000_remove_handover_role_permissions`. Rename it to `20261214130000_tracking_production_batches` and update every reference (its migration test, the QA report, the security evidence).
 3. The three branches changed no lesson and no ADR, so there is no id collision.
-4. Live QA ran on a build that held the batch and the packing list together (2026-12-14). The base moved since (#924, #925); this plan re-runs the gates, not the live QA.
+4. UI bug reports of the user, 2026-12-14, fixed in this PR (user choice: "Di PR #927"): (a) the `Biaya dan Termin` sheet (from PR #924) cut its charge row: five fixed columns do not fit the 544px inside the 576px sheet, so the label input collapsed to 0px and the amount and the delete button were clipped. Each charge is now a labeled panel that follows the width of its container (two columns in the sheet, one row from `@3xl`). (b) The `Minta Koreksi PO` dialog used a native `<input type="date">` for `Jatuh tempo usulan`, against `frontend-ui` DS-N: it now uses a calendar picker. The shared `DatePickerField` is the standalone form of `DatePickerForm`, which now delegates to it. The same native input exists in `features/outlet/view/components/view-filters.tsx` and stays out of this PR (another module).
+5. Live QA ran on a build that held the batch and the packing list together (2026-12-14). The base moved since (#924, #925); this plan re-runs the gates, not the live QA.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | be | BE | migration | rename `apps/api/prisma/migrations/20261214080123_tracking_production_batches` to `20261214130000_tracking_production_batches`; `apps/api/src/test/migration/purchase-production-batches.migration.test.ts`; two review and QA docs | `backend-database` | `NODE_ENV=test bun test --serial src/test/migration/purchase-production-batches.migration.test.ts`; `migrate deploy` on a fresh database; `test:migration` | – |
+
+| T2 | fe | FE | ui | `apps/web/src/features/purchase/po/components/form/po-charges-editor.tsx`, `apps/web/src/components/ui/form/date-picker.tsx`, `apps/web/src/features/purchase/po/components/actions/request-correction-rows.tsx`, `apps/web/src/test/components/ui/form/date-picker.test.tsx`, `apps/web/src/test/purchase/po/components/request-correction-dialog.test.tsx` | `frontend-ui`, `frontend-design`, `frontend-testing` | `bun run --cwd apps/web gate`; `test:ui`; web build; visual: the open sheet and the dialog in the browser (screenshots `FIX-*.png` under `.design-board/qa/onepr/shots/`) | – |
 
 Finish: push + PR to `main`.
 
