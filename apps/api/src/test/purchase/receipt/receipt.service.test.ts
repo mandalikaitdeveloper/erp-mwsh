@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
-import { detail as purchaseOrderDetailService } from "../../../modules/application/purchase/po/po.service.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import {
   cleanupReceiptFixtures,
   currentTestPeriod,
@@ -20,7 +20,6 @@ const receiptService = {
   reverseReceipt: async (slug: string, data: receiptServiceModule.ReverseReceiptInput, email: string, actor: RequestUser = SYSTEM_ACTOR) =>
     (await receiptServiceModule.reverseReceiptWithReplayInfo(slug, data, email, actor)).data,
 };
-const purchaseOrderDetail = (slug: string) => purchaseOrderDetailService(slug, SYSTEM_ACTOR);
 
 afterEach(cleanupReceiptFixtures);
 
@@ -76,7 +75,13 @@ describe("reversal behavior", () => {
       reason: "Koreksi penerimaan dan Missing",
     }, ACTOR);
 
-    expect(await purchaseOrderDetail(fixture.po_slug)).toMatchObject({
+    // The PO detail hides an old-row PO (BR3, 404); the reversal is a legacy path (N4), so read its coverage directly.
+    const [coverage] = await loadSupplierCoverage(prisma, [fixture.po_id]);
+    expect({
+      net_received_qty: coverage?.supplier_received_qty.toNumber(),
+      missing_qty: coverage?.legacy_missing_qty.toNumber(),
+      open_qty: coverage?.open_qty.toNumber(),
+    }).toMatchObject({
       net_received_qty: 0,
       missing_qty: 0,
       open_qty: 800,
