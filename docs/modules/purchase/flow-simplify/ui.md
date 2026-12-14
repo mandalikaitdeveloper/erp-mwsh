@@ -170,7 +170,9 @@ A side sheet (`Sheet`, like the Amend drawer). It holds the switches "Tanpa biay
 
 ### Ringkasan pengajuan (SubmitDialog)
 
-"Ajukan Persetujuan" first checks the draft. If charges, terms, and both flags are all unset, it opens the sheet in the "Simpan dan Lanjut" mode. Otherwise the recap opens at once. The recap adds a block "Biaya dan Termin": each charge, the VAT choice, each term with its amount and due date, and the supplier payable. With no terms, the block shows this warning: "Tanpa termin, pembayaran belum bisa dicatat. Tambahkan termin lewat Amend setelah PO disetujui." If the save passes and the submit fails, the dialog says that the submit failed and that the saved values stay.
+"Ajukan Persetujuan" first checks the draft. If charges, terms, and both flags are all unset, it opens the sheet in the "Simpan dan Lanjut" mode. Otherwise the recap opens at once. The recap adds a block "Biaya dan Termin": each charge, the VAT choice, each term with its amount and due date, and the supplier payable. With no terms, the block shows this warning: "Tanpa termin, pembayaran belum bisa dicatat. Tambahkan termin lewat Ubah PO setelah PO disetujui." If the save passes and the submit fails, the dialog says that the submit failed and that the saved values stay.
+
+The card "Termin Pembayaran" of an approved PO without terms says "Pembayaran belum bisa dicatat. Tambahkan termin lewat Ubah PO." and shows no payment button (live QA 2026-12-14).
 
 After a stale-version reload in the wizard, the saved charges, terms, and flags stay, and the review lists only what the buyer typed (BR10). A link with `step=charges` opens step 1 (BR11). A problem in charges or terms on the wizard summary shows as text, because no step owns it.
 

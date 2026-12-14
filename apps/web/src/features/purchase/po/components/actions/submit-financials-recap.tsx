@@ -6,7 +6,7 @@ import { formatBusinessDate } from "@/features/qc/components/qc-ui";
 import { formatDeduction } from "../../po-discount";
 
 /** Shown when a PO has no payment terms: the payment guard refuses any payment above the term total, which is 0 (BR6). */
-export const NO_TERMS_WARNING = "Tanpa termin, pembayaran belum bisa dicatat. Tambahkan termin lewat Amend setelah PO disetujui.";
+export const NO_TERMS_WARNING = "Tanpa termin, pembayaran belum bisa dicatat. Tambahkan termin lewat Ubah PO setelah PO disetujui.";
 
 /**
  * The charges, the charge choices, the terms, and the supplier payable of the draft, read from the saved PO, before the
