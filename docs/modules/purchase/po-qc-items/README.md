@@ -146,7 +146,7 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
   `touchesIncoming` test (`tracking.service.ts:876-881`) is true for every new shipment. A shipment takes only PO
   items with a finished production (BR37, `tracking.service.ts:925-930`). The ship date is set by the server
   (BR35). [Certain]
-- Exists: the Delivery screen (`/purchase/delivery`) reads `GET /api/app/purchase/tracking/production-items`
+- Exists: the PO Tracking list (`/purchase/tracking`, tab Produksi, since staging #923) reads `GET /api/app/purchase/tracking/production-items`; the PO Delivery list (`/purchase/delivery`) reads the deliveries
   (one row per outstanding PO line, from the line snapshots, search on PO number, code, and name,
   `production-items.shared.ts:61-71`) and `GET /api/app/purchase/tracking/deliveries` (one row per shipment). [Certain]
 - Exists: the first payment of a PO starts production of its waiting lines, with the planned days from the average
@@ -244,7 +244,7 @@ FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, p
 | AC29 | BR15 | Given RM item `ALC-96` with unit KG and conversion `1 KG = 1000 GR`, when a buyer saves a line of 1 GR (0.001 KG), then 422; a line of 10 GR (0.01 KG) passes | `/purchase/po` | route test |
 | AC30 | BR11 | Given two buyers saving drafts of suppliers S and T with `SHR-10` for 2027-01 at the same time, when both commit, then one saves and the other gets 422 with the first PO | `/purchase/po` | race test |
 | AC31 | BR25 | Given supplier S with an item line of `SHR-10` produced in 20 days and an old `rm_id` line of the same code produced in 40 days, when the first payment of a new item PO of S with `SHR-10` is recorded, then its production starts with 20 planned days | `/purchase/po/:slug` | service test |
-| AC32 | BR26 | Given an ORDERED item PO with 3 ROLL of `SHR-10` (1 ROLL = 500 PCS) not shipped, when Purchasing opens Delivery → Produksi and searches `SHR-10`, then the row shows `SHR-10`, the item name, 3 ROLL, and = 1500 PCS; an old-row PO does not show | `/purchase/delivery` | route test, black box |
+| AC32 | BR26 | Given an ORDERED item PO with 3 ROLL of `SHR-10` (1 ROLL = 500 PCS) not shipped, when Purchasing opens PO Tracking → Produksi and searches `SHR-10`, then the row shows `SHR-10`, the item name, 3 ROLL, and = 1500 PCS; an old-row PO does not show | `/purchase/tracking` | route test, black box |
 
 QA scope: S4-1 black box AC1–AC11, AC18–AC30; white box BR1–BR13, BR15, BR17–BR24. S4-2 black box AC12–AC17; white box BR9,
 BR13–BR16.
