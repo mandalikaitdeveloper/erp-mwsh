@@ -26,7 +26,10 @@ const asShipper = (actor: RequestUser): RequestUser => {
     return writes ? { ...actor, perms: [...perms, ...SHIPPER.perms.filter((perm) => !perms.includes(perm))] } : actor;
 };
 
-/** A PO of the tracking fixture whose production of every item is finished (BR37). */
+/**
+ * An OLD-row PO of the tracking fixture whose production of every item is finished (BR37). The shipment save of the old QC flow
+ * is the only shipment path in S4-1: an item PO answers 409 `QC_ITEM_FLOW_PENDING` (BR22), so these suites seed old rows.
+ */
 export const seedFinishedPo = async (input: Parameters<typeof seedTrackingPo>[0]): Promise<TrackingPoFixture> => {
     const po = await seedTrackingPo(input);
     await finishProduction(po.po_slug);

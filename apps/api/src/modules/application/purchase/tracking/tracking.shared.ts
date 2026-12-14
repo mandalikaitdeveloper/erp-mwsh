@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO, QCAttachmentDocumentTypeDTO, QCDestinationKindDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
-import { derivePurchaseOrderCategory } from "../internal/purchase-order.shared.js";
+import { derivePurchaseOrderCategory, lineItemIdentity } from "../internal/purchase-order.shared.js";
 import { jakartaDay, overdueDaysOf } from "../../../../lib/business-day.js";
 import { arrivalRoomQty, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import {
@@ -64,13 +64,46 @@ export type PairedFgSelect = { paired_fg: { slug: string; name: string; deleted_
 export const pairedFgOf = (rm: PairedFgSelect): { slug: string; name: string } | null =>
     rm.paired_fg && rm.paired_fg.deleted_at === null ? { slug: rm.paired_fg.slug, name: rm.paired_fg.name } : null;
 
-export type TrackingItemRow = {
+/** The select of the item identity of one PO line: the line unit, the frozen ratio, the snapshots, the item and its unit (BR18). */
+export const lineIdentitySelect = {
+    unit_id: true,
+    item_unit_ratio_n: true,
+    item_unit_ratio_d: true,
+    rm_code_snapshot: true,
+    rm_name_snapshot: true,
+    rm_uom_snapshot: true,
+    item: { select: { id: true, sku: true, type: true, unit: { select: { id: true, name: true } } } },
+    unit: { select: { id: true, name: true } },
+} satisfies Prisma.PurchaseOrderItemSelect;
+export type LineIdentityRow = Prisma.PurchaseOrderItemGetPayload<{ select: typeof lineIdentitySelect }>;
+
+/**
+ * BR18, BR26: the item fields of one row of an item line. `quantity` is in the line unit; `item_unit_qty` is that
+ * quantity in the item unit. The SKU and the name come from the line snapshot (the same source as the PO detail).
+ * An old row (no item) has no such fields: the caller never passes one.
+ */
+export const lineItemFields = (line: LineIdentityRow, quantity: Prisma.Decimal) => {
+    if (line.item === null || line.unit === null || line.item_unit_ratio_n === null || line.item_unit_ratio_d === null) {
+        throw new Error("PO line has no item identity");
+    }
+    const identity = lineItemIdentity(
+        { id: line.item.id, type: line.item.type, unit: line.item.unit, sku: line.rm_code_snapshot ?? line.item.sku, name: line.rm_name_snapshot },
+        { id: line.unit.id, name: line.rm_uom_snapshot ?? line.unit.name },
+        { n: line.item_unit_ratio_n.toFixed(), d: line.item_unit_ratio_d.toFixed() },
+        quantity,
+    );
+    return {
+        item: identity.item,
+        unit_id: identity.unit.id,
+        item_unit_ratio: identity.item_unit_ratio,
+        item_unit: identity.item_unit,
+        item_unit_qty: toQty(identity.item_unit_qty),
+    };
+};
+
+export type TrackingItemRow = LineIdentityRow & {
     id: string;
     slug: string;
-    rm: { slug: string } & PairedFgSelect;
-    rm_code_snapshot: string | null;
-    rm_name_snapshot: string;
-    rm_uom_snapshot: string | null;
     ordered_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
 };
@@ -199,7 +232,8 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
         const production = facts.productions.get(item.id);
         return {
             slug: item.slug,
-            rm: { slug: item.rm.slug, code: item.rm_code_snapshot, name: item.rm_name_snapshot, uom: item.rm_uom_snapshot },
+            // BR18, N8: the item fields of the line; the RM object and the paired FG are not sent.
+            ...lineItemFields(item, quantities.net),
             unit: item.rm_uom_snapshot,
             ordered_qty: toQty(item.ordered_qty),
             cancelled_qty: toQty(item.cancelled_qty),
@@ -214,7 +248,6 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             open_qty: toQty(quantities.open),
             shippable_qty: toQty(shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id))),
             production: production ? toProduction(item.slug, production) : null,
-            paired_fg: pairedFgOf(item.rm),
         };
     });
 
@@ -329,7 +362,8 @@ export type TrackingIncomingRow = {
     items?: Array<{
         destination_kind: QCDestinationKindDTO | null;
         destination_warehouse: { slug: string; name: string } | null;
-        po_item: { slug: string };
+        // A row of the legacy flow always has its PO item; the lock made the column nullable (S4-1).
+        po_item: { slug: string } | null;
     }>;
     attachments?: Array<{ slug: string; original_name: string; document_type: QCAttachmentDocumentTypeDTO; size_bytes: number }>;
 };
@@ -351,7 +385,8 @@ export type TrackingShipmentRow = {
     qc_incoming?: TrackingIncomingRow | null;
     items: Array<{
         quantity: Prisma.Decimal;
-        po_item: { slug: string; rm_code_snapshot: string | null; rm_name_snapshot: string; rm_uom_snapshot: string | null; rm: PairedFgSelect };
+        // An item line carries the item fields (BR18); an old row (`item` null) keeps its RM fields and its paired FG (legacy path).
+        po_item: LineIdentityRow & { slug: string; rm: PairedFgSelect | null };
     }>;
 };
 
@@ -379,7 +414,7 @@ const itemDestinationOf = (
     incoming: TrackingIncomingRow | null | undefined,
     poItemSlug: string,
 ): { slug: string; name: string; kind: QCDestinationKindDTO } | null => {
-    const item = incoming?.items?.find((row) => row.po_item.slug === poItemSlug);
+    const item = incoming?.items?.find((row) => row.po_item?.slug === poItemSlug);
     return item?.destination_kind === "FG" && item.destination_warehouse
         ? { slug: item.destination_warehouse.slug, name: item.destination_warehouse.name, kind: "FG" }
         : null;
@@ -431,13 +466,13 @@ export const toShipment = (
     is_received: row.arrived_on !== null,
     items: row.items.map((item) => ({
         po_item_slug: item.po_item.slug,
-        rm_code: item.po_item.rm_code_snapshot,
-        rm_name: item.po_item.rm_name_snapshot,
         unit: item.po_item.rm_uom_snapshot,
         quantity: toQty(item.quantity),
         ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
-        paired_fg: pairedFgOf(item.po_item.rm),
         destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
+        ...(item.po_item.item === null
+            ? { rm_code: item.po_item.rm_code_snapshot, rm_name: item.po_item.rm_name_snapshot, paired_fg: item.po_item.rm ? pairedFgOf(item.po_item.rm) : null }
+            : lineItemFields(item.po_item, item.quantity)),
     })),
     created_by: row.created_by,
     updated_by: row.updated_by,

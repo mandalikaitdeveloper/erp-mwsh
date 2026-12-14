@@ -10,8 +10,16 @@ import type {
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, day, seedProduction, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, day, seedItemTrackingPo, seedProduction, seedShipment, seedTrackingPo as seedOldRowPo, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
+
+// Two PO flavors (S4-1 T13): the production writes and the Delivery list use item POs (BR3 hides an old-row PO from them); the
+// shipment save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO), so a `describe` of shipment saves
+// sets the old-row flavor in its own `beforeEach`.
+let seedFlavor: "item" | "old" = "item";
+const seedTrackingPo = (input: Parameters<typeof seedOldRowPo>[0]): Promise<TrackingPoFixture> => (seedFlavor === "item" ? seedItemTrackingPo(input) : seedOldRowPo(input));
+beforeEach(() => { seedFlavor = "item"; });
+const oldRowShipments = () => beforeEach(() => { seedFlavor = "old"; });
 
 // bun test --serial src/test/purchase/tracking/tracking.server-dates.test.ts
 // Covers AC50–AC53 and BR35 (termin-tracking S3 amendment B): the system sets the production start, the ATA, and the ship date.
@@ -168,6 +176,7 @@ describe("Tandai Selesai and Batalkan Selesai (BR35: AC51, A21, A22)", () => {
 });
 
 describe("shipment ship date (BR35: AC53)", () => {
+    oldRowShipments();
     test("AC53: a shipment added on 2027-03-01 with 35 days has ship date 2027-03-01 and ETA 2027-04-05; editing the days later keeps the ship date", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const { shipment } = await createShipmentDoc(po.po_slug, createBody(po, { transit_days: 35 }), WRITER, at("2027-03-01"));

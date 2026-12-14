@@ -11,9 +11,9 @@ import {
     cleanupTracking,
     day,
     seedShipment,
-    seedTrackingPo,
+    seedItemTrackingPo as seedTrackingPo,
     trackingActor,
-    type TrackingPoFixture,
+    type TrackingPoCommon as TrackingPoFixture,
 } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.read.snapshot.test.ts

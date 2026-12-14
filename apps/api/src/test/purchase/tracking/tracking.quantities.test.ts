@@ -1,66 +1,44 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import * as poService from "../../../modules/application/purchase/po/po.service.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
+import prisma from "../../../config/prisma.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
-import { arriveShipmentOf, cleanupCoverage, countLot, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
-import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
-import { seedShipment, TRACKING_SYSTEM } from "./tracking.fixture.js";
+import { seedItemCountCorrection, seedItemReceipt } from "../po/po-item-qc.fixture.js";
+import { cleanupTracking, day, seedItemTrackingPo, seedShipment, TRACKING_SYSTEM } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.quantities.test.ts
-// Receipt flow T5, AC20 and BR15: the PO detail, the Tracking detail, and the QC incoming detail show the same four
-// quantities (Dikirim, Dalam QC, Diterima, Open) from one coverage source.
-beforeEach(cleanupCoverage);
-afterEach(cleanupCoverage);
+// Receipt flow T5, AC20 and BR15 on an item PO (S4-1 T13): the Tracking detail shows the four quantities (Dikirim, Dalam QC,
+// Diterima, Open) of the one coverage source. The QC receive and count services of item lines are S4-2, so the rows are direct
+// (`seedItemReceipt`, `seedItemCountCorrection`). The third read of the old test, the QC incoming detail, returns with S4-2.
+beforeEach(cleanupTracking);
+afterEach(cleanupTracking);
 
 const FOUR = { shipped_qty: 600, in_qc_qty: 580, received_qty: 580, open_qty: 420 };
 
-describe("AC20: the four quantities are equal on the three reads", () => {
-    test("after AC5 each read shows Dikirim 600, Dalam QC 580, Diterima 580, Open 420", async () => {
-        const po = await seedCountPo(1000);
-        const warehouse = await seedCoverageWarehouse();
-        const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
-        await receivePhysical(po, incomingSlug, 600);
-        await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20 saat hitung" });
-        const itemSlug = po.po_item_slugs[0]!;
+describe("AC20: the four quantities come from one coverage source", () => {
+    test("after AC5 the Tracking detail shows Dikirim 600, Dalam QC 580, Diterima 580, Open 420, as the coverage rows say", async () => {
+        const po = await seedItemTrackingPo({ quantities: [1000] });
+        await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 600 }] });
+        const receipt = await seedItemReceipt(po, { qty: 600 });
+        await seedItemCountCorrection(po, receipt, 580);
 
-        const poDetail = await poService.detail(po.po_slug, SYSTEM_ACTOR);
         const tracking = await trackingService.detail(po.po_slug, TRACKING_SYSTEM);
-        const qc = await incomingOf(incomingSlug);
 
-        expect(poDetail.item_quantities?.[itemSlug]).toEqual(FOUR);
-        const trackingItem = tracking.items.find((item) => item.slug === itemSlug)!;
-        expect({
-            shipped_qty: trackingItem.shipped_qty, in_qc_qty: trackingItem.in_qc_qty, received_qty: trackingItem.received_qty, open_qty: trackingItem.open_qty,
-        }).toEqual(FOUR);
-        expect(qc.items![0]!.po_coverage).toEqual(FOUR);
-        expect(qc.coverage_rule).toBe("COUNT");
-        expect(qc.shipment).toMatchObject({ po_slug: po.po_slug });
-    });
-
-    test("before the count Dalam QC is the physical receipt and Open is unchanged", async () => {
-        const po = await seedCountPo(1000);
-        const warehouse = await seedCoverageWarehouse();
-        const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
-        await receivePhysical(po, incomingSlug, 600);
-
-        const poDetail = await poService.detail(po.po_slug, SYSTEM_ACTOR);
-        const tracking = await trackingService.detail(po.po_slug, TRACKING_SYSTEM);
-        const qc = await incomingOf(incomingSlug);
-
-        const expected = { shipped_qty: 600, in_qc_qty: 600, received_qty: 0, open_qty: 1000 };
-        expect(poDetail.item_quantities?.[po.po_item_slugs[0]!]).toEqual(expected);
-        expect(tracking.items[0]).toMatchObject({ shipped_qty: 600, in_qc_qty: 600, received_qty: 0, open_qty: 1000 });
-        expect(qc.items![0]!.po_coverage).toEqual(expected);
+        const item = tracking.items.find((entry) => entry.slug === po.po_item_slugs[0])!;
+        expect({ shipped_qty: item.shipped_qty, in_qc_qty: item.in_qc_qty, received_qty: item.received_qty, open_qty: item.open_qty }).toEqual(FOUR);
+        const [coverage] = await loadSupplierCoverage(prisma, [po.po_id]);
+        expect({ in_qc_qty: coverage!.hold_qty.toNumber(), received_qty: coverage!.supplier_received_qty.toNumber(), open_qty: coverage!.open_qty.toNumber() })
+            .toEqual({ in_qc_qty: FOUR.in_qc_qty, received_qty: FOUR.received_qty, open_qty: FOUR.open_qty });
     });
 
     test("the Tracking shipment items carry the arrival room: Open minus active arrivals minus received but uncounted", async () => {
-        const po = await seedCountPo(1000);
-        const warehouse = await seedCoverageWarehouse();
-        const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
-        await receivePhysical(po, incomingSlug, 600);
+        const po = await seedItemTrackingPo({ quantities: [1000] });
+        const receipt = await seedItemReceipt(po, { qty: 600 });
+        // Counted 590 of 600: Open = 1000 − 590; no active arrival and no uncounted receipt, so the room equals Open.
+        await seedItemCountCorrection(po, receipt, 590);
         const pending = await seedShipment(po, { reference: "SJ-NEXT", items: [{ index: 0, qty: 100 }] });
 
         const shipment = await trackingService.getShipment(po.po_slug, pending.slug, TRACKING_SYSTEM);
 
-        expect(shipment.items[0]!.arrival_room_qty).toBe(400);
+        expect(shipment.items[0]!.arrival_room_qty).toBe(410);
     });
 });

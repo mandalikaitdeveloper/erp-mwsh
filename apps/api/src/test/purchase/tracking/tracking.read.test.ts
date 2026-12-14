@@ -9,9 +9,7 @@ import * as trackingService from "../../../modules/application/purchase/tracking
 import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import prisma from "../../../config/prisma.js";
 import { ForbiddenError, NotFoundError } from "../../../lib/errors.js";
-import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
-import { seedLegacyReceipt } from "../receipt/receipt.fixtures.js";
-import { seedCountCorrection, type CoverageReceiptTarget } from "../../qc/qc.fixture.js";
+import { seedItemCountCorrection, seedItemReceipt } from "../po/po-item-qc.fixture.js";
 import {
     TRACKING_PERMS,
     TRACKING_READER,
@@ -19,9 +17,10 @@ import {
     TRACKING_WRITER,
     cleanupTracking,
     day,
+    seedItemReceiptReversal,
     seedProduction,
     seedShipment,
-    seedTrackingPo,
+    seedItemTrackingPo as seedTrackingPo,
     trackingActor,
 } from "./tracking.fixture.js";
 
@@ -115,19 +114,14 @@ describe("list: status, tabs and categories", () => {
     test("AB6 and AC39: a posted receipt reversal reopens coverage and returns the PO from History to Active", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         await seedShipment(po, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-05"), items: [{ index: 0, qty: 100 }] });
-        const receipt = await seedLegacyReceipt(po, [{ item_index: 0, qty: 100 }]);
+        const receipt = await seedItemReceipt(po, { qty: 100 });
         // The posted receipt closed the PO: it sits in History with its coverage received in full.
         expect((await trackingService.list(listQuery({ tab: "history" }), TRACKING_READER, NOW)).items.map((item) => item.slug)).toEqual([po.po_slug]);
         expect((await trackingService.detail(po.po_slug, TRACKING_READER, NOW)).items[0]).toMatchObject({ received_qty: 100, supplier_open_qty: 0 });
         expect((await trackingService.list(listQuery(), TRACKING_READER, NOW)).total).toBe(0);
 
-        // The real reversal service: it moves the PO status itself; the test never writes the status.
-        await receiptService.reverseReceiptWithReplayInfo(receipt.receipt_slug, {
-            expected_version: receipt.po_version,
-            idempotency_key: crypto.randomUUID(),
-            receipt_item_slug: receipt.items[0]!.slug,
-            reason: "Koreksi penerimaan",
-        }, TRACKING_SYSTEM.email, TRACKING_SYSTEM);
+        // The reversal rows of an item line (the receipt service of item lines is S4-2): the status follows the coverage again.
+        await seedItemReceiptReversal(po, receipt);
 
         const active = await trackingService.list(listQuery(), TRACKING_READER, NOW);
         expect(active.items.map((item) => item.slug)).toEqual([po.po_slug]);
@@ -139,19 +133,10 @@ describe("list: status, tabs and categories", () => {
 
     test("BR4 (separate evidence, not a receipt reversal): a QC count correction reopens coverage and the recalculated status moves the PO to Active", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
-        const receipt = await seedLegacyReceipt(po, [{ item_index: 0, qty: 100 }]);
+        const receipt = await seedItemReceipt(po, { qty: 100 });
         expect((await trackingService.list(listQuery({ tab: "history" }), TRACKING_READER, NOW)).items.map((item) => item.slug)).toEqual([po.po_slug]);
 
-        const target: CoverageReceiptTarget = {
-            po_id: po.po_id,
-            po_item_id: po.po_item_ids[0]!,
-            rm_id: po.rm_ids[0]!,
-            destination_warehouse_id: po.warehouse_id,
-            receipt_id: receipt.receipt_id,
-            receipt_item_id: receipt.items[0]!.id,
-            received_qty: 100,
-        };
-        await seedCountCorrection(target, 90);
+        await seedItemCountCorrection(po, receipt, 90);
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: await derivePurchaseOrderStatusFromDb(prisma, po.po_id) } });
 
         const active = await trackingService.list(listQuery(), TRACKING_READER, NOW);
@@ -287,7 +272,7 @@ describe("list: quantities, receipt coverage and payment", () => {
 
     test("AC5: physical receipt and the open supplier quantity come from supplier coverage", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
-        await seedLegacyReceipt(po, [{ item_index: 0, qty: 903 }]);
+        await seedItemReceipt(po, { qty: 903 });
 
         const found = await row(po.po_slug);
 
@@ -306,16 +291,8 @@ describe("list: quantities, receipt coverage and payment", () => {
 
     test("QC count corrections change the received quantity", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
-        const receipt = await seedLegacyReceipt(po, [{ item_index: 0, qty: 100 }]);
-        await seedCountCorrection({
-            po_id: po.po_id,
-            po_item_id: po.po_item_ids[0]!,
-            rm_id: po.rm_ids[0]!,
-            destination_warehouse_id: po.warehouse_id,
-            receipt_id: receipt.receipt_id,
-            receipt_item_id: receipt.items[0]!.id,
-            received_qty: 100,
-        }, 98);
+        const receipt = await seedItemReceipt(po, { qty: 100 });
+        await seedItemCountCorrection(po, receipt, 98);
 
         const detail = await trackingService.detail(po.po_slug, TRACKING_READER, NOW);
 
@@ -455,13 +432,15 @@ describe("detail", () => {
             received_qty: 0, supplier_open_qty: 1000, unit: "KG",
             production: expect.objectContaining({ po_item_slug: po.po_item_slugs[0], stage: "READY_TO_SHIP", revision: 1, planned_finish_date: day("2026-01-05") }),
         });
-        expect(first?.rm.slug).toBe(po.rm_slugs[0]);
+        // BR18, N8: the item of the line, no RM object.
+        expect(first?.item).toMatchObject({ id: po.item_ids[0], type: "RM" });
+        expect(first).not.toHaveProperty("rm");
         expect(second).toMatchObject({ ordered_qty: 50, cancelled_qty: 10, net_ordered_qty: 40, shipped_qty: 0, remaining_to_ship_qty: 40, production: null, unit: "L" });
     });
 
     test("AC37: a history PO without a shipment marks shipment data unavailable and keeps production and receipt facts", async () => {
         const po = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
-        await seedLegacyReceipt(po, [{ item_index: 0, qty: 100 }]);
+        await seedItemReceipt(po, { qty: 100 });
         await seedProduction(po, 0, { stage: "READY_TO_SHIP" });
 
         const detail = await trackingService.detail(po.po_slug, TRACKING_READER, NOW);
@@ -551,7 +530,7 @@ describe("shipments and changes", () => {
             is_shipped: true, created_by: "seed@test.local", updated_by: "seed@test.local",
         });
         expect(found.items).toHaveLength(2);
-        expect(found.items.find((item) => item.po_item_slug === po.po_item_slugs[1])).toMatchObject({ quantity: 6, unit: "L", rm_name: expect.any(String) });
+        expect(found.items.find((item) => item.po_item_slug === po.po_item_slugs[1])).toMatchObject({ quantity: 6, unit: "L", item: expect.objectContaining({ id: po.item_ids[1] }) });
         await expect(trackingService.getShipment(po.po_slug, foreign.slug, TRACKING_READER, NOW)).rejects.toBeInstanceOf(NotFoundError);
         await expect(trackingService.getShipment(po.po_slug, "missing", TRACKING_READER, NOW)).rejects.toBeInstanceOf(NotFoundError);
     });

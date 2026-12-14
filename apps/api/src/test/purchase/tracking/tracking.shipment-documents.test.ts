@@ -11,6 +11,7 @@ import { TEST_STAFF_ID } from "../../setup.js";
 import { receivePhysical } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { fakeS3Storage, pdfFile, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
+// `seedTrackingPo` seeds an old-row PO: the shipment save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO).
 import { cleanupTracking, day, seedProduction, seedShipment, seedTrackingPo as seedUnfinishedPo, type TrackingPoFixture } from "./tracking.fixture.js";
 import { seedFinishedPo } from "./tracking.shipping.fixture.js";
 

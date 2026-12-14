@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
+import { loadSupplierCoverageForItems } from "../../../lib/purchase-coverage/coverage.js";
 import { lockPurchaseOrder } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { shippableQty, toQty } from "../../../modules/application/purchase/tracking/tracking.shared.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { arriveShipmentOf, cleanupCoverage, countLot, lockWaiters, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { syncShipmentIncoming } from "../../../modules/application/qc/incoming/internal/incoming-arrival.shared.js";
@@ -25,7 +27,20 @@ const create = (po: TrackingPoFixture, qty: number, over: Record<string, unknown
 const patch = (po: TrackingPoFixture, shipmentSlug: string, revision: number, over: Record<string, unknown>) =>
     updateShipmentDoc(po.po_slug, shipmentSlug, { idempotency_key: crypto.randomUUID(), expected_revision: revision, ...over }, WRITER);
 
-const shippableOf = async (po: TrackingPoFixture): Promise<number | undefined> => (await trackingService.detail(po.po_slug, WRITER)).items[0]?.shippable_qty;
+/**
+ * The shippable quantity of one PO item (BR31, BR32): the formula of the detail read. The detail hides an old-row PO (BR3),
+ * and this suite seeds old rows (BR22 refuses an item PO), so the helper reads the same two facts the detail reads: the
+ * coverage of the item and the open shipments of the PO item. The item PO twin is in `tracking.item-lines.test.ts`.
+ */
+const shippableOf = async (po: TrackingPoFixture, index = 0): Promise<number> => {
+    const itemId = po.po_item_ids[index]!;
+    const [coverage] = await loadSupplierCoverageForItems(prisma, [itemId]);
+    const open = await prisma.purchaseTrackingShipmentItem.aggregate({
+        _sum: { quantity: true },
+        where: { po_item_id: itemId, shipment: { arrived_on: null, NOT: { qc_incoming: { is: { status: "AWAITING_RECEIPT" } } } } },
+    });
+    return toQty(shippableQty(coverage, open._sum.quantity ?? undefined));
+};
 const shipmentCount = (po: TrackingPoFixture): Promise<number> => prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } });
 
 /**
@@ -71,9 +86,8 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
       await expect(create(po, 200)).rejects.toMatchObject(refusal("items.0.quantity", 0));
 
       expect(await shipmentCount(po)).toBe(before);
-      const detail = await trackingService.detail(po.po_slug, WRITER);
-      expect(detail.items[0]?.shippable_qty).toBe(0);
-      expect(detail.items[1]?.shippable_qty).toBe(50);
+      expect(await shippableOf(po, 0)).toBe(0);
+      expect(await shippableOf(po, 1)).toBe(50);
     } finally {
       await cleanupCoverage();
       await prisma.purchaseReceiptItem.deleteMany({ where: { po_id: po.po_id } });
@@ -242,7 +256,7 @@ describe("AC8 BR13: a shipment with an AWAITING_RECEIPT incoming counts once", (
   });
 });
 
-describe("BR32: the detail returns shippable_qty", () => {
+describe("BR32: the shippable quantity (the detail read of an item PO is tested in tracking.item-lines.test.ts)", () => {
   test("the room minus the shipments that have not arrived, never below 0", async () => {
     const po = await seedCountPo(100);
     expect(await shippableOf(po)).toBe(100);

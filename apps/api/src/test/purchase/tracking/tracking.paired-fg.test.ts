@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
-import { cleanupTracking, seedShipment, seedTrackingPo, TRACKING_READER, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupTracking, seedShipment, seedTrackingPo, TRACKING_READER, type LegacyTrackingPoFixture as TrackingPoFixture } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.paired-fg.test.ts
 // BR13 (part B): the detail items and the shipment items carry `paired_fg` ({ slug, name } of the active paired FG of
@@ -38,31 +38,10 @@ const pairRm = async (po: TrackingPoFixture, index: number, over: { deleted?: bo
 const poItemSlug = async (po: TrackingPoFixture, index: number): Promise<string> =>
     (await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.po_item_ids[index]! }, select: { slug: true } })).slug;
 
-describe("BR13: detail items carry the paired FG", () => {
-    test("BR13: a Kertas Tester item shows its active paired FG; a normal RM item shows null", async () => {
-        const po = await seedTrackingPo({ quantities: [100, 200] });
-        const fg = await pairRm(po, 0);
-        const kertas = await poItemSlug(po, 0);
-        const normal = await poItemSlug(po, 1);
-
-        const detail = await trackingService.detail(po.po_slug, TRACKING_READER, NOW);
-
-        expect(detail.items.find((item) => item.slug === kertas)?.paired_fg).toEqual({ slug: fg.slug, name: fg.name });
-        expect(detail.items.find((item) => item.slug === normal)?.paired_fg).toBeNull();
-    });
-
-    test("BR13: a paired FG that is deleted shows null, not its name", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
-        await pairRm(po, 0, { deleted: true });
-        const kertas = await poItemSlug(po, 0);
-
-        const detail = await trackingService.detail(po.po_slug, TRACKING_READER, NOW);
-
-        expect(detail.items.find((item) => item.slug === kertas)?.paired_fg).toBeNull();
-    });
-});
-
-describe("BR13: shipment items carry the paired FG", () => {
+// S4-1 (BR18, N8): the detail items of an item PO carry no `paired_fg`: the two detail tests of this file are retired, and
+// `tracking.item-lines.test.ts` proves that no tracking item, shipment item, or production row sends an RM field. An old-row PO is
+// hidden from the detail (BR3). The shipment item of an old row keeps `paired_fg` on the legacy path (the old QC flow, until S12).
+describe("BR13: shipment items of an old-row PO carry the paired FG (legacy path)", () => {
     test("BR13: the shipment item of a Kertas Tester shows its paired FG; a normal RM shows null", async () => {
         const po = await seedTrackingPo({ quantities: [100, 200] });
         const fg = await pairRm(po, 0);
