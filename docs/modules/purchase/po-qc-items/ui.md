@@ -5,7 +5,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po
 Routes: `apps/web/src/app/(application)/purchase/` (po, candidates, draft, tracking), `apps/web/src/app/(application)/qc/` (incoming, issue).
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s4-1-po.md` (S4-1), `docs/qa/<YYYY-MM-DD>-item-s4-2-qc.md` (S4-2).
 
-Status: planned ([plan S4-1](../../../plans/2026-12-11-item-s4-1-po.md); S4-2 plan after S4-1 merges). This is a delta on existing screens. No new route, no new list screen, and no label change except
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plan after S4-1 merges). This is a delta on existing screens. No new route, no new list screen, and no label change except
 the identity column. Data names come from `@erp/shared` after the contract lock (`api.md`).
 
 ## Screen design decisions
@@ -48,10 +48,10 @@ PO Tracking; the warehouse and QC from the QC Incoming list.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/*`, `/purchase/draft/*`, `/purchase/po/new` | PO list, editor, detail | `purchase:po:<category>:read` | unchanged keys (BR20) | planned ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
-| `/purchase/candidates` | Kandidat WO | `purchase:po:<category>:read` | unchanged keys | planned ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
-| `/purchase/tracking/*` | PO Tracking and shipments | `purchase:tracking:read` | unchanged keys | planned (S4-1 display; S4-2 receive link) |
-| `/purchase/delivery` | Delivery: production items and deliveries | `purchase:tracking:read` | unchanged keys | planned ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
+| `/purchase/po/*`, `/purchase/draft/*`, `/purchase/po/new` | PO list, editor, detail | `purchase:po:<category>:read` | unchanged keys (BR20) | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
+| `/purchase/candidates` | Kandidat WO | `purchase:po:<category>:read` | unchanged keys | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
+| `/purchase/tracking/*` | PO Tracking and shipments | `purchase:tracking:read` | unchanged keys | implemented (S4-1 display); receive link and FG destination planned (S4-2) |
+| `/purchase/delivery` | Delivery: production items and deliveries | `purchase:tracking:read` | unchanged keys | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `/qc/incoming/*`, `/qc/issue/*` | QC Incoming and goods issue | `qc:incoming:read`, `qc:issue:read` | unchanged keys | planned (S4-2) |
 
 ## Elements

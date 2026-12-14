@@ -224,10 +224,6 @@
       "value": ""
     },
     {
-      "key": "integration_po_number",
-      "value": "PO-202611-0142"
-    },
-    {
       "key": "prodev_projection_id",
       "value": ""
     },
@@ -279,6 +275,10 @@
     {
       "key": "item_id",
       "value": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "key": "purchase_unit_id",
+      "value": "1"
     },
     {
       "key": "notification_slug",
@@ -19947,6 +19947,48 @@
               "response": []
             },
             {
+              "name": "PO Item Options",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/item-options?supplier_slug=supplier-idr&search=SHR&take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "item-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "supplier_slug",
+                      "value": "supplier-idr"
+                    },
+                    {
+                      "key": "search",
+                      "value": "SHR"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "S4-1: item picker of the PO line editor and the item filter. Eligible items (RM items, and FG items with \"Rencanakan Pembelian\", not in Trash, BR1) linked to the supplier through item_suppliers, with the unit list (item unit first, then the conversion units with their exact ratio) and the master price. supplier_slug required; search matches SKU or name; take 1-50, default 50. Permission: the read key of the supplier category (purchase:po:fragrance:read, :local:read, or :import:read), checked after the supplier lookup. 401, 403, 404 unknown supplier."
+              },
+              "response": []
+            },
+            {
               "name": "Read PO Approval Policy",
               "request": {
                 "method": "GET",
@@ -20076,7 +20118,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
+                  "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 }
               },
               "response": []
@@ -20111,7 +20153,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}],\"charges\":[{\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"},{\"label\":\"PPN\",\"charge_type\":\"PERCENT\",\"percent_value\":11,\"category_slug\":\"ppn-lokal-11\"}]}"
+                  "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}],\"charges\":[{\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"},{\"label\":\"PPN\",\"charge_type\":\"PERCENT\",\"percent_value\":11,\"category_slug\":\"ppn-lokal-11\"}]}"
                 },
                 "description": "Create a manual DRAFT PO with a discount charge. Goods 4,500,000, discount 100,000, VAT 11% of 4,400,000 = 484,000, total 4,884,000. po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row."
               },
@@ -20147,7 +20189,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":100,\"manual_qty\":0,\"unit_price\":45000,\"allocations\":[{\"work_order_id\":\"{{forecast_work_order_id}}\",\"allocated_qty\":100}]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
+                  "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":100,\"manual_qty\":0,\"unit_price\":45000,\"allocations\":[{\"work_order_id\":\"{{forecast_work_order_id}}\",\"allocated_qty\":100}]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 }
               },
               "response": []
@@ -20211,7 +20253,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
+                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 }
               },
               "response": []
@@ -20247,7 +20289,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"charges\":[{\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"}]}"
+                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"charges\":[{\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"}]}"
                 },
                 "description": "Replace a DRAFT PO with a discount charge. A row whose stored snapshot or master treatment is DISCOUNT takes the master pair on this write (BR8). po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row."
               },
@@ -20603,7 +20645,7 @@
                     "amend"
                   ]
                 },
-                "description": "Amend an ORDERED or PARTIALLY_RECEIVED PO (RequestPurchaseOrderAmendSchema). idempotency_key (UUID) is required: a resend with the same key and body returns the first answer; another body is 409 IDEMPOTENCY_CONFLICT. Prerequisite: an ORDERED USD PO with one UNPAID term (purchase_po_slug, purchase_po_version, purchase_payment_term_slug). Requires purchase:po:<category>:amend (was order before wo-single-approval). Send expected_version + reason and at least one of expected_delivery_date, exchange_rate, currency, items[] (item_slug, unit_price), charges[], payment_terms[] (nominal). exchange_rate (2026-10-23) changes the negotiated rate in the same currency; every IDR snapshot is recomputed and payment_terms are required when the IDR supplier payable moves. 400 AMEND_RATE_PAID_TERM_EXISTS while a term is PAID; 422 when an IDR PO sends a rate other than 1 or nothing changes; 409 STALE_PURCHASE_ORDER_VERSION. no_additional_charges and vat_exempt are sent only when they differ from the stored value; a flag change alone counts as a change. 422 PO_CHARGE_CHOICE_CONFLICT when a flag conflicts with the charges.",
+                "description": "Amend an ORDERED or PARTIALLY_RECEIVED PO (RequestPurchaseOrderAmendSchema). idempotency_key (UUID) is required: a resend with the same key and body returns the first answer; another body is 409 IDEMPOTENCY_CONFLICT. Prerequisite: an ORDERED USD PO with one UNPAID term (purchase_po_slug, purchase_po_version, purchase_payment_term_slug). Requires purchase:po:<category>:amend (was order before wo-single-approval). Send expected_version + reason and at least one of expected_delivery_date, exchange_rate, currency, items[] (item_slug, unit_price, ordered_qty, unit_id: see Amend PO (line unit)), charges[], payment_terms[] (nominal). exchange_rate (2026-10-23) changes the negotiated rate in the same currency; every IDR snapshot is recomputed and payment_terms are required when the IDR supplier payable moves. 400 AMEND_RATE_PAID_TERM_EXISTS while a term is PAID; 422 when an IDR PO sends a rate other than 1 or nothing changes; 409 STALE_PURCHASE_ORDER_VERSION. no_additional_charges and vat_exempt are sent only when they differ from the stored value; a flag change alone counts as a change. 422 PO_CHARGE_CHOICE_CONFLICT when a flag conflicts with the charges.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Kurs kesepakatan baru\",\n  \"exchange_rate\": 16000,\n  \"payment_terms\": [\n    {\n      \"slug\": \"{{purchase_payment_term_slug}}\",\n      \"amount\": 1000,\n      \"due_date\": \"2026-12-01\"\n    }\n  ],\n  \"no_additional_charges\": false,\n  \"vat_exempt\": false\n}"
@@ -20645,6 +20687,44 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Diskon supplier dicatat sebagai pengurang\",\n  \"charges\": [\n    {\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"}\n  ],\n  \"payment_terms\": [\n    {\n      \"slug\": \"{{purchase_payment_term_slug}}\",\n      \"amount\": 4400000,\n      \"due_date\": \"2026-12-01\"\n    }\n  ]\n}"
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Amend PO (line unit)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/amend",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "amend"
+                  ]
+                },
+                "description": "S4-1 BR24: change the unit of an item line. items[] names the line by item_slug (the PO line slug, po_item_slug); unit_id is the item unit or a unit of its conversion. A line that sends unit_id also sends ordered_qty and unit_price in the new unit (400 otherwise). 409 PO_LINE_UNIT_LOCKED after the first shipment or receipt of the line; 422 at unit_id when the line has a cancelled quantity; 422 when the item-unit quantity breaks BR15 (FG whole, RM 2 decimals). Old-row PO (rm_id lines): 404 (BR3).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Supplier menjual per ROLL\",\n  \"items\": [\n    {\n      \"item_slug\": \"{{po_item_slug}}\",\n      \"unit_id\": {{purchase_unit_id}},\n      \"ordered_qty\": 3,\n      \"unit_price\": 100000\n    }\n  ]\n}"
                 }
               },
               "response": []
@@ -21013,7 +21093,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po/candidates/{{rm_slug}}/suppliers",
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/{{item_id}}/suppliers",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -21023,7 +21103,7 @@
                     "purchase",
                     "po",
                     "candidates",
-                    "{{rm_slug}}",
+                    "{{item_id}}",
                     "suppliers"
                   ]
                 },
@@ -21043,7 +21123,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{rm_slug}}/suppliers",
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{item_id}}/suppliers",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -21054,7 +21134,7 @@
                     "po",
                     "candidates",
                     "fragrance",
-                    "{{rm_slug}}",
+                    "{{item_id}}",
                     "suppliers"
                   ]
                 },
@@ -21079,7 +21159,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{rm_slug}}/add-to-draft",
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{item_id}}/add-to-draft",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -21090,7 +21170,7 @@
                     "po",
                     "candidates",
                     "fragrance",
-                    "{{rm_slug}}",
+                    "{{item_id}}",
                     "add-to-draft"
                   ]
                 },
@@ -21130,7 +21210,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{rm_slug}}/work-order/approve",
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{item_id}}/work-order/approve",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -21141,7 +21221,7 @@
                     "po",
                     "candidates",
                     "fragrance",
-                    "{{rm_slug}}",
+                    "{{item_id}}",
                     "work-order",
                     "approve"
                   ]
@@ -21319,7 +21399,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{rm_slug}}/correction",
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{item_id}}/correction",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -21330,7 +21410,7 @@
                     "po",
                     "candidates",
                     "fragrance",
-                    "{{rm_slug}}",
+                    "{{item_id}}",
                     "correction"
                   ]
                 },
@@ -26002,85 +26082,8 @@
     },
     {
       "name": "Integration API",
-      "description": "Server-to-server Integration API v1. Base path: /api/integration/v1. Send an integration API key, never a user token: set integration_api_key to erp_<prefix>_<secret> locally and never commit it. Contract: docs/integration/openapi.v1.json.",
-      "item": [
-        {
-          "name": "Purchase Order",
-          "description": "Read-only purchase orders. Any one of integration:purchase-order:fragrance:read, :import:read, or :local:read opens both routes; the client reads only the PO categories it holds. A PO outside them answers 404, the same as an unknown number.",
-          "item": [
-            {
-              "name": "List open POs",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{integration_api_key}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/integration/v1/purchase-orders?take=50",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "integration",
-                    "v1",
-                    "purchase-orders"
-                  ],
-                  "query": [
-                    {
-                      "key": "take",
-                      "value": "50"
-                    },
-                    {
-                      "key": "cursor",
-                      "value": "",
-                      "disabled": true
-                    }
-                  ]
-                },
-                "description": "Open POs (ORDERED, PARTIALLY_RECEIVED) with a PO number, ordered by slug. take 1-100, default 50. Follow next_cursor until it is null."
-              }
-            },
-            {
-              "name": "Detail by PO number",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{integration_api_key}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/integration/v1/purchase-orders/:po_number",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "integration",
-                    "v1",
-                    "purchase-orders",
-                    ":po_number"
-                  ],
-                  "variable": [
-                    {
-                      "key": "po_number",
-                      "value": "{{integration_po_number}}"
-                    }
-                  ]
-                },
-                "description": "One numbered PO in any status (ORDERED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED). Use it for a PO that left the list."
-              }
-            }
-          ]
-        }
-      ]
+      "description": "Server-to-server Integration API v1. Base path: /api/integration/v1. Send an integration API key, never a user token: set integration_api_key to erp_<prefix>_<secret> locally and never commit it. Contract: docs/integration/openapi.v1.json. The Purchase Order requests are removed (item slice S4-1, BR19): /api/integration/v1/purchase-orders answers 404.",
+      "item": []
     },
     {
       "name": "OIDC",

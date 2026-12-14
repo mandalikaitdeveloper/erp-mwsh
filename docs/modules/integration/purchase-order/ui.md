@@ -1,5 +1,7 @@
 # Integration — Purchase orders — UI
 
+> **Removed** (item slice S4-1, BR19): the API key form no longer shows the purchase order scopes. See [PO and QC on items](../../purchase/po-qc-items/README.md). This file stays as history.
+
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/integration-client/`.
 Routes: `apps/web/src/app/(application)/integration-client/`. UIT document:
 [`docs/testing/integration-purchase-order-fe-uit.md`](../../../testing/integration-purchase-order-fe-uit.md) (8 Pass, 3 Not run, 2026-11-06).

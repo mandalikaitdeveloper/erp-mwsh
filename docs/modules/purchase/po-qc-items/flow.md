@@ -1,6 +1,6 @@
 # PO and QC on items — Flow
 
-Status: planned ([plan S4-1](../../../plans/2026-12-11-item-s4-1-po.md); S4-2 plan after S4-1 merges). States of the PO, the shipment, the QC incoming, and the lot do not change. This file holds the item
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plan after S4-1 merges). States of the PO, the shipment, the QC incoming, and the lot do not change. This file holds the item
 path, the unit conversion steps, and the cross-module calls.
 
 ## Main path

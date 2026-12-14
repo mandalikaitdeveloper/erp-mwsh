@@ -1,5 +1,7 @@
 # Integration — Purchase orders for integration clients
 
+> **Removed** (item slice S4-1, BR19): the endpoints, scopes, contract, and tests are gone; the paths answer 404. See [PO and QC on items](../../purchase/po-qc-items/README.md). This folder stays as history.
+
 Status: implemented on branch `feature/integration-purchase-order` (not merged) · Plan: [2026-11-05-integration-purchase-order](../../../plans/2026-11-05-integration-purchase-order.md)
 Owner modules: integration `apps/api/src/modules/integration/purchase-order/`; contract `packages/shared/src/integration/purchase-order/`, `packages/shared/src/integration/scope.ts`; read-only reuse of purchase `apps/api/src/modules/application/purchase/internal/`; web `apps/web/src/features/integration-client/`
 Base path: `/api/integration/v1/purchase-orders` (API key)
