@@ -49,6 +49,7 @@ Full list with `path:line`: `/tmp/purchase-production-batch/findings.md` (16 con
 | PB-BR8 | The first slice adds no link between a batch and a shipment row. The shipment form, QC Incoming, and receipt do not change. | User Q (Irisan 1) |
 | PB-BR9 | The stage of a batch is derived as in the card change: `WAITING` without days, `IN_PRODUCTION` with days, `READY_TO_SHIP` when finished (tracking `IP-BR6`). | `docs/plans/2026-12-14-purchase-tracking-inline-production.md` |
 | PB-BR10 | Every batch save checks the revision of that batch (409 `STALE_VERSION`), uses an idempotency key, and writes one entry to the change history that names the batch number. | FS10, FS12, DS-M07; BR20 |
+| PB-BR12 | A batch that is not finished and has no use in a shipment can be removed by purchasing (history keeps the entry). | ASSUMPTION A5 |
 | PB-BR11 | The item card on PO Tracking lists its batches. Each batch has its own buttons (`Tandai Selesai`, `Batalkan Selesai`, `Ubah Progres`). `Tambah Batch` sits at the item level. Layout is decided in the design (`ui.md`). | User, item cards request |
 
 ### Acceptance criteria (prefix `PB-`)
@@ -107,6 +108,7 @@ Full list with `path:line`: `/tmp/purchase-production-batch/findings.md` (16 con
 - ASSUMPTION A2 (Q5): the item status derives from the batches as in PB-BR5.
 - ASSUMPTION A3 (Q6): each old production row becomes batch 1.
 - ASSUMPTION A4 (Q9): `Batalkan Selesai` is refused when shipments use the batch quantity.
+- ASSUMPTION A5 (design): an unfinished batch without shipment use can be removed (`DELETE`). Confirm at the start bundle.
 
 ### Ready
 

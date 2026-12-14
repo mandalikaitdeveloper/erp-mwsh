@@ -371,3 +371,37 @@ with the button `Muat ulang`. The status buttons stay disabled until `Muat ulang
 | Tracking writer, active PO | allow | allow | allow |
 | Tracking writer, completed PO | deny | allow (correction note) | allow |
 | Tracking writer, cancelled PO | deny | deny | allow |
+
+## Change 2026-12-14 (planned: production batches)
+
+Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md) (PB-BR1 to PB-BR12, PB-AC1 to PB-AC13). This extends the item cards of the change 2026-12-14 (inline production status). The `Produksi` part of a card lists the batches of the item. PO Delivery cards do not change.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│ BOX 10ML MAGNET BIRU TUA                  Dipesan  1.000 Pcs    │
+│ PB10M-DB                                                        │
+│ Progres  ▓▓▓▓▓▓░░░░                                             │
+│ Batch 1 · 600 Pcs  [Siap kirim] [Tepat waktu]                   │
+│   Mulai 14 Des · 7 hari · ETA 21 Des · Aktual 14 Des – 20 Des   │
+│   [Batalkan Selesai] [Ubah Progres]                             │
+│ Batch 2 · 400 Pcs  [Diproduksi supplier]                        │
+│   Mulai 20 Des · 7 hari · ETA 27 Des · Aktual 20 Des – —        │
+│   [Tandai Selesai] [Ubah Progres]                               │
+│ Belum dialokasikan 0 Pcs                                        │
+├─────────────────────────────────────────────────────────────────┤
+│ [Tambah Batch]                                  PO Delivery →   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+| Element | Data | Action | Endpoint | Permission | AC |
+|---|---|---|---|---|---|
+| Batch row | batch number, quantity, stage pill, finish pill, one date line, blocker | Read | `GET /:poSlug` | tracking read + category | PB-AC1, PB-AC7, PB-AC12 |
+| `Tandai Selesai` / `Batalkan Selesai` (per batch) | batch revision, days, note | Saves `finished` | `PUT .../batches/:batchSlug` | tracking write + category | PB-AC3, PB-AC9, PB-AC10 |
+| `Ubah Progres` (per batch) | batch | Opens the dialog: `Kuantitas`, `Lama Produksi (hari)`, `Catatan kendala supplier`, `Catatan koreksi` | same | tracking write + category | PB-AC1, PB-AC2 |
+| `Tambah Batch` (item footer) | net quantity, unallocated quantity | Opens the same dialog for a new batch; `Kuantitas` defaults to the unallocated quantity | `POST .../batches` | tracking write + category | PB-AC1, PB-AC2 |
+| `Hapus Batch` (in the dialog, unfinished batch only) | batch | `ConfirmDialog`, then removes | `DELETE .../batches/:batchSlug` | tracking write + category | ASSUMPTION A5 |
+| `Belum dialokasikan` line | `unallocated_qty` | Read; hidden at 0 | `GET /:poSlug` | tracking read + category | PB-AC1 |
+
+Rules of the item card (tracking `IP-BR1` to `IP-BR11`) apply per batch: at most two buttons per batch row, `ConfirmDialog` for `Batalkan Selesai`, the notices for a stale or uncertain answer, and no inline status button in CORRECTION mode. An item with one batch shows it without the header `Batch 1` noise only when the item has never been split: it shows `Batch 1 · <quantity>` always, so the first split is not a surprise. A refused `Batalkan Selesai` (PB-AC9) shows the `Alert` `Batch sudah dikirim. Batalkan pengiriman dulu.` above the cards. The total of a new batch above the net quantity shows at the field `Kuantitas`: `Total batch melebihi jumlah pesanan.`
+
+Permission matrix: as the item card change; `Tambah Batch`, the batch buttons, and `Hapus Batch` need the tracking write key and an EDIT mode PO; a completed PO (CORRECTION) allows `Ubah Progres` with the correction note only.

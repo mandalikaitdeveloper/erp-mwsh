@@ -60,3 +60,18 @@ See the Purchase → Tracking folder in the repository Postman collection for re
 production days and transit days replace the finish date and ETA inputs (BR17, BR26); the first payment starts production
 (BR15). The termin-tracking `ui.md`, `api.md`, `data.md`, and `flow.md` (sections S2 and S3) are the design. This module's
 rules BR22 (manual ETA) and BR29 (production dates) apply with days as the input.
+
+## Change 2026-12-14 (planned: production batches)
+
+Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md). Additive contract (H06). Permission keys do not change.
+
+| Method | Path | Purpose | Permission | Success | Errors | Consumer |
+| --- | --- | --- | --- | --- | --- | --- |
+| POST | `/:poSlug/items/:poItemSlug/batches` | Add a batch (`quantity`, optional `production_days`, optional `blocker_note`, `idempotency_key`). Refuses a total above the net quantity: 422. | Tracking write | 201 | 400, 401, 403, 404, 409, 422 | [Item card](ui.md#change-2026-12-14-planned-production-batches) |
+| PUT | `/:poSlug/items/:poItemSlug/batches/:batchSlug` | Set the progress of one batch: `expected_revision`, `stage`, `quantity`, `production_days`, `blocker_note`, `finished`, `reason` (completed PO), `idempotency_key`. `finished: false` is refused (422 `BATCH_SHIPPED`) when active shipments use the quantity. | Tracking write | 200 | 400, 401, 403, 404, 409, 413, 422 | Item card, dialog |
+| DELETE | `/:poSlug/items/:poItemSlug/batches/:batchSlug` | Remove a batch that is not finished and has no use in a shipment (ASSUMPTION A5). Needs `expected_revision`. | Tracking write | 200 | 401, 403, 404, 409, 422 | Item card |
+
+- `GET /:poSlug` items add `batches[]` (slug, `batch_no`, `quantity`, stage, days, dates, `check_required`, `blocker_note`, `revision`), `finished_qty`, and `unallocated_qty`. The existing `production` object stays as the summary of the item.
+- The present `PUT /:poSlug/items/:poItemSlug/production` keeps working for an item with exactly one batch and acts on it. With two or more batches it returns 409 `BATCH_REQUIRED`. The web app moves to the batch endpoints in this change.
+- `POST` and `PATCH` of shipments: the quantity check of BR31 adds `finished_qty` minus the quantity of the other active shipments of the item. Above it: 422 `QUANTITY_NOT_FINISHED` (PB-BR3). The check runs under the PO row lock with the write (D14).
+- Every batch command writes one `PurchaseTrackingChange` row that names the batch number, with the same replay rules as production (PB-BR10).

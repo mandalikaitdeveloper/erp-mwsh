@@ -35,3 +35,34 @@ Foreign keys restrict deletion of referenced PO data. Retain current tracking re
 - Display payment state from the PO. Use calendar days in Asia/Jakarta for overdue, with `jakartaDay` from `purchase/internal/purchase-order.shared.ts:749`.
 - For active POs, flag follow-up for overdue arrival, a production blocker or excess shipped quantity. Show a missing ETA separately. History shows recorded facts and the quantity discrepancy.
 - Keep the unit on each quantity. Scope first, then group totals by unit. Index the PO history and shipment list access paths and use stable paging.
+
+## Change 2026-12-14 (planned: production batches)
+
+Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md) (PB-BR1 to PB-BR12).
+
+### Approach
+
+| Option | Cost | Risk | Reversible |
+| --- | --- | --- | --- |
+| A. Add a batch table. The production row stays as the item level summary, written by the service in the same transaction. | One table, one data migration, no change for the 16 readers of production | The summary and the batches can drift: one writer (the batch command) and a test keep them equal | Yes: drop the table, the summary row stays valid |
+| B. Replace the production row by batches and derive the item level everywhere. | Every reader changes (lists, timeline, payment start) | High: 16 consumers and the production DB | No |
+
+Recommendation: A. The first slice then changes only the writers and the shipment gate.
+
+### Records
+
+| Record | Owns | Invariants |
+| --- | --- | --- |
+| `PurchaseTrackingProductionBatch` (`purchase_tracking_production_batches`) | One slice of one PO Item: `batch_no`, `quantity`, `stage`, `production_days`, planned and actual start and finish, `check_required`, `blocker_note`, `revision`, audit fields, a unique `slug` | Unique `[po_item_id, batch_no]`. CHECK `quantity > 0`, `revision >= 1`, days between 1 and 999, the planned and actual dates coherent, and `planned_finish_date = planned_start_date + production_days` when days are set (same rules as `purchase_tracking_productions`, migration `20261120130000_purchase_order_tracking`). Composite FK `[po_item_id, po_id]` to the PO Item, `ON DELETE RESTRICT`. |
+| `PurchaseTrackingProduction` (summary) | Item level view: start = earliest batch start, planned finish = latest batch ETA, actual finish = latest batch ATA only when the finished quantity equals the net quantity, stage derived, `check_required` = any batch, `revision` bumped on each batch command | Written only inside the batch command transaction. A PO Item without a batch keeps its row (legacy rows get batch 1 by the migration). |
+
+The sum of `quantity` of the batches of one PO Item never exceeds the net ordered quantity (ordered minus cancelled). The service checks it under the PO row lock (D11 to D14). A PO amendment that lowers the net quantity below the sum does not change batches; the next batch save is checked against the new quantity (PB-AC13).
+
+### Migration (PB-BR6)
+
+One migration, `migrate deploy` only (never a reset). Steps: create the table and its constraints; insert one batch 1 for each row of `purchase_tracking_productions` with `quantity` = the net ordered quantity of its PO Item, and copy stage, days, dates, `check_required`, `blocker_note`, and `revision`; the production row stays. The `migration` test checks the row counts and a sample row on a clone (`test:migration`). Before the design adds a CHECK, grep the migrations for CHECKs on the columns (L261).
+
+### Read calculations (delta)
+
+- `finished_qty` of an item = the sum of `quantity` of batches with an actual finish. `shippable` (BR31) becomes the minimum of the present BR31 value and `finished_qty` minus the quantity of active shipments (PB-BR3).
+- `unallocated_qty` = net ordered quantity minus the sum of batch quantities.

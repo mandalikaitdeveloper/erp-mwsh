@@ -43,3 +43,26 @@ Return a stored result only to an actor with current action and category grants.
 Record an operational activity event after the first successful write. Use the existing act-as audit identity. Keep detailed production notes, shipment references and before and after values in restricted tracking history. Keep the operational event minimal.
 
 The read path combines scoped PO data, tracking data and QC supplier coverage. Reuse coverage in batches for the selected PO Items. The tracking service reads external domain facts through the existing Purchase helpers. PO lifecycle, Forecast RM, integration PO readers and QC posting keep their existing contracts.
+
+## Change 2026-12-14 (planned: production batches)
+
+Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md).
+
+State of one batch (stage is derived, PB-BR9):
+
+```
+WAITING --days set--> IN_PRODUCTION --Tandai Selesai--> READY_TO_SHIP
+                        ^                                   |
+                        +--------- Batalkan Selesai --------+   (refused while shipments use the quantity)
+```
+
+Batch command (add, set progress, remove), in one transaction:
+
+1. Lock the PO row. Check the PO status, the batch ownership, the expected revision, and the command key (replay returns the stored result).
+2. Check the quantity rules: the sum of batch quantities at most the net quantity; `finished: false` not while active shipments use the quantity.
+3. Write the batch. Recompute the item summary row from all batches of the item (start, ETA, ATA, stage, `check_required`) and bump its revision.
+4. Write one change row. Commit.
+
+Shipment save (BR37 replaced): under the same PO lock, the item quantity of the shipment is at most `finished_qty` minus the quantity of the other active shipments of the item.
+
+First payment (BR30): the auto start creates batch 1 with the whole net quantity for an item without batches, and sets `check_required`. An item that already has batches is left as it is.
