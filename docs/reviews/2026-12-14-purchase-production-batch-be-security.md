@@ -1,6 +1,6 @@
 # Backend security review: PO Tracking production batches
 
-Scope: apps/api (modules/application/purchase/tracking, modules/application/purchase/internal/tracking-auto-start.shared.ts, prisma/migrations/20261214080123_tracking_production_batches), packages/shared/src/purchase/tracking
+Scope: apps/api (modules/application/purchase/tracking, modules/application/purchase/internal/tracking-auto-start.shared.ts, prisma/migrations/20261214130000_tracking_production_batches), packages/shared/src/purchase/tracking
 Skill: backend-security-review
 Findings: none
 Remediation: none needed

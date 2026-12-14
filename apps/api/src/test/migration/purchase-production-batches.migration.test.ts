@@ -7,7 +7,7 @@ import { cleanupTracking, day, seedProduction, seedTrackingPo } from "../purchas
 // Production batches migration (PB-BR2, PB-BR6, PB-AC8, PB-AC15). Runs on the real migrated tables (L021). The backfill
 // statement is read from the migration file and run again on production rows seeded after the migration, so the test proves the
 // shipped SQL and its re-run behavior.
-const MIGRATION = new URL("../../../prisma/migrations/20261214080123_tracking_production_batches/migration.sql", import.meta.url);
+const MIGRATION = new URL("../../../prisma/migrations/20261214130000_tracking_production_batches/migration.sql", import.meta.url);
 // The text after the marker starts inside the comment line: drop that line and the comment lines that follow.
 const BACKFILL = readFileSync(MIGRATION, "utf8").split("-- PB-BR6")[1]!.split("\n").slice(1).filter((line) => !line.startsWith("--")).join("\n");
 
