@@ -335,8 +335,28 @@ sets the stage on `finished`.
 
 ### PO Delivery
 
-`Item PO` keeps the same first three columns as above and the `Aksi` column last (`Kirim`, same rules as before). It has no
-production cell and no production edit (BR9).
+This replaces the column list of PO Delivery in the 2026-12-13 change (`Item PO`, `Dipesan`, `Progres`, `Pengiriman`). The
+first three columns stay the same as the table above. The last column is now named `Aksi` and holds the button `Kirim`.
+The BR38 rules of `Kirim` (finished item, shippable quantity, editable PO, document keys) stay unchanged. The page has no
+production cell, no production edit, and no status button (BR9). A row shows at most one button.
+
+### Action set per row
+
+| View | Row state | `Aksi` buttons | In the production cell |
+|---|---|---|---|
+| PO Tracking | EDIT, no started production | `Atur Produksi`, `PO Delivery` | none |
+| PO Tracking | EDIT, started | `Tandai Selesai`, `PO Delivery` | edit icon |
+| PO Tracking | EDIT, finished | `Batalkan Selesai`, `PO Delivery` | edit icon |
+| PO Tracking | CORRECTION, record exists | `PO Delivery` | edit icon (correction note required) |
+| PO Tracking | read-only | `PO Delivery` | none |
+| PO Delivery | shippable item | `Kirim` | – |
+
+### Save and errors
+
+The inline action uses the same save hook as the dialog (BR7). One request per row at a time. A stale revision
+(409 `STALE_VERSION`) reads the detail again and shows the `Alert` `Data item berubah. Periksa baris lalu ulangi.`
+A network error or a server error shows the `Alert` `Hasil belum pasti. Periksa baris item.` with the button `Muat ulang`.
+The retry sends the same payload and key.
 
 ### Sidebar
 
