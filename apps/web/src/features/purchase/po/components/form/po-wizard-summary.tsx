@@ -39,7 +39,8 @@ const chargeValueText = (charge: NonNullable<PurchaseOrderFormValues["charges"]>
 type PoWizardSummaryProps = {
     supplierLabel: string;
     values: PurchaseOrderFormValues;
-    rmLabels: Readonly<Record<string, string>>;
+    /** "SKU - name" by item id. */
+    itemLabels: Readonly<Record<string, string>>;
     totals: { total: string; supplierPayable: string; totalIdr: string | null };
     /** Problems of the current form values. */
     issues: readonly WizardIssue[];
@@ -63,7 +64,7 @@ function ProblemList({ label, problems, onEditStep }: ProblemListProps) {
     );
 }
 
-export function PoWizardSummary({ supplierLabel, values, rmLabels, totals, issues, serverMissing, onEditStep }: PoWizardSummaryProps) {
+export function PoWizardSummary({ supplierLabel, values, itemLabels, totals, issues, serverMissing, onEditStep }: PoWizardSummaryProps) {
     const currency = values.currency ?? "IDR";
     const formProblems = issues.map((issue) => ({ key: `field:${issue.path}`, message: issue.message, step: wizardStepForPath(issue.path) }));
     const savedProblems = [...new Set(serverMissing)].map((key) => ({ key: `gate:${key}`, message: incompleteKeyMessage(key), step: wizardStepForIncompleteKey(key) }));
@@ -88,10 +89,10 @@ export function PoWizardSummary({ supplierLabel, values, rmLabels, totals, issue
             <Section step="material" onEdit={onEditStep}>
                 <ul className="flex flex-col gap-2">
                     {(values.items ?? []).map((item, index) => (
-                        <li key={`${item.rm_slug}:${index}`} className="text-sm">
-                            <span className="block font-bold">{rmLabels[item.rm_slug] ?? (item.rm_slug || "-")}</span>
+                        <li key={`${item.item_id}:${item.unit_id}:${index}`} className="text-sm">
+                            <span className="block font-bold">{itemLabels[item.item_id] ?? (item.item_id || "-")}</span>
                             <span className="text-xs text-muted-foreground">
-                                Qty {formatQuantity(Number(item.ordered_qty))} · Harga {formatUnitPrice(Number(item.unit_price), currency)}
+                                Qty {formatQuantity(Number(item.ordered_qty))}{item.unit_name ? ` ${item.unit_name}` : ""} · Harga{item.unit_name ? ` / ${item.unit_name}` : ""} {formatUnitPrice(Number(item.unit_price), currency)}
                                 {item.allocations.length > 0 && ` · ${item.allocations.map((a) => `WO #${a.work_order_id}`).join(", ")}`}
                             </span>
                         </li>

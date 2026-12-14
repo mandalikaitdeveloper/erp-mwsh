@@ -38,13 +38,13 @@ import { PoCorrectionProvider, itemPatchSetter } from "./po-correction-context";
 import { PoCorrectionPanel } from "./po-correction-panel";
 import { PoWizardFooter, PoWizardStepper } from "./po-wizard-chrome";
 import { PoWizardSummaryStep } from "./po-wizard-summary-step";
-import { RmLabelsContext, toLabelMap } from "./po-rm-labels";
+import { ItemLabelsContext, itemLabel, toLabelMap } from "./po-rm-labels";
 import { PoUnsavedReview } from "./po-unsaved-review";
 import { useStaleDraftReload } from "./use-stale-draft-reload";
 import { formSubtotal } from "./po-form-subtotal";
 import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 import { useIncompleteKeys } from "./use-incomplete-keys";
-import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
+import { useSupplierItemSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
 import { type PurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
 
@@ -78,7 +78,7 @@ export function PurchaseOrderEditor({
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
     // immediately go stale again with the prop's original value.
     const [knownVersion, setKnownVersion] = useState<number | undefined>(initial?.version);
-    const rmLabels = useRef(new Map((initial?.items ?? []).map((item) => [item.rm.slug, item.rm.name]))).current;
+    const itemLabels = useRef(new Map((initial?.items ?? []).flatMap((line) => (line.item ? [[line.item.id, itemLabel(line.item)] as const] : [])))).current;
     const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
     const form = useForm<PurchaseOrderFormValues>({
@@ -95,7 +95,7 @@ export function PurchaseOrderEditor({
         control: form.control,
         name: "items",
     });
-    const { onSupplierRmTransitionChange, blockSubmitWhileTransitioning } = useSupplierRmSubmitGuard(form, fields);
+    const { onSupplierItemTransitionChange, blockSubmitWhileTransitioning } = useSupplierItemSubmitGuard(form, fields);
     const inWizard = wizard !== undefined;
     const showStep = (id: PurchaseOrderWizardStep) => !inWizard || wizard.step === id;
     const { isDirty } = form.formState;
@@ -114,7 +114,7 @@ export function PurchaseOrderEditor({
         ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
         : supplierMasterOptions;
     const { reloading, failed: reloadFailed, unsaved, setUnsaved, reload: reloadAfterConflict } = useStaleDraftReload({
-        form, slug: initial?.slug, rmLabels,
+        form, slug: initial?.slug, itemLabels,
         labels: () => ({ supplier: toLabelMap(supplierOptions) }),
         onReloaded: (fresh) => { setKnownVersion(fresh.version); setConflict(false); },
     });
@@ -261,7 +261,7 @@ export function PurchaseOrderEditor({
     const summaryValues = { ...formValues, charges: formValues.charges?.map((charge) => ({ ...charge, treatment: resolveChargePair(charge, chargeCategories.bySlug).treatment ?? null })) };
 
     return (
-        <RmLabelsContext.Provider value={rmLabels}>
+        <ItemLabelsContext.Provider value={itemLabels}>
         <Form methods={form} onSubmit={onFormSubmit} className="flex flex-col gap-5">
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
                 <PoCorrectionPanel />
@@ -284,7 +284,7 @@ export function PurchaseOrderEditor({
                         <div id="po-editor-items" data-wizard-step="material" hidden={!showStep("material")} className="flex flex-col gap-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
                             {fields.map((field, index) => (
-                                <PoLineEditor key={field.id} index={index} onRemove={fields.length > 1 ? () => removeLine(index) : undefined} selectedRmSlugs={items.map((item) => item.rm_slug)} currency={displayCurrency} exchangeRate={negotiatedRate} supplierSlug={supplierSlug || undefined} isEditing={Boolean(initial)} lineId={field.id} onSupplierRmTransitionChange={onSupplierRmTransitionChange} />
+                                <PoLineEditor key={field.id} index={index} onRemove={fields.length > 1 ? () => removeLine(index) : undefined} currency={displayCurrency} exchangeRate={negotiatedRate} supplierSlug={supplierSlug || undefined} isEditing={Boolean(initial)} lineId={field.id} onSupplierItemTransitionChange={onSupplierItemTransitionChange} />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>+ Tambah Baris</Button>
                             <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
@@ -307,7 +307,7 @@ export function PurchaseOrderEditor({
                                 values={summaryValues}
                                 initial={initial}
                                 supplierLabel={selectedSupplier ? [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") : (initial?.supplier.name ?? "")}
-                                rmLabels={Object.fromEntries(rmLabels)}
+                                itemLabels={Object.fromEntries(itemLabels)}
                                 totals={{ total: grandTotalDisplay, supplierPayable: formatCurrencyAmount(chargePreview.supplierPayable, displayCurrency), totalIdr: grandTotalIdrDisplay }}
                                 onEditStep={wizard.onStepChange}
                             />
@@ -356,6 +356,6 @@ export function PurchaseOrderEditor({
                 )}
             </PoCorrectionProvider>
         </Form>
-        </RmLabelsContext.Provider>
+        </ItemLabelsContext.Provider>
     );
 }

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, rmLineSeed } from "../fixtures";
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = ResizeObserverMock;
@@ -14,8 +14,9 @@ const setAtomMock = vi.fn();
 
 // FQ03 (CODE branch w8 F1): the component test mocks the feature hook modules, not the services below them. The body
 // that reaches the service and the real 422 mapping are in po-editor.wo-single-approval.integration.test.tsx.
-vi.mock("@/features/purchase/po/use.po", () => ({
+vi.mock("@/features/purchase/po/use.po", async () => ({
     useFormPurchaseOrder: () => ({ create: { mutateAsync: vi.fn(), isPending: false }, replace: { mutateAsync: vi.fn(), isPending: false } }),
+    usePurchaseOrderItemOptions: (await import("../fixtures")).emptyEditorDataHooks.itemOptions,
 }));
 vi.mock("@/features/purchase/po/use.po-supplier-options", async () => ({
     usePurchaseOrderSupplierOptions: (await import("../fixtures")).emptyEditorDataHooks.supplierOptions,
@@ -25,9 +26,6 @@ vi.mock("@/features/warehouse/use.warehouse", async () => ({
 }));
 vi.mock("@/features/master/exchange-rate/use.exchange-rate", async () => ({
     useExchangeRates: (await import("../fixtures")).emptyEditorDataHooks.exchangeRates,
-}));
-vi.mock("@/features/inventory/rm/use.rm", async () => ({
-    useInventoryRMQuery: (await import("../fixtures")).emptyEditorDataHooks.inventoryRmQuery,
 }));
 vi.mock("@/features/master/charge-category/use.charge-category-picker", async () => {
     const { chargeCategorySelectorFake } = await import("../fixtures");
@@ -47,7 +45,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 // Two lines; the detail lists B first and A second (AC35). Line A has a Work Order allocation.
-const base = buildPurchaseOrder({ items: [{ rmSlug: "rm-b", qty: 10, price: 5 }, { rmSlug: "rm-a", qty: 80, price: 5 }] });
+const base = buildPurchaseOrder({ itemLines: [rmLineSeed("rm-b", 10, 5), rmLineSeed("rm-a", 80, 5)] });
 const withAllocation = (): ResponsePurchaseOrderDTO => ({
     ...base,
     destination_warehouse: { slug: "wh-rm", name: "Gudang RM" },

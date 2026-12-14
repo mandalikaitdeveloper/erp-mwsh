@@ -10,14 +10,14 @@ afterEach(cleanup);
 
 const values = {
     supplier_slug: "sup-a", po_date: "2026-11-19", expected_delivery_date: "2026-11-30", currency: "IDR", notes: "Kirim pagi",
-    items: [{ rm_slug: "kertas", ordered_qty: "10", manual_qty: "0", unit_price: "1000", sync_master_price: false, allocations: [{ work_order_id: 7, allocated_qty: "10" }] }],
+    items: [{ item_id: "kertas", unit_id: 11, ordered_qty: "10", manual_qty: "0", unit_price: "1000", sync_master_price: false, allocations: [{ work_order_id: 7, allocated_qty: "10" }] }],
     charges: [{ label: "Ongkir", charge_type: "FIXED", percent_value: "", fixed_amount: "500", category_slug: "ongkir" }],
     payment_terms: [{ percent_of_total: "100", due_date: "2026-12-15" }],
 } as PurchaseOrderFormValues;
 
 const baseProps = {
     supplierLabel: "SUP-A - Supplier A", values,
-    rmLabels: { kertas: "Kertas A4" }, totals: { total: "Rp10.500", supplierPayable: "Rp10.500", totalIdr: null },
+    itemLabels: { kertas: "KRT-A4 - Kertas A4" }, totals: { total: "Rp10.500", supplierPayable: "Rp10.500", totalIdr: null },
     issues: [], serverMissing: [], onEditStep: vi.fn(),
 };
 
@@ -26,7 +26,7 @@ describe("PoWizardSummary (read-only)", () => {
         render(<PoWizardSummary {...baseProps} />);
         expect(screen.getByText("SUP-A - Supplier A")).toBeDefined();
         expect(screen.queryByText("Gudang Tujuan")).toBeNull();
-        expect(screen.getByText("Kertas A4")).toBeDefined();
+        expect(screen.getByText("KRT-A4 - Kertas A4")).toBeDefined();
         expect(screen.getByText("Kirim pagi")).toBeDefined();
         expect(screen.getByText("Terhutang ke supplier: Rp10.500")).toBeDefined();
         expect(screen.queryByRole("textbox")).toBeNull();
@@ -35,9 +35,14 @@ describe("PoWizardSummary (read-only)", () => {
     test("each section links back to the step that owns its values", () => {
         render(<PoWizardSummary {...baseProps} />);
         fireEvent.click(screen.getByRole("button", { name: "Ubah Supplier dan Tujuan" }));
-        fireEvent.click(screen.getByRole("button", { name: "Ubah Material" }));
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Item" }));
         fireEvent.click(screen.getByRole("button", { name: "Ubah Biaya dan Termin" }));
         expect(baseProps.onEditStep.mock.calls.map(([step]) => step)).toEqual(["supplier", "material", "charges"]);
+    });
+
+    test("BR6: a line names its unit beside the quantity and the price", () => {
+        render(<PoWizardSummary {...baseProps} values={{ ...values, items: [{ ...values.items[0]!, unit_id: 12, unit_name: "ROLL", ordered_qty: "3", unit_price: "100000" }] } as PurchaseOrderFormValues} />);
+        expect(screen.getByText(/Qty 3 ROLL · Harga \/ ROLL Rp100\.000/)).toBeDefined();
     });
 
     test("formats dates, quantities and money with the shared formatters", () => {
@@ -143,7 +148,7 @@ describe("PoUnsavedReview", () => {
 
 describe("PoWizardSummaryStep", () => {
     const initial = { completeness_missing: ["expected_delivery_date", "payment_terms"] } as never;
-    const props = { initial, supplierLabel: "SUP-A", rmLabels: {}, totals: baseProps.totals, onEditStep: vi.fn() };
+    const props = { initial, supplierLabel: "SUP-A", itemLabels: {}, totals: baseProps.totals, onEditStep: vi.fn() };
 
     test("keeps a saved gap the form does not answer and drops one it now answers", () => {
         const { rerender } = render(<PoWizardSummaryStep {...props} values={{ ...values, expected_delivery_date: "" } as PurchaseOrderFormValues} />);

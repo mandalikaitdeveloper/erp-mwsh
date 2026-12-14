@@ -7,19 +7,19 @@ type PoWizardSummaryStepProps = {
     values: PurchaseOrderFormValues;
     initial: ResponsePurchaseOrderDTO | undefined;
     supplierLabel: string;
-    rmLabels: Readonly<Record<string, string>>;
+    itemLabels: Readonly<Record<string, string>>;
     totals: { total: string; supplierPayable: string; totalIdr: string | null };
     onEditStep: (step: PurchaseOrderWizardStep) => void;
 };
 
 /** Step 4: checks the current values, and lists only the gaps of the last save that those values still have. */
-export function PoWizardSummaryStep({ values, initial, supplierLabel, rmLabels, totals, onEditStep }: PoWizardSummaryStepProps) {
+export function PoWizardSummaryStep({ values, initial, supplierLabel, itemLabels, totals, onEditStep }: PoWizardSummaryStepProps) {
     const check = PurchaseOrderFormSchema.safeParse(values);
     return (
         <PoWizardSummary
             supplierLabel={supplierLabel}
             values={values}
-            rmLabels={rmLabels}
+            itemLabels={itemLabels}
             totals={totals}
             issues={check.success ? [] : check.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }))}
             serverMissing={serverGapsStillOpen(initial?.completeness_missing ?? [], values)}

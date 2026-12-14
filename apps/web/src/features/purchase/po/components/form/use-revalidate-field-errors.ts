@@ -4,7 +4,7 @@ import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 type Path = FieldPath<PurchaseOrderFormValues>;
 
-/** Paths of the leaf errors, nested field-array paths included (`items.1.rm_slug`). A leaf error has a `type`; `root` is skipped. */
+/** Paths of the leaf errors, nested field-array paths included (`items.1.item_id`). A leaf error has a `type`; `root` is skipped. */
 function errorPaths(errors: FieldErrors<PurchaseOrderFormValues>): Path[] {
     const paths: Path[] = [];
     const walk = (node: unknown, path: string) => {
@@ -24,11 +24,11 @@ function errorPaths(errors: FieldErrors<PurchaseOrderFormValues>): Path[] {
 
 /**
  * Error types that a `setError` call places in the PO editor: `server` (`handleApiFormError`, incomplete keys, the
- * discount rule), `validation` (a failed payload check) and `supplier-rm-query` (the RM list of a new supplier is still
- * loading). The schema cannot reproduce them, so a re-validation would clear them without any client rule confirming
- * that they are resolved. Add a new `setError` type of the PO editor here.
+ * discount rule), `validation` (a failed payload check) and `supplier-item-query` (the item list of a new supplier is
+ * still loading). The schema cannot reproduce them, so a re-validation would clear them without any client rule
+ * confirming that they are resolved. Add a new `setError` type of the PO editor here.
  */
-const MANUAL_ERROR_TYPES = new Set(["server", "validation", "supplier-rm-query"]);
+const MANUAL_ERROR_TYPES = new Set(["server", "validation", "supplier-item-query"]);
 
 /**
  * Re-validate the fields that show an error when a value changes.

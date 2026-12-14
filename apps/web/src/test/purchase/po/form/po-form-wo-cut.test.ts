@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PurchaseOrderFormSchema } from "@/features/purchase/po/components/form/po.form.schema";
 import { cutAllocationsToOrdered, toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
+import { ITEM_SHR10, UNIT_PCS } from "../fixtures";
 
 const line = (orderedQty: string, allocations: { work_order_id: number; allocated_qty: string }[]) => ({
     supplier_slug: "sup", po_date: "2026-10-13", currency: "IDR" as const,
     items: [{
-        rm_slug: "rm-1", ordered_qty: orderedQty, manual_qty: "0", unit_price: "10", allocations,
+        item_id: ITEM_SHR10, unit_id: UNIT_PCS, ordered_qty: orderedQty, manual_qty: "0", unit_price: "10", allocations,
         sync_master_price: false, override_reason: "", manual_reason: "Sebagian",
     }],
 });

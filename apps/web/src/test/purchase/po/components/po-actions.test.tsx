@@ -58,7 +58,7 @@ import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-d
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { AmendDrawer } from "@/features/purchase/po/components/actions/amend-drawer";
 import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
-import { WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
+import { ITEM_KA06, SHR10_ROLL_LINE_FIELDS, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -118,6 +118,8 @@ const po: ResponsePurchaseOrderDTO = {
     open_qty: 0,
     items: [{
         slug: "item-1",
+        ...SHR10_ROLL_LINE_FIELDS,
+        // The cancel dialog still reads `rm` until plan T21 moves it to the item fields.
         rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
         ordered_qty: 10,
         net_received_qty: 5,
@@ -274,16 +276,16 @@ describe("PO lifecycle dialogs", () => {
     test("shared currency control resets price fields and preserves the amend reason", async () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ganti mata uang" } });
-        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "125" } });
+        fireEvent.change(screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10"), { target: { value: "125" } });
 
         fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
         fireEvent.click(await screen.findByRole("option", { name: "USD" }));
-        await waitFor(() => expect((screen.getByLabelText("Harga baru RM-A RM A") as HTMLInputElement).value).toBe(""));
+        await waitFor(() => expect((screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10") as HTMLInputElement).value).toBe(""));
         expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe("Ganti mata uang");
 
         fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
         fireEvent.click(await screen.findByRole("option", { name: "IDR" }));
-        await waitFor(() => expect((screen.getByLabelText("Harga baru RM-A RM A") as HTMLInputElement).value).toBe("100"));
+        await waitFor(() => expect((screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10") as HTMLInputElement).value).toBe("100"));
     });
 
     test("a rejected currency amend keeps untouched term shares while prices change", async () => {
@@ -294,12 +296,12 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
         fireEvent.click(await screen.findByRole("option", { name: "USD" }));
         fireEvent.change(screen.getByLabelText("Kurs kesepakatan"), { target: { value: "16000" } });
-        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "0.5" } });
+        fireEvent.change(screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10"), { target: { value: "0.5" } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ganti mata uang" } });
         await waitFor(() => expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).value).toBe("2.5"));
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Periksa perubahan")).toBeDefined();
-        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "0.6" } });
+        fireEvent.change(screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10"), { target: { value: "0.6" } });
         await waitFor(() => expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).value).toBe("3"));
         expect((screen.getByLabelText("Nominal termin 2") as HTMLInputElement).value).toBe("$3,00");
     });
@@ -419,7 +421,7 @@ describe("PO lifecycle dialogs", () => {
         amendMock.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Revisi" } });
-        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "110" } });
+        fireEvent.change(screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10"), { target: { value: "110" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
         expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
@@ -453,7 +455,7 @@ describe("PO lifecycle dialogs", () => {
         }));
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Revisi" } });
-        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "110" } });
+        fireEvent.change(screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10"), { target: { value: "110" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         const field = screen.getByText("Perkiraan Pengiriman", { selector: "label" }).parentElement;
@@ -627,6 +629,7 @@ describe("PO lifecycle dialogs", () => {
                 {
                     ...(po.items ?? [])[0]!,
                     slug: "item-2",
+                    item: { id: ITEM_KA06, sku: "KA-0.6MM", name: "Kawat 0.6", type: "RM" as const },
                     rm: { slug: "rm-b", code: "RM-B", name: "RM B", uom: "KG" },
                 },
             ],

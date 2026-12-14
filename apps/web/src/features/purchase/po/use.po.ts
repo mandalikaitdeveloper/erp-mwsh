@@ -179,6 +179,7 @@ export function usePurchaseOrderItemOptions({ supplierSlug, search, take, enable
         options: result.data?.items ?? [],
         isSuccess: result.isSuccess,
         isLoading: result.isLoading,
+        isFetching: result.isFetching,
         isError: result.isError,
         error: result.error,
         refetch: result.refetch,

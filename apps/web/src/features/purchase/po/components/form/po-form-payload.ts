@@ -79,7 +79,8 @@ export function toPurchaseOrderRequest(
             const allocatedQty = allocations.reduce((sum, allocation) => sum + allocation.allocated_qty, 0);
             return {
                 item_slug: item.item_slug,
-                rm_slug: item.rm_slug,
+                item_id: item.item_id,
+                unit_id: item.unit_id,
                 ordered_qty: orderedQty,
                 manual_qty: Math.max(0, orderedQty - allocatedQty),
                 manual_reason: item.manual_reason?.trim() || null,

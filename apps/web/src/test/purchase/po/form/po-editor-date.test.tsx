@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { ApiClientError } from "@/lib/api";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, rmLineSeed } from "../fixtures";
 
 class ResizeObserverMock {
     observe() {}
@@ -25,6 +25,7 @@ const getRatesMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: vi.fn(),
+    itemOptions: vi.fn().mockResolvedValue({ items: [] }),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     listSupplierOptions: (...args: unknown[]) => listSupplierOptionsMock(...args),
@@ -49,7 +50,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 // A DRAFT PO whose one WO allocation is in October 2026 (BR2): the PO date is locked to October.
 function woLockedDraft(): ResponsePurchaseOrderDTO {
-    const po = buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 10, price: 1000 }] });
+    const po = buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1000)] });
     po.po_date = new Date("2026-10-31T00:00:00.000Z");
     const item = po.items?.[0];
     if (!item) throw new Error("fixture has no item");

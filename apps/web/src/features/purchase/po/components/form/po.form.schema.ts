@@ -16,7 +16,11 @@ const sharedAllocation = sharedItem.shape.allocations.element;
 
 export const PurchaseOrderFormItemSchema = sharedItem.extend({
     // The shared schema has no message here, so Zod's English default would show.
-    rm_slug: z.string().trim().min(1, "Bahan baku wajib dipilih").max(255),
+    item_id: z.string().trim().min(1, "Item wajib dipilih").max(255),
+    // BR6: the line unit is the item unit or a unit of its conversion; 0 is "not chosen yet".
+    unit_id: z.number().int().positive("Satuan wajib dipilih"),
+    // FE-only: the name of the line unit, for the summary and the stale-draft review. Never sent.
+    unit_name: z.string().nullable().optional(),
     ordered_qty: numericText("Qty Pesan wajib diisi"),
     manual_qty: numericText("Manual Qty wajib diisi"),
     // A cleared textarea holds ""; toPurchaseOrderRequest sends it as null, so the form must not block that save.
@@ -28,8 +32,6 @@ export const PurchaseOrderFormItemSchema = sharedItem.extend({
     override_reason: z.string().trim().max(500).nullable().optional(),
     expected_delivery_date: z.string().nullable().optional(),
     allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),
-    // FE-only: the paired FG of the line RM (Kertas Tester); it decides whether FG warehouses are offered.
-    paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
     // FE-only: open Work Order quantity of the line (`item_extras[<item slug>].wo_open_qty`). A line with a Work Order
     // allocation whose quantity differs from it needs a reason (BR6). The server gate decides; this is the hint.
     wo_open_qty: z.number().nonnegative().nullable().optional(),
@@ -64,10 +66,14 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     // toPurchaseOrderRequest builds fields explicitly, so it is never sent.
     supplier_currency: RequestPurchaseOrderSchema.shape.currency,
 }).superRefine((value, ctx) => {
-    const seenRmSlugs = new Set<string>();
+    // BR7: one line per item and unit; one item in two units is two lines.
+    const seenItemUnits = new Set<string>();
     value.items.forEach((item, index) => {
-        if (seenRmSlugs.has(item.rm_slug)) ctx.addIssue({ code: "custom", path: ["items", index, "rm_slug"], message: "Raw Material tidak boleh duplikat dalam satu PO" });
-        seenRmSlugs.add(item.rm_slug);
+        const key = `${item.item_id}:${item.unit_id}`;
+        if (item.item_id !== "" && item.unit_id > 0) {
+            if (seenItemUnits.has(key)) ctx.addIssue({ code: "custom", path: ["items", index, "unit_id"], message: "Item dengan satuan yang sama tidak boleh duplikat dalam satu PO" });
+            seenItemUnits.add(key);
+        }
         // A WO quantity difference needs only `manual_reason` (BR6, server gate); `override_reason` is for a price.
         // Hotfix 2026-11-04 (user decision): `override_reason` is temporarily optional, for a price override and a currency mismatch.
         // BR7: `sync_master_price` is allowed on a currency mismatch; the link takes the PO currency with the price.

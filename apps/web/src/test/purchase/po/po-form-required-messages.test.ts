@@ -11,14 +11,23 @@ describe("PO form required field messages (Indonesian)", () => {
         expect(issueMessage(result, "supplier_slug")).toBe("Supplier wajib dipilih");
     });
 
-    it("an empty RM says Bahan baku wajib dipilih", () => {
-        const result = PurchaseOrderFormItemSchema.safeParse({ rm_slug: "", ordered_qty: "10", manual_qty: "0", unit_price: "1", master_unit_price: null, allocations: [] });
-        expect(issueMessage(result, "rm_slug")).toBe("Bahan baku wajib dipilih");
+    it("an empty item says Item wajib dipilih, and no unit says Satuan wajib dipilih", () => {
+        const result = PurchaseOrderFormItemSchema.safeParse({ item_id: "", unit_id: 0, ordered_qty: "10", manual_qty: "0", unit_price: "1", master_unit_price: null, allocations: [] });
+        expect(issueMessage(result, "item_id")).toBe("Item wajib dipilih");
+        expect(issueMessage(result, "unit_id")).toBe("Satuan wajib dipilih");
     });
 
     it("keeps the 255 character limit and trims", () => {
-        const base = { ordered_qty: "10", manual_qty: "0", unit_price: "1", master_unit_price: null, allocations: [] };
-        expect(PurchaseOrderFormItemSchema.safeParse({ ...base, rm_slug: "a".repeat(256) }).success).toBe(false);
-        expect(issueMessage(PurchaseOrderFormItemSchema.safeParse({ ...base, rm_slug: "   " }), "rm_slug")).toBe("Bahan baku wajib dipilih");
+        const base = { unit_id: 11, ordered_qty: "10", manual_qty: "0", unit_price: "1", master_unit_price: null, allocations: [] };
+        expect(PurchaseOrderFormItemSchema.safeParse({ ...base, item_id: "a".repeat(256) }).success).toBe(false);
+        expect(issueMessage(PurchaseOrderFormItemSchema.safeParse({ ...base, item_id: "   " }), "item_id")).toBe("Item wajib dipilih");
+    });
+
+    it("BR7: one item twice in the same unit is a field error on the unit; in two units it passes", () => {
+        const item = (unit_id: number) => ({ item_id: "00000000-0000-4000-8000-0000000000a1", unit_id, ordered_qty: "10", manual_qty: "0", unit_price: "1", master_unit_price: null, allocations: [] });
+        const header = { supplier_slug: "sup", po_date: "2026-11-23", currency: "IDR" as const, supplier_currency: "IDR" as const };
+        const duplicate = PurchaseOrderFormSchema.safeParse({ ...header, items: [item(11), item(11)] });
+        expect(issueMessage(duplicate, "items.1.unit_id")).toBe("Item dengan satuan yang sama tidak boleh duplikat dalam satu PO");
+        expect(PurchaseOrderFormSchema.safeParse({ ...header, items: [item(11), item(12)] }).success).toBe(true);
     });
 });

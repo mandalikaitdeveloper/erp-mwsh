@@ -1,13 +1,16 @@
 import { afterEach, describe, test, expect, vi } from "vitest";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import {
-    buildDefaultValues, defaultLine, lineMasterPrice, linkCurrencyMismatch, supplierCurrencyDefaults,
+    buildDefaultValues, defaultLine, itemQuantityText, lineMasterPrice, linkCurrencyMismatch, supplierCurrencyDefaults, unitOptionLabel,
 } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, ITEM_KA06, ITEM_SHR10, UNIT_PCS, UNIT_ROLL } from "../fixtures";
 
 const withExtras = (extras: NonNullable<ResponsePurchaseOrderDTO["item_extras"]>, patch: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({
-    ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 80, price: 5 }, { rmSlug: "rm-b", qty: 10, price: 5 }] }),
+    ...buildPurchaseOrder({ itemLines: [
+        { slug: "poi-rm-a", qty: 80, price: 5, unitId: UNIT_PCS, unitName: "PCS", ratio: { n: "1", d: "1" } },
+        { slug: "poi-rm-b", itemId: ITEM_KA06, sku: "KA-0.6MM", name: "Kawat 0.6", type: "RM", qty: 10, price: 5, unitId: UNIT_PCS, unitName: "PCS", ratio: { n: "1", d: "1" } },
+    ] }),
     supplier_currency: undefined,
     item_extras: extras,
     ...patch,
@@ -45,6 +48,38 @@ describe("buildDefaultValues reads the reason from item_extras (AC36)", () => {
         values.items[0]!.notes = "catatan baris baru";
         const payload = toPurchaseOrderRequest(values, 1);
         expect(payload.items?.[0]).toMatchObject({ item_slug: "poi-rm-a", notes: "catatan baris baru", manual_reason: "Sisa stok gudang kurang" });
+    });
+});
+
+describe("S4-1 line on items (BR6, BR18, AC7)", () => {
+    const rollLine = () => buildPurchaseOrder({ itemLines: [{ slug: "poi-1", qty: 3, price: 100000 }] });
+
+    test("a stored line loads its item and its line unit, and no RM slug", () => {
+        const line = buildDefaultValues(rollLine()).items[0]!;
+        expect(line).toMatchObject({ item_slug: "poi-1", item_id: ITEM_SHR10, unit_id: UNIT_ROLL, unit_name: "ROLL", ordered_qty: "3", unit_price: "100000" });
+        expect(line).not.toHaveProperty("rm_slug");
+        expect(line).not.toHaveProperty("paired_fg");
+    });
+
+    test("AC7: the save sends item_id and unit_id with the quantity and the price of the line unit", () => {
+        const payload = toPurchaseOrderRequest(buildDefaultValues(rollLine()), 1);
+        expect(payload.items?.[0]).toMatchObject({ item_slug: "poi-1", item_id: ITEM_SHR10, unit_id: UNIT_ROLL, ordered_qty: 3, unit_price: 100000 });
+        expect(payload.items?.[0]).not.toHaveProperty("rm_slug");
+    });
+
+    test("a new line has no item and no unit yet", () => {
+        expect(defaultLine()).toMatchObject({ item_id: "", unit_id: 0 });
+    });
+
+    test("AC7: 3 ROLL of 500 PCS reads '= 1.500' in the item unit; the Select shows 'ROLL (= 500 PCS)'", () => {
+        expect(itemQuantityText(3, { n: "500", d: "1" })).toBe("1.500");
+        expect(unitOptionLabel({ name: "ROLL", ratio: { n: "500", d: "1" } }, "PCS", false)).toBe("ROLL (= 500 PCS)");
+        expect(unitOptionLabel({ name: "PCS", ratio: { n: "1", d: "1" } }, "PCS", true)).toBe("PCS");
+    });
+
+    test("AC26: a ratio with a fraction keeps its exact value in the label", () => {
+        expect(unitOptionLabel({ name: "PACK", ratio: { n: "100", d: "3" } }, "KG", false)).toBe("PACK (= 33,3333 KG)");
+        expect(itemQuantityText("abc", { n: "500", d: "1" })).toBeNull();
     });
 });
 

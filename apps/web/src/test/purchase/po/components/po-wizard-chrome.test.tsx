@@ -14,7 +14,7 @@ describe("PoWizardStepper (shared Stepper)", () => {
         expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
         expect(items[0]?.textContent).toContain("Supplier dan Tujuan");
         expect(items[0]?.textContent).toContain("(Selesai)");
-        expect(items.map((item) => item.textContent?.replace(/\(Selesai\)/, "").replace(/^\d/, "").trim())).toEqual(["Supplier dan Tujuan", "Material", "Biaya dan Termin", "Ringkasan"]);
+        expect(items.map((item) => item.textContent?.replace(/\(Selesai\)/, "").replace(/^\d/, "").trim())).toEqual(["Supplier dan Tujuan", "Item", "Biaya dan Termin", "Ringkasan"]);
     });
 });
 
