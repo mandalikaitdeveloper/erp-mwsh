@@ -15,6 +15,7 @@ import {
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
     type RequestPurchaseOrderDTO,
+    type RequestPurchaseOrderFinancialsDTO,
     type RequestPurchaseOrderPaymentCancelDTO,
     type RequestPurchaseOrderPaymentCreateDTO,
     type ResponsePurchaseOrderDTO,
@@ -481,7 +482,7 @@ export function useFormPurchaseOrder() {
             }
         },
     });
-    const updateFinancials = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: Pick<RequestPurchaseOrderDTO, "expected_version" | "charges" | "payment_terms"> }>({
+    const updateFinancials = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderFinancialsDTO }>({
         mutationFn: ({ slug, body }) => poService.updateDraftFinancials(slug, body),
         onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
     });
