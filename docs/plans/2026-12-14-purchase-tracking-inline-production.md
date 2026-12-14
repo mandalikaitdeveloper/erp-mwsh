@@ -1,7 +1,7 @@
 # Plan: PO Tracking item rows with inline production status (frontend only)
 
 Branch: `feature/purchase-tracking-inline-production` · Tier: Standard · Module: `docs/modules/purchase/tracking/`
-Status: planned, waiting for the start bundle. Ready stop passed 2026-12-14. Review rounds so far: 3 (Codex gpt-6-luna medium).
+Status: approved 2026-12-14 (start bundle: design and plan, mode 1, FE executor this session). Ready stop passed 2026-12-14. Review rounds so far: 3 (Codex gpt-6-luna medium).
 
 ## Discovery
 
@@ -210,13 +210,13 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (full execution)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:sonnet-5.5`
 - Doc reviewer: `codex:gpt-6-luna medium`
-- Main executor: `PENDING`
-- Parallel executors: `be = none; fe = PENDING`
+- Main executor: `claude:sonnet-5.5 (this session)`
+- Parallel executors: `be = none; fe = claude:sonnet-5.5 (this session)`
 - Code reviewer: `codex:gpt-6-luna medium`
 - Review cap: `5` (user choice at the roster; the Standard default in `.agents/prompt-review.md` is 2 total, and 3 DESIGN+PLAN rounds ran)
 - Finish: `stop before push`
