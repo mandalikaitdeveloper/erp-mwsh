@@ -11,20 +11,29 @@ import {
 import { approveWorkOrderWithClient } from "../../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture } from "../po-item.fixture.js";
 
-const prefix = "rm-candidates-svc-";
+// S4-1 (T12): the candidate service on item Work Orders (BR4, BR5, BR18). The fixture prefix "CSV-" marks the items; the
+// supplier slug and code start with "csv-supplier-" and "CSV-S-".
+const PREFIX = "CSV-";
+const fixture = poItemFixture(PREFIX);
 const actorEmail = "candidates-service@test.local";
 const actorWith = (...perms: string[]): RequestUser => ({
-  id: `${prefix}actor`, role: "staff", perms, email: actorEmail, is_system: false,
+  id: "item-candidates-svc-actor", role: "staff", perms, email: actorEmail, is_system: false,
 });
 const systemActor: RequestUser = { ...actorWith(), is_system: true };
+
+type CandidateItem = { id: string; sku: string; name: string; unitId: number };
+const ITEMS = new Map<string, CandidateItem>();
+const supplierSlugOf = (key: string): string => `csv-supplier-${key}`;
+const itemOf = (key: string): CandidateItem => ITEMS.get(key)!;
 
 // BR24: the list shows only the WOs of DIAJUKAN or DIRILIS units. Every list call of this file first signs the units of the
 // fixture WOs against their current content, one call at a time (the fixture replaces rows).
 let listQueue: Promise<unknown> = Promise.resolve();
 const listCandidates: typeof listCandidatesRaw = (...args) => {
   const run = listQueue.then(async () => {
-    const ids = (await prisma.rMWorkOrder.findMany({ where: { rm_id: { startsWith: prefix } }, select: { id: true } })).map((row) => row.id);
+    const ids = (await prisma.rMWorkOrder.findMany({ where: { item: { sku: { startsWith: PREFIX } } }, select: { id: true } })).map((row) => row.id);
     if (ids.length > 0) await releaseUnitsOf(ids);
     return listCandidatesRaw(...args);
   });
@@ -34,15 +43,13 @@ const listCandidates: typeof listCandidatesRaw = (...args) => {
 
 const clean = async (): Promise<void> => {
   await cleanupUnitFixtures();
-  await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: prefix } } });
-  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: { startsWith: prefix } } });
-  await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm: { slug: { startsWith: prefix } } } } });
-  await prisma.purchaseOrderItem.deleteMany({ where: { rm: { slug: { startsWith: prefix } } } });
-  await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: prefix } } } });
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: prefix } } } });
-  await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: prefix } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: prefix } } });
-  await prisma.supplier.deleteMany({ where: { slug: { startsWith: prefix } } });
+  await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } } });
+  await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } });
+  await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } });
+  await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } });
+  await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: "csv-supplier-" } } } });
+  await fixture.cleanup();
+  ITEMS.clear();
 };
 
 const createCandidate = async (
@@ -52,34 +59,49 @@ const createCandidate = async (
   month = 8,
   year = 2026,
 ): Promise<void> => {
-  const rm = await prisma.rawMaterial.create({
-    data: { id: `${prefix}${key}`, slug: `${prefix}${key}`, name: key, is_others: false, updated_by: actorEmail },
-  });
+  const item = await fixture.createItem(`${PREFIX}${key}`);
+  ITEMS.set(key, { ...item, name: (await prisma.item.findUniqueOrThrow({ where: { id: item.id }, select: { name: true } })).name });
   const supplier = await prisma.supplier.create({
     data: {
-      code: `CSV-${key}`.slice(0, 15), slug: `${prefix}supplier-${key}`, name: key,
+      code: `CSV-S-${ITEMS.size}`, slug: supplierSlugOf(key), name: key,
       source, currency: source === "IMPORT" ? "USD" : "IDR", is_fragrance: isFragrance, updated_by: actorEmail,
     },
   });
-  await prisma.supplierMaterial.create({
-    data: { raw_material_id: rm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true },
+  await prisma.itemSupplier.create({
+    data: { item_id: item.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true },
   });
   await prisma.rMWorkOrder.create({
-    data: { rm_id: rm.id, month, year, quantity: 1, status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), created_by: actorEmail },
+    data: { item_id: item.id, item_type: "RM", month, year, quantity: 1, status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), created_by: actorEmail },
   });
 };
 
-const candidateDraftAction = async (rmSlug: string, supplierSlug: string) => {
-  const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
-  const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({
-    where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
-  });
+const workOrderOf = (key: string, month = 8, year = 2026) =>
+  prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: itemOf(key).id, month, year } });
+
+const candidateDraftAction = async (key: string, supplierSlug: string) => {
+  const workOrder = await workOrderOf(key);
   return {
     supplier_slug: supplierSlug, qty: 1, unit_price: 1, currency: "IDR" as const,
     work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026,
     idempotency_key: randomUUID(),
   };
 };
+
+/** A PO line on an item: the item form of the old `rm_id` line (S4-1). */
+const poLine = (slug: string, key: string, orderedQty: number, manualQty: number) => {
+  const item = itemOf(key);
+  return {
+    slug, item_id: item.id, item_type: "RM" as const, unit_id: item.unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+    rm_name_snapshot: item.name, ordered_qty: orderedQty, manual_qty: manualQty, unit_price: 1,
+  };
+};
+const poBase = (slug: string, supplierId: number, source: "MANUAL" | "FORECAST_WORK_ORDER", status: "DRAFT" | "PENDING_APPROVAL" | "ORDERED" | "PARTIALLY_RECEIVED" | "CANCELLED", currency: "USD" | "IDR", poDate: Date) => ({
+  slug, supplier_id: supplierId, source, status, currency, exchange_rate: 1, exchange_rate_date: poDate,
+  po_date: poDate, total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
+  created_by: actorEmail, updated_by: actorEmail,
+});
+const supplierBySlug = (key: string) => prisma.supplier.findUniqueOrThrow({ where: { slug: supplierSlugOf(key) } });
+const ownedIds = (rows: Array<{ item?: { id: string } }>): string[] => rows.flatMap((row) => (row.item ? [row.item.id] : []));
 
 beforeEach(async () => {
   await clean();
@@ -99,62 +121,52 @@ describe("purchase PO candidate service", () => {
       listCandidates("LOCAL", period, actorWith(PERMISSIONS.purchase.localRead)),
       listCandidates("IMPORT", period, actorWith(PERMISSIONS.purchase.importRead)),
     ]);
-    const owned = (rows: Array<{ rm_slug: string }>) => rows.map((row) => row.rm_slug).filter((slug) => slug.startsWith(prefix)).sort();
-    const bucketSlugs = [...owned(fragrance), ...owned(local), ...owned(imported)];
+    const mine = new Set([...ITEMS.values()].map((item) => item.id));
+    const owned = (rows: Array<{ item?: { id: string } }>) => ownedIds(rows).filter((id) => mine.has(id)).sort();
+    const bucketIds = [...owned(fragrance), ...owned(local), ...owned(imported)];
 
-    expect(owned(fragrance)).toEqual([`${prefix}fragrance-import`, `${prefix}fragrance-local`].sort());
-    expect(owned(local)).toEqual([`${prefix}general-local`]);
-    expect(owned(imported)).toEqual([`${prefix}general-import`]);
-    expect(bucketSlugs).toHaveLength(4);
-    expect(new Set(bucketSlugs).size).toBe(bucketSlugs.length);
+    expect(owned(fragrance)).toEqual([itemOf("fragrance-import").id, itemOf("fragrance-local").id].sort());
+    expect(owned(local)).toEqual([itemOf("general-local").id]);
+    expect(owned(imported)).toEqual([itemOf("general-import").id]);
+    expect(bucketIds).toHaveLength(4);
+    expect(new Set(bucketIds).size).toBe(bucketIds.length);
   });
 
   test("bucket rows carry the preferred supplier unit price, currency, and MOQ", async () => {
-    await prisma.supplierMaterial.updateMany({
-      where: { raw_material: { slug: `${prefix}general-local` } },
-      data: { unit_price: 2500.75 },
-    });
+    await prisma.itemSupplier.updateMany({ where: { item_id: itemOf("general-local").id }, data: { unit_price: 2500.75 } });
     const [local, imported] = await Promise.all([
       listCandidates("LOCAL", { month: 8, year: 2026 }, systemActor),
       listCandidates("IMPORT", { month: 8, year: 2026 }, systemActor),
     ]);
-    const localRow = local.find((row) => row.rm_slug === `${prefix}general-local`);
-    const importRow = imported.find((row) => row.rm_slug === `${prefix}general-import`);
+    const localRow = local.find((row) => row.item?.id === itemOf("general-local").id);
+    const importRow = imported.find((row) => row.item?.id === itemOf("general-import").id);
     expect(localRow).toMatchObject({ unit_price: 2500.75, currency: "IDR", min_buy: 1 });
     expect(importRow).toMatchObject({ unit_price: 1, currency: "USD", min_buy: 1 });
   });
 
   test.each(["DRAFT", "PENDING_APPROVAL"] as const)(
-  "keeps an approved Work Order candidate visible when the RM only exists on a %s MANUAL PO",
+  "keeps an approved Work Order candidate visible when the item only exists on a %s MANUAL PO",
   async (status) => {
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
-    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
+    const supplier = await supplierBySlug("fragrance-import");
     await prisma.purchaseOrder.create({
       data: {
-        slug: `${prefix}active-po`, supplier_id: supplier.id, source: "MANUAL", status,
-        currency: "USD", exchange_rate: 1, exchange_rate_date: new Date("2026-09-01"),
-        po_date: new Date("2026-09-01"), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
-        created_by: actorEmail, updated_by: actorEmail,
-        items: { create: { slug: `${prefix}active-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+        ...poBase("csv-supplier-active-po", supplier.id, "MANUAL", status, "USD", new Date("2026-09-01")),
+        items: { create: poLine("csv-active-item", "fragrance-import", 1, 1) },
       },
     });
 
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    expect(rows.map((row) => row.rm_slug)).toContain(rm.slug);
+    expect(ownedIds(rows)).toContain(itemOf("fragrance-import").id);
   },
   );
 
   // Audit #6: a candidate stays while its own Work Order has quantity left, whatever other PO exist.
   const createWoPo = async (key: string, status: "DRAFT" | "PENDING_APPROVAL" | "ORDERED" | "PARTIALLY_RECEIVED" | "CANCELLED", allocation: { workOrderId: number; qty: number } | null, poDate = "2026-08-05") => {
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
-    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
+    const supplier = await supplierBySlug("fragrance-import");
     const po = await prisma.purchaseOrder.create({
       data: {
-        slug: `${prefix}${key}`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER", status,
-        currency: "USD", exchange_rate: 1, exchange_rate_date: new Date(poDate),
-        po_date: new Date(poDate), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
-        created_by: actorEmail, updated_by: actorEmail,
-        items: { create: { slug: `${prefix}${key}-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: allocation?.qty ?? 1, manual_qty: allocation ? 0 : 1, unit_price: 1 } },
+        ...poBase(`csv-supplier-${key}`, supplier.id, "FORECAST_WORK_ORDER", status, "USD", new Date(poDate)),
+        items: { create: poLine(`csv-${key}-item`, "fragrance-import", allocation?.qty ?? 1, allocation ? 0 : 1) },
       },
       include: { items: true },
     });
@@ -163,16 +175,14 @@ describe("purchase PO candidate service", () => {
         data: { work_order_id: allocation.workOrderId, po_item_id: po.items[0]!.id, allocated_qty: allocation.qty, created_by: actorEmail },
       });
     }
-    return rm;
+    return itemOf("fragrance-import");
   };
-  const fragranceWorkOrder = () => prisma.rMWorkOrder.findUniqueOrThrow({
-    where: { rm_id_month_year: { rm_id: `${prefix}fragrance-import`, month: 8, year: 2026 } },
-  });
+  const fragranceWorkOrder = () => workOrderOf("fragrance-import");
 
   test("a reserving PO of another month does not hide this month's Work Order", async () => {
-    const rm = await createWoPo("other-month-po", "PARTIALLY_RECEIVED", null, "2026-07-10");
+    const item = await createWoPo("other-month-po", "PARTIALLY_RECEIVED", null, "2026-07-10");
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    const row = rows.find((candidate) => candidate.rm_slug === rm.slug);
+    const row = rows.find((candidate) => candidate.item?.id === item.id);
     expect(row).toBeDefined();
     expect(row!.remaining_qty).toBe(1);
   });
@@ -182,102 +192,96 @@ describe("purchase PO candidate service", () => {
   async (status) => {
     await prisma.rMWorkOrder.update({ where: { id: (await fragranceWorkOrder()).id }, data: { quantity: 10 } });
     const workOrder = await fragranceWorkOrder();
-    const rm = await createWoPo(`partial-${status}`, status, { workOrderId: workOrder.id, qty: 4 });
+    const item = await createWoPo(`partial-${status}`, status, { workOrderId: workOrder.id, qty: 4 });
 
     const partial = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    expect(partial.find((candidate) => candidate.rm_slug === rm.slug)?.remaining_qty).toBe(6);
+    expect(partial.find((candidate) => candidate.item?.id === item.id)?.remaining_qty).toBe(6);
 
     await prisma.pOWorkOrderAllocation.updateMany({ where: { work_order_id: workOrder.id }, data: { allocated_qty: 10 } });
     const covered = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    expect(covered.map((candidate) => candidate.rm_slug)).not.toContain(rm.slug);
+    expect(ownedIds(covered)).not.toContain(item.id);
   },
   );
 
   test("audit review F1: 500 fully allocated Work Orders do not push an open one past the candidate limit", async () => {
-    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
-    const ids = Array.from({ length: 500 }, (_, index) => `${prefix}aa-full-${String(index).padStart(3, "0")}`);
-    await prisma.rawMaterial.createMany({ data: ids.map((id) => ({ id, slug: id, name: `aa ${id}`, is_others: false, updated_by: actorEmail })) });
-    await prisma.supplierMaterial.createMany({ data: ids.map((id) => ({ raw_material_id: id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, is_preferred: true })) });
-    await prisma.rMWorkOrder.createMany({ data: ids.map((id) => ({ rm_id: id, month: 8, year: 2026, quantity: 1, status: "APPROVED" as const, created_by: actorEmail })) });
-    const po = await prisma.purchaseOrder.create({
-      data: {
-        slug: `${prefix}full-po`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER", status: "ORDERED",
-        currency: "USD", exchange_rate: 1, exchange_rate_date: new Date("2026-08-05"),
-        po_date: new Date("2026-08-05"), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
-        created_by: actorEmail, updated_by: actorEmail,
-      },
+    const supplier = await supplierBySlug("fragrance-import");
+    const base = await prisma.item.findUniqueOrThrow({ where: { id: itemOf("fragrance-import").id }, select: { category_id: true, unit_id: true } });
+    const skus = Array.from({ length: 500 }, (_, index) => `${PREFIX}aa-full-${String(index).padStart(3, "0")}`);
+    await prisma.item.createMany({ data: skus.map((sku) => ({ sku, type: "RM" as const, name: `aa ${sku}`, category_id: base.category_id, unit_id: base.unit_id, updated_by: actorEmail })) });
+    const created = await prisma.item.findMany({ where: { sku: { in: skus } }, select: { id: true, sku: true } });
+    await prisma.itemSupplier.createMany({ data: created.map((row) => ({ item_id: row.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, is_preferred: true })) });
+    await prisma.rMWorkOrder.createMany({ data: created.map((row) => ({ item_id: row.id, item_type: "RM" as const, month: 8, year: 2026, quantity: 1, status: "APPROVED" as const, created_by: actorEmail })) });
+    const po = await prisma.purchaseOrder.create({ data: poBase("csv-supplier-full-po", supplier.id, "FORECAST_WORK_ORDER", "ORDERED", "USD", new Date("2026-08-05")) });
+    await prisma.purchaseOrderItem.createMany({
+      data: created.map((row) => ({
+        slug: `${row.sku.toLowerCase()}-item`, po_id: po.id, item_id: row.id, item_type: "RM" as const, unit_id: base.unit_id, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+        rm_name_snapshot: row.sku, ordered_qty: 1, manual_qty: 0, unit_price: 1,
+      })),
     });
-    await prisma.purchaseOrderItem.createMany({ data: ids.map((id) => ({ slug: `${id}-item`, po_id: po.id, rm_id: id, rm_name_snapshot: id, ordered_qty: 1, manual_qty: 0, unit_price: 1 })) });
-    const items = await prisma.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { id: true, rm_id: true } });
-    const workOrders = await prisma.rMWorkOrder.findMany({ where: { rm_id: { in: ids } }, select: { id: true, rm_id: true } });
-    const woByRm = new Map(workOrders.map((wo) => [wo.rm_id, wo.id]));
-    await prisma.pOWorkOrderAllocation.createMany({ data: items.map((item) => ({ work_order_id: woByRm.get(item.rm_id)!, po_item_id: item.id, allocated_qty: 1, created_by: actorEmail })) });
+    const items = await prisma.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { id: true, item_id: true } });
+    const workOrders = await prisma.rMWorkOrder.findMany({ where: { item_id: { in: created.map((row) => row.id) } }, select: { id: true, item_id: true } });
+    const woByItem = new Map(workOrders.map((wo) => [wo.item_id, wo.id]));
+    await prisma.pOWorkOrderAllocation.createMany({ data: items.map((item) => ({ work_order_id: woByItem.get(item.item_id)!, po_item_id: item.id, allocated_qty: 1, created_by: actorEmail })) });
 
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
 
-    expect(rows.map((row) => row.rm_slug)).toContain(`${prefix}fragrance-import`);
-    expect(rows.some((row) => row.rm_slug.startsWith(`${prefix}aa-full-`))).toBe(false);
+    expect(ownedIds(rows)).toContain(itemOf("fragrance-import").id);
+    const full = new Set(created.map((row) => row.id));
+    expect(ownedIds(rows).some((id) => full.has(id))).toBe(false);
   });
 
-  test("audit review F3: a candidate names the active PO of this month that holds its RM (BR-1)", async () => {
+  test("audit review F3: a candidate names the active PO of this month that holds its item (BR-1)", async () => {
     await prisma.rMWorkOrder.update({ where: { id: (await fragranceWorkOrder()).id }, data: { quantity: 10 } });
     const workOrder = await fragranceWorkOrder();
-    const rm = await createWoPo("active-this-month", "ORDERED", { workOrderId: workOrder.id, qty: 4 }, new Date().toISOString().slice(0, 10));
+    const item = await createWoPo("active-this-month", "ORDERED", { workOrderId: workOrder.id, qty: 4 }, new Date().toISOString().slice(0, 10));
 
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    const row = rows.find((candidate) => candidate.rm_slug === rm.slug)!;
+    const row = rows.find((candidate) => candidate.item?.id === item.id)!;
 
     expect(row.remaining_qty).toBe(6);
-    expect(row.active_po).toMatchObject({ slug: `${prefix}active-this-month`, status: "ORDERED", supplier_slug: `${prefix}supplier-fragrance-import` });
+    expect(row.active_po).toMatchObject({ slug: "csv-supplier-active-this-month", status: "ORDERED", supplier_slug: supplierSlugOf("fragrance-import") });
   });
 
   test("security: an active PO of a category the actor cannot read is shown without its slug, number, or supplier", async () => {
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
-    const localSupplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-general-local` } });
+    const localSupplier = await supplierBySlug("general-local");
     await prisma.purchaseOrder.create({
       data: {
-        slug: `${prefix}local-active`, supplier_id: localSupplier.id, source: "FORECAST_WORK_ORDER", status: "ORDERED",
-        currency: "IDR", exchange_rate: 1, exchange_rate_date: new Date(), po_date: new Date(),
-        total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
-        created_by: actorEmail, updated_by: actorEmail,
-        items: { create: { slug: `${prefix}local-active-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+        ...poBase("csv-supplier-local-active", localSupplier.id, "FORECAST_WORK_ORDER", "ORDERED", "IDR", new Date()),
+        items: { create: poLine("csv-local-active-item", "fragrance-import", 1, 1) },
       },
     });
+    const id = itemOf("fragrance-import").id;
 
     const fragranceOnly = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceRead));
-    expect(fragranceOnly.find((row) => row.rm_slug === rm.slug)?.active_po).toEqual({ slug: null, po_number: null, status: "ORDERED", supplier_slug: null });
+    expect(fragranceOnly.find((row) => row.item?.id === id)?.active_po).toEqual({ slug: null, po_number: null, status: "ORDERED", supplier_slug: null });
 
     const both = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.localRead));
-    expect(both.find((row) => row.rm_slug === rm.slug)?.active_po).toMatchObject({ slug: `${prefix}local-active`, supplier_slug: `${prefix}supplier-general-local` });
+    expect(both.find((row) => row.item?.id === id)?.active_po).toMatchObject({ slug: "csv-supplier-local-active", supplier_slug: supplierSlugOf("general-local") });
   });
 
   test("a candidate without an active PO this month has active_po null", async () => {
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    expect(rows.find((candidate) => candidate.rm_slug === `${prefix}fragrance-import`)?.active_po).toBeNull();
+    expect(rows.find((candidate) => candidate.item?.id === itemOf("fragrance-import").id)?.active_po).toBeNull();
   });
 
   test("issue #359: a MANUAL PO of this month is not the active PO of a candidate (BR-1)", async () => {
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
-    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
+    const supplier = await supplierBySlug("fragrance-import");
     await prisma.purchaseOrder.create({
       data: {
-        slug: `${prefix}manual-active`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
-        currency: "USD", exchange_rate: 1, exchange_rate_date: new Date(), po_date: new Date(),
-        total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
-        created_by: actorEmail, updated_by: actorEmail,
-        items: { create: { slug: `${prefix}manual-active-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+        ...poBase("csv-supplier-manual-active", supplier.id, "MANUAL", "DRAFT", "USD", new Date()),
+        items: { create: poLine("csv-manual-active-item", "fragrance-import", 1, 1) },
       },
     });
 
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    expect(rows.find((candidate) => candidate.rm_slug === rm.slug)?.active_po).toBeNull();
+    expect(rows.find((candidate) => candidate.item?.id === itemOf("fragrance-import").id)?.active_po).toBeNull();
   });
 
   test("a CANCELLED PO allocation does not count against the Work Order", async () => {
     const workOrder = await fragranceWorkOrder();
-    const rm = await createWoPo("cancelled-po", "CANCELLED", { workOrderId: workOrder.id, qty: 1 });
+    const item = await createWoPo("cancelled-po", "CANCELLED", { workOrderId: workOrder.id, qty: 1 });
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    expect(rows.find((candidate) => candidate.rm_slug === rm.slug)?.remaining_qty).toBe(1);
+    expect(rows.find((candidate) => candidate.item?.id === item.id)?.remaining_qty).toBe(1);
   });
 
   test("listCandidates denies a non-system actor without the exact category read permission", async () => {
@@ -293,22 +297,18 @@ describe("purchase PO candidate service", () => {
 
   test("listCandidates preserves the system bypass", async () => {
     const rows = await listCandidates("IMPORT", { month: 8, year: 2026 }, systemActor);
-    expect(rows.map((row) => row.rm_slug)).toContain(`${prefix}general-import`);
+    expect(ownedIds(rows)).toContain(itemOf("general-import").id);
   });
 
   test("includes DRAFT Work Orders as candidates but rejects adding them to PO", async () => {
-    const rmSlug = `${prefix}general-local`;
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
-    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-general-local` } });
-    await prisma.rMWorkOrder.update({
-      where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
-      data: { status: "DRAFT", approved_by: null, approved_at: null },
-    });
+    const supplier = await supplierBySlug("general-local");
+    const workOrder = await workOrderOf("general-local");
+    await prisma.rMWorkOrder.update({ where: { id: workOrder.id }, data: { status: "DRAFT", approved_by: null, approved_at: null } });
 
     const rows = await listCandidates("LOCAL", { month: 8, year: 2026 }, systemActor);
-    expect(rows.find((row) => row.rm_slug === rmSlug)).toMatchObject({ work_order_status: "DRAFT", work_order_quantity: 1 });
+    expect(rows.find((row) => row.item?.id === itemOf("general-local").id)).toMatchObject({ work_order_status: "DRAFT", work_order_quantity: 1 });
     await expect(addToDraft(
-      "LOCAL", rmSlug, await candidateDraftAction(rmSlug, supplier.slug),
+      "LOCAL", itemOf("general-local").id, await candidateDraftAction("general-local", supplier.slug),
       actorWith(PERMISSIONS.purchase.localWrite), actorEmail,
     )).rejects.toMatchObject({ statusCode: 403 });
     expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplier.id } })).toBe(0);
@@ -317,7 +317,7 @@ describe("purchase PO candidate service", () => {
   test("listSuppliers denies a non-system actor without the exact category read permission", async () => {
     await expect(listSuppliers(
       "LOCAL",
-      `${prefix}general-local`,
+      itemOf("general-local").id,
       actorWith(PERMISSIONS.purchase.importRead),
     )).rejects.toMatchObject({
       statusCode: 403,
@@ -326,15 +326,15 @@ describe("purchase PO candidate service", () => {
   });
 
   test("listSuppliers preserves the system bypass", async () => {
-    const result = await listSuppliers("LOCAL", `${prefix}general-local`, systemActor);
-    expect(result.rm_slug).toBe(`${prefix}general-local`);
+    const result = await listSuppliers("LOCAL", itemOf("general-local").id, systemActor);
+    expect(result.item?.id).toBe(itemOf("general-local").id);
   });
 
   test("addToDraft checks exact category write permission before candidate data lookup", async () => {
     await expect(addToDraft(
       "FRAGRANCE",
-      `${prefix}missing`,
-      { supplier_slug: `${prefix}supplier-missing`, qty: 1, unit_price: 1, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: randomUUID() },
+      randomUUID(),
+      { supplier_slug: "csv-supplier-missing", qty: 1, unit_price: 1, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: randomUUID() },
       actorWith(PERMISSIONS.purchase.localWrite),
       actorEmail,
     )).rejects.toMatchObject({
@@ -344,15 +344,12 @@ describe("purchase PO candidate service", () => {
   });
 
   test("cross-bucket candidate targeting a supplier with a legacy PAID Draft is forbidden without mutation", async () => {
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}general-local` } });
-    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-general-local` } });
+    const supplier = await supplierBySlug("general-local");
     const draft = await prisma.purchaseOrder.create({
       data: {
-        slug: `${prefix}paid-draft`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
-        currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date(),
-        total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1, created_by: actorEmail, updated_by: actorEmail,
-        items: { create: { slug: `${prefix}paid-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
-        payment_terms: { create: { slug: `${prefix}paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actorEmail, paid_amount: 1, paid_amount_idr: 1, sort_order: 0 } },
+        ...poBase("csv-supplier-paid-draft", supplier.id, "MANUAL", "DRAFT", "IDR", new Date()), version: 1,
+        items: { create: poLine("csv-paid-item", "general-local", 1, 1) },
+        payment_terms: { create: { slug: "csv-paid-term", percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actorEmail, paid_amount: 1, paid_amount_idr: 1, sort_order: 0 } },
       },
     });
     const snapshot = () => prisma.purchaseOrder.findUniqueOrThrow({
@@ -363,13 +360,19 @@ describe("purchase PO candidate service", () => {
 
     await expect(addToDraft(
       "FRAGRANCE",
-      rm.slug,
-      await candidateDraftAction(rm.slug, supplier.slug),
+      itemOf("general-local").id,
+      await candidateDraftAction("general-local", supplier.slug),
       actorWith(PERMISSIONS.purchase.fragranceWrite),
       actorEmail,
     )).rejects.toMatchObject({ statusCode: 403, message: "Anda tidak memiliki akses ke Kebutuhan dari WO ini" });
 
     expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(JSON.parse(JSON.stringify(before)));
+  });
+
+  test("an unknown item id is 404 and a trashed item is 404 (api.md)", async () => {
+    await expect(listSuppliers("LOCAL", randomUUID(), systemActor)).rejects.toMatchObject({ statusCode: 404 });
+    await prisma.item.update({ where: { id: itemOf("general-local").id }, data: { deleted_at: new Date() } });
+    await expect(listSuppliers("LOCAL", itemOf("general-local").id, systemActor)).rejects.toMatchObject({ statusCode: 404 });
   });
 
   test("installed Prisma reports deterministic interactive transaction expiry metadata", async () => {
@@ -391,15 +394,17 @@ describe("purchase PO candidate service", () => {
   });
 
   const ROLLBACK_SENTINEL = new Error("rollback");
-  const draftWorkOrder = async (rmSlug: string) => {
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
+  const draftWorkOrder = async (key: string) => {
+    const item = itemOf(key);
+    const current = await workOrderOf(key);
     const workOrder = await prisma.rMWorkOrder.update({
-      where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
+      where: { id: current.id },
       data: { status: "DRAFT", approved_by: null, approved_at: null, exchange_rate_history_id: null },
     });
     await submitUnitsOf([workOrder.id]); // BR25: only a DIAJUKAN unit approves
-    return { rm, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month: 8, year: 2026 } };
+    return { item, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month: 8, year: 2026 } };
   };
+  const clearLocks = () => prisma.rMWorkOrder.updateMany({ where: { item: { sku: { startsWith: PREFIX } } }, data: { exchange_rate_history_id: null } });
   const seedSnapshot = (data: { usd: number; cny: number; eur: number; jpy: number | null; at: string }) =>
     prisma.exchangeRateHistory.create({ data: { usd_sell: data.usd, cny_sell: data.cny, eur_sell: data.eur, jpy_sell: data.jpy, fetched_at: new Date(data.at) } });
 
@@ -411,26 +416,26 @@ describe("purchase PO candidate service", () => {
       seeded.push(valid.id);
       await seedSnapshot({ usd: 0, cny: 2210, eur: 17510, jpy: 109, at: "2090-05-03T01:00:00Z" }).then((r) => seeded.push(r.id));
       await seedSnapshot({ usd: 16100, cny: 2210, eur: 17510, jpy: null, at: "2090-05-04T01:00:00Z" }).then((r) => seeded.push(r.id));
-      const { body } = await draftWorkOrder(`${prefix}general-local`);
-      await approveWorkOrder("LOCAL", `${prefix}general-local`, body, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
+      const { item, body } = await draftWorkOrder("general-local");
+      await approveWorkOrder("LOCAL", item.id, body, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
       const wo = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } });
       expect(wo.exchange_rate_history_id).toBe(valid.id);
       const change = await prisma.rMWorkOrderChange.findFirstOrThrow({ where: { work_order_id: body.work_order_id, type: "APPROVED" }, orderBy: { created_at: "desc" } });
       expect(change.after).toMatchObject({ exchange_rate_history_id: valid.id, exchange_rate_fetched_at: "2090-05-02T01:00:00.000Z" });
     } finally {
-      await prisma.rMWorkOrder.updateMany({ where: { rm_id: { startsWith: prefix } }, data: { exchange_rate_history_id: null } });
+      await clearLocks();
       if (seeded.length > 0) await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: seeded } } });
     }
   });
 
   test("rate lock: approve with no valid snapshot at all leaves the lock null (isolated: rolled back)", async () => {
-    const { rm, body } = await draftWorkOrder(`${prefix}general-import`);
+    const { item, body } = await draftWorkOrder("general-import");
     let locked: string | null | undefined;
     let status: string | undefined;
     await prisma.$transaction(async (tx) => {
       await tx.rMWorkOrder.updateMany({ data: { exchange_rate_history_id: null } });
       await tx.exchangeRateHistory.deleteMany({});
-      const approved = await approveWorkOrderWithClient(tx, { id: rm.id }, body, actorEmail, null);
+      const approved = await approveWorkOrderWithClient(tx, { id: item.id, itemType: "RM" }, body, actorEmail, null);
       const wo = await tx.rMWorkOrder.findUniqueOrThrow({ where: { id: approved.id ?? body.work_order_id } });
       locked = wo.exchange_rate_history_id; status = wo.status;
       throw ROLLBACK_SENTINEL;
@@ -445,13 +450,13 @@ describe("purchase PO candidate service", () => {
     try {
       const first = await seedSnapshot({ usd: 16000, cny: 2200, eur: 17500, jpy: 108, at: "2090-06-01T01:00:00Z" });
       seeded.push(first.id);
-      const { body } = await draftWorkOrder(`${prefix}general-local`);
-      await approveWorkOrder("LOCAL", `${prefix}general-local`, body, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
+      const { item, body } = await draftWorkOrder("general-local");
+      await approveWorkOrder("LOCAL", item.id, body, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
       const approved = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } });
       expect(approved.exchange_rate_history_id).toBe(first.id);
 
       // BR22: the maker revokes before the quantity changes, then signs again.
-      // The save service writes item Work Orders only (BR3): the old row is demoted as the old save did (DRAFT, lock cleared, version up).
+      // The row is demoted as the save of the item Work Order does (DRAFT, lock cleared, version up).
       await withdrawUnitsOf([approved.id]);
       await prisma.rMWorkOrder.update({
         where: { id: approved.id },
@@ -463,10 +468,10 @@ describe("purchase PO candidate service", () => {
 
       const second = await seedSnapshot({ usd: 16500, cny: 2300, eur: 18000, jpy: 110, at: "2090-06-02T01:00:00Z" });
       seeded.push(second.id);
-      await approveWorkOrder("LOCAL", `${prefix}general-local`, { ...body, expected_version: demoted.version }, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
+      await approveWorkOrder("LOCAL", item.id, { ...body, expected_version: demoted.version }, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
       expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } })).exchange_rate_history_id).toBe(second.id);
     } finally {
-      await prisma.rMWorkOrder.updateMany({ where: { rm_id: { startsWith: prefix } }, data: { exchange_rate_history_id: null } });
+      await clearLocks();
       if (seeded.length > 0) await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: seeded } } });
     }
   });
@@ -476,31 +481,31 @@ describe("purchase PO candidate service", () => {
     try {
       const snapshot = await prisma.exchangeRateHistory.create({ data: { usd_sell: 16000, cny_sell: 2200, eur_sell: 17500, jpy_sell: 108, fetched_at: new Date("2090-06-01T01:00:00Z") } });
       seeded.push(snapshot.id);
-      const localRm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}general-local` } });
-      await prisma.rMWorkOrder.update({ where: { rm_id_month_year: { rm_id: localRm.id, month: 8, year: 2026 } }, data: { exchange_rate_history_id: snapshot.id } });
-      const importRm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}general-import` } });
-      await prisma.rMWorkOrder.update({ where: { rm_id_month_year: { rm_id: importRm.id, month: 8, year: 2026 } }, data: { status: "DRAFT", approved_by: null, approved_at: null, exchange_rate_history_id: null } });
+      const localWo = await workOrderOf("general-local");
+      await prisma.rMWorkOrder.update({ where: { id: localWo.id }, data: { exchange_rate_history_id: snapshot.id } });
+      const importWo = await workOrderOf("general-import");
+      await prisma.rMWorkOrder.update({ where: { id: importWo.id }, data: { status: "DRAFT", approved_by: null, approved_at: null, exchange_rate_history_id: null } });
 
       const local = await listCandidates("LOCAL", { month: 8, year: 2026 }, systemActor);
       const imported = await listCandidates("IMPORT", { month: 8, year: 2026 }, systemActor);
-      expect(local.find((row) => row.rm_slug === `${prefix}general-local`)?.locked_rate).toEqual({
+      expect(local.find((row) => row.item?.id === itemOf("general-local").id)?.locked_rate).toEqual({
         rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: new Date("2090-06-01T01:00:00Z"),
       });
-      expect(imported.find((row) => row.rm_slug === `${prefix}general-import`)?.locked_rate).toBeNull();
+      expect(imported.find((row) => row.item?.id === itemOf("general-import").id)?.locked_rate).toBeNull();
 
       // A DRAFT row that still points at a snapshot (legacy data) must not expose it.
-      await prisma.rMWorkOrder.update({ where: { rm_id_month_year: { rm_id: importRm.id, month: 8, year: 2026 } }, data: { exchange_rate_history_id: snapshot.id } });
+      await prisma.rMWorkOrder.update({ where: { id: importWo.id }, data: { exchange_rate_history_id: snapshot.id } });
       const draftStillNull = await listCandidates("IMPORT", { month: 8, year: 2026 }, systemActor);
-      expect(draftStillNull.find((row) => row.rm_slug === `${prefix}general-import`)?.locked_rate).toBeNull();
+      expect(draftStillNull.find((row) => row.item?.id === itemOf("general-import").id)?.locked_rate).toBeNull();
 
       // An APPROVED row locked to an invalid snapshot (USD 0) maps to null instead of failing the response contract.
       const zero = await prisma.exchangeRateHistory.create({ data: { usd_sell: 0, cny_sell: 2200, eur_sell: 17500, jpy_sell: 108, fetched_at: new Date("2090-06-10T01:00:00Z") } });
       seeded.push(zero.id);
-      await prisma.rMWorkOrder.update({ where: { rm_id_month_year: { rm_id: localRm.id, month: 8, year: 2026 } }, data: { exchange_rate_history_id: zero.id } });
+      await prisma.rMWorkOrder.update({ where: { id: localWo.id }, data: { exchange_rate_history_id: zero.id } });
       const localZero = await listCandidates("LOCAL", { month: 8, year: 2026 }, systemActor);
-      expect(localZero.find((row) => row.rm_slug === `${prefix}general-local`)?.locked_rate).toBeNull();
+      expect(localZero.find((row) => row.item?.id === itemOf("general-local").id)?.locked_rate).toBeNull();
     } finally {
-      await prisma.rMWorkOrder.updateMany({ where: { rm_id: { startsWith: prefix } }, data: { exchange_rate_history_id: null } });
+      await clearLocks();
       if (seeded.length > 0) await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: seeded } } });
     }
   });
