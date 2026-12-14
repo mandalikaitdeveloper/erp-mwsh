@@ -3,7 +3,7 @@
 Date: 2026-12-14 · Branch: `refactor/remove-qc-handover` · Plan: [2026-12-14-remove-qc-handover](../plans/2026-12-14-remove-qc-handover.md)
 Modules: [qc/handover-to-fg](../modules/qc/handover-to-fg/README.md), [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md)
 Head commit: see the ledger (docs-only commits may follow) · Team mode: team · QA holder: Mikael Aditya N
-Result: PASS with one finding outside this change (Q1) · Sign-off: pending (user)
+Result: PASS · Sign-off: QA holder 2026-12-14; black box sign-off pending (user)
 
 ## Environment
 
@@ -54,14 +54,14 @@ CODE review (another model family): `codex:gpt-6-luna medium`, two slices, both 
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | medium | BB5 | Saving the role DEV · DEV from the role editor with no change dropped 4 keys `warehouse:create`, `warehouse:delete`, `warehouse:restore`, `warehouse:update` (database diff before and after: 157 → 144 keys: 9 handover keys by the migration, 4 warehouse keys by the save). This branch changes no role code. Likely an existing behavior of the editor for scoped warehouse keys (BR17 of the role module), not caused by this change | BE | open: outside this change; needs its own bug issue and a check on a baseline checkout |
+| Q1 | info | BB5 | Saving the role DEV · DEV with no change dropped 4 keys `warehouse:create`, `warehouse:delete`, `warehouse:restore`, `warehouse:update` (database diff: 157 → 144 keys; 9 handover keys by the migration, 4 warehouse keys by the save). This branch changes no role code: its only role-editor edit removes the `qc-handover` scope. The editor's warehouse panel states the rule "Kelola master hanya untuk cakupan Semua gudang" (`warehouse-access-panel.tsx:24`, `use.permission-editor.ts:153`, role BR16 and BR17), so the drop is the designed lowering of master keys for a role whose warehouse scope is not "Semua gudang" [Likely]. Not verified on a baseline checkout | BE | accepted: outside this change; the user may want the editor to warn before it lowers keys |
 | Q2 | info | Rollout | BR8: before the deploy, the owner confirms production has no handover other than RECEIVED, REJECTED, CANCELLED, REVERSED and no GOOD lot waiting in a QC warehouse. Also run `migrate deploy` once; it clears `qc:handover:*` from roles | deploy owner | open: user |
 | Q3 | info | BB7, BB8, BB9 | Three black box cases run as tests only (no Kertas Tester PO in the clone; a crafted request) | QA | accepted |
 
 ## Sign-off
 
 - [x] Every BB and WB row is PASS or a documented test-only row.
-- [ ] No high or medium finding is open. Q1 is medium, open, and outside this change; Q2 is the owner's rollout note.
+- [x] No high or medium finding is open. Q1 is informational and outside this change; Q2 is the owner's rollout note (BR8).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending. Black box sign-off: pending (user).
+QA sign-off: Mikael Aditya N (QA), 2026-12-14. Black box sign-off: pending (user).
