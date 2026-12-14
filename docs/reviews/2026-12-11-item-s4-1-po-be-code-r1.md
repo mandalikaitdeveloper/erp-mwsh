@@ -19,3 +19,12 @@
 T13 report items handled with the fixes: BR3 on shipment save, read, and journal of an old-row PO (ARC decision: hide, 404);
 six `src/test/qc` tests red after T10 and T11; arch S1 new cross-feature import `candidates.service.ts` →
 `forecast/rm/internal/rm-write-eligibility.shared.js`.
+
+## Fix A (`4c8f3405d`)
+
+- BE1-b5-F1: fixed (exact `quantityInItemUnit` on the cut; 422 before any write; tests with 100/3).
+- BE1-b1-F1: fixed (409 `STALE_PURCHASE_ORDER_VERSION` on the unique-key P2002; the replace holds the PO row lock, so the
+  test uses a real duplicate row).
+- BE1-b2-F1: not reproducible; the detail already sends `unit_locked: false`. A guard test was added (green without a
+  code change). Disposition changed to: rejected with evidence (`po.read-items.test.ts` guard).
+- BE1-b3-F1: fixed (active PO of the Work Order month; tests for a future-month candidate).
