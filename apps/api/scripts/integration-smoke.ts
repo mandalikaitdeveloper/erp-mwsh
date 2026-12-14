@@ -30,7 +30,6 @@ failed ||= unauth.status !== 401;
 type LookupResult = { kind: "value"; value: string } | { kind: "empty" } | { kind: "failed" };
 const LOOKUPS: Record<string, { listPath: string; field: string; label: string; empty: string }> = {
     "{code}": { listPath: "/catalog/outlets?take=1", field: "code", label: "code outlet", empty: "katalog outlet kosong" },
-    "{po_number}": { listPath: "/purchase-orders?take=1", field: "po_number", label: "nomor PO", empty: "daftar PO kosong" },
 };
 const lookups = new Map<string, LookupResult>();
 for (const [param, lookup] of Object.entries(LOOKUPS)) {

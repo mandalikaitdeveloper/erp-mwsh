@@ -38,16 +38,16 @@ describe("bulk activity descriptions", () => {
     });
 
     test("a Clean Trash description names the count of each skip reason, stock included", () => {
-        expect(describeCleanTrash("RM", 1, ["A-1"], { issuance: 1, stock: 0, recipe: 1, component: 0, forecast: 0 })).toBe(
+        expect(describeCleanTrash("RM", 1, ["A-1"], { issuance: 1, stock: 0, recipe: 1, component: 0, forecast: 0, purchase: 0 })).toBe(
             'Cleaned 1 RM items from Trash, skipped 2 (issuance 1, stock 0, recipe 1, component 0): "A-1"',
         );
-        expect(describeCleanTrash("RM", 1, ["A-1"], { issuance: 0, stock: 2, recipe: 0, component: 1, forecast: 0 })).toBe(
+        expect(describeCleanTrash("RM", 1, ["A-1"], { issuance: 0, stock: 2, recipe: 0, component: 1, forecast: 0, purchase: 0 })).toBe(
             'Cleaned 1 RM items from Trash, skipped 3 (issuance 0, stock 2, recipe 0, component 1): "A-1"',
         );
     });
 
     test("a Clean Trash description names the forecast skip only when it is above 0 (S8)", () => {
-        expect(describeCleanTrash("FG", 0, [], { issuance: 0, stock: 0, recipe: 0, component: 0, forecast: 2 })).toBe(
+        expect(describeCleanTrash("FG", 0, [], { issuance: 0, stock: 0, recipe: 0, component: 0, forecast: 2, purchase: 0 })).toBe(
             "Cleaned 0 FG items from Trash, skipped 2 (issuance 0, stock 0, recipe 0, component 0, forecast 2)",
         );
     });
