@@ -113,8 +113,8 @@ describe("AC6, BR5: the bucket follows the preferred item supplier", () => {
 });
 
 describe("paths take :item_id", () => {
-  test("suppliers: an unknown item id is 404, an old RM slug is 400", async () => {
-    expect((await getAs(superToken, `/general/local/${crypto.randomUUID()}/suppliers`)).status).toBe(404);
+  test("suppliers: an unknown item id is 403 (candidate access denial), an old RM slug is 400", async () => {
+    expect((await getAs(superToken, `/general/local/${crypto.randomUUID()}/suppliers`)).status).toBe(403);
     expect((await getAs(superToken, "/general/local/some-rm-slug/suppliers")).status).toBe(400);
   });
 
@@ -125,12 +125,12 @@ describe("paths take :item_id", () => {
     expect(body.data).not.toHaveProperty("rm_slug");
   });
 
-  test("add-to-draft: an unknown item id is 404 and writes nothing; an item of another bucket is 403", async () => {
+  test("add-to-draft: an unknown item id and an item of another bucket are 403 and write nothing", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 100);
 
     const response = await postAs(superToken, `/general/local/${crypto.randomUUID()}/add-to-draft`, addBody(itemWo, 10));
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(403);
     expect((await postAs(superToken, `/general/import/${shr.id}/add-to-draft`, addBody(itemWo, 10))).status).toBe(403);
     expect(await prisma.purchaseOrderItem.count({ where: { po: { supplier_id: supplier.id } } })).toBe(0);
   });

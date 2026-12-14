@@ -369,10 +369,11 @@ describe("purchase PO candidate service", () => {
     expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(JSON.parse(JSON.stringify(before)));
   });
 
-  test("an unknown item id is 404 and a trashed item is 404 (api.md)", async () => {
-    await expect(listSuppliers("LOCAL", randomUUID(), systemActor)).rejects.toMatchObject({ statusCode: 404 });
+  test("an unknown or trashed item id is the candidate access denial (403) on the read path, and 404 on approve (lockWritableItem)", async () => {
+    await expect(listSuppliers("LOCAL", randomUUID(), systemActor)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(approveWorkOrder("LOCAL", randomUUID(), { work_order_id: 1, expected_version: 1, month: 8, year: 2026 }, systemActor, actorEmail)).rejects.toMatchObject({ statusCode: 404 });
     await prisma.item.update({ where: { id: itemOf("general-local").id }, data: { deleted_at: new Date() } });
-    await expect(listSuppliers("LOCAL", itemOf("general-local").id, systemActor)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(listSuppliers("LOCAL", itemOf("general-local").id, systemActor)).rejects.toMatchObject({ statusCode: 403 });
   });
 
   test("installed Prisma reports deterministic interactive transaction expiry metadata", async () => {

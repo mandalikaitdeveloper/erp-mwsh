@@ -497,14 +497,15 @@ const assertCandidateScope = async (
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
   lock: "SHARE" | "UPDATE" = "SHARE",
 ): Promise<{ itemId: string; itemType: ItemType }> => {
-  // Work Order writers lock the item row exclusively, matching Forecast RM (`lockWritableItem`, 404 when not planned).
-  // An unknown, trashed, or unplanned item is 404 (api.md); a known item outside the route bucket is 403.
+  // Work Order writers (approve, correction) lock the item row exclusively, matching Forecast RM: `lockWritableItem`
+  // answers 404 for an unknown, trashed, or unplanned item. The read and add paths keep the candidate access denial of
+  // the RM key: an unknown or trashed item is 403 like an item outside the route bucket (no existence signal).
   const item = lock === "UPDATE"
     ? await lockWritableItem(tx, itemId)
     : (await tx.$queryRaw<Array<{ id: string; type: ItemType }>>(Prisma.sql`
         SELECT id, type FROM "items" WHERE id = ${itemId} AND deleted_at IS NULL FOR SHARE
       `))[0];
-  if (!item) throw new NotFoundError("Item tidak ditemukan");
+  if (!item) throw new ForbiddenError(forbiddenMessage);
 
   // BR5: the bucket is the one preferred supplier of the item.
   const preferred = await tx.itemSupplier.findMany({
