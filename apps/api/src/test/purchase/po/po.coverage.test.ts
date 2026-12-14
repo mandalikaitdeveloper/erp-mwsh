@@ -12,6 +12,7 @@ import {
     seedCountCorrectionReversal,
     type CoverageReceiptTarget,
 } from "../../qc/qc.fixture.js";
+import { cleanupItemQcPos, seedItemCountCorrection, seedItemOrderedPo, seedItemReceipt } from "./po-item-qc.fixture.js";
 
 const SYSTEM: RequestUser = { id: "po-coverage-test", role: "system", perms: [], email: "po-coverage@test.local", is_system: true };
 
@@ -19,6 +20,7 @@ const cleanup = async (): Promise<void> => {
     await cleanupQcRows();
     await cleanupQcCoverageWarehouses();
     await cleanupReceiptFixtures();
+    await cleanupItemQcPos();
 };
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -39,17 +41,16 @@ const receive = async (po: OrderedPoFixture, qty: number, itemIndex = 0) => {
     return { response, target };
 };
 
-// KEPT RED (T10, BR3, N4): `seedOrderedPo` and `seedLegacyReceipt` write old `rm_id` rows, and the PO detail, list, and
-// open lines no longer show an old PO (AC4). The four tests that call `poService.*` fail with 404 "Purchase Order tidak
-// ditemukan". The coverage readers themselves still run on old rows. Receipts of item lines are S4-2 (BR22), so the
-// owner of S4-2 (or ARC at T26) decides: move the readers to an item PO fixture, or retire the PO-reader asserts.
+// The tests that call `poService.*` run on an ITEM PO (BR3: an old PO is not shown). The receipts, QC rows, and count
+// corrections of an item line are inserted directly (`po-item-qc.fixture.ts`): the QC writes of an item line are S4-2.
+// The two tests that read `loadSupplierCoverage` only keep the old-row fixtures.
 describe("loadSupplierCoverage and Purchase readers (DB)", () => {
     test("count correction -2 reopens 2 on status, detail, list, and open lines", async () => {
-        const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        const { target } = await receive(po, 100);
+        const po = await seedItemOrderedPo([100]);
+        const receipt = await seedItemReceipt(po, { qty: 100 });
         expect((await poService.detail(po.po_slug, SYSTEM)).status).toBe("RECEIVED");
 
-        await seedCountCorrection(target, 98);
+        await seedItemCountCorrection(po, receipt, 98);
 
         const [row] = await loadSupplierCoverage(prisma, [po.po_id]);
         expect(row?.po_item_id).toBe(po.po_item_ids[0]);
@@ -89,11 +90,11 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
     });
 
     test("two receipt items with two corrections are aggregated before the join", async () => {
-        const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        const first = await receive(po, 60);
-        const second = await receive(po, 40);
-        await seedCountCorrection(first.target, 58);
-        await seedCountCorrection(second.target, 39);
+        const po = await seedItemOrderedPo([100]);
+        const first = await seedItemReceipt(po, { qty: 60 });
+        const second = await seedItemReceipt(po, { qty: 40 });
+        await seedItemCountCorrection(po, first, 58);
+        await seedItemCountCorrection(po, second, 39);
 
         const [row] = await loadSupplierCoverage(prisma, [po.po_id]);
         // A joined row product would count 100 twice and -3 twice.
@@ -119,10 +120,11 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
     });
 
     test("cancel remainder allows only the reopened shortage", async () => {
-        const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        const { target, response } = await receive(po, 100);
-        await seedCountCorrection(target, 98);
+        const po = await seedItemOrderedPo([100]);
+        const receipt = await seedItemReceipt(po, { qty: 100 });
+        await seedItemCountCorrection(po, receipt, 98);
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "PARTIALLY_RECEIVED" } });
+        const response = { po_version: receipt.po_version };
 
         await expect(poService.cancelPurchaseOrder(po.po_slug, {
             expected_version: response.po_version, reason: "Sisa batal",
@@ -138,8 +140,8 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
     });
 
     test("legacy missing stays settled coverage and is not used for QC shortages", async () => {
-        const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        await seedLegacyReceipt(po, [{ item_index: 0, qty: 60, missing_qty: 40 }], { actor: SYSTEM.email });
+        const po = await seedItemOrderedPo([100]);
+        await seedItemReceipt(po, { qty: 60, missing_qty: 40 });
 
         const [row] = await loadSupplierCoverage(prisma, [po.po_id]);
         expect(row?.legacy_missing_qty.toNumber()).toBe(40);

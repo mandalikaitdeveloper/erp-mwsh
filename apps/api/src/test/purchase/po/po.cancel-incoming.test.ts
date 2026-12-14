@@ -1,20 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
-import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { cleanupQcIncoming, createInput, seedQcContext, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
+import type { RequestUser } from "../../../types/index.js";
+import { cleanupItemQcPos, seedItemAwaitingIncoming, seedItemOrderedPo } from "./po-item-qc.fixture.js";
 
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+const SYSTEM_ACTOR: RequestUser = { id: "po-cancel-incoming", role: "superadmin", perms: [], email: "po-cancel-incoming@test.local", is_system: true };
+beforeEach(cleanupItemQcPos);
+afterEach(cleanupItemQcPos);
 
 // Q12R CR-7: the PO cancel outstanding quantity subtracts the allocation of an AWAITING_RECEIPT Incoming.
-// KEPT RED (T10, BR3, N4): `seedQcContext` writes an old `rm_id` PO and the PO detail answers 404 for it (AC4). A QC
-// Incoming on an item PO is S4-2 (BR22), so the owner of S4-2 (or ARC at T26) moves this test to an item PO.
+// The item PO and its Incoming are inserted directly: the QC Incoming create and cancel writes of an item line are S4-2
+// (BR22). The test asserts what the PO cancel reads: the allocation of an AWAITING_RECEIPT row, and its release.
 describe("PO cancel with an AWAITING_RECEIPT Incoming allocation", () => {
     test("PO 100 with an Incoming of 60 cancels at most 40; after the Incoming cancel the full 100 is outstanding", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = { po: await seedItemOrderedPo([100]) };
         const itemSlug = ctx.po.po_item_slugs[0]!;
-        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: itemSlug, sj_qty: 60 }] }), SYSTEM_ACTOR);
+        const incoming = await seedItemAwaitingIncoming(ctx.po, 60);
         expect(incoming.status).toBe("AWAITING_RECEIPT");
         const version = async () => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } })).version;
         const cancel = async (qty: number) => poService.cancelPurchaseOrder(ctx.po.po_slug, {
@@ -30,7 +31,8 @@ describe("PO cancel with an AWAITING_RECEIPT Incoming allocation", () => {
         // The reserved 60 is still not cancellable while the Incoming is active.
         await expect(cancel(1)).rejects.toThrow("Qty pembatalan melebihi sisa outstanding");
 
-        await incomingService.cancel(incoming.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
+        // The Incoming cancel write is S4-2: the reader is asserted on the CANCELLED row.
+        await prisma.qCIncoming.update({ where: { id: incoming.id }, data: { status: "CANCELLED", cancel_reason: "Batal", cancelled_by: SYSTEM_ACTOR.email, cancelled_at: new Date() } });
         const closed = await cancel(60);
         expect(closed.status).toBe("CANCELLED");
     });
