@@ -57,9 +57,9 @@ describe("Goods Issue CONSUMPTION (QC-10)", () => {
         await expect(issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 1, version: 3 }), SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_STATE_INVALID" });
     });
 
-    test("GOOD reserved by a handover is not free for an issue (QC-14)", async () => {
+    test("GOOD that is allocated is not free for an issue (QC-14)", async () => {
         const lot = await seedCountedLot({ qty: 10, good: 10 });
-        // An active handover reserves 8 GOOD (written directly: the handover service is Q09).
+        // An allocation reserves 8 GOOD (written directly).
         await prisma.qCLot.update({ where: { id: lot.lotId }, data: { allocated_good_qty: 8 } });
         await expect(issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 3, condition: "GOOD", version: 3 }), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });

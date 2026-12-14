@@ -13,12 +13,11 @@ const attachmentRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // The route admits any owner key of the access level; the service requires the key of the owner type
 // and the Purchase category read key of the owner (attachments inherit the owner permission).
-const READ_KEYS = [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.issueRead, PERMISSIONS.qc.handoverRead] as const;
-const WRITE_KEYS = [PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.issueWrite, PERMISSIONS.qc.handoverWrite] as const;
+const READ_KEYS = [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.issueRead] as const;
+const WRITE_KEYS = [PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.issueWrite] as const;
 const OWNER_KEYS: Record<ParamQCAttachmentDTO["owner_type"], { read: PermissionKey; write: PermissionKey }> = {
     INCOMING: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingCreate },
     ISSUE: { read: PERMISSIONS.qc.issueRead, write: PERMISSIONS.qc.issueWrite },
-    HANDOVER: { read: PERMISSIONS.qc.handoverRead, write: PERMISSIONS.qc.handoverWrite },
 };
 // The key of the validated owner type before the body limit and the owner lookup; the service check stays the authority.
 const requireOwnerPerm = (access: "read" | "write"): MiddlewareHandler<{ Variables: { user: RequestUser } }> => (c, next) =>

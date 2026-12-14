@@ -105,7 +105,7 @@ describe("POST /session (BR4, BR5)", () => {
         const me = await app.request("/api/app/me", { headers: headers(actAsToken) });
         expect(me.status).toBe(200);
         expect((await dataOf<{ account: { email: string } }>(me)).account.email).toBe(fx.email("sari"));
-        expect((await app.request("/api/app/qc/handover", { headers: headers(actAsToken) })).status).toBe(200);
+        expect((await app.request("/api/app/qc/incoming", { headers: headers(actAsToken) })).status).toBe(200);
         expect((await app.request("/api/app/suppliers", { headers: headers(actAsToken) })).status).toBe(403);
     });
 

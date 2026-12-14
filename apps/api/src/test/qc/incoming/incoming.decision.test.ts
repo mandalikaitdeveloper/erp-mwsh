@@ -72,7 +72,7 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
         const { incoming } = await decide(refreshed, [{ batch: "B-1", good: 80, reject: 10, reason: "Kemasan rusak" }]);
         const decided = lotByBatch(incoming, "B-1");
         expect(decided).toMatchObject({ good_qty: 80, reject_qty: 10, hold_qty: 5, permanent_issue_qty: 5, accepted_qty: 100, free_good_qty: 80 });
-        expect(decided.good_qty + decided.reject_qty + decided.hold_qty + decided.permanent_issue_qty + decided.outstanding_loan_qty + decided.handed_over_qty).toBe(100);
+        expect(decided.good_qty + decided.reject_qty + decided.hold_qty + decided.permanent_issue_qty + decided.outstanding_loan_qty).toBe(100);
         expect(decided.decisions[0]).toMatchObject({ good_qty: 80, reject_qty: 10, reason: "Kemasan rusak", reversed: false });
         // The rest of the lot stays HOLD; the sample did not release it (QC-08).
         expect(incoming.status).toBe("QUALITY_CHECK");
@@ -146,11 +146,11 @@ describe("QC decision correction (Q08 Langkah 4)", () => {
             .rejects.toMatchObject({ code: "QC_STATE_INVALID" });
     });
 
-    test("a handover allocation of the GOOD quantity blocks an unsafe decision reversal", async () => {
+    test("an allocation of the GOOD quantity blocks an unsafe decision reversal", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const counted = await countedIncoming(ctx, [100]);
         const decided = (await decide(counted, [{ batch: "B-1", good: 100, reject: 0 }])).incoming;
-        // An active handover reserves 30 GOOD (written directly: the handover service is Q09).
+        // An allocation reserves 30 GOOD (written directly).
         await prisma.qCLot.update({ where: { slug: lotByBatch(decided, "B-1").slug }, data: { allocated_good_qty: 30 } });
         await expect(incomingService.correct(decided.slug, {
             expected_version: decided.version, idempotency_key: crypto.randomUUID(), correction_kind: "DECISION",

@@ -5,7 +5,7 @@ import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft a
 import type { RequestUser } from "../../../types/index.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
 
-// Purchase receipt flow BR7 (AC11): a PO has no destination warehouse. QC picks it at the handover; a sent slug is ignored (plan N5).
+// Purchase receipt flow BR7 (AC11): a PO has no destination warehouse. the shipment sets it; a sent slug is ignored (plan N5).
 const PREFIX = `PDW${Date.now().toString(36).slice(-6)}-`;
 const ACTOR_EMAIL = "po-destination@example.test";
 const systemActor: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR_EMAIL, is_system: true };
@@ -95,7 +95,7 @@ describe("PO without destination warehouse (BR7, AC11)", () => {
         expect(replaced.destination_warehouse?.slug).toBe(fixture.standard);
     });
 
-    test("BR8 moved to the handover: a PO with a non-paired item still saves and submits without a destination", async () => {
+    test("BR8: a PO with a non-paired item still saves and submits without a destination", async () => {
         const draft = await createDraft(draftBody(fixture.fg, [fixture.kt, fixture.rm]), systemActor, undefined, ACTOR_EMAIL);
         const po = await detail(draft.slug, systemActor);
         await expect(submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL)).resolves.toBeDefined();

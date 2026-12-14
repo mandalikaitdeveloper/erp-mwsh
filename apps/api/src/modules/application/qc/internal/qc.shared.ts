@@ -8,7 +8,7 @@ import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import type { RequestUser } from "../../../../types/index.js";
 
-// Shared QC helpers for the incoming, issue, handover, and attachment services.
+// Shared QC helpers for the incoming, issue, and attachment services.
 // Helpers take the caller's Prisma.TransactionClient; only services import config/prisma.
 
 export type QCClient = Prisma.TransactionClient;
@@ -119,7 +119,7 @@ export function resolveBusinessDate(value: string): BusinessDate {
     return { value, date, period };
 }
 
-/** The server posting date (WIB) for counts, decisions, issues, corrections, and handovers. */
+/** The server posting date (WIB) for counts, decisions, issues, and corrections. */
 export const serverBusinessDate = (): BusinessDate => resolveBusinessDate(jakartaToday());
 
 export const dateOnly = (value: Date): string => value.toISOString().slice(0, 10);
@@ -129,7 +129,6 @@ const NUMBER_TARGETS = {
     QCI: { table: Prisma.raw("qc_incomings"), column: Prisma.raw("incoming_number") },
     LOT: { table: Prisma.raw("qc_lots"), column: Prisma.raw("lot_code") },
     QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
-    QCH: { table: Prisma.raw("qc_handovers"), column: Prisma.raw("handover_number") },
 } as const;
 export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
 
@@ -172,7 +171,7 @@ export const qcRequestHash = (payload: { [key: string]: CanonicalValue | undefin
 export const qcScope = (operation: string, actorId: string): string => `${operation}:${actorId}`;
 
 export type QCIdempotency = { scope: string; key: string; hash: string };
-export type QCAuditOwner = { incoming_id: string } | { issue_id: string } | { handover_id: string };
+export type QCAuditOwner = { incoming_id: string } | { issue_id: string };
 
 export type QCAuditInput = {
     event_type: QCAuditEventType;
@@ -195,7 +194,6 @@ export async function writeAuditEvents(tx: QCClient, events: readonly QCAuditInp
             event_type: event.event_type,
             incoming_id: "incoming_id" in event.owner ? event.owner.incoming_id : null,
             issue_id: "issue_id" in event.owner ? event.owner.issue_id : null,
-            handover_id: "handover_id" in event.owner ? event.owner.handover_id : null,
             lot_id: event.lot_id ?? null,
             source_type: event.source_type ?? null,
             source_id: event.source_id ?? null,
@@ -211,7 +209,7 @@ export async function writeAuditEvents(tx: QCClient, events: readonly QCAuditInp
 }
 
 export type QCReplay = {
-    incoming_id: string | null; issue_id: string | null; handover_id: string | null; source_id: string | null;
+    incoming_id: string | null; issue_id: string | null; source_id: string | null;
     /** The first response of the mutation, in its wire form (contract §4: a replay returns the first result). */
     result: Prisma.JsonValue | null;
 };
@@ -227,12 +225,12 @@ const jsonObject = (value: Prisma.JsonValue): Prisma.JsonObject =>
 export async function findQcReplay(client: Pick<QCClient, "qCAuditEvent">, idempotency: QCIdempotency): Promise<QCReplay | null> {
     const event = await client.qCAuditEvent.findUnique({
         where: idempotencyWhere(idempotency),
-        select: { request_hash: true, incoming_id: true, issue_id: true, handover_id: true, source_id: true, payload: true },
+        select: { request_hash: true, incoming_id: true, issue_id: true, source_id: true, payload: true },
     });
     if (!event) return null;
     if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
     return {
-        incoming_id: event.incoming_id, issue_id: event.issue_id, handover_id: event.handover_id, source_id: event.source_id,
+        incoming_id: event.incoming_id, issue_id: event.issue_id, source_id: event.source_id,
         result: qcResultOf(event.payload),
     };
 }
@@ -264,6 +262,7 @@ export const sumDecimal = <T>(rows: readonly T[], pick: (row: T) => Prisma.Decim
     rows.reduce((total, row) => total.plus(pick(row)), new Prisma.Decimal(0));
 
 // ─── Attachments on aggregate responses ──────────────────────────────────────
+// owner_type is the Prisma enum, which keeps the dormant HANDOVER value. An owner query never returns such a row, and the response schema refuses it.
 type AttachmentRow = {
     slug: string; owner_type: "INCOMING" | "ISSUE" | "HANDOVER"; document_type: "SURAT_JALAN" | "PACKING_LIST" | "OTHER";
     title: string; original_name: string; mime_type: string;
@@ -307,7 +306,10 @@ export function assertFgWholeQuantities(kind: QCDestinationKind | null,quantitie
 }
 export type LockedLot = Awaited<ReturnType<typeof lockLots>>[number];
 
-/** Custody outside HOLD (decision, Goods Issue, loan, allocation, or handover) blocks a recount or a correction. */
+/**
+ * Custody outside HOLD (decision, Goods Issue, loan, allocation, or a handover made before the handover was removed) blocks a
+ * recount or a correction. `handed_over_qty` is a dormant column: it stays 0 on every new lot and keeps its value on an old lot.
+ */
 export const hasDownstream = (lot: Pick<LockedLot, "good_qty" | "reject_qty" | "issued_permanent_qty" | "loan_outstanding_qty" | "handed_over_qty" | "allocated_good_qty">): boolean =>
     [lot.good_qty, lot.reject_qty, lot.issued_permanent_qty, lot.loan_outstanding_qty, lot.handed_over_qty, lot.allocated_good_qty]
         .some((value) => new Prisma.Decimal(value).gt(0));
@@ -374,7 +376,7 @@ export const receivedSjOf = (incoming: { sj_number: string | null; sj_date: Date
     return { sj_number: incoming.sj_number, sj_date: incoming.sj_date };
 };
 
-// ─── Lot reference for issue and handover responses ──────────────────────────
+// ─── Lot reference for issue responses ──────────────────────────
 export const lotReferenceSelect = {
     id: true,
     slug: true,

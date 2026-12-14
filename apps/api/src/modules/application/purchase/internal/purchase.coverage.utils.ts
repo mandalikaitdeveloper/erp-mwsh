@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 //   effective_ordered = ordered − cancelled
 //   supplier_received = net receipts + net count corrections
 //   open = max(effective_ordered − supplier_received − legacy_settled_missing, 0)
-// Goods Issue, loans, quality decisions, and handovers never change supplier coverage.
+// Goods Issue, loans, and quality decisions never change supplier coverage.
 
 export type SupplierCoverageInput = {
     ordered: Prisma.Decimal.Value;
