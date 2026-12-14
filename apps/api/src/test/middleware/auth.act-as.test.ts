@@ -23,7 +23,7 @@ app.onError(errorHandler);
 app.use(authenticate);
 app.get("/who", (c) => c.json(c.get("user")));
 app.get("/guarded", requirePerm("supplier:read"), (c) => c.json({ ok: true }));
-app.get("/handover", requirePerm("qc:handover:read"), (c) => c.json({ ok: true }));
+app.get("/incoming", requirePerm("qc:incoming:read"), (c) => c.json({ ok: true }));
 
 async function division(key: string, parentKey?: string) {
     ids[`div:${key}`] = (await prisma.division.create({
@@ -78,7 +78,7 @@ beforeAll(async () => {
     await position("staff", 1_000_004);
     await position("sys", null, true);
     await account("budi", "ops", "manager");
-    await account("sari", "gudang", "staff", ["qc:handover:read"]);
+    await account("sari", "gudang", "staff", ["qc:incoming:read"]);
     await account("tono", "purch", "staff", []);
     await account("dev", "ops", "sys");
 });
@@ -103,7 +103,7 @@ describe("a valid act-as token (BR6)", () => {
         expect(user.email).toBe(email("sari"));
         expect(user.is_system).toBe(false);
         expect(user.role).toBe(`${P}-gudang-staff`);
-        expect(user.perms).toEqual(["qc:handover:read"]);
+        expect(user.perms).toEqual(["qc:incoming:read"]);
         expect(user.act).toEqual({ id: acc("budi"), email: email("budi"), sid: session.sid });
     });
 
@@ -111,7 +111,7 @@ describe("a valid act-as token (BR6)", () => {
         await grantBudi();
         const { token } = await startAs("budi", "sari");
 
-        expect((await get("/handover", token)).status).toBe(200);
+        expect((await get("/incoming", token)).status).toBe(200);
         expect((await get("/guarded", token)).status).toBe(403);
     });
 
@@ -322,7 +322,7 @@ describe("GET /api/auth/me with an act-as token", () => {
         await grantBudi();
         const { token } = await startAs("budi", "sari"); // the token claims perms ["supplier:read"] and is_system true
         const role = await prisma.role.findFirstOrThrow({ where: { slug: `${P}-gudang-staff` }, select: { id: true, permissions: true } });
-        await prisma.role.update({ where: { id: role.id }, data: { permissions: ["qc:handover:read", "inventory:fg:read"] } });
+        await prisma.role.update({ where: { id: role.id }, data: { permissions: ["qc:incoming:read", "inventory:fg:read"] } });
         try {
             const res = await me(token);
 
@@ -330,7 +330,7 @@ describe("GET /api/auth/me with an act-as token", () => {
             const { account } = ((await res.json()) as MeBody).data;
             expect(account.id).toBe(acc("sari"));
             expect(account.email).toBe(email("sari"));
-            expect([...account.permissions].sort()).toEqual(["inventory:fg:read", "qc:handover:read"]);
+            expect([...account.permissions].sort()).toEqual(["inventory:fg:read", "qc:incoming:read"]);
             expect(account.is_system).toBe(false);
         } finally {
             await prisma.role.update({ where: { id: role.id }, data: { permissions: role.permissions } });

@@ -50,7 +50,7 @@ export function AttachmentList({
   // Owner INCOMING only. A file is deleted only while the arrival awaits the receive (BR of the arrival SJ
   // document); with no status the list shows no Hapus. The API checks the same rule (FS01: UX only).
   incomingStatus?: QCIncomingStatusDTO;
-  // The caller decides from the owner status (and, for ISSUE and HANDOVER, the owner write permission).
+  // The caller decides from the owner status (and, for ISSUE, the owner write permission).
   canDelete: boolean;
   // Permission keys that all must be held to see Hapus, checked by <Can> (FS01). Owner INCOMING sets them.
   deleteAllOf?: PermissionKey[];

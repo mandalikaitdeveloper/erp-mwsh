@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { Prisma, type QCAttachmentOwnerType, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type QCIncomingStatus } from "@prisma/client";
+import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
@@ -38,7 +39,8 @@ import {
 
 export type AttachmentResult = { attachment: ResponseQCAttachmentDTO; replayed: boolean };
 export type AttachmentDocumentType = ResponseQCAttachmentDTO["document_type"];
-// document_type: required for owner INCOMING; ISSUE and HANDOVER accept only OTHER (api.md → Upload request).
+// document_type: required for owner INCOMING; ISSUE accepts only OTHER (api.md → Upload request).
+type QCAttachmentOwnerType = QCAttachmentOwnerTypeDTO;
 export type UploadAttachmentInput = { document_type?: AttachmentDocumentType | undefined; title: string; expected_version: number; idempotency_key: string };
 export type RemoveAttachmentInput = { expected_version: number; idempotency_key: string; reason: string };
 
@@ -46,13 +48,11 @@ export type RemoveAttachmentInput = { expected_version: number; idempotency_key:
 const OWNER_PERMISSIONS: Record<QCAttachmentOwnerType, { read: PermissionKey; write: PermissionKey }> = {
     INCOMING: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingCreate },
     ISSUE: { read: PERMISSIONS.qc.issueRead, write: PERMISSIONS.qc.issueWrite },
-    HANDOVER: { read: PERMISSIONS.qc.handoverRead, write: PERMISSIONS.qc.handoverWrite },
 };
 // Identifier whitelist: the owner type selects a constant table name, never request input.
 const OWNER_TABLES: Record<QCAttachmentOwnerType, Prisma.Sql> = {
     INCOMING: Prisma.raw("qc_incomings"),
     ISSUE: Prisma.raw("qc_issues"),
-    HANDOVER: Prisma.raw("qc_handovers"),
 };
 
 type SupplierCategory = { is_fragrance: boolean; source: "LOCAL" | "IMPORT" };
@@ -65,11 +65,8 @@ async function resolveOwner(type: QCAttachmentOwnerType, slug: string): Promise<
     if (type === "INCOMING") {
         const row = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, status: true, po: { select: { supplier: supplierSelect } } } });
         if (row) return { id: row.id, status: row.status, suppliers: [row.po.supplier] };
-    } else if (type === "ISSUE") {
-        const row = await prisma.qCIssue.findUnique({ where: { slug }, select: { id: true, items: lotSupplierSelect } });
-        if (row) return { id: row.id, suppliers: row.items.map((item) => item.lot.incoming.po.supplier) };
     } else {
-        const row = await prisma.qCHandover.findUnique({ where: { slug }, select: { id: true, items: lotSupplierSelect } });
+        const row = await prisma.qCIssue.findUnique({ where: { slug }, select: { id: true, items: lotSupplierSelect } });
         if (row) return { id: row.id, suppliers: row.items.map((item) => item.lot.incoming.po.supplier) };
     }
     throw qcNotFound("Dokumen pemilik lampiran tidak ditemukan");
@@ -84,9 +81,9 @@ async function authorizeOwner(type: QCAttachmentOwnerType, slug: string, actor: 
 }
 
 const ownerFk = (type: QCAttachmentOwnerType, id: string) =>
-    type === "INCOMING" ? { incoming_id: id } : type === "ISSUE" ? { issue_id: id } : { handover_id: id };
+    type === "INCOMING" ? { incoming_id: id } : { issue_id: id };
 const auditOwner = (type: QCAttachmentOwnerType, id: string): QCAuditOwner =>
-    type === "INCOMING" ? { incoming_id: id } : type === "ISSUE" ? { issue_id: id } : { handover_id: id };
+    type === "INCOMING" ? { incoming_id: id } : { issue_id: id };
 
 async function lockOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, id: string): Promise<number> {
     const [row] = await tx.$queryRaw<Array<{ version: number }>>`SELECT version FROM ${OWNER_TABLES[type]} WHERE id = ${id}::uuid FOR UPDATE`;

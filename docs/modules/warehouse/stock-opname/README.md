@@ -1,5 +1,7 @@
 # Warehouse stock opname
 
+> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
+
 Revision 2026-11-28 (planned, [ux-flow](../ux-flow/README.md)): the list tab "Perlu Tindakan Saya", the menu badge, the stepper, the card "Menunggu", and the tab "Stock Opname" in Detail Gudang (ux-flow BR20–BR22). The server flow does not change (ux-flow BR19).
 
 Status: implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md), branch `feature/stock-opname-gudang`)

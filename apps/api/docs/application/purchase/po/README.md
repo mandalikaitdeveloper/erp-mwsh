@@ -1,5 +1,7 @@
 # Purchase POS Open — Backend Scope
 
+> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history. The tables stay dormant until a later cleanup.
+
 - **Base path:** `/api/app/purchase/po` (+ Forecast-owned `GET /api/app/forecast/rm/workorders`)
 - **Source folder:** `apps/api/src/modules/application/purchase/po/`
 - **Tests path:** `apps/api/src/test/purchase/po/po.*.test.ts` and `apps/api/src/test/purchase/po/candidates/**/*.test.ts`

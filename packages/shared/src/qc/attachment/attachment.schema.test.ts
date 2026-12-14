@@ -68,8 +68,10 @@ describe("QC attachment contract", () => {
   });
 
   test("param whitelists the owner type", () => {
-    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "HANDOVER", owner_slug: "handover-a" }).success).toBe(true);
-    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "HANDOVER", owner_slug: "handover-a", attachment_slug: "attachment-a" }).success).toBe(true);
+    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "INCOMING", owner_slug: "incoming-a" }).success).toBe(true);
+    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "ISSUE", owner_slug: "issue-a", attachment_slug: "attachment-a" }).success).toBe(true);
+    // AC6 (remove-qc-handover): the handover owner is gone from the request contract.
+    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "HANDOVER", owner_slug: "handover-a" }).success).toBe(false);
     expect(ParamQCAttachmentSchema.safeParse({ owner_type: "PO", owner_slug: "po-a" }).success).toBe(false);
   });
 

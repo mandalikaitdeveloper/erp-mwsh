@@ -92,7 +92,7 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
         const memberRmId = ctx.po.rm_ids[0]!;
         const received = periodOf(incoming.received_on);
         const anchor = await groupOf(memberRmId, ctx.fgIds[0]!, 1, 400, received);
-        // A handover in a later month empties the lot; the snapshot of the read month keeps 100.
+        // A move in a later month empties the lot; the snapshot of the read month keeps 100.
         await prisma.qCLot.update({ where: { slug: lotSlug }, data: { hold_qty: 0, handed_over_qty: 100 } });
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, memberRmId], received);

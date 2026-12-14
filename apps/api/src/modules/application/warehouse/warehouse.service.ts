@@ -82,7 +82,7 @@ const assertStockRoleMatchesType = (stockRole: WarehouseStockRole, type: readonl
 
 // The role is fixed once stock history, a PO reference, or a QC document reference exists (contract §3).
 const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
-    const [rmStock, fgStock, movement, po, receipt, qcIncoming, qcIssue, qcHandover] = await Promise.all([
+    const [rmStock, fgStock, movement, po, receipt, qcIncoming, qcIssue] = await Promise.all([
         tx.rMStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.fGStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.stockMovement.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
@@ -90,9 +90,8 @@ const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouse
         tx.purchaseReceipt.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.qCIncoming.findFirst({ where: { OR: [{ qc_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
         tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId }, select: { id: true } }),
-        tx.qCHandover.findFirst({ where: { OR: [{ source_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
     ]);
-    if (rmStock || fgStock || movement || po || receipt || qcIncoming || qcIssue || qcHandover) {
+    if (rmStock || fgStock || movement || po || receipt || qcIncoming || qcIssue) {
         throw new BadRequestError(
             "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO",
             "WAREHOUSE_STOCK_ROLE_LOCKED",
@@ -114,9 +113,9 @@ const assertNoActiveStockOpname = async (tx: Prisma.TransactionClient, warehouse
     }
 };
 
-// A warehouse with an active QC Incoming, QC stock, open loan, or open handover cannot be archived (contract §3).
+// A warehouse with an active QC Incoming, QC stock, or open loan cannot be archived (contract §3).
 const assertNoActiveQcDocuments = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
-    const [incoming, lot, loan, handover] = await Promise.all([
+    const [incoming, lot, loan] = await Promise.all([
         tx.qCIncoming.findFirst({
             where: {
                 OR: [{ qc_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }],
@@ -132,17 +131,10 @@ const assertNoActiveQcDocuments = async (tx: Prisma.TransactionClient, warehouse
             select: { id: true },
         }),
         tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId, type: "LOAN", status: { in: ["POSTED", "PARTIALLY_RETURNED"] } }, select: { id: true } }),
-        tx.qCHandover.findFirst({
-            where: {
-                OR: [{ source_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }],
-                status: { in: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED"] },
-            },
-            select: { id: true },
-        }),
     ]);
-    if (incoming || lot || loan || handover) {
+    if (incoming || lot || loan) {
         throw new BadRequestError(
-            "Gudang masih memiliki dokumen QC aktif (Incoming, stok QC, pinjaman, atau penyerahan)",
+            "Gudang masih memiliki dokumen QC aktif (Incoming, stok QC, atau pinjaman)",
             "WAREHOUSE_QC_DOCUMENT_ACTIVE",
         );
     }
@@ -659,8 +651,6 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
                         { qc_incomings_as_qc: { some: {} } },
                         { qc_incomings_as_destination: { some: {} } },
                         { qc_issues: { some: {} } },
-                        { qc_handovers_as_source: { some: {} } },
-                        { qc_handovers_as_destination: { some: {} } },
                     ],
                 },
                 select: { slug: true },

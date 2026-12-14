@@ -280,7 +280,7 @@ const applyAnchorGroups = async (
             // BR8: member stock = paired FG stock × recipe multiplier only. Cut pieces arrive as FG stock,
             // so the member RM stock is not counted. It counts once everywhere.
             const memberStock = new Prisma.Decimal(fgStock).mul(lineMultiplier);
-            // README handover-to-fg BR11: member RM in QC of kind FG is FG-to-be, so a handover does not
+            // README handover-to-fg BR11: member RM in QC of kind FG is FG-to-be, so the receive does not
             // change the cover. It joins the cover order and the coverage, shown apart as "Di QC".
             const memberInQc = new Prisma.Decimal(qcFgByRm.get(member.rm_id) ?? 0).mul(lineMultiplier);
             const stock = guardGroup(group, () => bomDecimalToNumber(memberStock));

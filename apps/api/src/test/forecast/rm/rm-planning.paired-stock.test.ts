@@ -273,22 +273,22 @@ describe("paired FG stock in RM planning (FG_BOM)", () => {
         expect(after.planning!.monthly[0]!.source_need).toBe(100);
     });
 
-    test("PS6: a lot counts in Di QC before the QC handover and in the FG contribution after it, never in both", async () => {
+    test("PS6: a lot counts in Di QC before the stock moves to FG and in the FG contribution after it, never in both", async () => {
         const { gif, rm } = await seedGiftCard({ setting: true });
         const qc = await prisma.warehouse.create({ data: { slug: "pfs-qc-wh", name: "PFS QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
         await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: qc.id, stock_condition: "GOOD", period_month: monthDate(10, 2026), qty: 50 } });
 
-        const beforeHandover = await rowOf(rm.slug);
-        // The handover posts RM −50 in QC and FG +50 of the paired FG.
+        const beforeMove = await rowOf(rm.slug);
+        // The move posts RM −50 in QC and FG +50 of the paired FG.
         await prisma.rMStock.deleteMany({ where: { rm_id: rm.id, location_id: qc.id } });
         await setFgStock(gif.id, 50, "PFS-FG-WH");
-        const afterHandover = await rowOf(rm.slug);
+        const afterMove = await rowOf(rm.slug);
 
-        expect(beforeHandover.in_qc_quantity).toBe(50);
-        expect(beforeHandover.paired_fg_stock).toEqual({ fg_code: gif.code, rm_stock: 10, fg_stock: 30 });
-        expect(afterHandover.in_qc_quantity).toBe(0);
-        expect(afterHandover.paired_fg_stock).toEqual({ fg_code: gif.code, rm_stock: 10, fg_stock: 80 });
-        expect((beforeHandover.in_qc_quantity ?? 0) + beforeHandover.current_stock).toBe((afterHandover.in_qc_quantity ?? 0) + afterHandover.current_stock);
+        expect(beforeMove.in_qc_quantity).toBe(50);
+        expect(beforeMove.paired_fg_stock).toEqual({ fg_code: gif.code, rm_stock: 10, fg_stock: 30 });
+        expect(afterMove.in_qc_quantity).toBe(0);
+        expect(afterMove.paired_fg_stock).toEqual({ fg_code: gif.code, rm_stock: 10, fg_stock: 80 });
+        expect((beforeMove.in_qc_quantity ?? 0) + beforeMove.current_stock).toBe((afterMove.in_qc_quantity ?? 0) + afterMove.current_stock);
     });
 
     test("PS8: a read writes no forecast, override, Work Order, PO, or FG row", async () => {

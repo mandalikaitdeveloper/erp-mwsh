@@ -17,7 +17,6 @@ export function defaultPermissionLevel(key: string): PermissionLevel {
 
 /** Keys whose level differs from the default, each with its reason. */
 export const PERMISSION_LEVEL_OVERRIDES: Partial<Record<PermissionKey, { level: PermissionLevel; reason: string }>> = {
-  "qc:handover:print": { level: "view", reason: "Printing a handover document only reads data that the page already shows." },
   "warehouse:transfer:prepare": { level: "manage", reason: "Entering the prepared quantity is a daily entry of the source Warehouse staff; the approval has its own full key." },
   "warehouse:transfer:send": { level: "manage", reason: "Sending the prepared goods and confirming a return are daily steps of the source Warehouse staff." },
   "qc:incoming:count": { level: "manage", reason: "Recording the counted lot quantity is a daily QC entry, not a decision." },
@@ -192,15 +191,6 @@ export const PERMISSION_LEVELS = {
   "qc:issue:return": "manage",
   "qc:issue:settle": "full",
   "qc:issue:reverse": "full",
-  "qc:handover:read": "view",
-  "qc:handover:write": "manage",
-  "qc:handover:submit": "manage",
-  "qc:handover:approve-qc": "full",
-  "qc:handover:approve-rm": "full",
-  "qc:handover:receive": "manage",
-  "qc:handover:cancel": "full",
-  "qc:handover:reverse": "full",
-  "qc:handover:print": "view",
   "qc:sampling-standard:read": "view",
   "qc:sampling-standard:write": "manage",
   "qc:sampling-standard:publish": "full",

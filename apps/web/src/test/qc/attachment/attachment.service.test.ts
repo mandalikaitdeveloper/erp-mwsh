@@ -26,9 +26,9 @@ describe("attachmentService.upload", () => {
     it("POSTs multipart to /qc/attachment/:owner_type/:owner_slug and parses the response", async () => {
         apiFetchMock.mockResolvedValueOnce(wireAttachment);
 
-        const res = await attachmentService.upload("HANDOVER", "hdo/1", { file, title: "Foto SJ", expected_version: 4, idempotency_key: KEY_1 });
+        const res = await attachmentService.upload("ISSUE", "iss/1", { file, title: "Foto SJ", expected_version: 4, idempotency_key: KEY_1 });
 
-        expect(apiFetchMock).toHaveBeenCalledWith("/qc/attachment/HANDOVER/hdo%2F1", { method: "POST", formData: expect.any(FormData) });
+        expect(apiFetchMock).toHaveBeenCalledWith("/qc/attachment/ISSUE/iss%2F1", { method: "POST", formData: expect.any(FormData) });
         expect(res.created_at).toBeInstanceOf(Date);
         expect(res.owner_version).toBe(4);
     });

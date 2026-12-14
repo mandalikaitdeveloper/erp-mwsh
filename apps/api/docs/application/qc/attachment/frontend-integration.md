@@ -1,5 +1,7 @@
 # QC Attachment — Frontend Integration
 
+> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history. The tables stay dormant until a later cleanup.
+
 Shared contract, imported directly (no local wire mirror): `@erp/shared/qc/attachment/attachment.schema`.
 
 Permissions: the attachment uses the owner keys. Upload and delete need `qc:incoming:create`, `qc:issue:write`, or `qc:handover:write` for the owner type. Download needs the read key of the owner type.

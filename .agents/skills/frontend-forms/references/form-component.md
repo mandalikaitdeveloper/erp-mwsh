@@ -83,7 +83,7 @@ export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
 ### Idempotency key (FS10)
 
 Some shared request schemas carry `idempotency_key` (FG and RM stock adjust, FG reject, QC
-incoming / issue / handover, purchase receipt, document attachments). The backend replays the
+incoming / issue, purchase receipt, document attachments). The backend replays the
 first result for a reused key. The real pattern is `useFormFGStockAdjust(open)` in
 `features/inventory/fg/stock/use.stock.ts` with `FGStockAdjustDialog`:
 

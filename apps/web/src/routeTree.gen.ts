@@ -55,7 +55,6 @@ import { Route as applicationPurchaseDeliveryIndexRouteImport } from './app/(app
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
 import { Route as applicationPurchaseTrackingIndexRouteImport } from './app/(application)/purchase/tracking/index'
-import { Route as applicationQcHandoverIndexRouteImport } from './app/(application)/qc/handover/index'
 import { Route as applicationQcIncomingIndexRouteImport } from './app/(application)/qc/incoming/index'
 import { Route as applicationQcIssueIndexRouteImport } from './app/(application)/qc/issue/index'
 import { Route as applicationQcSamplingStandardIndexRouteImport } from './app/(application)/qc/sampling-standard/index'
@@ -91,7 +90,6 @@ import { Route as applicationPurchasePoImportIndexRouteImport } from './app/(app
 import { Route as applicationPurchasePoLocalIndexRouteImport } from './app/(application)/purchase/po/local/index'
 import { Route as applicationPurchasePoNewIndexRouteImport } from './app/(application)/purchase/po/new/index'
 import { Route as applicationPurchaseTrackingPoSlugIndexRouteImport } from './app/(application)/purchase/tracking/$poSlug/index'
-import { Route as applicationQcHandoverSlugIndexRouteImport } from './app/(application)/qc/handover/$slug/index'
 import { Route as applicationQcIncomingSlugIndexRouteImport } from './app/(application)/qc/incoming/$slug/index'
 import { Route as applicationQcIssueSlugIndexRouteImport } from './app/(application)/qc/issue/$slug/index'
 import { Route as applicationQcSamplingStandardSlugIndexRouteImport } from './app/(application)/qc/sampling-standard/$slug/index'
@@ -373,12 +371,6 @@ const applicationPurchaseTrackingIndexRoute =
     path: '/',
     getParentRoute: () => applicationPurchaseTrackingRouteRoute,
   } as any)
-const applicationQcHandoverIndexRoute =
-  applicationQcHandoverIndexRouteImport.update({
-    id: '/qc/handover/',
-    path: '/qc/handover/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationQcIncomingIndexRoute =
   applicationQcIncomingIndexRouteImport.update({
     id: '/qc/incoming/',
@@ -588,12 +580,6 @@ const applicationPurchaseTrackingPoSlugIndexRoute =
     path: '/$poSlug/',
     getParentRoute: () => applicationPurchaseTrackingRouteRoute,
   } as any)
-const applicationQcHandoverSlugIndexRoute =
-  applicationQcHandoverSlugIndexRouteImport.update({
-    id: '/qc/handover/$slug/',
-    path: '/qc/handover/$slug/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationQcIncomingSlugIndexRoute =
   applicationQcIncomingSlugIndexRouteImport.update({
     id: '/qc/incoming/$slug/',
@@ -732,7 +718,6 @@ export interface FileRoutesByFullPath {
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
-  '/qc/handover/': typeof applicationQcHandoverIndexRoute
   '/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/qc/issue/': typeof applicationQcIssueIndexRoute
   '/qc/sampling-standard/': typeof applicationQcSamplingStandardIndexRoute
@@ -770,7 +755,6 @@ export interface FileRoutesByFullPath {
   '/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
   '/purchase/po/new/': typeof applicationPurchasePoNewIndexRoute
   '/purchase/tracking/$poSlug/': typeof applicationPurchaseTrackingPoSlugIndexRoute
-  '/qc/handover/$slug/': typeof applicationQcHandoverSlugIndexRoute
   '/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/qc/issue/$slug/': typeof applicationQcIssueSlugIndexRoute
   '/qc/sampling-standard/$slug/': typeof applicationQcSamplingStandardSlugIndexRoute
@@ -829,7 +813,6 @@ export interface FileRoutesByTo {
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
   '/purchase/tracking': typeof applicationPurchaseTrackingIndexRoute
-  '/qc/handover': typeof applicationQcHandoverIndexRoute
   '/qc/incoming': typeof applicationQcIncomingIndexRoute
   '/qc/issue': typeof applicationQcIssueIndexRoute
   '/qc/sampling-standard': typeof applicationQcSamplingStandardIndexRoute
@@ -867,7 +850,6 @@ export interface FileRoutesByTo {
   '/purchase/po/local': typeof applicationPurchasePoLocalIndexRoute
   '/purchase/po/new': typeof applicationPurchasePoNewIndexRoute
   '/purchase/tracking/$poSlug': typeof applicationPurchaseTrackingPoSlugIndexRoute
-  '/qc/handover/$slug': typeof applicationQcHandoverSlugIndexRoute
   '/qc/incoming/$slug': typeof applicationQcIncomingSlugIndexRoute
   '/qc/issue/$slug': typeof applicationQcIssueSlugIndexRoute
   '/qc/sampling-standard/$slug': typeof applicationQcSamplingStandardSlugIndexRoute
@@ -930,7 +912,6 @@ export interface FileRoutesById {
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/(application)/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
-  '/(application)/qc/handover/': typeof applicationQcHandoverIndexRoute
   '/(application)/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/(application)/qc/issue/': typeof applicationQcIssueIndexRoute
   '/(application)/qc/sampling-standard/': typeof applicationQcSamplingStandardIndexRoute
@@ -968,7 +949,6 @@ export interface FileRoutesById {
   '/(application)/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
   '/(application)/purchase/po/new/': typeof applicationPurchasePoNewIndexRoute
   '/(application)/purchase/tracking/$poSlug/': typeof applicationPurchaseTrackingPoSlugIndexRoute
-  '/(application)/qc/handover/$slug/': typeof applicationQcHandoverSlugIndexRoute
   '/(application)/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/(application)/qc/issue/$slug/': typeof applicationQcIssueSlugIndexRoute
   '/(application)/qc/sampling-standard/$slug/': typeof applicationQcSamplingStandardSlugIndexRoute
@@ -1031,7 +1011,6 @@ export interface FileRouteTypes {
     | '/purchase/draft/'
     | '/purchase/po/'
     | '/purchase/tracking/'
-    | '/qc/handover/'
     | '/qc/incoming/'
     | '/qc/issue/'
     | '/qc/sampling-standard/'
@@ -1069,7 +1048,6 @@ export interface FileRouteTypes {
     | '/purchase/po/local/'
     | '/purchase/po/new/'
     | '/purchase/tracking/$poSlug/'
-    | '/qc/handover/$slug/'
     | '/qc/incoming/$slug/'
     | '/qc/issue/$slug/'
     | '/qc/sampling-standard/$slug/'
@@ -1128,7 +1106,6 @@ export interface FileRouteTypes {
     | '/purchase/draft'
     | '/purchase/po'
     | '/purchase/tracking'
-    | '/qc/handover'
     | '/qc/incoming'
     | '/qc/issue'
     | '/qc/sampling-standard'
@@ -1166,7 +1143,6 @@ export interface FileRouteTypes {
     | '/purchase/po/local'
     | '/purchase/po/new'
     | '/purchase/tracking/$poSlug'
-    | '/qc/handover/$slug'
     | '/qc/incoming/$slug'
     | '/qc/issue/$slug'
     | '/qc/sampling-standard/$slug'
@@ -1228,7 +1204,6 @@ export interface FileRouteTypes {
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/po/'
     | '/(application)/purchase/tracking/'
-    | '/(application)/qc/handover/'
     | '/(application)/qc/incoming/'
     | '/(application)/qc/issue/'
     | '/(application)/qc/sampling-standard/'
@@ -1266,7 +1241,6 @@ export interface FileRouteTypes {
     | '/(application)/purchase/po/local/'
     | '/(application)/purchase/po/new/'
     | '/(application)/purchase/tracking/$poSlug/'
-    | '/(application)/qc/handover/$slug/'
     | '/(application)/qc/incoming/$slug/'
     | '/(application)/qc/issue/$slug/'
     | '/(application)/qc/sampling-standard/$slug/'
@@ -1610,13 +1584,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchaseTrackingIndexRouteImport
       parentRoute: typeof applicationPurchaseTrackingRouteRoute
     }
-    '/(application)/qc/handover/': {
-      id: '/(application)/qc/handover/'
-      path: '/qc/handover'
-      fullPath: '/qc/handover/'
-      preLoaderRoute: typeof applicationQcHandoverIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
     '/(application)/qc/incoming/': {
       id: '/(application)/qc/incoming/'
       path: '/qc/incoming'
@@ -1862,13 +1829,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchaseTrackingPoSlugIndexRouteImport
       parentRoute: typeof applicationPurchaseTrackingRouteRoute
     }
-    '/(application)/qc/handover/$slug/': {
-      id: '/(application)/qc/handover/$slug/'
-      path: '/qc/handover/$slug'
-      fullPath: '/qc/handover/$slug/'
-      preLoaderRoute: typeof applicationQcHandoverSlugIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
     '/(application)/qc/incoming/$slug/': {
       id: '/(application)/qc/incoming/$slug/'
       path: '/qc/incoming/$slug'
@@ -2057,7 +2017,6 @@ interface applicationRouteRouteChildren {
   applicationPurchaseDeliveryIndexRoute: typeof applicationPurchaseDeliveryIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
-  applicationQcHandoverIndexRoute: typeof applicationQcHandoverIndexRoute
   applicationQcIncomingIndexRoute: typeof applicationQcIncomingIndexRoute
   applicationQcIssueIndexRoute: typeof applicationQcIssueIndexRoute
   applicationQcSamplingStandardIndexRoute: typeof applicationQcSamplingStandardIndexRoute
@@ -2093,7 +2052,6 @@ interface applicationRouteRouteChildren {
   applicationPurchasePoImportIndexRoute: typeof applicationPurchasePoImportIndexRoute
   applicationPurchasePoLocalIndexRoute: typeof applicationPurchasePoLocalIndexRoute
   applicationPurchasePoNewIndexRoute: typeof applicationPurchasePoNewIndexRoute
-  applicationQcHandoverSlugIndexRoute: typeof applicationQcHandoverSlugIndexRoute
   applicationQcIncomingSlugIndexRoute: typeof applicationQcIncomingSlugIndexRoute
   applicationQcIssueSlugIndexRoute: typeof applicationQcIssueSlugIndexRoute
   applicationQcSamplingStandardSlugIndexRoute: typeof applicationQcSamplingStandardSlugIndexRoute
@@ -2158,7 +2116,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationPurchaseDeliveryIndexRoute: applicationPurchaseDeliveryIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
-  applicationQcHandoverIndexRoute: applicationQcHandoverIndexRoute,
   applicationQcIncomingIndexRoute: applicationQcIncomingIndexRoute,
   applicationQcIssueIndexRoute: applicationQcIssueIndexRoute,
   applicationQcSamplingStandardIndexRoute:
@@ -2218,7 +2175,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationPurchasePoImportIndexRoute: applicationPurchasePoImportIndexRoute,
   applicationPurchasePoLocalIndexRoute: applicationPurchasePoLocalIndexRoute,
   applicationPurchasePoNewIndexRoute: applicationPurchasePoNewIndexRoute,
-  applicationQcHandoverSlugIndexRoute: applicationQcHandoverSlugIndexRoute,
   applicationQcIncomingSlugIndexRoute: applicationQcIncomingSlugIndexRoute,
   applicationQcIssueSlugIndexRoute: applicationQcIssueSlugIndexRoute,
   applicationQcSamplingStandardSlugIndexRoute:

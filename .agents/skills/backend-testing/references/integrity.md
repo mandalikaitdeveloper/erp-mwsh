@@ -198,7 +198,7 @@ returns to its earlier value exactly once.
 ### Self-decision (S14)
 
 ```ts
-await expect(handoverService.approveQc(slug, decision, creatorActor)).rejects.toMatchObject({ statusCode: 400, code: "QC_APPROVAL_ACTOR_INVALID" });
+await expect(rejectFollowupService.followUp(poSlug, followupSlug, body, decisionMakerActor)).rejects.toMatchObject({ statusCode: 403 });
 ```
 
 ### CSV formula (S18)

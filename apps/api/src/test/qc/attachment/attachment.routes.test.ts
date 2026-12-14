@@ -253,12 +253,11 @@ describe("QC attachment download route: disposition query (BR11, AC20-AC23, AB5,
         expect(presignSpy).not.toHaveBeenCalled();
     });
 
-    test("AC23, AB6: an ISSUE and a HANDOVER download without the owner read key is 403, also with a bad disposition", async () => {
+    test("AC23, AB6: an ISSUE download without the owner read key is 403, also with a bad disposition", async () => {
         const issueReader = await token([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
-        const handoverReader = await token([PERMISSIONS.qc.handoverRead, ...LOCAL_PURCHASE_KEYS]);
         const incomingReader = tokens.reader;
 
-        for (const [type, wrong] of [["ISSUE", handoverReader], ["ISSUE", incomingReader], ["HANDOVER", issueReader], ["HANDOVER", incomingReader]] as const) {
+        for (const [type, wrong] of [["ISSUE", incomingReader]] as const) {
             const path = `${BASE}/${type}/qc-unknown/qcat-unknown/download`;
             expect([type, (await get(wrong, `${path}?disposition=attachment`)).status]).toEqual([type, 403]);
             expect([type, (await get(wrong, `${path}?disposition=download`)).status]).toEqual([type, 403]);

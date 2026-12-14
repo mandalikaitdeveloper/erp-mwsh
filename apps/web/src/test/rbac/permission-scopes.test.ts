@@ -68,8 +68,8 @@ describe("permission scope hierarchy", () => {
     test("places each QC permission in its feature scope", () => {
         expect(classifyPermission(permission("qc:incoming:receive")).id).toBe("qc-incoming");
         expect(classifyPermission(permission("qc:issue:settle")).id).toBe("qc-issue");
-        expect(classifyPermission(permission("qc:handover:approve-rm")).id).toBe("qc-handover");
-        expect(classifyPermission(permission("qc:handover:print")).breadcrumb).toEqual(["QC", "Penyerahan RM"]);
+        // AC5 (remove-qc-handover): the handover scope is gone.
+        expect(classifyPermission(permission("qc:incoming:read")).id).toBe("qc-incoming");
         const qcItems = getAllPermissions().filter((item) => item.key.startsWith("qc:"));
         // T16 of docs/plans/2026-12-09-qc-sampling-standard-simplify.md (BR15): the three standard keys and the choose key.
         for (const key of ["qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish"]) {
@@ -88,9 +88,9 @@ describe("permission scope hierarchy", () => {
             "qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish", "qc:incoming:sampling-choose",
         ]));
         expect(qcItems.map((item) => item.key)).not.toContain("qc:sampling-standard:manage");
-        expect(qcItems).toHaveLength(25);
+        expect(qcItems).toHaveLength(16);
         const scopes = getPermissionScopes(qcItems);
-        expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-handover", "qc-sampling-standard"]);
+        expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-sampling-standard"]);
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
     });
 

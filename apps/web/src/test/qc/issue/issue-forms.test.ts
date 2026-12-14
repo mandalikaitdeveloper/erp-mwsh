@@ -4,7 +4,7 @@ import { buildEventItems, buildIssueItems, issueLotAvailable, loanOverdue } from
 const lot = { hold_qty: 40, good_qty: 50, free_good_qty: 30 };
 
 describe("issueLotAvailable", () => {
-  test("GOOD uses the GOOD that no handover document holds; HOLD uses its balance", () => {
+  test("GOOD uses the GOOD that no allocation holds; HOLD uses its balance", () => {
     expect(issueLotAvailable(lot, "GOOD")).toBe(30);
     expect(issueLotAvailable(lot, "HOLD")).toBe(40);
   });
