@@ -3,6 +3,8 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Form } from "@/components/ui/form/main";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -10,7 +12,8 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { RequestPurchaseOrderFinancialsDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PoChargeFlags } from "../../po-flags";
 import { useActionPurchaseOrder, useFormPurchaseOrder } from "../../use.po";
 import { previewChargesFromForm } from "../../po-charge-preview";
 import { summarizeChargeScopes } from "../../po-charge-scope";
@@ -44,13 +47,17 @@ export function PoFinancialsSheet({ open, onOpenChange, po, mode, onSaved }: PoF
     const chargeCategories = useChargeCategorySelector();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const [reloadFailed, setReloadFailed] = useState(false);
-    const [uncertainNote, setUncertainNote] = useState<string | null>(null);
+    // BR8: set while a lost PATCH answer is not yet proven. The sheet stays locked until a refetch shows the save or its absence.
+    const [pendingCheck, setPendingCheck] = useState<{ body: RequestPurchaseOrderFinancialsDTO; flags: PoChargeFlags } | null>(null);
+    const [checking, setChecking] = useState(false);
+    const [notSavedNote, setNotSavedNote] = useState<string | null>(null);
+    const [closeConfirm, setCloseConfirm] = useState(false);
     const form = useForm<PoFinancialsFormValues>({ resolver: zodResolver(PoFinancialsFormSchema), defaultValues: financialsDefaults(po) });
     // A new draft version (a reload after a conflict) starts the form again from what the server holds.
     useEffect(() => {
         if (!open) return;
         form.reset(financialsDefaults(po));
-        setUncertainNote(null);
+        setNotSavedNote(null);
         setReloadFailed(false);
     }, [open, po.slug, po.version]);
 
@@ -66,8 +73,27 @@ export function PoFinancialsSheet({ open, onOpenChange, po, mode, onSaved }: PoF
         onSaved?.(saved);
     };
 
+    /** BR8: read the draft again. The save counts as done only when the draft shows it; a failed read keeps the state unknown. */
+    const verify = async (body: RequestPurchaseOrderFinancialsDTO, flags: PoChargeFlags) => {
+        setChecking(true);
+        try {
+            const fresh = await refreshAfterConflict(po.slug);
+            setPendingCheck(null);
+            if (isFinancialsSaved(fresh, body, flags)) {
+                finish(fresh);
+                return;
+            }
+            setNotSavedNote("Perubahan belum terlihat di draf. Data draf sudah dimuat ulang. Periksa isian lalu simpan lagi.");
+        } catch {
+            setPendingCheck({ body, flags });
+        } finally {
+            setChecking(false);
+        }
+    };
+
     const save = form.handleSubmit(async (values) => {
-        setUncertainNote(null);
+        setNotSavedNote(null);
+        const flags = { noAdditionalCharges: values.no_additional_charges === true, vatExempt: values.vat_exempt === true };
         let body;
         try {
             body = toFinancialsRequest(values, currentVersion, { noAdditionalCharges: po.no_additional_charges ?? false, vatExempt: po.vat_exempt ?? false });
@@ -79,17 +105,8 @@ export function PoFinancialsSheet({ open, onOpenChange, po, mode, onSaved }: PoF
             finish(await updateFinancials.mutateAsync({ slug: po.slug, body }));
         } catch (error) {
             if (error instanceof ApiOutcomeUnknownError) {
-                // BR8: the answer was lost. The refetched draft proves whether the save happened.
-                try {
-                    const fresh = await refreshAfterConflict(po.slug);
-                    if (isFinancialsSaved(fresh, body)) {
-                        finish(fresh);
-                        return;
-                    }
-                    setUncertainNote("Simpan belum berhasil. Data draf sudah dimuat ulang. Periksa isian lalu simpan lagi.");
-                } catch {
-                    setUncertainNote("Status penyimpanan belum pasti dan data draf gagal dimuat ulang. Muat ulang halaman, lalu periksa draf.");
-                }
+                setPendingCheck({ body, flags });
+                await verify(body, flags);
                 return;
             }
             if (error instanceof ApiClientError && error.status === 409) {
@@ -110,9 +127,16 @@ export function PoFinancialsSheet({ open, onOpenChange, po, mode, onSaved }: PoF
         void reload().catch(() => setReloadFailed(true));
     };
     const pending = updateFinancials.isPending;
+    const locked = pending || checking || pendingCheck !== null;
+    const requestClose = (next: boolean) => {
+        if (next) return onOpenChange(true);
+        if (pending || checking) return;
+        if (pendingCheck !== null) return setCloseConfirm(true);
+        onOpenChange(false);
+    };
 
     return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
+        <><Sheet open={open} onOpenChange={requestClose}>
             <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-xl">
                 <SheetHeader>
                     <SheetTitle>Biaya dan Termin</SheetTitle>
@@ -123,20 +147,39 @@ export function PoFinancialsSheet({ open, onOpenChange, po, mode, onSaved }: PoF
                     </SheetDescription>
                 </SheetHeader>
                 <Form methods={form} onSubmit={save} className="flex flex-1 flex-col gap-5 px-4 pb-4">
-                    <POChargesEditor subtotal={subtotal} currency={po.currency} />
-                    <div className="border-t border-border pt-4">
-                        <POPaymentTermsEditor payableTotal={supplierPayable} currency={po.currency} />
-                    </div>
+                    <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+                        <POChargesEditor subtotal={subtotal} currency={po.currency} />
+                        <div className="border-t border-border pt-4">
+                            <POPaymentTermsEditor payableTotal={supplierPayable} currency={po.currency} />
+                        </div>
+                    </fieldset>
                     {isStale && <PoConflictNotice reloading={isReloading} failed={reloadFailed} onReload={reloadDraft} />}
-                    {uncertainNote && <Alert variant="destructive"><AlertDescription>{uncertainNote}</AlertDescription></Alert>}
+                    {pendingCheck !== null && (
+                        <MutationOutcomeNotice
+                            title="Status penyimpanan belum pasti"
+                            description="Jawaban simpan tidak diterima dan data draf belum bisa dimuat ulang. Periksa data sebelum menyimpan lagi."
+                            actionLabel={checking ? "Memeriksa..." : "Periksa Data"}
+                            onAction={() => void verify(pendingCheck.body, pendingCheck.flags)}
+                            disabled={checking}
+                        />
+                    )}
+                    {notSavedNote && <Alert variant="destructive"><AlertDescription>{notSavedNote}</AlertDescription></Alert>}
                     <SheetFooter className="mt-auto flex-row justify-end gap-2 p-0">
-                        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => onOpenChange(false)}>Batal</Button>
-                        <Button type="submit" size="sm" disabled={pending || isStale}>
+                        <Button type="button" variant="outline" size="sm" disabled={pending || checking} onClick={() => requestClose(false)}>Batal</Button>
+                        <Button type="submit" size="sm" disabled={locked || isStale}>
                             {pending ? "Menyimpan..." : mode === "submit" ? "Simpan dan Lanjut" : "Simpan"}
                         </Button>
                     </SheetFooter>
                 </Form>
             </SheetContent>
         </Sheet>
+        <ConfirmDialog
+            open={closeConfirm}
+            onOpenChange={setCloseConfirm}
+            title="Tutup tanpa memastikan status?"
+            description="Status penyimpanan belum pasti. Periksa data draf setelah sheet ditutup."
+            confirmLabel="Tutup"
+            onConfirm={() => { setPendingCheck(null); setCloseConfirm(false); onOpenChange(false); }}
+        /></>
     );
 }

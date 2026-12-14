@@ -60,16 +60,15 @@ const day = (value: Date | string): string => new Date(value).toISOString().slic
 
 /**
  * BR8, AC13: after a lost PATCH answer, the refetched draft proves the save when its version moved past the sent one and its
- * charges, terms, and sent flags equal the request. Any other state is not our save.
+ * charges and terms equal the request. Both flags must equal the form values `flags`, also the flag that the request left out
+ * because it did not change. Any other state is not our save.
  */
-export function isFinancialsSaved(fresh: ResponsePurchaseOrderDTO, sent: RequestPurchaseOrderFinancialsDTO): boolean {
+export function isFinancialsSaved(fresh: ResponsePurchaseOrderDTO, sent: RequestPurchaseOrderFinancialsDTO, flags: PoChargeFlags): boolean {
     if (fresh.version <= sent.expected_version) return false;
     const freshCharges = (fresh.charges ?? []).map((charge) => [charge.label, charge.charge_type, charge.charge_type === "PERCENT" ? charge.percent_value : charge.amount, charge.category.slug]);
     const sentCharges = (sent.charges ?? []).map((charge) => [charge.label, charge.charge_type, charge.charge_type === "PERCENT" ? charge.percent_value : charge.fixed_amount, charge.category_slug]);
     const freshTerms = (fresh.payment_terms ?? []).map((term) => [Number(term.percent_of_total), day(term.due_date)]);
     const sentTerms = (sent.payment_terms ?? []).map((term) => [Number(term.percent_of_total), day(term.due_date)]);
     if (JSON.stringify(freshCharges) !== JSON.stringify(sentCharges) || JSON.stringify(freshTerms) !== JSON.stringify(sentTerms)) return false;
-    if (sent.no_additional_charges !== undefined && fresh.no_additional_charges !== sent.no_additional_charges) return false;
-    if (sent.vat_exempt !== undefined && fresh.vat_exempt !== sent.vat_exempt) return false;
-    return true;
+    return (fresh.no_additional_charges === true) === flags.noAdditionalCharges && (fresh.vat_exempt === true) === flags.vatExempt;
 }

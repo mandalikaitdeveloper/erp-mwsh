@@ -264,7 +264,7 @@ describe("purchasePoService", () => {
         apiFetchMock.mockResolvedValue(po({ status: "DRAFT" }) as never);
         const body = { expected_version: 3, charges: [], payment_terms: [], no_additional_charges: true, vat_exempt: true };
         await poService.updateDraftFinancials("po a", body);
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po%20a/financials", { method: "PATCH", json: body, throwOnUnknownOutcome: true });
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po%20a/financials", { method: "PATCH", json: body, throwOnUnknownOutcome: true }]]);
     });
 
     test("deleteDraft() DELETEs /purchase/po/:slug with expected_version", async () => {

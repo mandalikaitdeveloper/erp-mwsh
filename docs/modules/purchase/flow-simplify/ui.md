@@ -166,7 +166,7 @@ A side sheet (`Sheet`, like the Amend drawer). It holds the switches "Tanpa biay
 |---|---|---|---|---|
 | Kelola Biaya dan Termin | Opens the sheet. A menu item "Aksi lainnya" of a `DRAFT` PO (one item, it replaces "Kelola Biaya" and "Kelola Termin"). The button "Lengkapi" of a financial gap in "Yang perlu dilengkapi sebelum terbit" opens it too. Not shown for any other status. | none | Category PO write | AC8, AC12 |
 | Simpan | Saves charges, terms, and flags. Closes the sheet. | PATCH /purchase/po/{slug}/financials | Category PO write | AC10 |
-| Simpan dan Lanjut | Shown when the sheet opened from "Ajukan Persetujuan". Saves, then opens the recap with the PO of the save response. A lost answer is checked by a refetch (BR8). | PATCH /purchase/po/{slug}/financials | Category PO write and order | AC4, AC5, AC6 |
+| Simpan dan Lanjut | Shown when the sheet opened from "Ajukan Persetujuan". Saves, then opens the recap with the PO of the save response. A lost answer is checked by a refetch (BR8); while the state is unknown the sheet is locked and "Periksa Data" repeats the check. | PATCH /purchase/po/{slug}/financials | Category PO write and order | AC4, AC5, AC6 |
 
 ### Ringkasan pengajuan (SubmitDialog)
 

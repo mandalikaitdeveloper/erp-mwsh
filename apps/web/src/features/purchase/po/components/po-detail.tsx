@@ -163,6 +163,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
     { id: "po-history", label: "Riwayat" },
   ];
   const [financialsMode, setFinancialsMode] = useState<"submit" | "edit" | null>(null);
+  // The draft that the financials save returned. The recap submits with its version, not with the version of a later refetch (review F4).
+  const [recapPo, setRecapPo] = useState<ResponsePurchaseOrderDTO | null>(null);
   const openEditorWithSection = (section: PurchaseOrderEditorSection = "general") => {
     if (section === "charges" || section === "terms") {
       setFinancialsMode("edit");
@@ -314,10 +316,10 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
           onOpenChange={(open) => { if (!open) setFinancialsMode(null); }}
           po={po}
           mode={financialsMode ?? "edit"}
-          onSaved={() => { if (financialsMode === "submit") setEditor("submit"); }}
+          onSaved={(saved) => { if (financialsMode === "submit") { setRecapPo(saved); setEditor("submit"); } }}
         />
       )}
-      {activeEditor === "submit" && <SubmitDialog open onOpenChange={(open) => open ? setEditor("submit") : closeEditor("submit")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
+      {activeEditor === "submit" && <SubmitDialog open onOpenChange={(open) => { if (open) setEditor("submit"); else { setRecapPo(null); closeEditor("submit"); } }} po={recapPo !== null && recapPo.version >= po.version ? recapPo : po} slot={slot} onRefreshResult={onRefreshResult} />}
       {activeEditor === "approve" && <ApproveDialog
         open
         onOpenChange={(open) => open ? setEditor("approve") : closeEditor("approve")}

@@ -96,7 +96,8 @@ describe("Ajukan Persetujuan with the financials sheet", () => {
 
     test("AC6: Simpan dan Lanjut sends the PATCH, then the recap submits with the version of the PATCH response", async () => {
         const saved = draft({ version: 5 }, { payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }] });
-        updateFinancialsMock.mockImplementation(() => { serverPo = saved; return Promise.resolve(saved); });
+        // The detail read keeps returning the old version: the recap must still use the draft of the PATCH response (review F4).
+        updateFinancialsMock.mockResolvedValue(saved);
         renderPage();
         fireEvent.click(await enabledSubmit());
         fireEvent.click(await screen.findByRole("button", { name: "Simpan dan Lanjut" }));
@@ -107,6 +108,15 @@ describe("Ajukan Persetujuan with the financials sheet", () => {
         expect(updateFinancialsMock).toHaveBeenCalledTimes(1);
         expect(updateFinancialsMock.mock.invocationCallOrder[0]!).toBeLessThan(submitMock.mock.invocationCallOrder[0]!);
         expect(submitMock.mock.calls[0]?.[1]).toMatchObject({ expected_version: 5 });
+    });
+
+    test("the recap says which choices are still open (BR6, review F3)", async () => {
+        serverPo = draft({}, { payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }] });
+        renderPage();
+        fireEvent.click(await enabledSubmit());
+        const recap = await screen.findByRole("dialog", { name: "Ajukan Approval" });
+        expect(within(recap).getByText("Biaya tambahan: belum diisi")).toBeDefined();
+        expect(within(recap).getByText("PPN: belum diisi")).toBeDefined();
     });
 
     test("AC7: a draft that has terms opens the recap at once", async () => {
