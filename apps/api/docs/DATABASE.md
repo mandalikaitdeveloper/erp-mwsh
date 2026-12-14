@@ -1,5 +1,7 @@
 # Database — ERP Flamboyan
 
+> 2026-12-14: the QC handover tables (`qc_handovers`, `qc_handover_items`, `handed_over_qty`, and the handover enums) stay in the schema as dormant objects. No code reads or writes them ([plan](../../../docs/plans/2026-12-14-remove-qc-handover.md)).
+
 Sumber kebenaran tunggal untuk ER diagram dan struktur tabel. Diperbarui setiap ada model baru / migrasi skema besar.
 
 **Prisma schema:** `api/prisma/schema.prisma`

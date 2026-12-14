@@ -208,21 +208,20 @@ balance; a second reversal → 409; a posting outside the period window → 400.
 
 ## S14 — Separation of duties
 
-Why: nobody approves their own handover or grants themselves a key.
+Why: nobody decides on their own document or grants themselves a key.
 
-- One permission key per sensitive action (`qc:handover:approve-qc`, `qc:handover:approve-rm`,
+- One permission key per sensitive action (`qc:incoming:decide`, `qc:incoming:correct`,
   `inventory:fg-stock:reverse-reject`, `system:account:assign`), never a generic `write`.
 - A required `reason` on reversals, corrections, and cancellations.
-- The service blocks self-decisions: `if (actor.id === handover.created_by_id) throw approvalActorInvalid(...)`.
+- The service blocks self-decisions: `if (followup.decision.created_by_id === actor.id) throw new ForbiddenError(...)` (`reject-followup.service.ts`).
 - RBAC delegation (`src/lib/rbac/role-assignment.ts` → `assertRoleAssignable`): no change to the
   actor's own account; protected roles (developer, system positions) stay under system-actor
   control; an actor cannot assign a role whose permissions they do not hold (`missingPermissions`).
   The actor's access is read from the database in the same transaction, never from token claims.
 - The change row holds `before` and `after` (`purchaseOrderChange`).
 
-**Test.** The rule: the creator decides their own document → 403 (H05). The QC handover
-approval answers 400 `QC_APPROVAL_ACTOR_INVALID` today (`approvalActorInvalid` in `qc.shared.ts`).
-That is its current contract. Change it to 403 only in an approved change to that approval contract. An actor
+**Test.** The rule: the creator decides their own document → 403 (H05). The REJECT follow-up
+of a QC decision answers 403 to the user who made the decision (`reject-followup.service.ts`). An actor
 without a key assigns a role that has it → 403. The change row has `before`, `after`, and `reason`.
 
 ## S15 — Rate limits and lockout

@@ -1,5 +1,7 @@
 # QC Incoming — arrival document and forecast Open PO at physical receipt
 
+> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
+
 Status: implemented, parts A and B (`docs/plans/2026-12-10-po-arrival-document-open-po.md`, branch `bugfix/po-arrival-document-open-po`)
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/qc/attachment/`, `apps/api/src/modules/application/forecast/`; contract `packages/shared/src/purchase/tracking/`, `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/purchase/tracking`, `/api/app/qc/incoming`, `/api/app/forecast/rm`

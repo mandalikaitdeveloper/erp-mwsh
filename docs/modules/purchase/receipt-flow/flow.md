@@ -59,6 +59,6 @@ A `LEGACY` incoming keeps today's postings to the end of its life; a `COUNT` inc
 
 PO approve and request correction check the category approve key and SoD only (README BR11); the rank and division hierarchy (`apps/api/src/lib/rbac/approval-hierarchy.ts` `canDecide`) is no longer applied to POs.
 
-## Change 2026-12-14 (planned: [remove the QC handover](../../../plans/2026-12-14-remove-qc-handover.md))
+## Change 2026-12-14 (implemented: [remove the QC handover](../../../plans/2026-12-14-remove-qc-handover.md))
 
 The cross-module call "Penyerahan RM checks the Kertas Tester FG pair rule" no longer exists. The pair rule moves to `apps/api/src/modules/application/qc/internal/` and `Terima Fisik` calls it. Text of this document that says QC picks the destination at the handover is history: the destination is set on the shipment (shipment-arrival). See the [handover-to-fg change](../../qc/handover-to-fg/README.md).

@@ -27,7 +27,6 @@ export const quantityMismatch = (message: string) => new BadRequestError(message
 export const downstreamExists = (message: string) => new BadRequestError(message, "QC_DOWNSTREAM_EXISTS");
 export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukupi") => new BadRequestError(message, "STOCK_INSUFFICIENT");
 export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
-export const approvalActorInvalid = (message: string) => new BadRequestError(message, "QC_APPROVAL_ACTOR_INVALID");
 // Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
 export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
@@ -427,13 +426,6 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
 /** Category read for every PO behind the given lots (QC access that shows PO references, contract §5). */
 export function assertLotCategories(actor: QCActor, lots: ReadonlyArray<{ incoming: { po: { supplier: SupplierCategory } } }>, action: PurchaseCategoryAction = "read"): void {
     for (const lot of lots) assertPurchaseCategory(actor, lot.incoming.po.supplier, action);
-}
-
-/** Display name snapshot of an account (users.first_name + last_name); the email when no user profile exists. */
-export async function resolveActorName(tx: QCClient, accountId: string, email: string): Promise<string> {
-    const user = await tx.user.findUnique({ where: { account_id: accountId }, select: { first_name: true, last_name: true } });
-    const name = user ? `${user.first_name} ${user.last_name ?? ""}`.trim() : "";
-    return (name || email).slice(0, 255);
 }
 
 /** Permission check inside a service, for a key chosen by business state (is_system bypasses keys only). */

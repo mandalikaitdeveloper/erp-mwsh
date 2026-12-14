@@ -1,6 +1,6 @@
 # QC — Handover to FG (Kertas Tester)
 
-Status: implemented ([2026-10-22-kt-receive-to-fg](../../../plans/2026-10-22-kt-receive-to-fg.md))
+Status: removed 2026-12-14 ([plan](../../../plans/2026-12-14-remove-qc-handover.md)); first implemented by [2026-10-22-kt-receive-to-fg](../../../plans/2026-10-22-kt-receive-to-fg.md). The handover code is gone; the forecast rules BR9 to BR12 ("Di QC") and the Kertas Tester pairing stay in force.
 Owner modules: purchase `apps/api/src/modules/application/purchase/po/`, qc `apps/api/src/modules/application/qc/handover/`, forecast `apps/api/src/modules/application/forecast/rm/`; contracts in `packages/shared/src/{purchase/po,qc/handover,forecast/rm}/`; web `apps/web/src/features/{purchase/po,qc/handover,forecast/rm}/`
 Related: [Kertas Tester anchor groups](../../forecast/anchor-group/README.md) (BR8)
 
@@ -103,7 +103,7 @@ Out of scope:
 
 - ASSUMPTION: FG received through a handover counts in the FG forecast opening stock at once (no location filter today). — owner: user
 
-## Change 2026-12-14 (planned: [remove the QC handover](../../../plans/2026-12-14-remove-qc-handover.md))
+## Change 2026-12-14 (implemented: [remove the QC handover](../../../plans/2026-12-14-remove-qc-handover.md))
 
 The QC handover (Penyerahan RM) is removed, including the handover to an FG warehouse described above. The user said it is no longer used.
 

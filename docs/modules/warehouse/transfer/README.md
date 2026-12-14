@@ -1,5 +1,7 @@
 # Warehouse transfer
 
+> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
+
 Status: implemented ([plan](../../../plans/2026-11-21-warehouse-transfer.md), branch `feature/warehouse-transfer`). Revision 2026-11-22 (Warehouse scope and supply route, BR28–BR35): implemented ([plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md))
 Owner modules: backend `apps/api/src/modules/application/warehouse/transfer/`, contract `packages/shared/src/warehouse/transfer/`, frontend `apps/web/src/features/warehouse/transfer/`
 Base path: `/api/app/warehouse/transfer`
