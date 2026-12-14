@@ -170,7 +170,7 @@ Notes:
 - Team mode: `team`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-12-14-remove-qc-handover.md`
-- Contract SHA: `PENDING`
+- Contract SHA: `468101512` (T4, shared contract lock)
 - Fork SHA (track worktrees start here): `n/a` (inline, one worktree)
 - Base commit: `0f476e92f` (origin/main at branch creation)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): one worktree: dev `flamboyan_remove_handover` (Redis 127.0.0.1:6393 index 1), test `flamboyan_remove_handover_test` (Redis 6393 index 2), own Redis started by this session, no API or Vite port until the live QA
@@ -183,4 +183,5 @@ Format: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | self-review SA | T1 | claude:sonnet-5.5 | – | checklist | 0 | every BR has an AC; AC1 to AC9 include negative cases (AC4, AC6); no screen is added |
 | T5 | T5 | claude:sonnet-5.5 | fd03a5309 → (this commit) | `incoming.direct-receive.test.ts` 13 pass (new AC4 test written first, red on the code name), `incoming.fg.test.ts` 5, `tracking.paired-fg.test.ts` 3, API typecheck | 0 | `resolvePairedFgs` now in `qc/internal/fg-pair.shared.ts`; `assertFgDestinationLots` stays in the old file until T6 deletes it. The code `HANDOVER_FG_PAIR_INVALID` became `FG_PAIR_INVALID` (no web consumer; only the deleted handover test used it). Design correction: at `Terima Fisik` an earlier guard refuses a missing pair with a ValidationError (`Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif`); the 409 code is a race-only defense, so the AC4 test asserts the real refusal. no lesson |
+| T4 | T4 | claude:sonnet-5.5 | ca8af815f → 468101512 | shared tests red first (6 files), then `bun run --cwd packages/shared gate` 2450 pass, `bun scripts/check-parity.ts --strict` 0 error; `tsc` of api and web fail only in the files listed in /tmp/remove-handover/tsc-api.txt and tsc-web.txt (handover folders, attachment, incoming, sidebar, qc-labels, tests) | 0 | deleted `packages/shared/src/qc/handover/`; removed 9 keys from the registry, levels, and dependencies (qc keys 25 → 16); deleted `QCHandoverStatus` and its schema and DTO; `QCAttachmentOwnerTypeEnumSchema` narrowed to INCOMING and ISSUE while the array `QCAttachmentOwnerType` keeps HANDOVER for parity (D1); removed `handed_over_qty` from the lot and summary schemas; new AC5, AC6, BR5 tests. Order note: the plan said `QCHandoverStatus`'s Prisma twin only prints a skip: confirmed by parity run. no lesson |
 
