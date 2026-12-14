@@ -2116,7 +2116,7 @@ model PurchaseOrderItem {
   // Line factor (BR8): exact item-unit quantity of 1 line unit as the reduced fraction n/d, frozen on the line.
   item_unit_ratio_n      Decimal?  @db.Decimal
   item_unit_ratio_d      Decimal?  @db.Decimal
-  rm_code_snapshot       String?   @db.VarChar(50)
+  rm_code_snapshot       String?   @db.VarChar(100)
   rm_name_snapshot       String    @db.VarChar(255)
   rm_uom_snapshot        String?   @db.VarChar(100)
   ordered_qty            Decimal   @db.Decimal(18, 2)
