@@ -6,7 +6,7 @@ import * as trackingService from "../../../modules/application/purchase/tracking
 import { arriveShipmentOf, cleanupCoverage, countLot, lockWaiters, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { syncShipmentIncoming } from "../../../modules/application/qc/incoming/internal/incoming-arrival.shared.js";
 import { TRACKING_WRITER, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
-import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
+import { cleanupShipping, createShipmentDoc, finishProduction, updateShipmentDoc } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.shippable.test.ts
 // Tracking BR31, BR32 and AC44–AC47: a shipment quantity may not exceed the shippable quantity of its PO Item.
@@ -25,7 +25,11 @@ const create = (po: TrackingPoFixture, qty: number, over: Record<string, unknown
 const patch = (po: TrackingPoFixture, shipmentSlug: string, revision: number, over: Record<string, unknown>) =>
     updateShipmentDoc(po.po_slug, shipmentSlug, { idempotency_key: crypto.randomUUID(), expected_revision: revision, ...over }, WRITER);
 
-const shippableOf = async (po: TrackingPoFixture): Promise<number | undefined> => (await trackingService.detail(po.po_slug, WRITER)).items[0]?.shippable_qty;
+// The detail holds back the quantity whose production is not finished (PB-BR3): these cases test the BR31 room, so the production is finished.
+const shippableOf = async (po: TrackingPoFixture): Promise<number | undefined> => {
+  await finishProduction(po.po_slug);
+  return (await trackingService.detail(po.po_slug, WRITER)).items[0]?.shippable_qty;
+};
 const shipmentCount = (po: TrackingPoFixture): Promise<number> => prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } });
 
 /**

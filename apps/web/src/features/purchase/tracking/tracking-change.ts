@@ -10,9 +10,11 @@ const EMPTY = "—";
 const AUTO_START_TITLE = "Produksi dimulai otomatis dari pembayaran";
 
 const TITLES: Record<ResponsePurchaseTrackingChangeDTO["target"], Record<ResponsePurchaseTrackingChangeDTO["operation"], string>> = {
-    PRODUCTION: { SET: "Progres produksi diatur", CREATE: "Progres produksi dibuat", UPDATE: "Progres produksi diubah", AUTO_START: AUTO_START_TITLE },
-    SHIPMENT: { SET: "Pengiriman diatur", CREATE: "Pengiriman dibuat", UPDATE: "Pengiriman diubah", AUTO_START: AUTO_START_TITLE },
-    REMARK: { SET: "Keterangan diubah", CREATE: "Keterangan dibuat", UPDATE: "Keterangan diubah", AUTO_START: AUTO_START_TITLE },
+    PRODUCTION: { SET: "Progres produksi diatur", CREATE: "Progres produksi dibuat", UPDATE: "Progres produksi diubah", DELETE: "Progres produksi dihapus", AUTO_START: AUTO_START_TITLE },
+    SHIPMENT: { SET: "Pengiriman diatur", CREATE: "Pengiriman dibuat", UPDATE: "Pengiriman diubah", DELETE: "Pengiriman dihapus", AUTO_START: AUTO_START_TITLE },
+    REMARK: { SET: "Keterangan diubah", CREATE: "Keterangan dibuat", UPDATE: "Keterangan diubah", DELETE: "Keterangan dihapus", AUTO_START: AUTO_START_TITLE },
+    // Production batches: one title per command, so the journal tells a new batch, a progress save, and a removal apart.
+    PRODUCTION_BATCH: { SET: "Progres batch diatur", CREATE: "Batch produksi ditambahkan", UPDATE: "Progres batch diubah", DELETE: "Batch produksi dihapus", AUTO_START: AUTO_START_TITLE },
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -32,6 +34,9 @@ const FIELD_LABELS: Record<string, string> = {
     items: "Item",
     qc_incoming_slug: "Dokumen QC",
     remark: "Keterangan",
+    batch_no: "Nomor batch",
+    quantity: "Kuantitas",
+    deleted: "Dihapus",
 };
 
 // Only these fields hold calendar days. Any other text, such as a reference or a note, is shown as written.
@@ -59,9 +64,12 @@ function slugOf(snapshot: Snapshot, key: string): string | null {
 }
 
 function subjectOf(change: ResponsePurchaseTrackingChangeDTO, labels: TrackingChangeLabels | undefined): string | null {
-    if (change.target === "PRODUCTION") {
+    if (change.target === "PRODUCTION" || change.target === "PRODUCTION_BATCH") {
         const slug = slugOf(change.after, "po_item_slug") ?? slugOf(change.before, "po_item_slug");
-        return slug === null ? null : `Item: ${labels?.items[slug]?.label ?? slug}`;
+        if (slug === null) return null;
+        const item = `Item: ${labels?.items[slug]?.label ?? slug}`;
+        const batchNo = change.target === "PRODUCTION_BATCH" ? (change.after?.["batch_no"] ?? change.before?.["batch_no"]) : undefined;
+        return typeof batchNo === "number" ? `${item} · Batch ${batchNo}` : item;
     }
     const slug = slugOf(change.after, "shipment_slug") ?? slugOf(change.before, "shipment_slug");
     return slug === null ? null : `Pengiriman: ${labels?.shipments?.[slug] ?? slug}`;

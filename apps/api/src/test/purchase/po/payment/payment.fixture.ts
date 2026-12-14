@@ -84,6 +84,7 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
         await prisma.notification.deleteMany({ where });
         // The first payment starts production (termin-tracking S2): its rows and change rows restrict the PO and item deletes.
         await prisma.purchaseTrackingChange.deleteMany({ where });
+        await prisma.purchaseTrackingProductionBatch.deleteMany({ where });
         await prisma.purchaseTrackingProduction.deleteMany({ where });
         await prisma.purchaseOrderPayment.deleteMany({ where });
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });

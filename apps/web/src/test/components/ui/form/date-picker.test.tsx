@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DatePickerForm, DateRangePickerFilter } from "@/components/ui/form/date-picker";
+import { DatePickerField, DatePickerForm, DateRangePickerFilter } from "@/components/ui/form/date-picker";
 
 vi.mock("@/components/ui/calendar", () => ({
     Calendar: ({ selected, mode, onSelect, disabled }: {
@@ -215,3 +215,33 @@ describe("DateRangePickerFilter", () => {
         expect(screen.getByRole("combobox").textContent).toContain("01 Agt 2026");
     });
 });
+
+describe("DatePickerField (standalone, no react-hook-form)", () => {
+    const Field = ({ initial, onClearSpy }: { initial?: string; onClearSpy?: () => void }) => {
+        const [value, setValue] = useState<string | undefined>(initial);
+        return (
+            <>
+                <DatePickerField value={value} aria-label="Jatuh tempo usulan" clearable onChange={setValue} onClear={() => { setValue(undefined); onClearSpy?.(); }} />
+                <output data-testid="value">{value ?? "empty"}</output>
+            </>
+        );
+    };
+
+    it("shows the placeholder, then the picked day as YYYY-MM-DD, and renders no native date input", async () => {
+        const { container } = render(<Field />);
+        expect(screen.getByRole("button", { name: "Jatuh tempo usulan" }).textContent).toContain("Pilih tanggal");
+        expect(container.querySelector('input[type="date"]')).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Jatuh tempo usulan" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Select date" }));
+        await waitFor(() => expect(screen.getByTestId("value").textContent).toBe("2026-09-20"));
+    });
+
+    it("clears the day with the inline button and tells the caller", async () => {
+        const onClear = vi.fn();
+        render(<Field initial="2026-08-27" onClearSpy={onClear} />);
+        fireEvent.click(screen.getByRole("button", { name: "Hapus tanggal" }));
+        expect(onClear).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.getByTestId("value").textContent).toBe("empty"));
+    });
+});
+
