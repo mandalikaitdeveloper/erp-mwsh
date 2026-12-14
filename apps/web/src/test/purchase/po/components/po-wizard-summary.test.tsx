@@ -36,8 +36,10 @@ describe("PoWizardSummary (read-only)", () => {
         render(<PoWizardSummary {...baseProps} />);
         fireEvent.click(screen.getByRole("button", { name: "Ubah Supplier dan Tujuan" }));
         fireEvent.click(screen.getByRole("button", { name: "Ubah Material" }));
-        fireEvent.click(screen.getByRole("button", { name: "Ubah Biaya dan Termin" }));
-        expect(baseProps.onEditStep.mock.calls.map(([step]) => step)).toEqual(["supplier", "material", "charges"]);
+        // Charges and terms show as saved and have no edit button: the financials sheet edits them (BR3).
+        expect(screen.queryByRole("button", { name: "Ubah Biaya dan Termin" })).toBeNull();
+        expect(screen.getByRole("region", { name: "Ringkasan Biaya dan Termin" })).toBeDefined();
+        expect(baseProps.onEditStep.mock.calls.map(([step]) => step)).toEqual(["supplier", "material"]);
     });
 
     test("formats dates, quantities and money with the shared formatters", () => {
@@ -152,5 +154,14 @@ describe("PoWizardSummaryStep", () => {
         expect(screen.queryByRole("button", { name: "Tanggal kirim wajib diisi" })).toBeNull();
         // payment terms are answered by the form (one term), so that gap is gone too
         expect(screen.queryByRole("button", { name: "Termin pembayaran wajib diisi" })).toBeNull();
+    });
+});
+
+describe("PoWizardSummary problems without a step", () => {
+    test("a gap in terms shows as text, not as a button to a step that does not exist", () => {
+        render(<PoWizardSummary {...baseProps} serverMissing={["payment_terms"]} />);
+        const list = screen.getByRole("list", { name: "Menurut penyimpanan terakhir" });
+        expect(list.textContent).toContain("Termin pembayaran wajib diisi");
+        expect(within(list).queryByRole("button")).toBeNull();
     });
 });

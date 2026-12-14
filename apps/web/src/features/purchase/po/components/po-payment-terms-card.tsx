@@ -41,7 +41,11 @@ export function POPaymentTermsCard({ po, paymentActionsEnabled, documentActionsE
             </p>}
             <div className="flex flex-col gap-2">
                 {terms.length === 0
-                    ? <p className="text-xs text-muted-foreground">Belum ada termin pembayaran.</p>
+                    ? <p className="text-xs text-muted-foreground">
+                        Belum ada termin pembayaran.
+                        {/* The payment guard refuses a payment above the term total, which is 0 (BR6). The buyer must add terms by Amend first. */}
+                        {paymentActionsEnabled && " Pembayaran belum bisa dicatat. Tambahkan termin lewat Ubah PO."}
+                    </p>
                     : terms.map((term, index) => <POPaymentTermRow key={term.slug} poSlug={po.slug} term={term} index={index} corrected={correctedIndexes.includes(index)} currency={po.currency}
                         documentActionsEnabled={documentActionsEnabled} documentPermission={documentPermission} onAddDocument={onAddDocument} />)}
             </div>

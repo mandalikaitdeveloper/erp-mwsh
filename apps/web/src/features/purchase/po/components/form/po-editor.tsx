@@ -48,7 +48,7 @@ import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
 import { type PurchaseOrderCategory } from "../../po-permissions";
 
-/** Present, the editor is the four-step wizard: one step shows at a time over the same form state. */
+/** Present, the editor is the three-step wizard: one step shows at a time over the same form state. */
 export type PurchaseOrderEditorWizard = {
     step: PurchaseOrderWizardStep;
     onStepChange: (step: PurchaseOrderWizardStep) => void;
@@ -114,7 +114,7 @@ export function PurchaseOrderEditor({
         ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
         : supplierMasterOptions;
     const { reloading, failed: reloadFailed, unsaved, setUnsaved, reload: reloadAfterConflict } = useStaleDraftReload({
-        form, slug: initial?.slug, rmLabels,
+        form, slug: initial?.slug, rmLabels, savedFinancialsWin: inWizard,
         labels: () => ({ supplier: toLabelMap(supplierOptions) }),
         onReloaded: (fresh) => { setKnownVersion(fresh.version); setConflict(false); },
     });
@@ -200,7 +200,11 @@ export function PurchaseOrderEditor({
             }
             if (isDiscountExceedsError(error)) {
                 form.setError("charges", { type: "server", message: DISCOUNT_EXCEEDS_MESSAGE });
-                wizard?.onStepChange("charges");
+                // The wizard has no charges step: the saved discount no longer fits the new subtotal, so the buyer reads the message as a toast.
+                if (wizard) {
+                    setError({ message: DISCOUNT_EXCEEDS_MESSAGE });
+                    wizard.onStepChange("summary");
+                }
                 return;
             }
             let firstServerPath: string | undefined;
@@ -279,6 +283,7 @@ export function PurchaseOrderEditor({
                         </div>
 
                         {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} dateError={form.formState.errors.exchange_rate_date?.message} />}
+                        <TextareaForm name="notes" control={form.control} label="Catatan" placeholder="Opsional..." maxLength={500} />
                         </div>
 
                         <div id="po-editor-items" data-wizard-step="material" hidden={!showStep("material")} className="flex flex-col gap-3">
@@ -290,7 +295,7 @@ export function PurchaseOrderEditor({
                             <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
                         </div>
 
-                        <div data-wizard-step="charges" hidden={!showStep("charges")} className="flex flex-col gap-4">
+                        {!inWizard && <div data-wizard-step="charges" className="flex flex-col gap-4">
                         <div id="po-editor-charges" className="border-t border-border pt-4">
                             <POChargesEditor subtotal={subtotal} currency={displayCurrency} />
                         </div>
@@ -298,9 +303,7 @@ export function PurchaseOrderEditor({
                         <div id="po-editor-terms" className="border-t border-border pt-4">
                             <POPaymentTermsEditor payableTotal={chargePreview.supplierPayable}currency={displayCurrency} />
                         </div>
-
-                        <TextareaForm name="notes" control={form.control} label="Catatan" placeholder="Opsional..." maxLength={500} />
-                        </div>
+                        </div>}
 
                         {wizard?.step === "summary" && (
                             <PoWizardSummaryStep

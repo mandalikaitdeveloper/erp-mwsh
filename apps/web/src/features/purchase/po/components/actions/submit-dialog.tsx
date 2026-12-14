@@ -22,6 +22,7 @@ import { poPermission } from "../../po-permissions";
 import { buildSubmitChecklist, incompleteKeyMessage, parseIncompleteKeys } from "../../po-incomplete";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
+import { SubmitFinancialsRecap } from "./submit-financials-recap";
 
 /**
  * "Ajukan Approval" with the approval flag on, "Terbitkan PO" with it off (BR3). The checklist reads
@@ -186,6 +187,7 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                         </ul>
                     )}
                 </section>}
+                {!uncertain && <SubmitFinancialsRecap po={po} />}
                 {!uncertain && publishing && canPublish && (
                     <p className="text-[11px] text-muted-foreground">Setelah terbit, PO hanya dapat diubah oleh pengguna dengan akses "Ubah PO".</p>
                 )}

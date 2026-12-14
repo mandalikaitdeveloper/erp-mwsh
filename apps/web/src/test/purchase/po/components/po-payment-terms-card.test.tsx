@@ -75,7 +75,18 @@ describe("POPaymentTermsCard summary and term rows (AC1–AC3, AC7)", () => {
 
     test("shows the empty text when the PO has no terms", () => {
         render(<POPaymentTermsCard {...props(buildLedgerPurchaseOrder({ terms: [] }))} />);
-        expect(screen.getByText("Belum ada termin pembayaran.")).toBeDefined();
+        expect(screen.getByText(/^Belum ada termin pembayaran\./)).toBeDefined();
+    });
+
+    test("a payable PO without terms says that no payment can be recorded and where to add terms (BR6)", () => {
+        render(<POPaymentTermsCard {...props(buildLedgerPurchaseOrder({ terms: [] }), { paymentActionsEnabled: true })} />);
+        expect(screen.getByText(/Pembayaran belum bisa dicatat\. Tambahkan termin lewat Ubah PO\./)).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+    });
+
+    test("a PO that is not payable yet (a draft) shows no payment hint", () => {
+        render(<POPaymentTermsCard {...props(buildLedgerPurchaseOrder({ terms: [] }), { paymentActionsEnabled: false })} />);
+        expect(screen.queryByText(/Pembayaran belum bisa dicatat/)).toBeNull();
     });
 });
 

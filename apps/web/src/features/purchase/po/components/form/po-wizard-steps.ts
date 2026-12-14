@@ -1,10 +1,12 @@
 import type { PurchaseOrderFormValues as FormValues } from "./po.form.schema";
 
-/** The four steps of the draft wizard (DS-F05). One form state spans all of them. */
+/**
+ * The three steps of the draft wizard (DS-F05). One form state spans all of them. Charges and terms have no step: the
+ * financials sheet fills them at "Ajukan Persetujuan" or on the draft detail (BR1, BR3).
+ */
 export const WIZARD_STEPS = [
     { id: "supplier", label: "Supplier dan Tujuan" },
     { id: "material", label: "Material" },
-    { id: "charges", label: "Biaya dan Termin" },
     { id: "summary", label: "Ringkasan" },
 ] as const;
 
@@ -23,29 +25,32 @@ export const previousWizardStep = (step: PurchaseOrderWizardStep): PurchaseOrder
 
 /** Form fields that the "Lanjut" check covers per step. The summary step owns none. */
 export const WIZARD_STEP_FIELDS = {
-    supplier: ["supplier_slug", "currency", "po_date", "expected_delivery_date", "exchange_rate", "exchange_rate_date"],
+    supplier: ["supplier_slug", "currency", "po_date", "expected_delivery_date", "exchange_rate", "exchange_rate_date", "notes"],
     material: ["items"],
-    charges: ["charges", "payment_terms", "notes"],
 } as const;
 
-const CHARGE_ROOTS = new Set(["charges", "payment_terms", "notes", "no_additional_charges", "vat_exempt"]);
+// The saved charges, terms, and flags ride along in a wizard save. An error on them has no step, so the summary shows it.
+const FINANCIAL_ROOTS = new Set(["charges", "payment_terms", "no_additional_charges", "vat_exempt"]);
 
 /** The step that owns a form field path, so an error on it can open the right step. */
 export function wizardStepForPath(path: string): PurchaseOrderWizardStep {
     const root = path.split(".")[0] ?? "";
     if (root === "items") return "material";
-    if (CHARGE_ROOTS.has(root)) return "charges";
+    if (FINANCIAL_ROOTS.has(root)) return "summary";
     return "supplier";
 }
 
 const HEADER_KEYS = new Set(["supplier", "expected_delivery_date", "exchange_rate"]);
-const CHARGE_KEYS = new Set(["payment_terms", "charges", "vat"]);
+const FINANCIAL_KEYS = new Set(["payment_terms", "charges", "vat"]);
+
+/** A completeness key that the financials sheet answers (charges, terms, VAT choice), not a wizard step. */
+export const isFinancialIncompleteKey = (key: string): boolean => FINANCIAL_KEYS.has(key);
 
 /** The step that owns a server completeness key (AC27). A key the web does not know opens the summary, which lists all issues. */
 export function wizardStepForIncompleteKey(key: string): PurchaseOrderWizardStep {
     if (key === "items" || key.startsWith("items[")) return "material";
     if (HEADER_KEYS.has(key)) return "supplier";
-    if (CHARGE_KEYS.has(key)) return "charges";
+    if (FINANCIAL_KEYS.has(key)) return "summary";
     return "summary";
 }
 
