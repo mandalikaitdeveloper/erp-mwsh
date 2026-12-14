@@ -156,7 +156,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (full execution, approved by the user 2026-12-14 in the start bundle)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:sonnet-5.5`
@@ -172,8 +172,8 @@ Notes:
 - QA report: `docs/qa/2026-12-14-remove-qc-handover.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `n/a` (inline, one worktree)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `0f476e92f` (origin/main at branch creation)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): one worktree: dev `flamboyan_remove_handover` (Redis 127.0.0.1:6393 index 1), test `flamboyan_remove_handover_test` (Redis 6393 index 2), own Redis started by this session, no API or Vite port until the live QA
 
 ## Ledger
 
