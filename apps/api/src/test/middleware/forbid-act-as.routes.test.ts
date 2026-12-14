@@ -24,9 +24,9 @@ const BR7_ROUTES = [
     "POST /api/app/purchase/po/candidates/fragrance/work-order/approve-bulk",
     "POST /api/app/purchase/po/candidates/general/local/work-order/approve-bulk",
     "POST /api/app/purchase/po/candidates/general/import/work-order/approve-bulk",
-    "POST /api/app/purchase/po/candidates/fragrance/:rm_slug/work-order/approve",
-    "POST /api/app/purchase/po/candidates/general/local/:rm_slug/work-order/approve",
-    "POST /api/app/purchase/po/candidates/general/import/:rm_slug/work-order/approve",
+    "POST /api/app/purchase/po/candidates/fragrance/:item_id/work-order/approve",
+    "POST /api/app/purchase/po/candidates/general/local/:item_id/work-order/approve",
+    "POST /api/app/purchase/po/candidates/general/import/:item_id/work-order/approve",
     // S3b-1 (AC17b): approve of an item Work Order from the Recommendation, the same rule as the Purchase candidate approve.
     "POST /api/app/forecast/rm/workorder/:item_id/approve",
     // WO signatures: the signer and its stored signature image come from the token account, never from act-as.
@@ -146,7 +146,7 @@ const normalToken = () => encryptAccess({ sub: ids["acc:sari"]!, role: "x", perm
 
 function concrete(route: string) {
     const [method, path] = route.split(" ") as [string, string];
-    const url = path.replace(":slug", "po-1").replace(":followupSlug", "prf-1").replace(":rm_slug", "rm-1").replace(":receipt", "00000000-0000-4000-8000-000000000000").replace(":id", "00000000-0000-4000-8000-000000000000");
+    const url = path.replace(":slug", "po-1").replace(":followupSlug", "prf-1").replace(":item_id", "00000000-0000-4000-8000-000000000000").replace(":receipt", "00000000-0000-4000-8000-000000000000").replace(":id", "00000000-0000-4000-8000-000000000000");
     return { method, url };
 }
 const call = (route: string, token: string, body: string | undefined = "{}") => {
