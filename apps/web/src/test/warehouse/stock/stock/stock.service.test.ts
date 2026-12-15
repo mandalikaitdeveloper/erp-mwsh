@@ -98,6 +98,14 @@ describe("item stock service: Daftar and Ringkasan reads", () => {
         expect(apiFetchMock.mock.calls).toStrictEqual([["/warehouse/stock/fg/locations"]]);
     });
 
+    // S4-2c (plan N3): the disposal form adds the QC Warehouse with purpose=disposal; every other caller sends no parameter.
+    it("GETs the Warehouse lookup with purpose=disposal for the disposal form", async () => {
+        apiFetchMock.mockResolvedValueOnce({ locations: [{ slug: "gudang-qc", name: "Gudang QC" }] } as never);
+        const result = await stockService.locations("rm", "disposal");
+        expect(apiFetchMock.mock.calls).toStrictEqual([["/warehouse/stock/rm/locations", { searchParams: { purpose: "disposal" } }]]);
+        expect(result.locations[0]?.slug).toBe("gudang-qc");
+    });
+
     it("parses the list response with the shared schema", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...listBody, items: [{ item_id: "i1", sku: "GOR-30", name: "Gor", balances: [], good_qty: 0, hold_qty: 0, reject_qty: 0, total_qty: 0 }] } as never);
         const result = await stockService.list("fg", query);

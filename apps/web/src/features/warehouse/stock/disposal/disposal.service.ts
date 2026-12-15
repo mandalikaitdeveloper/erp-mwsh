@@ -1,29 +1,41 @@
 import { z } from "zod";
 import { apiFetch } from "@/lib/api";
 import { uploadItemStockAttachment } from "../item-stock-attachment.service";
-import { ResponseItemStockDisposalSchema, ResponseItemStockDisposalListSchema, ResponseItemStockDisposalItemOptionSchema, type QueryItemStockDisposalDTO, type QueryItemStockDisposalItemOptionDTO, type RequestItemStockDisposalApproveDTO, type RequestItemStockDisposalCancelDTO, type RequestItemStockDisposalDTO, type RequestItemStockDisposalUpdateDTO, type ResponseItemStockDisposalDTO, type ResponseItemStockDisposalItemOptionDTO, type ResponseItemStockDisposalListDTO } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
+import { ResponseItemStockDisposalSchema, ResponseItemStockDisposalListSchema, ResponseItemStockDisposalItemOptionSchema, ResponseItemStockRmDisposalSchema, ResponseItemStockRmDisposalListSchema, ResponseItemStockRmDisposalItemOptionSchema, type QueryItemStockDisposalDTO, type QueryItemStockDisposalItemOptionDTO, type RequestItemStockDisposalApproveDTO, type RequestItemStockDisposalCancelDTO, type RequestItemStockDisposalDTO, type RequestItemStockDisposalUpdateDTO, type RequestItemStockRmDisposalDTO, type RequestItemStockRmDisposalUpdateDTO, type ResponseItemStockDisposalDTO, type ResponseItemStockDisposalItemOptionDTO, type ResponseItemStockDisposalListDTO, type ResponseItemStockRmDisposalDTO, type ResponseItemStockRmDisposalItemOptionDTO, type ResponseItemStockRmDisposalListDTO } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
 import { ResponseItemStockDisposalAttachmentUploadSchema, ResponseItemStockDisposalAttachmentDownloadSchema, type ResponseItemStockDisposalAttachmentUploadDTO, type ResponseItemStockDisposalAttachmentDownloadDTO } from "@erp/shared/warehouse/stock/disposal/disposal-attachment.schema";
-const BASE = "/warehouse/stock/fg/disposal";
-const path = (slug: string) => `${BASE}/${encodeURIComponent(slug)}`;
-export const list = async (query: QueryItemStockDisposalDTO): Promise<ResponseItemStockDisposalListDTO> => {
-    return ResponseItemStockDisposalListSchema.parse(await apiFetch<unknown>(BASE, { searchParams: query }));
+
+// URL segment of the item type. No cross-feature service import (FA03): each feature names its own alias.
+export type ItemStockType = "fg" | "rm";
+
+// One route set per item type: /warehouse/stock/{fg|rm}/disposal (api.md → RM disposal contract). The RM answers carry 2 decimals.
+const base = (type: ItemStockType) => `/warehouse/stock/${type}/disposal`;
+const path = (type: ItemStockType, slug: string) => `${base(type)}/${encodeURIComponent(slug)}`;
+const SCHEMAS = {
+    fg: { list: ResponseItemStockDisposalListSchema, document: ResponseItemStockDisposalSchema, option: ResponseItemStockDisposalItemOptionSchema },
+    rm: { list: ResponseItemStockRmDisposalListSchema, document: ResponseItemStockRmDisposalSchema, option: ResponseItemStockRmDisposalItemOptionSchema },
 };
-export const detail = async (slug: string): Promise<ResponseItemStockDisposalDTO> => {
-    return ResponseItemStockDisposalSchema.parse(await apiFetch<unknown>(path(slug)));
+type CreateBody = RequestItemStockDisposalDTO | RequestItemStockRmDisposalDTO;
+type UpdateBody = RequestItemStockDisposalUpdateDTO | RequestItemStockRmDisposalUpdateDTO;
+type Document = ResponseItemStockDisposalDTO | ResponseItemStockRmDisposalDTO;
+export const list = async (type: ItemStockType, query: QueryItemStockDisposalDTO): Promise<ResponseItemStockDisposalListDTO | ResponseItemStockRmDisposalListDTO> => {
+    return SCHEMAS[type].list.parse(await apiFetch<unknown>(base(type), { searchParams: query }));
 };
-export const create = async (body: RequestItemStockDisposalDTO, isCurrent?: () => boolean): Promise<ResponseItemStockDisposalDTO> => {
-    return ResponseItemStockDisposalSchema.parse(await apiFetch<unknown>(BASE, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) }));
+export const detail = async (type: ItemStockType, slug: string): Promise<Document> => {
+    return SCHEMAS[type].document.parse(await apiFetch<unknown>(path(type, slug)));
 };
-export const upload = async (slug: string, data: { file: File; title: string; idempotency_key: string }, isCurrent?: () => boolean): Promise<ResponseItemStockDisposalAttachmentUploadDTO> => {
-    return uploadItemStockAttachment(path(slug), data, ResponseItemStockDisposalAttachmentUploadSchema, isCurrent);
+export const create = async (type: ItemStockType, body: CreateBody, isCurrent?: () => boolean): Promise<Document> => {
+    return SCHEMAS[type].document.parse(await apiFetch<unknown>(base(type), { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) }));
 };
-export const download = async (slug: string, attachmentSlug: string): Promise<ResponseItemStockDisposalAttachmentDownloadDTO> => {
-    return ResponseItemStockDisposalAttachmentDownloadSchema.parse(await apiFetch<unknown>(`${path(slug)}/attachments/${encodeURIComponent(attachmentSlug)}/download`));
+export const upload = async (type: ItemStockType, slug: string, data: { file: File; title: string; idempotency_key: string }, isCurrent?: () => boolean): Promise<ResponseItemStockDisposalAttachmentUploadDTO> => {
+    return uploadItemStockAttachment(path(type, slug), data, ResponseItemStockDisposalAttachmentUploadSchema, isCurrent);
+};
+export const download = async (type: ItemStockType, slug: string, attachmentSlug: string): Promise<ResponseItemStockDisposalAttachmentDownloadDTO> => {
+    return ResponseItemStockDisposalAttachmentDownloadSchema.parse(await apiFetch<unknown>(`${path(type, slug)}/attachments/${encodeURIComponent(attachmentSlug)}/download`));
 };
 
-export const itemOptions = async (query: QueryItemStockDisposalItemOptionDTO): Promise<ResponseItemStockDisposalItemOptionDTO[]> => {
-    return z.array(ResponseItemStockDisposalItemOptionSchema).parse(await apiFetch<unknown>(`${BASE}/item-options`, { searchParams: query }));
+export const itemOptions = async (type: ItemStockType, query: QueryItemStockDisposalItemOptionDTO): Promise<Array<ResponseItemStockDisposalItemOptionDTO | ResponseItemStockRmDisposalItemOptionDTO>> => {
+    return z.array(SCHEMAS[type].option).parse(await apiFetch<unknown>(`${base(type)}/item-options`, { searchParams: query }));
 };
-export const update = async (slug: string, body: RequestItemStockDisposalUpdateDTO): Promise<ResponseItemStockDisposalDTO> => ResponseItemStockDisposalSchema.parse(await apiFetch<unknown>(path(slug), { method: "PUT", json: body }));
-export const cancel = async (slug: string, body: RequestItemStockDisposalCancelDTO): Promise<ResponseItemStockDisposalDTO> => ResponseItemStockDisposalSchema.parse(await apiFetch<unknown>(`${path(slug)}/cancel`, { method: "POST", json: body }));
-export const approve = async (slug: string, body: RequestItemStockDisposalApproveDTO): Promise<ResponseItemStockDisposalDTO> => ResponseItemStockDisposalSchema.parse(await apiFetch<unknown>(`${path(slug)}/approve`, { method: "POST", json: body }));
+export const update = async (type: ItemStockType, slug: string, body: UpdateBody): Promise<Document> => SCHEMAS[type].document.parse(await apiFetch<unknown>(path(type, slug), { method: "PUT", json: body }));
+export const cancel = async (type: ItemStockType, slug: string, body: RequestItemStockDisposalCancelDTO): Promise<Document> => SCHEMAS[type].document.parse(await apiFetch<unknown>(`${path(type, slug)}/cancel`, { method: "POST", json: body }));
+export const approve = async (type: ItemStockType, slug: string, body: RequestItemStockDisposalApproveDTO): Promise<Document> => SCHEMAS[type].document.parse(await apiFetch<unknown>(`${path(type, slug)}/approve`, { method: "POST", json: body }));

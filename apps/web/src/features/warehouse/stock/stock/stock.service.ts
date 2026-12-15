@@ -8,6 +8,7 @@ import {
     ResponseItemStockSchema,
     ResponseItemStockSummarySchema,
     type QueryItemStockDTO,
+    type QueryItemStockLocationsDTO,
     type QueryItemStockSummaryDTO,
     type RequestAdjustItemStockFgDTO,
     type RequestAdjustItemStockRmDTO,
@@ -34,8 +35,13 @@ export const summary = async (type: ItemStockType, query: QueryItemStockSummaryD
     ResponseItemStockSummarySchema.parse(await apiFetch<unknown>(`${base(type)}/summary`, { searchParams: query }));
 
 // The Warehouse lookup of the filter and the adjust panel. It holds live STANDARD Warehouses only (api.md).
-export const locations = async (type: ItemStockType): Promise<ResponseItemStockLocationsDTO> =>
-    ResponseItemStockLocationsSchema.parse(await apiFetch<unknown>(`${base(type)}/locations`));
+// `purpose=disposal` also adds the live QC Warehouse; only the disposal form sends it (S4-2c, BR50). No purpose, no parameter.
+export const locations = async (type: ItemStockType, purpose?: QueryItemStockLocationsDTO["purpose"]): Promise<ResponseItemStockLocationsDTO> =>
+    ResponseItemStockLocationsSchema.parse(
+        purpose
+            ? await apiFetch<unknown>(`${base(type)}/locations`, { searchParams: { purpose } })
+            : await apiFetch<unknown>(`${base(type)}/locations`),
+    );
 
 // ─── WRITE ─────────────────────────────────────────────────────────
 // A replay answers 200 with `replayed: true`. The caller treats both answers as a success (BR9).

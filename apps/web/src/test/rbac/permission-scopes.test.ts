@@ -111,7 +111,10 @@ describe("permission scope hierarchy", () => {
             });
             expect(qcItems.map((item) => item.key)).toContain(key);
         }
-        expect(qcItems).toHaveLength(19);
+        // S4-2c: the release key sits in the Goods Issue scope by its prefix (T15).
+        expect(classifyPermission(permission("qc:issue:release"))).toMatchObject({ id: "qc-issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"] });
+        expect(qcItems.map((item) => item.key)).toContain("qc:issue:release");
+        expect(qcItems).toHaveLength(20);
         const scopes = getPermissionScopes(qcItems);
         expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-penyerahan", "qc-sampling-standard"]);
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
@@ -330,9 +333,12 @@ describe("Gudang — Stok Item scope before the Gudang catch-all (N4, BR33)", ()
         "warehouse:item-stock:fg:approve-dispose",
         "warehouse:item-stock:rm:read",
         "warehouse:item-stock:rm:write",
+        // S4-2c: RM disposal at the QC Warehouse (BR47).
+        "warehouse:item-stock:rm:dispose",
+        "warehouse:item-stock:rm:approve-dispose",
     ];
 
-    test("one scope 'Gudang — Stok Item' holds the ten item stock keys and no other key", () => {
+    test("one scope 'Gudang — Stok Item' holds the twelve item stock keys and no other key", () => {
         const scopes = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("warehouse:item-stock:")));
         expect(scopes.map((scope) => scope.id)).toEqual(["warehouse-item-stock"]);
         expect(scopes[0]).toMatchObject({ label: "Gudang — Stok Item", module: "warehouse" });
