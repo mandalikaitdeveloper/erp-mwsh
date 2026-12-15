@@ -37,9 +37,12 @@ describe("RequestWarehouseMainSchema (supply api.md, Main mark, BR10)", () => {
     });
 });
 
-describe("ResponseWarehouseSchema main_kind (additive, N5)", () => {
-    test("parses without main_kind, with null, and with a type", () => {
-        expect(ResponseWarehouseSchema.parse(warehouse).main_kind).toBeUndefined();
+describe("ResponseWarehouseSchema main_kind (required and nullable after T20, N5)", () => {
+    test("refuses a response without main_kind", () => {
+        expect(ok(ResponseWarehouseSchema, warehouse)).toBe(false);
+    });
+
+    test("parses null and a type", () => {
         expect(ResponseWarehouseSchema.parse({ ...warehouse, main_kind: null }).main_kind).toBeNull();
         expect(ResponseWarehouseSchema.parse({ ...warehouse, main_kind: "RAW_MATERIAL" }).main_kind).toBe("RAW_MATERIAL");
     });

@@ -19,6 +19,7 @@ const response: Record<string, unknown> = {
     created_at: "2026-11-28T04:00:00.000Z",
     updated_at: "2026-11-28T04:00:00.000Z",
     deleted_at: null,
+    main_kind: null,
 };
 
 const summary = { supplied_from_count: 0, supplies_to_count: 1, outlet_count: 1 };

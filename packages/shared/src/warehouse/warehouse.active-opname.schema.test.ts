@@ -19,6 +19,7 @@ const response: Record<string, unknown> = {
     created_at: "2026-12-04T04:00:00.000Z",
     updated_at: "2026-12-04T04:00:00.000Z",
     deleted_at: null,
+    main_kind: null,
 };
 
 const active = { slug: "so-202612-00001", document_number: "SO-202612-00001", status: "COUNTING", stock_domain: "ITEM" } as const;

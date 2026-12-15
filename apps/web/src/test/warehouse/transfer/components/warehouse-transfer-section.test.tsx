@@ -20,7 +20,7 @@ import { WarehouseTransferSection } from "@/features/warehouse/transfer/componen
 
 const warehouse: ResponseWarehouseDTO = {
     slug: "warehouse-a", name: "Gudang A", type: ["RAW_MATERIAL"], stock_role: "STANDARD", opname_tolerance_pct: 0, address: null,
-    latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
+    latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null, main_kind: null,
 };
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); state.isError = true; });

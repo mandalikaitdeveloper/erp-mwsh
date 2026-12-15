@@ -26,6 +26,7 @@ const response: Record<string, unknown> = {
     created_at: "2026-11-22T04:00:00.000Z",
     updated_at: "2026-11-22T04:00:00.000Z",
     deleted_at: null,
+    main_kind: null,
 };
 
 describe("UpdateWarehouseSchema", () => {

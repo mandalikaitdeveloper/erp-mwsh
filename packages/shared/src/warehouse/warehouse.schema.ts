@@ -153,8 +153,8 @@ export const ResponseWarehouseSchema = z.object({
   supply_summary: WarehouseSupplySummarySchema.optional(),
   // Detail only (S7c2, H06: optional): the active opname that freezes this Warehouse, or null when none.
   active_opname: ResponseWarehouseActiveOpnameSchema.nullable().optional(),
-  // Main Warehouse mark (supply data.md, Main mark): null or the type. Optional until T20 (additive lock, N5).
-  main_kind: WarehouseTypeEnumSchema.nullable().optional(),
+  // Main Warehouse mark (supply data.md, Main mark): null or the type. Required since T20 (N5).
+  main_kind: WarehouseTypeEnumSchema.nullable(),
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
 
