@@ -49,6 +49,10 @@ export async function resetDatabase(): Promise<void> {
         "qc_sampling_standard_events", "qc_sampling_standards"`;
     await tx.qCDecision.deleteMany();
     await tx.qCCount.deleteMany();
+    // S4-2 Penyerahan (data.md → Delete strategy (S4-2)): a line restricts its lot, and a header restricts its incoming
+    // and the main Warehouse. qc_penyerahan_delete_guard and qc_penyerahan_lines_delete_guard refuse a row delete of a
+    // posted header or line; TRUNCATE fires no row trigger, so it runs before the lot and incoming deletes (L144, L290).
+    await tx.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;
     await tx.qCLot.deleteMany();
     await tx.qCIncomingItem.deleteMany();
     await tx.qCIncoming.deleteMany();
