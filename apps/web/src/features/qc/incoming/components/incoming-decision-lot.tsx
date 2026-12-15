@@ -5,9 +5,8 @@ import { InputForm } from "@/components/ui/form/input";
 import type { QCSamplingPlanDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { cn, formatNumber } from "@/lib/utils";
 import { samplingPlanReason } from "@/features/qc/components/qc-labels";
-import { qty } from "@/features/qc/components/qc-ui";
-import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
-import { holdAfterDecision, updateDecisionReject, type DecisionRow, type DecisionValues } from "../incoming-forms";
+import { QCItemIdentity, qcItemUnitText, qcQty } from "@/features/qc/components/qc-item-display";
+import { holdAfterDecision, itemQtyStep, updateDecisionReject, type DecisionRow, type DecisionValues } from "../incoming-forms";
 import { samplingLimits } from "./incoming-sampling-plan";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
@@ -29,11 +28,12 @@ export function DecisionLotFieldset({ form, item, lot, index, row, plan, loading
   return (
     <fieldset disabled={disabled} className="flex flex-col gap-2 rounded-md border border-border p-3">
       <legend className="px-1 text-sm font-bold text-foreground">
-        {qcItemIdentity(item).name} · <span className="font-mono">{lot.lot_code}</span>
+        <QCItemIdentity row={item} /> · <span className="font-mono">{lot.lot_code}</span>
       </legend>
       <p className="text-xs text-muted-foreground">
-        HOLD {qty(lot.hold_qty, qcItemIdentity(item).uom)} · Sisa HOLD sesudah keputusan{" "}
-        <span className={cn("font-mono font-bold tabular-nums", left < 0 ? "text-destructive" : "text-foreground")}>{qty(left, qcItemIdentity(item).uom)}</span>
+        HOLD {qcQty(item, lot.hold_qty)} · Sisa HOLD sesudah keputusan{" "}
+        <span className={cn("font-mono font-bold tabular-nums", left < 0 ? "text-destructive" : "text-foreground")}>{qcQty(item, left)}</span>
+        {qcItemUnitText(item, lot.hold_qty) && <span className="ml-1">{qcItemUnitText(item, lot.hold_qty)}</span>}
       </p>
       {/* DS-M04: only the lines that wait for the plans of a choice show the busy state. */}
       {loading ? <p className="text-sm text-muted-foreground" aria-live="polite">Memuat rencana sampling...</p>
@@ -49,7 +49,7 @@ export function DecisionLotFieldset({ form, item, lot, index, row, plan, loading
             name={`rows.${index}.good_qty`}
             control={form.control}
             type="number"
-            step="0.01"
+            step={itemQtyStep(item)}
             min="0"
             blankNumberValue={null}
             label="GOOD"
@@ -59,7 +59,7 @@ export function DecisionLotFieldset({ form, item, lot, index, row, plan, loading
             name={`rows.${index}.reject_qty`}
             control={form.control}
             type="number"
-            step="0.01"
+            step={itemQtyStep(item)}
             min="0"
             blankNumberValue={null}
             label="REJECT"

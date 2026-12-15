@@ -20,12 +20,12 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
-import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, type ReceiveRow } from "../incoming-forms";
+import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, itemQtyIssue, itemQtyStep, type ReceiveRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "@/features/qc/qc-form";
 import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
-import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
+import { QCItemIdentity, QCItemQty, qcItemName } from "@/features/qc/components/qc-item-display";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, QCQty } from "@/features/qc/components/qc-ui";
+import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { ArrivalFileAreaField } from "./arrival-files";
 
 type Values = {
@@ -153,9 +153,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
-  // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
-  const direct = incoming.coverage_rule === "DIRECT";
-  const destinationWarehouses = useReceiveDestinationOptions({ enabled: open && direct });
+  // BR13, BR14: the goods go into Gudang QC; the destination of each line is the main Warehouse of its type (the lookup).
+  const destinationWarehouses = useReceiveDestinationOptions({ enabled: open });
   const startRequest = useQCDialogSession(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors, isSubmitting } = form.formState;
@@ -187,14 +186,20 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
 
   const submit = form.handleSubmit(async (values) => {
     const { items: wireItems, wireRows } = buildReceiveItems(values.rows, allocated);
-    const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
+    const sentItems = withChangedDestinations(wireItems, values.destinations, items);
     const body = { received_on: values.received_on, notes: optionalText(values.notes), items: sentItems };
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = sjProblems(values, storedSj.length > 0);
     if (!checked.success) applyQCIssues(checked.error.issues, form.setError, mapPath);
     for (const problem of problems) form.setError(problem.field, { type: "validate", message: problem.message });
-    if (!checked.success || problems.length > 0) return;
+    // AC16 (BR15): an FG item takes whole numbers in the item unit; the server checks it again.
+    const wholeProblems = values.rows.flatMap((row, index) => {
+      const message = itemQtyIssue(items.find((item) => item.po_item_slug === row.po_item_slug) ?? {}, row.received_qty);
+      return message ? [{ index, message }] : [];
+    });
+    for (const { index, message } of wholeProblems) form.setError(`rows.${index}.received_qty`, { type: "validate", message });
+    if (!checked.success || problems.length > 0 || wholeProblems.length > 0) return;
     const isCurrent = startRequest();
     const result = await receive.submit({
       ...body,
@@ -226,10 +231,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <QCDialogHeader
             icon={PackageCheck}
-            title="Terima Fisik ke Gudang QC"
-            description={direct
-              ? "Barang langsung masuk stok gudang tujuan saat diterima."
-              : `Barang masuk HOLD di ${incoming.qc_warehouse.name}. Item yang tidak datang tetap menjadi sisa PO.`}
+            title="Terima Fisik"
+            description={`Masuk ke ${incoming.qc_warehouse.name} dan menunggu keputusan QC. Item yang tidak datang tetap menjadi sisa PO.`}
           />
           <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
             {uncertain && (
@@ -289,28 +292,28 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                   const over = receivedFor(item.po_item_slug) > item.allocated_qty;
                   return (
                     <fieldset key={item.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
-                      <legend className="px-1 text-sm font-bold text-foreground">{qcItemIdentity(item).name}</legend>
-                      <p className="text-xs text-muted-foreground">
-                        SJ <QCQty value={item.sj_qty} uom={qcItemIdentity(item).uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={qcItemIdentity(item).uom} />
+                      <legend className="px-1 text-sm font-bold text-foreground"><QCItemIdentity row={item} /></legend>
+                      <p className="flex flex-wrap items-start gap-x-2 text-xs text-muted-foreground">
+                        <span>SJ <QCItemQty row={item} value={item.sj_qty} /></span>
+                        <span>· Alokasi kedatangan <QCItemQty row={item} value={item.allocated_qty} /></span>
                       </p>
-                      {direct && (
-                        <SelectForm
-                          name={`destinations.${item.po_item_slug}`}
-                          control={form.control}
-                          label={`Tujuan ${qcItemIdentity(item).name}`}
-                          // BR14: a Kertas Tester item with a paired FG may also go to an FG warehouse (BR13).
-                          options={item.paired_fg ? [...destinationWarehouses.options, ...destinationWarehouses.finishGoodsOptions] : destinationWarehouses.options}
-                          placeholder="Pilih gudang tujuan"
-                          isLoading={destinationWarehouses.isLoading}
-                          error={destinationWarehouses.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : errors.destinations?.[item.po_item_slug]}
-                        />
-                      )}
+                      <SelectForm
+                        name={`destinations.${item.po_item_slug}`}
+                        control={form.control}
+                        label={`Tujuan ${qcItemName(item)}`}
+                        // BR13, AC41: every line offers the main RM Warehouse; only an FG item line also offers the main FG Warehouse.
+                        // The choice follows the item type, never a pair (BR29).
+                        options={item.item?.type === "FG" ? [...destinationWarehouses.options, ...destinationWarehouses.finishGoodsOptions] : destinationWarehouses.options}
+                        placeholder="Pilih gudang tujuan"
+                        isLoading={destinationWarehouses.isLoading}
+                        error={destinationWarehouses.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : errors.destinations?.[item.po_item_slug]}
+                      />
                       {rows.fields.map((field, index) => field.po_item_slug === item.po_item_slug && (
                         <div key={field.id} className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto] md:items-start">
-                          <InputForm name={`rows.${index}.received_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah diterima" />
+                          <InputForm name={`rows.${index}.received_qty`} control={form.control} type="number" step={itemQtyStep(item)} min="0" blankNumberValue={null} label="Jumlah diterima" />
                           <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier (opsional)" maxLength={100} />
                           {watched.filter((row) => row.po_item_slug === item.po_item_slug).length > 1 && (
-                            <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus baris batch ${qcItemIdentity(item).name}`} onClick={() => rows.remove(index)}>
+                            <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus baris batch ${qcItemName(item)}`} onClick={() => rows.remove(index)}>
                               <Trash2 className="size-4" aria-hidden />
                             </Button>
                           )}
@@ -349,7 +352,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                 )
                 : (
                   <Button type="submit" size="sm" variant="success" disabled={busy}>
-                    {busy ? "Menyimpan..." : direct ? "Terima ke gudang tujuan" : "Terima ke HOLD"}
+                    {busy ? "Menyimpan..." : "Terima ke HOLD"}
                   </Button>
                 )}
             </div>

@@ -46,6 +46,37 @@ export const wireIncoming = {
     replayed: false,
 };
 
+// The item fields of a QC row (BR29, AC35): item, line unit, item unit, and the frozen line factor. Same unit name for the
+// line and the item gives one unit id and ratio 1/1, so no "= n <item unit>" shows (N3, L121).
+type WireItemOptions = { sku?: string; name?: string; type?: "RM" | "FG"; unit?: string; itemUnit?: string; ratio?: { n: string; d: string } };
+export const wireItemFields = ({ sku = "SHR-10", name = "Shrink 10", type = "RM", unit = "KG", itemUnit = unit, ratio }: WireItemOptions = {}) => ({
+    item: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", sku, name, type },
+    unit: { id: unit === itemUnit ? 1 : 2, name: unit },
+    item_unit: { id: 1, name: itemUnit },
+    item_unit_ratio: ratio ?? { n: "1", d: "1" },
+});
+
+// A lot of an incoming item at the QC Warehouse (AC13): 3 ROLL of 500 PCS each, counted, all in HOLD unless changed.
+export const wireIncomingLot = (overrides: Record<string, unknown> = {}, fields: WireItemOptions = { unit: "ROLL", itemUnit: "PCS", ratio: { n: "500", d: "1" } }) => ({
+    slug: "lot-1", lot_code: "LOT-0001", version: 2, supplier_batch: null, receipt_item_slug: "rcp-item-1",
+    received_qty: 3, accepted_qty: 3, counted_at: "2026-12-16T03:00:00.000Z",
+    good_qty: 0, hold_qty: 3, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
+    counts: [], decisions: [], corrections: [],
+    ...wireItemFields(fields),
+    item_unit_qty: 1500,
+    ...overrides,
+});
+
+// An incoming item row with the item fields and no RM or FG identity (BR29).
+export const wireIncomingItem = (overrides: Record<string, unknown> = {}, fields: WireItemOptions = { unit: "ROLL", itemUnit: "PCS", ratio: { n: "500", d: "1" } }) => ({
+    slug: "item-1", po_item_slug: "po-item-1",
+    sj_qty: 3, allocated_qty: 3, received_qty: 3, accepted_qty: 3, difference_qty: 0,
+    lots: [wireIncomingLot({}, fields)],
+    ...wireItemFields(fields),
+    item_unit_qty: 1500,
+    ...overrides,
+});
+
 const lotReference = {
     slug: "lot-1",
     lot_code: "LOT-0001",
@@ -56,6 +87,8 @@ const lotReference = {
     po_slug: "po-1",
     po_number: "PO-2026-0001",
     sj_number: "SJ-001",
+    ...wireItemFields({ sku: "ALK-01", name: "Alkohol", unit: "KG" }),
+    item_unit_qty: 1,
     rm: { slug: "rm-1", code: "RM01", name: "Alkohol", uom: "KG" },
     qc_warehouse: warehouse("wh-qc", "Gudang QC"),
     destination_warehouse: warehouse("wh-rm", "Gudang RM"),

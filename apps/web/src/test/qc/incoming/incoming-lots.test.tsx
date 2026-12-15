@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { IncomingLotHistory, IncomingLots } from "@/features/qc/incoming/components/incoming-lots";
+import { wireItemFields } from "@/test/qc/qc.fixtures";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 
@@ -10,7 +11,7 @@ type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 const item = (overrides: Record<string, unknown> = {}) => ({
     slug: "qi-1",
     po_item_slug: "po-item-1",
-    rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
+    ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "KG" }),
     sj_qty: 100,
     allocated_qty: 100,
     received_qty: 100,

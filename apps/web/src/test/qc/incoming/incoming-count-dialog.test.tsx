@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { ApiClientError } from "@/lib/api";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
-import { wireIncoming } from "@/test/qc/qc.fixtures";
+import { wireIncoming, wireItemFields } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 
 class ResizeObserverMock {
@@ -50,7 +50,7 @@ const receiveCorrectedLot = (slug: string) => lot(slug, false, [{
   }]);
 
 const item = (slug: string, lots: ReturnType<typeof lot>[], sjQty = 100) => ({
-  slug, po_item_slug: `po-${slug}`, rm: { slug: `rm-${slug}`, code: slug, name: `Bahan ${slug}`, uom: "KG" },
+  slug, po_item_slug: `po-${slug}`, ...wireItemFields({ sku: slug, name: `Bahan ${slug}`, unit: "KG" }),
   sj_qty: sjQty, allocated_qty: 100, received_qty: 98, accepted_qty: 98, difference_qty: 0, lots,
 });
 
@@ -119,8 +119,8 @@ describe("IncomingCountDialog", () => {
     const second = { ...lot("b2", false), received_qty: 20, accepted_qty: 20 };
     render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([first, second])} />, { wrapper });
     const dialog = within(screen.getByRole("dialog"));
-    const b1 = within(dialog.getByRole("group", { name: /Bahan one-lot · B1/ }));
-    const b2 = within(dialog.getByRole("group", { name: /Bahan one-lot · B2/ }));
+    const b1 = within(dialog.getByRole("group", { name: /Bahan one-lot RM · B1/ }));
+    const b2 = within(dialog.getByRole("group", { name: /Bahan one-lot RM · B2/ }));
 
     fireEvent.click(b1.getByRole("radio", { name: "Sesuai Diterima" }));
     fireEvent.click(b2.getByRole("radio", { name: "Ada Selisih" }));
@@ -179,12 +179,12 @@ describe("IncomingCountDialog", () => {
     countMock.mockResolvedValueOnce({});
     render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false), lot("lot-2", false)])} />, { wrapper });
     const dialog = within(screen.getByRole("dialog"));
-    fireEvent.click(within(dialog.getByRole("group", { name: /one-lot · LOT-1/ })).getByRole("radio", { name: "Sesuai Diterima" }));
-    fireEvent.click(within(dialog.getByRole("group", { name: /one-lot · LOT-2/ })).getByRole("radio", { name: "Sesuai Diterima" }));
+    fireEvent.click(within(dialog.getByRole("group", { name: /RM · LOT-1/ })).getByRole("radio", { name: "Sesuai Diterima" }));
+    fireEvent.click(within(dialog.getByRole("group", { name: /RM · LOT-2/ })).getByRole("radio", { name: "Sesuai Diterima" }));
     expect(dialog.queryByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     expect(await dialog.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
-    const lastLot = within(dialog.getByRole("group", { name: /one-lot · LOT-2/ }));
+    const lastLot = within(dialog.getByRole("group", { name: /RM · LOT-2/ }));
     expect(lastLot.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeDefined();
     fireEvent.change(lastLot.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ }), { target: { value: "Sisa PO disetujui" } });
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));

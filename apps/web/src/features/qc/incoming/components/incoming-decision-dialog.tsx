@@ -17,7 +17,7 @@ import { decisionReloadMessage, isDecisionPlanFieldError } from "../incoming-err
 import { useIncomingSamplingPlans } from "../use.incoming";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
 import {
-  buildDecisionItems, decisionGoodAfterReject, type DecisionPlanChoice, type DecisionRow, type DecisionValues,
+  buildDecisionItems, decisionGoodAfterReject, decisionWholeIssues, type DecisionPlanChoice, type DecisionRow, type DecisionValues,
 } from "../incoming-forms";
 import {
   decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameVersionPlans, settleChoice, type VersionReads,
@@ -306,6 +306,12 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
       return;
     }
     form.clearErrors("root");
+    // AC16 (BR15): GOOD and REJECT of an FG item are whole numbers in the item unit; the server checks it again.
+    const wholeIssues = decisionWholeIssues(values.rows, (slug) => lots.find(({ lot }) => lot.slug === slug)?.item);
+    if (wholeIssues.length > 0) {
+      for (const { name, message } of wholeIssues) form.setError(name, { type: "validate", message });
+      return;
+    }
     const mapPath = pathMapper(wireRows, values.rows);
     const checked = DecisionCheckSchema.safeParse({ decision_items: items });
     if (!checked.success) {

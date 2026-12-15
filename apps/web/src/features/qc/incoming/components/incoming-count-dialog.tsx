@@ -12,11 +12,11 @@ import {
   type QCIncomingCountItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
-import { canMatchSJ, countPathMapper, countReference, isCountableLot, type CountRow } from "../incoming-forms";
+import { canMatchSJ, countPathMapper, countReference, isCountableLot, itemQtyIssue, itemQtyStep, type CountRow } from "../incoming-forms";
 import { applyQCIssues, keepRows, optionalText, showQCApiError, syncRows } from "@/features/qc/qc-form";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty, qty } from "@/features/qc/components/qc-ui";
-import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
+import { QCItemIdentity, qcItemUnitText, qcLineUnit } from "@/features/qc/components/qc-item-display";
 
 type PhysicalCountRow = Omit<CountRow, "short_qty" | "over_qty"> & { actual_qty: number | null };
 type Values = { rows: PhysicalCountRow[] };
@@ -97,6 +97,12 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
         form.setError(`rows.${index}.actual_qty`, { type: "validate", message: "Jumlah sama dengan acuan. Pilih hasil yang sesuai." });
         valid = false;
       }
+      // AC16 (BR15): an FG item takes whole numbers in the item unit; the server checks it again.
+      const whole = itemQtyIssue(lots.find(({ lot }) => lot.slug === row.lot_slug)?.item ?? {}, row.actual_qty);
+      if (whole) {
+        form.setError(`rows.${index}.actual_qty`, { type: "validate", message: whole });
+        valid = false;
+      }
       if (!row.reason.trim()) {
         form.setError(`rows.${index}.reason`, { type: "validate", message: "Alasan selisih wajib diisi" });
         valid = false;
@@ -157,10 +163,12 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
             return (
               <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
                 <legend className="px-1 text-sm font-bold text-foreground">
-                  {qcItemIdentity(item).name} · <span className="font-mono">{lot.lot_code}</span>
+                  <QCItemIdentity row={item} /> · <span className="font-mono">{lot.lot_code}</span>
                 </legend>
                 <p className="text-xs text-muted-foreground">
-                  {canMatch ? <>SJ <QCQty value={item.sj_qty} uom={qcItemIdentity(item).uom} /> · Diterima <QCQty value={lot.received_qty} uom={qcItemIdentity(item).uom} /></> : <>Diterima <QCQty value={lot.received_qty} uom={qcItemIdentity(item).uom} /></>}
+                  {canMatch && <>SJ <QCQty value={item.sj_qty} uom={qcLineUnit(item)} /> · </>}
+                  Diterima <QCQty value={lot.received_qty} uom={qcLineUnit(item)} />
+                  {qcItemUnitText(item, lot.received_qty) && <>{" "}<span>{qcItemUnitText(item, lot.received_qty)}</span></>}
                 </p>
                 <ToggleGroup
                   type="single"
@@ -179,14 +187,15 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
                 </ToggleGroup>
                 {row.choice === "difference" && (
                   <div className="grid grid-cols-1 gap-2">
-                    <InputForm name={`rows.${index}.actual_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Hasil hitung fisik" error={errors.rows?.[index]?.actual_qty} />
+                    <InputForm name={`rows.${index}.actual_qty`} control={form.control} type="number" step={itemQtyStep(item)} min="0" blankNumberValue={null} label="Hasil hitung fisik" error={errors.rows?.[index]?.actual_qty} />
                     <InputForm name={`rows.${index}.reason`} control={form.control} label="Alasan selisih" maxLength={500} error={errors.rows?.[index]?.reason} />
                   </div>
                 )}
                 {row.choice !== null && actual !== null && (
                   <div aria-live="polite" className="flex flex-wrap gap-x-4 text-sm font-semibold">
-                    <span>Jumlah akhir <QCQty value={actual} uom={qcItemIdentity(item).uom} /></span>
-                    {difference !== null && row.choice === "difference" && <span>Selisih {difference > 0 ? "+" : ""}{qty(difference, qcItemIdentity(item).uom)}</span>}
+                    <span>Jumlah akhir <QCQty value={actual} uom={qcLineUnit(item)} /></span>
+                    {qcItemUnitText(item, actual) && <span className="font-normal text-muted-foreground">{qcItemUnitText(item, actual)}</span>}
+                    {difference !== null && row.choice === "difference" && <span>Selisih {difference > 0 ? "+" : ""}{qty(difference, qcLineUnit(item))}</span>}
                   </div>
                 )}
                 {showOverReceiptReason && (

@@ -52,7 +52,7 @@ import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-d
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { wireIncoming } from "../qc.fixtures";
+import { wireIncoming, wireItemFields } from "../qc.fixtures";
 import { setupQueryClient } from "../qc.render";
 
 const attachment = (slug: string, title: string): ResponseQCAttachmentDTO => ({
@@ -85,7 +85,7 @@ const withLot = (counted: boolean, receiveCorrected = false): ResponseQCIncoming
     ...arrival(),
     status: "QUANTITY_CHECK",
     items: [{
-        slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "KG" },
+        slug: "item-1", po_item_slug: "po-item-1", ...wireItemFields({ sku: "RM1", name: "Bahan A", unit: "KG" }),
         sj_qty: 10, allocated_qty: 10, received_qty: 10, accepted_qty: 10, difference_qty: 0,
         lots: [{
             slug: "lot-1", lot_code: "LOT-001", version: 2, supplier_batch: null, received_qty: 10, accepted_qty: 10,
@@ -526,7 +526,7 @@ describe("Incoming detail navigation", () => {
     it.each([true, false])("T23.7 Riwayat renders the decision snapshot (stored: %s)", (stored) => {
         incoming = withLot(true);
         const item = incoming.items![0]!;
-        item.rm!.uom = "PCS";
+        item.unit = { id: 1, name: "PCS" };
         const lot = item.lots[0]!;
         const plan = {
             state: "APPLICABLE", standard: { slug: "std-1", version_number: 1, document_code: "IK.QC.01.01", revision: "00" },
@@ -554,7 +554,7 @@ describe("Incoming detail navigation", () => {
     function decisionLine(sampling_plan: ReturnType<typeof storedPlan>) {
         incoming = withLot(true);
         const lot = incoming.items![0]!.lots[0]!;
-        incoming.items![0]!.rm!.uom = "PCS";
+        incoming.items![0]!.unit = { id: 1, name: "PCS" };
         lot.decisions = [{
             slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
             occurred_on: "2026-12-05", created_at: new Date("2026-12-05T02:00:00Z"), created_by: "qc@example.com", sampling_plan,

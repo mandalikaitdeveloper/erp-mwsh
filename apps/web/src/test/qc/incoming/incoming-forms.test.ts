@@ -10,6 +10,7 @@ import {
   isCountAboveAccepted,
   countResultLabel,
   isCountableLot,
+  itemQtyIssue,
   decisionGoodAfterReject,
   holdAfterDecision,
   SJ_FILE_REQUIRED_MESSAGE,
@@ -394,6 +395,26 @@ describe("holdAfterDecision", () => {
     expect(holdAfterDecision(0.3, 0.1, 0.1)).toBe(0.1);
     expect(holdAfterDecision(5, null, null)).toBe(5);
     expect(holdAfterDecision(5, 6, 0)).toBe(-1);
+  });
+});
+
+describe("itemQtyIssue (AC16, BR15)", () => {
+  const fg = (unit: string, ratio = { n: "1", d: "1" }) => ({
+    item: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", sku: "KTP-GOR", name: "Kertas Tester", type: "FG" as const },
+    unit: { id: unit === "PCS" ? 1 : 2, name: unit }, item_unit: { id: 1, name: "PCS" }, item_unit_ratio: ratio,
+  });
+  test("refuses a fraction of an FG item in the item unit", () => {
+    expect(itemQtyIssue(fg("PCS"), 10.5)).toBe("Jumlah harus bilangan bulat dalam PCS");
+    expect(itemQtyIssue(fg("PCS"), 10)).toBeNull();
+  });
+  test("checks the item-unit quantity, not the line quantity", () => {
+    expect(itemQtyIssue(fg("BOX", { n: "10", d: "1" }), 0.5)).toBeNull();
+    expect(itemQtyIssue(fg("BOX", { n: "10", d: "1" }), 0.55)).toBe("Jumlah harus bilangan bulat dalam PCS");
+  });
+  test("never refuses an RM item, a blank value, or a row without item fields", () => {
+    expect(itemQtyIssue({ ...fg("PCS"), item: { ...fg("PCS").item, type: "RM" as const } }, 10.5)).toBeNull();
+    expect(itemQtyIssue(fg("PCS"), null)).toBeNull();
+    expect(itemQtyIssue({}, 10.5)).toBeNull();
   });
 });
 
