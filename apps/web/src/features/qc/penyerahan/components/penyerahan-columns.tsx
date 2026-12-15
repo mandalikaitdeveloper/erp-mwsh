@@ -35,7 +35,7 @@ export const PENYERAHAN_COLUMNS: ColumnDef<Row>[] = [
   {
     id: "po",
     header: "PO",
-    cell: ({ row }) => <span className="font-mono text-xs">{row.original.po.po_number ?? "—"}</span>,
+    cell: ({ row }) => <span className="font-mono text-xs">{row.original.po.po_number ?? "-"}</span>,
   },
   {
     id: "destination",

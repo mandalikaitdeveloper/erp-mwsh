@@ -74,6 +74,13 @@ describe("Penyerahan list columns (AC67)", () => {
         expect(screen.getByText("Gudang utama belum diatur")).toBeTruthy();
     });
 
+    it("shows a dash in the PO column when the PO has no number", () => {
+        show([{ ...wirePenyerahanRow, po: { slug: "po-a", po_number: null } }]);
+        const row = screen.getByText("QCP-202612-0001").closest("tr");
+        if (!row) throw new Error("Expected the row");
+        expect(within(row).getByText("-")).toBeTruthy();
+    });
+
     it("shows the current main holder of a DRAFT when there is one", () => {
         show([{ ...draft, destination_warehouse: { slug: "gudang-rm", name: "Gudang Utama RM" } }]);
         expect(screen.getByText("Gudang Utama RM")).toBeTruthy();

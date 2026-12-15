@@ -26,6 +26,7 @@ import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
 import { QCItemIdentity, QCItemQty, qcItemName } from "@/features/qc/components/qc-item-display";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
+import { isQcDestinationNotAllowedError } from "@/features/qc/incoming/incoming-errors";
 import { ArrivalFileAreaField } from "./arrival-files";
 
 type Values = {
@@ -127,10 +128,21 @@ const sjProblems = (values: Values, hasStoredSjFile: boolean): SJProblem[] => {
   return problems;
 };
 
-// A server refusal of the receive: the SJ file and the receive date show on their fields; the rest follows the shared mapping.
-const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, mapPath: QCPathMapper<Values>) => {
+// A detail that names `items.<i>.destination_warehouse_slug` (a Tujuan field).
+const namesDestinationField = (error: ApiClientError, mapPath: QCPathMapper<Values>): boolean => {
+  const body: unknown = error.body;
+  if (typeof body !== "object" || body === null || !("details" in body) || !Array.isArray(body.details)) return false;
+  return body.details.some((issue: unknown) => typeof issue === "object" && issue !== null && "path" in issue
+    && mapPath(Array.isArray(issue.path) ? issue.path.join(".") : String(issue.path))?.startsWith("destinations.") === true);
+};
+
+// A server refusal of the receive: the SJ file, the receive date, and the Tujuan fields show on their fields; the rest follows the shared mapping.
+const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, mapPath: QCPathMapper<Values>, poItemSlugs: readonly string[]) => {
   const code = apiErrorCode(error);
-  if (code === "QC_SJ_DOCUMENT_REQUIRED") setError("sj_files", { type: "server", message: SJ_FILE_REQUIRED_MESSAGE });
+  // BR13: a refused destination without a path shows its message on every Tujuan field of the request.
+  if (isQcDestinationNotAllowedError(error) && error instanceof ApiClientError && !namesDestinationField(error, mapPath)) {
+    for (const slug of poItemSlugs) setError(`destinations.${slug}`, { type: "server", message: error.message });
+  } else if (code === "QC_SJ_DOCUMENT_REQUIRED") setError("sj_files", { type: "server", message: SJ_FILE_REQUIRED_MESSAGE });
   else if (code === "STOCK_DATE_INVALID" && error instanceof ApiClientError) setError("received_on", { type: "server", message: error.message });
   else showQCApiError(error, setError, mapPath);
 };
@@ -178,7 +190,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
     const wireRows = buildReceiveItems(form.getValues("rows"), allocated).wireRows;
-    showReceiveError(refusal.error, form.setError, pathMapper(wireRows, refusal.attempt.payload.items.map((row) => row.po_item_slug)));
+    const slugs = refusal.attempt.payload.items.map((row) => row.po_item_slug);
+    showReceiveError(refusal.error, form.setError, pathMapper(wireRows, slugs), slugs);
   }, [open, refusal, receive.acknowledge, form]);
 
   const receivedFor = (poItemSlug: string): number =>

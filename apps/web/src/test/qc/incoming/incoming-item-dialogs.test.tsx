@@ -90,6 +90,29 @@ describe("Terima Fisik at the QC Warehouse (AC40, AC41, AC47, AC16)", () => {
         expect(screen.getByRole("dialog")).toBeDefined();
     });
 
+    // BR13 (FB1-f1-F1): the Tujuan field shows the refusal of a destination that is not the main holder.
+    const REFUSAL = "Gudang tujuan harus gudang utama RM atau FG";
+
+    it("BR13: a 422 QC_DESTINATION_NOT_ALLOWED with a path shows on the Tujuan field of that item only", async () => {
+        receiveMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, {
+            code: "QC_DESTINATION_NOT_ALLOWED",
+            details: [{ path: ["items", 1, "destination_warehouse_slug"], message: REFUSAL }],
+        }));
+        render(<Host incoming={arrival()} />, { wrapper: setupQueryClient().wrapper });
+        fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+        await waitFor(() => expect(dialog().getAllByText(REFUSAL)).toHaveLength(1));
+        // The path names the FG line (index 1): one field shows it, and the dialog root does not repeat it.
+        expect(dialog().queryByRole("alert")).toBeNull();
+    });
+
+    it("BR13: a 422 QC_DESTINATION_NOT_ALLOWED without a path shows the server message on every Tujuan field", async () => {
+        receiveMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, { code: "QC_DESTINATION_NOT_ALLOWED" }));
+        render(<Host incoming={arrival()} />, { wrapper: setupQueryClient().wrapper });
+        fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+        await waitFor(() => expect(dialog().getAllByText(REFUSAL)).toHaveLength(2));
+        expect(screen.getByRole("dialog")).toBeDefined();
+    });
+
     it("AC16: an FG quantity field takes whole numbers; 10.5 is refused before any request", async () => {
         render(<Host incoming={arrival()} />, { wrapper: setupQueryClient().wrapper });
         const quantities = dialog().getAllByLabelText("Jumlah diterima") as HTMLInputElement[];
