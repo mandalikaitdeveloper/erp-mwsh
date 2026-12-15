@@ -37,6 +37,11 @@ middleware, dan test yang relevan tersedia.
 | Warehouse | Lokasi atau domain pengelolaan persediaan gudang. |
 | Transfer Stok | Dokumen pemindahan stok RM atau FG dari satu Warehouse ke Warehouse lain: draft, packing list, siapkan, persetujuan, kirim, terima, selisih (`docs/modules/warehouse/transfer/`). |
 | Dalam Perjalanan | Gudang sistem (`stock_role` `IN_TRANSIT`) yang menampung stok antara Kirim dan Terima; tidak bisa dipilih atau diubah user (ADR 0009). |
+| Gudang Utama RM | Tanda satu Warehouse `STANDARD` bertipe RM sebagai tujuan barang RM dari Purchase. Hanya satu pemegang; diatur di Detail Gudang (`docs/modules/warehouse/supply/`). Status: implemented (S4-2a). |
+| Gudang Utama FG | Tanda satu Warehouse `STANDARD` bertipe FG sebagai tujuan barang FG dari Purchase dan keluaran produksi. Hanya satu pemegang; diatur di Detail Gudang. Status: implemented (S4-2a). |
+| Gudang QC | Satu-satunya Warehouse berperan `QC_INCOMING`. Item PO masuk ke sini saat "Terima Fisik" dan tinggal di sini sampai Penyerahan (GOOD) atau keluar lewat pemusnahan, "Lepas ke Good", atau penyelesaian pinjaman (REJECT). Stok GOOD di sini masuk total stok tetapi tidak pernah Tersedia (`docs/modules/purchase/po-qc-items/`). Status: implemented (S4-2a, S4-2b). |
+| Penyerahan | Dokumen QC yang memindahkan GOOD lot item dari Gudang QC ke Gudang Utama RM atau FG tujuannya, satu langkah "Ajukan" tanpa persetujuan. Draf dibuat sistem setelah keputusan GOOD; bisa dibalik satu kali dengan alasan ("Balik"). Status: implemented (S4-2b). |
+| Lepas ke Good | Posting QC yang memindahkan REJECT ke GOOD di Gudang QC untuk barang pinjaman yang sudah kembali dan lolos pemeriksaan. Status: planned (S4-2c). |
 | Selisih | Jumlah terkirim yang belum diterima, dikembalikan, atau dicatat hilang pada satu baris Transfer Stok. |
 | Peran Gudang | Preset izin Transfer Stok dan Stock Opname per Jabatan di editor Role: "Lihat saja", "Staf Gudang", "Kepala Gudang", atau "Kustom". Preset hanya memilih key; cakupan gudang tetap dari panel "Gudang" (`docs/modules/warehouse/ux-flow/`). |
 | Perlu Tindakan Saya | Tab pertama Transfer Stok dan Stock Opname: dokumen yang langkah berikutnya bisa diambil user sekarang (key, cakupan gudang, aturan aktor). Jumlahnya tampil sebagai badge menu (`docs/modules/warehouse/ux-flow/`). |

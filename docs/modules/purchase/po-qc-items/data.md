@@ -3,7 +3,7 @@
 Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md); precedent: [S3b data](../../forecast/rm-items/data.md).
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a implemented, S4-2b and S4-2c planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Migrations:
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a and S4-2b implemented, S4-2c planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Migrations:
 
 - **S4-1** `20261214140000_po_qc_item_key` (implemented): the item key and the line unit on the PO line, the item key on the QC chain, and the
   removal of the integration purchase order scopes from stored API keys. Additive for the key chain: no table is
@@ -13,9 +13,10 @@ Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-
 - **S4-2 M1** `warehouse_main_mark_qc_guard` (implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)), phase P1): the main mark `warehouses.main_kind` and the
   one QC Warehouse guard. Owned by [warehouse supply data](../../warehouse/supply/data.md#main-mark-s4-2); the QC guard
   is in [One QC Warehouse](#one-qc-warehouse-s4-2) below. No row is updated.
-- **S4-2 M2** `qc_item_flow_penyerahan` (planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)), phase P2): the receipt link to an item stock movement, the
+- **S4-2 M2** `qc_item_flow_penyerahan` (implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)), phase P2): the receipt link to an item stock movement, the
   `Penyerahan` tables, the per-row posting columns of the goods issue, and the new QC audit event kinds. Replaces the
   name `purchase_receipt_item_stock_link` of the S4-1 plan (N5). No row is updated.
+- **S4-2 M2b** `20261215110000_qc_return_posting_nullable` (implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)), phase P2, plan N3): `qc_returns.posting_group_id` drops NOT NULL, because an item LOAN return posts no stock (BR33). One `ALTER COLUMN ... DROP NOT NULL`; old rows keep their value.
 - **S4-2 M3** `qc_warehouse_reject_flows` (planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)), phase P4): the REJECT release table, `released_qty` on the
   goods issue lines, and the disposal changes for RM items at the QC Warehouse. Existing rows get the column defaults
   only.
@@ -61,7 +62,7 @@ can change (`plan_purchase`), so the service owns it.
 | `QCIncomingItem` (`qc_incoming_items`) | `item_id`, `item_type` | New FK `qc_incoming_items_po_item_item_fkey` `(po_item_id, po_id, item_id)` → `purchase_order_items (id, po_id, item_id)` (MATCH SIMPLE: old rows with a NULL `item_id` skip it). New unique `(id, incoming_id, po_item_id, item_id)` (FK target of the lot). The old FK on `rm_id` stays | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `QCLot` (`qc_lots`) | `item_id`, `item_type` | New FK `qc_lots_incoming_item_item_fkey` `(incoming_item_id, incoming_id, po_item_id, item_id)` → `qc_incoming_items`. New index `(qc_warehouse_id, item_id)`. The old FK on `rm_id` stays | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `IntegrationClient` (`integration_clients`) | – | Data step: `array_remove` of the three `integration:purchase-order:*:read` scopes from `scopes` (BR19). The only row update of the migration | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
-| `PurchaseReceiptItem` (`purchase_receipt_items`) | `item_stock_movement_id INT NULL UNIQUE` (FK `item_stock_movements`, Restrict) | CHECK `purchase_receipt_items_movement_one_check`: `num_nonnulls(stock_movement_id, item_stock_movement_id) <= 1`. UNIQUE holds because each receipt row has its own posting group with one movement (see [Posting shape](#posting-shape-s4-2-br32)) | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), M2) |
+| `PurchaseReceiptItem` (`purchase_receipt_items`) | `item_stock_movement_id INT NULL UNIQUE` (FK `item_stock_movements`, Restrict) | CHECK `purchase_receipt_items_movement_one_check`: `num_nonnulls(stock_movement_id, item_stock_movement_id) <= 1`. UNIQUE holds because each receipt row has its own posting group with one movement (see [Posting shape](#posting-shape-s4-2-br32)) | implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), M2) |
 
 ## Field meaning
 
@@ -112,7 +113,7 @@ gets one more check: an item with PO lines answers 409 `ITEM_HAS_PURCHASE` befor
 
 ## S4-2 model
 
-Status of this section and the sections below: P1 implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)); planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) for P2, [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md) for P4). Phase per item: P1, P2, or P4 ([flow.md → Delivery](flow.md#delivery-s4-2)).
+Status of this section and the sections below: P1 implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)); P2 implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)); P4 planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Phase per item: P1, P2, or P4 ([flow.md → Delivery](flow.md#delivery-s4-2)).
 
 ```mermaid
 erDiagram
@@ -223,7 +224,7 @@ Warehouses and condition, so they cannot share one posting group (the ledger key
 |---|---|---|---|
 | `qc_issue_items` | `posting_group_id UUID NULL UNIQUE`, `reverse_posting_group_id UUID NULL UNIQUE` | One posting group per issue line (BR32): two lots of one item in one goods issue post GOOD→REJECT at Q twice. Old rows keep NULL; their group stays on the audit event | P2 (M2) |
 | `qc_loan_settlements` | `posting_group_id UUID NULL UNIQUE` | An item settlement removes REJECT at Q (BR33). Old rows keep NULL (no stock, QC-13) | P2 (M2) |
-| `qc_returns` | `posting_group_id` becomes NULL-able | An item LOAN return posts no stock (BR33). Old rows keep their value | P2 (M2) |
+| `qc_returns` | `posting_group_id` becomes NULL-able | An item LOAN return posts no stock (BR33). Old rows keep their value | P2 (M2b, `20261215110000_qc_return_posting_nullable`, N3; implemented) |
 | `QCAuditEventType` | New values `PENYERAHAN_POSTED`, `PENYERAHAN_REVERSED` (M2); `ISSUE_RELEASED`, `ISSUE_RELEASE_REVERSED` (M3) | BR43. The old `HANDOVER_*` values stay for old rows. Owner of a `Penyerahan` event: `incoming_id`, with `source_type = 'QC_PENYERAHAN'`, `source_id`, and `lot_id`; `qc_audit_events_owner_check` does not change | P2, P4 |
 | `qc_issue_items` | `released_qty DECIMAL(18,2) NOT NULL DEFAULT 0`; CHECK `qc_issue_items_release_check` — `released_qty >= 0 AND released_qty <= returned_qty` | BR48 limit: the returned quantity not released yet. The CHECK also refuses a return reversal below the released quantity | P4 (M3) |
 | `qc_issue_releases` (new, `QCIssueRelease`) | `id`, `slug`, `issue_id`, `issue_item_id`, `qty`, `reason`, `posting_group_id` (UNIQUE), `occurred_on`, `created_by`, `created_by_id`, `created_at`, `reversed_by`, `reversed_by_id`, `reversed_at`, `reverse_reason`, `reverse_posting_group_id` (UNIQUE) | FK `(issue_item_id, issue_id)` → `qc_issue_items (id, issue_id)` (Restrict). CHECKs: `qty > 0`; `length(btrim(reason)) > 0`; reversal fields all NULL or all set. The reversal sits on the row (one reversal, whole, BR48), as `item_stock_outlet_returns` does; `QCIssueCorrectionKind` and `qc_issue_corrections_source_check` do not change | P4 (M3) |
@@ -308,7 +309,7 @@ The condition document CHECKs do not change (decision above). The opname tables 
 
 `QCIncomingItem.po_item` and `QCLot.incoming_item` follow the RM key, so they are null on item rows
 (`schema.prisma:3555-3557,3611-3613`). Decision: rename the relation fields in `schema.prisma` only. No SQL changes:
-the relation names and the FK map names stay.
+the relation names and the FK map names stay. Implemented by plan S4-2b T39 (commit `0043712ed`): the items take the short names, and the RM key takes the `*_rm` names.
 
 | Model | Today | After |
 |---|---|---|
@@ -359,6 +360,7 @@ rows only (the service refuses a lot without `item_id`); the new columns on old 
 - L290 grep: `resetDatabase()` (`apps/api/src/test/setup.ts:33-34,169-199`) must delete `qc_penyerahan_lines`,
   `qc_penyerahan`, and `qc_issue_releases` before `qc_lots`, `qc_issues`, `qc_incomings`, and `warehouses`, and clear
   `purchase_receipt_items.item_stock_movement_id` rows before `item_stock_movements`.
+- Rollout note (plan S4-2b T32): the QC result responses now require the item fields. A QC idempotent replay of a result stored before the deploy fails the new response parse. Old rows are 404 by BR3, and the keys live per dialog open, so no user meets this case. No data fix is needed.
 - L238: the item ledger has no month (ADR 0023), so the QC Warehouse and the main Warehouses need no monthly balance row.
 - M1 and M2 add columns, tables, and constraints only. M3 adds `item_stock_disposals.item_type` with a default (no
   `UPDATE` statement) and swaps three CHECKs. Rehearse each on a clone of the development database (memory: production

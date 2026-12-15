@@ -91,7 +91,7 @@ Validation order (flow.md → Main mark move):
 | 400 | `WAREHOUSE_SUPPLY_INVALID` (exists) | names the holder | BR12: a relation save names a holder as the receiver, from either side | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
 | 409 | `WAREHOUSE_QC_INCOMING_EXISTS` | "Gudang QC sudah ada" | po-qc-items BR35: a create or a role change to `QC_INCOMING` while one exists; also the mapped P2002 of `warehouses_one_qc_incoming_key` | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
 | 409 | `CONFLICT` (exists) | "Gudang utama sedang berubah, coba lagi" | The holder changed three times during the move lock, or the P2002 of `warehouses_one_main_per_kind_key` | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
-| 409 | `WAREHOUSE_MAIN_NOT_SET` | "Gudang utama belum diatur" | po-qc-items BR34, answered by the shipment save and the `Penyerahan` submit, not by this module and not by `Terima Fisik` | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)) |
+| 409 | `WAREHOUSE_MAIN_NOT_SET` | "Gudang utama belum diatur" | po-qc-items BR34, answered by the shipment save and the `Penyerahan` submit, not by this module and not by `Terima Fisik` | implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)) |
 
 Contract changes (S4-2): `ResponseWarehouseSchema` adds `main_kind` (optional nullable, additive, no H06 break); a new
 request schema `RequestWarehouseMainSchema`; the error codes above. The integration Warehouse API does not change.

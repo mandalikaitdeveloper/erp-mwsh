@@ -19605,7 +19605,7 @@
                     }
                   ]
                 },
-                "description": "Creates a shipment for an active PO. Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422. Send transit_days (0–365); the server sets shipped_on to today (Asia/Jakarta) on create, keeps it on update, and computes eta_date (termin-tracking S3, S3-B). A body with eta_date or shipped_on is 422. Every save needs at least one document and a destination warehouse (422 at documents / destination_warehouse_slug), and only production-finished items (422 at items.<i>.quantity) (S3-C).",
+                "description": "Creates a shipment for an active PO. Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422. Send transit_days (0–365); shipped_on is optional on create (absent = today, Asia/Jakarta; termin-tracking BR39) and eta_date is computed (termin-tracking S3, S3-B). A body with eta_date is 422. Every save needs at least one document and a destination warehouse (422 at documents / destination_warehouse_slug), and only production-finished items (422 at items.<i>.quantity) (S3-C).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -19743,6 +19743,61 @@
                   "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n    \"po_slug\": \"po-2026-001\",\n    \"transport_method\": \"SEA\",\n    \"reference\": \"SHIP-001\",\n    \"shipped_on\": null,\n    \"eta_date\": \"2026-11-30T00:00:00.000Z\",\n    \"arrived_on\": null,\n    \"is_shipped\": false,\n    \"overdue_days\": null,\n    \"missing_eta\": false,\n    \"revision\": 1,\n    \"items\": [\n      {\n        \"po_item_slug\": \"po-item-1\",\n        \"rm_code\": \"RM-01\",\n        \"rm_name\": \"Materials\",\n        \"unit\": \"KG\",\n        \"quantity\": 1.25\n      }\n    ],\n    \"created_by\": \"buyer@example.com\",\n    \"updated_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-11-18T08:00:00.000Z\",\n    \"updated_at\": \"2026-11-18T08:00:00.000Z\"\n  }\n}"
                 }
               ]
+            },
+            {
+              "name": "Create shipment of an item PO (shipped_on, QC incoming at the QC Warehouse)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "shipments"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ]
+                },
+                "description": "Shipment save of a PO whose lines are items (po-qc-items BR27, BR13, BR34, BR39; plan S4-2b T8, T43). The save creates the QC incoming of the item lines, received at the one QC Warehouse; the destination is the main RM Warehouse, or the main FG Warehouse for an FG item line that picks it (the destination_warehouse_slug must name a main holder, else 422 QC_DESTINATION_NOT_ALLOWED). While the main Warehouse that the save needs has no holder, the save answers 409 WAREHOUSE_MAIN_NOT_SET ('Gudang utama belum diatur') and stores nothing. shipped_on is optional: absent = today (Asia/Jakarta); a day after today or before the PO date answers 422 at shipped_on. A PO with old rm_id lines answers 404 (BR28). The error QC_ITEM_FLOW_PENDING is retired. Multipart: part payload (JSON) plus 0-5 files in sj_files and packing_list_files. Requires purchase:tracking:read, purchase:tracking:write, qc:incoming:create, and the PO category read and receive grants. Errors: 400, 401, 403, 404, 409, 413, 422.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-ITEM-001\",\n  \"transit_days\": 21,\n  \"shipped_on\": \"{{qc_today}}\",\n  \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-ITEM-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{tracking_po_item_slug}}\",\n      \"quantity\": 10\n    }\n  ]\n}"
+                    },
+                    {
+                      "key": "sj_files",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "packing_list_files",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                }
+              },
+              "response": []
             },
             {
               "name": "Update shipment",
@@ -25720,6 +25775,208 @@
               "response": []
             }
           ]
+        },
+        {
+          "name": "Penyerahan",
+          "item": [
+            {
+              "name": "List Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan?page=1&take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "Lists Penyerahan documents (po-qc-items BR38, BR40, AC67). The system creates each DRAFT after a QC GOOD decision on an item lot; no create route exists. Requires qc:penyerahan:read. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Query: page, take (1-500; the screen sends 50), status (DRAFT, POSTED, REVERSED), destination_kind, search (number, incoming number, PO number). Order: created_at desc. Errors: 401, 403, 422."
+              }
+            },
+            {
+              "name": "Detail Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/:penyerahan_slug",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    ":penyerahan_slug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "penyerahan_slug",
+                      "value": "{{qc_penyerahan_slug}}"
+                    }
+                  ]
+                },
+                "description": "Detail of one Penyerahan with lines (lot, item identity, remaining_good_qty, qty, item_unit_qty) and version. Requires qc:penyerahan:read. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Errors: 401, 403, 404."
+              }
+            },
+            {
+              "name": "Submit Penyerahan (Ajukan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/:penyerahan_slug/submit",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    ":penyerahan_slug",
+                    "submit"
+                  ],
+                  "variable": [
+                    {
+                      "key": "penyerahan_slug",
+                      "value": "{{qc_penyerahan_slug}}"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\",\n  \"lines\": [\n    {\n      \"line_slug\": \"{{penyerahan_line_slug}}\",\n      \"qty\": 10\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Ajukan: posts GOOD out at the QC Warehouse and GOOD in at the main Warehouse of the destination type, in one step, with no approval (BR38, BR40, BR41). Requires qc:penyerahan:submit; refused in an act-as session. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Body: expected_version, idempotency_key (UUID), lines[] (1-200, unique line_slug, qty > 0, 2 decimals, line unit). A line left out goes to a new DRAFT. Same key and payload replay the first document; the same key with another payload answers 409 IDEMPOTENCY_CONFLICT. Errors: 400 (body, STOCK_INSUFFICIENT), 401, 403, 404, 409 STALE_VERSION, QC_PENYERAHAN_STATE_INVALID, WAREHOUSE_MAIN_NOT_SET, STOCK_WAREHOUSE_FROZEN, IDEMPOTENCY_CONFLICT, 422 QC_PENYERAHAN_QTY_INVALID, QC_ITEM_UNIT_QTY_INVALID."
+              }
+            },
+            {
+              "name": "Reverse Penyerahan (Balik)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/:penyerahan_slug/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    ":penyerahan_slug",
+                    "reverse"
+                  ],
+                  "variable": [
+                    {
+                      "key": "penyerahan_slug",
+                      "value": "{{qc_penyerahan_slug}}"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Salah pilih lot\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Balik: reverses a POSTED Penyerahan once, whole, with a reason (BR42). Posts GOOD out at the main Warehouse and GOOD in at the QC Warehouse. Requires qc:penyerahan:reverse; refused in an act-as session. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Body: expected_version, idempotency_key, reason (1-500). Errors: 400 (body, STOCK_INSUFFICIENT when GOOD Tersedia at the main Warehouse is short), 401, 403, 404, 409 STALE_VERSION, QC_PENYERAHAN_STATE_INVALID (not POSTED, a second reversal), STOCK_WAREHOUSE_FROZEN, IDEMPOTENCY_CONFLICT."
+              }
+            },
+            {
+              "name": "Print data Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/:penyerahan_slug/print-data",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    ":penyerahan_slug",
+                    "print-data"
+                  ],
+                  "variable": [
+                    {
+                      "key": "penyerahan_slug",
+                      "value": "{{qc_penyerahan_slug}}"
+                    }
+                  ]
+                },
+                "description": "Data for the Cetak sheet with QC and receiver signature boxes (BR43). Requires qc:penyerahan:read. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Errors: 401, 403, 404, 409 QC_PENYERAHAN_STATE_INVALID for a DRAFT."
+              }
+            }
+          ]
         }
       ]
     },
@@ -26605,8 +26862,48 @@
                     "fg",
                     "{{item_id}}"
                   ]
+                },
+                "description": "Moves the item to Trash. 409 ITEM_HAS_OPEN_PURCHASE while an open document names it (po-qc-items BR30): a PO line of a DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED PO; a QC incoming item in AWAITING_RECEIPT, QUANTITY_CHECK, or QUALITY_CHECK; a LOAN goods issue in POSTED or PARTIALLY_RETURNED; a line of an open Penyerahan DRAFT. The item stays live. "
+              },
+              "response": [
+                {
+                  "name": "Conflict (open purchase or QC document)",
+                  "originalRequest": {
+                    "method": "DELETE",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/item/fg/{{item_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "item",
+                        "fg",
+                        "{{item_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Item masih dipakai dokumen pembelian atau QC yang belum selesai\",\n  \"code\": \"ITEM_HAS_OPEN_PURCHASE\"\n}"
                 }
-              }
+              ]
             },
             {
               "name": "Trash with Recipe Delete",
@@ -27207,8 +27504,48 @@
                     "rm",
                     "{{item_id}}"
                   ]
+                },
+                "description": "Moves the item to Trash. 409 ITEM_HAS_OPEN_PURCHASE while an open document names it (po-qc-items BR30): a PO line of a DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED PO; a QC incoming item in AWAITING_RECEIPT, QUANTITY_CHECK, or QUALITY_CHECK; a LOAN goods issue in POSTED or PARTIALLY_RETURNED; a line of an open Penyerahan DRAFT. The item stays live. "
+              },
+              "response": [
+                {
+                  "name": "Conflict (open purchase or QC document)",
+                  "originalRequest": {
+                    "method": "DELETE",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/item/rm/{{item_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "item",
+                        "rm",
+                        "{{item_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Item masih dipakai dokumen pembelian atau QC yang belum selesai\",\n  \"code\": \"ITEM_HAS_OPEN_PURCHASE\"\n}"
                 }
-              }
+              ]
             },
             {
               "name": "Restore",

@@ -11,7 +11,7 @@ Revision 2026-11-28 (implemented on `feature/warehouse-ui-flow`, [ux-flow](../ux
 Revision 2026-12-15 (S4-2 scope addition, branch `feature/item-s4-2-qc`, Ready 2026-12-15, designed, plan [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)): the main
 Warehouse mark "Gudang Utama RM" and "Gudang Utama FG", and the rule that a main Warehouse is never the receiver of a
 relation. Rows BR9–BR13, AC16–AC24, and AB7–AB9 are new. Reader: [po-qc-items](../../purchase/po-qc-items/README.md)
-BR13, BR34, BR38, BR44. Status: implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)).
+BR13, BR34, BR38, BR44. Status: implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)); the BR34 reader rows (shipment save, `Penyerahan` submit, `Terima Fisik` destination change) implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)).
 
 Revision 2026-12-04 (decision l, [item-stock S7c1 plan](../../../plans/2026-12-04-item-stock-s7c1.md)): a relation may join Warehouses of different types. BR2 drops the shared-type part, BR8 retires, and AC4, AC11, AC14, AC15, and AB6 change as their rows state. Status: planned (T29, T30).
 

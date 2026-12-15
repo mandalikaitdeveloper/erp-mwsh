@@ -7,7 +7,7 @@ Routes: `apps/web/src/app/(application)/purchase/` (po, candidates, draft, track
 issue, penyerahan), `apps/web/src/app/(application)/warehouse/stock/rm/disposal/` (S4-2).
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s4-1-po.md` (S4-1), `docs/qa/<YYYY-MM-DD>-item-s4-2-qc.md` (S4-2).
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). S4-1 is a delta on existing screens: no new route, no new list screen, and no label change except
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a and S4-2b implemented, S4-2c planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). S4-1 is a delta on existing screens: no new route, no new list screen, and no label change except
 the identity column. S4-2 adds two new list screens: `/qc/penyerahan` with its detail, and `/warehouse/stock/rm/disposal`. Data names come from `@erp/shared` after the contract lock (`api.md`).
 
 S4-2 scope addition 2026-12-15 (requirements, SA part A; Ready 2026-12-15): destination options are the main Warehouses
@@ -78,10 +78,10 @@ from Detail Gudang "Gudang QC", the stock lists, and the Stock Opname list.
 |---|---|---|---|---|
 | `/purchase/po/*`, `/purchase/draft/*`, `/purchase/po/new` | PO list, editor, detail | `purchase:po:<category>:read` | unchanged keys (BR20) | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `/purchase/candidates` | Kandidat WO | `purchase:po:<category>:read` | unchanged keys | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
-| `/purchase/tracking/*` | PO Tracking and shipments | `purchase:tracking:read` | unchanged keys | implemented (S4-1 display); receive link and FG destination planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md) read-only main RM, [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) FG destination and save) |
+| `/purchase/tracking/*` | PO Tracking and shipments | `purchase:tracking:read` | unchanged keys | implemented (S4-1 display); receive link and FG destination implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md) read-only main RM, [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) FG destination and save) |
 | `/purchase/tracking` (tab Produksi), `/purchase/delivery` | Production items and deliveries | `purchase:tracking:read` | unchanged keys | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
-| `/qc/incoming/*`, `/qc/issue/*` | QC Incoming and goods issue | `qc:incoming:read`, `qc:issue:read` (+ PO category key) | unchanged keys; release `qc:issue:release`, release reversal `qc:issue:reverse` | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md); release [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)) |
-| `/qc/penyerahan`, `/qc/penyerahan/$slug` | `Penyerahan` list, detail, print | `qc:penyerahan:read` + PO category key | submit `qc:penyerahan:submit`, reverse `qc:penyerahan:reverse` | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)) |
+| `/qc/incoming/*`, `/qc/issue/*` | QC Incoming and goods issue | `qc:incoming:read`, `qc:issue:read` (+ PO category key) | unchanged keys; release `qc:issue:release`, release reversal `qc:issue:reverse` | implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)); release planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)) |
+| `/qc/penyerahan`, `/qc/penyerahan/$slug` | `Penyerahan` list, detail, print | `qc:penyerahan:read` + PO category key | submit `qc:penyerahan:submit`, reverse `qc:penyerahan:reverse` | implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)) |
 | `/warehouse/stock/fg/disposal/*` (existing), `/warehouse/stock/rm/disposal/*` (new), `/warehouse/stock-opname/*`, `/warehouse/$slug` tab Stok | Disposal, opname, and stock at "Gudang QC" | `warehouse:item-stock:fg:read`, `warehouse:item-stock:rm:read`, `warehouse:opname:read`, `warehouse:stock:read` | FG: `warehouse:item-stock:fg:{dispose,approve-dispose}` (existing); RM: `warehouse:item-stock:rm:{dispose,approve-dispose}` (new); opname: `warehouse:opname:{write,approve}` (existing) | planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)) |
 
 ## Elements
@@ -152,7 +152,7 @@ Floorplan: object page with dialogs (unchanged). Only the identity, the unit dis
 | Section "Penyerahan" | `penyerahan[]`: `penyerahan_number` ("Draf" when null), `status`, `destination_kind`, `destination_warehouse.name` (the current main Warehouse for a DRAFT; "Gudang utama belum diatur" when null), `line_count`, `submitted_at`, `submitted_by`; each row links to `/qc/penyerahan/$slug` | read → `GET /api/app/qc/incoming/:slug` (`penyerahan[]`) | `qc:incoming:read`; the link shows only with `qc:penyerahan:read` | AC49, AC55, AC65 |
 | Count dialog | counted quantity in the line unit, "= n <item unit>" | `POST /api/app/qc/incoming/:slug/counts` | `qc:incoming:count` | AC14 |
 | Decision dialog (REJECT) | rejected quantity in the line unit | `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` | AC15 |
-| Count correction dialog | corrected quantity in the line unit, reason | `POST /api/app/qc/incoming/:slug/corrections` | `qc:incoming:correct` | AC14 |
+| Count correction dialog | corrected quantity in the line unit, reason | `POST /api/app/qc/incoming/:slug/corrections` | `qc:incoming:count` | AC14 |
 | Sampling plan | lot size in `PCS`, the lot quantity in the line unit when it differs, sample size, Ac, Re, or "Tidak berlaku" | read → `GET /api/app/qc/incoming/:slug/sampling-plans` | `qc:incoming:read` | AC17 |
 | Batalkan | not shown for an incoming from a shipment (shipment-arrival BR10, unchanged) | – | – | – |
 
@@ -160,7 +160,8 @@ Floorplan: object page with dialogs (unchanged). Only the identity, the unit dis
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Issue list and detail | lot `sku`, `name`, `item_type`, `unit` (line), issued, returned, settled quantities | read → `GET /api/app/qc/issue`, `GET /api/app/qc/issue/:slug` | `qc:issue:read` | AC15, AC35 |
+| Issue list | the issue summary: issue number, kind, purpose, status, and totals (an issue holds several lines, so the list shows no item fields) | read → `GET /api/app/qc/issue` | `qc:issue:read` | AC15 |
+| Issue detail | per line: lot `sku`, `name`, `item_type`, `unit` (line), issued, returned, settled quantities | read → `GET /api/app/qc/issue/:slug` | `qc:issue:read` | AC15, AC35 |
 | Issue dialog (from a lot) | quantity in the line unit | `POST /api/app/qc/issue` | `qc:issue:write` | AC15 |
 | Return dialog | returned quantity in the line unit | `POST /api/app/qc/issue/:slug/returns` | `qc:issue:return` | AC42 |
 | Settlement dialog | settled quantity in the line unit; no stock change (BR14) | `POST /api/app/qc/issue/:slug/settlements` | `qc:issue:settle` | AC42 |
@@ -187,7 +188,7 @@ QCP-2612-0001 | [POSTED] | QCI-... | PO-... | Gudang Utama RM | 1 | 15 Des 2026
 | Rows | `penyerahan_number` ("Draf" when null), `status` pill (DRAFT, POSTED, REVERSED), `incoming.incoming_number`, `po.po_number`, `destination_kind` with `destination_warehouse.name` (the current main Warehouse for a DRAFT; "Gudang utama belum diatur" when null), `line_count`, date (`submitted_at`, else `created_at`) | read → `GET /api/app/qc/penyerahan?page&take=50` | `qc:penyerahan:read` + PO category key (rows of the user's categories only) | AC51, AC60, AC67 |
 | Search, Status, Tipe tujuan | query `search` (number, incoming number, PO number), `status`, `destination_kind`; kept in the URL | read → same endpoint | `qc:penyerahan:read` | AC67 |
 | Pagination | page links, 50 rows per page; order newest first | read → same endpoint, query `page` | `qc:penyerahan:read` | AC67 |
-| Row click | – | → `/qc/penyerahan/$slug` | `qc:penyerahan:read` | AC67 |
+| Number cell link | the `penyerahan_number` cell is the link (the QC list pattern; the DataTable has no row click) | → `/qc/penyerahan/$slug` | `qc:penyerahan:read` | AC67 |
 | Empty state | "Belum ada Penyerahan. Draf dibuat otomatis setelah keputusan QC GOOD." | – | – | – |
 
 ### `Penyerahan` detail `/qc/penyerahan/$slug` (S4-2)
@@ -252,7 +253,7 @@ actions. The QC rows below include the category key.
 | `Terima Fisik` (`qc:incoming:receive`) | deny | deny | deny | allow | deny | deny |
 | count (`qc:incoming:count`) | deny | deny | deny | allow | deny | deny |
 | decision (`qc:incoming:decide`) | deny | deny | deny | allow | deny | deny |
-| count correction (`qc:incoming:correct`) | deny | deny | deny | allow | deny | deny |
+| count correction (`qc:incoming:count`) | deny | deny | deny | allow | deny | deny |
 | read goods issue (`qc:issue:read` + `purchase:po:<category>:{read,receive,reverse}`) | deny | deny | deny | allow | deny | deny |
 | goods issue (`qc:issue:write`) | deny | deny | deny | allow | deny | deny |
 | return (`qc:issue:return`) | deny | deny | deny | allow | deny | deny |
