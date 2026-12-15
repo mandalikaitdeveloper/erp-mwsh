@@ -74,6 +74,45 @@ async function assertNoActiveOpname(tx: Prisma.TransactionClient, id: string): P
     if (guard?.active) throw activeOpnameError();
 }
 
+// S4-2b BR30, D11: a live item stays out of Trash while an open document names it. The four open documents: (1) a PO line of a
+// DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED PO (the BR11 set); (2) a QC incoming item of an incoming in
+// AWAITING_RECEIPT, QUANTITY_CHECK, or QUALITY_CHECK; (3) a LOAN goods issue in POSTED or PARTIALLY_RETURNED, because its settlement
+// still posts REJECT stock (BR33); (4) a line of a `Penyerahan` DRAFT, because the submit of a trashed item fails with 404
+// `STOCK_ITEM_NOT_FOUND`. Every QC posting and a PO save lock the same item row, so the caller holds that lock (D14) and this read
+// runs in its own statement after it. Restore and the permanent delete do not read these rows.
+const openDocumentsError = () =>
+    new ConflictError("Item masih dipakai dokumen pembelian atau QC yang belum selesai", "ITEM_HAS_OPEN_PURCHASE");
+
+async function assertNoOpenDocuments(tx: Prisma.TransactionClient, id: string): Promise<void> {
+    const [guard] = await tx.$queryRaw<Array<{ open: boolean }>>`
+        SELECT (
+            EXISTS (
+                SELECT 1 FROM purchase_order_items i JOIN purchase_orders p ON p.id = i.po_id
+                WHERE i.item_id = ${id}
+                  AND p.status IN ('DRAFT'::"PurchaseOrderStatus", 'PENDING_APPROVAL'::"PurchaseOrderStatus", 'ORDERED'::"PurchaseOrderStatus", 'PARTIALLY_RECEIVED'::"PurchaseOrderStatus")
+            )
+            OR EXISTS (
+                SELECT 1 FROM qc_incoming_items i JOIN qc_incomings q ON q.id = i.incoming_id
+                WHERE i.item_id = ${id}
+                  AND q.status IN ('AWAITING_RECEIPT'::"QCIncomingStatus", 'QUANTITY_CHECK'::"QCIncomingStatus", 'QUALITY_CHECK'::"QCIncomingStatus")
+            )
+            OR EXISTS (
+                SELECT 1 FROM qc_issue_items i
+                JOIN qc_issues q ON q.id = i.issue_id
+                JOIN qc_lots l ON l.id = i.lot_id
+                WHERE l.item_id = ${id} AND q.type = 'LOAN'::"QCIssueType"
+                  AND q.status IN ('POSTED'::"QCIssueStatus", 'PARTIALLY_RETURNED'::"QCIssueStatus")
+            )
+            OR EXISTS (
+                SELECT 1 FROM qc_penyerahan_lines i
+                JOIN qc_penyerahan q ON q.id = i.penyerahan_id
+                JOIN qc_lots l ON l.id = i.lot_id
+                WHERE l.item_id = ${id} AND q.status = 'DRAFT'::"QCPenyerahanStatus"
+            )
+        ) AS open`;
+    if (guard?.open) throw openDocumentsError();
+}
+
 // D12: one conditional write on (id, type, expected Trash state). A count of 0 means 404 or 409.
 const changeTrashState = async (
     transition: TrashTransition,
@@ -87,6 +126,7 @@ const changeTrashState = async (
         // The opname guard reads by id only: it runs after the lock proved a live item of the route type.
         if (transition === "TRASH" && await assertNoActiveTransfer(tx, type, id)) {
             await assertNoActiveOpname(tx, id);
+            await assertNoOpenDocuments(tx, id);
         }
         const { count } = await tx.item.updateMany({
             where: { id, type, deleted_at: transition === "TRASH" ? null : { not: null } },
@@ -126,6 +166,7 @@ export const trashItemWithRecipe = (
         if (locked.version !== version) throw staleVersion();
         await assertNoActiveTransfer(tx, "FG", id);
         await assertNoActiveOpname(tx, id);
+        await assertNoOpenDocuments(tx, id);
         const removedLines = await deleteRecipeOfItem(tx, id);
         const { count } = await tx.item.updateMany({
             where: { id, type: "FG", deleted_at: null },
