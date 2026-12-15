@@ -1233,6 +1233,14 @@ const resolveTransit = (stored: TransitState, body: { shipped_on?: string | null
 };
 const NO_TRANSIT: TransitState = { shipped_on: null, eta_date: null, transit_days: null };
 
+const SHIP_DATE_AFTER_TODAY = "Tanggal kirim tidak boleh setelah hari ini.";
+const SHIP_DATE_BEFORE_PO = "Tanggal kirim tidak boleh sebelum tanggal PO.";
+/** BR39: a ship date is not after today (Asia/Jakarta) and not before the PO date (`po_date`). 422 at `shipped_on`. */
+const assertShipDateRange = (shippedOn: Date, range: { today: Date; poDate: Date }): void => {
+    if (shippedOn.getTime() > range.today.getTime()) throw fieldRefused([{ path: ["shipped_on"], message: SHIP_DATE_AFTER_TODAY }]);
+    if (shippedOn.getTime() < range.poDate.getTime()) throw fieldRefused([{ path: ["shipped_on"], message: SHIP_DATE_BEFORE_PO }]);
+};
+
 /**
  * BR36 (S3-C): every shipment save leaves at least one active document and a destination warehouse, so every shipment
  * reaches QC Incoming. `documents` is the count of active documents the save leaves (kept + added). The ship date is no
@@ -1417,10 +1425,11 @@ const runCreateShipment = async (
     const sjNumber = trimmedOrNull(body.sj_number) ?? null;
     const { known, read } = await prepareShipmentFiles(poSlug, null, body, actor, files);
     const direct = touchesIncoming(body, read.length);
-    // BR35: the ship date is the day the shipment is created (Asia/Jakarta). A document needs a ship date: a create always has one.
-    const shippedToday = jakartaDay(now);
+    // BR39: the ship date is the sent date, else the day the shipment is created (Asia/Jakarta). A create always has one.
+    const today = jakartaDay(now);
+    const shippedDay = body.shipped_on === undefined ? today : dayOrNull(body.shipped_on) ?? today;
     const hash = hashRequest({
-        action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference,
+        action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
         transit_days: body.transit_days ?? null, items: canonicalItems(body.items), note: note ?? null,
         sj_number: sjNumber, sj_date: body.sj_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
         destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
@@ -1429,9 +1438,10 @@ const runCreateShipment = async (
         known, actor, idempotencyKey: body.idempotency_key, hash, read,
         // The files exist here, so the transaction runs the same two checks with `stored.length > 0`.
         precheck: async () => {
-            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
+            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true, po_date: true } });
             assertEditable(po, { allowCompleted: false, reason: note });
-            resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedToday), transit_days: body.transit_days });
+            assertShipDateRange(shippedDay, { today, poDate: po.po_date });
+            resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedDay), transit_days: body.transit_days });
             assertDocumentFields({ documents: read.length, destination: body.destination_warehouse_slug });
             // BR37 runs before any file is stored: a refused save uploads nothing. The transaction repeats it under the lock.
             await assertProductionFinished(prisma, { items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)), requested: body.items });
@@ -1449,7 +1459,8 @@ const runCreateShipment = async (
             run: async (tx, po, identity) => {
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
-                const transit = resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedToday), transit_days: body.transit_days });
+                assertShipDateRange(shippedDay, { today, poDate: po.po_date });
+                const transit = resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedDay), transit_days: body.transit_days });
                 // BR36: every shipment leaves with a document and a destination. BR37: only finished items ship.
                 assertDocumentFields({ documents: stored.length, destination: body.destination_warehouse_slug });
                 const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
@@ -1541,6 +1552,7 @@ const runUpdateShipment = async (
     const hash = hashRequest({
         action: "SHIPMENT_UPDATE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
         transport_method: transport ?? null, reference: reference ?? null, reference_set: reference !== undefined,
+        shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
         transit_days: body.transit_days ?? null, transit_days_set: body.transit_days !== undefined,
         items: canonicalItems(body.items), note: note ?? null,
         sj_number: sjNumber ?? null, sj_number_set: sjNumber !== undefined, sj_date: body.sj_date ?? null, sj_date_set: body.sj_date !== undefined,
@@ -1551,7 +1563,7 @@ const runUpdateShipment = async (
         // The checks of the transaction that need no lock, in the same order and with the same codes. The files exist
         // here, so a received shipment is always refused and a document is always kept (BE-SEC-02).
         precheck: async () => {
-            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
+            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true, po_date: true } });
             if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
             const existing = await prisma.purchaseTrackingShipment.findFirst({
                 where: { slug: shipmentSlug, po_id: known.id },
@@ -1563,6 +1575,10 @@ const runUpdateShipment = async (
             if (body.expected_revision !== existing.revision) throw staleRevision();
             if (existing.arrived_on !== null || (incoming !== null && incoming.status !== "AWAITING_RECEIPT")) throw alreadyReceived();
             const { shipped_on: shippedOn, eta_date: etaDate } = resolveTransit(existing, body);
+            // BR39: a changed ship date stays inside the range; a stored date that this save leaves alone is not checked again.
+            if (body.shipped_on !== undefined && shippedOn !== null && !sameDay(shippedOn, existing.shipped_on)) {
+                assertShipDateRange(shippedOn, { today: jakartaDay(now), poDate: po.po_date });
+            }
             assertDateChangeNote(note, {
                 shippedChanged: !sameDay(shippedOn, existing.shipped_on), shippedBefore: existing.shipped_on,
                 etaChanged: !sameDay(etaDate, existing.eta_date), etaBefore: existing.eta_date,
@@ -1650,6 +1666,10 @@ const runUpdateShipment = async (
                 // status past AWAITING_RECEIPT is the same fact (the sync refuses such an incoming too).
                 if (received && (!sameAllocations || shippedChanged || etaChanged || transitChanged || destinationChanged || sjChanged || stored.length > 0)) {
                     throw alreadyReceived();
+                }
+                // BR39: a changed ship date stays inside the range; a stored date that this save leaves alone is not checked again.
+                if (body.shipped_on !== undefined && shippedOn !== null && shippedChanged) {
+                    assertShipDateRange(shippedOn, { today: jakartaDay(now), poDate: po.po_date });
                 }
                 assertDateChangeNote(note, { shippedChanged, shippedBefore: existing.shipped_on, etaChanged, etaBefore: existing.eta_date });
                 // BR36: a save leaves at least one active document and a destination. A received shipment is locked (BR6): its

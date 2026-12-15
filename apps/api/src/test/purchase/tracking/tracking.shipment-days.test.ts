@@ -138,10 +138,12 @@ describe("update (BR26 matrix, BR27)", () => {
         expect([row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual([10, "2027-03-01", "2027-03-11"]);
     });
 
-    test("a body with shipped_on or eta_date answers 422 and changes nothing", async () => {
+    // BR39 (L234: this case proved the removed BR35 refusal of shipped_on). shipped_on is now accepted and its range and note
+    // rules are in tracking.ship-date.test.ts (AC60, AC61); here the refusals that stay: null and eta_date.
+    test("a body with shipped_on null or eta_date answers 422 and changes nothing (BR39: eta_date stays refused)", async () => {
         const { po, shipment } = await seedWithDays();
 
-        for (const field of [{ shipped_on: "2027-03-10" }, { shipped_on: null }, { eta_date: "2027-09-09" }]) {
+        for (const field of [{ shipped_on: null }, { eta_date: "2027-09-09" }]) {
             const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { ...field, note: "Ubah" }));
             expect([JSON.stringify(field), response.status]).toEqual([JSON.stringify(field), 422]);
         }

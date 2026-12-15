@@ -229,12 +229,14 @@ describe("removed date fields answer 422 (BR35: AC52)", () => {
         expect(await changeCount(po.po_id)).toBe(0);
     });
 
-    test("AC52: a shipment create and update with shipped_on answer 422 and store nothing", async () => {
+    // BR39 (L234): the shipment part of AC52 (shipped_on refused) is superseded; the ship date rules are in
+    // tracking.ship-date.test.ts (AC59–AC61). `eta_date` stays refused on a shipment request.
+    test("AC52 (BR39): a shipment create and update with eta_date answer 422 and store nothing", async () => {
         const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2027-01-01"), items: [{ index: 0, qty: 10 }] });
 
-        const created = await send("POST", `/${po.po_slug}/shipments`, { ...createBody(po, { transit_days: 10 }), shipped_on: "2027-03-01" });
-        const updated = await send("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { ...update(1, { note: "x" }), shipped_on: "2027-03-02" });
+        const created = await send("POST", `/${po.po_slug}/shipments`, { ...createBody(po, { transit_days: 10 }), eta_date: "2027-03-01" });
+        const updated = await send("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { ...update(1, { note: "x" }), eta_date: "2027-03-02" });
 
         expect([created.status, updated.status]).toEqual([422, 422]);
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(1);
