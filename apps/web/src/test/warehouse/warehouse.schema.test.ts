@@ -108,6 +108,7 @@ describe("ResponseWarehouseSchema", () => {
             created_at: "2026-07-07T00:00:00.000Z",
             updated_at: "2026-07-07T00:00:00.000Z",
             deleted_at: null,
+            main_kind: null,
         });
         expect(parsed.created_at).toBeInstanceOf(Date);
         expect(parsed.type).toEqual(["FINISH_GOODS", "RAW_MATERIAL"]);

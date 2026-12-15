@@ -93,6 +93,17 @@ describe("warehouseService.detail / create / update", () => {
     });
 });
 
+describe("warehouseService.setMain (supply api.md, Main mark, BR10)", () => {
+    it("POSTs { main_kind } to /warehouse/:slug/main", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "gudang-rm", main_kind: "RAW_MATERIAL" } as never);
+
+        const result = await warehouseService.setMain("gudang-rm", { main_kind: "RAW_MATERIAL" });
+
+        expect(apiFetchMock.mock.calls).toEqual([["/warehouse/gudang-rm/main", { method: "POST", json: { main_kind: "RAW_MATERIAL" } }]]);
+        expect(result).toEqual({ slug: "gudang-rm", main_kind: "RAW_MATERIAL" });
+    });
+});
+
 describe("warehouseService trash lifecycle (against route SOURCE — mirrors RM)", () => {
     it("soft-deletes via DELETE /warehouse/:slug", async () => {
         apiFetchMock.mockResolvedValueOnce({ deleted: true } as never);

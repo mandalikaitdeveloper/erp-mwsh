@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type {
     RequestWarehouseDTO,
+    RequestWarehouseMainDTO,
     UpdateWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
@@ -50,6 +51,14 @@ export const update = (
     body: UpdateWarehouseDTO,
 ): Promise<ResponseWarehouseDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PUT", json: body });
+
+// Move the main mark of one type to this Warehouse in one transaction (supply BR10).
+// The answer is the target Warehouse with `main_kind`.
+export const setMain = (
+    slug: string,
+    body: RequestWarehouseMainDTO,
+): Promise<ResponseWarehouseDTO> =>
+    apiFetch(`${BASE}/${slug}/main`, { method: "POST", json: body });
 
 // ─── ACTION (trash lifecycle) ──────────────────────────────────────
 // Endpoint shapes follow the BE route/controller SOURCE. Warehouse mirrors the

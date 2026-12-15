@@ -22,17 +22,18 @@ const Form = BaseForm as React.ComponentType<
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { cn } from "@/lib/utils";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import { WAREHOUSE_TYPE, type WarehouseTypeDTO } from "@erp/shared";
 import { useWarehouseForm } from "../use.warehouse";
 import {
     RequestWarehouseSchema,
+    WAREHOUSE_ERROR_CODE,
     type RequestWarehouseDTO,
     type ResponseWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
-import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_OPTIONS } from "../warehouse.constants";
+import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_OPTIONS, WAREHOUSE_MAIN_LOCKED_MESSAGE } from "../warehouse.constants";
 
 interface Props {
     open: boolean;
@@ -92,6 +93,16 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
             onSuccess?.(res);
             onOpenChange(false);
         } catch (error) {
+            // po-qc-items BR35: one QC Warehouse. The message goes under "Peran Stok" and the dialog stays open.
+            if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === WAREHOUSE_ERROR_CODE.WAREHOUSE_QC_INCOMING_EXISTS) {
+                form.setError("stock_role", { type: "server", message: "Gudang QC sudah ada" });
+                return;
+            }
+            // supply BR13: a main Warehouse keeps its type and role. The toast names the fix; the dialog stays open.
+            if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === WAREHOUSE_ERROR_CODE.WAREHOUSE_MAIN_LOCKED) {
+                setError({ message: WAREHOUSE_MAIN_LOCKED_MESSAGE });
+                return;
+            }
             // handleApiFormError only wires 400-with-details onto fields; any
             // other failure (400 duplicate name, 500, network) returns false and
             // would otherwise vanish — surface it as a toast so the form never

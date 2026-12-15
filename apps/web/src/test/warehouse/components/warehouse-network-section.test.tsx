@@ -18,7 +18,7 @@ const MUTED_LINE = "Pemasok diatur di Detail Gudang pemasok, bagian Gudang yang 
 
 const warehouse: ResponseWarehouseDTO = {
     slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", opname_tolerance_pct: 0, address: null,
-    latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
+    latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null, main_kind: null,
     supplied_from: [{ slug: "warehouse-b", name: "Gudang B", type: ["FINISH_GOODS"] }],
     supplies_to: [],
     outlets: [{ slug: "outlet-1", name: "Outlet Satu", code: "O1", type: "RETAIL", priority: 1, deleted_at: null }],
@@ -51,6 +51,23 @@ test("AC8: Dipasok dari has no Ubah and shows the muted line that names where to
         "Ubah Gudang yang Dipasok",
         "Ubah Outlet yang Disuplai",
     ]);
+});
+
+test("AC20: Dipasok dari of a main Warehouse shows the holder text instead of the empty text", () => {
+    access.permissions = new Set(FULL_ACCESS);
+    render(<WarehouseNetworkSection warehouse={{ ...warehouse, main_kind: "FINISH_GOODS", supplied_from: [] }} />);
+
+    expect(screen.getByRole("heading", { name: "Dipasok dari (0)" })).toBeDefined();
+    expect(screen.getByText("Gudang utama tidak dipasok gudang lain")).toBeDefined();
+    expect(screen.queryByText(/belum punya gudang pemasok/)).toBeNull();
+});
+
+test("AC20: a Warehouse without a mark and without suppliers keeps the old empty text", () => {
+    access.permissions = new Set(FULL_ACCESS);
+    render(<WarehouseNetworkSection warehouse={{ ...warehouse, main_kind: null, supplied_from: [] }} />);
+
+    expect(screen.queryByText("Gudang utama tidak dipasok gudang lain")).toBeNull();
+    expect(screen.getByText(/belum punya gudang pemasok/)).toBeDefined();
 });
 
 test("AC12: a Warehouse with type RAW_MATERIAL only has no Ubah on Outlet yang Disuplai", () => {

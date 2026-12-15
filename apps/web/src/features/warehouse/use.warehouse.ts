@@ -4,13 +4,16 @@ import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
+import { WAREHOUSE_ERROR_CODE } from "@erp/shared/warehouse/warehouse.schema";
+import { WAREHOUSE_MAIN_LOCKED_MESSAGE } from "./warehouse.constants";
 import { cleanTrashResultMessage } from "@/lib/clean-trash-message";
 import { warehouseQueries } from "./warehouse.queries";
 import * as warehouseService from "./warehouse.service";
 import {
     QueryWarehouseSchema,
     type RequestWarehouseDTO,
+    type RequestWarehouseMainDTO,
     type UpdateWarehouseDTO,
     type ResponseWarehouseDTO,
     type QueryWarehouseDTO,
@@ -18,6 +21,8 @@ import {
 } from "@erp/shared/warehouse/warehouse.schema";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 import { WAREHOUSE_KEY } from "./warehouse.queries";
+import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 
 /**
  * The toast of Kosongkan Sampah (BR48, AC83). The kept count shows only when item stock history kept a Warehouse.
@@ -134,6 +139,11 @@ export function useWarehouseActions() {
             invalidate();
         },
         onError: (err) => {
+            // BR13: a main Warehouse cannot go to the trash; the UI owns the wording.
+            if (err.status === 409 && apiErrorCode(err) === WAREHOUSE_ERROR_CODE.WAREHOUSE_MAIN_LOCKED) {
+                setError({ message: WAREHOUSE_MAIN_LOCKED_MESSAGE });
+                return;
+            }
             setError({ message: err.message || "Gagal menghapus gudang" });
         },
     });
@@ -164,6 +174,35 @@ export function useWarehouseActions() {
     });
 
     return { remove, restore, clean };
+}
+
+/**
+ * Move the main mark to a Warehouse (supply BR10). The move also writes the old holder, so the root key refreshes the
+ * list and every detail. The destination option readers of Purchase tracking and QC list only the main holders.
+ * The dialog shows the error (422, 409), so this hook sets no error toast. A 409 may mean a concurrent move, so the
+ * caches refresh on error too.
+ */
+export function useActionSetWarehouseMain() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const refresh = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: [WAREHOUSE_KEY], type: "all" }),
+            qc.invalidateQueries({ queryKey: purchaseTrackingKeys.destinationWarehouses(), type: "all" }),
+            qc.invalidateQueries({ queryKey: qcIncomingKeys.destinationWarehouses(), type: "all" }),
+        ]);
+
+    return useMutation<ResponseWarehouseDTO, ApiClientError, { slug: string; body: RequestWarehouseMainDTO }>({
+        mutationKey: ["warehouses", "main"],
+        mutationFn: ({ slug, body }) => warehouseService.setMain(slug, body),
+        onSuccess: async () => {
+            setNotif({ title: "Gudang Utama", message: "Gudang utama berhasil dipindahkan" });
+            await refresh();
+        },
+        onError: async (error) => {
+            if (error.status === 409) await refresh();
+        },
+    });
 }
 
 export function useWarehouseTableState() {

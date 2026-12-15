@@ -566,8 +566,7 @@ async function saveNewShipment(store: ReturnType<typeof signInWith>) {
     fireEvent.change(screen.getByLabelText("Kuantitas Bahan A"), { target: { value: "5" } });
     // BR36: a document and the destination warehouse.
     fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(["x"], "sj.pdf", { type: "application/pdf" })] } });
-    fireEvent.click(screen.getByRole("combobox", { name: /Gudang tujuan/ }));
-    fireEvent.click(screen.getByRole("option", { name: "Gudang RM A" }));
+    // S4-2a: the destination is the main RM Warehouse, filled in by the sheet and read only.
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
     return toasts;

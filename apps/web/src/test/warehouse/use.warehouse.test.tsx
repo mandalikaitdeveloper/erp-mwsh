@@ -7,7 +7,7 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 
 const warehouseServiceMock = vi.hoisted(() => ({
-    create: vi.fn(), update: vi.fn(), softDelete: vi.fn(), restore: vi.fn(), clean: vi.fn(), list: vi.fn(), detail: vi.fn(),
+    create: vi.fn(), update: vi.fn(), softDelete: vi.fn(), restore: vi.fn(), clean: vi.fn(), list: vi.fn(), detail: vi.fn(), setMain: vi.fn(),
 }));
 vi.mock("@/features/warehouse/warehouse.service", () => warehouseServiceMock);
 
@@ -23,7 +23,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 import * as warehouseService from "@/features/warehouse/warehouse.service";
-import { parseWarehouseListSearch, useWarehouseActions, useWarehouseForm, useWarehouseSupplyOptions, useWarehouseTableState } from "@/features/warehouse/use.warehouse";
+import { parseWarehouseListSearch, useActionSetWarehouseMain, useWarehouseActions, useWarehouseForm, useWarehouseSupplyOptions, useWarehouseTableState } from "@/features/warehouse/use.warehouse";
+import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
@@ -87,6 +89,38 @@ describe("warehouse supply update cache", () => {
             await expect(result.current.update.mutateAsync({ slug: "warehouse-a", body: { supplies_to_warehouse_slugs: [] } })).rejects.toThrow("Gudang tidak ditemukan");
         });
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["warehouses", "warehouse-a"], type: "all" });
+    });
+});
+
+describe("useActionSetWarehouseMain (supply BR10, AC16)", () => {
+    it("posts the move and invalidates the Warehouse caches and both destination option queries", async () => {
+        vi.mocked(warehouseService.setMain).mockResolvedValue({ slug: "gudang-rm", main_kind: "RAW_MATERIAL" } as never);
+        const { queryClient, wrapper } = makeWrapper();
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useActionSetWarehouseMain(), { wrapper });
+
+        await act(async () => {
+            await result.current.mutateAsync({ slug: "gudang-rm", body: { main_kind: "RAW_MATERIAL" } });
+        });
+
+        expect(warehouseService.setMain).toHaveBeenCalledWith("gudang-rm", { main_kind: "RAW_MATERIAL" });
+        const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+        // The root key covers the list and every detail, so the old holder refreshes too.
+        expect(keys).toContainEqual(["warehouses"]);
+        expect(keys).toContainEqual(purchaseTrackingKeys.destinationWarehouses());
+        expect(keys).toContainEqual(qcIncomingKeys.destinationWarehouses());
+    });
+
+    it("keeps the error for the caller and still refreshes the Warehouse caches on 409 CONFLICT", async () => {
+        vi.mocked(warehouseService.setMain).mockRejectedValue(new ApiClientError(409, "Konflik", { code: "CONFLICT", message: "Konflik" }));
+        const { queryClient, wrapper } = makeWrapper();
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useActionSetWarehouseMain(), { wrapper });
+
+        await act(async () => {
+            await expect(result.current.mutateAsync({ slug: "gudang-rm", body: { main_kind: "RAW_MATERIAL" } })).rejects.toMatchObject({ status: 409 });
+        });
+        expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(["warehouses"]);
     });
 });
 

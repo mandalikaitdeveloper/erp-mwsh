@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { WarehouseDetailHeader } from "@/features/warehouse/components/detail-header";
@@ -26,7 +26,14 @@ vi.mock("@/features/auth/use.permissions", () => {
     };
 });
 
-const ADMIN_KEYS = ["warehouse:read", "warehouse:update", "warehouse:delete", "warehouse:restore", "warehouse:opname:tolerance"];
+// The main mark dialog reads these hooks; the header test stops at opening it.
+vi.mock("@/features/warehouse/use.warehouse", () => ({
+    useActionSetWarehouseMain: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useWarehouseSupplyOptions: () => ({ data: { items: [] }, isLoading: false, isError: false }),
+}));
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+
+const ADMIN_KEYS =["warehouse:read", "warehouse:update", "warehouse:delete", "warehouse:restore", "warehouse:opname:tolerance"];
 
 const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     slug: "gudang-pusat",
@@ -41,6 +48,7 @@ const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     created_at: new Date("2026-01-01"),
     updated_at: new Date("2026-01-02"),
     deleted_at: null,
+    main_kind: null,
     outlets: [],
 };
 
@@ -82,6 +90,65 @@ describe("WarehouseDetailHeader", () => {
         renderHeader(BASE_WAREHOUSE);
         expect(screen.getByText("Toleransi SO")).toBeDefined();
         expect(screen.queryByRole("button", { name: /ubah toleransi/i })).toBeNull();
+    });
+});
+
+describe("WarehouseDetailHeader: Jadikan Gudang Utama (AC16, AC19)", () => {
+    const action = () => screen.queryByRole("button", { name: "Jadikan Gudang Utama" });
+
+    it("AC16: shows for a live STANDARD Warehouse without a mark, and opens the dialog", () => {
+        perms.held = new Set(ADMIN_KEYS);
+        renderHeader(BASE_WAREHOUSE);
+        fireEvent.click(action() as HTMLElement);
+        expect(screen.getByRole("heading", { name: "Jadikan Gudang Utama" })).toBeDefined();
+    });
+
+    it("AC19: hidden without warehouse:update", () => {
+        perms.held = new Set(["warehouse:read", "warehouse:delete"]);
+        renderHeader(BASE_WAREHOUSE);
+        expect(action()).toBeNull();
+    });
+
+    it("AC19: hidden without warehouse:read", () => {
+        perms.held = new Set(["warehouse:update", "warehouse:delete"]);
+        renderHeader(BASE_WAREHOUSE);
+        expect(action()).toBeNull();
+    });
+
+    it("AC16: hidden for a Warehouse that already holds a mark", () => {
+        perms.held = new Set(ADMIN_KEYS);
+        renderHeader({ ...BASE_WAREHOUSE, main_kind: "FINISH_GOODS" });
+        expect(action()).toBeNull();
+    });
+
+    it("AC17: hidden for a Warehouse in the trash", () => {
+        perms.held = new Set(ADMIN_KEYS);
+        renderHeader({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-02-01") });
+        expect(action()).toBeNull();
+    });
+
+    it("AC17: hidden for a Warehouse that is not STANDARD", () => {
+        perms.held = new Set(ADMIN_KEYS);
+        renderHeader({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" });
+        expect(action()).toBeNull();
+    });
+});
+
+describe("WarehouseDetailHeader main badge (supply AC16)", () => {
+    it("AC16: shows the badge Gudang Utama RM for the RM holder", () => {
+        renderHeader({ ...BASE_WAREHOUSE, type: ["RAW_MATERIAL"], main_kind: "RAW_MATERIAL" });
+        expect(screen.getByText("Gudang Utama RM")).toBeDefined();
+        expect(screen.queryByText("Gudang Utama FG")).toBeNull();
+    });
+
+    it("AC16: shows the badge Gudang Utama FG for the FG holder", () => {
+        renderHeader({ ...BASE_WAREHOUSE, main_kind: "FINISH_GOODS" });
+        expect(screen.getByText("Gudang Utama FG")).toBeDefined();
+    });
+
+    it("AC16: shows no badge without a mark", () => {
+        renderHeader(BASE_WAREHOUSE);
+        expect(screen.queryByText(/^Gudang Utama (RM|FG)$/)).toBeNull();
     });
 });
 

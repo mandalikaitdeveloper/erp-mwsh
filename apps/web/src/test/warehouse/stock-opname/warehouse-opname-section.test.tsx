@@ -68,6 +68,7 @@ const WAREHOUSE: ResponseWarehouseDTO = {
     created_at: new Date("2026-01-01"),
     updated_at: new Date("2026-01-02"),
     deleted_at: null,
+    main_kind: null,
     outlets: [],
 };
 
