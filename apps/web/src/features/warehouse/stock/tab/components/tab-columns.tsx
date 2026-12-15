@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { Badge } from "@/components/ui/badge";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import type { QueryItemStockTabDTO, ResponseItemStockTabItemDTO } from "@erp/shared/warehouse/stock/tab/tab.schema";
@@ -108,7 +109,15 @@ export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[]
                     onSort={props.onSort}
                 />
             ),
-            cell: ({ row }) => <span className="text-sm text-foreground">{row.original.name}</span>,
+            // The type chip follows the name (ui.md → Stock screens of "Gudang QC": name with chip).
+            cell: ({ row }) => (
+                <span className="text-sm text-foreground">
+                    {row.original.name}
+                    <Badge variant="outline" className="ml-1.5 px-1.5 py-0 text-[10px] font-bold text-muted-foreground">
+                        {row.original.item_type}
+                    </Badge>
+                </span>
+            ),
         },
         { id: "good", header: "Good", columns: [
             { ...qtyColumn({ ...qty, id: "good_qty", label: "Saldo", sortKey: "good_qty", read: (row) => row.good_qty }), meta: { label: "Good Saldo" } },

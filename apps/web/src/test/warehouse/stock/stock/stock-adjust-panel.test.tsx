@@ -19,6 +19,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 const hooks = vi.hoisted(() => ({
     adjust: vi.fn(),
     locations: [] as Array<{ slug: string; name: string }>,
+    locationArgs: [] as unknown[][],
     locationsLoading: false,
     locationsError: false,
     refetchLocations: vi.fn(),
@@ -38,8 +39,8 @@ vi.mock("@/features/warehouse/stock/stock/stock.service", async (importOriginal)
 
 vi.mock("@/features/warehouse/stock/stock/use.stock", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    useItemStockLocations: () => ({
-        data: { locations: hooks.locations },
+    useItemStockLocations: (...args: unknown[]) => ({
+        data: (hooks.locationArgs.push(args), { locations: hooks.locations }),
         isLoading: hooks.locationsLoading,
         isError: hooks.locationsError,
         refetch: hooks.refetchLocations,
@@ -179,6 +180,7 @@ beforeEach(() => {
     hooks.adjust.mockResolvedValue({ replayed: false });
     hooks.refetchLocations.mockReset();
     hooks.locations = [SBY, PRD];
+    hooks.locationArgs = [];
     hooks.locationsLoading = false;
     hooks.locationsError = false;
     hooks.blocked = false;
@@ -190,6 +192,14 @@ afterEach(() => {
     vi.useRealTimers();
     getDefaultStore().set(currentUserAtom, null);
     onlineManager.setOnline(true);
+});
+
+describe("stock adjust panel: Gudang QC stays out of the picker (AC64, BR50)", () => {
+    it.each(["fg", "rm"] as const)("reads the %s Warehouse lookup without purpose=disposal", (type) => {
+        renderPanel(type === "fg" ? FG : RM, type);
+        expect(hooks.locationArgs.length).toBeGreaterThan(0);
+        for (const args of hooks.locationArgs) expect(args).toEqual([type]);
+    });
 });
 
 describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () => {

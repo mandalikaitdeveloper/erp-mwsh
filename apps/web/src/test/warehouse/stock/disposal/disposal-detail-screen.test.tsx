@@ -158,7 +158,7 @@ it("lists the attachments and downloads one in a tab opened by the click", async
     expect(screen.getByText(/Foto bukti — bukti.pdf/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
     expect(open).toHaveBeenCalledWith("", "_blank");
-    await waitFor(() => expect(mocks.download).toHaveBeenCalledWith("dsp-1", "att-1", tab));
+    await waitFor(() => expect(mocks.download).toHaveBeenCalledWith("dsp-1", "att-1", tab, "fg"));
     open.mockRestore();
 });
 

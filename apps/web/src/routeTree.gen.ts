@@ -141,7 +141,11 @@ import { Route as applicationWarehouseStockFgOutletReturnNewRouteImport } from '
 import { Route as applicationWarehouseStockFgRejectIndexRouteImport } from './app/(application)/warehouse/stock/fg/reject/index'
 import { Route as applicationWarehouseStockFgRejectSlugRouteImport } from './app/(application)/warehouse/stock/fg/reject/$slug'
 import { Route as applicationWarehouseStockRmItemIdKartuStokRouteImport } from './app/(application)/warehouse/stock/rm/$itemId/kartu-stok'
+import { Route as applicationWarehouseStockRmDisposalIndexRouteImport } from './app/(application)/warehouse/stock/rm/disposal/index'
+import { Route as applicationWarehouseStockRmDisposalSlugRouteImport } from './app/(application)/warehouse/stock/rm/disposal/$slug'
+import { Route as applicationWarehouseStockRmDisposalNewRouteImport } from './app/(application)/warehouse/stock/rm/disposal/new'
 import { Route as applicationWarehouseStockFgDisposalSlugEditRouteImport } from './app/(application)/warehouse/stock/fg/disposal/$slug_.edit'
+import { Route as applicationWarehouseStockRmDisposalSlugEditRouteImport } from './app/(application)/warehouse/stock/rm/disposal/$slug_.edit'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
@@ -921,10 +925,34 @@ const applicationWarehouseStockRmItemIdKartuStokRoute =
     path: '/warehouse/stock/rm/$itemId/kartu-stok',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationWarehouseStockRmDisposalIndexRoute =
+  applicationWarehouseStockRmDisposalIndexRouteImport.update({
+    id: '/warehouse/stock/rm/disposal/',
+    path: '/warehouse/stock/rm/disposal/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseStockRmDisposalSlugRoute =
+  applicationWarehouseStockRmDisposalSlugRouteImport.update({
+    id: '/warehouse/stock/rm/disposal/$slug',
+    path: '/warehouse/stock/rm/disposal/$slug',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseStockRmDisposalNewRoute =
+  applicationWarehouseStockRmDisposalNewRouteImport.update({
+    id: '/warehouse/stock/rm/disposal/new',
+    path: '/warehouse/stock/rm/disposal/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationWarehouseStockFgDisposalSlugEditRoute =
   applicationWarehouseStockFgDisposalSlugEditRouteImport.update({
     id: '/warehouse/stock/fg/disposal/$slug_/edit',
     path: '/warehouse/stock/fg/disposal/$slug/edit',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseStockRmDisposalSlugEditRoute =
+  applicationWarehouseStockRmDisposalSlugEditRouteImport.update({
+    id: '/warehouse/stock/rm/disposal/$slug_/edit',
+    path: '/warehouse/stock/rm/disposal/$slug/edit',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 
@@ -1049,6 +1077,8 @@ export interface FileRoutesByFullPath {
   '/warehouse/stock/fg/outlet-return/new': typeof applicationWarehouseStockFgOutletReturnNewRoute
   '/warehouse/stock/fg/reject/$slug': typeof applicationWarehouseStockFgRejectSlugRoute
   '/warehouse/stock/rm/$itemId/kartu-stok': typeof applicationWarehouseStockRmItemIdKartuStokRoute
+  '/warehouse/stock/rm/disposal/$slug': typeof applicationWarehouseStockRmDisposalSlugRoute
+  '/warehouse/stock/rm/disposal/new': typeof applicationWarehouseStockRmDisposalNewRoute
   '/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
   '/inventory/issuance/fg/import/': typeof applicationInventoryIssuanceFgImportIndexRoute
   '/inventory/issuance/fg/rekap/': typeof applicationInventoryIssuanceFgRekapIndexRoute
@@ -1060,7 +1090,9 @@ export interface FileRoutesByFullPath {
   '/warehouse/stock/fg/disposal/': typeof applicationWarehouseStockFgDisposalIndexRoute
   '/warehouse/stock/fg/outlet-return/': typeof applicationWarehouseStockFgOutletReturnIndexRoute
   '/warehouse/stock/fg/reject/': typeof applicationWarehouseStockFgRejectIndexRoute
+  '/warehouse/stock/rm/disposal/': typeof applicationWarehouseStockRmDisposalIndexRoute
   '/warehouse/stock/fg/disposal/$slug/edit': typeof applicationWarehouseStockFgDisposalSlugEditRoute
+  '/warehouse/stock/rm/disposal/$slug/edit': typeof applicationWarehouseStockRmDisposalSlugEditRoute
 }
 export interface FileRoutesByTo {
   '/system-settings': typeof applicationSystemSettingsRoute
@@ -1182,6 +1214,8 @@ export interface FileRoutesByTo {
   '/warehouse/stock/fg/outlet-return/new': typeof applicationWarehouseStockFgOutletReturnNewRoute
   '/warehouse/stock/fg/reject/$slug': typeof applicationWarehouseStockFgRejectSlugRoute
   '/warehouse/stock/rm/$itemId/kartu-stok': typeof applicationWarehouseStockRmItemIdKartuStokRoute
+  '/warehouse/stock/rm/disposal/$slug': typeof applicationWarehouseStockRmDisposalSlugRoute
+  '/warehouse/stock/rm/disposal/new': typeof applicationWarehouseStockRmDisposalNewRoute
   '/inventory/fg/stock/summary': typeof applicationInventoryFgStockSummaryIndexRoute
   '/inventory/issuance/fg/import': typeof applicationInventoryIssuanceFgImportIndexRoute
   '/inventory/issuance/fg/rekap': typeof applicationInventoryIssuanceFgRekapIndexRoute
@@ -1193,7 +1227,9 @@ export interface FileRoutesByTo {
   '/warehouse/stock/fg/disposal': typeof applicationWarehouseStockFgDisposalIndexRoute
   '/warehouse/stock/fg/outlet-return': typeof applicationWarehouseStockFgOutletReturnIndexRoute
   '/warehouse/stock/fg/reject': typeof applicationWarehouseStockFgRejectIndexRoute
+  '/warehouse/stock/rm/disposal': typeof applicationWarehouseStockRmDisposalIndexRoute
   '/warehouse/stock/fg/disposal/$slug/edit': typeof applicationWarehouseStockFgDisposalSlugEditRoute
+  '/warehouse/stock/rm/disposal/$slug/edit': typeof applicationWarehouseStockRmDisposalSlugEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1318,6 +1354,8 @@ export interface FileRoutesById {
   '/(application)/warehouse/stock/fg/outlet-return/new': typeof applicationWarehouseStockFgOutletReturnNewRoute
   '/(application)/warehouse/stock/fg/reject/$slug': typeof applicationWarehouseStockFgRejectSlugRoute
   '/(application)/warehouse/stock/rm/$itemId/kartu-stok': typeof applicationWarehouseStockRmItemIdKartuStokRoute
+  '/(application)/warehouse/stock/rm/disposal/$slug': typeof applicationWarehouseStockRmDisposalSlugRoute
+  '/(application)/warehouse/stock/rm/disposal/new': typeof applicationWarehouseStockRmDisposalNewRoute
   '/(application)/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
   '/(application)/inventory/issuance/fg/import/': typeof applicationInventoryIssuanceFgImportIndexRoute
   '/(application)/inventory/issuance/fg/rekap/': typeof applicationInventoryIssuanceFgRekapIndexRoute
@@ -1329,7 +1367,9 @@ export interface FileRoutesById {
   '/(application)/warehouse/stock/fg/disposal/': typeof applicationWarehouseStockFgDisposalIndexRoute
   '/(application)/warehouse/stock/fg/outlet-return/': typeof applicationWarehouseStockFgOutletReturnIndexRoute
   '/(application)/warehouse/stock/fg/reject/': typeof applicationWarehouseStockFgRejectIndexRoute
+  '/(application)/warehouse/stock/rm/disposal/': typeof applicationWarehouseStockRmDisposalIndexRoute
   '/(application)/warehouse/stock/fg/disposal/$slug_/edit': typeof applicationWarehouseStockFgDisposalSlugEditRoute
+  '/(application)/warehouse/stock/rm/disposal/$slug_/edit': typeof applicationWarehouseStockRmDisposalSlugEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1454,6 +1494,8 @@ export interface FileRouteTypes {
     | '/warehouse/stock/fg/outlet-return/new'
     | '/warehouse/stock/fg/reject/$slug'
     | '/warehouse/stock/rm/$itemId/kartu-stok'
+    | '/warehouse/stock/rm/disposal/$slug'
+    | '/warehouse/stock/rm/disposal/new'
     | '/inventory/fg/stock/summary/'
     | '/inventory/issuance/fg/import/'
     | '/inventory/issuance/fg/rekap/'
@@ -1465,7 +1507,9 @@ export interface FileRouteTypes {
     | '/warehouse/stock/fg/disposal/'
     | '/warehouse/stock/fg/outlet-return/'
     | '/warehouse/stock/fg/reject/'
+    | '/warehouse/stock/rm/disposal/'
     | '/warehouse/stock/fg/disposal/$slug/edit'
+    | '/warehouse/stock/rm/disposal/$slug/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/system-settings'
@@ -1587,6 +1631,8 @@ export interface FileRouteTypes {
     | '/warehouse/stock/fg/outlet-return/new'
     | '/warehouse/stock/fg/reject/$slug'
     | '/warehouse/stock/rm/$itemId/kartu-stok'
+    | '/warehouse/stock/rm/disposal/$slug'
+    | '/warehouse/stock/rm/disposal/new'
     | '/inventory/fg/stock/summary'
     | '/inventory/issuance/fg/import'
     | '/inventory/issuance/fg/rekap'
@@ -1598,7 +1644,9 @@ export interface FileRouteTypes {
     | '/warehouse/stock/fg/disposal'
     | '/warehouse/stock/fg/outlet-return'
     | '/warehouse/stock/fg/reject'
+    | '/warehouse/stock/rm/disposal'
     | '/warehouse/stock/fg/disposal/$slug/edit'
+    | '/warehouse/stock/rm/disposal/$slug/edit'
   id:
     | '__root__'
     | '/(application)'
@@ -1722,6 +1770,8 @@ export interface FileRouteTypes {
     | '/(application)/warehouse/stock/fg/outlet-return/new'
     | '/(application)/warehouse/stock/fg/reject/$slug'
     | '/(application)/warehouse/stock/rm/$itemId/kartu-stok'
+    | '/(application)/warehouse/stock/rm/disposal/$slug'
+    | '/(application)/warehouse/stock/rm/disposal/new'
     | '/(application)/inventory/fg/stock/summary/'
     | '/(application)/inventory/issuance/fg/import/'
     | '/(application)/inventory/issuance/fg/rekap/'
@@ -1733,7 +1783,9 @@ export interface FileRouteTypes {
     | '/(application)/warehouse/stock/fg/disposal/'
     | '/(application)/warehouse/stock/fg/outlet-return/'
     | '/(application)/warehouse/stock/fg/reject/'
+    | '/(application)/warehouse/stock/rm/disposal/'
     | '/(application)/warehouse/stock/fg/disposal/$slug_/edit'
+    | '/(application)/warehouse/stock/rm/disposal/$slug_/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -2667,11 +2719,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationWarehouseStockRmItemIdKartuStokRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/warehouse/stock/rm/disposal/': {
+      id: '/(application)/warehouse/stock/rm/disposal/'
+      path: '/warehouse/stock/rm/disposal'
+      fullPath: '/warehouse/stock/rm/disposal/'
+      preLoaderRoute: typeof applicationWarehouseStockRmDisposalIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/stock/rm/disposal/$slug': {
+      id: '/(application)/warehouse/stock/rm/disposal/$slug'
+      path: '/warehouse/stock/rm/disposal/$slug'
+      fullPath: '/warehouse/stock/rm/disposal/$slug'
+      preLoaderRoute: typeof applicationWarehouseStockRmDisposalSlugRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/stock/rm/disposal/new': {
+      id: '/(application)/warehouse/stock/rm/disposal/new'
+      path: '/warehouse/stock/rm/disposal/new'
+      fullPath: '/warehouse/stock/rm/disposal/new'
+      preLoaderRoute: typeof applicationWarehouseStockRmDisposalNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/warehouse/stock/fg/disposal/$slug_/edit': {
       id: '/(application)/warehouse/stock/fg/disposal/$slug_/edit'
       path: '/warehouse/stock/fg/disposal/$slug/edit'
       fullPath: '/warehouse/stock/fg/disposal/$slug/edit'
       preLoaderRoute: typeof applicationWarehouseStockFgDisposalSlugEditRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/stock/rm/disposal/$slug_/edit': {
+      id: '/(application)/warehouse/stock/rm/disposal/$slug_/edit'
+      path: '/warehouse/stock/rm/disposal/$slug/edit'
+      fullPath: '/warehouse/stock/rm/disposal/$slug/edit'
+      preLoaderRoute: typeof applicationWarehouseStockRmDisposalSlugEditRouteImport
       parentRoute: typeof applicationRouteRoute
     }
   }
@@ -2813,6 +2893,8 @@ interface applicationRouteRouteChildren {
   applicationWarehouseStockFgOutletReturnNewRoute: typeof applicationWarehouseStockFgOutletReturnNewRoute
   applicationWarehouseStockFgRejectSlugRoute: typeof applicationWarehouseStockFgRejectSlugRoute
   applicationWarehouseStockRmItemIdKartuStokRoute: typeof applicationWarehouseStockRmItemIdKartuStokRoute
+  applicationWarehouseStockRmDisposalSlugRoute: typeof applicationWarehouseStockRmDisposalSlugRoute
+  applicationWarehouseStockRmDisposalNewRoute: typeof applicationWarehouseStockRmDisposalNewRoute
   applicationInventoryFgStockSummaryIndexRoute: typeof applicationInventoryFgStockSummaryIndexRoute
   applicationInventoryIssuanceFgImportIndexRoute: typeof applicationInventoryIssuanceFgImportIndexRoute
   applicationInventoryIssuanceFgRekapIndexRoute: typeof applicationInventoryIssuanceFgRekapIndexRoute
@@ -2824,7 +2906,9 @@ interface applicationRouteRouteChildren {
   applicationWarehouseStockFgDisposalIndexRoute: typeof applicationWarehouseStockFgDisposalIndexRoute
   applicationWarehouseStockFgOutletReturnIndexRoute: typeof applicationWarehouseStockFgOutletReturnIndexRoute
   applicationWarehouseStockFgRejectIndexRoute: typeof applicationWarehouseStockFgRejectIndexRoute
+  applicationWarehouseStockRmDisposalIndexRoute: typeof applicationWarehouseStockRmDisposalIndexRoute
   applicationWarehouseStockFgDisposalSlugEditRoute: typeof applicationWarehouseStockFgDisposalSlugEditRoute
+  applicationWarehouseStockRmDisposalSlugEditRoute: typeof applicationWarehouseStockRmDisposalSlugEditRoute
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
@@ -2997,6 +3081,10 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationWarehouseStockFgRejectSlugRoute,
   applicationWarehouseStockRmItemIdKartuStokRoute:
     applicationWarehouseStockRmItemIdKartuStokRoute,
+  applicationWarehouseStockRmDisposalSlugRoute:
+    applicationWarehouseStockRmDisposalSlugRoute,
+  applicationWarehouseStockRmDisposalNewRoute:
+    applicationWarehouseStockRmDisposalNewRoute,
   applicationInventoryFgStockSummaryIndexRoute:
     applicationInventoryFgStockSummaryIndexRoute,
   applicationInventoryIssuanceFgImportIndexRoute:
@@ -3019,8 +3107,12 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationWarehouseStockFgOutletReturnIndexRoute,
   applicationWarehouseStockFgRejectIndexRoute:
     applicationWarehouseStockFgRejectIndexRoute,
+  applicationWarehouseStockRmDisposalIndexRoute:
+    applicationWarehouseStockRmDisposalIndexRoute,
   applicationWarehouseStockFgDisposalSlugEditRoute:
     applicationWarehouseStockFgDisposalSlugEditRoute,
+  applicationWarehouseStockRmDisposalSlugEditRoute:
+    applicationWarehouseStockRmDisposalSlugEditRoute,
 }
 
 const applicationRouteRouteWithChildren =

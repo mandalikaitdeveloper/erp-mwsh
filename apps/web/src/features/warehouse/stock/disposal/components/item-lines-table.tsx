@@ -9,6 +9,8 @@ import type { ItemFormLine, ItemLinesFormValues } from "../item-line-form.schema
 export interface ItemLinePick { item_id: string; sku: string; name: string; sisa?: number }
 interface Props {
     disabled: boolean;
+    /** The keyboard of the quantity: whole numbers for an FG line, decimals for an RM line. */
+    quantityMode?: "numeric" | "decimal";
     /** The "Tambah barang" control of the screen. It decides which items it offers; the table never offers an item twice. */
     renderPicker: (picker: { taken: ReadonlySet<string>; onPick: (item: ItemLinePick) => void; disabled: boolean }) => ReactNode;
 }
@@ -17,7 +19,7 @@ interface Props {
  * The item table of a document with several items (ui.md S7e): SKU, Nama, Jumlah, and a remove action per line, one line
  * per item. A line that knows its Sisa shows "Sisa: n" under the quantity. Reads the `lines` array of the surrounding form.
  */
-export function ItemLinesTable({ disabled, renderPicker }: Props) {
+export function ItemLinesTable({ disabled, renderPicker, quantityMode = "numeric" }: Props) {
     const { control, formState: { errors } } = useFormContext<ItemLinesFormValues>();
     const { fields, append, remove } = useFieldArray({ control, name: "lines" });
     const listError = errors.lines?.message ?? errors.lines?.root?.message;
@@ -43,7 +45,7 @@ export function ItemLinesTable({ disabled, renderPicker }: Props) {
                             <TableCell className="font-semibold">{field.sku}</TableCell>
                             <TableCell>{field.name}</TableCell>
                             <TableCell>
-                                <InputForm name={`lines.${index}.qty`} control={control} aria-label={`Jumlah ${field.sku}`} inputMode="numeric" className="text-right tabular-nums" disabled={disabled} error={errors.lines?.[index]?.qty ?? errors.lines?.[index]?.item_id} />
+                                <InputForm name={`lines.${index}.qty`} control={control} aria-label={`Jumlah ${field.sku}`} inputMode={quantityMode} className="text-right tabular-nums" disabled={disabled} error={errors.lines?.[index]?.qty ?? errors.lines?.[index]?.item_id} />
                                 {field.sisa !== undefined && <p className="mt-1 text-right text-xs text-muted-foreground tabular-nums">Sisa: {formatQuantity(field.sisa)}</p>}
                             </TableCell>
                             <TableCell className="text-right">

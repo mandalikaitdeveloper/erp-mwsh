@@ -35,7 +35,8 @@ export function visibleWarehouseDetailTabs(warehouse: WarehouseTabFacts, access:
     return WAREHOUSE_DETAIL_TABS.filter((tab) => {
         if (tab === "stock") return isActive && access.stockRead;
         if (tab === "transfer") return isActive && isStandard && access.transferRead;
-        if (tab === "opname") return isActive && isStandard && access.opnameRead;
+        // The QC Warehouse takes an opname too: it counts GOOD only (AC63, BR49).
+        if (tab === "opname") return isActive && access.opnameRead;
         return true;
     });
 }

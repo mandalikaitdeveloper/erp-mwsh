@@ -16,7 +16,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     };
 });
 
-const { createMock, updateMock, pjOptionsSpy, warehouseSpy } = vi.hoisted(() => ({
+// `qcItems` is what the lookup of the QC_INCOMING role answers (AC63: the picker adds "Gudang QC").
+const { createMock, updateMock, pjOptionsSpy, warehouseSpy, roleState } = vi.hoisted(() => ({
+    roleState: { qcItems: [] as unknown[], qcError: false, refetch: vi.fn() },
     createMock: vi.fn(),
     updateMock: vi.fn(),
     pjOptionsSpy: vi.fn(),
@@ -47,6 +49,14 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", async (importOrigi
 vi.mock("@/features/warehouse/use.warehouse", () => ({
     useWarehouse: (params?: unknown) => {
         warehouseSpy(params);
+        if ((params as { stock_role?: string } | undefined)?.stock_role === "QC_INCOMING") {
+            return {
+                warehouses: roleState.qcError ? undefined : { items: roleState.qcItems, total: roleState.qcItems.length, page: 1, take: 100 },
+                isLoading: false,
+                isError: roleState.qcError,
+                refetch: roleState.refetch,
+            };
+        }
         return {
             warehouses: {
                 items: [
@@ -144,6 +154,9 @@ beforeEach(() => {
     navigateMock.mockReset();
     pjOptionsSpy.mockReset();
     warehouseSpy.mockReset();
+    roleState.qcItems = [];
+    roleState.qcError = false;
+    roleState.refetch.mockReset();
 });
 
 afterEach(() => {
@@ -226,6 +239,42 @@ describe("StockOpnamePlanDialog", () => {
         renderDialog(EXISTING_OPNAME, false);
         expect(pjOptionsSpy).toHaveBeenCalledWith("", undefined);
         expect(warehouseSpy).toHaveBeenCalledWith(undefined);
+        expect(warehouseSpy.mock.calls.every(([params]) => params === undefined)).toBe(true);
+    });
+
+    it("lists the STANDARD Warehouses and Gudang QC in the picker (AC63, BR49)", async () => {
+        roleState.qcItems = [
+            { slug: "gudang-qc", name: "Gudang QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", opname_tolerance_pct: 2 },
+        ];
+        renderDialog(null, true);
+        fireEvent.click(screen.getByRole("combobox", { name: /gudang/i }));
+        expect(await screen.findByText("Gudang FG SBY")).toBeTruthy();
+        expect(await screen.findByText("Gudang QC")).toBeTruthy();
+        expect(warehouseSpy.mock.calls.map(([params]) => (params as { stock_role?: string }).stock_role).sort()).toEqual(
+            expect.arrayContaining(["QC_INCOMING", "STANDARD"]),
+        );
+    });
+
+    it("shows the load error with a retry and blocks Simpan when the QC lookup failed (FD10)", async () => {
+        roleState.qcError = true;
+        renderDialog(null, true);
+        expect(screen.getByText("Daftar gudang gagal dimuat. Gudang QC mungkin tidak tampil. Coba lagi.")).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(roleState.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows no lookup error and keeps Simpan enabled when both lookups succeed", () => {
+        renderDialog(null, true);
+        expect(screen.queryByText(/Daftar gudang gagal dimuat/)).toBeNull();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("lists no Gudang QC when the lookup holds none", async () => {
+        renderDialog(null, true);
+        fireEvent.click(screen.getByRole("combobox", { name: /gudang/i }));
+        expect(await screen.findByText("Gudang FG SBY")).toBeTruthy();
+        expect(screen.queryByText("Gudang QC")).toBeNull();
     });
 
     it("freezes the create form after an uncertain answer and resends the same key and payload (FS10, FS12, F2)", async () => {

@@ -339,10 +339,11 @@ describe("WarehouseDetail", () => {
         expect(screen.queryByRole("tab", { name: "Stock Opname" })).toBeNull();
     });
 
-    it("hides the tab Stock Opname for a QC_INCOMING Warehouse (AC29)", async () => {
+    it("shows the tab Stock Opname and hides Transfer Stok for a QC_INCOMING Warehouse (AC63, AC64)", async () => {
         renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" });
         expect(await screen.findByRole("tab", { name: "Jaringan Pasokan" })).toBeDefined();
-        expect(screen.queryByRole("tab", { name: "Stock Opname" })).toBeNull();
+        expect(screen.getByRole("tab", { name: "Stock Opname" })).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Transfer Stok" })).toBeNull();
     });
 
     it("hides the tab Stock Opname without warehouse:opname:read and does not mount its section (AC29)", async () => {

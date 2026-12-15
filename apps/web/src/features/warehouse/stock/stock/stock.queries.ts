@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryItemStockDTO, QueryItemStockSummaryDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
+import type { QueryItemStockDTO, QueryItemStockLocationsDTO, QueryItemStockSummaryDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
 import * as stockService from "./stock.service";
 import type { ItemStockType } from "./stock.service";
 
@@ -18,9 +18,12 @@ export const itemStockQueries = {
             queryKey: [ITEM_STOCK_QUERY_ROOT, accountScope, type, "summary", query],
             queryFn: () => stockService.summary(type, query),
         }),
-    locations: (accountScope: string, type: ItemStockType) =>
+    // The purpose key keeps the position 3 "locations" (the stock read keys skip it) and sits apart from the default lookup.
+    locations: (accountScope: string, type: ItemStockType, purpose?: QueryItemStockLocationsDTO["purpose"]) =>
         queryOptions({
-            queryKey: [ITEM_STOCK_QUERY_ROOT, accountScope, type, "locations"],
-            queryFn: () => stockService.locations(type),
+            queryKey: purpose
+                ? [ITEM_STOCK_QUERY_ROOT, accountScope, type, "locations", purpose]
+                : [ITEM_STOCK_QUERY_ROOT, accountScope, type, "locations"],
+            queryFn: () => (purpose ? stockService.locations(type, purpose) : stockService.locations(type)),
         }),
 };

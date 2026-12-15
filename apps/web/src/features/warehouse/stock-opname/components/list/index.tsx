@@ -10,7 +10,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useWarehouse } from "@/features/warehouse/use.warehouse";
+import { useOpnameWarehouses } from "@/features/warehouse/stock-opname/use.opname-warehouses";
 import type { StockOpnameStatusDTO } from "@erp/shared";
 import { useStockOpnameQuery, useStockOpnameTableState } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { STOCK_OPNAME_STATUS_OPTIONS } from "@/features/warehouse/stock-opname/stock-opname.labels";
@@ -23,14 +23,8 @@ export function StockOpnameList() {
 
     const state = useStockOpnameTableState();
     const { data, meta, isLoading, isFetching, isError, refetch } = useStockOpnameQuery(state.queryParams);
-    const { warehouses, isLoading: warehousesLoading } = useWarehouse({
-        stock_role: "STANDARD",
-        take: 100,
-        sortBy: "name",
-        sortOrder: "asc",
-    });
-
-    const standardWarehouses = warehouses?.items ?? [];
+    // STANDARD Warehouses plus "Gudang QC" (AC63).
+    const { warehouses: standardWarehouses, isLoading: warehousesLoading, isError: warehousesError, refetch: refetchWarehouses } = useOpnameWarehouses(true);
 
     const warehouseOptions = useMemo<Option[]>(
         () => standardWarehouses.map((w) => ({ value: w.slug, label: w.name })),
@@ -161,6 +155,18 @@ export function StockOpnameList() {
                     </Button>
                 )}
             </div>
+
+            {warehousesError && (
+                <Alert variant="destructive">
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    <AlertDescription className="flex items-center justify-between gap-2">
+                        <span>Daftar gudang gagal dimuat. Gudang QC mungkin tidak tampil. Coba lagi.</span>
+                        <Button variant="outline" size="xs" onClick={() => void refetchWarehouses()}>
+                            Coba lagi
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
 
             {isError ? (
                 <Alert variant="destructive">

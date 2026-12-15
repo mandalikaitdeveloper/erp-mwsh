@@ -109,6 +109,8 @@ export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
   ISSUE_REVERSED: "Pengeluaran dibalik",
   ISSUE_RETURN_REVERSED: "Pengembalian dibalik",
   ISSUE_SETTLEMENT_REVERSED: "Penyelesaian dibalik",
+  ISSUE_RELEASED: "Stok REJECT dilepas ke Good",
+  ISSUE_RELEASE_REVERSED: "Pelepasan ke Good dibalik",
   HANDOVER_CREATED: "Draft penyerahan dibuat",
   HANDOVER_REVISED: "Penyerahan direvisi",
   HANDOVER_SUBMITTED: "Diajukan untuk approval",

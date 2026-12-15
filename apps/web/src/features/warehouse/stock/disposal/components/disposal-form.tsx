@@ -6,6 +6,8 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { isItemStockDateDisabled } from "@/features/warehouse/stock/item-stock-date";
 import { ItemLinesTable } from "./item-lines-table";
 import type { DisposalFormValues } from "../disposal-form.schema";
+import { DISPOSAL_TYPE_CONFIG } from "../disposal.labels";
+import type { ItemStockType } from "../disposal.service";
 import { DisposalItemPicker } from "./disposal-item-picker";
 
 interface Option { value: string; label: string }
@@ -16,10 +18,11 @@ interface Props {
     locationLocked: boolean;
     today: string;
     disabled: boolean;
+    type?: ItemStockType;
 }
 
 /** The header group and the item table of a disposal (ui.md S7e): Gudang, Tanggal Kejadian, Alasan, Catatan, then the lines. A new Gudang clears the lines, because their Sisa belongs to the old one. */
-export function DisposalForm({ locations, locationsLoading, locationLocked, today, disabled }: Props) {
+export function DisposalForm({ locations, locationsLoading, locationLocked, today, disabled, type = "fg" }: Props) {
     const { control, watch, setValue } = useFormContext<DisposalFormValues>();
     const { errors } = useFormState({ control });
     const location = watch("location_slug");
@@ -35,7 +38,7 @@ export function DisposalForm({ locations, locationsLoading, locationLocked, toda
                 <TextareaForm name="notes" control={control} label="Catatan" maxLength={2000} disabled={disabled} error={errors.notes} />
             </div>
             <p className="text-sm text-muted-foreground">Barang diambil dari Gudang Reject. Stok berkurang setelah dokumen disetujui.</p>
-            <ItemLinesTable disabled={disabled} renderPicker={(picker) => <DisposalItemPicker locationSlug={location} taken={picker.taken} disabled={picker.disabled} onPick={picker.onPick} />} />
+            <ItemLinesTable disabled={disabled} quantityMode={DISPOSAL_TYPE_CONFIG[type].quantityMode} renderPicker={(picker) => <DisposalItemPicker type={type} locationSlug={location} taken={picker.taken} disabled={picker.disabled} onPick={picker.onPick} />} />
         </>
     );
 }

@@ -182,6 +182,41 @@ afterEach(() => {
     cleanup();
 });
 
+describe("WarehouseOpnameSection at the QC Warehouse (AC63, N8)", () => {
+    const QC_WAREHOUSE: ResponseWarehouseDTO = { ...WAREHOUSE, slug: "gudang-qc", name: "Gudang QC", stock_role: "QC_INCOMING" };
+
+    function renderQc(warehouse: ResponseWarehouseDTO) {
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        return render(
+            <JotaiProvider store={createStore()}>
+                <QueryClientProvider client={qc}>
+                    <WarehouseOpnameSection warehouse={warehouse} opnamePage={1} onOpnamePageChange={opnamePageChange} />
+                </QueryClientProvider>
+            </JotaiProvider>,
+        );
+    }
+
+    it("shows the history and the plan button, and reads the opnames of the QC Warehouse", async () => {
+        perms.held = new Set([PERMISSIONS.warehouse.opnameRead, PERMISSIONS.warehouse.opnameWrite]);
+        renderQc(QC_WAREHOUSE);
+        expect(await screen.findByRole("heading", { name: "Riwayat Stock Opname" })).toBeDefined();
+        expect(screen.getByRole("button", { name: /Rencanakan Opname/ })).toBeDefined();
+        expect(await screen.findByRole("link", { name: "SO-202610-00003" })).toBeDefined();
+        expect(stockOpnameService.list.mock.calls[0]).toEqual([{ warehouse: "gudang-qc", view: "active", take: 1 }]);
+    });
+
+    it("shows nothing without warehouse:opname:read", () => {
+        perms.held = new Set();
+        const { container } = renderQc(QC_WAREHOUSE);
+        expect(container.textContent).toBe("");
+    });
+
+    it("shows nothing for a QC Warehouse in the trash", () => {
+        const { container } = renderQc({ ...QC_WAREHOUSE, deleted_at: new Date("2026-02-01") });
+        expect(container.textContent).toBe("");
+    });
+});
+
 describe("WarehouseOpnameSection stock period of an ITEM opname", () => {
     it("shows a dash in the period column of an ITEM opname without a period (S4-F5)", async () => {
         const itemRow = listRow({ slug: "so-202612-00001", document_number: "SO-202612-00001", status: "POSTED", stock_domain: "ITEM", stock_period: null, scheduled_on: "2026-12-04", posted_at: new Date("2026-12-04T08:00:00Z") });
