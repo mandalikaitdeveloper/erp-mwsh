@@ -173,7 +173,7 @@ Notes (only decisions a skill template cannot show):
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING` (stacked on `feature/item-s4-po-qc` until #930 merges; then merge `origin/staging` into the branch and rename M1 per N1, L138)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (O3, 2026-12-15; Redis 6382 without persistence): contract/feature worktree `Items-S4-2`: dev `flamboyan_s42_contract`, test `flamboyan_s42_contract_test`, Redis 6382 DB 6 dev / DB 7 test, API port 3330. be and fe worktrees: set at O5. Each index checked with `dbsize` = 0 before use (L105)
 
 ## GitHub
 
