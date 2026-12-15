@@ -129,7 +129,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle; roster 2026-12-15 expects 1 = Full execution)
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-15; one PR at the end for plans a, b, c)
 - Transport: `orca` (workers through `orca worker-start`; codex reviewers as Orca workers in a detached review worktree)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5 (SA and ARC, this session)

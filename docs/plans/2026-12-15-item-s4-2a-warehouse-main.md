@@ -155,7 +155,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle; roster 2026-12-15 expects 1 = Full execution)
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-15; one PR at the end for plans a, b, c)
 - Transport: `orca` (workers through `orca worker-start`; codex reviewers as Orca workers in a detached review worktree)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5 (SA and ARC, this session)
@@ -179,7 +179,7 @@ Notes (only decisions a skill template cannot show):
 
 - Milestone: #81
 - Phase issues: SA #931 (closed at the SA hand-off), ARC #932, BE #933, FE #934, QA #935
-- Issues: `PENDING` (track issues after the approval, `github-tracking` → Plan approved)
+- Issues: contract #936, be #937, fe #938, docs #939, qa #940
 - Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
