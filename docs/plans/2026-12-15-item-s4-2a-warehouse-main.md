@@ -143,6 +143,11 @@ Notes (only decisions a skill template cannot show):
   'QC_INCOMING'` returns at most one row; else M1 stops. After the deploy the administrator sets both marks (flow.md →
   Rollout (S4-2)). Rollout note only.
 
+- N10 (T8 finding, 2026-12-15). `resetDatabase()` (`apps/api/src/test/setup.ts`) runs once per bun process, not per test
+  file, so a QC Warehouse row created in one file is seen by the next. The one-QC guard therefore needs the fixtures
+  `ensureQcWarehouse` (revives a trashed or demoted QC row) and `demoteQcWarehouse` (`apps/api/src/test/fixtures/qc-warehouse.ts`, T8).
+  Plans b and c use the same fixtures; T9 adds the 409 `WAREHOUSE_QC_INCOMING_EXISTS` route tests.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -199,3 +204,4 @@ Notes (only decisions a skill template cannot show):
 | self-review FE | T18 | claude:claude-opus-5-5 | `542a115ec` → `ef0519654` (fe) | `frontend-security-review`, web typecheck, build, `check:parity`, `check:conventions`, `check:security` | 0 (all) | Evidence `docs/reviews/2026-12-15-item-s4-2a-warehouse-main-fe-security.md` PASS; L230 checklist; visual pending (QA). A worker was dispatched for T18 by mistake and cancelled before any change |
 | fe CODE review r1–r2 | – | codex:gpt-6-luna high | `ef0519654` → `9ab8eac67` | Orca workers, 4 slices r1, 2 slices r2 | 0 | `docs/reviews/2026-12-15-item-s4-2a-fe-code-r1.md`; FA1-f4-F1 accepted (fix `9ab8eac67`), FA1-f1-F1 rejected (reviewer agreed); APPROVED r2; security-quality PASS at `ac7b5fc1c` |
 | T19 | T19 | claude:claude-opus-5-5 | `ac7b5fc1c` (fe) → merge `2a15638bb` | `git merge --no-ff feature/item-s4-2-qc-a-fe` | 0 | FE hand-off after its CODE review; FE stops |
+| T8 | T8 | claude:sonnet (Orca) | `03370e995` → `22f1d78ec` (be) | `test src/test/warehouse src/test/purchase src/test/qc`, API typecheck | 0 / 0 | RED 529 fail of 4924 → GREEN 5093 pass; tsc 0. Finding: resetDatabase() runs once per bun process, not per file (N3 assumption wrong) → `demoteQcWarehouse`, `ensureQcWarehouse` revives a trashed or demoted QC row; A7 "first QC by name" replaced by two tests (one QC stored, P2002 on a second). 409 `WAREHOUSE_QC_INCOMING_EXISTS` tests move to T9 (service). Write used on qc-warehouse.ts (recorded) |
