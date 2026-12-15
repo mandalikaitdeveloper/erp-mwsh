@@ -133,6 +133,7 @@ describe("ResponseQCIssueSchema", () => {
         issued_qty: 5, returned_qty: 2, settled_qty: 1, outstanding_qty: 2, item_unit_qty: 2500,
         returns: [{ slug: "return-a", qty: 2, notes: null, occurred_on: "2026-10-08", created_by: "qc@test.local", created_at: "2026-10-08T02:00:00.000Z", reversed: false }],
         settlements: [{ slug: "settlement-a", qty: 1, reason: "Habis dipakai", occurred_on: "2026-10-09", created_by: "qc@test.local", created_at: "2026-10-09T02:00:00.000Z", reversed: false }],
+        released_qty: 0, releases: [],
       }],
       corrections: [],
       timeline: [],
@@ -145,7 +146,7 @@ describe("ResponseQCIssueSchema", () => {
   test("still parses a historic item that took REJECT stock", () => {
     const item = {
       slug: "issue-item-r", lot: lotReference, source_condition: "REJECT", issued_qty: 1, returned_qty: 0, settled_qty: 0, outstanding_qty: 0,
-      item_unit_qty: 500, returns: [], settlements: [],
+      item_unit_qty: 500, returns: [], settlements: [], released_qty: 0, releases: [],
     };
     expect(ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0]?.source_condition).toBe("REJECT");
   });
@@ -155,7 +156,7 @@ describe("ResponseQCIssueSchema", () => {
   test("AC35: an item lot reference has no rm object; the issue line shows item_unit_qty", () => {
     const item = {
       slug: "issue-item-i", lot: lotReference, source_condition: "GOOD", issued_qty: 1, returned_qty: 0, settled_qty: 0,
-      outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [],
+      outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [], released_qty: 0, releases: [],
     };
     const parsed = ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0];
     expect(parsed?.lot).not.toHaveProperty("rm");
@@ -169,7 +170,7 @@ describe("ResponseQCIssueSchema", () => {
   test("T32: the issue line item_unit_qty and the lot reference item fields are required; rm is dropped", () => {
     const item = {
       slug: "issue-item-i", lot: lotReference, source_condition: "GOOD", issued_qty: 1, returned_qty: 0, settled_qty: 0,
-      outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [],
+      outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [], released_qty: 0, releases: [],
     };
     const { item_unit_qty: _qty, ...withoutQty } = item;
     expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [withoutQty] }).success).toBe(false);
@@ -233,10 +234,10 @@ describe("RequestQCIssueReleaseSchema and RequestQCIssueReleaseReverseSchema (BR
   });
 });
 
-describe("ResponseQCIssueSchema release fields (BR48, L212)", () => {
+describe("ResponseQCIssueSchema release fields (BR48, L246)", () => {
   const line = {
     slug: "issue-item-a", lot: lotReference, source_condition: "GOOD", issued_qty: 5, returned_qty: 2, settled_qty: 0,
-    outstanding_qty: 3, item_unit_qty: 2500, returns: [], settlements: [],
+    outstanding_qty: 3, item_unit_qty: 2500, returns: [], settlements: [], released_qty: 0, releases: [],
   };
   // ui.md → Section "Rilis ke Good": releases[] per issue line, as returns[] and settlements[] (items[] is detail only).
   const releaseRow = {
@@ -245,8 +246,13 @@ describe("ResponseQCIssueSchema release fields (BR48, L212)", () => {
     reversed_by: null, reversed_at: null, reverse_reason: null,
   };
 
-  test("released_qty and releases[] on an issue line are optional", () => {
+  // S4-2c T21: both tracks fill the release fields, so the final contract makes them required.
+  test("released_qty and releases[] on an issue line are required", () => {
     expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [line] }).success).toBe(true);
+    for (const key of ["released_qty", "releases"] as const) {
+      const { [key]: _field, ...withoutField } = line;
+      expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [withoutField] }).success, key).toBe(false);
+    }
     const parsed = ResponseQCIssueSchema.parse({ ...issue, items: [{ ...line, released_qty: 1.5, releases: [releaseRow] }] });
     expect(parsed.items?.[0]?.released_qty).toBe(1.5);
     expect(parsed.items?.[0]?.releases?.[0]?.created_at).toBeInstanceOf(Date);

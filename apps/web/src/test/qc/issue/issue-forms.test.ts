@@ -40,7 +40,6 @@ describe("release helpers (BR48, AC62)", () => {
   test("releasableQty is returned minus released, rounded to 2 decimals, never below 0", () => {
     expect(releasableQty({ returned_qty: 0.6, released_qty: 0.2 })).toBe(0.4);
     expect(releasableQty({ returned_qty: 0.3, released_qty: 0.1 })).toBe(0.2);
-    expect(releasableQty({ returned_qty: 0.6 })).toBe(0.6);
     expect(releasableQty({ returned_qty: 0.6, released_qty: 0.6 })).toBe(0);
   });
 

@@ -191,9 +191,9 @@ const QCIssueItemResponseSchema = z.object({
   item_unit_qty: z.number().nonnegative(),
   returns: z.array(QCIssueReturnResponseSchema),
   settlements: z.array(QCIssueSettlementResponseSchema),
-  // S4-2c (BR48): optional in the contract lock (L212); the release task fills them.
-  released_qty: RMStockBalanceQuantitySchema.optional(),
-  releases: z.array(QCIssueReleaseResponseSchema).optional(),
+  // S4-2c (BR48): required after both tracks merged (T21, L246); the release is the only writer of released_qty.
+  released_qty: RMStockBalanceQuantitySchema,
+  releases: z.array(QCIssueReleaseResponseSchema),
 });
 
 const QCIssueCorrectionResponseSchema = z.object({

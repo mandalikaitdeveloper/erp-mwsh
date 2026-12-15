@@ -41,7 +41,7 @@ export const buildEventItems = (rows: readonly EventRow[]) =>
 type ReleaseLine = Pick<NonNullable<ResponseQCIssueDTO["items"]>[number], "returned_qty" | "released_qty">;
 
 /** Returned − released of one issue line, in the line unit: the maximum of a release (BR48). UX only; the API checks under lock. */
-export const releasableQty = (line: ReleaseLine): number => Math.max(0, Math.round((line.returned_qty - (line.released_qty ?? 0)) * 100) / 100);
+export const releasableQty = (line: ReleaseLine): number => Math.max(0, Math.round((line.returned_qty - line.released_qty) * 100) / 100);
 
 /** "Lepas ke Good" shows on a LOAN line with a returned quantity not released yet, while the issue is not reversed (BR48). */
 export const canReleaseLine = (issue: Pick<ResponseQCIssueDTO, "type" | "status">, line: ReleaseLine): boolean =>

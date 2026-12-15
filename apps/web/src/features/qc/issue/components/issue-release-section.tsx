@@ -73,7 +73,7 @@ export function IssueReleaseSection({ issue, canReverse, onReverse }: {
   canReverse: boolean;
   onReverse: (target: ReleaseTarget) => void;
 }) {
-  const rows = (issue.items ?? []).flatMap((item) => (item.releases ?? []).map((release) => ({ item, release })));
+  const rows = (issue.items ?? []).flatMap((item) => item.releases.map((release) => ({ item, release })));
   if (rows.length === 0) return null;
 
   return (

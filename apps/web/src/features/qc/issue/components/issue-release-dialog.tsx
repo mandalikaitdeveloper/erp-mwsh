@@ -76,7 +76,7 @@ export function IssueReleaseDialog({ open, onOpenChange, issue, itemSlug }: {
           <div className="rounded-md border border-border p-3 text-xs">
             <p className="text-sm font-bold text-foreground"><QCItemIdentity row={item.lot} /> · <span className="font-mono">{item.lot.lot_code}</span></p>
             <p className="text-muted-foreground">
-              Kembali {qcQty(item.lot, item.returned_qty)} · sudah dilepas {qcQty(item.lot, item.released_qty ?? 0)} · maksimum{" "}
+              Kembali {qcQty(item.lot, item.returned_qty)} · sudah dilepas {qcQty(item.lot, item.released_qty)} · maksimum{" "}
               <span className="font-bold text-foreground">{qcQty(item.lot, maximum)}</span>
             </p>
           </div>
