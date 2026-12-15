@@ -3,7 +3,7 @@ import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCInc
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
-import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { findMainWarehouse, warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { listDestinationWarehouseOptions } from "../internal/destination-warehouse.shared.js";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { lockStockWarehouse } from "../../../../lib/stock-ledger.js";
@@ -98,6 +98,7 @@ import {
     QC_ITEM_FLOW_ERROR_CODE,
     ResponseQCIncomingSchema,
     type QCIncomingDecisionItemInputDTO,
+    type QCIncomingPenyerahanSummaryDTO,
     type QCSamplingPlanDTO,
     type QCSamplingPlanStoredDTO,
     type QueryQCIncomingDTO,
@@ -257,6 +258,15 @@ const incomingInclude = {
         select: { slug: true, event_type: true, actor_email: true, created_at: true, lot: { select: { slug: true } } },
     },
     attachments: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
+    // S4-2 (BR40): the DRAFT and the posted documents of this incoming; the lines are on the Penyerahan detail.
+    penyerahan: {
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        select: {
+            slug: true, penyerahan_number: true, status: true, destination_kind: true, submitted_at: true, submitted_by: true,
+            destination_warehouse: { select: { slug: true, name: true } },
+            _count: { select: { lines: true } },
+        },
+    },
 } satisfies Prisma.QCIncomingInclude;
 
 type IncomingListRow = Prisma.QCIncomingGetPayload<{ select: typeof incomingListSelect }>;
@@ -493,7 +503,30 @@ async function samplingPlanSourceFor(client: QCClient, row: IncomingRow, known?:
 
 /** The detail answer of one loaded Incoming: its coverage, its sampling plans, then the projection. */
 async function projectIncoming(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
-    return mapIncoming(row, await coverageFor(client, [row]), await samplingPlanSourceFor(client, row, known));
+    const mapped = mapIncoming(row, await coverageFor(client, [row]), await samplingPlanSourceFor(client, row, known));
+    return { ...mapped, penyerahan: await mapPenyerahanSummaries(client, row.penyerahan) };
+}
+
+/**
+ * The Penyerahan documents of the detail (BR44): the stored destination Warehouse, or for a DRAFT the main holder of the type now
+ * (null when none). The holder of a type is read once, and only when a DRAFT needs it.
+ */
+async function mapPenyerahanSummaries(client: QCClient, rows: IncomingRow["penyerahan"]): Promise<QCIncomingPenyerahanSummaryDTO[]> {
+    const holders = new Map<QCDestinationKind, { slug: string; name: string } | null>();
+    for (const kind of new Set(rows.filter((row) => row.status === "DRAFT").map((row) => row.destination_kind))) {
+        const holder = await findMainWarehouse(client, kind === "RM" ? "RAW_MATERIAL" : "FINISH_GOODS");
+        holders.set(kind, holder ? { slug: holder.slug, name: holder.name } : null);
+    }
+    return rows.map((row) => ({
+        slug: row.slug,
+        penyerahan_number: row.penyerahan_number,
+        status: row.status,
+        destination_kind: row.destination_kind,
+        destination_warehouse: row.destination_warehouse ?? (row.status === "DRAFT" ? holders.get(row.destination_kind) ?? null : null),
+        line_count: row._count.lines,
+        submitted_at: row.submitted_at,
+        submitted_by: row.submitted_by,
+    }));
 }
 
 async function loadIncoming(client: QCClient, id: string, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {

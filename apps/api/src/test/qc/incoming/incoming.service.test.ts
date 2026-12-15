@@ -156,8 +156,10 @@ describe("QC Incoming list rows (ADR 0026 §3: the list read stays equal to the 
         expect(row(cancelled.slug).summary).toMatchObject({ sj_qty: 20, received_qty: 0, hold_qty: 0, lot_count: 0, supplier_open_qty: 100 });
         for (const item of list.items) {
             // The list row is the detail without the detail-only fields.
-            const { items, timeline, attachments, ...rest } = await incomingService.detail(item.slug, SYSTEM_ACTOR);
+            const { items, timeline, attachments, penyerahan, ...rest } = await incomingService.detail(item.slug, SYSTEM_ACTOR);
             expect(items).toBeDefined();
+            // S4-2b T17: `penyerahan[]` is detail-only too (the list row stays light).
+            expect(Array.isArray(penyerahan)).toBe(true);
             expect(item).toEqual(rest);
             expect(item).not.toHaveProperty("items");
         }

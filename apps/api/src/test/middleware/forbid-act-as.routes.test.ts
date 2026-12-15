@@ -83,7 +83,11 @@ const TRANSFER_ROUTES = [
 const OPNAME = "/api/app/warehouse/stock-opname";
 const OPNAME_ROUTES = [`POST ${OPNAME}/:slug/approve`, `POST ${OPNAME}/:slug/return`];
 
-const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES];
+// QC Penyerahan (S4-2b T17, S14): the submitter and the reverser are stored on the document and printed, so both writes refuse an act-as session.
+const PENYERAHAN = "/api/app/qc/penyerahan";
+const PENYERAHAN_ROUTES = [`POST ${PENYERAHAN}/:slug/submit`, `POST ${PENYERAHAN}/:slug/reverse`];
+
+const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];
