@@ -3,14 +3,14 @@
 Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md); precedent: [S3b data](../../forecast/rm-items/data.md).
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Migrations:
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a implemented, S4-2b and S4-2c planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Migrations:
 
 - **S4-1** `20261214140000_po_qc_item_key` (implemented): the item key and the line unit on the PO line, the item key on the QC chain, and the
   removal of the integration purchase order scopes from stored API keys. Additive for the key chain: no table is
   created, renamed, or dropped, and no PO or QC row is inserted, updated, or deleted.
 - **S4-1** `20261214140100_po_line_sku_snapshot_length` (implemented): `rm_code_snapshot` VARCHAR(50) → VARCHAR(100)
   (plan N10, Field meaning below).
-- **S4-2 M1** `warehouse_main_mark_qc_guard` (planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)), phase P1): the main mark `warehouses.main_kind` and the
+- **S4-2 M1** `warehouse_main_mark_qc_guard` (implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)), phase P1): the main mark `warehouses.main_kind` and the
   one QC Warehouse guard. Owned by [warehouse supply data](../../warehouse/supply/data.md#main-mark-s4-2); the QC guard
   is in [One QC Warehouse](#one-qc-warehouse-s4-2) below. No row is updated.
 - **S4-2 M2** `qc_item_flow_penyerahan` (planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)), phase P2): the receipt link to an item stock movement, the
@@ -112,7 +112,7 @@ gets one more check: an item with PO lines answers 409 `ITEM_HAS_PURCHASE` befor
 
 ## S4-2 model
 
-Status of this section and the sections below: planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md) for P1, [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) for P2, [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md) for P4). Phase per item: P1, P2, or P4 ([flow.md → Delivery](flow.md#delivery-s4-2)).
+Status of this section and the sections below: P1 implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)); planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) for P2, [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md) for P4). Phase per item: P1, P2, or P4 ([flow.md → Delivery](flow.md#delivery-s4-2)).
 
 ```mermaid
 erDiagram

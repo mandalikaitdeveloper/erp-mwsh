@@ -8063,6 +8063,48 @@
           "response": []
         },
         {
+          "name": "Set Main Warehouse (Gudang Utama)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"main_kind\": \"RAW_MATERIAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/main",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "warehouse",
+                "gudang-jakarta-pusat",
+                "main"
+              ]
+            },
+            "description": "Sets the main mark of one Warehouse type (warehouse supply BR9-BR13). main_kind is RAW_MATERIAL (Gudang Utama RM) or FINISH_GOODS (Gudang Utama FG). The mark moves from its current holder to this Warehouse in one transaction. Needs warehouse:update and warehouse:read, scope Semua gudang. The Warehouse response carries main_kind (null or the type). Errors: 409 WAREHOUSE_HAS_SUPPLY, 409 WAREHOUSE_MAIN_LOCKED (on PUT and DELETE of a holder), 409 CONFLICT, 422 WAREHOUSE_MAIN_INVALID."
+          },
+          "response": []
+        },
+        {
           "name": "Soft Delete Warehouse",
           "request": {
             "method": "DELETE",

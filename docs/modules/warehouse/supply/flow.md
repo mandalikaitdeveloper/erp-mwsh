@@ -1,7 +1,7 @@
 # Warehouse supply — Flows
 
 Every item below is implemented (plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`), except
-[Main mark move (S4-2)](#main-mark-move-s4-2), which is planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)). The relation has no status and no job.
+[Main mark move (S4-2)](#main-mark-move-s4-2), which is implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)). The relation has no status and no job.
 
 ## Relation save (`PUT /api/app/warehouse/:slug` with a relation field)
 
@@ -76,7 +76,7 @@ The transfer reads `warehouse_supplies` with its own query; it imports no servic
 
 ## Main mark move (S4-2)
 
-Status: planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)), phase P1. README BR9–BR13. `POST /api/app/warehouse/:slug/main` ([api.md](api.md#main-mark-s4-2)).
+Status: implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)), phase P1. README BR9–BR13. `POST /api/app/warehouse/:slug/main` ([api.md](api.md#main-mark-s4-2)).
 Precedent: the default move of the sampling standard under `FOR UPDATE` (`sampling-standard.service.ts:195-199`) and the
 lock set check of the relation save above.
 
@@ -112,18 +112,18 @@ Guards of other writes (S4-2):
 
 | Write | Guard | Lock | Status |
 |---|---|---|---|
-| Relation save (`supplies_to_warehouse_slugs`, `supplied_from_warehouse_slugs`) | A holder as the receiver, from either side, answers 400 `WAREHOUSE_SUPPLY_INVALID` (BR12): a partner in `supplies_to_warehouse_slugs` that holds a mark, or a non-empty `supplied_from_warehouse_slugs` on a holder. Read `main_kind` of the locked partners in step 5 of the relation save | step 3 of the relation save (sorted `FOR UPDATE` of the edited row and every partner): the same row lock as the move, so the two serialize | planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
-| Soft delete, `stock_role` change, type removal of a holder | 409 `WAREHOUSE_MAIN_LOCKED` (BR13); CHECK `warehouses_main_kind_check` as backstop | the existing `FOR UPDATE` of the row | planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
-| Create, or `stock_role` change to `QC_INCOMING` | 409 `WAREHOUSE_QC_INCOMING_EXISTS` while another QC_INCOMING row exists (po-qc-items BR35); the partial unique `warehouses_one_qc_incoming_key` maps its P2002 to the same code | the existing row lock; the index decides a parallel create | planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
+| Relation save (`supplies_to_warehouse_slugs`, `supplied_from_warehouse_slugs`) | A holder as the receiver, from either side, answers 400 `WAREHOUSE_SUPPLY_INVALID` (BR12): a partner in `supplies_to_warehouse_slugs` that holds a mark, or a non-empty `supplied_from_warehouse_slugs` on a holder. Read `main_kind` of the locked partners in step 5 of the relation save | step 3 of the relation save (sorted `FOR UPDATE` of the edited row and every partner): the same row lock as the move, so the two serialize | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
+| Soft delete, `stock_role` change, type removal of a holder | 409 `WAREHOUSE_MAIN_LOCKED` (BR13); CHECK `warehouses_main_kind_check` as backstop | the existing `FOR UPDATE` of the row | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
+| Create, or `stock_role` change to `QC_INCOMING` | 409 `WAREHOUSE_QC_INCOMING_EXISTS` while another QC_INCOMING row exists (po-qc-items BR35); the partial unique `warehouses_one_qc_incoming_key` maps its P2002 to the same code | the existing row lock; the index decides a parallel create | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
 
 Cross-module readers (S4-2):
 
 | Reader | Read | Lock | Status |
 |---|---|---|---|
-| Destination options of Purchase and QC | Live rows with `main_kind` set, at most two | none, read only | planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
+| Destination options of Purchase and QC | Live rows with `main_kind` set, at most two | none, read only | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
 | Shipment save, `Penyerahan` submit (po-qc-items BR34) | The holder of one type: `SELECT … WHERE main_kind = $1 AND deleted_at IS NULL FOR SHARE`; an empty result is read once more. Reason: a move that committed during the wait drops the old row, and the first snapshot does not hold the new row. Still empty: 409 `WAREHOUSE_MAIN_NOT_SET` | `FOR SHARE`, so a move (`FOR UPDATE`) waits for the save, or the save waits for the move and then reads the new holder | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)) |
 | `Terima Fisik` destination change (po-qc-items BR13) | The holders that the changed rows name, `FOR SHARE`. A slug that is not the holder of an allowed type answers 422 `QC_DESTINATION_NOT_ALLOWED`. `Terima Fisik` never answers 409 `WAREHOUSE_MAIN_NOT_SET`: it needs the live QC Warehouse only (BR35) | `FOR SHARE`, as above | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)) |
-| Transfer route check | No change: a holder has no "Dipasok dari" row (BR12) | as today | planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), no change) |
+| Transfer route check | No change: a holder has no "Dipasok dari" row (BR12) | as today | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), no change) |
 
 The reader helper lives in `apps/api/src/lib/warehouse-destination.ts` (A08: it imports no module). DRP, the Forecast,
 and the outlet replenishment do not read the mark.

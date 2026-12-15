@@ -112,6 +112,8 @@ Batal @muted | Simpan @primary
 
 ### Detail Gudang and Gudang list — main mark (S4-2, Revision 2026-12-15)
 
+Status: implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)).
+
 Floorplan: object page (unchanged). One header action and one dialog with one field (DS-F04).
 
 ```wireframe
