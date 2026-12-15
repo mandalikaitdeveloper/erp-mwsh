@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Prisma, type ItemType } from "@prisma/client";
+import { Prisma, type ItemType, type WarehouseStockRole } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { addPeriodMonths, currentPeriodMonth, periodMonthDiff } from "@erp/shared/lib/period-month";
 import { AppError, BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
@@ -13,6 +13,7 @@ import {
     ITEM_STOCK_SUMMARY_MAX_MONTHS,
     type QueryItemStockCardDTO,
     type QueryItemStockDTO,
+    type QueryItemStockLocationsDTO,
     type QueryItemStockSummaryDTO,
     type RequestItemStockReportDTO,
     type RequestItemStockSummaryReportDTO,
@@ -371,20 +372,23 @@ export const ITEM_STOCK_LOCATIONS_MAX = 500;
 
 /**
  * Live STANDARD Warehouses for the filter, the panels, and the import page (api.md → Endpoints).
+ * `purpose=disposal` adds the live QC Warehouse for the disposal form only (S4-2c N3, BR47); every other list stays STANDARD only (BR50).
+ * The QC Warehouse is one row (BR35), so it does not count against the bound.
  * @throws BadRequestError with code STOCK_LOCATIONS_TOO_MANY when more than ITEM_STOCK_LOCATIONS_MAX Warehouses are live.
  */
-export async function locations(): Promise<ResponseItemStockLocationsDTO> {
-    // One row more than the bound proves the bound is passed (take has a hard maximum, D10).
-    const rows = await prisma.warehouse.findMany({
-        where: { deleted_at: null, stock_role: "STANDARD" },
-        select: { slug: true, name: true },
+export async function locations(purpose?: QueryItemStockLocationsDTO["purpose"]): Promise<ResponseItemStockLocationsDTO> {
+    const roles: WarehouseStockRole[] = purpose === "disposal" ? ["STANDARD", "QC_INCOMING"] : ["STANDARD"];
+    // Two rows more than the bound prove it is passed, with the one QC Warehouse in the list (take has a hard maximum, D10).
+    const found = await prisma.warehouse.findMany({
+        where: { deleted_at: null, stock_role: { in: roles } },
+        select: { slug: true, name: true, stock_role: true },
         orderBy: [{ name: "asc" }, { slug: "asc" }],
-        take: ITEM_STOCK_LOCATIONS_MAX + 1,
+        take: ITEM_STOCK_LOCATIONS_MAX + 2,
     });
-    if (rows.length > ITEM_STOCK_LOCATIONS_MAX) {
+    if (found.filter((row) => row.stock_role === "STANDARD").length > ITEM_STOCK_LOCATIONS_MAX) {
         throw new BadRequestError(`Gudang lebih dari ${ITEM_STOCK_LOCATIONS_MAX}, daftar lokasi tidak dapat ditampilkan`, "STOCK_LOCATIONS_TOO_MANY");
     }
-    return { locations: rows };
+    return { locations: found.map(({ slug, name }) => ({ slug, name })) };
 }
 
 // Reports (BR36): every row of the view, as the screen filters it. Each report runs in one read-only RepeatableRead
