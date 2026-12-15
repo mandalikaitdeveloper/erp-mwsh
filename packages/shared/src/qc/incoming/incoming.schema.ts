@@ -12,8 +12,10 @@ import {
   QCIncomingCoverageRuleEnumSchema,
   QCIncomingStatusEnumSchema,
   QCInspectionLevelEnumSchema,
+  QCPenyerahanStatusEnumSchema,
 } from "../../enums.js";
 import { PurchaseItemQuantitiesSchema } from "../../purchase/po/item-quantities.schema.js";
+import { purchaseItemLineFieldsOptional } from "../../purchase/po/item-options.schema.js";
 import {
   RMStockBalanceQuantitySchema,
   RMStockNonnegativeQuantitySchema,
@@ -49,6 +51,24 @@ export type QCSignedQuantityDTO = z.infer<typeof QCSignedQuantitySchema>;
 export const QCWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string() });
 export type QCWarehouseReferenceDTO = z.infer<typeof QCWarehouseReferenceSchema>;
 
+// S4-2 error codes of the item flow on the receive, count, decision, and correction paths (api.md → Error codes (S4-2)).
+// The Penyerahan codes are in qc/penyerahan/penyerahan.schema.ts.
+export const QC_ITEM_FLOW_ERROR_CODE = {
+  // 422: a destination that is not the main holder of an allowed type (BR13).
+  QC_DESTINATION_NOT_ALLOWED: "QC_DESTINATION_NOT_ALLOWED",
+  // 409 "Gudang utama belum diatur": the main holder of a needed type is missing (BR34). Terima Fisik never answers it.
+  WAREHOUSE_MAIN_NOT_SET: "WAREHOUSE_MAIN_NOT_SET",
+  // 422: the item-unit quantity is not whole for an FG item or has more than 2 decimals for an RM item (BR15).
+  QC_ITEM_UNIT_QTY_INVALID: "QC_ITEM_UNIT_QTY_INVALID",
+  // 409: a decision correction on a lot with a posted Penyerahan that is not reversed (BR45).
+  QC_LOT_HANDED_OVER: "QC_LOT_HANDED_OVER",
+} as const;
+export type QCItemFlowErrorCode = (typeof QC_ITEM_FLOW_ERROR_CODE)[keyof typeof QC_ITEM_FLOW_ERROR_CODE];
+
+// S4-2 item identity of a QC row (BR29). Optional until T32 (L212); the RM and FG fields are deprecated until then.
+// item_unit_qty is the accepted quantity of the incoming item or lot in the item unit (AC35: 3 ROLL × 500/1 = 1500).
+const qcItemRowFields = purchaseItemLineFieldsOptional;
+
 // Destination warehouse of an incoming item or lot (part B): the stock kind comes with it.
 export const QCDestinationWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema });
 export type QCDestinationWarehouseReferenceDTO = z.infer<typeof QCDestinationWarehouseReferenceSchema>;
@@ -76,13 +96,20 @@ export const QCLotReferenceSchema = z.object({
   po_slug: z.string(),
   po_number: z.string().nullable(),
   sj_number: z.string(),
-  rm: QCRawMaterialReferenceSchema,
+  // Deprecated (S4-2, BR29): absent on an item lot; T32 removes it.
+  rm: QCRawMaterialReferenceSchema.optional(),
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for a lot of an old arrival; a new arrival takes the destination of its shipment (shipment-arrival).
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
   // Additive: the stock kind the lot becomes at the receive, and the paired FG of an FG lot.
   destination_kind: QCDestinationKindEnumSchema.optional(),
+  // Deprecated (S4-2, BR29): absent on an item lot; T32 removes it.
   fg: QCFinishedGoodReferenceSchema.nullable().optional(),
+  // S4-2 (BR29, AC35): the item identity of the lot. The goods issue line carries its own item_unit_qty.
+  item: qcItemRowFields.item,
+  unit: qcItemRowFields.unit,
+  item_unit_ratio: qcItemRowFields.item_unit_ratio,
+  item_unit: qcItemRowFields.item_unit,
 });
 export type QCLotReferenceDTO = z.infer<typeof QCLotReferenceSchema>;
 
@@ -414,8 +441,10 @@ const QCIncomingLotResponseSchema = z.object({
   counts: z.array(QCIncomingCountResponseSchema),
   decisions: z.array(QCIncomingDecisionResponseSchema),
   corrections: z.array(QCIncomingCorrectionResponseSchema),
-  // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse.
+  // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse. Deprecated (S4-2, BR29).
   fg: QCFinishedGoodReferenceSchema.nullable().optional(),
+  // S4-2 (BR29, AC35): the item identity; item_unit_qty is accepted_qty in the item unit.
+  ...qcItemRowFields,
   // Additive (part B): the destination of a DIRECT lot; null or absent for an old row.
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the live plan of a lot with HOLD, else the stored plan of its latest decision that is not corrected.
@@ -426,7 +455,10 @@ const QCIncomingLotResponseSchema = z.object({
 const QCIncomingItemResponseSchema = z.object({
   slug: z.string(),
   po_item_slug: z.string(),
-  rm: QCRawMaterialReferenceSchema,
+  // Deprecated (S4-2, BR29): absent on an item row; T32 removes it.
+  rm: QCRawMaterialReferenceSchema.optional(),
+  // S4-2 (BR29, AC35): the item identity; item_unit_qty is accepted_qty in the item unit.
+  ...qcItemRowFields,
   sj_qty: RMStockBalanceQuantitySchema,
   allocated_qty: RMStockBalanceQuantitySchema,
   received_qty: RMStockBalanceQuantitySchema,
@@ -438,9 +470,25 @@ const QCIncomingItemResponseSchema = z.object({
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the PO item quantities of the one coverage source (receipt flow BR15).
   po_coverage: PurchaseItemQuantitiesSchema.optional(),
-  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair. Deprecated (S4-2, BR29).
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
+
+// S4-2 (BR40, ui.md → Section "Penyerahan"): one DRAFT or posted Penyerahan of the incoming. The lines are on the
+// Penyerahan detail.
+export const QCIncomingPenyerahanSummarySchema = z.object({
+  slug: z.string(),
+  // Null in DRAFT.
+  penyerahan_number: z.string().nullable(),
+  status: QCPenyerahanStatusEnumSchema,
+  destination_kind: QCDestinationKindEnumSchema,
+  // Stored at submit; for a DRAFT the current main holder of the type, or null when none (BR44).
+  destination_warehouse: QCWarehouseReferenceSchema.nullable(),
+  line_count: z.number().int().nonnegative(),
+  submitted_at: zDate.nullable(),
+  submitted_by: z.string().nullable(),
+});
+export type QCIncomingPenyerahanSummaryDTO = z.infer<typeof QCIncomingPenyerahanSummarySchema>;
 
 // Condition balances, Goods Issue, and supplier coverage stay separate (contract §7).
 const QCIncomingSummarySchema = z.object({
@@ -507,6 +555,8 @@ export const ResponseQCIncomingSchema = z.object({
   items: z.array(QCIncomingItemResponseSchema).optional(),
   timeline: z.array(QCTimelineEventSchema).optional(),
   attachments: z.array(ResponseQCAttachmentSchema).optional(),
+  // Detail, additive (S4-2, BR40): the DRAFT and the posted Penyerahan documents of the incoming.
+  penyerahan: z.array(QCIncomingPenyerahanSummarySchema).optional(),
   // Mutation responses: true when an idempotent replay returns the first result.
   replayed: z.boolean().optional(),
 });

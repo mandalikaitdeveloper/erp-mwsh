@@ -225,7 +225,7 @@ const CATALOG = {
   qc: {
     incomingRead: { key: "qc:incoming:read", description: "Lihat Incoming QC dan lot", group: "QC — Incoming" },
     incomingCreate: { key: "qc:incoming:create", description: "Catat dan ubah kedatangan dari PO", group: "QC — Incoming" },
-    incomingReceive: { key: "qc:incoming:receive", description: "Terima fisik kedatangan ke HOLD gudang QC", group: "QC — Incoming" },
+    incomingReceive: { key: "qc:incoming:receive", description: "Terima fisik kedatangan ke gudang QC", group: "QC — Incoming" },
     incomingCount: { key: "qc:incoming:count", description: "Catat hitung kuantitas lot", group: "QC — Incoming" },
     incomingDecide: { key: "qc:incoming:decide", description: "Tetapkan jumlah GOOD dan REJECT lot", group: "QC — Incoming" },
     incomingCorrect: { key: "qc:incoming:correct", description: "Koreksi penerimaan, hitung, atau keputusan lot", group: "QC — Incoming" },
@@ -236,6 +236,10 @@ const CATALOG = {
     issueReturn: { key: "qc:issue:return", description: "Catat pengembalian pinjaman", group: "QC — Goods Issue" },
     issueSettle: { key: "qc:issue:settle", description: "Selesaikan sisa pinjaman sebagai pemakaian", group: "QC — Goods Issue" },
     issueReverse: { key: "qc:issue:reverse", description: "Balik pengeluaran, pengembalian, atau penyelesaian", group: "QC — Goods Issue" },
+    // S4-2 Penyerahan (po-qc-items api.md → Permission keys (S4-2)). Each route also checks the PO category key (S05).
+    penyerahanRead: { key: "qc:penyerahan:read", description: "Lihat Penyerahan QC ke gudang utama", group: "QC — Penyerahan" },
+    penyerahanSubmit: { key: "qc:penyerahan:submit", description: "Ajukan Penyerahan QC ke gudang utama", group: "QC — Penyerahan" },
+    penyerahanReverse: { key: "qc:penyerahan:reverse", description: "Balik Penyerahan QC", group: "QC — Penyerahan" },
     samplingStandardRead: { key: "qc:sampling-standard:read", description: "Lihat versi standar sampling", group: "QC — Standar Sampling" },
     samplingStandardWrite: { key: "qc:sampling-standard:write", description: "Buat, ubah, dan hapus draft standar sampling", group: "QC — Standar Sampling" },
     samplingStandardPublish: { key: "qc:sampling-standard:publish", description: "Terbitkan, jadikan default, arsipkan, dan pulihkan versi standar sampling", group: "QC — Standar Sampling" },

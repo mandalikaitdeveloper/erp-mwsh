@@ -142,6 +142,9 @@ const QCIssueItemResponseSchema = z.object({
   returned_qty: RMStockBalanceQuantitySchema,
   settled_qty: RMStockBalanceQuantitySchema,
   outstanding_qty: RMStockBalanceQuantitySchema,
+  // S4-2 (BR29, AC35): issued_qty in the item unit of the lot; the lot reference carries the item identity. Optional
+  // until T32 (L212).
+  item_unit_qty: z.number().nonnegative().optional(),
   returns: z.array(QCIssueReturnResponseSchema),
   settlements: z.array(QCIssueSettlementResponseSchema),
 });

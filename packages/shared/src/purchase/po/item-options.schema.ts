@@ -39,6 +39,16 @@ export const purchaseItemLineFields = {
   ...purchaseItemIdentityFields,
   unit: PurchaseUnitRefSchema,
 };
+// S4-2 transition (api.md → Item identity in QC responses, BR29, L212): the same fields, optional, on the QC incoming
+// item and lot, the goods issue lot reference, and the PO detail receipt row. The last S4-2b contract task (T32)
+// makes them required and removes the RM and FG fields.
+export const purchaseItemLineFieldsOptional = {
+  item: PurchaseItemRefSchema.optional(),
+  item_unit_ratio: PurchaseRatioTextSchema.optional(),
+  item_unit: PurchaseUnitRefSchema.optional(),
+  item_unit_qty: z.number().nonnegative().optional(),
+  unit: PurchaseUnitRefSchema.optional(),
+};
 
 // GET /api/app/purchase/po/item-options: the item picker of the PO line editor and the item filter (BR1, BR6, BR12).
 export const QueryPurchaseOrderItemOptionsSchema = z.object({

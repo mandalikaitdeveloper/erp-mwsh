@@ -23,7 +23,7 @@ import {
 import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
 import { ResponsePurchaseRejectFollowupSchema } from "./reject-followup/reject-followup.schema.js";
 import { PurchaseItemQuantitiesSchema } from "./item-quantities.schema.js";
-import { purchaseItemLineFields } from "./item-options.schema.js";
+import { purchaseItemLineFields, purchaseItemLineFieldsOptional } from "./item-options.schema.js";
 export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
   .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
@@ -570,12 +570,15 @@ const PurchaseOrderReceiptSummarySchema = z.object({
     z.object({
       slug: z.string(),
       po_item_slug: z.string(),
+      // Deprecated (S4-2, BR29): absent on an item receipt row; T32 removes it.
       rm: z.object({
         slug: z.string(),
         code: z.string().nullable(),
         name: z.string(),
         uom: z.string().nullable(),
-      }),
+      }).optional(),
+      // S4-2 (BR29, AC35): the item identity; item_unit_qty is qty in the item unit. Optional until T32 (L212).
+      ...purchaseItemLineFieldsOptional,
       type: z.enum(PurchaseReceiptType),
       qty: z.number().nonnegative(),
       missing_qty: z.number().nonnegative(),

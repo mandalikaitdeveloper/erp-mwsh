@@ -16,6 +16,8 @@ import {
   QCIssuePurpose,
   QCIssueStatus,
   QCIssueType,
+  QCPenyerahanStatus,
+  QCPenyerahanStatusEnumSchema,
 } from "../../enums.js";
 import {
   ParamQCIncomingSchema,
@@ -25,6 +27,7 @@ import {
   QC_INCOMING_RECEIVE_MAX_SJ_FILES,
   QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
+  QC_ITEM_FLOW_ERROR_CODE,
   QCIncomingDecisionItemInputSchema,
   QCIncomingItemInputSchema,
   type QCDestinationWarehouseReferenceDTO,
@@ -82,7 +85,8 @@ describe("QC enums", () => {
     expect(QCApprovalStage).toEqual(["QC", "RM"]);
     expect(QCApprovalDecision).toEqual(["APPROVED", "REJECTED"]);
     expect(QCAttachmentOwnerType).toEqual(["INCOMING", "ISSUE", "HANDOVER"]);
-    expect(QCAuditEventType).toHaveLength(24);
+    // S4-2b T4 (BR43): PENYERAHAN_POSTED and PENYERAHAN_REVERSED join the 24 earlier values.
+    expect(QCAuditEventType).toHaveLength(26);
   });
 
   test("enum schemas reject unknown values", () => {
@@ -710,5 +714,106 @@ describe("QC list shipment ETA (N2, BR19)", () => {
     for (const overdue_days of [0, -1, 1.5]) {
       expect(ResponseQCIncomingSchema.safeParse({ ...incoming, shipment: { ...shipment, overdue_days } }).success).toBe(false);
     }
+  });
+});
+
+// S4-2b T4 contract lock (api.md → Item identity in QC responses, BR29; Changed endpoints (S4-2)). Additive (L212):
+// the item fields and penyerahan[] are optional; the RM and FG fields are optional and deprecated until T32.
+describe("S4-2b item identity on QC incoming rows (BR29, AC35)", () => {
+  const identity = {
+    item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" as const },
+    unit: { id: 12, name: "ROLL" },
+    item_unit_ratio: { n: "500", d: "1" },
+    item_unit: { id: 3, name: "PCS" },
+    item_unit_qty: 1500,
+  };
+  const itemRow = {
+    slug: "incoming-item-a", po_item_slug: "poi-a", sj_qty: 3, allocated_qty: 0, received_qty: 3, accepted_qty: 3,
+    difference_qty: 0, lots: [{ ...lot, ...identity }], ...identity,
+  };
+
+  test("AC35: an item row and its lot carry the item identity and no rm object", () => {
+    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, items: [itemRow] });
+    const row = parsed.items?.[0];
+    expect(row?.rm).toBeUndefined();
+    expect(row?.item).toEqual(identity.item);
+    expect(row?.unit).toEqual(identity.unit);
+    expect(row?.item_unit_ratio).toEqual(identity.item_unit_ratio);
+    expect(row?.item_unit).toEqual(identity.item_unit);
+    expect(row?.item_unit_qty).toBe(1500);
+    expect(row?.lots[0]?.item?.sku).toBe("SHR-10");
+    expect(row?.lots[0]?.item_unit_qty).toBe(1500);
+  });
+
+  test("the item fields are optional; an old RM row still parses (deprecated fields)", () => {
+    const { item: _item, unit: _unit, item_unit_ratio: _ratio, item_unit: _itemUnit, item_unit_qty: _qty, ...bare } = itemRow;
+    const old = { ...bare, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" }, lots: [lot] };
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [old] }).success).toBe(true);
+  });
+
+  test("the item fields refuse bad values", () => {
+    const parse = (patch: object) => ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...itemRow, ...patch }] }).success;
+    expect(parse({ item: { ...identity.item, type: "WIP" } })).toBe(false);
+    expect(parse({ item_unit_ratio: { n: "0", d: "1" } })).toBe(false);
+    expect(parse({ unit: { id: 0, name: "ROLL" } })).toBe(false);
+    expect(parse({ item_unit_qty: -1 })).toBe(false);
+  });
+
+  test("the lot reference of a goods issue carries the item identity without rm", () => {
+    const reference = {
+      slug: "lot-a", lot_code: "LOT-202612-0001", supplier_batch: null, version: 1,
+      incoming_slug: "incoming-a", incoming_number: "QCI-202612-0001", po_slug: "po-a", po_number: "PO-202612-0001",
+      sj_number: "SJ-001", qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: null,
+      item: identity.item, unit: identity.unit, item_unit_ratio: identity.item_unit_ratio, item_unit: identity.item_unit,
+    };
+    const parsed = QCLotReferenceSchema.parse(reference);
+    expect(parsed.rm).toBeUndefined();
+    expect(parsed.item?.sku).toBe("SHR-10");
+    expect(parsed.item_unit_ratio).toEqual({ n: "500", d: "1" });
+  });
+});
+
+describe("S4-2b penyerahan[] on the QC incoming detail (BR40, AC49, AC55)", () => {
+  const draft = {
+    slug: "pyr-a", penyerahan_number: null, status: "DRAFT", destination_kind: "RM",
+    destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" }, line_count: 2, submitted_at: null, submitted_by: null,
+  };
+  const posted = {
+    ...draft, slug: "pyr-b", penyerahan_number: "QCP-202612-0001", status: "POSTED", line_count: 1,
+    submitted_at: "2026-12-15T03:00:00.000Z", submitted_by: "qc@test.local",
+  };
+
+  test("the detail lists the DRAFT and the posted documents", () => {
+    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, penyerahan: [draft, posted] });
+    expect(parsed.penyerahan?.map((row) => row.status)).toEqual(["DRAFT", "POSTED"]);
+    expect(parsed.penyerahan?.[1]?.submitted_at).toBeInstanceOf(Date);
+  });
+
+  test("the field is optional; a DRAFT without a main Warehouse has a null destination", () => {
+    expect(ResponseQCIncomingSchema.parse(incoming).penyerahan).toBeUndefined();
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, penyerahan: [{ ...draft, destination_warehouse: null }] }).success).toBe(true);
+  });
+
+  test("an unknown status or destination type is refused", () => {
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, penyerahan: [{ ...draft, status: "CANCELLED" }] }).success).toBe(false);
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, penyerahan: [{ ...draft, destination_kind: "WIP" }] }).success).toBe(false);
+  });
+
+  test("QCPenyerahanStatus matches the Prisma enum", () => {
+    expect([...QCPenyerahanStatus]).toEqual(["DRAFT", "POSTED", "REVERSED"]);
+    expect(QCPenyerahanStatusEnumSchema.safeParse("CANCELLED").success).toBe(false);
+    expect(QCAuditEventType).toContain("PENYERAHAN_POSTED");
+    expect(QCAuditEventType).toContain("PENYERAHAN_REVERSED");
+  });
+});
+
+describe("S4-2b QC item flow error codes (api.md → Error codes (S4-2))", () => {
+  test("names the codes of the receive, count, decision, and correction paths", () => {
+    expect(QC_ITEM_FLOW_ERROR_CODE).toEqual({
+      QC_DESTINATION_NOT_ALLOWED: "QC_DESTINATION_NOT_ALLOWED",
+      WAREHOUSE_MAIN_NOT_SET: "WAREHOUSE_MAIN_NOT_SET",
+      QC_ITEM_UNIT_QTY_INVALID: "QC_ITEM_UNIT_QTY_INVALID",
+      QC_LOT_HANDED_OVER: "QC_LOT_HANDED_OVER",
+    });
   });
 });

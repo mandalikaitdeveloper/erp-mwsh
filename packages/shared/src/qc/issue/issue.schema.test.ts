@@ -144,6 +144,27 @@ describe("ResponseQCIssueSchema", () => {
     expect(ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0]?.source_condition).toBe("REJECT");
   });
 
+  // S4-2b T4 (BR29, AC35): the lot reference carries the item identity, and the issue line its item-unit quantity.
+  // Additive (L212): every new field is optional; the rm object is optional and deprecated until T32.
+  test("AC35: an item lot reference has no rm object; the issue line shows item_unit_qty", () => {
+    const { rm: _rm, ...withoutRm } = lotReference;
+    const itemReference = {
+      ...withoutRm,
+      item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" },
+      unit: { id: 12, name: "ROLL" }, item_unit_ratio: { n: "500", d: "1" }, item_unit: { id: 3, name: "PCS" },
+    };
+    const item = {
+      slug: "issue-item-i", lot: itemReference, source_condition: "GOOD", issued_qty: 1, returned_qty: 0, settled_qty: 0,
+      outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [],
+    };
+    const parsed = ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0];
+    expect(parsed?.lot.rm).toBeUndefined();
+    expect(parsed?.lot.item?.sku).toBe("SHR-10");
+    expect(parsed?.lot.item_unit).toEqual({ id: 3, name: "PCS" });
+    expect(parsed?.item_unit_qty).toBe(500);
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...item, item_unit_qty: -1 }] }).success).toBe(false);
+  });
+
   test("rejects a response without the loan summary or with a negative outstanding quantity", () => {
     const { summary: _summary, ...withoutSummary } = issue;
     expect(ResponseQCIssueSchema.safeParse(withoutSummary).success).toBe(false);

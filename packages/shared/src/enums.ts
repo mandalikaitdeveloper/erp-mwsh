@@ -166,8 +166,10 @@ export const QCAuditEventType = [
   "INCOMING_CORRECTED", "ISSUE_POSTED", "ISSUE_RETURNED", "ISSUE_SETTLED", "ISSUE_REVERSED", "ISSUE_RETURN_REVERSED",
   "ISSUE_SETTLEMENT_REVERSED", "HANDOVER_CREATED", "HANDOVER_REVISED", "HANDOVER_SUBMITTED", "HANDOVER_QC_APPROVED",
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
-  "ATTACHMENT_ADDED", "ATTACHMENT_DELETED",
+  "ATTACHMENT_ADDED", "ATTACHMENT_DELETED", "PENYERAHAN_POSTED", "PENYERAHAN_REVERSED",
 ] as const;
+// S4-2 Penyerahan (po-qc-items data.md → Penyerahan tables): one step, no approval, no cancel (BR40, BR42).
+export const QCPenyerahanStatus = ["DRAFT", "POSTED", "REVERSED"] as const;
 // QC sampling standard (docs/modules/qc/sampling-standard/data.md → Enums; sampling-standard-simplify/data.md adds ARCHIVED
 // and the three event types). Each array matches the Prisma enum with the same name.
 export const QCSamplingStandardStatus = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
@@ -274,6 +276,7 @@ export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
 export const QCAttachmentOwnerTypeEnumSchema = z.enum(["INCOMING", "ISSUE"], { error: "Pemilik lampiran harus INCOMING atau ISSUE" });
 export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, atau OTHER" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
+export const QCPenyerahanStatusEnumSchema = z.enum(QCPenyerahanStatus, { error: "Status Penyerahan harus DRAFT, POSTED, atau REVERSED" });
 export const QCSamplingStandardStatusEnumSchema = z.enum(QCSamplingStandardStatus, { error: "Status standar sampling harus DRAFT, PUBLISHED, atau ARCHIVED" });
 export const QCInspectionLevelEnumSchema = z.enum(QCInspectionLevel, { error: "Level inspeksi harus S1, S2, S3, S4, I, II, atau III" });
 export const QCFullInspectionReasonEnumSchema = z.enum(QCFullInspectionReason, { error: "Alasan inspeksi penuh tidak valid" });
@@ -364,6 +367,7 @@ export type QCApprovalDecisionDTO = z.infer<typeof QCApprovalDecisionEnumSchema>
 export type QCAttachmentOwnerTypeDTO = z.infer<typeof QCAttachmentOwnerTypeEnumSchema>;
 export type QCAttachmentDocumentTypeDTO = z.infer<typeof QCAttachmentDocumentTypeEnumSchema>;
 export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
+export type QCPenyerahanStatusDTO = z.infer<typeof QCPenyerahanStatusEnumSchema>;
 export type QCSamplingStandardStatusDTO = z.infer<typeof QCSamplingStandardStatusEnumSchema>;
 export type QCInspectionLevelDTO = z.infer<typeof QCInspectionLevelEnumSchema>;
 export type QCFullInspectionReasonDTO = z.infer<typeof QCFullInspectionReasonEnumSchema>;
