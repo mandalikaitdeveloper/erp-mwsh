@@ -223,7 +223,7 @@ Notes (only decisions a skill template cannot show):
 
 - Milestone: #81
 - Phase issues: SA #931 (closed at the SA hand-off), ARC #932, BE #933, FE #934, QA #935
-- Issues: `PENDING` (track issues after the approval, `github-tracking` → Plan approved)
+- Issues: contract #941, be #942, fe #943, docs #944, qa #945
 - Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
