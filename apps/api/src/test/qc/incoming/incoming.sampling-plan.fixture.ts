@@ -5,7 +5,7 @@ import type { DecideIncomingInput } from "../../../modules/application/qc/incomi
 import { toQcResultJson } from "../../../modules/application/qc/internal/qc.shared.js";
 import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
 import type { Client } from "pg";
-import type { TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import type { ItemTrackingPoFixture as TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import type { QCSamplingAqlDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import {

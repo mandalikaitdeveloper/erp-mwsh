@@ -1,6 +1,7 @@
 import type { WarehouseType } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import * as trackingService from "../../modules/application/purchase/tracking/tracking.service.js";
+import type { ArrivalFilesInput } from "../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import { setMainWarehouse } from "../fixtures/main-warehouse.js";
 import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { poItemFixture } from "../purchase/po/po-item.fixture.js";
@@ -69,6 +70,11 @@ export type ItemShipmentInput = {
     items: Array<{ po_item_slug: string; quantity: number; destination_warehouse_slug?: string }>;
     key?: string;
     files?: boolean;
+    /** The files of the save when the default Surat Jalan PDF does not fit (for example a Packing List only save, BR1). */
+    fileInput?: ArrivalFilesInput;
+    /** The SJ number and SJ date of the save (BR2); the default save sends none. */
+    sj_number?: string;
+    sj_date?: string;
 };
 
 /**
@@ -80,7 +86,9 @@ export const shipItemPo = async (po: ItemTrackingPoFixture, input: ItemShipmentI
     const key = input.key ?? crypto.randomUUID();
     const outcome = await trackingService.createShipment(po.po_slug, {
         idempotency_key: key, transport_method: "SEA", destination_warehouse_slug: input.destination, items: input.items,
-    }, SHIPPER, undefined, input.files === false ? undefined : documentFor(key));
+        ...(input.sj_number !== undefined && { sj_number: input.sj_number }),
+        ...(input.sj_date !== undefined && { sj_date: input.sj_date }),
+    }, SHIPPER, undefined, input.files === false ? undefined : (input.fileInput ?? documentFor(key)));
     const incoming = await prisma.qCIncoming.findFirstOrThrow({
         where: { tracking_shipment: { slug: outcome.shipment.slug } },
         include: { items: { include: { item: { select: { sku: true } } } } },

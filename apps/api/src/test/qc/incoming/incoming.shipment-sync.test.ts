@@ -11,12 +11,15 @@ import {
     syncShipmentIncoming,
     type ArrivalIncomingInput,
 } from "../../../modules/application/qc/incoming/internal/incoming-arrival.shared.js";
-import { day, seedShipment, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { day, seedShipment, type ItemTrackingPoFixture as TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { arriveShipmentOf, cleanupCoverage, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
 
 // bun test --serial src/test/qc/incoming/incoming.shipment-sync.test.ts
 // shipment-arrival BR2, BR5, BR13 and AC2, AC7, AC26, AC27 at the service level: the sync of a shipment incoming runs
 // inside the caller's transaction under the lock order PO → shipment → incoming (flow.md → Lock order).
+// S4-2b T11: the PO is an ITEM PO and the destination is the main RM Warehouse (BR13, S4-2a). The destination sync case moves the
+// main mark and saves with the new holder; a destination that is no holder answers 422 QC_DESTINATION_NOT_ALLOWED (it was
+// WAREHOUSE_STOCK_ROLE_INVALID for a role check of the old path).
 const ACTOR = { id: "sync-actor", email: "sync-actor@test.local" };
 
 beforeEach(cleanupCoverage);
@@ -135,6 +138,7 @@ describe("AC7 BR5: a later save syncs the incoming in the same transaction", () 
   test("the destination warehouse is synced", async () => {
     const { po, destination, shipment } = await seedOpenShipment();
     await save(po, shipment, destination, { files: [storedFile()] });
+    // The main RM mark moves to a new holder; the save that names the new holder syncs the destination (BR13, BR44).
     const other = await seedCoverageWarehouse();
 
     await save(po, shipment, destination, { destination_warehouse_slug: other });
@@ -160,7 +164,7 @@ describe("AC7 BR5: a later save syncs the incoming in the same transaction", () 
     const { po, destination, shipment } = await seedOpenShipment();
     await save(po, shipment, destination, { files: [storedFile()] });
 
-    await expect(save(po, shipment, destination, { qty: 30, destination_warehouse_slug: "no-such-warehouse" })).rejects.toMatchObject({ code: "WAREHOUSE_STOCK_ROLE_INVALID" });
+    await expect(save(po, shipment, destination, { qty: 30, destination_warehouse_slug: "no-such-warehouse" })).rejects.toMatchObject({ statusCode: 422, code: "QC_DESTINATION_NOT_ALLOWED" });
 
     const after = await incomingOf(shipment.id);
     expect(Number(after.items[0]!.sj_qty)).toBe(60);

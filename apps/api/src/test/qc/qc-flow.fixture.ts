@@ -5,6 +5,10 @@ import type { ResponseQCIncomingDTO } from "../../modules/application/qc/incomin
 import { createArrivalWithFile, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming/incoming.fixture.js";
 
 // End-to-end QC fixture through the real services: arrival, receive, count, and optional decision.
+// S4-2b T11: this fixture serves OLD rows (an old-row PO, `rm_id` lots). BR3 hides those rows from the QC reads, so a suite that
+// proves an item assertion seeds through `qc-item.fixture.ts` (`shipItemPo`: item PO, shipment save, incoming at Q) and receives
+// with `incomingService.receive`. The count and decision steps of an item lot belong to T12 (the count service reads the lot
+// relation of the RM key until then), so this file moves to the item flow with the part 2 and issue suites (T13, T15).
 export type CountedLot = { ctx: QcContext; incoming: ResponseQCIncomingDTO; lotSlug: string; lotId: string };
 
 /**

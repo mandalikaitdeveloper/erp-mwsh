@@ -61,6 +61,9 @@ export const cleanupQcRows = async (): Promise<void> => {
     }, { timeout: 60_000 });
 };
 
+// S4-2b T11: `seedCountCorrection` below writes OLD rows (`rm_id`, no `item_id`): it serves the old receipt endpoints and the
+// coverage readers of old rows (BR3, plan N5). An item twin (`seedItemUncountedLot` of `incoming.coverage.fixture.ts`, the item
+// receipt of `po-item-qc.fixture.ts`) serves the item suites; the callers outside this task move with T15 and T19.
 const FIXTURE_ACTOR = "qc-coverage-fixture@test.local";
 
 export type CoverageReceiptTarget = {

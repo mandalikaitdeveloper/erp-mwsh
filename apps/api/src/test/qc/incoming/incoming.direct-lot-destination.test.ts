@@ -4,14 +4,22 @@ import prisma from "../../../config/prisma.js";
 import { AppError } from "../../../lib/errors.js";
 import { errorHandler } from "../../../middleware/error.handler.js";
 import { directTargets } from "../../../modules/application/qc/internal/direct-stock.shared.js";
+import { seedOrderedPo } from "../../purchase/receipt/receipt.fixtures.js";
+import { seedOldRowIncoming } from "../qc-old-row.fixture.js";
 import { cleanupQcIncoming } from "./incoming.fixture.js";
-import { seedDirectScenario } from "./incoming.direct.fixture.js";
 
 // BE-B-01 (E04): a DIRECT lot without a destination is a broken row. It must answer the generic 500 of errorHandler,
 // with no internal text in the response. The internal text stays in the server log only.
+// S4-2b T11: `directTargets` serves old rows only (the RM key); an item row posts at Q through `postItemQcEntries` (BR14). The
+// case keeps its assertion on an old-row incoming item (`qc-old-row.fixture.ts`, BR3) until T20 removes the old-row branch.
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
+
+const seedDirectScenario = async () => {
+    const po = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
+    return { incoming: { slug: (await seedOldRowIncoming(po)).incoming_slug } };
+};
 
 // An old-row incoming item always carries its RM (N4); a null here fails the test at the seed.
 const oldRowRmId = (rmId: string | null): string => {
