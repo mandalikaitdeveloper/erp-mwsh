@@ -22,6 +22,8 @@ vi.mock("@/features/qc/issue/use.issue", () => ({
   useIssueReverse: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useIssueReverseReturn: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useIssueReverseSettlement: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useActionReleaseIssue: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useActionReverseIssueRelease: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/features/qc/attachment/components", () => ({
   AttachmentList: () => null,
