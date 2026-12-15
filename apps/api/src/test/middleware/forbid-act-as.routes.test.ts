@@ -87,10 +87,14 @@ const OPNAME_ROUTES = [`POST ${OPNAME}/:slug/approve`, `POST ${OPNAME}/:slug/ret
 const PENYERAHAN = "/api/app/qc/penyerahan";
 const PENYERAHAN_ROUTES = [`POST ${PENYERAHAN}/:slug/submit`, `POST ${PENYERAHAN}/:slug/reverse`];
 
+// QC Issue release (S4-2c T9, S14): "Lepas ke Good" and its reversal store the actor on the release row, so both refuse an act-as session.
+const ISSUE_RELEASE = "/api/app/qc/issue";
+const ISSUE_RELEASE_ROUTES = [`POST ${ISSUE_RELEASE}/:slug/releases`, `POST ${ISSUE_RELEASE}/:slug/releases/:event_slug/reverse`];
+
 // Main mark (S4-2a T10, S14): the move changes the old holder and the new one, so an act-as session sets no mark.
 const MAIN_MARK_ROUTES = ["POST /api/app/warehouse/:slug/main"];
 
-const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES, ...MAIN_MARK_ROUTES];
+const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES, ...ISSUE_RELEASE_ROUTES, ...MAIN_MARK_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];
