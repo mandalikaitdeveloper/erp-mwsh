@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as toleranceService from "../../../modules/application/warehouse/stock-opname/tolerance/tolerance.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseWarehouseSchema } from "@erp/shared/warehouse/warehouse.schema";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
 import { lockWaiters, waitUntil } from "./fixtures.js";
 
 const WH = "sotl-wh-";
@@ -16,7 +17,7 @@ async function clean() {
 beforeAll(async () => {
     await clean();
     await prisma.warehouse.create({ data: { slug: `${WH}std`, name: "SOTL STD", type: ["FINISH_GOODS"] } });
-    await prisma.warehouse.create({ data: { slug: `${WH}qc`, name: "SOTL QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+    await ensureQcWarehouse();
     await prisma.warehouse.create({ data: { slug: `${WH}gone`, name: "SOTL GONE", type: ["FINISH_GOODS"], deleted_at: new Date() } });
 });
 
@@ -39,7 +40,7 @@ describe("opname tolerance (BR24)", () => {
     });
 
     test("answers 400 for a QC_INCOMING or a deleted Warehouse", async () => {
-        for (const slug of [`${WH}qc`, `${WH}gone`]) {
+        for (const slug of [QC_WAREHOUSE_SLUG, `${WH}gone`]) {
             await expect(toleranceService.update(slug, { opname_tolerance_pct: 1 }, ACTOR, all)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
         }
     });
@@ -55,6 +56,8 @@ describe("opname tolerance (BR24)", () => {
             await tx.$queryRaw`SELECT id FROM warehouses WHERE slug = ${`${WH}race`} FOR UPDATE`;
             locked();
             await held;
+            // Only one QC_INCOMING row can exist (BR35): the one QC Warehouse gives up the role, the race row takes it.
+            await tx.warehouse.update({ where: { slug: QC_WAREHOUSE_SLUG }, data: { stock_role: "STANDARD" } });
             await tx.warehouse.update({ where: { slug: `${WH}race` }, data: { stock_role: "QC_INCOMING" } });
         });
         await ready;
@@ -68,5 +71,8 @@ describe("opname tolerance (BR24)", () => {
         expect(outcome).toMatchObject({ error: { statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" } });
         const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: `${WH}race` } });
         expect(row.opname_tolerance_pct.toString()).toBe("0");
+        // Give the role back to the one QC Warehouse for the other tests of this file.
+        await prisma.warehouse.update({ where: { slug: `${WH}race` }, data: { stock_role: "STANDARD" } });
+        await prisma.warehouse.update({ where: { slug: QC_WAREHOUSE_SLUG }, data: { stock_role: "QC_INCOMING" } });
     });
 });

@@ -16,6 +16,7 @@ import * as trackingService from "../../../modules/application/purchase/tracking
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import { arrivalLockKey } from "../../../modules/application/qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { fakeS3Storage, pdfFile } from "../../qc/incoming/incoming.fixture.js";
 import { cleanupTracking, day, seedShipment, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
 import { seedFinishedPo } from "./tracking.shipping.fixture.js";
@@ -60,7 +61,7 @@ const cleanup = async () => {
 beforeEach(async () => {
     await cleanup();
     // The incoming needs one active QC_INCOMING warehouse for its QC documents.
-    await createWarehouse("QC_INCOMING", "QC Files base");
+    await ensureQcWarehouse();
     putSpy.mockReset();
     putSpy.mockImplementation(async () => {});
     deleteSpy.mockReset();
@@ -385,7 +386,8 @@ describe("a failure after the store deletes every stored object (BR2, T07)", () 
 
     test("a failed transaction (a destination that is not a STANDARD RM warehouse) deletes every stored object and leaves no incoming", async () => {
         const { po, shipment } = await setup();
-        const qcWarehouse = await createWarehouse("QC_INCOMING", "QC as destination");
+        // The one QC Warehouse (BR35) as the destination.
+        const qcWarehouse = (await ensureQcWarehouse()).slug;
 
         await expect(save(po, shipment.slug, saveBody(qcWarehouse), twoFiles())).rejects.toMatchObject({ statusCode: 422, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
 

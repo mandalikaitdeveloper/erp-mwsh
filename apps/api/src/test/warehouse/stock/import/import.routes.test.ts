@@ -14,6 +14,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { getItemStockImportQueue } from "../../../../modules/application/warehouse/stock/import/queue/item-stock-import.queue.js";
 import { ensureSystemWarehouse, IN_TRANSIT_SLUG } from "../../../fixtures/system-warehouse.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../../fixtures/qc-warehouse.js";
 import { cleanupItemStock, newItem, newWarehouse } from "../stock.fixture.js";
 import {
     clearImportRedis,
@@ -383,10 +384,10 @@ describe("preview: Warehouse (AC73, AB19)", () => {
     test("400 STOCK_LOCATION_INVALID for a QC, an in-transit, and a trashed Warehouse", async () => {
         const trashed = await newWarehouse({ slug: `${P}trash`, name: "trash", types: ["FINISH_GOODS"] });
         await prisma.warehouse.update({ where: { id: trashed }, data: { deleted_at: new Date() } });
-        await newWarehouse({ slug: `${P}qc`, name: "qc", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        await ensureQcWarehouse();
         const token = await tokenFor(["warehouse:item-stock:fg:write"]);
 
-        for (const slug of [`${P}qc`, IN_TRANSIT_SLUG, `${P}trash`]) {
+        for (const slug of [QC_WAREHOUSE_SLUG, IN_TRANSIT_SLUG, `${P}trash`]) {
             const res = await upload("fg", csv(["SKU,QTY", `${P}GOR-30,1`]), token, { slug });
 
             expect(res.status).toBe(400);

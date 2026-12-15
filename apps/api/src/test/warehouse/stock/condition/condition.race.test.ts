@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { Prisma } from "@prisma/client";
+import prisma from "../../../../config/prisma.js";
 import * as ledger from "../../../../lib/item-stock-ledger.js";
 import { adjust } from "../../../../modules/application/warehouse/stock/stock.service.js";
 import { create, reverse } from "../../../../modules/application/warehouse/stock/condition/condition.service.js";
@@ -8,6 +9,7 @@ import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
 import { newItem, postStock } from "../stock.fixture.js";
 import {
     GFG_SLUG,
+    QC_SLUG,
     REJECT_ACTOR,
     balanceQty,
     cleanupRejects,
@@ -169,6 +171,8 @@ describe("FG reject held-lock races (AB22)", () => {
     test("a reject waits for a Warehouse changed to QC and returns STOCK_LOCATION_INVALID", async () => {
         const holder = await holdLock(async (tx) => {
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${fixture.gfgId} FOR UPDATE`;
+            // Only one QC_INCOMING row can exist (BR35): the one QC Warehouse gives up the role, the Warehouse takes it.
+            await tx.$executeRaw`UPDATE warehouses SET stock_role = 'STANDARD' WHERE stock_role = 'QC_INCOMING'`;
             await tx.$executeRaw`UPDATE warehouses SET stock_role = 'QC_INCOMING', type = ARRAY['RAW_MATERIAL']::"WarehouseType"[] WHERE id = ${fixture.gfgId}`;
         });
         const racer = settle(create(rejectBody(fixture), REJECT_ACTOR));
@@ -178,7 +182,11 @@ describe("FG reject held-lock races (AB22)", () => {
         } finally {
             await holder.release();
         }
-        expect(await racer).toMatchObject({ ok: false, error: { statusCode: 400, code: "STOCK_LOCATION_INVALID" } });
+        const outcome = await racer;
+        // Give the role back to the one QC Warehouse for the other tests of this file.
+        await prisma.warehouse.update({ where: { id: fixture.gfgId }, data: { stock_role: "STANDARD" } });
+        await prisma.warehouse.update({ where: { slug: QC_SLUG }, data: { stock_role: "QC_INCOMING" } });
+        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 400, code: "STOCK_LOCATION_INVALID" } });
         expect(await documentsOf(fixture.fgId)).toHaveLength(0);
         expect(await balanceQty(fixture.fgId, GFG_SLUG, "GOOD")).toBe(10);
         expect(await balanceQty(fixture.fgId, GFG_SLUG, "REJECT")).toBe(0);

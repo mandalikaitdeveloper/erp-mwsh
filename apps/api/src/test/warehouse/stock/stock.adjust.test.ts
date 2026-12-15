@@ -5,6 +5,7 @@ import { changeItemStockReservations, lockItemStockItems, lockItemStockWarehouse
 import { adjust } from "../../../modules/application/warehouse/stock/stock.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
 import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../stock-opname/fixtures.js";
 import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
 
@@ -19,7 +20,7 @@ const actor = { id: TEST_STAFF_ID, email: EMAIL };
 const secondActor = { id: TEST_SUPERADMIN_ID, email: SECOND_EMAIL };
 const FG_WH = `${P}gfg-sby`;
 const RM_WH = `${P}grm-prd`;
-const QC_WH = `${P}gudang-qc`;
+const QC_WH = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35)
 const TRASH_WH = `${P}trash`;
 
 type AdjustInput = {
@@ -36,7 +37,7 @@ beforeAll(async () => {
     await cleanupItemStock(P);
     await newWarehouse({ slug: FG_WH, name: "ISA Gudang FG", types: ["FINISH_GOODS"] });
     await newWarehouse({ slug: RM_WH, name: "ISA Gudang RM", types: ["RAW_MATERIAL"] });
-    await newWarehouse({ slug: QC_WH, name: "ISA Gudang QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+    await ensureQcWarehouse();
     const trashId = await newWarehouse({ slug: TRASH_WH, name: "ISA Gudang Sampah", types: ["FINISH_GOODS"] });
     await prisma.warehouse.update({ where: { id: trashId }, data: { deleted_at: new Date() } });
 });

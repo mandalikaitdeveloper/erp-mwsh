@@ -45,6 +45,7 @@ describe("QC Incoming to an FG warehouse (Kertas Tester)", () => {
     test("AC2: changing the QC warehouse of an FG incoming keeps the FG destination and kind", async () => {
         const ctx = await seedKtContext({ ordered: [100] });
         const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }), SYSTEM_ACTOR);
+        // Only one QC Warehouse exists (BR35), so the change names that same row; the FG destination and kind stay.
         const other = await seedQcWarehouse();
         const { incoming: updated } = await incomingService.update(incoming.slug, { expected_version: incoming.version, idempotency_key: crypto.randomUUID(), qc_warehouse_slug: other.slug }, SYSTEM_ACTOR);
         expect(updated.qc_warehouse.slug).toBe(other.slug);

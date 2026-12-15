@@ -5,6 +5,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 
 // bun test --serial src/test/qc/incoming/incoming.destination-warehouses.test.ts
 // GET /api/app/qc/incoming/destination-warehouses: the Terima Fisik destinations (FS01-B1, BR14).
@@ -81,7 +82,7 @@ describe("GET /qc/incoming/destination-warehouses: 200 (FS01-B1, BR14)", () => {
     test("FS01-B1: lists the same destinations as the Tandai Tiba lookup, with kind RM or FG", async () => {
         await seed("Gudang RM");
         await seed("Gudang FG", { type: ["FINISH_GOODS"] });
-        await seed("Gudang QC", { stock_role: "QC_INCOMING" });
+        await ensureQcWarehouse();
         const trackingToken = await token([P.trackingWrite, QC.incomingCreate]);
 
         const fromQc = await readList(ENDPOINT, tokens.receiveOnly);

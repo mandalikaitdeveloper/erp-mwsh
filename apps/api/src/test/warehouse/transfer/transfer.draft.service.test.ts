@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { transfers as transferService, rawTransfers } from "../../fixtures/transfer-api.js";
 import { ResponseStockTransferListSchema, ResponseStockTransferSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { MAKER, OTHER, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 
@@ -59,7 +60,7 @@ describe("create (AC1–AC3, AC5 draft part)", () => {
 
     // S7c1 (BR12): the Warehouse type does not have to match the item type, so a Warehouse of another type is not on this list.
     test("AC3: a QC_INCOMING Warehouse, a trashed one, or the system one is refused", async () => {
-        const qc = await prisma.warehouse.create({ data: { slug: "trf-t-qc", name: "TRF-T QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        const qc = await ensureQcWarehouse();
         const trashed = await prisma.warehouse.create({ data: { slug: "trf-t-trash", name: "TRF-T Trash", type: ["RAW_MATERIAL"], deleted_at: new Date() } });
         for (const slug of [qc.slug, trashed.slug, "dalam-perjalanan", "tidak-ada"]) {
             await expect(transferService.create(rmDraft({ destination_warehouse_slug: slug }), MAKER))
@@ -270,8 +271,11 @@ describe("races with a Warehouse archive or role change (T07, flow.md → Lock o
     });
 
     test("create waits for a held FOR UPDATE role change and sees the new role", async () => {
+        // Only one QC_INCOMING row can exist (BR35): the one QC Warehouse gives up the role, the source takes it.
+        const qc = await ensureQcWarehouse();
         const holder = await holdLock(async (tx) => {
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${fx.source.id} FOR UPDATE`;
+            await tx.warehouse.update({ where: { id: qc.id }, data: { stock_role: "STANDARD" } });
             await tx.warehouse.update({ where: { id: fx.source.id }, data: { stock_role: "QC_INCOMING" } });
         });
         const create = settle(transferService.create(rmDraft(), MAKER));
@@ -281,6 +285,9 @@ describe("races with a Warehouse archive or role change (T07, flow.md → Lock o
         const created = await create;
         expect(!created.ok && created.reason).toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
         expect(await count()).toBe(0);
+        // Give the role back to the one QC Warehouse for the other tests of this file.
+        await prisma.warehouse.update({ where: { id: fx.source.id }, data: { stock_role: "STANDARD" } });
+        await prisma.warehouse.update({ where: { id: qc.id }, data: { stock_role: "QC_INCOMING" } });
     });
 
     test("an archive that waits for a held FOR SHARE lock of a create sees the new transfer", async () => {
@@ -337,11 +344,11 @@ describe("list, detail, and option reads (AC35, D10)", () => {
     });
 
     test("warehouse-options lists STANDARD, live Warehouses only", async () => {
-        await prisma.warehouse.create({ data: { slug: "trf-t-qc2", name: "TRF-T QC2", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        const qc = await ensureQcWarehouse();
         const options = await transferService.warehouseOptions({ purpose: "filter" }, MAKER);
         const slugs = options.map((option) => option.slug);
         expect(slugs).toContain(fx.source.slug);
-        expect(slugs).not.toContain("trf-t-qc2");
+        expect(slugs).not.toContain(qc.slug);
         expect(slugs).not.toContain("dalam-perjalanan");
     });
 });

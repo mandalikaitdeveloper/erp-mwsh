@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as planServiceModule from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameListItemSchema, ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, systemActor, trackResultRows, type Person } from "./fixtures.js";
 
 // These tests check the rows, the summary, and the detail fields. The system actor only adds `next_steps` to them;
@@ -32,7 +33,7 @@ beforeAll(async () => {
     ids.gfg = (await prisma.warehouse.create({ data: { slug: `${WH}gfg`, name: "SOPL GFG", type: ["FINISH_GOODS"] } })).id;
     ids.gfg2 = (await prisma.warehouse.create({ data: { slug: `${WH}gfg2`, name: "SOPL GFG2", type: ["FINISH_GOODS"] } })).id;
     ids.gfg3 = (await prisma.warehouse.create({ data: { slug: `${WH}gfg3`, name: "SOPL GFG3", type: ["FINISH_GOODS"] } })).id;
-    ids.qc = (await prisma.warehouse.create({ data: { slug: `${WH}qc`, name: "SOPL QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
+    ids.qc = (await ensureQcWarehouse()).id;
     ids.fg1 = (await prisma.finishGood.create({ data: { code: "SOPL-A", slug: "sopl-a", name: "Alpha" } })).id;
     ids.fg2 = (await prisma.finishGood.create({ data: { code: "SOPL-B", slug: "sopl-b", name: "Beta" } })).id;
     ids.fg3 = (await prisma.finishGood.create({ data: { code: "SOPL-C", slug: "sopl-c", name: "Gamma" } })).id;
@@ -78,7 +79,7 @@ describe("plan create", () => {
     });
 
     test("refuses a QC_INCOMING Warehouse with 400 and writes no plan (AC1)", async () => {
-        await expect(create(input({ warehouse_slug: `${WH}qc` }))).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
+        await expect(create(input({ warehouse_slug: QC_WAREHOUSE_SLUG }))).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
         expect(await prisma.stockOpname.count({ where: { warehouse: { slug: { startsWith: WH } } } })).toBe(0);
     });
 
@@ -557,6 +558,6 @@ describe("plan PJ options", () => {
 
     test("answers 404 outside the scope and an empty list for a QC_INCOMING Warehouse", async () => {
         await expect(planService.pjOptions({ warehouse: `${WH}gfg` }, { all: false, slugs: [`${WH}gfg2`] })).rejects.toMatchObject({ statusCode: 404 });
-        expect(await planService.pjOptions({ warehouse: `${WH}qc` }, all)).toEqual([]);
+        expect(await planService.pjOptions({ warehouse: QC_WAREHOUSE_SLUG }, all)).toEqual([]);
     });
 });

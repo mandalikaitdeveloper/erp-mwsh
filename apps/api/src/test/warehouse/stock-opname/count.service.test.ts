@@ -4,6 +4,7 @@ import * as countService from "../../../modules/application/warehouse/stock-opna
 import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import { COUNT_CSV_MAX_BYTES, parseCountedQty } from "../../../modules/application/warehouse/stock-opname/count/count-csv.utils.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, month, systemActor, type Person } from "./fixtures.js";
 
 const PREFIX = "socn";
@@ -32,7 +33,7 @@ beforeAll(async () => {
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.fgWh = (await prisma.warehouse.create({ data: { slug: `${WH}fg`, name: "SOCN FG", type: ["FINISH_GOODS"] } })).id;
     ids.rmWh = (await prisma.warehouse.create({ data: { slug: `${WH}rm`, name: "SOCN RM", type: ["RAW_MATERIAL"] } })).id;
-    ids.qcWh = (await prisma.warehouse.create({ data: { slug: `${WH}qc`, name: "SOCN QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
+    ids.qcWh = (await ensureQcWarehouse()).id;
     ids.f1 = (await prisma.finishGood.create({ data: { code: "SOCN-F1", slug: "socn-f1", name: "Fiksi Satu" } })).id;
     ids.f2 = (await prisma.finishGood.create({ data: { code: "SOCN-F2", slug: "socn-f2", name: "Fiksi Dua" } })).id;
     ids.f3 = (await prisma.finishGood.create({ data: { code: "SOCN-F3", slug: "socn-f3", name: "Fiksi Tiga" } })).id;

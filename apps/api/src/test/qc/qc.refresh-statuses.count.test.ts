@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { refreshIncomingStatuses } from "../../modules/application/qc/internal/qc.shared.js";
 import { countingTx } from "../fixtures/counting-tx.js";
+import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 
 // D09, BR27, AC44: the status refresh runs the same number of statements for 3 and for 30 Incoming documents.
 const ACTOR = "qc-refresh-count@test.local";
@@ -23,9 +24,7 @@ async function seedIncomings(count: number, status: "CANCELLED" | "AWAITING_RECE
             created_by: ACTOR, updated_by: ACTOR,
         },
     });
-    const warehouse = await prisma.warehouse.create({
-        data: { slug: `qcrc-wh-${count}-${status}`.toLowerCase(), name: "QC refresh", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: ACTOR },
-    });
+    const warehouse = await ensureQcWarehouse();
     const ids: string[] = [];
     for (let index = 0; index < count; index += 1) {
         const incoming = await prisma.qCIncoming.create({

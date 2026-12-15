@@ -6,6 +6,7 @@ import * as stockService from "../../../modules/application/warehouse/stock/stoc
 import * as readShared from "../../../modules/application/warehouse/stock/stock-read.shared.js";
 import type { ItemStockSnapshotClient } from "../../../modules/application/warehouse/stock/stock-read.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
 import {
     ACTOR, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
     restoreItem, setReserved, tokenWith, trashItem, type StockLine,
@@ -400,7 +401,7 @@ describe("GET /api/app/warehouse/stock/rm (Daftar, Dipesan, Tersedia, Kurang; BR
     const R = "isr-";
     const PRD = `${R}grm-prd`;
     const KDN = `${R}grm-kdn`;
-    const QCW = `${R}grm-qc`;
+    const QCW = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35)
     const SKU = { aaa: `${R}FO-AAA`, two: `${R}FO-TWO`, qc: `${R}FO-QC`, hold: `${R}FO-HOLD`, mixed: `${R}FO-MIX` };
     let token = "";
     const ids: Record<string, string> = {};
@@ -414,7 +415,7 @@ describe("GET /api/app/warehouse/stock/rm (Daftar, Dipesan, Tersedia, Kurang; BR
         await cleanupItemStock(R);
         const prd = await newWarehouse({ slug: PRD, name: "ISR Produksi", types: ["RAW_MATERIAL"] });
         const kdn = await newWarehouse({ slug: KDN, name: "ISR Kedung", types: ["RAW_MATERIAL"] });
-        const qcw = await newWarehouse({ slug: QCW, name: "ISR QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        const qcw = (await ensureQcWarehouse()).id;
         for (const [key, sku] of Object.entries(SKU)) ids[key] = await newItem("RM", sku, `${R}${key}`);
 
         // AC110: GOOD 10, Dipesan 8, REJECT 3 at one Warehouse.

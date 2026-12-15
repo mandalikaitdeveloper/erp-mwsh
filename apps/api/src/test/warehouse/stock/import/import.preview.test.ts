@@ -9,6 +9,7 @@ import { redisClient } from "../../../../config/redis.js";
 import { getPreview, preview } from "../../../../modules/application/warehouse/stock/import/import.service.js";
 import prisma from "../../../../config/prisma.js";
 import { ensureSystemWarehouse, IN_TRANSIT_SLUG } from "../../../fixtures/system-warehouse.js";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../../fixtures/qc-warehouse.js";
 import { cleanupItemStock, newItem, newWarehouse, trashItem } from "../stock.fixture.js";
 import {
     csvFile,
@@ -362,11 +363,11 @@ describe("preview: file, header, Warehouse, and limits (AC71, AC73, BR46)", () =
     test("AC73: an unknown Warehouse answers 404, and a trashed, QC, or in-transit Warehouse answers 400", async () => {
         const trashed = await newWarehouse({ slug: `${P}trash`, name: "trash", types: ["FINISH_GOODS"] });
         await prisma.warehouse.update({ where: { id: trashed }, data: { deleted_at: new Date() } });
-        await newWarehouse({ slug: `${P}qc`, name: "qc", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        await ensureQcWarehouse();
         const rows = ["SKU,QTY", `${P}GOR-30,1`];
 
         await expect(run("FG", rows, `${P}nope`)).rejects.toMatchObject({ statusCode: 404, code: "STOCK_LOCATION_NOT_FOUND" });
-        for (const slug of [`${P}trash`, `${P}qc`, IN_TRANSIT_SLUG]) {
+        for (const slug of [`${P}trash`, QC_WAREHOUSE_SLUG, IN_TRANSIT_SLUG]) {
             await expect(run("FG", rows, slug)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
         }
     });

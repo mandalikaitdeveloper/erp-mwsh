@@ -87,7 +87,8 @@ describe("BE-B-02: the receive needs an active Kertas Tester pair (BR13)", () =>
 describe("beb-s2: a DIRECT receive re-checks the destination after its lock (D14)", () => {
     test("beb-s2: a receive whose stored destination became QC_INCOMING after the arrival is refused and posts nothing", async () => {
         const s = await seedDirectScenario();
-        await prisma.warehouse.update({ where: { id: s.gudangRmA.id }, data: { stock_role: "QC_INCOMING" } });
+        // A second QC_INCOMING row cannot exist (BR35), so the stored destination of the item points to the one QC Warehouse.
+        await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: s.incoming.slug } }, data: { destination_warehouse_id: s.qcWarehouse.id } });
 
         await expect(incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }]), SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 422, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
@@ -169,7 +170,7 @@ const expectNoIncoming = async (s: SaveSetup) => {
 describe("AB7: the default destination of a shipment save must be an active STANDARD RM warehouse (BR12)", () => {
     test.each([
         ["the system IN_TRANSIT warehouse", () => inTransitSlug()],
-        ["a QC_INCOMING warehouse", async () => (await seedWarehouseOf({ name: "AB7 QC as destination", role: "QC_INCOMING" })).slug],
+        ["a QC_INCOMING warehouse", async () => (await seedQcWarehouse()).slug],
         ["an inactive RM warehouse", async () => (await seedWarehouseOf({ name: "AB7 retired RM", deleted: true })).slug],
         ["an FG warehouse", async () => (await seedWarehouseOf({ name: "AB7 FG", type: ["FINISH_GOODS"] })).slug],
         ["an unknown slug", async () => "no-such-warehouse"],
@@ -205,7 +206,7 @@ describe("AC30, AC31: the destination of each item through the shipment save (BR
     });
 
     test.each([
-        ["a QC_INCOMING warehouse", async () => (await seedWarehouseOf({ name: "AB7 QC override", role: "QC_INCOMING" })).slug],
+        ["a QC_INCOMING warehouse", async () => (await seedQcWarehouse()).slug],
         ["the system IN_TRANSIT warehouse", () => inTransitSlug()],
         ["an inactive FG warehouse", async () => (await seedWarehouseOf({ name: "AB7 retired FG", type: ["FINISH_GOODS"], deleted: true })).slug],
         ["an RM warehouse", async () => (await seedWarehouseOf({ name: "AB7 RM override" })).slug],
@@ -218,18 +219,29 @@ describe("AC30, AC31: the destination of each item through the shipment save (BR
     });
 });
 
-describe("A7: the shipment save stores the first active QC_INCOMING warehouse by name", () => {
-    test("with several active QC_INCOMING warehouses the incoming stores the first by name and skips a deleted one", async () => {
+// The rule "several active QC_INCOMING warehouses: the first by name wins" (A7) no longer exists: exactly one QC_INCOMING
+// row can exist, live or trashed (BR35, warehouses_one_qc_incoming_key). The tests below prove the replacement rules.
+describe("A7: the shipment save stores the one QC_INCOMING warehouse (BR35)", () => {
+    test("the incoming stores the one QC Warehouse", async () => {
         const po = await seedTrackingPo({ quantities: [40] });
         const shipment = await seedShipment(po, { reference: `SJ-SUP-${tag()}`, shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 40 }] });
         const destination = await seedWarehouse("Gudang RM A7", ["RAW_MATERIAL"]);
-        await prisma.warehouse.create({ data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: "ZZZ A7 QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: SAVE_WRITER } });
-        const first = await prisma.warehouse.create({ data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: "AAA A7 QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: SAVE_WRITER } });
-        await prisma.warehouse.create({ data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: "0 A7 retired", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", deleted_at: new Date(), updated_by: SAVE_WRITER } });
+        const qc = await seedQcWarehouse();
 
         const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: destination.slug, sj_number: `SJ-${tag()}`, sj_date: jakartaDate() });
 
         const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: arrival.qc_incoming.slug }, select: { qc_warehouse_id: true } });
-        expect(incoming.qc_warehouse_id).toBe(first.id);
+        expect(incoming.qc_warehouse_id).toBe(qc.id);
+    });
+
+    test("a second QC_INCOMING row, live or trashed, is refused by the unique index", async () => {
+        await seedQcWarehouse();
+
+        // An async wrapper: Bun does not run a Prisma query that is only passed to expect (L050).
+        const live = async () => { await prisma.warehouse.create({ data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: "AAA A7 QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: SAVE_WRITER } }); };
+        const trashed = async () => { await prisma.warehouse.create({ data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: "0 A7 retired", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", deleted_at: new Date(), updated_by: SAVE_WRITER } }); };
+
+        await expect(live()).rejects.toMatchObject({ code: "P2002" });
+        await expect(trashed()).rejects.toMatchObject({ code: "P2002" });
     });
 });

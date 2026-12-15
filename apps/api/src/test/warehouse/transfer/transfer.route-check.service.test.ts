@@ -5,6 +5,7 @@ import { transfers } from "../../fixtures/transfer-api.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { type TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import { ResponseStockTransferWarehouseOptionSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 
@@ -153,7 +154,7 @@ describe("Warehouse options by purpose (BR35, AC54, AC55, A22)", () => {
     const readOnly = (n: number, slug: string) => holder(n, [P.transferWrite, `warehouse:read:${slug}`]);
 
     test("filter and source: the Warehouses of the scope, STANDARD, not trashed, one shape", async () => {
-        const qc = await prisma.warehouse.create({ data: { slug: "trf-t-qc", name: "TRF-T QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        const qc = await ensureQcWarehouse();
         await prisma.warehouse.update({ where: { id: d.id }, data: { deleted_at: new Date() } });
 
         for (const purpose of ["filter", "source"] as const) {

@@ -9,6 +9,7 @@ import * as scopedWarehouseService from "../../modules/application/warehouse/war
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
+import { demoteQcWarehouse } from "../fixtures/qc-warehouse.js";
 
 // BR18 and BR48 (warehouse.item-stock-guard): the role lock of a Warehouse with item stock, and the Clean Trash
 // that keeps a Warehouse with item stock history (flow.md → Clean Trash of Warehouses). Real Postgres, route and service.
@@ -75,6 +76,8 @@ describe("AC20 (BR18): the role of a Warehouse with item stock is locked", () =>
 
     test("a role change of a Warehouse without item stock still succeeds (the refusal comes from item stock)", async () => {
         await newWarehouse({ slug: `${PREFIX}role-free`, name: "GRD role free", types: ["RAW_MATERIAL"] });
+        // This Warehouse takes the role, so a QC Warehouse of an earlier file of the run gives it up (BR35).
+        await demoteQcWarehouse();
 
         const updated = await warehouseService.update(`${PREFIX}role-free`, { stock_role: "QC_INCOMING" }, ACTOR);
         expect(updated.stock_role).toBe("QC_INCOMING");

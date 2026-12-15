@@ -5,6 +5,7 @@ import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft a
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 
 // Purchase receipt flow BR7 (AC11): a PO has no destination warehouse. the shipment sets it; a sent slug is ignored (plan N5).
 const PREFIX = `PDW${Date.now().toString(36).slice(-6)}-`;
@@ -40,7 +41,7 @@ beforeEach(async () => {
     rmItem = await items.createItem(`${PREFIX}RM`);
     await items.linkSupplier(rmItem.id, supplier.id, 1000);
     const standard = await prisma.warehouse.create({ data: { slug: `${PREFIX}std`.toLowerCase(), name: `${PREFIX}standard`, type: ["RAW_MATERIAL"] } });
-    const qc = await prisma.warehouse.create({ data: { slug: `${PREFIX}qc`.toLowerCase(), name: `${PREFIX}qc`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+    const qc = await ensureQcWarehouse();
     const fg = await prisma.warehouse.create({ data: { slug: `${PREFIX}fg`.toLowerCase(), name: `${PREFIX}fg`, type: ["FINISH_GOODS"] } });
     const both = await prisma.warehouse.create({ data: { slug: `${PREFIX}both`.toLowerCase(), name: `${PREFIX}both`, type: ["RAW_MATERIAL", "FINISH_GOODS"] } });
     const ktFg = await prisma.finishGood.create({ data: { code: `${PREFIX}KTFG`, slug: `${PREFIX}ktfg`.toLowerCase(), name: `${PREFIX}KT FG`, status: "ACTIVE", updated_by: ACTOR_EMAIL } });

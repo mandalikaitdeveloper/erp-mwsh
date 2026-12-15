@@ -10,6 +10,7 @@ import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from
 import * as stockService from "../../../modules/application/warehouse/stock/stock.service.js";
 import { itemStockAsOfSql, type ItemStockSnapshotClient } from "../../../modules/application/warehouse/stock/stock-read.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import {
     ACTOR, cleanupItemStock, findRow, get, monthKey, newItem, newWarehouse, postStock, query, tokenWith, trashItem,
 } from "./stock.fixture.js";
@@ -57,7 +58,7 @@ describe("GET /api/app/warehouse/stock/summary (Ringkasan values)", () => {
         await cleanupItemStock(P);
         sby = await newWarehouse({ slug: `${P}gfg-sby`, name: "ISS Sidoarjo", types: ["FINISH_GOODS"] });
         prd = await newWarehouse({ slug: `${P}grm-prd`, name: "ISS Produksi", types: ["RAW_MATERIAL"] });
-        qc = await newWarehouse({ slug: `${P}grm-qc`, name: "ISS QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        qc = (await ensureQcWarehouse()).id;
         ids.fo = await newItem("RM", SKU.fo, `${P}Fo AAA`);
         ids.mix = await newItem("RM", SKU.mix, `${P}Fo Mix`);
         ids.qc = await newItem("RM", SKU.qc, `${P}Fo QC`);
@@ -210,7 +211,7 @@ describe("GET /api/app/warehouse/stock/summary (Tersedia and Dipesan, BR51)", ()
         await cleanupItemStock(B);
         const prd = await newWarehouse({ slug: `${B}grm-prd`, name: "ISB Produksi", types: ["RAW_MATERIAL"] });
         const kdn = await newWarehouse({ slug: `${B}grm-kdn`, name: "ISB Kedung", types: ["RAW_MATERIAL"] });
-        const qcw = await newWarehouse({ slug: `${B}grm-qc`, name: "ISB QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        const qcw = (await ensureQcWarehouse()).id;
         for (const [key, sku] of Object.entries(SKU)) ids[key] = await newItem("RM", sku, `${B}${key}`);
         // GOOD 10 and Dipesan 8: Tersedia 2.
         await postStock(prd, [{ itemId: ids.aaa!, itemType: "RM", delta: 10 }]);

@@ -5,6 +5,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.destination-warehouses.test.ts
@@ -73,7 +74,7 @@ describe("GET /destination-warehouses: 200 (AC29, server part)", () => {
     test("AC29: lists the active RM and FG STANDARD warehouses with their kind, and no QC, IN_TRANSIT or deleted warehouse", async () => {
         const rm = await seed("A gudang RM");
         const fg = await seed("B gudang FG", { type: ["FINISH_GOODS"] });
-        await seed("QC gudang", { stock_role: "QC_INCOMING" });
+        await ensureQcWarehouse();
         await seed("Dihapus", { deleted: true });
         const inTransit = await ensureSystemWarehouse();
 
@@ -122,7 +123,7 @@ describe("GET /destination-warehouses: 200 (AC29, server part)", () => {
 
     test("AC29: answers an empty array when no destination warehouse is active", async () => {
         await seed("Dihapus", { deleted: true });
-        await seed("QC saja", { stock_role: "QC_INCOMING" });
+        await ensureQcWarehouse();
 
         const response = await get(tokens.both);
 
