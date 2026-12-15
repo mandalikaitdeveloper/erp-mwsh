@@ -23,6 +23,7 @@ import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { countingTx } from "../fixtures/counting-tx.js";
 import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../warehouse/stock-opname/fixtures.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
+import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 
 // Item stock ledger (docs/modules/warehouse/item-stock-live/flow.md → Ledger, Lock order). Service-level
 // tests with real Postgres. One live balance row per item, Warehouse, and condition; no month key.
@@ -1070,9 +1071,7 @@ describe("S7c1: reservations on the GOOD balance (AC107, BR53)", () => {
 
     test("a reservation at a Warehouse that is not STANDARD is refused", async () => {
         const rm = await stocked("RM", 10);
-        const qc = await prisma.warehouse.create({
-            data: { slug: `${PREFIX}gdg-qc`, name: "IST Gudang QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" },
-        });
+        const qc = await ensureQcWarehouse();
         await post([entry(rm, "RM", 4, { warehouseId: qc.id })], ctx("Setup"));
 
         await expect(reserve([reservationEntry(rm, "RM", 1, { warehouseId: qc.id })])).rejects.toMatchObject({

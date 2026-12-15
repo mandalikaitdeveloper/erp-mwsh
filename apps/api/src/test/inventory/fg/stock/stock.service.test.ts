@@ -8,6 +8,7 @@ import { addPeriodMonths, currentPeriodMonth as businessMonth } from "@erp/share
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
 import * as warehouseService from "../../../../modules/application/warehouse/warehouse.service.js";
+import { demoteQcWarehouse } from "../../../fixtures/qc-warehouse.js";
 
 const ACTOR = "stock.test@test.local";
 const ACTOR_USER = { id: "fg-stock-actor", email: ACTOR };
@@ -623,6 +624,8 @@ describe("stockService.adjust — races (review r1 F2/F3)", () => {
     });
 
     test("a stock_role change and a concurrent adjust never both commit (F2)", async () => {
+        // The one-QC guard (BR35) answers before the stock lock when another file made the QC Warehouse.
+        await demoteQcWarehouse();
         const hold = await holdFinishGoodLock(ids.fg);
         const adjust = stockService.adjust(request(), RACE_ACTOR);
         await waitUntil(async () => (await lockWaiters()) >= 1);

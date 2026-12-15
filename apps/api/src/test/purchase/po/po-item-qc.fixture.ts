@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { nextPurchaseReceiptNumber } from "../../../lib/purchase-coverage/coverage.js";
 import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { cleanupQcRows } from "../../qc/qc.fixture.js";
 import { currentTestPeriod } from "../receipt/receipt.fixtures.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
@@ -43,7 +44,7 @@ export const seedItemOrderedPo = async (quantities: number[]): Promise<ItemQcPo>
     const tag = crypto.randomUUID().slice(0, 8);
     const supplier = await fixture.createSupplier(tag);
     const warehouse = await prisma.warehouse.create({ data: { slug: `${PREFIX}wh-${tag}`.toLowerCase(), name: `${PREFIX}WH ${tag}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
-    const qcWarehouse = await prisma.warehouse.create({ data: { slug: `${PREFIX}qc-${tag}`.toLowerCase(), name: `${PREFIX}QC ${tag}`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: ACTOR } });
+    const qcWarehouse = await ensureQcWarehouse();
     const refs: PoItemRef[] = [];
     for (const [index] of quantities.entries()) {
         const ref = await fixture.createItem(`${PREFIX}${tag}-${index + 1}`);

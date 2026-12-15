@@ -9,6 +9,7 @@ import { remove as removeAttachment } from "../../../modules/application/qc/atta
 import { ResponsePurchaseTrackingShipmentSchema, TrackingShipmentSaveResultSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { receivePhysical } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { fakeS3Storage, pdfFile, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
@@ -52,7 +53,7 @@ const cleanup = async () => {
 };
 beforeEach(async () => {
     await cleanup();
-    await createWarehouse("QC_INCOMING");
+    await ensureQcWarehouse();
     putSpy.mockReset();
     putSpy.mockImplementation(async () => {});
     deleteSpy.mockReset();

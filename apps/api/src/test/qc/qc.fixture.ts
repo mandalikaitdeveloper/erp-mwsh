@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../fixtures/qc-warehouse.js";
 
 // BR3 (arrival-document): a receive needs one active Surat Jalan file. A legacy fixture incoming has none, so each
 // suite that receives it calls this helper after the create. It inserts the row only; no S3 call happens.
@@ -90,15 +91,8 @@ export const seedCountCorrection = async (
     tag = crypto.randomUUID().slice(0, 8),
 ): Promise<SeededCountCorrection> => {
     const delta = new Prisma.Decimal(actualQty).minus(target.received_qty);
-    const qcWarehouse = await prisma.warehouse.create({
-        data: {
-            slug: `qc-cov-wh-${tag}`,
-            name: `QC Coverage ${tag}`,
-            type: ["RAW_MATERIAL"],
-            stock_role: "QC_INCOMING",
-            updated_by: FIXTURE_ACTOR,
-        },
-    });
+    // The one QC Warehouse (BR35, warehouses_one_qc_incoming_key): every fixture incoming shares it.
+    const qcWarehouse = await ensureQcWarehouse();
     const receipt = await prisma.purchaseReceipt.findUniqueOrThrow({ where: { id: target.receipt_id }, select: { receipt_date: true } });
     const incoming = await prisma.qCIncoming.create({
         data: {
@@ -208,9 +202,9 @@ export const seedCountCorrectionReversal = async (seeded: SeededCountCorrection,
     });
 };
 
-/** Removes the QC warehouses that seedCountCorrection created. */
+/** Removes the one QC warehouse that ensureQcWarehouse created for seedCountCorrection. Call it after cleanupQcRows. */
 export const cleanupQcCoverageWarehouses = async (): Promise<void> => {
-    const warehouses = await prisma.warehouse.findMany({ where: { slug: { startsWith: "qc-cov-wh-" } }, select: { id: true } });
+    const warehouses = await prisma.warehouse.findMany({ where: { slug: QC_WAREHOUSE_SLUG }, select: { id: true } });
     await prisma.rMStock.deleteMany({ where: { location_id: { in: warehouses.map(({ id }) => id) } } });
-    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "qc-cov-wh-" } } });
+    await prisma.warehouse.deleteMany({ where: { slug: QC_WAREHOUSE_SLUG } });
 };

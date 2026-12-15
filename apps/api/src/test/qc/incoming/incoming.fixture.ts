@@ -12,6 +12,7 @@ import { cleanupReceiptFixtures, RECEIPT_PREFIX, seedOrderedPo, type OrderedPoFi
 import { cleanupQcRows } from "../qc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 
 // QC Incoming test support: a receivable PO (receipt fixtures) plus QC_INCOMING warehouses.
 export const QC_WAREHOUSE_PREFIX = "qcin-tst-wh-";
@@ -38,19 +39,9 @@ export type QcContext = {
     destination: { id: string; slug: string };
 };
 
-export const seedQcWarehouse = async (tag = crypto.randomUUID().slice(0, 8)): Promise<{ id: string; slug: string }> => {
-    const warehouse = await prisma.warehouse.create({
-        data: {
-            slug: `${QC_WAREHOUSE_PREFIX}${tag}`,
-            name: `QC Incoming ${tag}`,
-            type: ["RAW_MATERIAL"],
-            stock_role: "QC_INCOMING",
-            updated_by: "qc-fixture@test.local",
-        },
-        select: { id: true, slug: true },
-    });
-    return warehouse;
-};
+// Exactly one QC_INCOMING row can exist (BR35, warehouses_one_qc_incoming_key): every call returns that row.
+// A test that needs a second QC Warehouse asserts the refusal instead (S4-2a T8).
+export const seedQcWarehouse = async (): Promise<{ id: string; slug: string }> => ensureQcWarehouse();
 
 /** A receivable LOCAL PO (version 1) and one QC_INCOMING warehouse. */
 export const seedQcContext = async (input: {

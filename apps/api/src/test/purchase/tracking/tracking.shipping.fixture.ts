@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import type { RequestUser } from "../../../types/index.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { fakeS3Storage, pdfFile } from "../../qc/incoming/incoming.fixture.js";
 import { TRACKING_WRITER, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
 
@@ -78,12 +79,6 @@ export const finishProduction = async (poSlug: string): Promise<void> => {
 const destinations = new Map<string, Promise<string>>();
 /** The attachments of an update by its idempotency key: a replay of the same body sends the same file and destination. */
 const attachments = new Map<string, { destination: string; files: ArrivalFilesInput } | null>();
-const ensureQcWarehouse = async (): Promise<void> => {
-    if (await prisma.warehouse.findFirst({ where: { stock_role: "QC_INCOMING", deleted_at: null }, select: { id: true } })) return;
-    await prisma.warehouse.create({
-        data: { slug: `${SHIPPING_WAREHOUSE_PREFIX}qc-${crypto.randomUUID().slice(0, 8)}`, name: "Shipping QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: "ship-fixture@test.local" },
-    });
-};
 /** One STANDARD destination warehouse per key, so a replayed body keeps the same destination. */
 export const destinationFor = (key: string): Promise<string> => {
     const known = destinations.get(key);

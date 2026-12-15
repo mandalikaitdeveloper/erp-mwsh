@@ -4,6 +4,7 @@ import type { StockCondition } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { create } from "../../../../modules/application/warehouse/stock/condition/condition.service.js";
 import { waitForLockWaiters } from "../../../fixtures/race.js";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../../fixtures/qc-warehouse.js";
 import { ensureSystemWarehouse } from "../../../fixtures/system-warehouse.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { cleanupItemStock, newItem, newWarehouse, postStock } from "../stock.fixture.js";
@@ -21,7 +22,9 @@ export const REJECT_PREFIX = "irj-";
 export const REJECT_ACTOR = { id: TEST_STAFF_ID, email: "item-stock-reject@test.local", hasKey: () => true };
 export const OTHER_REJECT_ACTOR = { id: TEST_SUPERADMIN_ID, email: "item-stock-reject-2@test.local", hasKey: () => true };
 export const GFG_SLUG = `${REJECT_PREFIX}gfg-sby`;
-export const QC_SLUG = `${REJECT_PREFIX}gudang-qc`;
+// The one QC Warehouse (BR35): the slug `ensureQcWarehouse` returned in `newRejectFixture`, not a prefix slug.
+// A live binding: importing tests read the current value.
+export let QC_SLUG = QC_WAREHOUSE_SLUG;
 export const TRASH_SLUG = `${REJECT_PREFIX}trash`;
 const FG_SKU = `${REJECT_PREFIX}fg-a`;
 const RM_SKU = `${REJECT_PREFIX}rm-a`;
@@ -55,8 +58,8 @@ export async function cleanupRejects(): Promise<void> {
 export async function newRejectFixture(): Promise<RejectFixture> {
     await cleanupRejects();
     const gfgId = await newWarehouse({ slug: GFG_SLUG, name: "IRJ Gudang FG", types: ["FINISH_GOODS"] });
-    // A QC_INCOMING Warehouse must hold RAW_MATERIAL (warehouses_qc_incoming_type_check).
-    await newWarehouse({ slug: QC_SLUG, name: "IRJ Gudang QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+    // Exactly one QC_INCOMING Warehouse exists (warehouses_one_qc_incoming_key); the test needs that row.
+    QC_SLUG = (await ensureQcWarehouse()).slug;
     const trashId = await newWarehouse({ slug: TRASH_SLUG, name: "IRJ Gudang Sampah", types: ["FINISH_GOODS"] });
     await prisma.warehouse.update({ where: { id: trashId }, data: { deleted_at: new Date() } });
     await ensureSystemWarehouse();

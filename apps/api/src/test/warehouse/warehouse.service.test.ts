@@ -1,4 +1,4 @@
-import { describe, test, expect, afterEach } from "bun:test";
+import { describe, test, expect, afterEach, beforeEach } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
 import * as scopedWarehouseService from "../../modules/application/warehouse/warehouse.service.js";
@@ -8,6 +8,8 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../modules/application/qc/issue/issue.service.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
+import { demoteQcWarehouse } from "../fixtures/qc-warehouse.js";
+import { cleanupQcCoverageWarehouses } from "../qc/qc.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc/qc-flow.fixture.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
 
@@ -176,6 +178,9 @@ describe("warehouse stock_role (S05)", () => {
         await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
     }
     afterEach(cleanupRole);
+    // These tests give the QC_INCOMING role to a new or changed row, so an earlier file's QC Warehouse gives it up (BR35).
+    // A second QC_INCOMING row is refused with 409 WAREHOUSE_QC_INCOMING_EXISTS: that service rule is T9 and is tested there.
+    beforeEach(demoteQcWarehouse);
 
     test("create persists QC_INCOMING for a RAW_MATERIAL warehouse and STANDARD by default", async () => {
         const qc = await warehouseService.create({ name: "WH-TEST-Role QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" }, ACTOR);
@@ -238,7 +243,11 @@ describe("warehouse stock_role (S05)", () => {
 });
 
 describe("warehouse guard for active QC documents (Q04)", () => {
-    afterEach(cleanupQcIncoming);
+    // The one QC Warehouse goes too: these tests trash it, and a trashed QC row would make `clean` answer 409 later.
+    afterEach(async () => {
+        await cleanupQcIncoming();
+        await cleanupQcCoverageWarehouses();
+    });
 
     test("a QC warehouse with an Incoming keeps its role and cannot be archived while the Incoming is active", async () => {
         const ctx = await seedQcContext({ ordered: [10] });

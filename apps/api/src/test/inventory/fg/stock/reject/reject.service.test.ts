@@ -4,6 +4,7 @@ import { ResponseDocumentAttachmentSchema } from "@erp/shared/inventory/document
 import pg from "pg";
 import prisma from "../../../../../config/prisma.js";
 import * as s3Lib from "../../../../../lib/s3.js";
+import { ensureQcWarehouse } from "../../../../fixtures/qc-warehouse.js";
 import * as rejectService from "../../../../../modules/application/inventory/fg/stock/reject/reject.service.js";
 
 // S06: FG reject reclassifies GOOD to REJECT at one location; reverse restores it once (ST-02/04/05/06/07/13).
@@ -131,8 +132,10 @@ describe("rejectService.create", () => {
         await expect(rejectService.create(request({ location_type: "OUTLET", location_slug: "rjt-wh" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
         await expect(rejectService.create(request({ occurred_on: "2099-01-01" }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
         await expect(rejectService.create(request({ occurred_on: "2020-01-01" }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-        await prisma.warehouse.create({ data: { slug: "rjt-qc", name: "Reject QC", type: ["RAW_MATERIAL", "FINISH_GOODS"], stock_role: "QC_INCOMING" } });
-        await expect(rejectService.create(request({ location_slug: "rjt-qc" }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        // The one QC Warehouse holds RM only; give it FG too so the refusal proves the role, not the type.
+        const qc = await ensureQcWarehouse();
+        await prisma.warehouse.update({ where: { id: qc.id }, data: { type: ["RAW_MATERIAL", "FINISH_GOODS"] } });
+        await expect(rejectService.create(request({ location_slug: qc.slug }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
     });
 });
 

@@ -32,7 +32,8 @@ const HANDOVER_1 = "f0000000-0000-4000-8000-000000000001";
 const FIXTURE = `
   INSERT INTO "warehouses" ("id", "slug", "name", "type", "stock_role", "updated_at") VALUES
     ('prfmig-wh-qc', 'prfmig-wh-qc', 'QC 1', ARRAY['RAW_MATERIAL']::"WarehouseType"[], 'QC_INCOMING', now()),
-    ('prfmig-wh-qc-2', 'prfmig-wh-qc-2', 'QC 2', ARRAY['RAW_MATERIAL']::"WarehouseType"[], 'QC_INCOMING', now()),
+    -- A second QC_INCOMING row is refused since warehouses_one_qc_incoming_key (BR35). The FK mismatch cases need only another Warehouse.
+    ('prfmig-wh-qc-2', 'prfmig-wh-qc-2', 'Other QC-side 2', ARRAY['RAW_MATERIAL']::"WarehouseType"[], 'STANDARD', now()),
     ('prfmig-wh-rm', 'prfmig-wh-rm', 'RM 1', ARRAY['RAW_MATERIAL']::"WarehouseType"[], 'STANDARD', now()),
     ('prfmig-wh-rm-2', 'prfmig-wh-rm-2', 'RM 2', ARRAY['RAW_MATERIAL']::"WarehouseType"[], 'STANDARD', now());
   INSERT INTO "suppliers" ("id", "code", "name", "slug", "updated_at") VALUES (990021, 'PRFMIG-S', 'PRF Mig', 'prfmig-s', now());

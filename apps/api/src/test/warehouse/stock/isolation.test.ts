@@ -10,6 +10,7 @@ import {
 } from "../../purchase/receipt/receipt.fixtures.js";
 import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { cleanupQcIncoming } from "../../qc/incoming/incoming.fixture.js";
+import { cleanupQcCoverageWarehouses } from "../../qc/qc.fixture.js";
 import { seedCountedLot } from "../../qc/qc-flow.fixture.js";
 import { flushRedis } from "../../setup.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -251,6 +252,11 @@ describe("AC39: the Warehouse type keeps its other jobs (BR32)", () => {
     });
 
     test("QC_INCOMING needs the RAW_MATERIAL type; with it the Warehouse is created", async () => {
+        // Only one QC_INCOMING row can exist (BR35). The earlier tests of this file made the one QC Warehouse
+        // through `ensureQcWarehouse`; remove it, so the route creates the only one. The refusal of a second
+        // one (409 WAREHOUSE_QC_INCOMING_EXISTS) is a service rule of the warehouse tests.
+        await cleanupQcIncoming();
+        await cleanupQcCoverageWarehouses();
         const token = await tokenWith(["warehouse:read", "warehouse:create"]);
         const create = (type: "FINISH_GOODS" | "RAW_MATERIAL", name: string) => app.request("/api/app/warehouse", {
             method: "POST",

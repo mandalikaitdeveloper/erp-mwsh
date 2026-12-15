@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { ResponseItemStockLocationsSchema } from "@erp/shared/warehouse/stock/stock/stock.schema";
 import prisma from "../../../config/prisma.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { IN_TRANSIT_SLUG, ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 import { cleanupItemStock, get, newWarehouse, tokenWith } from "./stock.fixture.js";
 
@@ -19,7 +20,7 @@ describe("GET /api/app/warehouse/stock/{fg,rm}/locations", () => {
         await newWarehouse({ slug: `${P}b-sby`, name: "ISN Bravo", types: ["FINISH_GOODS"] });
         await newWarehouse({ slug: `${P}a-prd`, name: "ISN Alpha", types: ["RAW_MATERIAL"] });
         await newWarehouse({ slug: `${P}c-cbb`, name: "ISN Charlie", types: ["FINISH_GOODS"] });
-        await newWarehouse({ slug: `${P}qc`, name: "ISN Aaa QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        await ensureQcWarehouse();
         const trashed = await newWarehouse({ slug: `${P}trash`, name: "ISN Delta", types: ["FINISH_GOODS"] });
         await prisma.warehouse.update({ where: { id: trashed }, data: { deleted_at: new Date() } });
     });

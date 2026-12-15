@@ -1,5 +1,6 @@
 import type { ItemStatus, StockCondition, WarehouseStockRole } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 
 // Shared fixture of the FG item Forecast suites (S8, docs/modules/forecast/fg-items): FG items with a parameter row,
@@ -118,15 +119,15 @@ export function itemForecastFixture({ prefix, extraSkus = [] }: ItemForecastFixt
         }
     }
 
-    /** IN_TRANSIT is the one system Warehouse "Dalam Perjalanan" (ADR 0009); the others are created with the prefix. */
+    /** IN_TRANSIT is the one system Warehouse "Dalam Perjalanan" (ADR 0009) and QC_INCOMING the one QC Warehouse (BR35); the others are created with the prefix. */
     async function createWarehouse(suffix: string, role: WarehouseStockRole = "STANDARD", deleted = false): Promise<{ id: string }> {
         if (role === "IN_TRANSIT") return ensureSystemWarehouse();
+        if (role === "QC_INCOMING") return ensureQcWarehouse();
         return prisma.warehouse.create({
             data: {
                 slug: `${slugOf(prefix)}wh-${suffix}`,
                 name: `${upper} WH ${suffix}`,
-                // CHECK warehouses_qc_incoming_type_check: a QC_INCOMING Warehouse has the RAW_MATERIAL type.
-                type: role === "QC_INCOMING" ? ["RAW_MATERIAL"] : ["FINISH_GOODS"],
+                type: ["FINISH_GOODS"],
                 stock_role: role,
                 deleted_at: deleted ? new Date() : null,
             },

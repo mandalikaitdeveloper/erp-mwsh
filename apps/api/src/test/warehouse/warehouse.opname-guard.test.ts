@@ -3,6 +3,7 @@ import prisma from "../../config/prisma.js";
 import * as warehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import { cleanupOpnames, createPlanRow } from "./stock-opname/fixtures.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
+import { demoteQcWarehouse } from "../fixtures/qc-warehouse.js";
 
 const WH = "wog-wh-";
 const ACTOR = "wog@test.local";
@@ -54,6 +55,8 @@ describe("Warehouse with an active stock opname (BR9, L5)", () => {
     test("soft delete and the role change pass once the opname is posted or cancelled", async () => {
         await plan("POSTED");
         await plan("CANCELLED");
+        // This Warehouse takes the role, so a QC Warehouse of an earlier file of the run gives it up (BR35).
+        await demoteQcWarehouse();
 
         await expect(warehouseService.update(`${WH}a`, { stock_role: "QC_INCOMING" }, ACTOR, all)).resolves.toMatchObject({ stock_role: "QC_INCOMING" });
         await expect(warehouseService.softDelete(`${WH}a`, ACTOR, all)).resolves.toEqual({ deleted: true });
