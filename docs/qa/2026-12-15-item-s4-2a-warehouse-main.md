@@ -3,7 +3,7 @@
 Date: 2026-12-15 · Branch: `feature/item-s4-2-qc` · Plan: [2026-12-15-item-s4-2a-warehouse-main](../plans/2026-12-15-item-s4-2a-warehouse-main.md)
 Modules: [warehouse supply](../modules/warehouse/supply/README.md), [purchase po-qc-items](../modules/purchase/po-qc-items/README.md)
 Head commit: `5282feec9` (the last source commit is `f3327fce3`; `5282feec9` adds the QA1 route tests; other later commits are docs only) · Team mode: team · QA holder: mikaeladityan.99@gmail.com
-Result: PENDING (QA final review) · Sign-off: pending
+Result: PASS · Sign-off: mikaeladityan.99@gmail.com (QA), 2026-12-15
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
@@ -121,10 +121,12 @@ Notes for the live run (not findings):
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS (BB36 and WB20 are N/A: plan S4-2b).
-- [ ] No high or medium finding is open.
-- [ ] No password, token, cookie, or reset link appears in the evidence.
+- [x] Every BB and WB row is PASS (BB36 and WB20 are N/A: plan S4-2b).
+- [x] No high or medium finding is open (QA1 fixed).
+- [x] No password, token, cookie, or reset link appears in the evidence.
 - [x] Live steps 01–09 run with a screenshot each.
 - [x] CODE branch review done (APPROVED).
 
-QA sign-off: pending.
+QA final review: APPROVED (codex gpt-6-luna high; q1 black box r2, q2 white box r3; record `docs/reviews/2026-12-15-item-s4-2a-qa-final.md`).
+
+QA sign-off: mikaeladityan.99@gmail.com (QA), 2026-12-15. Plan S4-2a passes QA. The branch continues with plan S4-2b (one PR at the end, start bundle).
