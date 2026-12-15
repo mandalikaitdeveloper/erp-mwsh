@@ -4,7 +4,7 @@ import { Provider } from "jotai";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema, type ResponseQCIncomingDetailDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
@@ -44,7 +44,7 @@ const without = (keys: string[], dropped: string): string[] => keys.filter((key)
 
 describe("Terima Fisik gate (qc:incoming:receive + category receive)", () => {
   const keys = ["qc:incoming:read", "qc:incoming:receive", poPermission("LOCAL", "read"), poPermission("LOCAL", "receive")];
-  const awaiting = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+  const awaiting = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
     ...wireIncoming, status: "AWAITING_RECEIPT", received_on: null, receipt: null, items: [wireIncomingItem({ lots: [] })], timeline: [], attachments: [],
   });
   const open = (permissions: string[]) => {
@@ -74,7 +74,7 @@ describe("Goods Issue gates", () => {
   const issueWrite = "qc:issue:write";
 
   it("incoming detail: Keluarkan Barang needs qc:issue:write", async () => {
-    const counted = ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [wireIncomingItem()], timeline: [], attachments: [] });
+    const counted = ResponseQCIncomingDetailSchema.parse({ ...wireIncoming, items: [wireIncomingItem()], timeline: [], attachments: [] });
     vi.spyOn(incomingService, "detail").mockResolvedValue(counted);
     const view = mount(<IncomingDetailPage slug="inc-1" />, ["qc:incoming:read", issueWrite]);
     expect(await screen.findByRole("button", { name: "Keluarkan Barang" })).toBeTruthy();

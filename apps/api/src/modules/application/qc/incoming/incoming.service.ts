@@ -90,13 +90,14 @@ import {
 } from "./internal/incoming-arrival-files.shared.js";
 import {
     QC_ITEM_FLOW_ERROR_CODE,
-    ResponseQCIncomingSchema,
+    ResponseQCIncomingDetailSchema,
     type QCIncomingDecisionItemInputDTO,
     type QCIncomingPenyerahanSummaryDTO,
     type QCSamplingPlanDTO,
     type QCSamplingPlanStoredDTO,
     type QueryQCIncomingDTO,
     type QueryQCIncomingSamplingPlansDTO,
+    type ResponseQCIncomingDetailDTO,
     type ResponseQCIncomingDTO,
     type ResponseQCIncomingSamplingPlansDTO,
 } from "./incoming.schema.js";
@@ -106,7 +107,7 @@ import {
 // sampling standard table lock in SHARE mode (sampling-standard-simplify flow.md → Locks), then the document-number
 // lock, the warehouse share lock, the item, and the balances (lib/stock-ledger.ts).
 
-export type IncomingResult = { incoming: ResponseQCIncomingDTO; replayed: boolean };
+export type IncomingResult = { incoming: ResponseQCIncomingDetailDTO; replayed: boolean };
 
 export type CancelIncomingInput = { expected_version: number; idempotency_key: string; reason: string };
 export type CountIncomingInput = {
@@ -475,7 +476,7 @@ async function samplingPlanSourceFor(client: QCClient, row: IncomingRow, known?:
 }
 
 /** The detail answer of one loaded Incoming: its coverage, its sampling plans, then the projection. */
-async function projectIncoming(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
+async function projectIncoming(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<ResponseQCIncomingDetailDTO> {
     const mapped = mapIncoming(row, await coverageFor(client, [row]), await samplingPlanSourceFor(client, row, known));
     return { ...mapped, penyerahan: await mapPenyerahanSummaries(client, row.penyerahan) };
 }
@@ -502,7 +503,7 @@ async function mapPenyerahanSummaries(client: QCClient, rows: IncomingRow["penye
     }));
 }
 
-async function loadIncoming(client: QCClient, id: string, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
+async function loadIncoming(client: QCClient, id: string, known?: KnownActiveStandard): Promise<ResponseQCIncomingDetailDTO> {
     const [row] = await loadIncomingRows(client, { id });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     return projectIncoming(client, row, known);
@@ -529,7 +530,7 @@ async function findIncomingIdentity(slug: string): Promise<{ id: string; po_id: 
 }
 
 /** The first result of the mutation, or null when a concurrent identical request committed first. */
-type Outcome = ResponseQCIncomingDTO | null;
+type Outcome = ResponseQCIncomingDetailDTO | null;
 
 /**
  * Loads the result in the mutation transaction and stores it with the idempotency key (contract §4). `known` passes the
@@ -552,7 +553,7 @@ async function loadReplay(replay: QCReplay & { incoming_id: string }, access: Re
     });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(access.actor, row.po.supplier, access.action);
-    return { incoming: ResponseQCIncomingSchema.parse(replay.result), replayed: true };
+    return { incoming: ResponseQCIncomingDetailSchema.parse(replay.result), replayed: true };
 }
 
 /** Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result. */
@@ -610,7 +611,7 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
     return { items: rows.map((row) => mapIncomingSummary(row, coverage)), total, page: query.page, take, query };
 };
 
-export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIncomingDTO> => {
+export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIncomingDetailDTO> => {
     const [row] = await loadIncomingRows(prisma, { slug });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(actor, row.po.supplier, "read");

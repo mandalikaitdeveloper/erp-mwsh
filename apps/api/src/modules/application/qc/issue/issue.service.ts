@@ -155,23 +155,28 @@ function mapIssue(row: IssueRow): ResponseQCIssueDTO {
     const outstanding = (item: IssueRow["items"][number]) => itemOutstanding(row, item);
     return {
         ...mapIssueListRow(row),
-        items: row.items.map((item) => ({
-            slug: item.slug,
-            lot: toLotReference(item.lot),
-            source_condition: issueCondition(item.source_condition),
-            issued_qty: toQty(item.issued_qty),
-            returned_qty: toQty(item.returned_qty),
-            settled_qty: toQty(item.settled_qty),
-            outstanding_qty: toQty(outstanding(item)),
-            returns: item.returns.map((entry) => ({
-                slug: entry.slug, qty: toQty(entry.qty), notes: entry.notes, occurred_on: dateOnly(entry.occurred_on),
-                created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
-            })),
-            settlements: item.settlements.map((entry) => ({
-                slug: entry.slug, qty: toQty(entry.qty), reason: entry.reason, occurred_on: dateOnly(entry.occurred_on),
-                created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
-            })),
-        })),
+        items: row.items.map((item) => {
+            const lot = toLotReference(item.lot);
+            return {
+                slug: item.slug,
+                lot,
+                source_condition: issueCondition(item.source_condition),
+                issued_qty: toQty(item.issued_qty),
+                returned_qty: toQty(item.returned_qty),
+                settled_qty: toQty(item.settled_qty),
+                outstanding_qty: toQty(outstanding(item)),
+                // BR29, AC35: issued_qty in the item unit of the lot (qty × n ÷ d, the frozen line factor).
+                item_unit_qty: toQty(item.issued_qty.mul(lot.item_unit_ratio.n).div(lot.item_unit_ratio.d)),
+                returns: item.returns.map((entry) => ({
+                    slug: entry.slug, qty: toQty(entry.qty), notes: entry.notes, occurred_on: dateOnly(entry.occurred_on),
+                    created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
+                })),
+                settlements: item.settlements.map((entry) => ({
+                    slug: entry.slug, qty: toQty(entry.qty), reason: entry.reason, occurred_on: dateOnly(entry.occurred_on),
+                    created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
+                })),
+            };
+        }),
         corrections: row.corrections.map((correction) => ({
             slug: correction.slug,
             kind: correction.kind,

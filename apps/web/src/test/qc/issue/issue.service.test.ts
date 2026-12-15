@@ -65,7 +65,7 @@ describe("issueService reads", () => {
 
     // BR29, AC35: a lot of an item arrival carries the item identity and no `rm` field.
     it("T23 detail reads the item identity of the lot reference and the issue line, without an RM field", async () => {
-        const { rm: _rm, ...lot } = wireIssue.items[0]!.lot;
+        const lot = wireIssue.items[0]!.lot;
         const itemLot = {
             ...lot,
             item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" },

@@ -800,8 +800,8 @@ describe("S4-1: item identity on tracking rows", () => {
     for (const key of ["rm_code", "rm_name", "paired_fg"]) expect(shipment).not.toHaveProperty(key);
   });
 
-  test("names the BR22 error code QC_ITEM_FLOW_PENDING", () => {
-    expect(PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING).toBe("QC_ITEM_FLOW_PENDING");
+  test("S4-2b T32 (BR27): the BR22 error code QC_ITEM_FLOW_PENDING is retired", () => {
+    expect("QC_ITEM_FLOW_PENDING" in PURCHASE_TRACKING_ERROR_CODE).toBe(false);
   });
 });
 

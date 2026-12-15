@@ -7,7 +7,7 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
 
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as issueService from "@/features/qc/issue/issue.service";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
@@ -23,7 +23,7 @@ const ROLL = { unit: "ROLL", itemUnit: "PCS", ratio: { n: "500", d: "1" } } as c
 const KG = { sku: "ALK-01", name: "Alkohol", unit: "KG" } as const;
 
 // A counted lot with its remaining GOOD, in the line unit (BR39).
-const countedOf = (fields: typeof ROLL | typeof KG, good: number) => ResponseQCIncomingSchema.parse({
+const countedOf = (fields: typeof ROLL | typeof KG, good: number) => ResponseQCIncomingDetailSchema.parse({
     ...wireIncoming,
     status: "QUALITY_CHECK",
     items: [wireIncomingItem({

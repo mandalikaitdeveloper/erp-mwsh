@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
-import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema, type ResponseQCIncomingDetailDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { wireIncoming, wireItemFields } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
@@ -30,7 +30,7 @@ import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incomin
 import type { ReactNode } from "react";
 
 // The page owns the receive attempt (FS12-1): the host holds the slot and the real hook, as the incoming page does.
-function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingDTO; onOpenChange: (open: boolean) => void }): ReactNode {
+function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingDetailDTO; onOpenChange: (open: boolean) => void }): ReactNode {
   const slot = useIncomingReceiveSlot();
   const receive = useIncomingReceive(incoming.slug, slot);
   return <IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={incoming} receive={receive} reload={async () => true} />;
@@ -58,6 +58,7 @@ const item = {
   slug: "item-a",
   po_item_slug: "po-item-a",
   ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "KG" }),
+  item_unit_qty: 0,
   sj_qty: 100,
   allocated_qty: 100,
   received_qty: 0,
@@ -67,7 +68,7 @@ const item = {
 };
 
 // The AC1 arrival: Packing List only, no SJ number, no SJ date.
-const plOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const plOnlyIncoming = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
   sj_number: null,
@@ -79,7 +80,7 @@ const plOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.par
 });
 
 // The AC2 arrival: a stored Surat Jalan with SJ-01 and 2026-12-08.
-const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const storedSjIncoming = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
   sj_number: "SJ-01",
@@ -209,7 +210,7 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
 
   it("AC19: lists every stored document, the SJ and the Packing List, with the SJ data prefilled", () => {
     const { wrapper } = setupQueryClient();
-    const both = ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, packingList] });
+    const both = ResponseQCIncomingDetailSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, packingList] });
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={both} />, { wrapper });
 
     expect(dialog().getByText("sj-0123.pdf")).toBeDefined();
@@ -223,7 +224,7 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
   it("does not list a deleted document", () => {
     const { wrapper } = setupQueryClient();
     const deleted = { ...packingList, deleted_at: new Date("2026-12-09T03:00:00.000Z") };
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, deleted] })} />, { wrapper });
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={ResponseQCIncomingDetailSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, deleted] })} />, { wrapper });
     expect(dialog().queryByText("att-pl.pdf")).toBeNull();
   });
 
@@ -275,7 +276,7 @@ const destinationSelect = async (label: string): Promise<HTMLSelectElement> => {
   return select;
 };
 
-const directIncoming = (coverage_rule: "DIRECT" | "LEGACY" = "DIRECT"): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const directIncoming = (coverage_rule: "DIRECT" | "LEGACY" = "DIRECT"): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...storedSjIncoming(),
   coverage_rule,
   items: [directItem],
@@ -321,7 +322,7 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
 
 describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => {
   // The paired item keeps its RM destination and may move to an FG warehouse (BR13, BR14).
-  const pairedIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+  const pairedIncoming = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
     ...storedSjIncoming(),
     coverage_rule: "DIRECT",
     items: [{ ...directItem, ...wireItemFields({ sku: "RM-A", name: "Bahan A", type: "FG", unit: "KG" }) }],

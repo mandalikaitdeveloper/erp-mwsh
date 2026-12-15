@@ -33,6 +33,7 @@ type TestCorrection = {
 };
 
 const lot = (slug: string, counted: boolean, corrections: TestCorrection[] = []) => ({
+  ...wireItemFields({ sku: "one-lot", name: "Bahan one-lot", unit: "KG" }), item_unit_qty: 98,
   slug, lot_code: slug.toUpperCase(), version: 2, supplier_batch: null, receipt_item_slug: `receipt-${slug}`,
   received_qty: 98, accepted_qty: 98, counted_at: counted ? "2026-10-17T11:00:00.000Z" : null,
   good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
@@ -50,7 +51,7 @@ const receiveCorrectedLot = (slug: string) => lot(slug, false, [{
   }]);
 
 const item = (slug: string, lots: ReturnType<typeof lot>[], sjQty = 100) => ({
-  slug, po_item_slug: `po-${slug}`, ...wireItemFields({ sku: slug, name: `Bahan ${slug}`, unit: "KG" }),
+  slug, po_item_slug: `po-${slug}`, ...wireItemFields({ sku: slug, name: `Bahan ${slug}`, unit: "KG" }), item_unit_qty: 98,
   sj_qty: sjQty, allocated_qty: 100, received_qty: 98, accepted_qty: 98, difference_qty: 0, lots,
 });
 

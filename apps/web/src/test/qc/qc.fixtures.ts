@@ -43,6 +43,8 @@ export const wireIncoming = {
         lot_count: 1,
         counted_lot_count: 0,
     },
+    // T32 (BR40): the detail and every mutation answer carry penyerahan[]; a list row drops it at the parse.
+    penyerahan: [],
     replayed: false,
 };
 
@@ -89,7 +91,6 @@ const lotReference = {
     sj_number: "SJ-001",
     ...wireItemFields({ sku: "ALK-01", name: "Alkohol", unit: "KG" }),
     item_unit_qty: 1,
-    rm: { slug: "rm-1", code: "RM01", name: "Alkohol", uom: "KG" },
     qc_warehouse: warehouse("wh-qc", "Gudang QC"),
     destination_warehouse: warehouse("wh-rm", "Gudang RM"),
 };
@@ -125,6 +126,8 @@ export const wireIssue = {
             returned_qty: 0,
             settled_qty: 0,
             outstanding_qty: 5,
+            // T32 (BR29): issued_qty in the item unit (KG to KG, ratio 1/1).
+            item_unit_qty: 5,
             returns: [],
             settlements: [],
         },

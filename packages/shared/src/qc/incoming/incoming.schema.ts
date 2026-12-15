@@ -15,7 +15,7 @@ import {
   QCPenyerahanStatusEnumSchema,
 } from "../../enums.js";
 import { PurchaseItemQuantitiesSchema } from "../../purchase/po/item-quantities.schema.js";
-import { purchaseItemLineFieldsOptional } from "../../purchase/po/item-options.schema.js";
+import { purchaseItemLineFields } from "../../purchase/po/item-options.schema.js";
 import {
   RMStockBalanceQuantitySchema,
   RMStockNonnegativeQuantitySchema,
@@ -65,25 +65,9 @@ export const QC_ITEM_FLOW_ERROR_CODE = {
 } as const;
 export type QCItemFlowErrorCode = (typeof QC_ITEM_FLOW_ERROR_CODE)[keyof typeof QC_ITEM_FLOW_ERROR_CODE];
 
-// S4-2 item identity of a QC row (BR29). Optional until T32 (L212); the RM and FG fields are deprecated until then.
-// item_unit_qty is the accepted quantity of the incoming item or lot in the item unit (AC35: 3 ROLL × 500/1 = 1500).
-const qcItemRowFields = purchaseItemLineFieldsOptional;
-
 // Destination warehouse of an incoming item or lot (part B): the stock kind comes with it.
 export const QCDestinationWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema });
 export type QCDestinationWarehouseReferenceDTO = z.infer<typeof QCDestinationWarehouseReferenceSchema>;
-
-export const QCRawMaterialReferenceSchema = z.object({
-  slug: z.string(),
-  code: z.string().nullable(),
-  name: z.string(),
-  uom: z.string().nullable(),
-});
-export type QCRawMaterialReferenceDTO = z.infer<typeof QCRawMaterialReferenceSchema>;
-
-// Paired FG of a Kertas Tester RM (received to an FG warehouse).
-export const QCFinishedGoodReferenceSchema = z.object({ code: z.string(), name: z.string() });
-export type QCFinishedGoodReferenceDTO = z.infer<typeof QCFinishedGoodReferenceSchema>;
 
 // Lot identity with its Incoming, PO, SJ, and warehouse snapshots (issue items).
 export const QCLotReferenceSchema = z.object({
@@ -96,20 +80,14 @@ export const QCLotReferenceSchema = z.object({
   po_slug: z.string(),
   po_number: z.string().nullable(),
   sj_number: z.string(),
-  // Deprecated (S4-2, BR29): absent on an item lot; T32 removes it.
-  rm: QCRawMaterialReferenceSchema.optional(),
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for a lot of an old arrival; a new arrival takes the destination of its shipment (shipment-arrival).
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
-  // Additive: the stock kind the lot becomes at the receive, and the paired FG of an FG lot.
+  // Additive: the stock kind the lot becomes at the receive.
   destination_kind: QCDestinationKindEnumSchema.optional(),
-  // Deprecated (S4-2, BR29): absent on an item lot; T32 removes it.
-  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
-  // S4-2 (BR29, AC35): the item identity of the lot. The goods issue line carries its own item_unit_qty.
-  item: qcItemRowFields.item,
-  unit: qcItemRowFields.unit,
-  item_unit_ratio: qcItemRowFields.item_unit_ratio,
-  item_unit: qcItemRowFields.item_unit,
+  // S4-2 (BR29, AC35): the item identity of the lot; item_unit_qty is the lot accepted_qty in the item unit. The goods
+  // issue line carries its own item_unit_qty.
+  ...purchaseItemLineFields,
 });
 export type QCLotReferenceDTO = z.infer<typeof QCLotReferenceSchema>;
 
@@ -441,10 +419,8 @@ const QCIncomingLotResponseSchema = z.object({
   counts: z.array(QCIncomingCountResponseSchema),
   decisions: z.array(QCIncomingDecisionResponseSchema),
   corrections: z.array(QCIncomingCorrectionResponseSchema),
-  // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse. Deprecated (S4-2, BR29).
-  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
-  // S4-2 (BR29, AC35): the item identity; item_unit_qty is accepted_qty in the item unit.
-  ...qcItemRowFields,
+  // S4-2 (BR29, AC35): the item identity; item_unit_qty is accepted_qty in the item unit (3 ROLL × 500/1 = 1500).
+  ...purchaseItemLineFields,
   // Additive (part B): the destination of a DIRECT lot; null or absent for an old row.
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the live plan of a lot with HOLD, else the stored plan of its latest decision that is not corrected.
@@ -455,10 +431,8 @@ const QCIncomingLotResponseSchema = z.object({
 const QCIncomingItemResponseSchema = z.object({
   slug: z.string(),
   po_item_slug: z.string(),
-  // Deprecated (S4-2, BR29): absent on an item row; T32 removes it.
-  rm: QCRawMaterialReferenceSchema.optional(),
   // S4-2 (BR29, AC35): the item identity; item_unit_qty is accepted_qty in the item unit.
-  ...qcItemRowFields,
+  ...purchaseItemLineFields,
   sj_qty: RMStockBalanceQuantitySchema,
   allocated_qty: RMStockBalanceQuantitySchema,
   received_qty: RMStockBalanceQuantitySchema,
@@ -470,8 +444,6 @@ const QCIncomingItemResponseSchema = z.object({
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the PO item quantities of the one coverage source (receipt flow BR15).
   po_coverage: PurchaseItemQuantitiesSchema.optional(),
-  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair. Deprecated (S4-2, BR29).
-  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 
 // S4-2 (BR40, ui.md → Section "Penyerahan"): one DRAFT or posted Penyerahan of the incoming. The lines are on the
@@ -555,12 +527,17 @@ export const ResponseQCIncomingSchema = z.object({
   items: z.array(QCIncomingItemResponseSchema).optional(),
   timeline: z.array(QCTimelineEventSchema).optional(),
   attachments: z.array(ResponseQCAttachmentSchema).optional(),
-  // Detail, additive (S4-2, BR40): the DRAFT and the posted Penyerahan documents of the incoming.
-  penyerahan: z.array(QCIncomingPenyerahanSummarySchema).optional(),
   // Mutation responses: true when an idempotent replay returns the first result.
   replayed: z.boolean().optional(),
 });
 export type ResponseQCIncomingDTO = z.infer<typeof ResponseQCIncomingSchema>;
+
+// The detail and every mutation answer of one Incoming (S4-2, BR40): the list row plus the DRAFT and the posted Penyerahan
+// documents. A list row has no penyerahan field.
+export const ResponseQCIncomingDetailSchema = ResponseQCIncomingSchema.extend({
+  penyerahan: z.array(QCIncomingPenyerahanSummarySchema),
+});
+export type ResponseQCIncomingDetailDTO = z.infer<typeof ResponseQCIncomingDetailSchema>;
 
 // ─── Query / Param ───────────────────────────────────────────────────────────
 export const QC_INCOMING_SORT_KEYS = ["created_at", "sj_date", "incoming_number"] as const;

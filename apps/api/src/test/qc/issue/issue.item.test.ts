@@ -337,6 +337,8 @@ describe("AC35 issue part: the lot reference carries the item fields and no RM o
         expect("rm" in reference).toBe(false);
         expect("fg" in reference).toBe(false);
         expect("uom" in reference).toBe(false);
+        // T32: the issue line carries issued_qty in the item unit (1 ROLL × 500/1).
+        expect(detail.body.data!.items![0]!.item_unit_qty).toBe(500);
     });
 });
 

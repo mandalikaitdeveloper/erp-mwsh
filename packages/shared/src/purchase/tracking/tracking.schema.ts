@@ -48,8 +48,6 @@ export const PURCHASE_TRACKING_ERROR_CODE = {
   IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
   PO_NOT_EDITABLE: "PO_NOT_EDITABLE",
   REASON_REQUIRED: "REASON_REQUIRED",
-  // S4-1 BR22: 409 for a shipment save with a file, a destination, or SJ data on a PO with item lines, until S4-2.
-  QC_ITEM_FLOW_PENDING: "QC_ITEM_FLOW_PENDING",
   // Production batches (PB-BR3, PB-BR7, PB-AC16): the legacy production PUT on an item with several batches; an undo
   // after the quantity shipped; a shipment above the finished batch quantity.
   BATCH_REQUIRED: "BATCH_REQUIRED",

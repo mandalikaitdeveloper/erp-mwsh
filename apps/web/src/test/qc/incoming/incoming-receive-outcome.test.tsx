@@ -4,7 +4,7 @@ import { Provider } from "jotai";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema, type ResponseQCIncomingDetailDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { ApiClientError } from "@/lib/api";
 import { actAsOwnUserAtom, actAsTokenAtom } from "@/features/auth/auth.store";
@@ -42,7 +42,7 @@ const storedSj: ResponseQCAttachmentDTO = {
   deleted_at: null,
 };
 
-const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const awaitingReceipt = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
   sj_number: "SJ-001",
@@ -53,6 +53,7 @@ const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.pa
     slug: "item-1",
     po_item_slug: "po-item-1",
     ...wireItemFields({ sku: "RM", name: "Bahan", unit: "KG" }),
+    item_unit_qty: 0,
     sj_qty: 100,
     allocated_qty: 100,
     received_qty: 0,
@@ -64,7 +65,7 @@ const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.pa
   attachments: [storedSj],
 });
 
-const received = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const received = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...awaitingReceipt(),
   status: "QUANTITY_CHECK",
   received_on: "2026-12-10",

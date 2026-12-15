@@ -9,7 +9,6 @@ import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../i
 import { cleanupDirectScenario } from "../incoming/incoming.direct.fixture.js";
 import { ledgerAtQ, lotState, seedCountedItemLot, type CountedItemLot as CountedLot } from "../qc-item.fixture.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { ResponseQCIssueSchema } from "@erp/shared/qc/issue/issue.schema";
 
 // S4-2b T15: the goods issue suite moves from old-row lots (RM key, RM HOLD ledger) to item lots at the QC Warehouse Q. The
 // lot columns and the response assertions stay. The item ledger holds no HOLD at Q (an undecided lot is GOOD there), so the old
@@ -307,9 +306,7 @@ describe("Goods Issue idempotency and access", () => {
         await issueService.reverse(first.issue.slug, { expected_version: first.issue.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
         const retry = await issueService.create(input, SYSTEM_ACTOR);
         expect(retry.replayed).toBe(true);
-        // The replay is the stored result parsed through the shared schema. `QCLotReferenceSchema` has no `lot.item_unit_qty` yet (the
-        // service sets it, T14), so the parse drops it: contract gap for ARC (T32). The first result goes through the same parse.
-        expect(retry.issue).toEqual(ResponseQCIssueSchema.parse(first.issue));
+        expect(retry.issue).toEqual(first.issue);
         expect(retry.issue.status).toBe("POSTED");
     });
 
@@ -415,8 +412,8 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         expect({ ...detailA, items: [...detailA.items!].sort((left, right) => left.source_condition.localeCompare(right.source_condition)) }).toEqual(pinned({
             ...expectedRows[1],
             items: [
-                { issued_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
-                { issued_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
+                { issued_qty: 8, item_unit_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
+                { issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
             ],
             corrections: [],
             // One ISSUE_POSTED event per issue line, with its lot (BR32: one posting group per line).
@@ -426,7 +423,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail B: a reversed return keeps the event flagged and adds a RETURN correction; outstanding is back to 6.
         expect(await issueService.detail(loanB.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[2],
-            items: [{ issued_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
+            items: [{ issued_qty: 6, item_unit_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "RETURN", occurred_on: jakartaDate(), reason: "Salah", slug: text, source_event_slug: text }],
             timeline: [timelineEntry("ISSUE_POSTED", lot.lotSlug), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_RETURN_REVERSED", lot.lotSlug)],
             attachments: [],
@@ -434,7 +431,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail D: a reversed issue keeps issued 2, shows outstanding 0, and adds an ISSUE correction.
         expect(await issueService.detail(reversedD.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[4],
-            items: [{ issued_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
+            items: [{ issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "ISSUE", occurred_on: jakartaDate(), reason: "Salah catat", slug: text, source_event_slug: null }],
             timeline: [timelineEntry("ISSUE_POSTED", lot.lotSlug), timelineEntry("ISSUE_REVERSED", null)],
             attachments: [],
