@@ -10,8 +10,8 @@ import { useIssueReturn } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, syncRows } from "@/features/qc/qc-form";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
-import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
+import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
+import { QCItemIdentity, qcItemUnitText, qcQty } from "@/features/qc/components/qc-item-display";
 
 type Item = NonNullable<ResponseQCIssueDTO["items"]>[number];
 type Values = { notes: string; rows: EventRow[] };
@@ -55,11 +55,12 @@ export function IssueEventRows<T extends FieldValues & { rows: EventRow[] }>({ i
       {items.map((item, index) => (
         <div key={item.slug} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_10rem] md:items-end">
           <div className="text-xs">
-            <p className="text-sm font-bold text-foreground">{qcItemIdentity(item.lot).name} · <span className="font-mono">{item.lot.lot_code}</span></p>
+            <p className="text-sm font-bold text-foreground"><QCItemIdentity row={item.lot} /> · <span className="font-mono">{item.lot.lot_code}</span></p>
             <p className="text-muted-foreground">
-              Keluar {qty(item.issued_qty, qcItemIdentity(item.lot).uom)} · kembali {qty(item.returned_qty)} · diselesaikan {qty(item.settled_qty)} · outstanding{" "}
-              <span className="font-bold text-foreground">{qty(item.outstanding_qty, qcItemIdentity(item.lot).uom)}</span>
+              Keluar {qcQty(item.lot, item.issued_qty)} · kembali {qcQty(item.lot, item.returned_qty)} · diselesaikan {qcQty(item.lot, item.settled_qty)} · outstanding{" "}
+              <span className="font-bold text-foreground">{qcQty(item.lot, item.outstanding_qty)}</span>
             </p>
+            {qcItemUnitText(item.lot, item.outstanding_qty) && <span className="block text-muted-foreground">{qcItemUnitText(item.lot, item.outstanding_qty)}</span>}
           </div>
           <InputForm
             name={`rows.${index}.qty`}
@@ -77,7 +78,7 @@ export function IssueEventRows<T extends FieldValues & { rows: EventRow[] }>({ i
   );
 }
 
-// A return can be partial; returned goods go back to HOLD for a new decision (spec A6).
+// A return can be partial; a LOAN return moves no stock: the returned goods stay REJECT at the QC Warehouse (BR33).
 export function IssueReturnDialog({ open, onOpenChange, issue }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -125,7 +126,7 @@ export function IssueReturnDialog({ open, onOpenChange, issue }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <QCDialogHeader icon={Undo2} title="Catat Pengembalian Pinjaman" description="Barang yang kembali masuk HOLD dan perlu keputusan kualitas lagi." />
+        <QCDialogHeader icon={Undo2} title="Catat Pengembalian Pinjaman" description="Barang yang kembali tetap REJECT di Gudang QC. Saldo stok tidak berubah." />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           <IssueEventRows items={items} control={form.control} errors={errors} />
           <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />

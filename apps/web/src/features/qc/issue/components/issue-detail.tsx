@@ -15,8 +15,8 @@ import { loanOverdue } from "../issue-forms";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "@/features/qc/components/qc-labels";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
-import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
-import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate, qty } from "@/features/qc/components/qc-ui";
+import { QCItemName, QCItemQty, qcQty, qcSku } from "@/features/qc/components/qc-item-display";
+import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate } from "@/features/qc/components/qc-ui";
 import { todayInJakarta } from "@/features/qc/qc-form";
 import { IssueReturnDialog } from "./issue-return-dialog";
 import { IssueSettlementDialog } from "./issue-settlement-dialog";
@@ -128,7 +128,8 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
                 {items.map((item) => (
                   <TableRow key={item.slug}>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">
-                      {qcItemIdentity(item.lot).name}
+                      <span className="block font-mono text-xs font-bold">{qcSku(item.lot)}</span>
+                      <QCItemName row={item.lot} />
                       <span className="block font-mono text-[10px] text-muted-foreground">{item.lot.lot_code}</span>
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs">
@@ -142,18 +143,18 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
                       <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · SJ {item.lot.sj_number}</span>
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.source_condition}</TableCell>
-                    <TableCell className={num}>{qty(item.issued_qty, qcItemIdentity(item.lot).uom)}</TableCell>
-                    <TableCell className={num}>{qty(item.returned_qty)}</TableCell>
-                    <TableCell className={num}>{qty(item.settled_qty)}</TableCell>
-                    <TableCell className={`${num} font-bold`}>{qty(item.outstanding_qty)}</TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.issued_qty} /></TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.returned_qty} /></TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.settled_qty} /></TableCell>
+                    <TableCell className={`${num} font-bold`}><QCItemQty row={item.lot} value={item.outstanding_qty} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
           {items.flatMap((item) => [
-            ...item.returns.map((event) => ({ item, event, kind: "return" as const, text: `Kembali ${qty(event.qty, qcItemIdentity(item.lot).uom)}${event.notes ? ` · ${event.notes}` : ""}` })),
-            ...item.settlements.map((event) => ({ item, event, kind: "settlement" as const, text: `Diselesaikan ${qty(event.qty, qcItemIdentity(item.lot).uom)} · ${event.reason}` })),
+            ...item.returns.map((event) => ({ item, event, kind: "return" as const, text: `Kembali ${qcQty(item.lot, event.qty)}${event.notes ? ` · ${event.notes}` : ""}` })),
+            ...item.settlements.map((event) => ({ item, event, kind: "settlement" as const, text: `Diselesaikan ${qcQty(item.lot, event.qty)} · ${event.reason}` })),
           ]).map(({ item, event, kind, text }) => (
             <div key={event.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-1.5 text-xs">
               <span>
