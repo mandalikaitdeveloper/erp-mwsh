@@ -62,6 +62,26 @@ describe("issueService reads", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/qc/issue/iss%201");
         expect(res.updated_at).toBeInstanceOf(Date);
     });
+
+    // BR29, AC35: a lot of an item arrival carries the item identity and no `rm` field.
+    it("T23 detail reads the item identity of the lot reference and the issue line, without an RM field", async () => {
+        const { rm: _rm, ...lot } = wireIssue.items[0]!.lot;
+        const itemLot = {
+            ...lot,
+            item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" },
+            unit: { id: 12, name: "ROLL" },
+            item_unit_ratio: { n: "500", d: "1" },
+            item_unit: { id: 3, name: "PCS" },
+        };
+        apiFetchMock.mockResolvedValueOnce({ ...wireIssue, items: [{ ...wireIssue.items[0], lot: itemLot, item_unit_qty: 2500 }] });
+
+        const res = await issueService.detail("iss-1");
+
+        const line = res.items?.[0];
+        expect(line?.lot).toMatchObject({ item: { sku: "SHR-10" }, unit: { name: "ROLL" }, item_unit: { name: "PCS" } });
+        expect(line?.lot).not.toHaveProperty("rm");
+        expect(line?.item_unit_qty).toBe(2500);
+    });
 });
 
 describe("issueService mutations", () => {

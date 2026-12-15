@@ -16,6 +16,7 @@ import { canMatchSJ, countPathMapper, countReference, isCountableLot, type Count
 import { applyQCIssues, keepRows, optionalText, showQCApiError, syncRows } from "@/features/qc/qc-form";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty, qty } from "@/features/qc/components/qc-ui";
+import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
 
 type PhysicalCountRow = Omit<CountRow, "short_qty" | "over_qty"> & { actual_qty: number | null };
 type Values = { rows: PhysicalCountRow[] };
@@ -156,10 +157,10 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
             return (
               <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
                 <legend className="px-1 text-sm font-bold text-foreground">
-                  {item.rm.name} · <span className="font-mono">{lot.lot_code}</span>
+                  {qcItemIdentity(item).name} · <span className="font-mono">{lot.lot_code}</span>
                 </legend>
                 <p className="text-xs text-muted-foreground">
-                  {canMatch ? <>SJ <QCQty value={item.sj_qty} uom={item.rm.uom} /> · Diterima <QCQty value={lot.received_qty} uom={item.rm.uom} /></> : <>Diterima <QCQty value={lot.received_qty} uom={item.rm.uom} /></>}
+                  {canMatch ? <>SJ <QCQty value={item.sj_qty} uom={qcItemIdentity(item).uom} /> · Diterima <QCQty value={lot.received_qty} uom={qcItemIdentity(item).uom} /></> : <>Diterima <QCQty value={lot.received_qty} uom={qcItemIdentity(item).uom} /></>}
                 </p>
                 <ToggleGroup
                   type="single"
@@ -184,8 +185,8 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
                 )}
                 {row.choice !== null && actual !== null && (
                   <div aria-live="polite" className="flex flex-wrap gap-x-4 text-sm font-semibold">
-                    <span>Jumlah akhir <QCQty value={actual} uom={item.rm.uom} /></span>
-                    {difference !== null && row.choice === "difference" && <span>Selisih {difference > 0 ? "+" : ""}{qty(difference, item.rm.uom)}</span>}
+                    <span>Jumlah akhir <QCQty value={actual} uom={qcItemIdentity(item).uom} /></span>
+                    {difference !== null && row.choice === "difference" && <span>Selisih {difference > 0 ? "+" : ""}{qty(difference, qcItemIdentity(item).uom)}</span>}
                   </div>
                 )}
                 {showOverReceiptReason && (

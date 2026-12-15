@@ -143,7 +143,7 @@ const changed = new ApiClientError(409, "Rencana sampling berubah", { code: "SAM
 function planned(plans: QCSamplingPlanLiveDTO[], holds = plans.map(() => 150), uncounted: number[] = []) {
   const data = incoming(holds);
   const item = data.items![0]!;
-  item.rm.uom = "Pcs";
+  item.rm!.uom = "Pcs";
   item.lots.forEach((lot, i) => {
     lot.sampling_plan = plans[i]!;
     if (uncounted.includes(i)) lot.counted_at = null;

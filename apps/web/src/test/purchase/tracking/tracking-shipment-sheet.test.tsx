@@ -202,7 +202,6 @@ const render = (ui: ReactElement) => {
 };
 
 import { TrackingShipmentSheet } from "@/features/purchase/tracking/components/tracking-shipment-sheet";
-import { QC_ITEM_FLOW_PENDING_MESSAGE } from "@/features/purchase/tracking/tracking-errors";
 
 const parseDetail = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingDetailSchema.parse(detail({ items: [trackingItem()], ...overrides }));
 // BR36: a saved shipment holds a document and a destination, so an edit of these tests needs neither again.
@@ -1816,37 +1815,6 @@ describe("main Warehouse destination (S4-2a, AC12 screen part, AC46)", () => {
         fireEvent.click(screen.getByRole("combobox", { name: /Tujuan Parfum A/ }));
         const options = screen.getAllByRole("option").map((option) => option.textContent);
         expect(options).toEqual(["Gudang FG A"]);
-    });
-});
-
-describe("BR22 (AC23 screen part): a save for an item PO is refused until S4-2", () => {
-    test("a 409 QC_ITEM_FLOW_PENDING on an update shows the message in the sheet and keeps it open", async () => {
-        updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(409, "pesan server", { success: false, code: "QC_ITEM_FLOW_PENDING" })));
-        qcGrant = true;
-        setShipment({ destination: { slug: "gudang-rm-a", name: "Gudang RM A" } });
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        choose(pdf("packing-list.pdf"));
-        await screen.findByText("packing-list.pdf");
-        save();
-        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(await screen.findByText(QC_ITEM_FLOW_PENDING_MESSAGE)).toBeTruthy();
-        expect(screen.queryByText("pesan server")).toBeNull();
-        expect(onOpenChangeMock).not.toHaveBeenCalledWith(false);
-        // The sheet is no stale notice: the chosen file stays for a later try.
-        expect(screen.queryByText(STALE_TEXT)).toBeNull();
-        expect(screen.getByText("packing-list.pdf")).toBeTruthy();
-    });
-
-    test("a 409 QC_ITEM_FLOW_PENDING on a new shipment shows the same message and keeps the sheet open", async () => {
-        createMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(409, "pesan server", { success: false, code: "QC_ITEM_FLOW_PENDING" })));
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
-        fill(/Metode/, "AIR");
-        fill("Referensi", "BL-3");
-        fill("Kuantitas Bahan A", "20,5");
-        save();
-        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
-        expect(await screen.findByText(QC_ITEM_FLOW_PENDING_MESSAGE)).toBeTruthy();
-        expect(onOpenChangeMock).not.toHaveBeenCalledWith(false);
     });
 });
 

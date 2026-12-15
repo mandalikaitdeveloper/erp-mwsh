@@ -1,4 +1,12 @@
-import { ApiClientError } from "@/lib/api";
+import { QC_ITEM_FLOW_ERROR_CODE } from "@erp/shared/qc/incoming/incoming.schema";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+
+// BR13: a Terima Fisik destination that is not the main holder of an allowed type answers 422 on the item Tujuan.
+export function isQcDestinationNotAllowedError(error: unknown): boolean {
+  return error instanceof ApiClientError
+    && error.status === 422
+    && apiErrorCode(error) === QC_ITEM_FLOW_ERROR_CODE.QC_DESTINATION_NOT_ALLOWED;
+}
 
 export function terminalIncomingError(error: unknown) {
   return error instanceof ApiClientError && (error.status === 403 || error.status === 404);

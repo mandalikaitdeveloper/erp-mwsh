@@ -11,6 +11,7 @@ import { buildEventItems, type EventRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, syncRows } from "@/features/qc/qc-form";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
+import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
 
 type Item = NonNullable<ResponseQCIssueDTO["items"]>[number];
 type Values = { notes: string; rows: EventRow[] };
@@ -54,10 +55,10 @@ export function IssueEventRows<T extends FieldValues & { rows: EventRow[] }>({ i
       {items.map((item, index) => (
         <div key={item.slug} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_10rem] md:items-end">
           <div className="text-xs">
-            <p className="text-sm font-bold text-foreground">{item.lot.rm.name} · <span className="font-mono">{item.lot.lot_code}</span></p>
+            <p className="text-sm font-bold text-foreground">{qcItemIdentity(item.lot).name} · <span className="font-mono">{item.lot.lot_code}</span></p>
             <p className="text-muted-foreground">
-              Keluar {qty(item.issued_qty, item.lot.rm.uom)} · kembali {qty(item.returned_qty)} · diselesaikan {qty(item.settled_qty)} · outstanding{" "}
-              <span className="font-bold text-foreground">{qty(item.outstanding_qty, item.lot.rm.uom)}</span>
+              Keluar {qty(item.issued_qty, qcItemIdentity(item.lot).uom)} · kembali {qty(item.returned_qty)} · diselesaikan {qty(item.settled_qty)} · outstanding{" "}
+              <span className="font-bold text-foreground">{qty(item.outstanding_qty, qcItemIdentity(item.lot).uom)}</span>
             </p>
           </div>
           <InputForm

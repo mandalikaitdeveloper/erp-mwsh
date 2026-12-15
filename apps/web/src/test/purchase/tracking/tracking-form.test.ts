@@ -360,11 +360,13 @@ describe("shipment transit days (BR26, AC30, AC31, AC43)", () => {
         expect(shipmentEtaDate("2027-03-01", "366")).toBe("");
         const body = shipmentFormToCreateRequest({ ...filled, transit_days: "35" });
         expect(body).toMatchObject({ transit_days: 35 });
-        // AC52, BR35: no date in the body: the strict wire schema refuses shipped_on and eta_date.
+        // BR39 supersedes the AC52 refusal of shipped_on: the wire schema accepts an optional shipped_on and still refuses
+        // eta_date. The form body carries no date until T44 adds the `Tanggal Kirim` field.
         expect(body).not.toHaveProperty("eta_date");
         expect(body).not.toHaveProperty("shipped_on");
         expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...body, idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(true);
-        expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...body, shipped_on: "2027-03-01", idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(false);
+        expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...body, shipped_on: "2027-03-01", idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(true);
+        expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...body, eta_date: "2027-04-05", idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(false);
     });
 
     it("sends transit_days 0, and leaves an empty value out", () => {

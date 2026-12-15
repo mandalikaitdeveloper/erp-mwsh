@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
 import { useActionPurchaseReceipt } from "../use.receipt";
 
 const reasonSchema = z.string().trim().min(1, "Catatan pembatalan penerimaan wajib diisi");
@@ -90,10 +91,10 @@ export function ReversalDialog({
                 <div className="flex flex-col gap-3">
                     <dl className="grid grid-cols-2 gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs">
                         <dt className="text-muted-foreground">Penerimaan</dt><dd className="font-mono">{receipt.receipt_number}</dd>
-                        <dt className="text-muted-foreground">Bahan Baku</dt><dd>{item.rm.name}</dd>
+                        <dt className="text-muted-foreground">Bahan Baku</dt><dd>{qcItemIdentity(item).name}</dd>
                         <dt className="text-muted-foreground">Gudang</dt><dd>{receipt.warehouse.name}</dd>
                         <dt className="text-muted-foreground">Tanggal asli</dt><dd>{receipt.receipt_date.toLocaleDateString("id-ID")}</dd>
-                        <dt className="text-muted-foreground">Qty penuh</dt><dd className="font-mono">{item.qty} {item.rm.uom ?? ""}</dd>
+                        <dt className="text-muted-foreground">Qty penuh</dt><dd className="font-mono">{item.qty} {qcItemIdentity(item).uom ?? ""}</dd>
                     </dl>
                     <p className="text-xs text-muted-foreground">Baris ini akan dibatalkan penuh; kuantitas tidak dapat diedit dan tidak mendukung pembatalan sebagian.</p>
                     {!item.is_reversible && (

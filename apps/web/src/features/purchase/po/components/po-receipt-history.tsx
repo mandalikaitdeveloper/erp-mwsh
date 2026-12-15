@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 export type PurchaseOrderReceiptDTO = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
@@ -56,19 +57,19 @@ export function PurchaseOrderReceiptHistory({
                 {receipt.items.map((item) => (
                   <div key={item.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs">
                     <div>
-                      <p className="font-semibold">{item.rm.name}</p>
+                      <p className="font-semibold">{qcItemIdentity(item).name}</p>
                       <p className="text-muted-foreground">
-                        {item.type} · {formatQuantity(item.qty)} {item.rm.uom ?? ""} · {item.created_by}
+                        {item.type} · {formatQuantity(item.qty)} {qcItemIdentity(item).uom ?? ""} · {item.created_by}
                       </p>
                       {item.missing_qty > 0 && (
                         <p className="font-semibold text-warning">
-                          {item.type === "REVERSAL" ? "Qty Kurang dibalik" : "Qty Kurang"}: {formatQuantity(item.missing_qty)} {item.rm.uom ?? ""}
+                          {item.type === "REVERSAL" ? "Qty Kurang dibalik" : "Qty Kurang"}: {formatQuantity(item.missing_qty)} {qcItemIdentity(item).uom ?? ""}
                         </p>
                       )}
                       {item.qc_lot && <p className="text-muted-foreground">Lot QC: <span className="font-mono">{item.qc_lot.lot_code}</span></p>}
                       {item.count_adjustment_qty !== undefined && item.count_adjustment_qty !== 0 && (
                         <p className={item.count_adjustment_qty < 0 ? "font-semibold text-destructive" : "text-muted-foreground"}>
-                          Koreksi hitung QC: {formatQuantity(item.count_adjustment_qty)} {item.rm.uom ?? ""}
+                          Koreksi hitung QC: {formatQuantity(item.count_adjustment_qty)} {qcItemIdentity(item).uom ?? ""}
                         </p>
                       )}
                       {item.over_receipt_reason && <p className="text-muted-foreground">Kelebihan Terima: {item.over_receipt_reason}</p>}
@@ -80,7 +81,7 @@ export function PurchaseOrderReceiptHistory({
                       <Button
                         size="sm"
                         variant="outline"
-                        aria-label={`Batalkan penerimaan ${item.rm.name}`}
+                        aria-label={`Batalkan penerimaan ${qcItemIdentity(item).name}`}
                         onClick={() => onReverse({ receipt, item })}
                       >
                         Batalkan

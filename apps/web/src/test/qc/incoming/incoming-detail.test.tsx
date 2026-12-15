@@ -526,7 +526,7 @@ describe("Incoming detail navigation", () => {
     it.each([true, false])("T23.7 Riwayat renders the decision snapshot (stored: %s)", (stored) => {
         incoming = withLot(true);
         const item = incoming.items![0]!;
-        item.rm.uom = "PCS";
+        item.rm!.uom = "PCS";
         const lot = item.lots[0]!;
         const plan = {
             state: "APPLICABLE", standard: { slug: "std-1", version_number: 1, document_code: "IK.QC.01.01", revision: "00" },
@@ -554,7 +554,7 @@ describe("Incoming detail navigation", () => {
     function decisionLine(sampling_plan: ReturnType<typeof storedPlan>) {
         incoming = withLot(true);
         const lot = incoming.items![0]!.lots[0]!;
-        incoming.items![0]!.rm.uom = "PCS";
+        incoming.items![0]!.rm!.uom = "PCS";
         lot.decisions = [{
             slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
             occurred_on: "2026-12-05", created_at: new Date("2026-12-05T02:00:00Z"), created_by: "qc@example.com", sampling_plan,

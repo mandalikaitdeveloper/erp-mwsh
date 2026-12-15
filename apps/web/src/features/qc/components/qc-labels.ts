@@ -108,6 +108,8 @@ export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
   HANDOVER_RM_APPROVED: "Disetujui Kepala Gudang RM",
   HANDOVER_REJECTED: "Penyerahan ditolak",
   HANDOVER_CANCELLED: "Penyerahan dibatalkan",
+  PENYERAHAN_POSTED: "Penyerahan ke gudang utama diajukan",
+  PENYERAHAN_REVERSED: "Penyerahan ke gudang utama dibalik",
   HANDOVER_RECEIVED: "Diterima gudang RM",
   HANDOVER_REVERSED: "Penyerahan dibalik",
   ATTACHMENT_ADDED: "Lampiran ditambahkan",

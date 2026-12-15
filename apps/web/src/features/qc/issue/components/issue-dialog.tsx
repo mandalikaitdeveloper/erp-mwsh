@@ -25,6 +25,7 @@ import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "@/f
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { ISSUE_PURPOSE, ISSUE_TYPE } from "@/features/qc/components/qc-labels";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
+import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
 
 type Values = {
   type: QCIssueTypeDTO;
@@ -77,7 +78,7 @@ const blank = (): Values => ({
 
 // Goods Issue starts after the quantity count (spec A3): only counted lots are offered.
 const countedLots = (incoming: ResponseQCIncomingDTO | undefined): Lot[] =>
-  (incoming?.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at !== null).map((lot) => ({ ...lot, rmName: item.rm.name, uom: item.rm.uom })));
+  (incoming?.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at !== null).map((lot) => ({ ...lot, rmName: qcItemIdentity(item).name, uom: qcItemIdentity(item).uom })));
 
 // One row per counted lot. The row starts on the condition that has a free balance.
 // It starts on HOLD when both conditions or neither condition has a free balance.

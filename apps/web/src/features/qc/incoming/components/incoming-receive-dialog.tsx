@@ -23,6 +23,7 @@ import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.in
 import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, type ReceiveRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "@/features/qc/qc-form";
 import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
+import { qcItemIdentity } from "@/features/qc/components/qc-item-identity";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "@/features/qc/components/qc-ui";
 import { ArrivalFileAreaField } from "./arrival-files";
@@ -288,15 +289,15 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                   const over = receivedFor(item.po_item_slug) > item.allocated_qty;
                   return (
                     <fieldset key={item.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
-                      <legend className="px-1 text-sm font-bold text-foreground">{item.rm.name}</legend>
+                      <legend className="px-1 text-sm font-bold text-foreground">{qcItemIdentity(item).name}</legend>
                       <p className="text-xs text-muted-foreground">
-                        SJ <QCQty value={item.sj_qty} uom={item.rm.uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={item.rm.uom} />
+                        SJ <QCQty value={item.sj_qty} uom={qcItemIdentity(item).uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={qcItemIdentity(item).uom} />
                       </p>
                       {direct && (
                         <SelectForm
                           name={`destinations.${item.po_item_slug}`}
                           control={form.control}
-                          label={`Tujuan ${item.rm.name}`}
+                          label={`Tujuan ${qcItemIdentity(item).name}`}
                           // BR14: a Kertas Tester item with a paired FG may also go to an FG warehouse (BR13).
                           options={item.paired_fg ? [...destinationWarehouses.options, ...destinationWarehouses.finishGoodsOptions] : destinationWarehouses.options}
                           placeholder="Pilih gudang tujuan"
@@ -309,7 +310,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                           <InputForm name={`rows.${index}.received_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah diterima" />
                           <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier (opsional)" maxLength={100} />
                           {watched.filter((row) => row.po_item_slug === item.po_item_slug).length > 1 && (
-                            <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus baris batch ${item.rm.name}`} onClick={() => rows.remove(index)}>
+                            <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus baris batch ${qcItemIdentity(item).name}`} onClick={() => rows.remove(index)}>
                               <Trash2 className="size-4" aria-hidden />
                             </Button>
                           )}
