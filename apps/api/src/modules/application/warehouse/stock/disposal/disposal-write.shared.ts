@@ -5,7 +5,7 @@ import type {
 } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
 import { ConflictError } from "../../../../../lib/errors.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
-import { readDisposalDocument, type DisposalReadClient } from "./disposal-read.shared.js";
+import { readDisposalDocument, roundQty, type DisposalReadClient } from "./disposal-read.shared.js";
 
 // Write helpers of the disposal (api.md → S7e delta, Request rules; flow.md → S7e, Disposal lifecycle; S11). The module client is
 // passed in, so the service stays the only file that imports config/prisma (arch D1).
@@ -18,9 +18,10 @@ export const disposalCreateScope = (actorId: string, itemType: ItemType = "FG"):
     itemType === "FG" ? `ITEM_STOCK_DISPOSAL:${actorId}` : `ITEM_STOCK_DISPOSAL:${itemType}:${actorId}`;
 
 // The payload that a create key stands for. `notes` is null when absent. Edit, cancel, and approve carry no key (their version does).
-export const disposalCreateRequestHash = (body: RequestItemStockDisposalDTO): string =>
+// The label names the item type; the FG label keeps its stored form, so an old FG retry still matches.
+export const disposalCreateRequestHash = (body: RequestItemStockDisposalDTO, itemType: ItemType = "FG"): string =>
     hashRequest([
-        "item-stock-disposal",
+        itemType === "FG" ? "item-stock-disposal" : `item-stock-disposal-${itemType.toLowerCase()}`,
         body.location_slug,
         body.occurred_on,
         body.reason,
@@ -67,6 +68,7 @@ export function reservationDeltas(
     const qtyAfter = new Map(after.map((line) => [line.item_id, line.qty]));
     const itemIds = new Set([...reservedBefore.keys(), ...qtyAfter.keys()]);
     return [...itemIds]
-        .map((item_id) => ({ item_id, delta: (qtyAfter.get(item_id) ?? 0) - (reservedBefore.get(item_id) ?? 0) }))
+        // Rounded to 2 decimals: an RM quantity such as 2.2 − 1.1 must not leave a float tail (FG deltas stay whole).
+        .map((item_id) => ({ item_id, delta: roundQty((qtyAfter.get(item_id) ?? 0) - (reservedBefore.get(item_id) ?? 0)) }))
         .filter((change) => change.delta !== 0);
 }

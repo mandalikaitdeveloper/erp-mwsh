@@ -11,6 +11,8 @@ import {
     RequestItemStockDisposalCancelSchema,
     RequestItemStockDisposalSchema,
     RequestItemStockDisposalUpdateSchema,
+    RequestItemStockRmDisposalSchema,
+    RequestItemStockRmDisposalUpdateSchema,
 } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
 import { DOCUMENT_FILE_MAX_BYTES } from "../../../../../lib/document-file.js";
 import { PayloadTooLargeError } from "../../../../../lib/errors.js";
@@ -30,7 +32,7 @@ import {
     uploadDisposalAttachmentHandler,
 } from "./disposal.controller.js";
 
-// FG disposal routes (api.md → S7e delta, Keys, Endpoints). Mounted in item-stock.route.ts before the stock routes, so GET
+// FG and RM disposal routes (api.md → S7e delta, Keys, Endpoints; RM disposal contract). Mounted in item-stock.route.ts before the stock routes, so GET
 // /fg/disposal/:slug never meets GET /fg/:itemId/card. S15 (api.md → Rate limits; NODE_ENV=test skips them, L190): reads 60 per
 // minute, writes 30 per minute, the upload 10 per minute, as the other item stock routes.
 // Each route checks its key here; the service needs no key check of its own.
@@ -86,7 +88,7 @@ route.get(
     requireAnyPerm(keys.itemStockFgDispose, keys.itemStockFgApproveDispose),
     limitReads,
     validate("query", QueryItemStockDisposalSchema),
-    listDisposalHandler,
+    listDisposalHandler("FG"),
 );
 // Static path before `/fg/disposal/:slug`: Hono matches top-down.
 route.get(
@@ -94,7 +96,7 @@ route.get(
     requirePerm(keys.itemStockFgDispose),
     limitReads,
     validate("query", QueryItemStockDisposalItemOptionSchema),
-    itemOptionsHandler,
+    itemOptionsHandler("FG"),
 );
 route.post(
     "/fg/disposal",
@@ -102,7 +104,7 @@ route.post(
     limitWrites,
     disposalBodyLimit,
     validate("json", RequestItemStockDisposalSchema),
-    createDisposalHandler,
+    createDisposalHandler("FG"),
 );
 route.get(
     "/fg/disposal/:slug",
@@ -110,7 +112,7 @@ route.get(
     requireAnyPerm(keys.itemStockFgDispose, keys.itemStockFgApproveDispose),
     limitReads,
     validate("param", ParamItemStockDisposalSchema),
-    detailDisposalHandler,
+    detailDisposalHandler("FG"),
 );
 route.put(
     "/fg/disposal/:slug",
@@ -119,7 +121,7 @@ route.put(
     disposalBodyLimit,
     validate("param", ParamItemStockDisposalSchema),
     validate("json", RequestItemStockDisposalUpdateSchema),
-    updateDisposalHandler,
+    updateDisposalHandler("FG"),
 );
 route.post(
     "/fg/disposal/:slug/cancel",
@@ -128,7 +130,7 @@ route.post(
     smallBodyLimit,
     validate("param", ParamItemStockDisposalSchema),
     validate("json", RequestItemStockDisposalCancelSchema),
-    cancelDisposalHandler,
+    cancelDisposalHandler("FG"),
 );
 // S14, BR7 (T14 F1): an act-as session decides no approval. The key, then forbidActAs, then validate.
 route.post(
@@ -139,7 +141,7 @@ route.post(
     smallBodyLimit,
     validate("param", ParamItemStockDisposalSchema),
     validate("json", RequestItemStockDisposalApproveSchema),
-    approveDisposalHandler,
+    approveDisposalHandler("FG"),
 );
 route.post(
     "/fg/disposal/:slug/attachments",
@@ -147,7 +149,7 @@ route.post(
     limitUpload,
     uploadBodyLimit,
     validate("param", ParamItemStockDisposalSchema),
-    uploadDisposalAttachmentHandler,
+    uploadDisposalAttachmentHandler("FG"),
 );
 route.get(
     "/fg/disposal/:slug/attachments/:attachment_slug/download",
@@ -155,7 +157,86 @@ route.get(
     requireAnyPerm(keys.itemStockFgDispose, keys.itemStockFgApproveDispose),
     limitReads,
     validate("param", ParamItemStockDisposalAttachmentSchema),
-    downloadDisposalAttachmentHandler,
+    downloadDisposalAttachmentHandler("FG"),
+);
+
+// RM disposal at the QC Warehouse (api.md → RM disposal contract; BR47). The same middleware, limits, and order as FG, with the
+// RM keys and the RM request schemas (2 decimals). The keys stay inline per route so the BSEC001 checker sees them.
+route.get(
+    "/rm/disposal",
+    requirePerm(keys.itemStockRmRead),
+    requireAnyPerm(keys.itemStockRmDispose, keys.itemStockRmApproveDispose),
+    limitReads,
+    validate("query", QueryItemStockDisposalSchema),
+    listDisposalHandler("RM"),
+);
+route.get(
+    "/rm/disposal/item-options",
+    requirePerm(keys.itemStockRmDispose),
+    limitReads,
+    validate("query", QueryItemStockDisposalItemOptionSchema),
+    itemOptionsHandler("RM"),
+);
+route.post(
+    "/rm/disposal",
+    requirePerm(keys.itemStockRmDispose),
+    limitWrites,
+    disposalBodyLimit,
+    validate("json", RequestItemStockRmDisposalSchema),
+    createDisposalHandler("RM"),
+);
+route.get(
+    "/rm/disposal/:slug",
+    requirePerm(keys.itemStockRmRead),
+    requireAnyPerm(keys.itemStockRmDispose, keys.itemStockRmApproveDispose),
+    limitReads,
+    validate("param", ParamItemStockDisposalSchema),
+    detailDisposalHandler("RM"),
+);
+route.put(
+    "/rm/disposal/:slug",
+    requirePerm(keys.itemStockRmDispose),
+    limitWrites,
+    disposalBodyLimit,
+    validate("param", ParamItemStockDisposalSchema),
+    validate("json", RequestItemStockRmDisposalUpdateSchema),
+    updateDisposalHandler("RM"),
+);
+route.post(
+    "/rm/disposal/:slug/cancel",
+    requirePerm(keys.itemStockRmDispose),
+    limitWrites,
+    smallBodyLimit,
+    validate("param", ParamItemStockDisposalSchema),
+    validate("json", RequestItemStockDisposalCancelSchema),
+    cancelDisposalHandler("RM"),
+);
+// S14, BR7: an act-as session decides no approval. The key, then forbidActAs, then validate.
+route.post(
+    "/rm/disposal/:slug/approve",
+    requirePerm(keys.itemStockRmApproveDispose),
+    forbidActAs,
+    limitWrites,
+    smallBodyLimit,
+    validate("param", ParamItemStockDisposalSchema),
+    validate("json", RequestItemStockDisposalApproveSchema),
+    approveDisposalHandler("RM"),
+);
+route.post(
+    "/rm/disposal/:slug/attachments",
+    requirePerm(keys.itemStockRmDispose),
+    limitUpload,
+    uploadBodyLimit,
+    validate("param", ParamItemStockDisposalSchema),
+    uploadDisposalAttachmentHandler("RM"),
+);
+route.get(
+    "/rm/disposal/:slug/attachments/:attachment_slug/download",
+    requirePerm(keys.itemStockRmRead),
+    requireAnyPerm(keys.itemStockRmDispose, keys.itemStockRmApproveDispose),
+    limitReads,
+    validate("param", ParamItemStockDisposalAttachmentSchema),
+    downloadDisposalAttachmentHandler("RM"),
 );
 
 export default route;
