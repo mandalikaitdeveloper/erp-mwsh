@@ -170,7 +170,7 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `team`
 - Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
 - QA report: `docs/qa/2026-12-15-item-s4-2a-warehouse-main.md` (README QA scope, S4-2a part: black box supply AC16–AC24, po-qc-items AC46, AC47 create and role part; white box supply BR9–BR13, po-qc-items BR13 reader part, BR35 guard part)
-- Contract SHA: `PENDING`
+- Contract SHA: `f35e7f2d2` (T4, 2026-12-15)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING` (stacked on `feature/item-s4-po-qc` until #930 merges; then merge `origin/staging` into the branch and rename M1 per N1, L138)
 - Environment per track (O3, 2026-12-15; Redis 6382 without persistence): contract/feature worktree `Items-S4-2`: dev `flamboyan_s42_contract`, test `flamboyan_s42_contract_test`, Redis 6382 DB 6 dev / DB 7 test, API port 3330. be and fe worktrees: set at O5. Each index checked with `dbsize` = 0 before use (L105)
@@ -189,3 +189,5 @@ Notes (only decisions a skill template cannot show):
 | self-review SA | – | claude:claude-opus-5-5 | `10a484094`, `f7541ccf9` | SA checklist (part A) | 0 | Copied from po-qc-items README `## Ready` (S4-2 Ready and scope addition Ready): PASS; every 2026-12-15 answer and request point is in a BR, an AC, a non-goal, or `ui.md`; each new rule has a Given/When/Then example and each refusing rule a negative example; every number checked against BR8 and BR15 |
 | design review | – | codex:gpt-6-luna high | `910bd139d` → `b8124d3e3` | Orca workers, r1 four slices, r2 three, r3 two (delta) | 0 | `docs/reviews/2026-12-15-item-s4-2-design-r1.md`; 7 findings, 6 accepted, 1 rejected with evidence; closed APPROVED r3 |
 | plan review | – | codex:gpt-6-luna high | `9dde6d9e5` → `e006e13b3` | Orca workers, r1 three slices (one per plan), r2–r4 delta | 0 | `docs/reviews/2026-12-15-item-s4-2-plan-r1.md`; 8 findings accepted (plus one proactive split); closed APPROVED r4 |
+| T4 | T4 | claude:opus (Orca) | `1eab25d59` → `f35e7f2d2` | migrate deploy and status (contract dev), generate, deploy (contract test), `test:migration`, shared gate, `check:parity`, turbo typecheck | 0 / 0 / 0 / 0 / 1 / 0 / 0 / 0 | Two phases (O4): schema by the worker, migration by the orchestrator (`migrate diff`, DO pre-check on top, CHECK at the end, five drift DROP INDEX removed). test:migration 1008 pass, 4 red on `warehouses_one_qc_incoming_key` (N3 fixtures, T7); RED → GREEN `warehouse.main.schema.test.ts`; shared 518 pass in src/warehouse, gate 3234 (orchestrator rerun: green); typecheck 0 (additive, L212) |
+| self-review ARC | T5 | claude:claude-opus-5-5 | `f35e7f2d2` | contract checklist, plan-checks N3 caller list | 0 | Lock additive (`main_kind` optional), keys none new in plan a, error codes in `WAREHOUSE_ERROR_CODE`; N3 fixture reds listed for T7 |
