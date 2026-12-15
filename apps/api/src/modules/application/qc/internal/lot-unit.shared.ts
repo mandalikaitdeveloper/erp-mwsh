@@ -5,10 +5,10 @@ import type { QCClient } from "./qc.shared.js";
 // rule, so the plan that a reader sees and the plan that a decision checks read the same unit (BR7, BR12).
 
 /** The unit sources of one Incoming item: its snapshot and the unit of its RM. */
-export type LotUnitSource = { uom_snapshot: string | null; po_item: { rm: { unit: { name: string } | null } | null } | null };
+export type LotUnitSource = { uom_snapshot: string | null; po_item_rm: { rm: { unit: { name: string } | null } | null } | null };
 
 /** The unit text of the lots of the item, or null when neither source has one (the plan reads it as not `PCS`, BR7). */
-export const effectiveLotUnit = (item: LotUnitSource): string | null => item.uom_snapshot ?? item.po_item?.rm?.unit?.name ?? null;
+export const effectiveLotUnit = (item: LotUnitSource): string | null => item.uom_snapshot ?? item.po_item_rm?.rm?.unit?.name ?? null;
 
 type LotUnitRow = { lot_id: string; uom_snapshot: string | null; unit_name: string | null };
 
@@ -29,6 +29,6 @@ export async function readLotUnits(client: QCClient, lotIds: readonly string[]):
     `;
     return new Map(rows.map((row) => [
         row.lot_id,
-        effectiveLotUnit({ uom_snapshot: row.uom_snapshot, po_item: { rm: { unit: row.unit_name === null ? null : { name: row.unit_name } } } }),
+        effectiveLotUnit({ uom_snapshot: row.uom_snapshot, po_item_rm: { rm: { unit: row.unit_name === null ? null : { name: row.unit_name } } } }),
     ]));
 }

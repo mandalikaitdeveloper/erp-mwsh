@@ -165,7 +165,7 @@ const shipmentSelect = {
             sj_number: true,
             sj_date: true,
             items: {
-                select: { destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item: { select: { slug: true } } },
+                select: { destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item_rm: { select: { slug: true } } },
             },
             attachments: {
                 where: { deleted_at: null },
@@ -1355,7 +1355,7 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
                 select: {
                     sj_qty: true,
                     destination_kind: true,
-                    po_item: { select: { slug: true } },
+                    po_item_rm: { select: { slug: true } },
                     destination_warehouse: { select: { slug: true } },
                 },
             },
@@ -1364,7 +1364,8 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
     });
     if (!row) return null;
     // The incoming of a shipment save is a legacy-flow row (BR22): every item names its PO item.
-    const items = row.items.flatMap(({ po_item, ...item }) => (po_item === null ? [] : [{ ...item, po_item }]));
+    // N3: the old row names its PO item through the RM-key relation `po_item_rm`.
+    const items = row.items.flatMap(({ po_item_rm, ...item }) => (po_item_rm === null ? [] : [{ ...item, po_item: po_item_rm }]));
     const warehouseOf = new Map(items.map((item) => [item.po_item.slug, item.destination_warehouse?.slug]));
     return {
         id: row.id,

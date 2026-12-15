@@ -279,3 +279,53 @@ describe("M2 migration: delete guards, one DRAFT key, and line CHECKs", () => {
     expectGuard(failure, "qc_penyerahan_lines_posting_check");
   });
 });
+
+// M2b (20261215110000_qc_return_posting_nullable, N3): one DROP NOT NULL on qc_returns.posting_group_id.
+describe("M2b migration: qc_returns.posting_group_id is NULL-able and old rows keep their value", () => {
+  async function insertIssueItem(): Promise<{ issueId: string; issueItemId: string }> {
+    const issueId = randomUUID();
+    const issueItemId = randomUUID();
+    await client.query(
+      `INSERT INTO "qc_issues" ("id","slug","issue_number","type","purpose","qc_warehouse_id","occurred_on","recipient_name","custodian_location","due_date","created_by","created_by_id","updated_at")
+       VALUES ($1::uuid,$1::text,$2,'LOAN','SAMPLING',$3,current_date,'Lab QC','Lab R&D',current_date + 7,'mig@test.local','mig',now())`,
+      [issueId, `QCG-${issueId.slice(0, 8)}`, seed.qcWarehouseId],
+    );
+    await client.query(
+      `INSERT INTO "qc_issue_items" ("id","slug","issue_id","lot_id","qc_warehouse_id","source_condition","issued_qty","updated_at")
+       VALUES ($1::uuid,$1::text,$2,$3,$4,'GOOD',5,now())`,
+      [issueItemId, issueId, seed.lotId, seed.qcWarehouseId],
+    );
+    return { issueId, issueItemId };
+  }
+
+  function insertReturn(ids: { issueId: string; issueItemId: string }, postingGroupId: string | null) {
+    const id = randomUUID();
+    return client
+      .query(
+        `INSERT INTO "qc_returns" ("id","slug","issue_id","issue_item_id","qty","posting_group_id","occurred_on","created_by","created_by_id")
+         VALUES ($1::uuid,$1::text,$2,$3,1,$4,current_date,'mig@test.local','mig') RETURNING "posting_group_id"`,
+        [id, ids.issueId, ids.issueItemId, postingGroupId],
+      )
+      .then((result) => result.rows[0] as { posting_group_id: string | null });
+  }
+
+  test("every qc_returns row keeps its posting_group_id: a row with a group still reads it", async () => {
+    const ids = await insertIssueItem();
+    const group = randomUUID();
+    expect(await insertReturn(ids, group)).toEqual({ posting_group_id: group });
+  });
+
+  test("a row with a NULL posting_group_id now inserts (an item LOAN return posts no stock, BR33)", async () => {
+    const ids = await insertIssueItem();
+    expect(await insertReturn(ids, null)).toEqual({ posting_group_id: null });
+  });
+
+  test("the column is NULL-able and the migration holds one DROP NOT NULL statement only", () => {
+    const sql = readFileSync(new URL("../../../prisma/migrations/20261215110000_qc_return_posting_nullable/migration.sql", import.meta.url), "utf8")
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("--"))
+      .join("\n")
+      .trim();
+    expect(sql).toBe('ALTER TABLE "qc_returns" ALTER COLUMN "posting_group_id" DROP NOT NULL;');
+  });
+});

@@ -407,7 +407,7 @@ export type TrackingIncomingRow = {
         destination_kind: QCDestinationKindDTO | null;
         destination_warehouse: { slug: string; name: string } | null;
         // A row of the legacy flow always has its PO item; the lock made the column nullable (S4-1).
-        po_item: { slug: string } | null;
+        po_item_rm: { slug: string } | null;
     }>;
     attachments?: Array<{ slug: string; original_name: string; document_type: QCAttachmentDocumentTypeDTO; size_bytes: number }>;
 };
@@ -458,7 +458,7 @@ const itemDestinationOf = (
     incoming: TrackingIncomingRow | null | undefined,
     poItemSlug: string,
 ): { slug: string; name: string; kind: QCDestinationKindDTO } | null => {
-    const item = incoming?.items?.find((row) => row.po_item?.slug === poItemSlug);
+    const item = incoming?.items?.find((row) => row.po_item_rm?.slug === poItemSlug);
     return item?.destination_kind === "FG" && item.destination_warehouse
         ? { slug: item.destination_warehouse.slug, name: item.destination_warehouse.name, kind: "FG" }
         : null;

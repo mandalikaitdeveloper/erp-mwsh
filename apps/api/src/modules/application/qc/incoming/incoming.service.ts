@@ -209,7 +209,8 @@ const incomingListSelect = {
     items: {
         select: {
             po_item_id: true, sj_qty: true,
-            lots: {
+            // N3: an old row (RM key) reads its lots through `lots_rm`; `lots` is the item-key relation.
+            lots_rm: {
                 select: {
                     received_qty: true, accepted_qty: true, good_qty: true, hold_qty: true, reject_qty: true, allocated_good_qty: true,
                     issued_permanent_qty: true, loan_outstanding_qty: true, counted_at: true,
@@ -226,13 +227,13 @@ const incomingInclude = {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
             destination_warehouse: { select: { slug: true, name: true } },
-            po_item: {
+            po_item_rm: {
                 select: {
                     slug: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true,
                     rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { slug: true, code: true, name: true, deleted_at: true } } } },
                 },
             },
-            lots: {
+            lots_rm: {
                 orderBy: { lot_code: "asc" },
                 include: {
                     receipt_item: { select: { slug: true } },
@@ -260,7 +261,7 @@ const incomingInclude = {
 
 type IncomingListRow = Prisma.QCIncomingGetPayload<{ select: typeof incomingListSelect }>;
 type IncomingRow = Prisma.QCIncomingGetPayload<{ include: typeof incomingInclude }>;
-type LotRow = IncomingRow["items"][number]["lots"][number];
+type LotRow = IncomingRow["items"][number]["lots_rm"][number];
 
 const isActiveLot = (lot: Pick<LotRow, "receive_corrections">) => lot.receive_corrections.length === 0;
 
@@ -286,7 +287,7 @@ const samplingPlanField = <T extends QCSamplingPlanDTO>(plan: T | undefined): { 
 
 /** List row: header and summary without the detail sections. */
 function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, SupplierCoverageRow>): ResponseQCIncomingDTO {
-    const lots = row.items.flatMap((item) => item.lots).filter(isActiveLot);
+    const lots = row.items.flatMap((item) => item.lots_rm).filter(isActiveLot);
     const supplierOpen = sumDecimal(
         [...new Set(row.items.map((item) => item.po_item_id))],
         (poItemId) => coverageByItem.get(poItemId)?.open_qty ?? 0,
@@ -347,7 +348,7 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
 }
 
 function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCoverageRow>, plans: SamplingPlanSource): ResponseQCIncomingDTO {
-    const allLots = row.items.flatMap((item) => item.lots);
+    const allLots = row.items.flatMap((item) => item.lots_rm);
     const sourceSlug = (correction: IncomingRow["corrections"][number]) =>
         correction.kind === "RECEIVE"
             ? allLots.find((lot) => lot.id === correction.lot?.id)?.slug ?? ""
@@ -410,7 +411,7 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
     return {
         ...mapIncomingSummary(row, coverageByItem),
         items: row.items.map((item) => {
-            const itemLots = item.lots.filter(isActiveLot);
+            const itemLots = item.lots_rm.filter(isActiveLot);
             const accepted = sumDecimal(itemLots, (lot) => lot.accepted_qty);
             // The shown unit is the unit of the plan of each lot of the item (flow.md → one resolver for both paths).
             const unit = effectiveLotUnit(item);
@@ -419,7 +420,7 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 ? { slug: item.destination_warehouse.slug, name: item.destination_warehouse.name, kind: item.destination_kind }
                 : null;
             // N4: the legacy detail serves old rows (RM link set) only.
-            const poItem = oldRowOf(item.po_item);
+            const poItem = oldRowOf(item.po_item_rm);
             const rmRow = oldRowOf(poItem.rm);
             const pairedFg = rmRow.paired_fg;
             return {
@@ -442,7 +443,7 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 // BR13: the active paired FG of the item RM; null without a pair.
                 paired_fg: pairedFg && pairedFg.deleted_at === null ? { slug: pairedFg.slug, name: pairedFg.name } : null,
                 // README handover-to-fg: an FG incoming shows the paired FG each lot becomes.
-                lots: item.lots.map((lot) => ({
+                lots: item.lots_rm.map((lot) => ({
                     ...mapLot(lot, unit),
                     // A DIRECT item carries its own destination kind (BR15); a legacy lot uses the incoming kind.
                     fg: (row.coverage_rule === "DIRECT" ? item.destination_kind : row.destination_kind) === "FG" && rmRow.paired_fg
@@ -493,7 +494,7 @@ type KnownActiveStandard = { active: ActiveStandard };
  * version is read once, and only when a lot has HOLD quantity; the stored plans of all decisions come in one statement.
  */
 async function samplingPlanSourceFor(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<SamplingPlanSource> {
-    const lots = row.items.flatMap((item) => item.lots);
+    const lots = row.items.flatMap((item) => item.lots_rm);
     const active = known ? known.active : lots.some((lot) => lot.hold_qty.gt(0)) ? await readDefaultStandard(client) : null;
     const stored = await readStoredSamplingPlans(client, lots.flatMap((lot) => lot.decisions.map((decision) => decision.id)));
     return { standard: active?.standard ?? null, stored };
@@ -687,8 +688,8 @@ const samplingPlanLotsSelect = {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         select: {
             uom_snapshot: true,
-            po_item: { select: { rm: { select: { unit: { select: { name: true } } } } } },
-            lots: {
+            po_item_rm: { select: { rm: { select: { unit: { select: { name: true } } } } } },
+            lots_rm: {
                 where: { receive_corrections: { none: {} }, counted_at: { not: null }, hold_qty: { gt: 0 } },
                 orderBy: { lot_code: "asc" },
                 select: { slug: true, accepted_qty: true },
@@ -715,7 +716,7 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
         standard: { slug: version.slug, version_number: standard.version_number, name: version.name, is_default: version.is_default },
         lots: incoming.items.flatMap((item) => {
             const unit = effectiveLotUnit(item);
-            return item.lots.map((lot) => ({
+            return item.lots_rm.map((lot) => ({
                 lot_slug: lot.slug,
                 sampling_plan: computeSamplingPlan({ unit, quantity: lot.accepted_qty.toFixed(2), is_counted: true }, standard),
             }));
@@ -1011,11 +1012,11 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             where: { incoming_id: incoming.id, rm_id: { not: null } },
             select: {
                 id: true, po_item_id: true, rm_id: true, allocated_qty: true, received_qty: true,
-                destination_warehouse_id: true, destination_kind: true, po_item: { select: { slug: true } },
+                destination_warehouse_id: true, destination_kind: true, po_item_rm: { select: { slug: true } },
             },
         });
-        const incomingItems = incomingItemRows.flatMap(({ rm_id, po_item, ...item }) => (
-            rm_id === null || po_item === null ? [] : [{ ...item, rm_id, po_item }]
+        const incomingItems = incomingItemRows.flatMap(({ rm_id, po_item_rm, ...item }) => (
+            rm_id === null || po_item_rm === null ? [] : [{ ...item, rm_id, po_item: po_item_rm }]
         ));
         const itemBySlug = new Map(incomingItems.map((item) => [item.po_item.slug, item]));
         if (data.items.some((row) => !itemBySlug.has(row.po_item_slug))) {
@@ -1303,9 +1304,9 @@ async function postCounts(
     // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
     const sjItems = await tx.qCIncomingItem.findMany({
         where: { id: { in: [...new Set([...lots.values()].map((lot) => lot.incoming_item_id))] } },
-        select: { id: true, sj_qty: true, _count: { select: { lots: true } } },
+        select: { id: true, sj_qty: true, _count: { select: { lots_rm: true } } },
     });
-    const sjReference = new Map(sjItems.map((item) => [item.id, item._count.lots === 1 ? item.sj_qty : null]));
+    const sjReference = new Map(sjItems.map((item) => [item.id, item._count.lots_rm === 1 ? item.sj_qty : null]));
 
     const reasonIssues: Array<{ path: Array<string | number>; message: string }> = [];
     const counts = rows.map((row, index) => {

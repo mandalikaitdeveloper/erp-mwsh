@@ -412,18 +412,19 @@ export const lotReferenceSelect = {
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
         },
     },
-    incoming_item: {
+    // N3: the legacy lot reference reads the RM-key relations.
+    incoming_item_rm: {
         select: {
             uom_snapshot: true,
-            po_item: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true } } } } } },
+            po_item_rm: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true } } } } } },
         },
     },
 } satisfies Prisma.QCLotSelect;
 export type LotReferenceRow = Prisma.QCLotGetPayload<{ select: typeof lotReferenceSelect }>;
 
 export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
-    const incomingItem = oldRowOf(lot.incoming_item);
-    const poItem = oldRowOf(incomingItem.po_item);
+    const incomingItem = oldRowOf(lot.incoming_item_rm);
+    const poItem = oldRowOf(incomingItem.po_item_rm);
     const rmRow = oldRowOf(poItem.rm);
     return {
         slug: lot.slug,
