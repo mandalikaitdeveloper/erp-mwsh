@@ -3,6 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { BadRequestError } from "../../../../lib/errors.js";
 import type { ItemStockEntry } from "../../../../lib/item-stock-ledger.js";
 import { itemQtyOfLine, postItemQcGroups, readItemLines } from "../internal/direct-stock.shared.js";
+import { syncPenyerahanDrafts } from "../internal/penyerahan-draft.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
@@ -454,6 +455,8 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             ...conditionChange(item.source_condition, qty.negated()),
             ...(data.type === "LOAN" ? { loan: qty } : { issued: qty }),
         })));
+        // BR40, N7: the lot GOOD fell, so its DRAFT line follows the new remaining GOOD (or goes at 0).
+        await syncPenyerahanDrafts(tx, rows.map((row) => row.lot.id));
         await refreshIncomingStatuses(tx, [...new Set(rows.map((row) => row.lot.incoming_id))]);
         // One event per issue line keeps its posting group on the audit trail (BR32); the idempotency key rides the first event.
         await writeAuditEvents(tx, rows.map(({ lot, item, qty }, index) => ({
@@ -622,6 +625,8 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
             ...conditionChange(item.source_condition, item.issued_qty),
             ...(issue.type === "LOAN" ? { loan: item.issued_qty.negated() } : { issued: item.issued_qty.negated() }),
         })));
+        // BR40, N7: GOOD came back to the lot, so the open DRAFT of its incoming gets its line again (or its quantity rises).
+        await syncPenyerahanDrafts(tx, items.map((item) => item.lot_id));
         const correctionId = crypto.randomUUID();
         await tx.qCIssueCorrection.create({
             data: {

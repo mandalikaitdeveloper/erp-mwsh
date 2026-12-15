@@ -20,6 +20,9 @@ export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah
 // A count names a lot with an active count. The user corrects the last count first (BR7).
 export const lotAlreadyCounted = (lotCode: string) =>
     new ConflictError(`Lot ${lotCode} sudah dihitung. Koreksi hitung terakhir untuk menghitung ulang.`, "QC_LOT_ALREADY_COUNTED");
+// A receive, count, or decision correction of a lot with a `Penyerahan` that is not reversed (BR45).
+export const lotHandedOver = (lotCode: string) =>
+    new ConflictError(`Lot ${lotCode} sudah diserahkan ke gudang utama. Balik Penyerahan terlebih dahulu.`, "QC_LOT_HANDED_OVER");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
 export const postingConflict = () => new ConflictError("Posting QC bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
 export const stateInvalid = (message: string) => new BadRequestError(message, "QC_STATE_INVALID");
@@ -128,6 +131,8 @@ const NUMBER_TARGETS = {
     QCI: { table: Prisma.raw("qc_incomings"), column: Prisma.raw("incoming_number") },
     LOT: { table: Prisma.raw("qc_lots"), column: Prisma.raw("lot_code") },
     QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
+    // S4-2b: the `Penyerahan` number, set at the submit (BR43).
+    QCP: { table: Prisma.raw("qc_penyerahan"), column: Prisma.raw("penyerahan_number") },
 } as const;
 export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
 

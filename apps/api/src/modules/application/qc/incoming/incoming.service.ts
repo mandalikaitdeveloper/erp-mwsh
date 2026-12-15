@@ -27,6 +27,7 @@ import {
     insufficientBalance,
     lockItemLots,
     lotAlreadyCounted,
+    lotHandedOver,
     qcItemFields,
     qcItemLineSelect,
     type QcItemLine,
@@ -61,6 +62,7 @@ import {
     type QCReplay,
 } from "../internal/qc.shared.js";
 import { lotPlanInput, readLotLines } from "../internal/lot-unit.shared.js";
+import { syncPenyerahanDrafts } from "../internal/penyerahan-draft.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../internal/sampling-plan.calc.utils.js";
 import {
     readDefaultSamplingStandard,
@@ -1437,6 +1439,8 @@ async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idemp
     if (!lotIdentity) throw qcNotFound("Lot sumber koreksi tidak ditemukan pada Incoming ini");
     const [lot] = await lockItemLots(tx, [lotIdentity.id]);
     if (!lot || lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
+    // BR45: a lot with a `Penyerahan` that is not reversed is refused before the general downstream guard.
+    if (lot.handed_over_qty.gt(0)) throw lotHandedOver(lot.lot_code);
     if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
     if (!lot.accepted_qty.equals(lot.received_qty)) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
     // A counted COUNT lot holds supplier coverage; the count correction reverses it before the receipt can be reversed.
@@ -1552,6 +1556,8 @@ async function correctCount({ tx, incoming, po, data, actor, occurredOn, idempot
     });
     if (active[0]?.id !== count.id) throw stateInvalid("Hanya hitung terakhir lot yang dapat dikoreksi");
     // Dependency guard before any ledger posting (R3-F6): decisions, issues, and loans block the reversal.
+    // BR45: a lot with a `Penyerahan` that is not reversed answers its own code first.
+    if (lot.handed_over_qty.gt(0)) throw lotHandedOver(lot.lot_code);
     if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
 
@@ -1691,6 +1697,8 @@ async function correctDecision({ tx, incoming, po, data, actor, occurredOn, idem
     const [lot] = await lockItemLots(tx, [decision.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
     if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
+    // BR45: a lot with a `Penyerahan` that is not reversed cannot take a decision correction.
+    if (lot.handed_over_qty.gt(0)) throw lotHandedOver(lot.lot_code);
     // GOOD that is allocated or consumed downstream blocks an unsafe reversal.
     if (lot.good_qty.minus(lot.allocated_good_qty).lt(decision.good_qty) || lot.reject_qty.lt(decision.reject_qty)) {
         throw downstreamExists("Saldo keputusan sudah dialokasikan atau dipakai dokumen lain; selesaikan dokumen terkait");
@@ -1732,6 +1740,8 @@ async function correctDecision({ tx, incoming, po, data, actor, occurredOn, idem
             version: { increment: 1 },
         },
     });
+    // BR40, N7: the lot lost its decided GOOD, so its DRAFT line goes.
+    await syncPenyerahanDrafts(tx, [lot.id]);
     // The follow-up of the decision is voided; a REPLACE one also reverses its coverage and moves the PO version.
     await voidRejectFollowupForDecision(tx, {
         qc_decision_id: decision.id, correction_id: correctionId, receipt_item_id: lot.receipt_item_id,
@@ -1917,6 +1927,8 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
             FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, good, reject)
             WHERE lot.id = change.id
         `;
+        // BR40, N7: a lot with decided GOOD joins the open DRAFT of its incoming and destination type, or creates it.
+        await syncPenyerahanDrafts(tx, decisions.map(({ lot }) => lot.id));
         await refreshIncomingStatuses(tx, [incoming.id]);
         await writeAuditEvents(tx, decisions.map(({ id, lot, good, reject }, index) => ({
             event_type: "INCOMING_DECIDED" as const,

@@ -82,6 +82,8 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.qCIncomingCorrection.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCDecision.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCCount.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document (the order of `resetDatabase()`).
+    await prisma.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;
     await prisma.qCLot.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncomingItem.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncoming.deleteMany({ where: { id: { in: incomingIds } } });

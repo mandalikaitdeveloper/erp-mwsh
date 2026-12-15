@@ -55,6 +55,9 @@ export const cleanupQcRows = async (): Promise<void> => {
               "qc_sampling_standard_events", "qc_sampling_standards"`;
         await tx.qCDecision.deleteMany();
         await tx.qCCount.deleteMany();
+        // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document; TRUNCATE fires
+        // no row trigger (the order of `resetDatabase()`, T42).
+        await tx.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;
         await tx.qCLot.deleteMany();
         await tx.qCIncomingItem.deleteMany();
         await tx.qCIncoming.deleteMany();
