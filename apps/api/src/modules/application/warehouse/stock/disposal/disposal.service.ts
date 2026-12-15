@@ -127,7 +127,7 @@ const rejectReservation = (warehouseId: string, itemId: string, reserveDelta: nu
 // `extraItemIds` are the items of a new line set, so an edit locks them too.
 async function lockDisposalWrite(tx: Prisma.TransactionClient, slug: string, extraItemIds: string[] = []) {
     const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM item_stock_disposals WHERE slug = ${slug} FOR UPDATE
+        SELECT id FROM item_stock_disposals WHERE slug = ${slug} AND item_type = 'FG' FOR UPDATE
     `;
     if (!locked) throw documentNotFound();
     const header = await tx.itemStockDisposal.findUniqueOrThrow({
@@ -179,6 +179,7 @@ export async function create(body: RequestItemStockDisposalDTO, actor: DisposalA
                     id: documentId,
                     slug: `ipd-${randomUUID()}`,
                     document_number: documentNumber,
+                    item_type: "FG",
                     warehouse_id: place.id,
                     occurred_on: new Date(`${body.occurred_on}T00:00:00.000Z`),
                     reason: body.reason,
@@ -342,11 +343,11 @@ export async function list(query: QueryItemStockDisposalDTO): Promise<ResponseIt
     }, ITEM_STOCK_READ_TX);
 }
 
-// One disposal by its slug. The read has no item-type check: a disposal holds FG items only (CHECK, data.md → S7e).
+// One FG disposal by its slug. A slug of an RM document is not found here (S4-2c N2).
 export async function detail(slug: string): Promise<ResponseItemStockDisposalDocumentDTO> {
     return prisma.$transaction(async (tx) => {
         await beginItemStockRead(tx, "page");
-        const found = await tx.itemStockDisposal.findUnique({ where: { slug }, select: { id: true } });
+        const found = await tx.itemStockDisposal.findFirst({ where: { slug, item_type: "FG" }, select: { id: true } });
         if (!found) throw documentNotFound();
         return readDisposalDocument(tx, found.id);
     }, ITEM_STOCK_READ_TX);
@@ -365,7 +366,7 @@ export async function uploadAttachment(
     file: File,
     actor: DisposalActor,
 ): Promise<ResponseItemStockDisposalAttachmentUploadDTO> {
-    const header = await prisma.itemStockDisposal.findUnique({ where: { slug }, select: { id: true, status: true } });
+    const header = await prisma.itemStockDisposal.findFirst({ where: { slug, item_type: "FG" }, select: { id: true, status: true } });
     if (!header) throw documentNotFound();
     const buffer = Buffer.from(await file.arrayBuffer());
     const key = input.idempotency_key.toLowerCase();
@@ -395,7 +396,7 @@ export async function uploadAttachment(
         const outcome = await prisma.$transaction(async (tx): Promise<ResponseItemStockDisposalAttachmentUploadDTO> => {
             // The disposal row FOR UPDATE first (the same lock as an approval). The status, the replay, and the cap are read under it.
             const [locked] = await tx.$queryRaw<Array<{ id: string; status: string }>>`
-                SELECT id, status FROM item_stock_disposals WHERE slug = ${slug} FOR UPDATE
+                SELECT id, status FROM item_stock_disposals WHERE slug = ${slug} AND item_type = 'FG' FOR UPDATE
             `;
             if (!locked) throw documentNotFound();
             const concurrent = await findDisposalAttachmentReplay(tx, locked.id, key, requestHash);
@@ -432,7 +433,7 @@ export async function uploadAttachment(
 // Download of one attachment as a presigned link (api.md → Response shapes). The storage key never leaves the service.
 export async function getAttachmentDownload(slug: string, attachmentSlug: string): Promise<ResponseItemStockDisposalAttachmentDownloadDTO> {
     const attachment = await prisma.itemStockDocumentAttachment.findFirst({
-        where: { slug: attachmentSlug, disposal: { slug } },
+        where: { slug: attachmentSlug, disposal: { slug, item_type: "FG" } },
         select: { file_key: true, original_name: true },
     });
     if (!attachment) throw new NotFoundError("Lampiran tidak ditemukan", "STOCK_DOCUMENT_NOT_FOUND");

@@ -46,6 +46,8 @@ const headerOf = (row: DisposalHeader): ResponseItemStockDisposalListItemDTO => 
 // The search text matches the document number (api.md → S7e delta, Endpoints). Prisma escapes the pattern.
 export function disposalListWhere(query: Pick<QueryItemStockDisposalDTO, "search" | "status">): Prisma.ItemStockDisposalWhereInput {
     return {
+        // The FG routes show FG documents only; an RM document never enters the FG list (S4-2c N2).
+        item_type: "FG",
         ...(query.status ? { status: query.status } : {}),
         ...(query.search ? { document_number: { contains: query.search, mode: "insensitive" } } : {}),
     };

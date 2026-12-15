@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import app from "../../../../app.js";
+import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { get, post, tokenWith } from "../stock.fixture.js";
 import { PDF_BYTES, attachmentFile } from "../condition/condition.fixture.js";
@@ -14,6 +15,7 @@ import {
 } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import {
     APPROVE_KEY,
+    CREATOR,
     DISPOSE_KEY,
     GFG_SLUG,
     IPM_PREFIX,
@@ -283,6 +285,55 @@ describe("the list and detail reads never show the storage key (H04)", () => {
 
         expect(body.data.document.attachments[0]).not.toHaveProperty("file_key");
         expect(body.data.document.attachments).toHaveLength(1);
+    });
+});
+
+// S4-2c T28 (N2): the FG routes show FG documents only. An RM disposal row inserted directly (the RM routes come in T10) never
+// leaks into the FG list, the FG detail, or an FG-scope replay.
+describe("FG reads skip an RM disposal row (S4-2c N2)", () => {
+    const RM_SLUG = `${IPM_PREFIX}rm-doc`;
+
+    async function insertRmDisposal(): Promise<void> {
+        const id = randomUUID();
+        await prisma.itemStockDisposal.create({
+            data: {
+                id,
+                slug: RM_SLUG,
+                document_number: "IPM-RM-TEST-1",
+                item_type: "RM",
+                warehouse_id: fixture.gfgId,
+                occurred_on: new Date("2026-12-01T00:00:00.000Z"),
+                reason: "Uji RM",
+                idempotency_scope: "ITEM_STOCK_DISPOSAL_RM:test",
+                idempotency_key: randomUUID(),
+                request_hash: "0".repeat(64),
+                created_by: CREATOR.email,
+            },
+        });
+        await prisma.itemStockDisposalLine.create({
+            data: { disposal_id: id, item_id: fixture.rmId, item_type: "RM", qty: 2.5, reserved_qty: 0 },
+        });
+    }
+
+    test("the FG list holds the FG document only, and its total ignores the RM row", async () => {
+        const { slug } = await createRoute();
+        await insertRmDisposal();
+
+        const res = await get(BASE, await tokenOf(READ_AND_DISPOSE));
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(body.data.total).toBe(1);
+        expect(body.data.items.map((row: { slug: string }) => row.slug)).toEqual([slug]);
+    });
+
+    test("the FG detail of an RM document slug answers 404 STOCK_DOCUMENT_NOT_FOUND", async () => {
+        await insertRmDisposal();
+
+        const res = await get(`${BASE}/${RM_SLUG}`, await tokenOf(READ_AND_DISPOSE));
+
+        expect(res.status).toBe(404);
+        expect(await codeOf(res)).toBe("STOCK_DOCUMENT_NOT_FOUND");
     });
 });
 
