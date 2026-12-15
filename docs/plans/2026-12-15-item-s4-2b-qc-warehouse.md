@@ -231,3 +231,5 @@ Notes (only decisions a skill template cannot show):
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `10a484094`, `f7541ccf9` | SA checklist (part A) | 0 | Copied from po-qc-items README `## Ready` (S4-2 Ready and scope addition Ready): PASS; every 2026-12-15 answer and request point is in a BR, an AC, a non-goal, or `ui.md`; each new rule has a Given/When/Then example and each refusing rule a negative example; every number checked against BR8 and BR15 |
+| design review | – | codex:gpt-6-luna high | `910bd139d` → `b8124d3e3` | Orca workers, r1 four slices, r2 three, r3 two (delta) | 0 | `docs/reviews/2026-12-15-item-s4-2-design-r1.md`; 7 findings, 6 accepted, 1 rejected with evidence; closed APPROVED r3 |
+| plan review | – | codex:gpt-6-luna high | `9dde6d9e5` → `e006e13b3` | Orca workers, r1 three slices (one per plan), r2–r4 delta | 0 | `docs/reviews/2026-12-15-item-s4-2-plan-r1.md`; 8 findings accepted (plus one proactive split); closed APPROVED r4 |
