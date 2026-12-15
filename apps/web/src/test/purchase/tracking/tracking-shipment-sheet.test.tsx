@@ -348,6 +348,23 @@ describe("new shipment", () => {
         expect(screen.getByText("Catatan").parentElement?.textContent).not.toContain("*");
     });
 
+    test("AC12: an item row shows SKU, name, the item type chip, and the line unit", () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        const row = screen.getByText("Bahan A").closest("tr") as HTMLElement;
+        expect(within(row).getByText("RM-A")).toBeTruthy();
+        expect(within(row).getByText("RM")).toBeTruthy();
+        // The line unit shows with the shippable quantity.
+        expect(within(row).getByText("60 KG")).toBeTruthy();
+    });
+
+    test("AC12: an FG item row shows the FG chip", () => {
+        setDetail({ items: [trackingItem({ ...lineItem("fg-a", "FG-A", "Produk A", { type: "FG" }) })] });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        const row = screen.getByText("Produk A").closest("tr") as HTMLElement;
+        expect(within(row).getByText("FG-A")).toBeTruthy();
+        expect(within(row).getByText("FG")).toBeTruthy();
+    });
+
     test("AC8: Sisa dapat dikirim is 40 KG when 60 of 100 KG already sit in another shipment", () => {
         setDetail({ items: [trackingItem({ net_ordered_qty: 100, shippable_qty: 40 })] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
