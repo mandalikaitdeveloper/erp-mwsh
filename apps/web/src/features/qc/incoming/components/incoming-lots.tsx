@@ -8,6 +8,7 @@ import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, QCStatusBadge, formatAuditTime, formatBusinessDate, qty } from "@/features/qc/components/qc-ui";
 import { QC_INCOMING_CORRECTION_KIND } from "@/features/qc/components/qc-labels";
+import { QCItemIdentity, QCItemQty, qcItemName, qcItemUnitText, qcLineUnit, qcQty, qcSku } from "@/features/qc/components/qc-item-display";
 import { canMatchSJ, countReference, countResultLabel, isCountableLot } from "../incoming-forms";
 import { IncomingSamplingPlan, SamplingDecisionSummary } from "./incoming-sampling-plan";
 
@@ -82,8 +83,8 @@ function LotEvents({ lot, uom, correctable, correctionPermissions, onCorrect }: 
 export function IncomingLotHistory({ items, ...actions }: HistoryProps & { items: Item[] }) {
   return items.flatMap((item) => item.lots.map((lot) => (
     <section key={lot.slug} className="space-y-2">
-      <h3 className="text-sm font-semibold">{item.rm.name} · {lot.lot_code}</h3>
-      <LotEvents lot={lot} uom={item.rm.uom} {...actions} />
+      <h3 className="text-sm font-semibold">{qcSku(item)} · {qcItemName(item)} · {lot.lot_code}</h3>
+      <LotEvents lot={lot} uom={qcLineUnit(item)} {...actions} />
     </section>
   )));
 }
@@ -97,9 +98,9 @@ function LotWork({ lot }: { lot: Lot }) {
 }
 
 function LotComparison({ item, direct }: { item: Item; direct: boolean }) {
-  const uom = item.rm.uom;
+  const uom = qcLineUnit(item);
   return (
-    <Table aria-label={`Perbandingan hitung ${item.rm.name}`} className="max-md:block max-md:[&_td]:px-2 max-md:[&_td]:py-1">
+    <Table aria-label={`Perbandingan hitung ${qcItemName(item)}`} className="max-md:block max-md:[&_td]:px-2 max-md:[&_td]:py-1">
       <TableHeader className="max-md:sr-only">
         <TableRow>
           <TableHead>Lot / batch</TableHead>
@@ -135,12 +136,12 @@ function LotComparison({ item, direct }: { item: Item; direct: boolean }) {
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Acuan hitung</span>
-                <QCQty value={reference} uom={uom} />
+                <QCItemQty row={item} value={reference} />
                 <span className="block text-xs text-muted-foreground">{referenceLabel}</span>
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Hasil fisik</span>
-                {actual === null ? "—" : <QCQty value={actual} uom={uom} />}
+                {actual === null ? "—" : <QCItemQty row={item} value={actual} />}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>
@@ -148,11 +149,18 @@ function LotComparison({ item, direct }: { item: Item; direct: boolean }) {
               </TableCell>
               <TableCell className="whitespace-normal text-right max-md:col-span-2">
                 <span className="block text-left text-xs text-muted-foreground md:hidden">Rencana Sampling</span>
-                <IncomingSamplingPlan plan={lot.sampling_plan} />
+                <IncomingSamplingPlan plan={lot.sampling_plan} lot={lot} />
               </TableCell>
               <TableCell>
                 <LotWork lot={lot} />
                 {lot.counted_at && lot.hold_qty > 0 && <span className="block text-xs text-muted-foreground">{qty(lot.hold_qty, uom)} {direct ? "Menunggu keputusan QC" : "HOLD"}</span>}
+                {/* BR39: the lot good_qty is its remaining GOOD at Gudang QC; the Penyerahan takes it from there (AC49, AC65). */}
+                {lot.decisions.some((decision) => !decision.reversed) && (
+                  <>
+                    <span className="block text-xs font-semibold">Sisa GOOD {qcQty(item, lot.good_qty)}</span>
+                    {qcItemUnitText(item, lot.good_qty) && <span className="block text-xs text-muted-foreground">{qcItemUnitText(item, lot.good_qty)}</span>}
+                  </>
+                )}
               </TableCell>
             </TableRow>
           );
@@ -172,25 +180,25 @@ export function IncomingLots({ items, direct = false }: { items: Item[]; direct?
         const countedLots = activeLots.filter((lot) => lot.counted_at !== null);
         const adjustment = countedLots.reduce((sum, lot) => sum + lot.accepted_qty - lot.received_qty, 0);
         return (
-          <section key={item.slug} className="space-y-3" aria-label={`Item ${item.rm.name}`}>
+          <section key={item.slug} className="space-y-3" aria-label={`Item ${qcItemName(item)}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="break-words text-base font-semibold">{item.rm.name} <span className="text-xs font-normal text-muted-foreground">{item.rm.code}</span></h3>
-                <p className="text-sm text-muted-foreground">Jumlah surat jalan · {qty(item.sj_qty, item.rm.uom)}</p>
+                <h3 className="break-words text-base font-semibold"><QCItemIdentity row={item} /></h3>
+                <p className="text-sm text-muted-foreground">Jumlah surat jalan · {qcQty(item, item.sj_qty)}{qcItemUnitText(item, item.sj_qty) && <> {qcItemUnitText(item, item.sj_qty)}</>}</p>
               </div>
               {activeLots.length > 0 && <span className="text-xs text-muted-foreground">{countedLots.length} dari {activeLots.length} lot dihitung</span>}
             </div>
             {item.lots.length ? <LotComparison item={item} direct={direct} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
             <Collapsible>
               <CollapsibleTrigger asChild>
-                <Button type="button" variant="ghost" size="sm">Saldo dan transaksi · {item.rm.name}<ChevronDown aria-hidden /></Button>
+                <Button type="button" variant="ghost" size="sm">Saldo dan transaksi · {qcItemName(item)}<ChevronDown aria-hidden /></Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-3 py-3">
-                <p className="text-sm text-muted-foreground">Alokasi {qty(item.allocated_qty, item.rm.uom)} · Terima awal {qty(item.received_qty, item.rm.uom)} · Penyesuaian hitung {qty(adjustment, item.rm.uom)} · Terverifikasi {qty(item.accepted_qty, item.rm.uom)} · Selisih SJ {qty(item.difference_qty, item.rm.uom)}</p>
+                <p className="text-sm text-muted-foreground">Alokasi {qcQty(item, item.allocated_qty)} · Terima awal {qcQty(item, item.received_qty)} · Penyesuaian hitung {qcQty(item, adjustment)} · Terverifikasi {qcQty(item, item.accepted_qty)} · Selisih SJ {qcQty(item, item.difference_qty)}</p>
                 {item.po_coverage && (
-                  <dl role="group" aria-label={`Kuantitas PO ${item.rm.name}`} className="grid grid-cols-2 gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-4">
+                  <dl role="group" aria-label={`Kuantitas PO ${qcItemName(item)}`} className="grid grid-cols-2 gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-4">
                     {([["Dikirim", item.po_coverage.shipped_qty], ["Dalam QC", item.po_coverage.in_qc_qty], ["Diterima", item.po_coverage.received_qty], ["Open", item.po_coverage.open_qty]] as const).map(([label, value]) => (
-                      <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd>{qty(value, item.rm.uom)}</dd></div>
+                      <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd>{qcQty(item, value)}</dd></div>
                     ))}
                   </dl>
                 )}
@@ -201,7 +209,7 @@ export function IncomingLots({ items, direct = false }: { items: Item[]; direct?
                       {([[direct ? "Menunggu keputusan QC" : "HOLD", lot.hold_qty], ["GOOD", lot.good_qty], ["GOOD bebas", lot.free_good_qty], ["REJECT", lot.reject_qty],
                         ["Teralokasi", lot.allocated_good_qty],
                         ["Pemakaian", lot.permanent_issue_qty], ["Pinjaman", lot.outstanding_loan_qty]] as const).map(([label, value]) => (
-                        <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><QCQty value={value} uom={item.rm.uom} /></dd></div>
+                        <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><QCQty value={value} uom={qcLineUnit(item)} /></dd></div>
                       ))}
                     </dl>
                   </div>

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { buildEventItems, buildIssueItems, issueLotAvailable, loanOverdue } from "@/features/qc/issue/issue-forms";
+import { buildEventItems, buildIssueItems, issueGoodCapMessage, loanOverdue } from "@/features/qc/issue/issue-forms";
 
-const lot = { hold_qty: 40, good_qty: 50, free_good_qty: 30 };
-
-describe("issueLotAvailable", () => {
-  test("GOOD uses the GOOD that no allocation holds; HOLD uses its balance", () => {
-    expect(issueLotAvailable(lot, "GOOD")).toBe(30);
-    expect(issueLotAvailable(lot, "HOLD")).toBe(40);
+describe("issueGoodCapMessage (AC43)", () => {
+  test("accepts a quantity up to the remaining GOOD and names the line unit above it", () => {
+    expect(issueGoodCapMessage(3, 3, "PCS")).toBeNull();
+    expect(issueGoodCapMessage(3, null, "PCS")).toBeNull();
+    expect(issueGoodCapMessage(3, 4, "PCS")).toBe("Jumlah melebihi sisa GOOD lot (3 PCS)");
+    expect(issueGoodCapMessage(2.6, 2.7, null)).toBe("Jumlah melebihi sisa GOOD lot (2,6)");
   });
 });
 

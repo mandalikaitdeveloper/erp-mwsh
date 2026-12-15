@@ -10,6 +10,7 @@ import type {
   QCIssuePurposeDTO,
   QCIssueStatusDTO,
   QCIssueTypeDTO,
+  QCPenyerahanStatusDTO,
 } from "@erp/shared/enums";
 
 // Badge tones map to semantic tokens in QCStatusBadge.
@@ -30,6 +31,13 @@ export function samplingPlanReason(plan: QCSamplingPlanNotApplicableDTO): string
 export const FULL_INSPECTION_REASON: Record<QCFullInspectionReasonDTO, string> = {
   LIMIT: "Inspeksi penuh: lot tidak melebihi batas inspeksi penuh.",
   LOT_NOT_ABOVE_SAMPLE: "Inspeksi penuh: lot tidak lebih besar dari n sel.",
+};
+
+// Penyerahan (S4-2): a DRAFT is made by the system; a posted document can be reversed once.
+export const PENYERAHAN_STATUS: Record<QCPenyerahanStatusDTO, StatusLabel> = {
+  DRAFT: { label: "Belum diajukan", tone: "neutral" },
+  POSTED: { label: "Diajukan", tone: "success" },
+  REVERSED: { label: "Dibalik", tone: "destructive" },
 };
 
 export const INCOMING_STATUS: Record<QCIncomingStatusDTO, StatusLabel> = {
@@ -108,6 +116,8 @@ export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
   HANDOVER_RM_APPROVED: "Disetujui Kepala Gudang RM",
   HANDOVER_REJECTED: "Penyerahan ditolak",
   HANDOVER_CANCELLED: "Penyerahan dibatalkan",
+  PENYERAHAN_POSTED: "Penyerahan ke gudang utama diajukan",
+  PENYERAHAN_REVERSED: "Penyerahan ke gudang utama dibalik",
   HANDOVER_RECEIVED: "Diterima gudang RM",
   HANDOVER_REVERSED: "Penyerahan dibalik",
   ATTACHMENT_ADDED: "Lampiran ditambahkan",

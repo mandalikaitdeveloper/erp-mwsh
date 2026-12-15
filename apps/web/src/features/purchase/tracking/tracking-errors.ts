@@ -1,4 +1,4 @@
-import { PURCHASE_TRACKING_ERROR_CODE } from "@erp/shared/purchase/tracking/tracking.schema";
+import { QC_ITEM_FLOW_ERROR_CODE } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 
 /**
@@ -12,16 +12,21 @@ export function isTerminalTrackingError(error: unknown): boolean {
 
 export const TRACKING_DENIED_MESSAGE = "PO tidak ditemukan atau Anda tidak memiliki akses";
 
+export const WAREHOUSE_MAIN_NOT_SET_MESSAGE = "Gudang utama belum diatur";
+
 /**
- * BR22: a shipment save with a file or a destination on a PO with item lines is refused with 409 until the QC of items
- * ships (S4-2). The refusal is definite and comes before any write, so the form stays open with its data. It is not a
- * terminal access error and a replay never expects it.
+ * BR13, BR34: a shipment save of an item PO names the main holder of the destination type. Without a holder the save
+ * answers 409 before any write, so the form stays open with its data. It is not a terminal access error.
  */
-export function isQcItemFlowPendingError(error: unknown): boolean {
+export function isWarehouseMainNotSetError(error: unknown): boolean {
     return error instanceof ApiClientError
         && error.status === 409
-        && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING;
+        && apiErrorCode(error) === QC_ITEM_FLOW_ERROR_CODE.WAREHOUSE_MAIN_NOT_SET;
 }
 
-export const QC_ITEM_FLOW_PENDING_MESSAGE =
-    "Pengiriman item belum bisa disimpan dengan dokumen atau tujuan gudang. Alur QC item belum tersedia.";
+/** BR13: a destination that is not the main holder of an allowed type answers 422 and maps to the destination field. */
+export function isQcDestinationNotAllowedError(error: unknown): boolean {
+    return error instanceof ApiClientError
+        && error.status === 422
+        && apiErrorCode(error) === QC_ITEM_FLOW_ERROR_CODE.QC_DESTINATION_NOT_ALLOWED;
+}

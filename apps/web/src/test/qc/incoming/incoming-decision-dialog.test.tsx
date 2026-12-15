@@ -8,7 +8,7 @@ import { ApiClientError } from "@/lib/api";
 import { useIncomingDecide } from "@/features/qc/incoming/use.incoming";
 import type { QCSamplingPlanLiveDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
-import { KEY_1, KEY_2, wireIncoming } from "@/test/qc/qc.fixtures";
+import { KEY_1, KEY_2, wireIncoming, wireItemFields } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 import { signInWith } from "@/test/purchase/tracking/render-with-store";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
@@ -56,7 +56,7 @@ function IncomingDecisionDialog(props: { open: boolean; onOpenChange: (open: boo
 const incoming = (holds: number[] = [10]): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming,
   items: [{
-    slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "KG" },
+    slug: "item-1", po_item_slug: "po-item-1", ...wireItemFields({ sku: "RM1", name: "Bahan A", unit: "KG" }),
     sj_qty: 10, allocated_qty: 10, received_qty: 10, accepted_qty: 10, difference_qty: 0,
     lots: holds.map((hold_qty, index) => ({
       slug: `lot-${index + 1}`, lot_code: `LOT-00${index + 1}`, version: 2, supplier_batch: null, receipt_item_slug: `receipt-${index + 1}`, received_qty: 10, sampling_plan: reasonPlan("KG", hold_qty === 88 ? nextKey : planKey),
@@ -143,7 +143,8 @@ const changed = new ApiClientError(409, "Rencana sampling berubah", { code: "SAM
 function planned(plans: QCSamplingPlanLiveDTO[], holds = plans.map(() => 150), uncounted: number[] = []) {
   const data = incoming(holds);
   const item = data.items![0]!;
-  item.rm.uom = "Pcs";
+  item.unit = { id: 1, name: "Pcs" };
+  item.item_unit = { id: 1, name: "Pcs" };
   item.lots.forEach((lot, i) => {
     lot.sampling_plan = plans[i]!;
     if (uncounted.includes(i)) lot.counted_at = null;

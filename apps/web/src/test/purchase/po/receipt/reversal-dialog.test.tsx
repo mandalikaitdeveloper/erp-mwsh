@@ -17,6 +17,7 @@ vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
     reverse: (...args: unknown[]) => reverseReceiptMock(...args),
 }));
 
+import { wireItemFields } from "../../../qc/qc.fixtures";
 import { ReversalDialog } from "@/features/purchase/po/receipt/components/reversal-dialog";
 
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
@@ -25,7 +26,8 @@ type ReceiptItem = Receipt["items"][number];
 const baseItem: ReceiptItem = {
     slug: "receipt-item-a",
     po_item_slug: "po-item-a",
-    rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+    ...wireItemFields({ sku: "SHR-10", name: "Shrink 10", unit: "ROLL", itemUnit: "PCS", ratio: { n: "500", d: "1" } }),
+    item_unit_qty: 2500,
     type: "RECEIPT",
     qty: 5,
     missing_qty: 0,
@@ -80,9 +82,12 @@ describe("ReversalDialog", () => {
     test("shows immutable full-line details and has no partial quantity input", () => {
         renderDialog();
         expect(screen.getByText("RCV-202608-0001")).toBeDefined();
-        expect(screen.getByText("RM A")).toBeDefined();
+        expect(screen.getByText("SHR-10")).toBeDefined();
+        expect(screen.getByText(/Shrink 10/)).toBeDefined();
         expect(screen.getByText("Gudang RM")).toBeDefined();
-        expect(screen.getByText(/5 KG/i)).toBeDefined();
+        expect(screen.getByText(/5 ROLL/i)).toBeDefined();
+        expect(screen.getByText("= 2.500 PCS")).toBeDefined();
+        expect(screen.queryByText("Bahan Baku")).toBeNull();
         expect(screen.queryByRole("spinbutton")).toBeNull();
         expect(screen.getByText(/dibatalkan penuh/i)).toBeDefined();
     });

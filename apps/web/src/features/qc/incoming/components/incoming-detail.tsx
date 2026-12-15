@@ -33,6 +33,7 @@ import {
   formatBusinessDate, formatSjDate, formatSjNumber,
 } from "@/features/qc/components/qc-ui";
 import { IncomingLotHistory, IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
+import { IncomingPenyerahanSection } from "./incoming-penyerahan-section";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
@@ -212,7 +213,10 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
                 <FileText aria-hidden /> Lihat SJ
               </Button>}
             </CardHeader>
-            <CardContent><IncomingLots items={items} direct={direct} /></CardContent>
+            <CardContent className="space-y-5">
+              <IncomingLots items={items} direct={direct} />
+              <IncomingPenyerahanSection rows={incoming.penyerahan ?? []} />
+            </CardContent>
           </Card>
           {canIssue && (
             <Button type="button" size="sm" variant="outline" onClick={() => setDialog("issue")}>

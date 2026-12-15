@@ -16,7 +16,7 @@ import * as standardService from "@/features/qc/sampling-standard/sampling-stand
 import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
+import { wireIncoming, wireItemFields } from "../qc.fixtures";
 
 vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(),
@@ -41,7 +41,7 @@ const uncertain = "Status penyimpanan belum pasti";
 const originalDetail = service.detail;
 function detail(hold = 150, lot = "LOT-PRIVATE") {
   return ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [{
-    slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm", code: "RM", name: "Bahan", uom: "Pcs" },
+    slug: "item-1", po_item_slug: "po-item-1", ...wireItemFields({ sku: "RM", name: "Bahan", unit: "Pcs" }),
     sj_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
     lots: [{ slug: "lot-1", lot_code: lot, version: 2, supplier_batch: null, receipt_item_slug: "receipt-1", received_qty: 150,
       accepted_qty: 150, counted_at: "2026-10-17T12:00:00.000Z", good_qty: 150 - hold, hold_qty: hold, reject_qty: 0,

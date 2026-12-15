@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { ApiClientError } from "@/lib/api";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { wireIncoming } from "@/test/qc/qc.fixtures";
+import { wireIncoming, wireItemFields } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
@@ -57,7 +57,7 @@ const storedSj = attachmentOf("sj-0123", "Surat Jalan SJ-01", "SURAT_JALAN");
 const item = {
   slug: "item-a",
   po_item_slug: "po-item-a",
-  rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
+  ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "KG" }),
   sj_qty: 100,
   allocated_qty: 100,
   received_qty: 0,
@@ -282,12 +282,12 @@ const directIncoming = (coverage_rule: "DIRECT" | "LEGACY" = "DIRECT"): Response
 });
 
 describe("IncomingReceiveDialog destination per item (AC32)", () => {
-  it("AC32: shows the stored destination of each item in the Tujuan select, with the note for a DIRECT arrival", async () => {
+  it("AC32: shows the stored destination of each item in the Tujuan select, with the note that the goods go into Gudang QC (BR14)", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
 
     expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-a");
-    expect(dialog().getByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeTruthy();
+    expect(dialog().getByText(/Masuk ke Gudang QC/)).toBeTruthy();
   });
 
   it("AC32: QC changes RM-1 to Gudang RM B and the receive sends that destination for the item", async () => {
@@ -316,14 +316,7 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
     expect(receiveMock.mock.calls[0]?.[1].items[0]).not.toHaveProperty("destination_warehouse_slug");
   });
 
-  it("AC32: an old-flow incoming keeps the HOLD text and shows no destination note or select", async () => {
-    const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming("LEGACY")} />, { wrapper });
-
-    expect(dialog().getByText(/Barang masuk HOLD di/)).toBeTruthy();
-    expect(dialog().queryByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeNull();
-    expect(dialog().queryByLabelText("Tujuan Bahan A")).toBeNull();
-  });
+  // The old-flow case (no select, HOLD text) retires with BR3 and BR14: an old row is hidden, and every receive names Gudang QC.
 });
 
 describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => {
@@ -331,7 +324,7 @@ describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => 
   const pairedIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...storedSjIncoming(),
     coverage_rule: "DIRECT",
-    items: [{ ...directItem, paired_fg: { slug: "fg-kt-1", name: "FG KT-1" } }],
+    items: [{ ...directItem, ...wireItemFields({ sku: "RM-A", name: "Bahan A", type: "FG", unit: "KG" }) }],
   });
 
   it("AC31: only a Kertas Tester item offers FG warehouses in its Tujuan select", async () => {
@@ -396,24 +389,21 @@ describe("BRB-F1: a destination rejection of a resend", () => {
 
     expect(await dialog().findByText(message)).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
-    expect((dialog().getByRole("button", { name: "Terima ke gudang tujuan" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((dialog().getByRole("button", { name: "Terima ke HOLD" }) as HTMLButtonElement).disabled).toBe(false);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
-describe("QA-B: DIRECT wording of the receive submit", () => {
-  it("QA-B: a DIRECT receive submits as Terima ke gudang tujuan", async () => {
+// The DIRECT-to-destination wording retires with BR14: every receive posts at Gudang QC and submits as Terima ke HOLD.
+describe("BR14: the receive submit wording", () => {
+  it("every receive submits as Terima ke HOLD, DIRECT or not", async () => {
     const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+    const { unmount } = render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
     await destinationSelect("Tujuan Bahan A");
-    expect(dialog().getByRole("button", { name: "Terima ke gudang tujuan" })).toBeTruthy();
-    expect(dialog().queryByRole("button", { name: "Terima ke HOLD" })).toBeNull();
-  });
-
-  it("QA-B: a COUNT receive keeps Terima ke HOLD", () => {
-    const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
     expect(dialog().getByRole("button", { name: "Terima ke HOLD" })).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Terima ke gudang tujuan" })).toBeNull();
+    unmount();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
+    expect(dialog().getByRole("button", { name: "Terima ke HOLD" })).toBeTruthy();
   });
 });

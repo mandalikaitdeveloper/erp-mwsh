@@ -7,10 +7,11 @@ import { InputForm } from "@/components/ui/form/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RequestQCIncomingSchema, validateQCIncomingRequest, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCorrect, useIncomingMutationSession } from "../use.incoming";
-import { buildCountCorrection, canMatchSJ, countFinalQuantity, countPathMapper, countReference, shouldShowCountOverReceiptReason, validateCountCorrectionReason, validateCountRows, type CountCorrectionRow } from "../incoming-forms";
+import { buildCountCorrection, canMatchSJ, countFinalQuantity, countPathMapper, countReference, itemQtyIssue, itemQtyStep, shouldShowCountOverReceiptReason, validateCountCorrectionReason, validateCountRows, type CountCorrectionRow } from "../incoming-forms";
 import { applyQCIssues, showQCApiError } from "@/features/qc/qc-form";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "@/features/qc/components/qc-ui";
+import { QCItemIdentity, QCItemQty, qcLineUnit } from "@/features/qc/components/qc-item-display";
 import type { IncomingCountCorrectionTarget } from "./incoming-lots";
 
 type CountTarget = IncomingCountCorrectionTarget;
@@ -90,7 +91,10 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
       else if (field === "reason") form.setError("rows.0.correction_reason", { type: "validate", message: "Alasan koreksi wajib diisi" });
       else form.setError(`rows.0.${field}` as FieldPath<Values>, { type: "validate", message });
     });
-    if (correctionReason || countIssues.length > 0) return;
+    // AC16 (BR15): the final quantity of an FG item is whole in the item unit.
+    const whole = itemQtyIssue(current.item, countFinalQuantity(currentRow, reference));
+    if (whole) form.setError(currentRow.over_qty > 0 ? "rows.0.over_qty" : "rows.0.short_qty", { type: "validate", message: whole });
+    if (correctionReason || countIssues.length > 0 || whole) return;
 
     const { items, wireRows } = buildCountCorrection(currentRow, reference, current.count.previous_qty, shouldShowCountOverReceiptReason(
       currentRow,
@@ -132,11 +136,11 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           {!sourceIsValid || !current ? null : <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3">
             <legend className="px-1 text-sm font-bold text-foreground">
-              {current.item.rm.name} · <span className="font-mono">{current.lot.lot_code}</span>
+              <QCItemIdentity row={current.item} /> · <span className="font-mono">{current.lot.lot_code}</span>
             </legend>
             <p className="text-xs text-muted-foreground">
-              {matchSJ && <>SJ <QCQty value={current.item.sj_qty} uom={current.item.rm.uom} /> · </>}
-              Diterima <QCQty value={current.lot.received_qty} uom={current.item.rm.uom} /> · Hitung sebelumnya <QCQty value={current.count.actual_qty} uom={current.item.rm.uom} />
+              {matchSJ && <>SJ <QCQty value={current.item.sj_qty} uom={qcLineUnit(current.item)} /> · </>}
+              Diterima <QCQty value={current.lot.received_qty} uom={qcLineUnit(current.item)} /> · Hitung sebelumnya <QCQty value={current.count.actual_qty} uom={qcLineUnit(current.item)} />
             </p>
             <ToggleGroup
               type="single"
@@ -155,11 +159,11 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
             </ToggleGroup>
             {row.choice === "difference" && (
               <div className="grid grid-cols-1 gap-2">
-                <InputForm name="rows.0.short_qty" control={form.control} type="number" step="0.01" min="0" label="Kurang" error={errors.rows?.[0]?.short_qty} />
-                <InputForm name="rows.0.over_qty" control={form.control} type="number" step="0.01" min="0" label="Lebih" error={errors.rows?.[0]?.over_qty} />
+                <InputForm name="rows.0.short_qty" control={form.control} type="number" step={itemQtyStep(current.item)} min="0" label="Kurang" error={errors.rows?.[0]?.short_qty} />
+                <InputForm name="rows.0.over_qty" control={form.control} type="number" step={itemQtyStep(current.item)} min="0" label="Lebih" error={errors.rows?.[0]?.over_qty} />
               </div>
             )}
-            {row.choice !== null && <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={current.item.rm.uom} /></p>}
+            {row.choice !== null && <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCItemQty row={current.item} value={actual} /></p>}
             {showOverReceiptReason && <InputForm name="rows.0.over_receipt_reason" control={form.control} label="Alasan kelebihan terhadap sisa PO" required maxLength={500} error={errors.rows?.[0]?.over_receipt_reason} />}
             <InputForm name="rows.0.correction_reason" control={form.control} label="Alasan koreksi" required maxLength={500} error={errors.rows?.[0]?.correction_reason} />
           </fieldset>}

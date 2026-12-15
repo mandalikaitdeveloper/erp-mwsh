@@ -6,7 +6,9 @@ import type {
 import type { FieldPath } from "react-hook-form";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
+import { quantityInItemUnit } from "@erp/shared/lib/unit-ratio";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
+import type { QCItemFields } from "@/features/qc/components/qc-item-display";
 import { keepRows, optionalText } from "../qc-form";
 
 // Form rows of the Incoming dialogs (an arrival is created from Tracking, not here). Number inputs give null when blank.
@@ -49,6 +51,33 @@ export const isCountableLot = (lot: {
 
 const filled = (value: number | null): value is number => value !== null && value !== 0;
 const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+// BR15 on the screen (AC16): an FG item takes whole numbers in the item unit, at any destination; the line quantity
+// times the frozen factor must be whole. UX only: the API answers 422 QC_ITEM_UNIT_QTY_INVALID. An RM item, a blank
+// value, and a row without item fields pass.
+export function itemQtyIssue(row: QCItemFields, quantity: number | null | undefined): string | null {
+  if (row.item?.type !== "FG" || quantity === null || quantity === undefined || !row.item_unit_ratio) return null;
+  try {
+    const exact = quantityInItemUnit(quantity, row.item_unit_ratio);
+    return exact.n % exact.d === 0n ? null : `Jumlah harus bilangan bulat dalam ${row.item_unit?.name ?? "satuan item"}`;
+  } catch {
+    return null;
+  }
+}
+
+// AC16: the GOOD and REJECT fields of every chosen decision row whose FG item quantity is not whole in the item unit.
+export const decisionWholeIssues = (rows: readonly DecisionRow[], itemOf: (lotSlug: string) => QCItemFields | undefined) =>
+  rows.flatMap((row, index) => {
+    if (!row.include) return [];
+    return (["good_qty", "reject_qty"] as const).flatMap((field) => {
+      const message = itemQtyIssue(itemOf(row.lot_slug) ?? {}, row[field]);
+      return message ? [{ name: `rows.${index}.${field}` as const, message }] : [];
+    });
+  });
+
+// The step of a quantity input: 1 for an FG item whose line unit is the item unit, else 0.01 (the API rounds to 2 decimals).
+export const itemQtyStep = (row: QCItemFields): "1" | "0.01" =>
+  row.item?.type === "FG" && row.unit && row.item_unit && row.unit.id === row.item_unit.id ? "1" : "0.01";
 
 export const SJ_FILE_REQUIRED_MESSAGE = "File Surat Jalan wajib diunggah";
 export const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
