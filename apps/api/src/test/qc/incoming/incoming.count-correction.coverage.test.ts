@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { balanceOf, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { itemBalance } from "../../fixtures/transfer.js";
 import {
     arriveShipmentOf,
     cleanupCoverage,
@@ -48,7 +49,7 @@ const stateOf = async (po: Awaited<ReturnType<typeof seedCountPo>>, incomingSlug
         coverage_rows: await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: po.po_id } }),
         counts: await prisma.qCCount.count({ where: { lot_id: lot.id } }),
         corrections: await prisma.qCIncomingCorrection.count({ where: { incoming: { slug: incomingSlug } } }),
-        movements: await prisma.stockMovement.count({ where: { entity_id: po.rm_ids[0]! } }),
+        movements: await prisma.itemStockMovement.count({ where: { item_id: po.item_ids[0]! } }),
         po_version: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } })).version,
     };
 };
@@ -72,7 +73,9 @@ describe("Koreksi Hitung with a replacement on a COUNT incoming (BR12)", () => {
         expect([after.supplier_received, after.open, after.hold]).toEqual([590, 410, 590]);
         expect(after.coverage_rows).toBe(before.coverage_rows + 2);
         expect(after.po_version).toBe(before.po_version + 1);
-        expect(await balanceOf(po.rm_ids[0]!, (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { qc_warehouse_id: true } })).qc_warehouse_id, "HOLD", jakartaPeriod())).toBe(590);
+        // BR14: the counted quantity is GOOD at Q (the item ledger), in the item unit.
+        const qc = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { qc_warehouse_id: true } });
+        expect((await itemBalance(po.item_ids[0]!, qc.qc_warehouse_id, "GOOD")).qty).toBe(590);
     });
 
     test("AC25: a replacement that matches the SJ posts the whole SJ quantity with delta 0 against the reversed HOLD", async () => {

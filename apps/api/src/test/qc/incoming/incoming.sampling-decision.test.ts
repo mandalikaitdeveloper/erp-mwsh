@@ -10,7 +10,7 @@ import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.service.js";
 import { decideLot } from "../../purchase/po/reject-followup.fixture.js";
-import { cleanupTracking, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { cleanupTracking, type ItemTrackingPoFixture as TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import {
     commitTemplateDraft,
@@ -29,12 +29,11 @@ import {
     countedLot,
     decisionRequestOf,
     decisionStateOf,
-    giveRmUnit,
     pcsItem,
     planKeysOf,
     publishNamedVersion,
     publishPlanVersion,
-    renameRmUnit,
+    renameItemUnit,
     seedPlanIncoming,
     seedTrackingDecisionLot,
     storeDecisionReplay,
@@ -77,7 +76,7 @@ const publishVersion = (
     input: { effective_from?: string; full_inspection_limit?: number; ranges?: readonly MatrixRange[]; as_default?: boolean } = {},
 ): Promise<StandardRow> => publishPlanVersion(observer, versionNumber, input);
 
-/** An Incoming whose lots the service can decide: the fixture writes the HOLD balance of each RM. */
+/** An Incoming whose lots the service can decide: the fixture posts the GOOD balance of each item at Q. */
 const seedDecidable = (items: readonly PlanItemInput[], options: PlanIncomingOptions = {}): Promise<SeededPlanIncoming> =>
     seedPlanIncoming(items, { hold_balance: true, ...options });
 
@@ -284,12 +283,12 @@ describe("T15.5 changed version (AC35, AB13 key two)", () => {
     });
 });
 
-/** One unit change of T15.6 on an item with an empty `uom_snapshot`: the label, the item, and the change of its RM unit. */
-type UnitChange = [label: string, item: PlanItemInput, change: (rmId: string) => Promise<void>];
+/** One unit change of T15.6 on an item with an empty `uom_snapshot`: the label, the item, and the rename of its unit row (BR16, by id). */
+type UnitChange = [label: string, item: PlanItemInput, change: (itemId: string) => Promise<void>];
+// Retired (L234): "an empty unit to ROLL" proved an old RM that had no unit. An item and its PO line always carry a unit (BR16).
 const UNIT_CHANGES: UnitChange[] = [
-    ["PCS to ROLL", { rm_unit: "PCS", lots: [countedLot("150")] }, (rmId) => renameRmUnit(rmId, "ROLL")],
-    ["ROLL to ML", { rm_unit: "ROLL", lots: [countedLot("150")] }, (rmId) => renameRmUnit(rmId, "ML")],
-    ["an empty unit to ROLL", { rm_unit: null, lots: [countedLot("150")] }, (rmId) => giveRmUnit(rmId, "ROLL")],
+    ["PCS to ROLL", { unit: "PCS", lots: [countedLot("150")] }, (itemId) => renameItemUnit(itemId, "ROLL")],
+    ["ROLL to ML", { unit: "ROLL", lots: [countedLot("150")] }, (itemId) => renameItemUnit(itemId, "ML")],
 ];
 
 describe("T15.6 changed unit (AC37, AC38), an empty uom_snapshot", () => {
@@ -297,7 +296,7 @@ describe("T15.6 changed unit (AC37, AC38), an empty uom_snapshot", () => {
         await publishVersion(1);
         const seeded = await seedDecidable([item]);
         const [oldKey] = await planKeysOf(seeded);
-        await change(seeded.rm_ids[0]!);
+        await change(seeded.item_ids[0]!);
         const before = await decisionStateOf(seeded);
 
         await expect(decide(seeded, await requestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: oldKey! }])))
@@ -310,7 +309,7 @@ describe("T15.6 changed unit (AC37, AC38), an empty uom_snapshot", () => {
         await publishVersion(1);
         const seeded = await seedDecidable([item]);
         const [oldKey] = await planKeysOf(seeded);
-        await change(seeded.rm_ids[0]!);
+        await change(seeded.item_ids[0]!);
         await expect(decide(seeded, await requestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: oldKey! }])))
             .rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED" });
         const [newKey] = await planKeysOf(seeded);
@@ -342,7 +341,7 @@ describe("T15.8 one stale item of two", () => {
         await publishVersion(1);
         const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
         const keys = await planKeysOf(seeded);
-        await renameRmUnit(seeded.rm_ids[1]!, "ROLL");
+        await renameItemUnit(seeded.item_ids[1]!, "ROLL");
         // The key of item one is still the key of its plan; only the key of item two is stale.
         expect((await planKeysOf(seeded, [0]))[0]).toBe(keys[0]!);
         const before = await decisionStateOf(seeded);
@@ -489,9 +488,9 @@ const readsOf = (statements: readonly string[], table: string): number =>
 /** The statements that name a table anywhere, a JOIN included. */
 const mentionsOf = (statements: readonly string[], table: string): number =>
     statements.filter((text) => new RegExp(`\\b${table}\\b`).test(text)).length;
-/** The raw read of the unit sources of the locked lots: it reads FROM qc_lots and joins units. */
-const lotUnitReadsOf = (statements: readonly string[]): number =>
-    statements.filter((text) => /FROM\s+qc_lots\b/.test(text) && /\bunits\b/.test(text)).length;
+/** The read of the PO line links of the locked lots (`readLotLines`): the lot ids with their incoming item, PO item, and item keys. */
+const lotLineReadsOf = (statements: readonly string[]): number =>
+    statements.filter((text) => /^SELECT "public"\."qc_lots"\."id", "public"\."qc_lots"\."incoming_item_id", "public"\."qc_lots"\."incoming_id", "public"\."qc_lots"\."po_item_id", "public"\."qc_lots"\."item_id" FROM "public"\."qc_lots" WHERE "public"\."qc_lots"\."id" IN/.test(text)).length;
 const insertsInto = (statements: readonly string[], table: string): number =>
     statements.filter((text) => new RegExp(`INSERT INTO\\s+(?:"public"\\.)?"?${table}"?(?!\\w)`).test(text)).length;
 const writesOf = (statements: readonly string[]): string[] => statements.filter((text) => /^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(text));
@@ -561,8 +560,8 @@ describe("T15.17 no N+1 (N11)", () => {
         expect(small.statements.length).toBeGreaterThan(0);
         expect(large.statements.length).toBe(small.statements.length);
         for (const trace of [small, large]) {
-            // The unit sources of all locked lots: one raw statement (lot-unit.shared.ts → readLotUnits).
-            expect(lotUnitReadsOf(trace.statements)).toBe(1);
+            // The PO lines (and so the units by id, BR16) of all locked lots: one lot statement for all of them (lot-unit.shared.ts → readLotLines).
+            expect(lotLineReadsOf(trace.statements)).toBe(1);
             // The one read of the active version (flow.md): one statement for each of its three tables, the answer build included.
             expect(["qc_sampling_standards", "qc_sampling_ranges", "qc_sampling_cells"].map((table) => readsOf(trace.statements, table))).toEqual([1, 1, 1]);
             // The other mentions: the table lock in SHARE mode before the read (flow.md → Locks step 4, T13), and the
@@ -571,8 +570,9 @@ describe("T15.17 no N+1 (N11)", () => {
             expect(trace.statements.filter((text) => /LOCK TABLE\s+"?qc_sampling_standards"?\s+IN SHARE MODE/.test(text))).toHaveLength(1);
             // The plan rows of all decisions: one insert.
             expect(insertsInto(trace.statements, "qc_decision_sampling_plans")).toBe(1);
-            // The RM units of the answer build: one statement.
-            expect(readsOf(trace.statements, "units")).toBe(1);
+            // The units by id (BR16): the line units and the item units of the lots are read in batches, so the count of unit reads
+            // does not grow with the lots (the five-lot request reads as many times as the one-lot request).
+            expect(readsOf(trace.statements, "units")).toBe(readsOf(small.statements, "units"));
         }
     });
 
@@ -910,7 +910,7 @@ describe("T13 a version that is not PUBLISHED, and a moved default (AC18, AC19, 
 
 describe("T13 a lot without a plan (AC29)", () => {
     /** Lot A: a counted PCS lot of 1.000. Lot B: a counted lot of 150 with the unit ML, so it has no plan (UNIT_NOT_PCS). */
-    const seedLotsAAndB = (): Promise<SeededPlanIncoming> => seedDecidable([pcsItem(countedLot("1000")), { rm_unit: "ML", lots: [countedLot("150")] }]);
+    const seedLotsAAndB = (): Promise<SeededPlanIncoming> => seedDecidable([pcsItem(countedLot("1000")), { unit: "ML", lots: [countedLot("150")] }]);
 
     test("T13 'Kritis AQL 1,0' with a reason for lot A and lot B without a version: A stores the plan of that version with the reason; B stores no plan, no version, and no reason", async () => {
         const { kritis } = await publishUmumAndKritis();

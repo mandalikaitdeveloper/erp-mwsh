@@ -13,10 +13,10 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
-import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { attachSjFile } from "../qc.fixture.js";
-import { cleanupQcIncoming, createInput, fakeS3Storage, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS, SYSTEM_ACTOR, seedQcContext, type QcContext } from "./incoming.fixture.js";
+import { seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
+import { cleanupDirectScenario } from "./incoming.direct.fixture.js";
+import { createInput, fakeS3Storage, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS } from "./incoming.fixture.js";
 import {
     commitArchive,
     commitDefaultMove,
@@ -45,12 +45,16 @@ beforeAll(async () => {
     tokens.createNoCategory = await token(QC_INCOMING_KEYS);
     tokens.local = await token([...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS]);
 });
-let ctx: QcContext;
+// S4-2b T13: the routes on an item incoming at the QC Warehouse Q (a shipment save made it, BR28). The success paths of the LEGACY
+// PATCH and cancel retire with their rule (BR8, BR10 shipment-arrival: a linked incoming answers 409 INCOMING_FROM_SHIPMENT, proved
+// in `incoming.shipment-guard.test.ts`); their 403 and 422 cases stay here.
+let ctx: ItemQcContext;
 beforeEach(async () => {
-    await cleanupQcIncoming();
-    ctx = await seedQcContext({ ordered: [100] });
+    await cleanupDirectScenario();
+    fakeS3Storage();
+    ctx = await seedItemQcContext({ ordered: [100] });
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupDirectScenario);
 
 const json = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -59,11 +63,15 @@ const send = (t: string, method: string, path: string, payload: Record<string, u
 type IncomingBody = { data: { slug: string; version: number; status: string; items?: Array<{ allocated_qty: number }> } };
 
 /**
- * A LEGACY-style incoming for the suites below. The route refuses creates after the receipt flow release (AB5), so the
- * fixture goes through the service, which stays for these documents (README BR12).
+ * An item incoming for the suites below: one shipment save of the PO line (the route refuses a create, AB5). The shipped quantity
+ * and the SJ data follow the old create body; the shipment has its Surat Jalan file, so the receive needs no new file (BR4).
  */
-const legacyIncoming = async (input: ReturnType<typeof createInput>): Promise<IncomingBody> => {
-    const { incoming } = await incomingService.create(input, SYSTEM_ACTOR);
+const itemIncoming = async (input: ReturnType<typeof createInput>, options: { packingListOnly?: boolean } = {}): Promise<IncomingBody> => {
+    const quantity = input.items.reduce((sum, item) => sum + item.sj_qty, 0);
+    // A Packing List only save has no Surat Jalan file and no SJ data (BR1): the receive must bring the SJ file.
+    const incoming = options.packingListOnly
+        ? await shipToQc(ctx, quantity, { sj_number: null, sj_date: null, fileInput: { sj_files: [], packing_list_files: [pdfFile("pl.pdf")] } })
+        : await shipToQc(ctx, quantity, { sj_number: input.sj_number, sj_date: input.sj_date });
     return { data: incoming };
 };
 
@@ -108,7 +116,7 @@ describe("POST /qc/incoming (refused since the receipt flow, AB5)", () => {
 
 describe("GET, PATCH, and cancel /qc/incoming", () => {
     test("list and detail need qc:incoming:read; unknown slug is 404", async () => {
-        const created = await legacyIncoming(createInput(ctx));
+        const created = await itemIncoming(createInput(ctx));
         const list = await app.request(`${BASE}?po_slug=${ctx.po.po_slug}`, { headers: auth(tokens.readOnly) });
         expect(list.status).toBe(200);
         const listBody = await list.json() as { data: { items: Array<{ slug: string }>; total: number } };
@@ -122,7 +130,7 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
     });
 
     test("list take: 500 is accepted, 501 is 422, and no take answers 25 (ADR 0026)", async () => {
-        await legacyIncoming(createInput(ctx));
+        await itemIncoming(createInput(ctx));
         const take = async (search: string) => app.request(`${BASE}${search}`, { headers: auth(tokens.local) });
         const max = await take("?take=500");
         expect(max.status).toBe(200);
@@ -133,31 +141,25 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
         expect(((await (await take("")).json()) as { data: { take: number } }).data.take).toBe(25);
     });
 
-    test("PATCH edits before receive and cancel releases the allocation", async () => {
-        const created = await legacyIncoming(createInput(ctx));
+    test("PATCH is 403 for a read-only token and 422 for a bad body; the PATCH and the cancel of a shipment-linked incoming answer 409 INCOMING_FROM_SHIPMENT", async () => {
+        const created = await itemIncoming(createInput(ctx));
         const slug = created.data.slug;
         expect((await send(tokens.readOnly, "PATCH", `${BASE}/${slug}`, { expected_version: 1, idempotency_key: crypto.randomUUID(), notes: "x" })).status).toBe(403);
-        const edited = await send(tokens.local, "PATCH", `${BASE}/${slug}`, {
-            expected_version: 1, idempotency_key: crypto.randomUUID(), items: [{ po_item_slug: ctx.po.po_item_slugs[0], sj_qty: 40 }],
-        });
-        expect(edited.status).toBe(200);
-        expect(((await edited.json()) as IncomingBody).data.items?.[0]?.allocated_qty).toBe(40);
         expect((await send(tokens.local, "PATCH", `${BASE}/${slug}`, { expected_version: 2, idempotency_key: crypto.randomUUID(), status: "CANCELLED" })).status).toBe(422);
+        expect((await send(tokens.local, "POST", `${BASE}/${slug}/cancel`, { expected_version: 1, idempotency_key: crypto.randomUUID() })).status).toBe(422);
 
-        expect((await send(tokens.local, "POST", `${BASE}/${slug}/cancel`, { expected_version: 2, idempotency_key: crypto.randomUUID() })).status).toBe(422);
-        const cancelKey = crypto.randomUUID();
-        const cancelled = await send(tokens.local, "POST", `${BASE}/${slug}/cancel`, { expected_version: 2, idempotency_key: cancelKey, reason: "Batal" });
-        expect(cancelled.status).toBe(200);
-        expect(((await cancelled.json()) as IncomingBody).data.status).toBe("CANCELLED");
-        const replay = await send(tokens.local, "POST", `${BASE}/${slug}/cancel`, { expected_version: 2, idempotency_key: cancelKey, reason: "Batal" });
-        expect(replay.status).toBe(200);
-        expect(await prisma.loggingActivity.count({ where: { description: { contains: `Cancelled QC Incoming` } } })).toBe(1);
+        const edited = await send(tokens.local, "PATCH", `${BASE}/${slug}`, { expected_version: 1, idempotency_key: crypto.randomUUID(), notes: "x" });
+        expect(edited.status).toBe(409);
+        expect(((await edited.json()) as { code?: string }).code).toBe("INCOMING_FROM_SHIPMENT");
+        const cancelled = await send(tokens.local, "POST", `${BASE}/${slug}/cancel`, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" });
+        expect(cancelled.status).toBe(409);
+        expect(((await cancelled.json()) as { code?: string }).code).toBe("INCOMING_FROM_SHIPMENT");
     });
 });
 
 describe("POST /qc/incoming/:slug/receive", () => {
     test("needs qc:incoming:receive; 201 once, 200 on retry, 422 on create-only fields or a missing received_on", async () => {
-        const created = await legacyIncoming(createInput(ctx));
+        const created = await itemIncoming(createInput(ctx));
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -182,7 +184,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 
     test("T26: 401 without a token, 403 without qc:incoming:receive, 422 for a file in an unknown part, and 400 for a JSON body", async () => {
-        const created = await legacyIncoming(createInput(ctx));
+        const created = await itemIncoming(createInput(ctx));
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -199,7 +201,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 
     test("AC9: an SJ file with an empty SJ number is refused with a field error on sj_number, and nothing is received", async () => {
-        const created = await legacyIncoming(createInput(ctx));
+        const created = await itemIncoming(createInput(ctx));
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -216,8 +218,9 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 
     test("AC11: an Incoming with a stored SJ-01 file and SJ date 2026-12-08 receives with the same SJ data and no new file (BR4)", async () => {
-        const created = await legacyIncoming(createInput(ctx, { sj_number: "SJ-01", sj_date: "2026-12-08" }));
-        await attachSjFile(created.data.slug);
+        const created = await itemIncoming(createInput(ctx, { sj_number: "SJ-01", sj_date: "2026-12-08" }));
+        // The item save sets the ship date to the server date; the receive date of 2026-12-08 must not be before it (BR39).
+        await prisma.purchaseTrackingShipment.updateMany({ where: { qc_incoming: { slug: created.data.slug } }, data: { shipped_on: new Date("2026-12-01T00:00:00.000Z") } });
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: "2026-12-08",
@@ -234,7 +237,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 
     test("AB2: a receive without the SJ fields answers 422, and SJ fields without an SJ file answer 400 QC_SJ_DOCUMENT_REQUIRED and keep AWAITING_RECEIPT", async () => {
-        const created = await legacyIncoming(createInput(ctx));
+        const created = await itemIncoming(createInput(ctx), { packingListOnly: true });
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -251,7 +254,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 
     test("AB4: a receive by an actor without the PO category receive grant answers 403 and stores no file", async () => {
-        const created = await legacyIncoming(createInput(ctx));
+        const created = await itemIncoming(createInput(ctx));
         const path = `${BASE}/${created.data.slug}/receive`;
         const actor = await token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localRead]);
         const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -270,7 +273,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 
     test("AB6: a 60 MB PDF answers 413 DOCUMENT_FILE_TOO_LARGE, and a .docx answers 400 DOCUMENT_FILE_INVALID; no receive", async () => {
-        const created = await legacyIncoming(createInput(ctx));
+        const created = await itemIncoming(createInput(ctx));
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -294,7 +297,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
 
 describe("POST /qc/incoming/:slug/counts and /corrections", () => {
     const receiveOne = async () => {
-        const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
+        const created = await itemIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
         const received = await sendReceive(tokens.local, `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
@@ -486,7 +489,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
 
 describe("POST /qc/incoming/:slug/decisions", () => {
     test("needs qc:incoming:decide; 422 for a zero total or a reject without reason; 201 then 200 on retry", async () => {
-        const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
+        const created = await itemIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
         const received = await (await sendReceive(tokens.local, `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
@@ -520,7 +523,7 @@ describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
 
     test("edit, cancel, and receive return 403 without the category read key", async () => {
         const actor = await noCategoryRead();
-        const created = await legacyIncoming(createInput(ctx));
+        const created = await itemIncoming(createInput(ctx));
 
         const slug = created.data.slug;
         expect((await send(actor, "PATCH", `${BASE}/${slug}`, { expected_version: 1, idempotency_key: crypto.randomUUID(), notes: "x" })).status).toBe(403);
@@ -535,7 +538,7 @@ describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
 
     test("counts and RECEIVE corrections return 403 without the category read key", async () => {
         const actor = await noCategoryRead();
-        const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
+        const created = await itemIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
         const received = await (await sendReceive(tokens.local, `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
@@ -568,7 +571,7 @@ describe("T14.12 GET /qc/incoming/:slug with a sampling plan (S01, S05, AB4)", (
     /** The path of an Incoming whose one lot has a computed plan of the active version: a PCS snapshot, counted 150. */
     const incomingWithPlan = async (): Promise<string> => {
         await commitTemplateVersion(observer, 1, { default_level: "III", full_inspection_limit: 3, effective_from: "2026-07-13" });
-        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [{ received: "152", counted: "150" }] }]);
+        const seeded = await seedPlanIncoming([{ unit: "PCS", lots: [{ received: "152", counted: "150" }] }]);
         return `${BASE}/${seeded.slug}`;
     };
 
@@ -618,7 +621,7 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
     /** A decidable lot of 150 with a PCS snapshot under version 1, its decision path, and the valid body with the live key. */
     const decidablePlan = async () => {
         await publishPlanVersion(observer, 1);
-        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("150")] }], { hold_balance: true });
+        const seeded = await seedPlanIncoming([{ unit: "PCS", lots: [countedLot("150")] }], { hold_balance: true });
         const [key] = await planKeysOf(seeded);
         const body = await decisionRequestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: key! }]);
         return { seeded, path: `${BASE}/${seeded.slug}/decisions`, body };
@@ -704,7 +707,7 @@ describe("T47.6 to T47.8 GET /qc/incoming/:slug gives the plan of the default ve
 
     /** An Incoming with one counted lot of 150 under a PCS snapshot. */
     const seedLot = async (): Promise<string> => {
-        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("150")] }]);
+        const seeded = await seedPlanIncoming([{ unit: "PCS", lots: [countedLot("150")] }]);
         return `${BASE}/${seeded.slug}`;
     };
 
@@ -772,7 +775,7 @@ describe("T12 GET /qc/incoming/:slug/sampling-plans?standard (AC14, BR12, S01, S
     const seedChoice = async () => {
         await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
         const kritis = await publishNamedVersion(observer, 2, { name: "Kritis AQL 1,0", aql: 1 });
-        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("1000")] }]);
+        const seeded = await seedPlanIncoming([{ unit: "PCS", lots: [countedLot("1000")] }]);
         const plansPath = (standard: string, incomingSlug = seeded.slug) => `${BASE}/${incomingSlug}/sampling-plans?standard=${standard}`;
         return { kritis, seeded, plansPath };
     };

@@ -5,8 +5,10 @@ import type { ArrivalFilesInput } from "../../modules/application/qc/incoming/in
 import { setMainWarehouse } from "../fixtures/main-warehouse.js";
 import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { poItemFixture } from "../purchase/po/po-item.fixture.js";
-import { type ItemTrackingPoFixture } from "../purchase/tracking/tracking.fixture.js";
+import { seedItemTrackingPo, type ItemTrackingPoFixture } from "../purchase/tracking/tracking.fixture.js";
 import { SHIPPER, documentFor, finishProduction } from "../purchase/tracking/tracking.shipping.fixture.js";
+import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
+import { fakeS3Storage, jakartaDate, SYSTEM_ACTOR } from "./incoming/incoming.fixture.js";
 
 // S4-2b T8: an item shipment and its QC incoming at the QC Warehouse Q, through the real shipment save (never a direct row
 // insert). The main marks are written with `setMainWarehouse` (S4-2a). Every warehouse of this fixture carries one slug prefix, so
@@ -82,6 +84,9 @@ export type ItemShipmentInput = {
  * file is attached, and the incoming of the shipment is created at Q. Returns the save result and the incoming row.
  */
 export const shipItemPo = async (po: ItemTrackingPoFixture, input: ItemShipmentInput) => {
+    // The save stores its Surat Jalan file through `src/lib/s3.ts`. A file that ran before may have restored its spies, so the
+    // fake goes back on here, and no suite of the folder depends on the file order.
+    fakeS3Storage();
     await finishProduction(po.po_slug);
     const key = input.key ?? crypto.randomUUID();
     const outcome = await trackingService.createShipment(po.po_slug, {
@@ -95,6 +100,77 @@ export const shipItemPo = async (po: ItemTrackingPoFixture, input: ItemShipmentI
     });
     return { outcome, incoming };
 };
+
+// ─── The item flow of the part 2 suites (S4-2b T13): shipment → incoming at Q → receive → count → decision ─────────────────────
+
+/** The shape the part 2 suites read from a context: the item PO, the QC Warehouse Q, and the main RM Warehouse W1 as the destination. */
+export type ItemQcContext = { po: ItemTrackingPoFixture; qcWarehouse: FixtureWarehouse; destination: FixtureWarehouse; warehouses: MainWarehouses };
+
+/** An issued item PO (one line per quantity, ratio 1 in the item unit unless `lines` says more) and the main Warehouses of the AC12 example. */
+export const seedItemQcContext = async (input: { ordered?: number[]; category?: "LOCAL" | "IMPORT" | "FRAGRANCE"; lines?: Array<{ unit: string; ratio: number; item_unit?: string } | undefined> } = {}): Promise<ItemQcContext> => {
+    const warehouses = await seedMainWarehouses();
+    const po = await seedItemTrackingPo({
+        quantities: input.ordered ?? [100],
+        ...(input.category && { category: input.category }),
+        ...(input.lines && { lines: input.lines }),
+    });
+    return { po, qcWarehouse: warehouses.qc, destination: warehouses.w1, warehouses };
+};
+
+/** `sj_number` and `sj_date` default to a random number and today; `null` leaves the field out of the save (Packing List only, BR1). */
+export type ShipOptions = { sj_number?: string | null; sj_date?: string | null; key?: string; fileInput?: ArrivalFilesInput };
+
+/**
+ * One shipment of the context PO through the real shipment save: `quantities` by PO line index (a number is the quantity of line
+ * 0). The incoming waits at Q in AWAITING_RECEIPT with its SJ data. Returns the incoming detail (the shape the part 2 suites read).
+ */
+export const shipToQc = async (ctx: ItemQcContext, quantities: number | number[], options: ShipOptions = {}) => {
+    const list = Array.isArray(quantities) ? quantities : [quantities];
+    const { incoming } = await shipItemPo(ctx.po, {
+        destination: ctx.destination.slug,
+        items: list.flatMap((quantity, index) => (quantity > 0 ? [{ po_item_slug: ctx.po.po_item_slugs[index]!, quantity }] : [])),
+        ...(options.sj_number !== null && { sj_number: options.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}` }),
+        ...(options.sj_date !== null && { sj_date: options.sj_date ?? jakartaDate() }),
+        ...(options.key !== undefined && { key: options.key }),
+        ...(options.fileInput !== undefined && { fileInput: options.fileInput }),
+    });
+    return incomingService.detail(incoming.slug, SYSTEM_ACTOR);
+};
+
+/** A receive of the current versions: `rows` are PO line indexes with the received quantity and an optional supplier batch. */
+export const receiveAtQc = async (ctx: ItemQcContext, incomingSlug: string, rows: Array<{ index?: number; qty: number; batch?: string }>, receivedOn = jakartaDate()) => {
+    const current = await incomingService.detail(incomingSlug, SYSTEM_ACTOR);
+    return (await incomingService.receive(incomingSlug, {
+        expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(), received_on: receivedOn,
+        items: rows.map((row) => ({ po_item_slug: ctx.po.po_item_slugs[row.index ?? 0]!, received_qty: row.qty, ...(row.batch !== undefined && { supplier_batch: row.batch }) })),
+    }, SYSTEM_ACTOR)).incoming;
+};
+
+/** The lots of item 0 counted without a difference when the incoming has one lot, else with their own received quantity. */
+export const countAllLots = async (incomingSlug: string, only?: string[]) => {
+    const current = await incomingService.detail(incomingSlug, SYSTEM_ACTOR);
+    const lots = current.items!.flatMap((item) => item.lots).filter((lot) => only === undefined || only.includes(lot.supplier_batch ?? ""));
+    const single = lots.length === 1 && current.items!.flatMap((item) => item.lots).length === 1;
+    return (await incomingService.recordCounts(incomingSlug, {
+        expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
+        count_items: lots.map((lot) => ({
+            lot_slug: lot.slug, expected_lot_version: lot.version,
+            ...(single ? { matches_sj: true } : { matches_sj: false, actual_qty: lot.received_qty, reason: "Hitung per batch" }),
+        })),
+    }, SYSTEM_ACTOR)).incoming;
+};
+
+/** The item balance at Q (ratio 1 gives the line quantity); a missing row reads as zero. */
+export const qcQty = async (ctx: ItemQcContext, index: number, condition: "GOOD" | "HOLD" | "REJECT" = "GOOD"): Promise<number> => {
+    const row = await prisma.itemStockBalance.findUnique({
+        where: { item_id_warehouse_id_stock_condition: { item_id: ctx.po.item_ids[index]!, warehouse_id: ctx.qcWarehouse.id, stock_condition: condition } },
+        select: { qty: true },
+    });
+    return Number(row?.qty ?? 0);
+};
+
+/** The ledger movements of one item of the context PO (all conditions and warehouses). */
+export const itemMovements = (ctx: ItemQcContext, index = 0) => prisma.itemStockMovement.count({ where: { item_id: ctx.po.item_ids[index]! } });
 
 /** Removes the warehouses of this fixture, marks first. A warehouse that a row still holds stays (its slug is random). */
 export const cleanupQcItemFixture = async (): Promise<void> => {
