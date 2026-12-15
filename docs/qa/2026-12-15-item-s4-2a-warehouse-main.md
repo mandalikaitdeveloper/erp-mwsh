@@ -117,7 +117,7 @@ Notes for the live run (not findings):
 - BB10 proves the "second mark on a holder" refusal with the RM mark first and the FG mark second. The spec example reverses the order. The code check (`warehouse.service.ts:687`, `now.main_kind !== null`) does not depend on the order.
 - BB19, BB21, and BB24 now cite the QA1 route tests as well.
 - Live step 06: the confirm dialog stays open after the 409 toast. This is the existing `ConfirmDialog` error behavior (BB25 asserts it); no finding.
-- WB10 has no code line: the S4-2a diff changes no file in `warehouse/transfer/`. The route test is the proof.
+- WB10 cites the unchanged transfer route check (`transfer.shared.ts:466`, `:453`): the S4-2a diff changes no file in `warehouse/transfer/`.
 
 ## Sign-off
 
