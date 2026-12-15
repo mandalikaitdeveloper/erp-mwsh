@@ -3,9 +3,10 @@ import prisma from "../../../config/prisma.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import type { RequestUser } from "../../../types/index.js";
+import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { fakeS3Storage, pdfFile } from "../../qc/incoming/incoming.fixture.js";
-import { TRACKING_WRITER, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { TRACKING_WRITER, seedItemTrackingPo, type ItemTrackingPoFixture } from "./tracking.fixture.js";
 
 // Shipment save support since Amendment S3-C: every shipment save leaves a document and a destination (BR36), and only an
 // item whose production is finished ships (BR37). The helpers below finish the production of a PO and attach one document,
@@ -28,11 +29,11 @@ const asShipper = (actor: RequestUser): RequestUser => {
 };
 
 /**
- * An OLD-row PO of the tracking fixture whose production of every item is finished (BR37). The shipment save of the old QC flow
- * is the only shipment path in S4-1: an item PO answers 409 `QC_ITEM_FLOW_PENDING` (BR22), so these suites seed old rows.
+ * An ITEM PO of the tracking fixture whose production of every item is finished (BR37). Since S4-2b the shipment save serves item
+ * POs only (BR27, BR28: an old-row PO answers 404), so the shipment suites seed item rows.
  */
-export const seedFinishedPo = async (input: Parameters<typeof seedTrackingPo>[0]): Promise<TrackingPoFixture> => {
-    const po = await seedTrackingPo(input);
+export const seedFinishedPo = async (input: Parameters<typeof seedItemTrackingPo>[0]): Promise<ItemTrackingPoFixture> => {
+    const po = await seedItemTrackingPo(input);
     await finishProduction(po.po_slug);
     return po;
 };
@@ -76,32 +77,42 @@ export const finishProduction = async (poSlug: string): Promise<void> => {
     }
 };
 
-const destinations = new Map<string, Promise<string>>();
+let mainDestination: Promise<string> | null = null;
 /** The attachments of an update by its idempotency key: a replay of the same body sends the same file and destination. */
 const attachments = new Map<string, { destination: string; files: ArrivalFilesInput } | null>();
-/** One STANDARD destination warehouse per key, so a replayed body keeps the same destination. */
-export const destinationFor = (key: string): Promise<string> => {
-    const known = destinations.get(key);
-    if (known) return known;
-    // The promise is stored before the first await, so two parallel calls with one key share one warehouse.
-    const created = (async () => {
+/**
+ * The destination of a shipment save of an item PO: the main RM Warehouse (BR13, BR34; a RM item passes only to the holder of
+ * the mark). One warehouse serves every key of a test, so a replayed body keeps its destination. The holder is checked on each
+ * call: a reset between two tests drops the mark, and the next call creates and marks a new warehouse.
+ */
+export const destinationFor = async (_key: string): Promise<string> => {
+    if (mainDestination) {
+        const slug = await mainDestination;
+        if (await prisma.warehouse.findFirst({ where: { slug, main_kind: "RAW_MATERIAL", deleted_at: null }, select: { id: true } })) return slug;
+    }
+    // The promise is stored before the first await, so two parallel calls share one warehouse.
+    mainDestination = (async () => {
         await ensureQcWarehouse();
         const slug = `${SHIPPING_WAREHOUSE_PREFIX}${crypto.randomUUID().slice(0, 8)}`;
-        await prisma.warehouse.create({ data: { slug, name: `Shipping ${slug}`, type: ["RAW_MATERIAL"], stock_role: "STANDARD", updated_by: "ship-fixture@test.local" } });
+        const created = await prisma.warehouse.create({
+            data: { slug, name: `Shipping ${slug}`, type: ["RAW_MATERIAL"], stock_role: "STANDARD", updated_by: "ship-fixture@test.local" },
+            select: { id: true },
+        });
+        await setMainWarehouse("RAW_MATERIAL", created.id);
         return slug;
     })();
-    destinations.set(key, created);
-    return created;
+    return mainDestination;
 };
 /** The same key gives the same bytes, so a replay of the same body keeps its file hash. */
 export const documentFor = (key: string): ArrivalFilesInput => ({ sj_files: [pdfFile("sj.pdf", key)] });
 
 /** Removes the warehouses of the helpers; call it after `cleanupTracking` (the incomings are gone by then). */
 export const cleanupShipping = async (): Promise<void> => {
-    destinations.clear();
+    mainDestination = null;
     attachments.clear();
     routeAttach.clear();
-    // A warehouse that a stock row still holds stays: its slug is random, so a leftover never collides.
+    // The mark goes first; a warehouse that a stock row still holds stays: its slug is random, so a leftover never collides.
+    await prisma.warehouse.updateMany({ where: { slug: { startsWith: SHIPPING_WAREHOUSE_PREFIX }, main_kind: { not: null } }, data: { main_kind: null } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: SHIPPING_WAREHOUSE_PREFIX } } }).catch(() => undefined);
 };
 

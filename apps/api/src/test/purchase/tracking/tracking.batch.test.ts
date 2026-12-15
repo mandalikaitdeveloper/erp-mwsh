@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
-import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, seedItemTrackingPo, seedShipment, seedTrackingPo } from "./tracking.fixture.js";
+import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, seedItemTrackingPo, seedShipment, seedTrackingPo as seedOldRowPo } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.batch.test.ts
 // Production batches: POST, PUT, DELETE /:poSlug/items/:poItemSlug/batches (PB-BR1 to PB-BR12, PB-AC1 to PB-AC18).
@@ -39,7 +39,7 @@ const detailItem = async (po: { po_slug: string }) => (await trackingService.det
 
 describe("BR3: a PO with an old line has no batches", () => {
     test("add a batch on an old-row PO answers 404 and writes nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedOldRowPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         await rejects(() => trackingService.createBatch(slug, itemSlug, add(), WRITER), { statusCode: 404 });
         expect(await prisma.purchaseTrackingProductionBatch.count({ where: { po_id: po.po_id } })).toBe(0);
@@ -47,7 +47,7 @@ describe("BR3: a PO with an old line has no batches", () => {
     });
 
     test("set a batch on an old-row PO answers 404 and writes nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedOldRowPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         await rejects(() => trackingService.setBatch(slug, itemSlug, "batch-unknown", put(1, { quantity: 500 }), WRITER), { statusCode: 404 });
         expect(await prisma.purchaseTrackingProductionBatch.count({ where: { po_id: po.po_id } })).toBe(0);
@@ -55,7 +55,7 @@ describe("BR3: a PO with an old line has no batches", () => {
     });
 
     test("delete a batch on an old-row PO answers 404 and writes nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedOldRowPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         await rejects(() => trackingService.deleteBatch(slug, itemSlug, "batch-unknown", del(1), WRITER), { statusCode: 404 });
         expect(await prisma.purchaseTrackingProductionBatch.count({ where: { po_id: po.po_id } })).toBe(0);

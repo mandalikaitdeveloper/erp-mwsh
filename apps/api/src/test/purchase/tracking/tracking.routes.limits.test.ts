@@ -6,8 +6,8 @@ import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
-// `seedTrackingPo` seeds an old-row PO: the shipment save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO).
-import { cleanupTracking, day, seedItemTrackingPo, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+// S4-2b T9: every PO of this file is an item PO (the shipment save answers 404 for an old-row PO, BR28).
+import { cleanupTracking, day, seedItemTrackingPo, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.routes.limits.test.ts
@@ -72,7 +72,7 @@ const WRITES: Write[] = [
 
 describe("byte bound before JSON parsing", () => {
     test("a large valid payload (100 allocations, a reference, and a note) fits the 64 KiB payload cap and reaches the service", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const body = {
             idempotency_key: key(),
             transport_method: "SEA",
@@ -92,7 +92,7 @@ describe("byte bound before JSON parsing", () => {
     });
 
     test("a payload part above 64 KiB is refused with 422, also when the whole body is small", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const body = { idempotency_key: key(), transport_method: "SEA", reference: "x".repeat(70 * 1024), items: [{ po_item_slug: po.po_item_slugs[0], quantity: 1 }] };
 
         const response = await writeRequest(tokens.writer, "POST", `/${po.po_slug}/shipments`, body);
@@ -102,7 +102,7 @@ describe("byte bound before JSON parsing", () => {
     });
 
     test("an oversized JSON body is refused with 413 on the production write, with and without a declared length (the shipment saves have the 101 MiB multipart limit)", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
         const huge = JSON.stringify({ filler: "x".repeat(MAX_BODY_BYTES + 1024) });
 
@@ -135,7 +135,7 @@ describe("byte bound before JSON parsing", () => {
     });
 
     test("the limit applies after both permission checks: an oversized body from a reader or a stranger is 403 or 401", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
         const huge = JSON.stringify({ filler: "x".repeat(MAX_BODY_BYTES + 1024) });
 
@@ -149,7 +149,7 @@ describe("byte bound before JSON parsing", () => {
 
 describe("guards run before validation (L1)", () => {
     test("an invalid body gets 403 from a reader and from a writer without the read key, never 422", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
 
         for (const write of WRITES) {
@@ -173,8 +173,8 @@ describe("request log omits tracking mutation bodies (S03)", () => {
     const logged = () => JSON.stringify([...warn.mock.calls, ...http.mock.calls]);
 
     test("accepted, refused and unauthenticated writes leave their notes, references and reasons out of the log", async () => {
-        const po = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
-        const active = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const active = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
         const secret = "RAHASIA-LOG-9X";
         const acceptedPayload = { idempotency_key: key(), transport_method: "SEA", reference: secret, items: [{ po_item_slug: active.po_item_slugs[0], quantity: 1 }] };

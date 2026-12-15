@@ -1,23 +1,39 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { Prisma } from "@prisma/client";
 import { loadSupplierCoverageForItems } from "../../../lib/purchase-coverage/coverage.js";
-import { lockPurchaseOrder } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { derivePurchaseOrderStatusFromDb, lockPurchaseOrder } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { shippableQty, toQty } from "../../../modules/application/purchase/tracking/tracking.shared.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
-import { arriveShipmentOf, cleanupCoverage, countLot, lockWaiters, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
-import { syncShipmentIncoming } from "../../../modules/application/qc/incoming/internal/incoming-arrival.shared.js";
-import { TRACKING_WRITER, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { seedItemCountCorrection, seedItemReceipt } from "../po/po-item-qc.fixture.js";
+import { seedItemUncountedLot } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { TRACKING_WRITER, cleanupTracking, day, seedItemTrackingPo, seedShipment, type ItemTrackingPoFixture as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, createShipmentDoc, finishProduction, updateShipmentDoc } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.shippable.test.ts
 // Tracking BR31, BR32 and AC44–AC47: a shipment quantity may not exceed the shippable quantity of its PO Item.
+// S4-2b T9: every PO is an item PO. The receipt and the count of the cases are direct item rows (`po-item-qc.fixture.ts`): the
+// QC receive and count of item rows are T10 and T12. A shipment that must carry an incoming goes through the real save.
 const WRITER = TRACKING_WRITER;
 const MESSAGE = (qty: number): string => `Kuantitas melebihi sisa yang dapat dikirim (${qty})`;
 
-beforeEach(cleanupCoverage);
-afterEach(cleanupCoverage);
+beforeEach(cleanupTracking);
+afterEach(cleanupTracking);
 afterEach(cleanupShipping);
+
+/** The sessions that wait for a lock now: the held-lock race below starts its attempts behind the lock of the test. */
+const lockWaiters = async (): Promise<number> => {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    return row?.waiting ?? 0;
+};
+
+const seedCountPo = (ordered: number): Promise<TrackingPoFixture> => seedItemTrackingPo({ quantities: [ordered] });
+
+/** The status follows the coverage again after a direct count row: a received quantity that no count confirmed leaves the PO open. */
+const syncPoStatus = (po: TrackingPoFixture) =>
+    prisma.$transaction(async (tx) => {
+        await tx.purchaseOrder.update({ where: { id: po.po_id }, data: { status: await derivePurchaseOrderStatusFromDb(tx, po.po_id) } });
+    });
 
 const create = (po: TrackingPoFixture, qty: number, over: Record<string, unknown> = {}) =>
     createShipmentDoc(po.po_slug, {
@@ -52,8 +68,8 @@ const shipmentCount = (po: TrackingPoFixture): Promise<number> => prisma.purchas
  */
 const countedInFull = async (): Promise<TrackingPoFixture> => {
     const po = await seedCountPo(100);
-    const { incomingSlug } = await arriveShipmentOf(po, 100, await seedCoverageWarehouse());
-    await receivePhysical(po, incomingSlug, 100);
+    await seedItemUncountedLot(po, 100);
+    await syncPoStatus(po);
     return po;
 };
 
@@ -76,28 +92,17 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
 
   test("AC44 real shape: item 1 arrived and counted in full, item 2 still open: 200 for item 1 is refused with shippable 0", async () => {
     // The PO has two items, so counting item 1 in full leaves the PO editable (PARTIALLY_RECEIVED, not RECEIVED).
-    // The coverage helpers act on item index 0, and this PO is not in their cleanup list, so the test removes its own receipt and stock rows.
-    const po = await seedTrackingPo({ quantities: [100, 50] });
-    try {
-      const { incomingSlug } = await arriveShipmentOf(po, 100, await seedCoverageWarehouse());
-      await receivePhysical(po, incomingSlug, 100);
-      await countLot(incomingSlug, { matches_sj: true });
-      const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { status: true } });
-      expect(poRow.status).toBe("PARTIALLY_RECEIVED");
-      const before = await shipmentCount(po);
+    const po = await seedItemTrackingPo({ quantities: [100, 50] });
+    await seedItemReceipt(po, { item_index: 0, qty: 100 });
+    const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { status: true } });
+    expect(poRow.status).toBe("PARTIALLY_RECEIVED");
+    const before = await shipmentCount(po);
 
-      await expect(create(po, 200)).rejects.toMatchObject(refusal("items.0.quantity", 0));
+    await expect(create(po, 200)).rejects.toMatchObject(refusal("items.0.quantity", 0));
 
-      expect(await shipmentCount(po)).toBe(before);
-      expect(await shippableOf(po, 0)).toBe(0);
-      expect(await shippableOf(po, 1)).toBe(50);
-    } finally {
-      await cleanupCoverage();
-      await prisma.purchaseReceiptItem.deleteMany({ where: { po_id: po.po_id } });
-      await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: po.rm_ids }, correction_of_id: { not: null } } });
-      await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: po.rm_ids } } });
-      await prisma.rMStock.deleteMany({ where: { rm_id: { in: po.rm_ids } } });
-    }
+    expect(await shipmentCount(po)).toBe(before);
+    expect(await shippableOf(po, 0)).toBe(0);
+    expect(await shippableOf(po, 1)).toBe(50);
   });
 
   test("the over-shipment reason no longer allows an excess", async () => {
@@ -109,7 +114,7 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
   });
 
   test("every offending row is listed in the details", async () => {
-    const po = await seedTrackingPo({ quantities: [100, 50, 80] });
+    const po = await seedItemTrackingPo({ quantities: [100, 50, 80] });
 
     await expect(createShipmentDoc(po.po_slug, {
       idempotency_key: crypto.randomUUID(),
@@ -133,9 +138,9 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
 describe("AC45: a QC count shortage makes a follow-up shipment fit again", () => {
   test("counted 98 of 100: 3 is refused (shippable 2) and 2 is saved", async () => {
     const po = await seedCountPo(100);
-    const { incomingSlug } = await arriveShipmentOf(po, 100, await seedCoverageWarehouse());
-    await receivePhysical(po, incomingSlug, 100);
-    await countLot(incomingSlug, { matches_sj: false, actual_qty: 98, reason: "Kurang 2 saat hitung" });
+    const receipt = await seedItemReceipt(po, { qty: 100 });
+    await seedItemCountCorrection(po, receipt, 98);
+    await syncPoStatus(po);
     expect(await shippableOf(po)).toBe(2);
 
     await expect(create(po, 3)).rejects.toMatchObject(refusal("items.0.quantity", 2));
@@ -208,23 +213,9 @@ describe("AC47: an old excess shipment stays editable", () => {
 describe("AC8 BR13: a shipment with an AWAITING_RECEIPT incoming counts once", () => {
   const withIncoming = async (qty: number) => {
     const po = await seedCountPo(100);
-    const destination = await seedCoverageWarehouse();
-    const shipment = await seedShipment(po, { reference: "SH-01", shipped_on: day("2026-12-12"), items: [{ index: 0, qty }] });
-    await prisma.$transaction(async (tx) => {
-      await syncShipmentIncoming(tx, {
-        poId: po.po_id,
-        shipment: { id: shipment.id, slug: shipment.slug, reference: shipment.reference },
-        items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: new Prisma.Decimal(qty) }],
-        destination_warehouse_slug: destination,
-        destination_overrides: [],
-        sj_number: "SJ-001",
-        sj_date: "2026-12-12",
-        shipped_on_set: null,
-        actor: { id: "shippable-actor", email: "shippable@test.local" },
-        incomingId: crypto.randomUUID(),
-        files: [{ kind: "SURAT_JALAN", name: "sj.pdf", size: 10, buffer: Buffer.from("%PDF-1.4"), sha256: "0".repeat(64), mime: "application/pdf", extension: "pdf", key: `qc-attachments/incoming/shippable/${crypto.randomUUID()}.pdf` }],
-      });
-    });
+    // The real save creates the shipment and its AWAITING_RECEIPT incoming at Q in one step (BR35).
+    const saved = await create(po, qty);
+    const shipment = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: saved.shipment.slug } });
     return { po, shipment };
   };
 
