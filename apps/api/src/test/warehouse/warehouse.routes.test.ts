@@ -6,6 +6,7 @@ import { getAllPermissions } from "../../lib/permissions.js";
 import { ResponseWarehouseSchema } from "../../modules/application/warehouse/warehouse.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
 import { cleanupRbacFixtures, createRoleFixture } from "../fixtures/rbac.js";
+import { demoteQcWarehouse } from "../fixtures/qc-warehouse.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 
@@ -362,5 +363,44 @@ describe("warehouse access scope", () => {
         expect(res.status).toBe(200);
         expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug: B } })).deleted_at).not.toBeNull();
         expect((await send("PATCH", `/restore/${B}`, tokens.empty!)).status).toBe(200);
+    });
+});
+
+// Po-qc-items BR35, AC47: one QC_INCOMING Warehouse, answered through the route (L558: validate() runs before the service).
+describe("warehouse routes: one QC Warehouse (BR35, AC47)", () => {
+    const NAME = "RT-WH-QC-ONE";
+    beforeAll(async () => { await demoteQcWarehouse(); });
+    afterAll(async () => {
+        await prisma.warehouse.deleteMany({ where: { name: { startsWith: NAME } } });
+        await demoteQcWarehouse();
+    });
+
+    test("POST / with QC_INCOMING while one exists → 409 WAREHOUSE_QC_INCOMING_EXISTS, and with none → 201", async () => {
+        const first = await app.request("/api/app/warehouse", {
+            method: "POST", headers: auth(superToken), body: JSON.stringify({ name: `${NAME}-1`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" }),
+        });
+        expect(first.status).toBe(201);
+        const second = await app.request("/api/app/warehouse", {
+            method: "POST", headers: auth(superToken), body: JSON.stringify({ name: `${NAME}-2`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" }),
+        });
+        expect(second.status).toBe(409);
+        const body = await second.json();
+        expect(body.code).toBe("WAREHOUSE_QC_INCOMING_EXISTS");
+        expect(body.message).toBe("Gudang QC sudah ada");
+        expect(await prisma.warehouse.count({ where: { name: `${NAME}-2` } })).toBe(0);
+    });
+
+    test("PUT /:slug to QC_INCOMING while one exists → 409 WAREHOUSE_QC_INCOMING_EXISTS", async () => {
+        const plain = await app.request("/api/app/warehouse", {
+            method: "POST", headers: auth(superToken), body: JSON.stringify({ name: `${NAME}-3`, type: ["RAW_MATERIAL"] }),
+        });
+        expect(plain.status).toBe(201);
+        const slug = (await plain.json()).data.slug as string;
+        const res = await app.request(`/api/app/warehouse/${slug}`, {
+            method: "PUT", headers: auth(superToken), body: JSON.stringify({ stock_role: "QC_INCOMING" }),
+        });
+        expect(res.status).toBe(409);
+        expect((await res.json()).code).toBe("WAREHOUSE_QC_INCOMING_EXISTS");
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug } })).stock_role).toBe("STANDARD");
     });
 });

@@ -219,6 +219,8 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         const a = await seed("a", RM);
         const c = await seed("c", RM);
         await link(a, c);
+        // BR35 answers first while another QC Warehouse exists (409 WAREHOUSE_QC_INCOMING_EXISTS); this case tests BR6.
+        await demoteQcWarehouse();
 
         const error = await update(c.slug, { stock_role: "QC_INCOMING" }).catch((e: Error) => e);
 

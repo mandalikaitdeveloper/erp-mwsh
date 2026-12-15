@@ -6,6 +6,7 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
 import { type TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import { ResponseStockTransferWarehouseOptionSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 
@@ -146,6 +147,32 @@ describe("held-lock races of a relation removal (supply AB3, D14)", () => {
 
         expect(!outcome.ok && outcome.reason).toMatchObject(ROUTE_INVALID);
         expect((await transfers.detail(created.slug, all(1))).status).toBe("DRAFT");
+    });
+});
+
+describe("a main Warehouse as the destination (supply BR12, AC22)", () => {
+    // H is the main FG Warehouse (the FG source of the fixture): it supplies R and has no "Dipasok dari" row, so no GOOD route ends at H.
+    // The REVERSE route of a REJECT-only document (H supplies R, so R may send REJECT back to H) stays open (item-stock BR71).
+    // REJECT is a condition of FG items only, so the holder is the FG pair.
+    test("AC22: a REJECT transfer from R into the holder H passes, a GOOD transfer from R into H answers 400", async () => {
+        const holderFg = fx.fgWarehouses.source;
+        const receiver = fx.fgWarehouses.destination;
+        await setMainWarehouse("FINISH_GOODS", holderFg.id);
+        await seedItemStock(fx.itemFg, "FG", receiver.id, 20, "REJECT");
+        await seedItemStock(fx.itemFg, "FG", receiver.id, 20, "GOOD");
+        const maker = all(1);
+        const fromReceiver = (condition: "GOOD" | "REJECT") => draft(holderFg.slug, {
+            entity_type: "FG",
+            source_warehouse_slug: receiver.slug,
+            items: [{ item_id: fx.itemFg.id, qty: 5, stock_condition: condition }],
+        });
+
+        await expect(transfers.create(fromReceiver("GOOD"), maker)).rejects.toMatchObject(ROUTE_INVALID);
+        const reject = await transfers.create(fromReceiver("REJECT"), maker);
+        expect(reject.status).toBe("DRAFT");
+        expect(reject.destination_warehouse.slug).toBe(holderFg.slug);
+        // No GOOD route ends at the holder from any other Warehouse: a holder has no "Dipasok dari" row.
+        expect(await prisma.warehouseSupply.count({ where: { warehouse_id: holderFg.id } })).toBe(0);
     });
 });
 

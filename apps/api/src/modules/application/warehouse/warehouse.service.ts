@@ -2,7 +2,7 @@ import { Prisma, type MovementEntityType, type Warehouse, type WarehouseStockRol
 import prisma from "../../../config/prisma.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
-import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/errors.js";
+import { NotFoundError, BadRequestError, ConflictError, ValidationError } from "../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import { roleDisplayName } from "../../../lib/rbac/role-name.js";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
@@ -11,6 +11,7 @@ import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, warehouseScopeWhere, type Supply
 import type {
     RequestWarehouseDTO,
     UpdateWarehouseDTO,
+    RequestWarehouseMainDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
     WarehouseSupplySummaryDTO,
@@ -21,6 +22,7 @@ const mapResponse = (w: Warehouse): Omit<ResponseWarehouseDTO, "outlets"> => ({
     name:       w.name,
     type:       w.type,
     stock_role: w.stock_role,
+    main_kind:  w.main_kind,
     opname_tolerance_pct: Number(w.opname_tolerance_pct),
     address:    w.address,
     latitude:   w.latitude   != null ? Number(w.latitude)   : null,
@@ -78,6 +80,25 @@ const assertStockRoleMatchesType = (stockRole: WarehouseStockRole, type: readonl
     if (stockRole === "QC_INCOMING" && !type.includes("RAW_MATERIAL")) {
         throw new BadRequestError("Gudang QC_INCOMING wajib bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
     }
+};
+
+// A P2002 names its constraint in the message or the meta of the driver error (the partial unique indexes have no field list).
+const isUniqueViolationOf = (err: unknown, constraint: string): boolean => {
+    if (!isPrismaUniqueError(err)) return false;
+    const meta: unknown = typeof err === "object" && err !== null && "meta" in err ? err.meta : undefined;
+    return `${err instanceof Error ? err.message : ""} ${JSON.stringify(meta) ?? ""}`.includes(constraint);
+};
+
+// Po-qc-items BR35: one QC_INCOMING Warehouse, live or trashed. `warehouses_one_qc_incoming_key` decides a parallel write.
+const qcIncomingExists = (): ConflictError => new ConflictError("Gudang QC sudah ada", "WAREHOUSE_QC_INCOMING_EXISTS");
+const mainLocked = (): ConflictError => new ConflictError("Pindahkan gudang utama dulu", "WAREHOUSE_MAIN_LOCKED");
+
+const assertNoOtherQcIncoming = async (tx: Prisma.TransactionClient, exceptId?: string): Promise<void> => {
+    const other = await tx.warehouse.findFirst({
+        where: { stock_role: "QC_INCOMING", ...(exceptId && { id: { not: exceptId } }) },
+        select: { id: true },
+    });
+    if (other) throw qcIncomingExists();
 };
 
 // The role is fixed once stock history, a PO reference, or a QC document reference exists (contract §3).
@@ -288,6 +309,7 @@ export const create = async (
 ): Promise<ResponseWarehouseDTO> => {
     assertStockRoleMatchesType(data.stock_role ?? "STANDARD", data.type);
     try {
+        if (data.stock_role === "QC_INCOMING") await assertNoOtherQcIncoming(prisma);
         const slug = await generateWarehouseSlug(data.name);
         const created = await prisma.warehouse.create({
             data: {
@@ -303,6 +325,7 @@ export const create = async (
         });
         return { ...mapResponse(created), outlets: [] };
     } catch (err) {
+        if (isUniqueViolationOf(err, "warehouses_one_qc_incoming_key")) throw qcIncomingExists();
         if (isPrismaUniqueError(err)) throw new BadRequestError("Nama/slug gudang sudah digunakan");
         throw err;
     }
@@ -314,7 +337,7 @@ const supplyInvalid = (message: string): BadRequestError => new BadRequestError(
 const supplyHeld = (message: string): ConflictError => new ConflictError(message, "WAREHOUSE_HAS_SUPPLY");
 
 type SupplyLink = { warehouse_id: string; supplier_warehouse_id: string };
-type LockedWarehouse = Pick<Warehouse, "id" | "slug" | "name" | "type" | "stock_role" | "deleted_at">;
+type LockedWarehouse = Pick<Warehouse, "id" | "slug" | "name" | "type" | "stock_role" | "deleted_at" | "main_kind">;
 
 // A save finds that the locked set no longer covers the partners it needs: roll back and lock again.
 class SupplyLockSetStale extends Error {}
@@ -375,7 +398,7 @@ const lockWarehouseSet = async (tx: Prisma.TransactionClient, ids: ReadonlySet<s
     await tx.$queryRaw`SELECT id FROM warehouses WHERE id IN (${Prisma.join([...ids])}) ORDER BY id FOR UPDATE`;
     const rows: LockedWarehouse[] = await tx.warehouse.findMany({
         where:  { id: { in: [...ids] } },
-        select: { id: true, slug: true, name: true, type: true, stock_role: true, deleted_at: true },
+        select: { id: true, slug: true, name: true, type: true, stock_role: true, deleted_at: true, main_kind: true },
     });
     return new Map(rows.map((w) => [w.id, w]));
 };
@@ -395,6 +418,8 @@ const assertRequestedPartners = (locked: LockedWarehouse, next: NextState, input
         if (partner.id === locked.id) problems.push(`Gudang ${locked.name} tidak boleh berelasi dengan dirinya sendiri`);
         else if (partner.deleted_at) problems.push(`Gudang ${partner.name} ada di trash`);
         else if (partner.stock_role !== "STANDARD") problems.push(`Gudang ${partner.name} bukan gudang STANDARD`);
+        // BR12: a main Warehouse is never the receiver of a relation. The partner row is locked, so a move waits for this save.
+        else if (partner.main_kind !== null) problems.push(`Gudang ${partner.name} adalah gudang utama dan tidak boleh dipasok gudang lain`);
     }
     if (problems.length > 0) throw supplyInvalid([...new Set(problems)].join("; "));
 };
@@ -402,6 +427,10 @@ const assertRequestedPartners = (locked: LockedWarehouse, next: NextState, input
 // A9 and the stock history lock: the existing role and type rules of the update.
 const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: LockedWarehouse, next: NextState, data: UpdateWarehouseDTO): Promise<void> => {
     const roleChanges = data.stock_role !== undefined && data.stock_role !== locked.stock_role;
+    // BR13: a holder keeps its role and the type of its mark. The row lock is held, so a move cannot race this check.
+    if (locked.main_kind && (roleChanges || (data.type !== undefined && !data.type.includes(locked.main_kind)))) throw mainLocked();
+    // BR35: one QC_INCOMING Warehouse. The partial unique index decides a parallel write (mapped in the update).
+    if (roleChanges && data.stock_role === "QC_INCOMING") await assertNoOtherQcIncoming(tx, locked.id);
     if (roleChanges) await assertNoOpenTransfer(tx, locked.id);
     else if (data.type !== undefined) {
         const needed = entityTypesNeedingTypes(next.removedTypes);
@@ -539,6 +568,7 @@ export const updateWithSupplyChange = async (
         });
         return { data: mapDetail(withOutlets), change };
     } catch (err) {
+        if (isUniqueViolationOf(err, "warehouses_one_qc_incoming_key")) throw qcIncomingExists();
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
         throw err;
     }
@@ -583,8 +613,10 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
             // Row lock first: QC writers hold FOR SHARE on this row, so no QC document attaches during the check.
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${w.id} FOR UPDATE`;
             // Recheck under the lock (D12, D14): a parallel delete may have trashed the row after the read above.
-            const locked = await tx.warehouse.findUniqueOrThrow({ where: { id: w.id }, select: { deleted_at: true } });
+            const locked = await tx.warehouse.findUniqueOrThrow({ where: { id: w.id }, select: { deleted_at: true, main_kind: true } });
             if (locked.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
+            // BR13: a holder of the main mark cannot go to the trash; the CHECK warehouses_main_kind_check is the backstop.
+            if (locked.main_kind) throw mainLocked();
             // SEC-1 (D14): the Outlet links are read after the lock, so a link that a save committed before the lock is seen.
             const activeSupplies = await tx.outletWarehouse.findMany({
                 where: { warehouse_id: w.id, outlet: { deleted_at: null } },
@@ -624,6 +656,70 @@ export const restore = async (slug: string, actorEmail: string, scope: Warehouse
         });
         return { restored: true };
     } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
+        throw err;
+    }
+};
+
+// Main mark (supply BR9-BR12, flow.md → Main mark move). `previous` is the holder that lost the mark (null when none or
+// when nothing changed); `changed` is false for a repeat move to the holder, which writes nothing.
+export type MainMarkMove = { data: ResponseWarehouseDTO; previous: { slug: string; name: string } | null; changed: boolean };
+
+// The holder read after the lock no longer is the one read before it: roll back and lock again.
+class MainHolderStale extends Error {}
+const MAX_MAIN_ATTEMPTS = 3;
+
+const mainInvalid = (): ValidationError =>
+    new ValidationError("Gudang ini tidak dapat menjadi gudang utama untuk tipe ini", undefined, 422, "WAREHOUSE_MAIN_INVALID");
+
+const moveMainMark = async (tx: Prisma.TransactionClient, target: Warehouse, kind: WarehouseType, actorEmail: string): Promise<Omit<MainMarkMove, "data">> => {
+    // Step 2: the holder is read before the lock; step 3 locks the target and that holder in one sorted statement.
+    const holderBefore = await tx.warehouse.findFirst({ where: { main_kind: kind }, select: { id: true } });
+    const ids = [...new Set([target.id, ...(holderBefore ? [holderBefore.id] : [])])];
+    await tx.$queryRaw`SELECT id FROM warehouses WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+    const now = await tx.warehouse.findUnique({ where: { id: target.id } });
+    if (!now) throw new NotFoundError("Gudang tidak ditemukan");
+    const holder = await tx.warehouse.findFirst({ where: { main_kind: kind }, select: { id: true, slug: true, name: true } });
+    if ((holder?.id ?? null) !== (holderBefore?.id ?? null)) throw new MainHolderStale();
+
+    // Step 4: a repeat move is idempotent by state.
+    if (now.main_kind === kind) return { previous: null, changed: false };
+    if (now.deleted_at !== null || now.stock_role !== "STANDARD" || !now.type.includes(kind) || now.main_kind !== null) throw mainInvalid();
+
+    // Step 5, BR12: a holder is never the receiver of a relation. The relation save locks this row, so the read is stable.
+    const suppliers = await tx.warehouseSupply.findMany({
+        where: { warehouse_id: now.id },
+        select: { supplier_warehouse: { select: { name: true } } },
+        orderBy: { supplier_warehouse: { name: "asc" } },
+        take: 20,
+    });
+    if (suppliers.length > 0) {
+        const names = suppliers.map((s) => s.supplier_warehouse.name).join(", ");
+        throw supplyHeld(`Gudang masih dipasok dari: ${names}. Keluarkan hubungan itu dulu.`);
+    }
+
+    // Step 6: clear the old holder first, so the partial unique stays true after each statement.
+    if (holder) await tx.warehouse.update({ where: { id: holder.id }, data: { main_kind: null, updated_by: actorEmail } });
+    await tx.warehouse.update({ where: { id: now.id }, data: { main_kind: kind, updated_by: actorEmail } });
+    return { previous: holder ? { slug: holder.slug, name: holder.name } : null, changed: true };
+};
+
+export const setMain = async (slug: string, data: RequestWarehouseMainDTO, actorEmail: string, scope: WarehouseScope): Promise<MainMarkMove> => {
+    const target = await prisma.warehouse.findFirst({ where: { ...scopedSlugWhere(slug, scope), ...NOT_SYSTEM_WAREHOUSE } });
+    if (!target) throw new NotFoundError("Gudang tidak ditemukan");
+    try {
+        for (let attempt = 1; ; attempt += 1) {
+            try {
+                const moved = await prisma.$transaction((tx) => moveMainMark(tx, target, data.main_kind, actorEmail), { maxWait: 10_000, timeout: 30_000 });
+                const withOutlets = await prisma.warehouse.findUniqueOrThrow({ where: { id: target.id }, include: outletsInclude });
+                return { data: mapDetail(withOutlets), ...moved };
+            } catch (err) {
+                if (!(err instanceof MainHolderStale)) throw err;
+                if (attempt >= MAX_MAIN_ATTEMPTS) throw new ConflictError("Gudang utama sedang berubah, coba lagi");
+            }
+        }
+    } catch (err) {
+        if (isUniqueViolationOf(err, "warehouses_one_main_per_kind_key")) throw new ConflictError("Gudang utama sedang berubah, coba lagi");
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
         throw err;
     }
