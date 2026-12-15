@@ -22,8 +22,9 @@ export const REJECT_PREFIX = "irj-";
 export const REJECT_ACTOR = { id: TEST_STAFF_ID, email: "item-stock-reject@test.local", hasKey: () => true };
 export const OTHER_REJECT_ACTOR = { id: TEST_SUPERADMIN_ID, email: "item-stock-reject-2@test.local", hasKey: () => true };
 export const GFG_SLUG = `${REJECT_PREFIX}gfg-sby`;
-// The one QC Warehouse (BR35): the slug of `ensureQcWarehouse`, not a prefix slug.
-export const QC_SLUG = QC_WAREHOUSE_SLUG;
+// The one QC Warehouse (BR35): the slug `ensureQcWarehouse` returned in `newRejectFixture`, not a prefix slug.
+// A live binding: importing tests read the current value.
+export let QC_SLUG = QC_WAREHOUSE_SLUG;
 export const TRASH_SLUG = `${REJECT_PREFIX}trash`;
 const FG_SKU = `${REJECT_PREFIX}fg-a`;
 const RM_SKU = `${REJECT_PREFIX}rm-a`;
@@ -58,7 +59,7 @@ export async function newRejectFixture(): Promise<RejectFixture> {
     await cleanupRejects();
     const gfgId = await newWarehouse({ slug: GFG_SLUG, name: "IRJ Gudang FG", types: ["FINISH_GOODS"] });
     // Exactly one QC_INCOMING Warehouse exists (warehouses_one_qc_incoming_key); the test needs that row.
-    await ensureQcWarehouse();
+    QC_SLUG = (await ensureQcWarehouse()).slug;
     const trashId = await newWarehouse({ slug: TRASH_SLUG, name: "IRJ Gudang Sampah", types: ["FINISH_GOODS"] });
     await prisma.warehouse.update({ where: { id: trashId }, data: { deleted_at: new Date() } });
     await ensureSystemWarehouse();

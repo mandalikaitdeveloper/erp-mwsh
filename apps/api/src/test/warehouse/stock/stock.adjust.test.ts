@@ -20,7 +20,7 @@ const actor = { id: TEST_STAFF_ID, email: EMAIL };
 const secondActor = { id: TEST_SUPERADMIN_ID, email: SECOND_EMAIL };
 const FG_WH = `${P}gfg-sby`;
 const RM_WH = `${P}grm-prd`;
-const QC_WH = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35)
+let QC_WH = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35); beforeAll sets the slug ensureQcWarehouse returns
 const TRASH_WH = `${P}trash`;
 
 type AdjustInput = {
@@ -37,7 +37,7 @@ beforeAll(async () => {
     await cleanupItemStock(P);
     await newWarehouse({ slug: FG_WH, name: "ISA Gudang FG", types: ["FINISH_GOODS"] });
     await newWarehouse({ slug: RM_WH, name: "ISA Gudang RM", types: ["RAW_MATERIAL"] });
-    await ensureQcWarehouse();
+    QC_WH = (await ensureQcWarehouse()).slug;
     const trashId = await newWarehouse({ slug: TRASH_WH, name: "ISA Gudang Sampah", types: ["FINISH_GOODS"] });
     await prisma.warehouse.update({ where: { id: trashId }, data: { deleted_at: new Date() } });
 });

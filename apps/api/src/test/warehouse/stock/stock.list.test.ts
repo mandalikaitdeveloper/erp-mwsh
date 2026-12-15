@@ -401,7 +401,7 @@ describe("GET /api/app/warehouse/stock/rm (Daftar, Dipesan, Tersedia, Kurang; BR
     const R = "isr-";
     const PRD = `${R}grm-prd`;
     const KDN = `${R}grm-kdn`;
-    const QCW = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35)
+    let QCW = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35); beforeAll sets the slug ensureQcWarehouse returns
     const SKU = { aaa: `${R}FO-AAA`, two: `${R}FO-TWO`, qc: `${R}FO-QC`, hold: `${R}FO-HOLD`, mixed: `${R}FO-MIX` };
     let token = "";
     const ids: Record<string, string> = {};
@@ -415,7 +415,9 @@ describe("GET /api/app/warehouse/stock/rm (Daftar, Dipesan, Tersedia, Kurang; BR
         await cleanupItemStock(R);
         const prd = await newWarehouse({ slug: PRD, name: "ISR Produksi", types: ["RAW_MATERIAL"] });
         const kdn = await newWarehouse({ slug: KDN, name: "ISR Kedung", types: ["RAW_MATERIAL"] });
-        const qcw = (await ensureQcWarehouse()).id;
+        const qcRow = await ensureQcWarehouse();
+        QCW = qcRow.slug;
+        const qcw = qcRow.id;
         for (const [key, sku] of Object.entries(SKU)) ids[key] = await newItem("RM", sku, `${R}${key}`);
 
         // AC110: GOOD 10, Dipesan 8, REJECT 3 at one Warehouse.

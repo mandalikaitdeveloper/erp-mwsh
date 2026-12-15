@@ -9,14 +9,14 @@ import {
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { ResponseWarehouseSchema } from "@erp/shared/warehouse/warehouse.schema";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { jakartaToday } from "../../../modules/application/warehouse/stock-opname/stock-opname.shared.js";
 import { PERM, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, createPlanRow, type Person } from "./fixtures.js";
 import { newItem, postStock, trashItem } from "../stock/stock.fixture.js";
 
 const PREFIX = "sorr";
 const WH = "sorr-wh-";
-const ids = { wh: "", wh2: "", qc: "" };
+const ids = { wh: "", wh2: "", qc: "", qcSlug: "" };
 const people = {} as Record<"planner" | "pj" | "approver" | "tolerance" | "scoped" | "reader", Person>;
 const tokens = {} as Record<keyof typeof people | "none", string>;
 const today = jakartaToday().today;
@@ -58,7 +58,9 @@ beforeAll(async () => {
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.wh = (await prisma.warehouse.create({ data: { slug: `${WH}a`, name: "SORR A", type: ["FINISH_GOODS"] } })).id;
     ids.wh2 = (await prisma.warehouse.create({ data: { slug: `${WH}b`, name: "SORR B", type: ["FINISH_GOODS"] } })).id;
-    ids.qc = (await ensureQcWarehouse()).id;
+    const qcRow = await ensureQcWarehouse();
+    ids.qc = qcRow.id;
+    ids.qcSlug = qcRow.slug;
     await prisma.finishGood.create({ data: { code: "SORR-F1", slug: "sorr-f1", name: "Route Satu" } });
     await prisma.finishGood.create({ data: { code: "SORR-F2", slug: "sorr-f2", name: "Route Dua" } });
     people.planner = await createPerson(PREFIX, "planner", ["warehouse:read", PERM.read, PERM.write]);
@@ -161,7 +163,7 @@ describe("plan routes", () => {
     });
 
     test("POST refuses a QC_INCOMING Warehouse with 400 (AC1) and a Warehouse outside the scope with 404 (AC2)", async () => {
-        expect((await createPlan(tokens.planner, { warehouse_slug: QC_WAREHOUSE_SLUG })).res.status).toBe(400);
+        expect((await createPlan(tokens.planner, { warehouse_slug: ids.qcSlug })).res.status).toBe(400);
         expect((await createPlan(tokens.scoped, { warehouse_slug: `${WH}a`, pj_account_id: people.scoped.id })).res.status).toBe(404);
         expect((await createPlan(tokens.scoped, { warehouse_slug: `${WH}b`, pj_account_id: people.scoped.id })).res.status).toBe(201);
     });
@@ -394,7 +396,7 @@ describe("count, decision, and tolerance routes (end to end)", () => {
         const changed = await call("PUT", `/api/app/warehouse/${WH}a/opname-tolerance`, tokens.tolerance, { opname_tolerance_pct: 5 });
         const outside = await call("PUT", `/api/app/warehouse/${WH}a/opname-tolerance`, tokens.tolerance, { opname_tolerance_pct: 101 });
         const strict = await call("PUT", `/api/app/warehouse/${WH}a/opname-tolerance`, tokens.tolerance, { opname_tolerance_pct: 5, status: "x" });
-        const scopedOut = await call("PUT", `/api/app/warehouse/${QC_WAREHOUSE_SLUG}/opname-tolerance`, tokens.tolerance, { opname_tolerance_pct: 5 });
+        const scopedOut = await call("PUT", `/api/app/warehouse/${ids.qcSlug}/opname-tolerance`, tokens.tolerance, { opname_tolerance_pct: 5 });
 
         expect(denied.status).toBe(403);
         expect(changed.status).toBe(200);

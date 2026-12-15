@@ -267,7 +267,7 @@ describe("item stock tab service (Dipesan, Tersedia, Kurang; BR51, BR55)", () =>
     const R = "itr-";
     const PRD = `${R}grm-prd`;
     const KDN = `${R}grm-kdn`;
-    const QCW = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35)
+    let QCW = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35); beforeAll sets the slug ensureQcWarehouse returns
     const SKU = { aaa: `${R}FO-AAA`, short: `${R}FO-SHORT`, hold: `${R}FO-HOLD`, qc: `${R}FO-QC` };
     const ids: Record<string, string> = {};
     const warehouses: Record<string, string> = {};
@@ -281,7 +281,9 @@ describe("item stock tab service (Dipesan, Tersedia, Kurang; BR51, BR55)", () =>
         await cleanupItemStock(R);
         warehouses.prd = await newWarehouse({ slug: PRD, name: "ITR Produksi", types: ["RAW_MATERIAL"] });
         warehouses.kdn = await newWarehouse({ slug: KDN, name: "ITR Kedung", types: ["RAW_MATERIAL"] });
-        warehouses.qcw = (await ensureQcWarehouse()).id;
+        const qcRow = await ensureQcWarehouse();
+        QCW = qcRow.slug;
+        warehouses.qcw = qcRow.id;
         for (const [key, sku] of Object.entries(SKU)) ids[key] = await newItem("RM", sku, `${R}${key}`);
 
         // AC110: GOOD 10, Dipesan 8, REJECT 3 at the first Warehouse. The second Warehouse holds its own GOOD 6, Dipesan 1.
