@@ -131,6 +131,7 @@ Batal @muted | Simpan @primary
 | "Dipasok dari" of a main Warehouse | the text "Gudang utama tidak dipasok gudang lain" instead of a list (BR12) | read → `GET /api/app/warehouse/:slug` | warehouse read access | AC20 |
 | Options of "Ubah Gudang yang Dipasok" | a main Warehouse is not offered (BR12) | options → `GET /api/app/warehouse?stock_role=STANDARD&take=500` | `warehouse:read` | AC20 |
 | "Hapus", type or role edit of a main Warehouse | 409 `WAREHOUSE_MAIN_LOCKED` → error toast "Pindahkan gudang utama dulu" (BR13) | `DELETE /api/app/warehouse/:slug`, `PUT /api/app/warehouse/:slug` | `warehouse:delete`, `warehouse:update` (existing) | AC23 |
+| Gudang create and edit form ("Simpan" with "Peran stok" = Gudang QC) | 409 `WAREHOUSE_QC_INCOMING_EXISTS` → field error on "Peran stok": "Gudang QC sudah ada" (po-qc-items BR35); the form stays open | `POST /api/app/warehouse`, `PUT /api/app/warehouse/:slug` | `warehouse:create`, `warehouse:update` (existing) | po-qc-items AC47 |
 
 ## Permission matrix
 

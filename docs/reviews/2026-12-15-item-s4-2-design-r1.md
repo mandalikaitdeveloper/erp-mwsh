@@ -25,3 +25,11 @@ Verdict r1: REVISE (3 high, 2 medium). All findings are accepted. No code change
 Grep of the ten files after the fixes: `WAREHOUSE_MAIN_NOT_SET` appears only for the shipment save and the
 `Penyerahan` submit; the six new keys have one meaning in README, `api.md`, and `ui.md`; `qc:handover:*` appears only
 as the removed or forbidden name.
+
+## Round 2 (delta `910bd139d..588231bef`, slices s1, s2, s3)
+
+| ID | Severity | Finding | Disposition |
+|---|---|---|---|
+| s3 | – | APPROVED | – |
+| D2-s2-F1 | medium | The Warehouse create and edit forms have no mapping for 409 `WAREHOUSE_QC_INCOMING_EXISTS` | Accepted. supply ui.md: field error on "Peran stok" with "Gudang QC sudah ada"; the form stays open |
+| D2-s1-F1 | high | The disposal scope `ITEM_STOCK_DISPOSAL:<item type>:<actor id>` exceeds `item_stock_disposals.idempotency_scope VARCHAR(64)` | Rejected. The actor id is a UUID of 36 characters (`Account.id @default(uuid())`); the longest scope `ITEM_STOCK_DISPOSAL:RM:` + 36 = 59 characters, under 64 (`schema.prisma:4859`; current scope `disposal-write.shared.ts:15`) |
