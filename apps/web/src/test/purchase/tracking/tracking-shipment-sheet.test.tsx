@@ -1818,6 +1818,47 @@ describe("main Warehouse destination (S4-2a, AC12 screen part, AC46)", () => {
     });
 });
 
+describe("item PO shipment save (S4-2b, AC33, AC45, AC12)", () => {
+    test("AC33: a save of an item PO goes out and shows no refusal message (BR22 is gone)", async () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill(/Metode/, "AIR");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByText(/belum mendukung|QC_ITEM_FLOW_PENDING/)).toBeNull();
+    });
+
+    test("AC45: 409 WAREHOUSE_MAIN_NOT_SET shows Gudang utama belum diatur and keeps the sheet open with its data", async () => {
+        createMutate.mockImplementationOnce((_variables, options) => {
+            options.onError?.(new ApiClientError(409, "Gudang utama RM belum ditetapkan", { success: false, code: "WAREHOUSE_MAIN_NOT_SET" }));
+        });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill(/Metode/, "AIR");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toBe("Gudang utama belum diatur");
+        expect(onOpenChangeMock).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+        expect(input("Kuantitas Bahan A").value).toBe("5");
+    });
+
+    test("AC12: 422 QC_DESTINATION_NOT_ALLOWED without details maps to the destination field", async () => {
+        const message = "Tujuan harus Gudang utama";
+        createMutate.mockImplementationOnce((_variables, options) => {
+            options.onError?.(new ApiClientError(422, message, { success: false, code: "QC_DESTINATION_NOT_ALLOWED" }));
+        });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill(/Metode/, "AIR");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        const found = await screen.findByText(message);
+        expect(screen.getByTestId("shipment-destination").parentElement?.contains(found)).toBe(true);
+        expect(onOpenChangeMock).not.toHaveBeenCalled();
+    });
+});
+
 describe("uncertain save keeps the chosen files", () => {
     beforeEach(() => { qcGrant = true; });
 

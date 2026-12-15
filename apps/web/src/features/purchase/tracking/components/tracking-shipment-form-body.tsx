@@ -20,6 +20,7 @@ import { Can } from "@/components/auth/can";
 import { TRACKING_WRITE, useTrackingDocumentAccess, useTrackingWriteAccess } from "../tracking-access";
 import { useDestinationWarehouseOptions } from "@/features/qc/incoming/use.incoming";
 import { applyTrackingApiError } from "../tracking-form-errors";
+import { WAREHOUSE_MAIN_NOT_SET_MESSAGE, isQcDestinationNotAllowedError, isWarehouseMainNotSetError } from "../tracking-errors";
 import {
     changesExistingDate,
     shipmentEtaView,
@@ -183,6 +184,16 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
             // The conflict notice belongs to the writable form. A read-only sheet shows the message instead.
             if (readOnly) form.setError("root", { message: error.message });
             else setStale(true);
+            return;
+        }
+        // BR13, BR34: no main holder answers 409 before any write. The sheet stays open with its data and the fixed text.
+        if (isWarehouseMainNotSetError(error)) {
+            form.setError("root", { message: WAREHOUSE_MAIN_NOT_SET_MESSAGE });
+            return;
+        }
+        // BR13: a destination that is not allowed belongs to the destination field, with or without validation details.
+        if (isQcDestinationNotAllowedError(error) && !readOnly) {
+            form.setError("destination_warehouse_slug", { type: "server", message: error.message });
             return;
         }
         // A read-only sheet renders no field: every detail of the rejection goes to the form-level message.
