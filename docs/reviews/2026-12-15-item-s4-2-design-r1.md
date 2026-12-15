@@ -33,3 +33,11 @@ as the removed or forbidden name.
 | s3 | – | APPROVED | – |
 | D2-s2-F1 | medium | The Warehouse create and edit forms have no mapping for 409 `WAREHOUSE_QC_INCOMING_EXISTS` | Accepted. supply ui.md: field error on "Peran stok" with "Gudang QC sudah ada"; the form stays open |
 | D2-s1-F1 | high | The disposal scope `ITEM_STOCK_DISPOSAL:<item type>:<actor id>` exceeds `item_stock_disposals.idempotency_scope VARCHAR(64)` | Rejected. The actor id is a UUID of 36 characters (`Account.id @default(uuid())`); the longest scope `ITEM_STOCK_DISPOSAL:RM:` + 36 = 59 characters, under 64 (`schema.prisma:4859`; current scope `disposal-write.shared.ts:15`) |
+
+## Round 3 (delta `588231bef..b8124d3e3`, slices s1, s2)
+
+- s1: APPROVED (agrees with the D2-s1-F1 rejection: the current scope `ITEM_STOCK_DISPOSAL:<actor id>` is 57 characters,
+  the new one 59, under VARCHAR(64)).
+- s2: APPROVED (D2-s2-F1 fixed).
+
+Closed: APPROVED (all four slices) at `b8124d3e3`.
