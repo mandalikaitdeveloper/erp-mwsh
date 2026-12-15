@@ -41,6 +41,8 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.qCIssueCorrection.deleteMany();
         await tx.qCReturn.deleteMany();
         await tx.qCLoanSettlement.deleteMany();
+        // S4-2c T8: a release row restricts its issue line (the order of `resetDatabase()`, T29).
+        await tx.qCIssueRelease.deleteMany();
         await tx.qCIssueItem.deleteMany();
         await tx.qCIssue.deleteMany();
         await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });

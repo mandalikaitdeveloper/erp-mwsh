@@ -412,8 +412,8 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         expect({ ...detailA, items: [...detailA.items!].sort((left, right) => left.source_condition.localeCompare(right.source_condition)) }).toEqual(pinned({
             ...expectedRows[1],
             items: [
-                { issued_qty: 8, item_unit_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
-                { issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
+                { issued_qty: 8, item_unit_qty: 8, lot: lotView, outstanding_qty: 4, released_qty: 0, releases: [], returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
+                { issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 1, released_qty: 0, releases: [], returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
             ],
             corrections: [],
             // One ISSUE_POSTED event per issue line, with its lot (BR32: one posting group per line).
@@ -423,7 +423,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail B: a reversed return keeps the event flagged and adds a RETURN correction; outstanding is back to 6.
         expect(await issueService.detail(loanB.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[2],
-            items: [{ issued_qty: 6, item_unit_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
+            items: [{ issued_qty: 6, item_unit_qty: 6, lot: lotView, outstanding_qty: 6, released_qty: 0, releases: [], returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "RETURN", occurred_on: jakartaDate(), reason: "Salah", slug: text, source_event_slug: text }],
             timeline: [timelineEntry("ISSUE_POSTED", lot.lotSlug), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_RETURN_REVERSED", lot.lotSlug)],
             attachments: [],
@@ -431,7 +431,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail D: a reversed issue keeps issued 2, shows outstanding 0, and adds an ISSUE correction.
         expect(await issueService.detail(reversedD.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[4],
-            items: [{ issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
+            items: [{ issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 0, released_qty: 0, releases: [], returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "ISSUE", occurred_on: jakartaDate(), reason: "Salah catat", slug: text, source_event_slug: null }],
             timeline: [timelineEntry("ISSUE_POSTED", lot.lotSlug), timelineEntry("ISSUE_REVERSED", null)],
             attachments: [],

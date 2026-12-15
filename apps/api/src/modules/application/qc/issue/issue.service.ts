@@ -1,6 +1,6 @@
 import { Prisma, type QCIssueStatus, type QCIssueType, type StockCondition } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ValidationError } from "../../../../lib/errors.js";
 import type { ItemStockEntry } from "../../../../lib/item-stock-ledger.js";
 import { itemQtyOfLine, postItemQcGroups, readItemLines } from "../internal/direct-stock.shared.js";
 import { syncPenyerahanDrafts } from "../internal/penyerahan-draft.shared.js";
@@ -70,6 +70,12 @@ export type CreateIssueInput = {
 export type ReturnIssueInput = { expected_version: number; idempotency_key: string; notes?: string | undefined; event_items: EventItemInput[] };
 export type SettleIssueInput = { expected_version: number; idempotency_key: string; reason: string; event_items: EventItemInput[] };
 export type ReverseIssueInput = { expected_version: number; idempotency_key: string; reason: string };
+export type ReleaseIssueInput = { expected_version: number; idempotency_key: string; issue_item_slug: string; qty: number; reason: string };
+
+// S4-2c (BR48): release errors of the contract (api.md → Error codes). 422 for a quantity the line cannot release.
+const releaseQtyInvalid = (message: string) => new ValidationError(message, undefined, 422, "QC_RELEASE_QTY_INVALID");
+const releaseAlreadyReversed = () => new ConflictError("Rilis sudah dibalik", "QC_RELEASE_ALREADY_REVERSED");
+const releaseExists = () => new ConflictError("Balik rilis ke Good terlebih dahulu", "QC_RELEASE_EXISTS");
 
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
 
@@ -82,6 +88,7 @@ const issueInclude = {
             lot: { select: lotReferenceSelect },
             returns: { orderBy: [{ created_at: "asc" }, { id: "asc" }], include: { corrections: { select: { id: true } } } },
             settlements: { orderBy: [{ created_at: "asc" }, { id: "asc" }], include: { corrections: { select: { id: true } } } },
+            releases: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
         },
     },
     corrections: {
@@ -164,6 +171,7 @@ function mapIssue(row: IssueRow): ResponseQCIssueDTO {
                 issued_qty: toQty(item.issued_qty),
                 returned_qty: toQty(item.returned_qty),
                 settled_qty: toQty(item.settled_qty),
+                released_qty: toQty(item.released_qty),
                 outstanding_qty: toQty(outstanding(item)),
                 // BR29, AC35: issued_qty in the item unit of the lot (qty × n ÷ d, the frozen line factor).
                 item_unit_qty: toQty(item.issued_qty.mul(lot.item_unit_ratio.n).div(lot.item_unit_ratio.d)),
@@ -174,6 +182,11 @@ function mapIssue(row: IssueRow): ResponseQCIssueDTO {
                 settlements: item.settlements.map((entry) => ({
                     slug: entry.slug, qty: toQty(entry.qty), reason: entry.reason, occurred_on: dateOnly(entry.occurred_on),
                     created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
+                })),
+                releases: item.releases.map((entry) => ({
+                    slug: entry.slug, qty: toQty(entry.qty), reason: entry.reason, occurred_on: dateOnly(entry.occurred_on),
+                    created_by: entry.created_by, created_at: entry.created_at,
+                    reversed_by: entry.reversed_by, reversed_at: entry.reversed_at, reverse_reason: entry.reverse_reason,
                 })),
             };
         }),
@@ -682,6 +695,9 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
 
         let postingGroupId: string | null = null;
         if (kind === "RETURN") {
+            // BR48: the returned quantity never falls below the released quantity (the issue row lock serializes this read with a release;
+            // the CHECK qc_issue_items_release_check stays the backstop).
+            if (source.issue_item.returned_qty.minus(source.qty).lt(source.issue_item.released_qty)) throw releaseExists();
             // BR33: a return moved no stock, so its reversal moves none; the quantity leaves the lot REJECT bucket (it must not be released yet).
             if (lot.reject_qty.lt(source.qty)) throw insufficientBalance("REJECT hasil pengembalian sudah dipakai atau dilepas");
             await applyLotChanges(tx, [{ lotId: lot.id, reject: source.qty.negated(), loan: source.qty }]);
@@ -721,3 +737,117 @@ export const reverseReturn = (slug: string, eventSlug: string, data: ReverseIssu
 
 export const reverseSettlement = (slug: string, eventSlug: string, data: ReverseIssueInput, actor: QCActor): Promise<IssueResult> =>
     reverseLoanEvent("SETTLEMENT", slug, eventSlug, data, actor);
+
+// ─── Release "Lepas ke Good" and its reversal (S4-2c, BR48) ──────────────────
+// The release is the only writer of `released_qty` (L216). It moves the quantity from the lot REJECT bucket to the lot GOOD bucket and
+// REJECT to GOOD of the item at Q in one posting group (BR32), then runs the DRAFT sync (BR40, N5). The issue row lock serializes it
+// with a return reversal of the same line; the CHECK qc_issue_items_release_check stays the backstop.
+export const release = async (slug: string, data: ReleaseIssueInput, actor: QCActor): Promise<IssueResult> => {
+    const reason = data.reason.trim();
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_ISSUE_RELEASE", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({ slug, expected_version: data.expected_version, issue_item_slug: data.issue_item_slug, qty: new Prisma.Decimal(data.qty).toFixed(2), reason }),
+    };
+    const replay = await storedReplay(idempotency, actor);
+    if (replay) return replay;
+    const posting = serverBusinessDate();
+    const identity = await findIssueIdentity(slug);
+
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+        const { issue, lots } = await lockIssueWithLots(tx, identity.id);
+        await assertIssueCategories(tx, issue.id, actor);
+        const concurrent = await findQcReplay(tx, idempotency);
+        if (concurrent?.issue_id) return null;
+        if (issue.status === "REVERSED") throw stateInvalid("Goods Issue sudah dibalik");
+        if (issue.version !== data.expected_version) throw staleVersion();
+        const item = await tx.qCIssueItem.findFirst({ where: { issue_id: issue.id, slug: data.issue_item_slug } });
+        if (!item) throw qcNotFound("Item Goods Issue tidak ditemukan");
+        if (issue.type !== "LOAN") throw releaseQtyInvalid("Rilis ke Good hanya berlaku untuk pinjaman");
+        const qty = new Prisma.Decimal(data.qty);
+        if (qty.gt(item.returned_qty.minus(item.released_qty))) throw releaseQtyInvalid("Jumlah melebihi pengembalian yang belum dirilis");
+        const lot = lots.get(item.lot_id)!;
+        const [line] = (await readItemLines(tx, [lot.po_item_id])).values();
+        // BR15: the item-unit quantity of the release is valid before anything posts.
+        const itemQty = itemQtyOfLine(line!, qty, ["qty"]);
+        if (lot.reject_qty.lt(qty)) throw insufficientBalance(`Saldo REJECT lot ${lot.lot_code} tidak mencukupi`);
+        await assertWarehouseNotArchived(tx, issue.qc_warehouse_id);
+
+        // BR48, BR32: REJECT leaves and GOOD arrives at Q, the opposite entries of an issue line, in one posting group.
+        const [posted] = await postItemQcGroups(tx, [reversePair(lot, issue.qc_warehouse_id, itemQty)], { actor: actor.email, reason: () => "QC release to GOOD" });
+        const releaseId = crypto.randomUUID();
+        await tx.qCIssueRelease.create({
+            data: {
+                id: releaseId, slug: `qcrl-${crypto.randomUUID()}`, issue_id: issue.id, issue_item_id: item.id, qty, reason,
+                posting_group_id: posted!.posting_group_id, occurred_on: posting.date, created_by: actor.email, created_by_id: actor.id,
+            },
+        });
+        await tx.qCIssueItem.update({ where: { id: item.id }, data: { released_qty: { increment: qty } } });
+        await applyLotChanges(tx, [{ lotId: lot.id, reject: qty.negated(), good: qty }]);
+        // BR40, N5: the lot GOOD rose, so its DRAFT line follows the new remaining GOOD (or appears).
+        await syncPenyerahanDrafts(tx, [lot.id]);
+        await tx.qCIssue.update({ where: { id: issue.id }, data: { version: { increment: 1 } } });
+        await refreshIncomingStatuses(tx, [lot.incoming_id]);
+        await writeAuditEvents(tx, [{
+            event_type: "ISSUE_RELEASED", owner: { issue_id: issue.id }, actor, lot_id: lot.id, idempotency,
+            source_type: "QC_ISSUE_RELEASE", source_id: releaseId, posting_group_id: posted!.posting_group_id,
+            payload: { qty: qty.toFixed(2), reason },
+        }]);
+        return storeResult(tx, idempotency, issue.id);
+    }, TX_OPTIONS));
+};
+
+/** Reverses one release, once and whole (BR48): the opposite entries in their own posting group, the quantity leaves the lot GOOD. */
+export const reverseRelease = async (slug: string, releaseSlug: string, data: ReverseIssueInput, actor: QCActor): Promise<IssueResult> => {
+    const reason = data.reason.trim();
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_ISSUE_RELEASE_REVERSE", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({ slug, release_slug: releaseSlug, expected_version: data.expected_version, reason }),
+    };
+    const replay = await storedReplay(idempotency, actor);
+    if (replay) return replay;
+    const posting = serverBusinessDate();
+    const identity = await findIssueIdentity(slug);
+
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+        const { issue, lots } = await lockIssueWithLots(tx, identity.id);
+        await assertIssueCategories(tx, issue.id, actor);
+        const concurrent = await findQcReplay(tx, idempotency);
+        if (concurrent?.issue_id) return null;
+        const source = await tx.qCIssueRelease.findFirst({ where: { issue_id: issue.id, slug: releaseSlug }, include: { issue_item: true } });
+        if (!source) throw qcNotFound("Rilis tidak ditemukan");
+        // D12: the state check comes before the version check, so a second reversal from a stale screen still names the cause.
+        if (source.reversed_at !== null) throw releaseAlreadyReversed();
+        if (issue.version !== data.expected_version) throw staleVersion();
+        const lot = lots.get(source.issue_item.lot_id)!;
+        const [line] = (await readItemLines(tx, [lot.po_item_id])).values();
+        const itemQty = itemQtyOfLine(line!, source.qty, ["qty"]);
+        // The quantity must still sit in the remaining GOOD of the lot (a goods issue or a `Penyerahan` may have taken it).
+        if (freeOf(lot, "GOOD").lt(source.qty)) throw insufficientBalance(`Saldo GOOD bebas lot ${lot.lot_code} tidak mencukupi untuk membalik rilis`);
+        await assertWarehouseNotArchived(tx, issue.qc_warehouse_id);
+
+        // GOOD at Q must cover it too: the ledger refuses a shortfall with 400 STOCK_INSUFFICIENT.
+        const [posted] = await postItemQcGroups(tx, [issuePair(lot, issue.qc_warehouse_id, itemQty)], { actor: actor.email, reason: () => "QC release reversal" });
+        const marked = await tx.qCIssueRelease.updateMany({
+            where: { id: source.id, reversed_at: null },
+            data: {
+                reversed_by: actor.email, reversed_by_id: actor.id, reversed_at: new Date(), reverse_reason: reason,
+                reverse_posting_group_id: posted!.posting_group_id,
+            },
+        });
+        if (marked.count !== 1) throw releaseAlreadyReversed();
+        await tx.qCIssueItem.update({ where: { id: source.issue_item.id }, data: { released_qty: { decrement: source.qty } } });
+        await applyLotChanges(tx, [{ lotId: lot.id, good: source.qty.negated(), reject: source.qty }]);
+        // BR40, N5: the lot GOOD fell, so its DRAFT line follows the new remaining GOOD (or goes at 0).
+        await syncPenyerahanDrafts(tx, [lot.id]);
+        await tx.qCIssue.update({ where: { id: issue.id }, data: { version: { increment: 1 } } });
+        await refreshIncomingStatuses(tx, [lot.incoming_id]);
+        await writeAuditEvents(tx, [{
+            event_type: "ISSUE_RELEASE_REVERSED", owner: { issue_id: issue.id }, actor, lot_id: lot.id, idempotency,
+            source_type: "QC_ISSUE_RELEASE", source_id: source.id, posting_group_id: posted!.posting_group_id,
+            payload: { release_slug: releaseSlug, qty: source.qty.toFixed(2), reason, occurred_on: dateOnly(posting.date) },
+        }]);
+        return storeResult(tx, idempotency, issue.id);
+    }, TX_OPTIONS));
+};
