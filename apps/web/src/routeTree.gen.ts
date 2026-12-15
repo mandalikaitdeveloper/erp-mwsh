@@ -60,6 +60,8 @@ import { Route as applicationPurchasePoIndexRouteImport } from './app/(applicati
 import { Route as applicationPurchaseTrackingIndexRouteImport } from './app/(application)/purchase/tracking/index'
 import { Route as applicationQcIncomingIndexRouteImport } from './app/(application)/qc/incoming/index'
 import { Route as applicationQcIssueIndexRouteImport } from './app/(application)/qc/issue/index'
+import { Route as applicationQcPenyerahanIndexRouteImport } from './app/(application)/qc/penyerahan/index'
+import { Route as applicationQcPenyerahanSlugRouteImport } from './app/(application)/qc/penyerahan/$slug'
 import { Route as applicationQcSamplingStandardIndexRouteImport } from './app/(application)/qc/sampling-standard/index'
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
@@ -433,6 +435,18 @@ const applicationQcIssueIndexRoute = applicationQcIssueIndexRouteImport.update({
   path: '/qc/issue/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const applicationQcPenyerahanIndexRoute =
+  applicationQcPenyerahanIndexRouteImport.update({
+    id: '/qc/penyerahan/',
+    path: '/qc/penyerahan/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationQcPenyerahanSlugRoute =
+  applicationQcPenyerahanSlugRouteImport.update({
+    id: '/qc/penyerahan/$slug',
+    path: '/qc/penyerahan/$slug',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationQcSamplingStandardIndexRoute =
   applicationQcSamplingStandardIndexRouteImport.update({
     id: '/qc/sampling-standard/',
@@ -944,6 +958,7 @@ export interface FileRoutesByFullPath {
   '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/production/recipe/import': typeof applicationProductionRecipeImportRoute
+  '/qc/penyerahan/$slug': typeof applicationQcPenyerahanSlugRoute
   '/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
@@ -966,6 +981,7 @@ export interface FileRoutesByFullPath {
   '/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
   '/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/qc/issue/': typeof applicationQcIssueIndexRoute
+  '/qc/penyerahan/': typeof applicationQcPenyerahanIndexRoute
   '/qc/sampling-standard/': typeof applicationQcSamplingStandardIndexRoute
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
@@ -1075,6 +1091,7 @@ export interface FileRoutesByTo {
   '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/production/recipe/import': typeof applicationProductionRecipeImportRoute
+  '/qc/penyerahan/$slug': typeof applicationQcPenyerahanSlugRoute
   '/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
@@ -1097,6 +1114,7 @@ export interface FileRoutesByTo {
   '/purchase/tracking': typeof applicationPurchaseTrackingIndexRoute
   '/qc/incoming': typeof applicationQcIncomingIndexRoute
   '/qc/issue': typeof applicationQcIssueIndexRoute
+  '/qc/penyerahan': typeof applicationQcPenyerahanIndexRoute
   '/qc/sampling-standard': typeof applicationQcSamplingStandardIndexRoute
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
@@ -1209,6 +1227,7 @@ export interface FileRoutesById {
   '/(application)/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/(application)/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/(application)/production/recipe/import': typeof applicationProductionRecipeImportRoute
+  '/(application)/qc/penyerahan/$slug': typeof applicationQcPenyerahanSlugRoute
   '/(application)/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
@@ -1231,6 +1250,7 @@ export interface FileRoutesById {
   '/(application)/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
   '/(application)/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/(application)/qc/issue/': typeof applicationQcIssueIndexRoute
+  '/(application)/qc/penyerahan/': typeof applicationQcPenyerahanIndexRoute
   '/(application)/qc/sampling-standard/': typeof applicationQcSamplingStandardIndexRoute
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
@@ -1343,6 +1363,7 @@ export interface FileRouteTypes {
     | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
     | '/production/recipe/import'
+    | '/qc/penyerahan/$slug'
     | '/warehouse/transfer/new'
     | '/inventory/fg/'
     | '/inventory/issuance/'
@@ -1365,6 +1386,7 @@ export interface FileRouteTypes {
     | '/purchase/tracking/'
     | '/qc/incoming/'
     | '/qc/issue/'
+    | '/qc/penyerahan/'
     | '/qc/sampling-standard/'
     | '/suppliers/fragrance/'
     | '/suppliers/import/'
@@ -1474,6 +1496,7 @@ export interface FileRouteTypes {
     | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
     | '/production/recipe/import'
+    | '/qc/penyerahan/$slug'
     | '/warehouse/transfer/new'
     | '/inventory/fg'
     | '/inventory/issuance'
@@ -1496,6 +1519,7 @@ export interface FileRouteTypes {
     | '/purchase/tracking'
     | '/qc/incoming'
     | '/qc/issue'
+    | '/qc/penyerahan'
     | '/qc/sampling-standard'
     | '/suppliers/fragrance'
     | '/suppliers/import'
@@ -1607,6 +1631,7 @@ export interface FileRouteTypes {
     | '/(application)/outlet/sales/safety-stock'
     | '/(application)/outlet/sales/upload'
     | '/(application)/production/recipe/import'
+    | '/(application)/qc/penyerahan/$slug'
     | '/(application)/warehouse/transfer/new'
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/issuance/'
@@ -1629,6 +1654,7 @@ export interface FileRouteTypes {
     | '/(application)/purchase/tracking/'
     | '/(application)/qc/incoming/'
     | '/(application)/qc/issue/'
+    | '/(application)/qc/penyerahan/'
     | '/(application)/qc/sampling-standard/'
     | '/(application)/suppliers/fragrance/'
     | '/(application)/suppliers/import/'
@@ -2072,6 +2098,20 @@ declare module '@tanstack/react-router' {
       path: '/qc/issue'
       fullPath: '/qc/issue/'
       preLoaderRoute: typeof applicationQcIssueIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/qc/penyerahan/': {
+      id: '/(application)/qc/penyerahan/'
+      path: '/qc/penyerahan'
+      fullPath: '/qc/penyerahan/'
+      preLoaderRoute: typeof applicationQcPenyerahanIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/qc/penyerahan/$slug': {
+      id: '/(application)/qc/penyerahan/$slug'
+      path: '/qc/penyerahan/$slug'
+      fullPath: '/qc/penyerahan/$slug'
+      preLoaderRoute: typeof applicationQcPenyerahanSlugRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/qc/sampling-standard/': {
@@ -2684,6 +2724,7 @@ interface applicationRouteRouteChildren {
   applicationOutletSalesSafetyStockRoute: typeof applicationOutletSalesSafetyStockRoute
   applicationOutletSalesUploadRoute: typeof applicationOutletSalesUploadRoute
   applicationProductionRecipeImportRoute: typeof applicationProductionRecipeImportRoute
+  applicationQcPenyerahanSlugRoute: typeof applicationQcPenyerahanSlugRoute
   applicationWarehouseTransferNewRoute: typeof applicationWarehouseTransferNewRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
   applicationInventoryIssuanceIndexRoute: typeof applicationInventoryIssuanceIndexRoute
@@ -2705,6 +2746,7 @@ interface applicationRouteRouteChildren {
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
   applicationQcIncomingIndexRoute: typeof applicationQcIncomingIndexRoute
   applicationQcIssueIndexRoute: typeof applicationQcIssueIndexRoute
+  applicationQcPenyerahanIndexRoute: typeof applicationQcPenyerahanIndexRoute
   applicationQcSamplingStandardIndexRoute: typeof applicationQcSamplingStandardIndexRoute
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
   applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
@@ -2819,6 +2861,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletSalesUploadRoute: applicationOutletSalesUploadRoute,
   applicationProductionRecipeImportRoute:
     applicationProductionRecipeImportRoute,
+  applicationQcPenyerahanSlugRoute: applicationQcPenyerahanSlugRoute,
   applicationWarehouseTransferNewRoute: applicationWarehouseTransferNewRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,
   applicationInventoryIssuanceIndexRoute:
@@ -2843,6 +2886,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
   applicationQcIncomingIndexRoute: applicationQcIncomingIndexRoute,
   applicationQcIssueIndexRoute: applicationQcIssueIndexRoute,
+  applicationQcPenyerahanIndexRoute: applicationQcPenyerahanIndexRoute,
   applicationQcSamplingStandardIndexRoute:
     applicationQcSamplingStandardIndexRoute,
   applicationSuppliersFragranceIndexRoute:

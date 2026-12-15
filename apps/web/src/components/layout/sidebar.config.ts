@@ -427,6 +427,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: PERMISSIONS.qc.issueRead,
       },
       {
+        title: "Penyerahan",
+        url: "/qc/penyerahan",
+        icon: PackageCheck,
+        perm: PERMISSIONS.qc.penyerahanRead,
+      },
+      {
         title: "Standar Sampling",
         url: "/qc/sampling-standard",
         icon: ListChecks,

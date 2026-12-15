@@ -1,4 +1,5 @@
 import type { QCIncomingPenyerahanSummaryDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { Link } from "@tanstack/react-router";
 import { Can } from "@/components/auth/can";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -11,11 +12,10 @@ const NO_HOLDER = "Gudang utama belum diatur";
 function NumberCell({ row }: { row: QCIncomingPenyerahanSummaryDTO }) {
   const label = row.penyerahan_number ?? "Draf";
   const text = <span className={row.penyerahan_number ? "font-mono font-bold" : "text-muted-foreground"}>{label}</span>;
-  // The link needs qc:penyerahan:read; a reader of the incoming alone sees the number as text. The route `/qc/penyerahan/$slug`
-  // comes with T27 and is not in the typed route tree yet, so this is a plain anchor; T27 swaps it for a router Link.
+  // The link needs qc:penyerahan:read; a reader of the incoming alone sees the number as text.
   return (
     <Can allOf={[PERMISSIONS.qc.penyerahanRead]} fallback={text}>
-      <a href={`/qc/penyerahan/${row.slug}`} className="text-info hover:underline">{text}</a>
+      <Link to="/qc/penyerahan/$slug" params={{ slug: row.slug }} className="text-info hover:underline">{text}</Link>
     </Can>
   );
 }
