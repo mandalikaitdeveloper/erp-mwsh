@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// These tests keep the real shared form components (no date picker stub): since Amendment S3-B (BR35) the production
-// dialog and the shipment sheet have no calendar at all, not even a button that opens one.
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import { screen, within } from "@testing-library/react";
+// These tests keep the real shared form components (no date picker stub): the production dialog has no calendar (BR35)
+// and the shipment sheet has one date picker, `Tanggal Kirim` (BR39).
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
 import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingItemSchema,
@@ -62,7 +62,7 @@ beforeEach(() => {
     shipmentState = { data: ResponsePurchaseTrackingShipmentSchema.parse(shipment()), isPending: false, isError: false, refetch };
 });
 
-describe("no calendar in the production dialog and the shipment sheet (BR35, AC49, AC53)", () => {
+describe("no calendar in the production dialog (BR35, AC49)", () => {
     test("the batch dialog shows the start and the estimate as text and has no date picker", () => {
         const item = ResponsePurchaseTrackingItemSchema.parse(trackingItem());
         render(
@@ -75,18 +75,41 @@ describe("no calendar in the production dialog and the shipment sheet (BR35, AC4
         expect(within(dialog).getByText("Mulai Produksi")).toBeTruthy();
         expect(within(dialog).getByText("Estimasi Selesai")).toBeTruthy();
     });
+});
 
-    test("AC53: the shipment sheet of a new shipment shows Tanggal Kirim as 'Hari ini (...)' text and has no date picker for it", () => {
+describe("Tanggal Kirim is a date picker (BR39, AC59, AC60, AC61)", () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const freezeAt = (iso: string) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(iso));
+    };
+
+    test("AC59: a new shipment shows today in the picker button and no native date input", () => {
+        freezeAt("2027-03-10T03:00:00.000Z");
+        detailState = { data: ResponsePurchaseTrackingDetailSchema.parse(detail({ po_date: "2027-03-05T00:00:00.000Z" })), isPending: false, isError: false, refetch };
         render(<TrackingShipmentSheet open onOpenChange={() => {}} poSlug="po-a" />, { store });
-        const shipDate = screen.getByTestId("shipment-ship-date");
-        expect(shipDate.textContent).toMatch(/^Hari ini \(\d{2}\/\d{2}\/\d{4}\)$/);
-        expect(screen.queryByLabelText("Tanggal Kirim")).toBeNull();
-        expect(screen.queryByRole("button", { name: /Hapus Tanggal Kirim|Hapus tanggal/i })).toBeNull();
+        const trigger = screen.getByRole("button", { name: "Tanggal Kirim" });
+        expect(trigger.textContent).toContain("10 Maret 2027");
+        expect(screen.getByRole("dialog").querySelector("input[type=date]")).toBeNull();
+        expect(screen.queryByTestId("shipment-ship-date")).toBeNull();
     });
 
-    test("AC53: a saved shipment shows its stored ship date as text and cannot change it", () => {
+    test("AC60: the calendar disables the days after today and before the PO date", () => {
+        freezeAt("2027-03-10T03:00:00.000Z");
+        detailState = { data: ResponsePurchaseTrackingDetailSchema.parse(detail({ po_date: "2027-03-05T00:00:00.000Z" })), isPending: false, isError: false, refetch };
+        render(<TrackingShipmentSheet open onOpenChange={() => {}} poSlug="po-a" />, { store });
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal Kirim" }));
+        const day = (label: string) => screen.getByRole("button", { name: new RegExp(`(^|\\D)${label} Maret 2027`) }) as HTMLButtonElement;
+        expect(day("11").disabled).toBe(true);
+        expect(day("4").disabled).toBe(true);
+        expect(day("5").disabled).toBe(false);
+        expect(day("10").disabled).toBe(false);
+    });
+
+    test("AC61: after Terima Fisik the stored ship date shows as text and cannot change", () => {
+        shipmentState = { data: ResponsePurchaseTrackingShipmentSchema.parse(shipment({ arrived_on: "2026-11-20T00:00:00.000Z", is_received: true })), isPending: false, isError: false, refetch };
         render(<TrackingShipmentSheet open onOpenChange={() => {}} poSlug="po-a" shipmentSlug="ship-a" />, { store });
         expect(screen.getByTestId("shipment-ship-date").textContent).toBe("12/11/2026");
-        expect(screen.queryByLabelText("Tanggal Kirim")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Tanggal Kirim" })).toBeNull();
     });
 });

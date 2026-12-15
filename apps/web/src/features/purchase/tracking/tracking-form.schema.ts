@@ -202,8 +202,8 @@ export function shipmentEtaDate(shippedOn: string, transitDays: string): string 
 }
 
 /**
- * The ship date of the form (BR35): the day the shipment is created, so today (Asia/Jakarta) for a new shipment, and the
- * stored date of a saved one. It never changes after the save. "" when a saved shipment has no ship date.
+ * The ship date a form opens with (BR39): today (Asia/Jakarta) for a new shipment, and the stored date of a saved one.
+ * "" when a saved shipment has no ship date (old data).
  */
 export function shipmentShipDay(saved: ResponsePurchaseTrackingShipmentDTO | null, today: string = todayInJakarta()): string {
     return saved === null ? today : dateInputValue(saved.shipped_on);
@@ -222,19 +222,22 @@ export function shipmentTransitDaysAvailable(saved: ResponsePurchaseTrackingShip
  * transit days: while the days stay empty, its stored ETA shows as old data (BR27).
  */
 export function shipmentEtaView(
-    values: { transit_days: string },
+    values: { transit_days: string; shipped_on?: string },
     saved: ResponsePurchaseTrackingShipmentDTO | null,
     today: string = todayInJakarta(),
 ): { date: string; legacy: boolean } {
-    const computed = shipmentEtaDate(shipmentShipDay(saved, today), values.transit_days);
+    // BR39: the ETA counts from the ship date the form holds; the stored or default day only stands in when it holds none.
+    const computed = shipmentEtaDate(values.shipped_on ?? shipmentShipDay(saved, today), values.transit_days);
     if (computed !== "") return { date: computed, legacy: false };
     const legacy = saved !== null && saved.transit_days == null && saved.eta_date !== null && values.transit_days.trim() === "";
     return legacy ? { date: dateInputValue(saved.eta_date), legacy: true } : { date: "", legacy: false };
 }
 
-/** BR12: the form changes or clears an ETA that the saved shipment already holds (the ship date never changes, BR35). */
-export function changesExistingDate(values: { transit_days: string }, saved: ResponsePurchaseTrackingShipmentDTO | null): boolean {
+/** BR12, BR39: the form changes the ship date, or changes or clears the ETA, that the saved shipment already holds. */
+export function changesExistingDate(values: { transit_days: string; shipped_on?: string }, saved: ResponsePurchaseTrackingShipmentDTO | null): boolean {
     if (saved === null) return false;
+    const dayBefore = shipmentShipDay(saved);
+    if (dayBefore !== "" && values.shipped_on !== undefined && values.shipped_on !== dayBefore) return true;
     const etaBefore = dateInputValue(saved.eta_date);
     return etaBefore !== "" && shipmentEtaView(values, saved).date !== etaBefore;
 }
@@ -257,6 +260,8 @@ export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCo
             transport_choice: z.enum(TRANSPORT_CHOICES),
             other_transport_method: z.string().trim().max(30, "Maksimal 30 karakter"),
             reference: optionalTextFrom(shipment.reference),
+            // BR39: "YYYY-MM-DD" or "" (a saved shipment without a ship date). The range is the server's rule (AC60).
+            shipped_on: FormDateSchema,
             transit_days: z.string().trim(),
             items: z.array(z.object({ po_item_slug: z.string(), quantity: z.string() })),
             sj_number: optionalTextFrom(shipment.sj_number),
@@ -272,7 +277,7 @@ export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCo
             if (value.transport_choice === "OTHER" && value.other_transport_method === "") {
                 ctx.addIssue({ code: "custom", path: ["other_transport_method"], message: "Isi metode pengiriman" });
             }
-            // BR26: transit days are a whole number from 0 to 365. The ship date is set by the system (BR35).
+            // BR26: transit days are a whole number from 0 to 365.
             if (value.transit_days !== "" && parseTransitDays(value.transit_days) === null) {
                 ctx.addIssue({ code: "custom", path: ["transit_days"], message: TRANSIT_DAYS_MESSAGE });
             }
@@ -347,6 +352,7 @@ export function shipmentFormDefaults(
         transport_choice: matchedMethod?.value ?? (savedMethod ? "OTHER" : "SEA"),
         other_transport_method: matchedMethod ? "" : savedMethod,
         reference: saved?.reference ?? "",
+        shipped_on: shipmentShipDay(saved),
         transit_days: saved?.transit_days == null ? "" : String(saved.transit_days),
         items: items.map((item) => {
             const allocated = saved?.items.find((entry) => entry.po_item_slug === item.slug);
@@ -385,6 +391,7 @@ export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: Atte
         values.other_transport_method = option ? "" : body.transport_method;
     }
     if (body.reference !== undefined) values.reference = body.reference ?? "";
+    if (body.shipped_on !== undefined) values.shipped_on = body.shipped_on;
     if (body.transit_days !== undefined) values.transit_days = body.transit_days === null ? "" : String(body.transit_days);
     if (body.sj_number !== undefined) values.sj_number = body.sj_number ?? "";
     if (body.sj_date !== undefined) values.sj_date = body.sj_date ?? "";
@@ -429,8 +436,8 @@ function filledAllocations(values: ShipmentFormValues): ItemAllocation[] {
 }
 
 /**
- * Sends the filled fields only. The ETA never goes on the wire: the server computes it from `transit_days` (BR26).
- * The arrival date (ATA) comes only from `Terima Fisik`.
+ * Sends the filled fields only. The ETA never goes on the wire: the server computes it from the ship date and
+ * `transit_days` (BR26, BR39). The arrival date (ATA) comes only from `Terima Fisik`.
  */
 export function shipmentFormToCreateRequest(values: ShipmentFormValues): WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> {
     const reference = trimmed(values.reference);
@@ -441,6 +448,7 @@ export function shipmentFormToCreateRequest(values: ShipmentFormValues): Without
     return {
         transport_method: transportMethodValue(values),
         ...(reference === null ? {} : { reference }),
+        ...(values.shipped_on === "" ? {} : { shipped_on: values.shipped_on }),
         ...(transitDays === null ? {} : { transit_days: transitDays }),
         ...(sjNumber === null ? {} : { sj_number: sjNumber }),
         ...(values.sj_date === "" ? {} : { sj_date: values.sj_date }),
@@ -484,8 +492,10 @@ export function shipmentFormToUpdateRequest(
     if (reference !== saved.reference) changes.reference = reference;
     const sjDate = orNull(values.sj_date);
     if (sjDate !== orNull(dateInputValue(saved.sj_date ?? null))) changes.sj_date = sjDate;
-    // BR26, BR35: only the days change; the server computes the ETA from the stored ship date, which never changes. A
-    // saved shipment without days (old data) that the user leaves alone sends nothing.
+    // BR39: a changed ship date is sent (never cleared: a saved shipment without a ship date keeps none). BR26: the server
+    // computes the ETA from the ship date and the days. A saved shipment without days (old data) that the user leaves alone
+    // sends nothing.
+    if (values.shipped_on !== "" && shipmentShipDay(saved) !== "" && values.shipped_on !== shipmentShipDay(saved)) changes.shipped_on = values.shipped_on;
     const transitDays = parseTransitDays(values.transit_days);
     const savedDays = saved.transit_days ?? null;
     if (shipmentTransitDaysAvailable(saved) && transitDays !== savedDays && (transitDays !== null || savedDays !== null)) changes.transit_days = transitDays;
@@ -523,7 +533,7 @@ function pathParts(path: ApiPath): Array<string | number> {
 }
 
 const SHIPMENT_FIELDS: readonly string[] = [
-    "transport_method", "reference", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug", "documents",
+    "transport_method", "reference", "shipped_on", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug", "documents",
 ];
 
 /**

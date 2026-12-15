@@ -23,6 +23,7 @@ import { applyTrackingApiError } from "../tracking-form-errors";
 import { WAREHOUSE_MAIN_NOT_SET_MESSAGE, isQcDestinationNotAllowedError, isWarehouseMainNotSetError } from "../tracking-errors";
 import {
     changesExistingDate,
+    dateInputValue,
     shipmentEtaView,
     shipmentShipDay,
     shipmentSheetItems,
@@ -37,6 +38,7 @@ import {
     type ShipmentFormValues,
 } from "../tracking-form.schema";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
+import { TrackingShipmentDateField } from "./tracking-shipment-date-field";
 import { TrackingShipmentDocuments } from "./tracking-shipment-documents";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
 import { TrackingShipmentSummary } from "./tracking-shipment-summary";
@@ -337,13 +339,15 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                             <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
                             {watched.transport_choice === "OTHER" && <InputForm control={form.control} name="other_transport_method" label="Metode lainnya" required disabled={locked} maxLength={30} error={form.formState.errors.other_transport_method} />}
                             <InputForm control={form.control} name="reference" label="Referensi" maxLength={100} error={form.formState.errors.reference} />
-                            {/* BR35: the ship date is the day the shipment is created. It is text and never changes. */}
-                            <div className="space-y-1.5">
-                                <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">Tanggal Kirim</span>
-                                <p data-testid="shipment-ship-date" className="flex h-9 items-center text-sm tabular-nums">
-                                    {isNew ? `Hari ini (${formatTrackingDay(shipDay)})` : shipDay === "" ? "—" : formatTrackingDay(shipDay)}
-                                </p>
-                            </div>
+                            {/* BR39: a date picker until `Terima Fisik`. Old data without a ship date stays text. */}
+                            <TrackingShipmentDateField
+                                control={form.control}
+                                editable={!received && (isNew || shipDay !== "")}
+                                textDay={shipDay}
+                                minDay={dateInputValue(detail.po_date)}
+                                disabled={locked}
+                                error={form.formState.errors.shipped_on}
+                            />
                             {shipmentTransitDaysAvailable(base.shipment) ? (
                                 <InputForm
                                     control={form.control}
