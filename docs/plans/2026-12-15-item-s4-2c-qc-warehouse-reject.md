@@ -149,10 +149,10 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `team`
 - Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
 - QA report: joint with plan S4-2b, `docs/qa/2026-12-15-item-s4-2bc-qc-warehouse.md` (N12; the S4-2b QA scope of that plan's Execution Context plus the S4-2c part: black box AC61–AC64 and the release clause of AC65; white box BR33 release part, BR47–BR50)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING` (the commit recorded at the hand-off T6: T29 on top of the lock T4)
+- Contract SHA: `cabd662dc`
+- Fork SHA (track worktrees start here): `6ce081702` (T29 on top of the lock T4)
 - Base commit: `PENDING` (after S4-2b merged into the branch; stacked on `feature/item-s4-po-qc` until #930 merges, then merge `origin/staging` and rename M3 per N1, L138)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track: be = `Items-S4-2-be` (`flamboyan_s42_be`/`_test`, Redis 6382 DB 8/9, API 3331); be2 = `Items-S4-2-be2` (created after T28: `flamboyan_s42_be2`/`_test`, Redis 6382 DB 10/12, API 3332); fe = `Items-S4-2-fe` (no database)
 
 ## GitHub
 
@@ -169,3 +169,5 @@ Notes (only decisions a skill template cannot show):
 | design review | – | codex:gpt-6-luna high | `910bd139d` → `b8124d3e3` | Orca workers, r1 four slices, r2 three, r3 two (delta) | 0 | `docs/reviews/2026-12-15-item-s4-2-design-r1.md`; 7 findings, 6 accepted, 1 rejected with evidence; closed APPROVED r3 |
 | plan review | – | codex:gpt-6-luna high | `9dde6d9e5` → `e006e13b3` | Orca workers, r1 three slices (one per plan), r2–r4 delta | 0 | `docs/reviews/2026-12-15-item-s4-2-plan-r1.md`; 8 findings accepted (plus one proactive split); closed APPROVED r4 |
 | T4 | T4 | claude:opus (Orca) | `85d18c882` → `cabd662dc` | phase A schema + scratch probe (L394); phase B deploy dev/test (M2b + M3), generate, shared tests (RED 7 → GREEN 865), shared gate 3285, parity 0, turbo typecheck | 0 / api 0 / web 1 (qc-labels, T15) | M3 `20261215120000_qc_warehouse_reject_flows`: release table, `released_qty`, disposal `item_type` + composite FK, CHECK swaps (no UPDATE). Contract: release request/reverse, error codes, optional `releases[]` on the issue line (per ui.md), RM disposal schemas, location purpose, 3 keys. Deviation: `permission-dependencies.test.ts:240` updated in the lock (L148 miss). N2 expected API type errors: none (unchecked writes keep compiling; type-silent points → T11: FG reads filter `item_type`, RM create sets `item_type` on header and lines). Rehearsal weak (no disposal or issue rows in any local DB) |
+| T29 | T29 | claude:opus (Orca) | `a112961e4` → `6ce081702` | `setup.reset` 11 (RED 23001 → GREEN), qc + warehouse/stock 2528 pass, API typecheck 0 | 0 | Reset deletes `qc_issue_releases` before `qc_issue_items` |
+| T6 | T6 | claude:claude-opus-5-5 | `6ce081702` | hand-off | 0 | Contract SHA `cabd662dc`; Fork SHA `6ce081702`; web caller `qc-labels.ts` to FE (T15 first); no API type errors (T4 note: type-silent points for T11); next BE (T7) and FE (T15) in parallel; `be2` splits after T28 (N12). ARC stops until T14 and T20 |
