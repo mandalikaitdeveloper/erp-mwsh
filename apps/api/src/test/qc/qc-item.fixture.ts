@@ -1,6 +1,7 @@
 import type { WarehouseType } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import * as trackingService from "../../modules/application/purchase/tracking/tracking.service.js";
+import type { ResponseQCIncomingDTO } from "../../modules/application/qc/incoming/incoming.schema.js";
 import type { ArrivalFilesInput } from "../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import { setMainWarehouse } from "../fixtures/main-warehouse.js";
 import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
@@ -171,6 +172,74 @@ export const qcQty = async (ctx: ItemQcContext, index: number, condition: "GOOD"
 
 /** The ledger movements of one item of the context PO (all conditions and warehouses). */
 export const itemMovements = (ctx: ItemQcContext, index = 0) => prisma.itemStockMovement.count({ where: { item_id: ctx.po.item_ids[index]! } });
+
+// ─── The item twin of `qc-flow.fixture.ts` (S4-2b T15): a counted and decided lot of an item incoming at Q ──────────────────────
+
+export type CountedItemLot = { ctx: ItemQcContext; incoming: ResponseQCIncomingDTO; lotSlug: string; lotId: string };
+
+/**
+ * A counted lot of a new item PO through the real services: shipment save, `Terima Fisik`, count (matches the SJ), and an optional
+ * decision. HOLD = qty − good − reject. `base` puts the lot of another category in the Warehouses of an earlier context, so one QC
+ * document can span categories. The default line has factor 1, so the item ledger quantity equals the lot quantity.
+ */
+export const seedCountedItemLot = async (
+    input: { qty?: number; good?: number; reject?: number; category?: "LOCAL" | "IMPORT" | "FRAGRANCE"; base?: ItemQcContext } = {},
+): Promise<CountedItemLot> => {
+    const qty = input.qty ?? 100;
+    const ctx: ItemQcContext = input.base
+        ? {
+            po: await seedItemTrackingPo({ quantities: [qty], ...(input.category && { category: input.category }) }),
+            qcWarehouse: input.base.qcWarehouse, destination: input.base.destination, warehouses: input.base.warehouses,
+        }
+        : await seedItemQcContext({ ordered: [qty], ...(input.category && { category: input.category }) });
+    const created = await shipToQc(ctx, qty);
+    await receiveAtQc(ctx, created.slug, [{ qty }]);
+    let current = await countAllLots(created.slug);
+    const good = input.good ?? 0;
+    const reject = input.reject ?? 0;
+    if (good + reject > 0) {
+        const counted = current.items![0]!.lots[0]!;
+        current = (await incomingService.recordDecisions(created.slug, {
+            expected_version: current.version, idempotency_key: crypto.randomUUID(),
+            decision_items: [{ lot_slug: counted.slug, expected_lot_version: counted.version, good_qty: good, reject_qty: reject, ...(reject > 0 && { reason: "Reject fixture" }) }],
+        }, SYSTEM_ACTOR)).incoming;
+    }
+    const lot = current.items![0]!.lots[0]!;
+    const row = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { id: true } });
+    return { ctx, incoming: current, lotSlug: lot.slug, lotId: row.id };
+};
+
+/** The lot columns the issue and decision suites compare (same shape as the old-row `lotState`). */
+export const lotState = async (slug: string) => {
+    const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug } });
+    return {
+        version: lot.version, accepted: Number(lot.accepted_qty), good: Number(lot.good_qty), hold: Number(lot.hold_qty),
+        reject: Number(lot.reject_qty), allocated: Number(lot.allocated_good_qty), issued: Number(lot.issued_permanent_qty),
+        loan: Number(lot.loan_outstanding_qty),
+    };
+};
+
+/** The ledger balance of the item of a counted lot at Q (a missing row reads as zero). The ledger holds no HOLD at Q: an undecided lot is GOOD there. */
+export const ledgerAtQ = async (lot: CountedItemLot, condition: "GOOD" | "REJECT"): Promise<number> => {
+    const row = await prisma.itemStockBalance.findUnique({
+        where: { item_id_warehouse_id_stock_condition: { item_id: lot.ctx.po.item_ids[0]!, warehouse_id: lot.ctx.qcWarehouse.id, stock_condition: condition } },
+        select: { qty: true },
+    });
+    return Number(row?.qty ?? 0);
+};
+
+/**
+ * An item incoming that waits for the receive (AWAITING_RECEIPT) with the one Surat Jalan file of its shipment save. Pass
+ * `unlinked` for the cancel cases: BR10 refuses the cancel of an incoming linked to a shipment, so the setup cuts the link with a
+ * direct row update (the state a LEGACY incoming had).
+ */
+export const seedAwaitingItemIncoming = async (input: { unlinked?: boolean } = {}) => {
+    const ctx = await seedItemQcContext({ ordered: [100] });
+    const created = await shipToQc(ctx, 60);
+    if (input.unlinked) await prisma.qCIncoming.update({ where: { slug: created.slug }, data: { tracking_shipment_id: null } });
+    const incoming = await incomingService.detail(created.slug, SYSTEM_ACTOR);
+    return { ctx, incoming, slug: incoming.slug, version: incoming.version, initialSj: incoming.attachments![0]!.slug };
+};
 
 /** Removes the warehouses of this fixture, marks first. A warehouse that a row still holds stays (its slug is random). */
 export const cleanupQcItemFixture = async (): Promise<void> => {
