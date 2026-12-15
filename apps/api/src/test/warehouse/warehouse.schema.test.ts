@@ -43,6 +43,7 @@ describe("warehouse.schema", () => {
             name: "Gudang Jakarta",
             type: ["RAW_MATERIAL", "FINISH_GOODS"],
             stock_role: "STANDARD",
+            main_kind: null,
             opname_tolerance_pct: 0,
             address: null,
             latitude: null,
@@ -56,12 +57,23 @@ describe("warehouse.schema", () => {
         expect(ok.success).toBe(true);
     });
 
+    test("Response carries the main mark: null or a Warehouse type (N5)", () => {
+        const row = {
+            slug: "gudang-jakarta", name: "Gudang Jakarta", type: ["RAW_MATERIAL"], stock_role: "STANDARD", opname_tolerance_pct: 0,
+            address: null, latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
+        };
+        expect(ResponseWarehouseSchema.parse({ ...row, main_kind: "RAW_MATERIAL" }).main_kind).toBe("RAW_MATERIAL");
+        expect(ResponseWarehouseSchema.parse({ ...row, main_kind: null }).main_kind).toBeNull();
+        expect(ResponseWarehouseSchema.safeParse({ ...row, main_kind: "SEMI_FINISH" }).success).toBe(false);
+    });
+
     test("Response does not require outlets field (optional)", () => {
         const missing = ResponseWarehouseSchema.safeParse({
             slug: "gudang-x",
             name: "Gudang X",
             type: ["FINISH_GOODS"],
             stock_role: "STANDARD",
+            main_kind: null,
             opname_tolerance_pct: 0,
             address: null,
             latitude: null,

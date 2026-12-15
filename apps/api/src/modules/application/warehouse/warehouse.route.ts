@@ -1,10 +1,13 @@
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
-import { RequestWarehouseSchema, UpdateWarehouseSchema, QueryWarehouseSchema, ParamWarehouseSchema } from "./warehouse.schema.js";
+import { forbidActAs } from "../../../middleware/act-as.js";
+import {
+    RequestWarehouseSchema, UpdateWarehouseSchema, QueryWarehouseSchema, ParamWarehouseSchema, RequestWarehouseMainSchema,
+} from "./warehouse.schema.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
-    softDeleteHandler, restoreHandler, cleanHandler,
+    softDeleteHandler, restoreHandler, cleanHandler, setMainHandler,
 } from "./warehouse.controller.js";
 import stockOpnameRoute from "./stock-opname/stock-opname.route.js";
 import createToleranceRoute from "./stock-opname/tolerance/tolerance.route.js";
@@ -75,6 +78,17 @@ warehouseRoute.put("/:slug",
     validate("param", ParamWarehouseSchema),
     validate("json", UpdateWarehouseSchema),
     updateHandler,
+);
+
+// Main mark (supply BR9–BR13): the only writer of main_kind. Not scoped: the move also changes the old holder, so the
+// all scope is needed (AC19). An act-as session sets no mark (S14).
+warehouseRoute.post("/:slug/main",
+    requirePerm("warehouse:read"),
+    requirePerm("warehouse:update"),
+    forbidActAs,
+    validate("param", ParamWarehouseSchema),
+    validate("json", RequestWarehouseMainSchema),
+    setMainHandler,
 );
 
 warehouseRoute.get("/:slug",

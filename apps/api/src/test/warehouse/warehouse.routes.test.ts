@@ -52,7 +52,9 @@ describe("warehouse routes", () => {
     test("GET /:slug → 200 with the opname tolerance (default 0); unknown → 404", async () => {
         const ok = await app.request("/api/app/warehouse/rt-wh-jakarta", { headers: auth(superToken) });
         expect(ok.status).toBe(200);
-        expect((await ok.json()).data.opname_tolerance_pct).toBe(0);
+        const detail = (await ok.json()).data;
+        expect(detail.opname_tolerance_pct).toBe(0);
+        expect(detail.main_kind).toBeNull();
         const miss = await app.request("/api/app/warehouse/does-not-exist", { headers: auth(superToken) });
         expect(miss.status).toBe(404);
     });

@@ -29,6 +29,7 @@ describe("opname tolerance (BR24)", () => {
 
         expect(ResponseWarehouseSchema.safeParse(result).success).toBe(true);
         expect(result.opname_tolerance_pct).toBe(2.5);
+        expect(result.main_kind).toBeNull();
         const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: `${WH}std` } });
         expect(row.opname_tolerance_pct.toString()).toBe("2.5");
         expect(row.updated_by).toBe(ACTOR);
