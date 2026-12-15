@@ -158,6 +158,9 @@ const CATALOG = {
     itemStockFgApproveDispose: { key: "warehouse:item-stock:fg:approve-dispose", description: "Setujui pemusnahan Gudang Reject", group: "Gudang — Stok Item" },
     itemStockRmRead: { key: "warehouse:item-stock:rm:read", description: "Lihat stok RM item per gudang", group: "Gudang — Stok Item" },
     itemStockRmWrite: { key: "warehouse:item-stock:rm:write", description: "Sesuaikan dan impor saldo awal stok RM item", group: "Gudang — Stok Item" },
+    // S4-2c RM disposal at the QC Warehouse (po-qc-items BR47).
+    itemStockRmDispose: { key: "warehouse:item-stock:rm:dispose", description: "Buat, ubah, dan batalkan pemusnahan RM item di Gudang QC", group: "Gudang — Stok Item" },
+    itemStockRmApproveDispose: { key: "warehouse:item-stock:rm:approve-dispose", description: "Setujui pemusnahan RM item di Gudang QC", group: "Gudang — Stok Item" },
   },
   outlet: {
     read: { key: "outlet:read", description: "Lihat data outlet" },
@@ -236,6 +239,8 @@ const CATALOG = {
     issueReturn: { key: "qc:issue:return", description: "Catat pengembalian pinjaman", group: "QC — Goods Issue" },
     issueSettle: { key: "qc:issue:settle", description: "Selesaikan sisa pinjaman sebagai pemakaian", group: "QC — Goods Issue" },
     issueReverse: { key: "qc:issue:reverse", description: "Balik pengeluaran, pengembalian, atau penyelesaian", group: "QC — Goods Issue" },
+    // S4-2c release "Lepas ke Good" (BR48). The route also checks the PO category key (S05).
+    issueRelease: { key: "qc:issue:release", description: "Lepas stok REJECT pinjaman kembali ke GOOD", group: "QC — Goods Issue" },
     // S4-2 Penyerahan (po-qc-items api.md → Permission keys (S4-2)). Each route also checks the PO category key (S05).
     penyerahanRead: { key: "qc:penyerahan:read", description: "Lihat Penyerahan QC ke gudang utama", group: "QC — Penyerahan" },
     penyerahanSubmit: { key: "qc:penyerahan:submit", description: "Ajukan Penyerahan QC ke gudang utama", group: "QC — Penyerahan" },

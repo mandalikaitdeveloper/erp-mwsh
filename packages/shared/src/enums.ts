@@ -167,6 +167,8 @@ export const QCAuditEventType = [
   "ISSUE_SETTLEMENT_REVERSED", "HANDOVER_CREATED", "HANDOVER_REVISED", "HANDOVER_SUBMITTED", "HANDOVER_QC_APPROVED",
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
   "ATTACHMENT_ADDED", "ATTACHMENT_DELETED", "PENYERAHAN_POSTED", "PENYERAHAN_REVERSED",
+  // S4-2c release "Lepas ke Good" (BR48, M3).
+  "ISSUE_RELEASED", "ISSUE_RELEASE_REVERSED",
 ] as const;
 // S4-2 Penyerahan (po-qc-items data.md → Penyerahan tables): one step, no approval, no cancel (BR40, BR42).
 export const QCPenyerahanStatus = ["DRAFT", "POSTED", "REVERSED"] as const;

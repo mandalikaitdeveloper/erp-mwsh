@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {
   ParamQCIssueSchema,
+  QC_ISSUE_RELEASE_ERROR_CODE,
   QCIssueSourceConditionSchema,
   QueryQCIssueSchema,
+  RequestQCIssueReleaseReverseSchema,
+  RequestQCIssueReleaseSchema,
   RequestQCIssueSchema,
   ResponseQCIssueListSchema,
   ResponseQCIssueSchema,
@@ -182,6 +185,81 @@ describe("ResponseQCIssueSchema", () => {
     const { summary: _summary, ...withoutSummary } = issue;
     expect(ResponseQCIssueSchema.safeParse(withoutSummary).success).toBe(false);
     expect(ResponseQCIssueSchema.safeParse({ ...issue, summary: { ...issue.summary, outstanding_qty: -1 } }).success).toBe(false);
+  });
+});
+
+// S4-2c T4 (BR48, api.md → New endpoints (S4-2)): "Lepas ke Good" and its reversal.
+describe("RequestQCIssueReleaseSchema and RequestQCIssueReleaseReverseSchema (BR48)", () => {
+  const release = { expected_version: 3, idempotency_key: KEY, issue_item_slug: "issue-item-a", qty: 1.25, reason: "Barang layak pakai" };
+
+  test("a release needs the issue line, a quantity above 0 with 2 decimals, a reason, a version, and a key", () => {
+    expect(RequestQCIssueReleaseSchema.safeParse(release).success).toBe(true);
+    for (const field of ["issue_item_slug", "qty", "reason", "expected_version", "idempotency_key"] as const) {
+      const { [field]: _omitted, ...rest } = release;
+      expect(issuePaths(RequestQCIssueReleaseSchema.safeParse(rest)), field).toContain(field);
+    }
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, qty: 0 }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, qty: -1 }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, qty: 1.255 }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, reason: "   " }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, reason: "a\u0000b" }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, issue_item_slug: "" }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, idempotency_key: "not-a-uuid" }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, expected_version: 0 }).success).toBe(false);
+  });
+
+  test("a release refuses server-owned fields", () => {
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, occurred_on: "2026-12-15" }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, created_by: "spoof@test.local" }).success).toBe(false);
+  });
+
+  test("the reversal needs a version, a key, and a reason", () => {
+    const reverse = { expected_version: 4, idempotency_key: KEY, reason: "Salah lepas" };
+    expect(RequestQCIssueReleaseReverseSchema.safeParse(reverse).success).toBe(true);
+    for (const field of ["expected_version", "idempotency_key", "reason"] as const) {
+      const { [field]: _omitted, ...rest } = reverse;
+      expect(issuePaths(RequestQCIssueReleaseReverseSchema.safeParse(rest)), field).toContain(field);
+    }
+    expect(RequestQCIssueReleaseReverseSchema.safeParse({ ...reverse, reason: " " }).success).toBe(false);
+    expect(RequestQCIssueReleaseReverseSchema.safeParse({ ...reverse, qty: 1 }).success).toBe(false);
+  });
+
+  test("the release error codes", () => {
+    expect(QC_ISSUE_RELEASE_ERROR_CODE).toEqual({
+      QC_RELEASE_QTY_INVALID: "QC_RELEASE_QTY_INVALID",
+      QC_RELEASE_ALREADY_REVERSED: "QC_RELEASE_ALREADY_REVERSED",
+      QC_RELEASE_EXISTS: "QC_RELEASE_EXISTS",
+    });
+  });
+});
+
+describe("ResponseQCIssueSchema release fields (BR48, L212)", () => {
+  const line = {
+    slug: "issue-item-a", lot: lotReference, source_condition: "GOOD", issued_qty: 5, returned_qty: 2, settled_qty: 0,
+    outstanding_qty: 3, item_unit_qty: 2500, returns: [], settlements: [],
+  };
+  // ui.md → Section "Rilis ke Good": releases[] per issue line, as returns[] and settlements[] (items[] is detail only).
+  const releaseRow = {
+    slug: "release-a", qty: 1.5, reason: "Layak pakai", occurred_on: "2026-12-15",
+    created_by: "qc@test.local", created_at: "2026-12-15T02:00:00.000Z",
+    reversed_by: null, reversed_at: null, reverse_reason: null,
+  };
+
+  test("released_qty and releases[] on an issue line are optional", () => {
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [line] }).success).toBe(true);
+    const parsed = ResponseQCIssueSchema.parse({ ...issue, items: [{ ...line, released_qty: 1.5, releases: [releaseRow] }] });
+    expect(parsed.items?.[0]?.released_qty).toBe(1.5);
+    expect(parsed.items?.[0]?.releases?.[0]?.created_at).toBeInstanceOf(Date);
+    expect(parsed.items?.[0]?.releases?.[0]?.reversed_at).toBeNull();
+  });
+
+  test("a reversed release carries its reversal fields; bad quantities fail", () => {
+    const reversed = { ...releaseRow, reversed_by: "qc@test.local", reversed_at: "2026-12-16T02:00:00.000Z", reverse_reason: "Salah" };
+    expect(ResponseQCIssueSchema.parse({ ...issue, items: [{ ...line, releases: [reversed] }] }).items?.[0]?.releases?.[0]?.reversed_at)
+      .toBeInstanceOf(Date);
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...line, released_qty: -1 }] }).success).toBe(false);
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...line, released_qty: 1.255 }] }).success).toBe(false);
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...line, releases: [{ ...releaseRow, qty: 1.255 }] }] }).success).toBe(false);
   });
 });
 

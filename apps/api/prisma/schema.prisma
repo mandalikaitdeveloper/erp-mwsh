@@ -3448,6 +3448,9 @@ enum QCAuditEventType {
   // S4-2 Penyerahan (BR43): owner incoming_id, source_type 'QC_PENYERAHAN', source_id, lot_id.
   PENYERAHAN_POSTED
   PENYERAHAN_REVERSED
+  // S4-2 release "Lepas ke Good" (BR48, M3): owner issue_id, one event per release and per reversal.
+  ISSUE_RELEASED
+  ISSUE_RELEASE_REVERSED
 }
 
 // S4-2 Penyerahan (po-qc-items data.md, Penyerahan tables): one step, no approval, no cancel (BR40, BR42).
@@ -3888,6 +3891,9 @@ model QCIssueItem {
   // Old rows keep NULL; their group stays on the audit event.
   posting_group_id         String?        @unique @db.Uuid
   reverse_posting_group_id String?        @unique @db.Uuid
+  // S4-2 release (BR48, M3): returned quantity released REJECT to GOOD at the QC Warehouse; the release is its only writer.
+  // CHECK qc_issue_items_release_check (released_qty >= 0 AND released_qty <= returned_qty) is hand-written in M3.
+  released_qty             Decimal        @default(0) @db.Decimal(18, 2)
   created_at               DateTime       @default(now())
   updated_at               DateTime       @updatedAt
 
@@ -3895,6 +3901,7 @@ model QCIssueItem {
   lot         QCLot              @relation(fields: [lot_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_issue_items_lot_warehouse_fkey")
   returns     QCReturn[]
   settlements QCLoanSettlement[]
+  releases    QCIssueRelease[]
 
   @@unique([issue_id, lot_id, source_condition])
   @@unique([id, issue_id])
@@ -3948,6 +3955,34 @@ model QCLoanSettlement {
   @@index([issue_item_id])
   @@index([issue_id, created_at])
   @@map("qc_loan_settlements")
+}
+
+// S4-2 release "Lepas ke Good" (po-qc-items data.md, BR48, M3): returned LOAN goods from REJECT to GOOD at the QC Warehouse.
+// Item lines only. Never deleted; reversed once, whole, by the reversal fields on the row.
+// CHECKs (M3): qty > 0; reason not blank; reversal fields all null or all set.
+model QCIssueRelease {
+  id                       String    @id @default(uuid()) @db.Uuid
+  slug                     String    @unique @db.VarChar(255)
+  issue_id                 String    @db.Uuid
+  issue_item_id            String    @db.Uuid
+  qty                      Decimal   @db.Decimal(18, 2)
+  reason                   String    @db.VarChar(500)
+  posting_group_id         String    @unique @db.Uuid
+  occurred_on              DateTime  @db.Date
+  created_by               String    @db.VarChar(100)
+  created_by_id            String    @db.VarChar(36)
+  created_at               DateTime  @default(now())
+  reversed_by              String?   @db.VarChar(100)
+  reversed_by_id           String?   @db.VarChar(36)
+  reversed_at              DateTime?
+  reverse_reason           String?   @db.VarChar(500)
+  reverse_posting_group_id String?   @unique @db.Uuid
+
+  issue_item QCIssueItem @relation(fields: [issue_item_id, issue_id], references: [id, issue_id], onDelete: Restrict, map: "qc_issue_releases_issue_item_fkey")
+
+  @@index([issue_item_id])
+  @@index([issue_id, created_at])
+  @@map("qc_issue_releases")
 }
 
 // Reverses the issue, one return, or one settlement, once.
@@ -4946,7 +4981,8 @@ model ItemStockOutletReturnLine {
   @@map("item_stock_outlet_return_lines")
 }
 
-// Disposal "Pemusnahan" of FG REJECT with approval (item-stock data.md, S7e; README BR70). Never deleted; cancelled or approved.
+// Disposal "Pemusnahan" of REJECT with approval (item-stock data.md, S7e; README BR70). Never deleted; cancelled or approved.
+// S4-2 (po-qc-items data.md, BR47, M3): FG at a STANDARD or the QC Warehouse, RM at the QC Warehouse only (service rule).
 // CHECKs (migration 2): reason not blank; approval fields set only and always when APPROVED; cancel fields only and always when CANCELLED.
 model ItemStockDisposal {
   id                        String                  @id @default(uuid()) @db.Uuid
@@ -4954,6 +4990,8 @@ model ItemStockDisposal {
   document_number           String                  @unique @db.VarChar(30)
   version                   Int                     @default(1)
   status                    ItemStockDisposalStatus @default(WAITING_APPROVAL)
+  // S4-2 (M3): the type of the document; rows before M3 are FG. The composite FK of the lines pins each line to it.
+  item_type                 ItemType                @default(FG)
   warehouse_id              String
   occurred_on               DateTime                @db.Date
   reason                    String                  @db.VarChar(500)
@@ -4978,6 +5016,8 @@ model ItemStockDisposal {
   attachments ItemStockDocumentAttachment[]
 
   @@unique([idempotency_scope, idempotency_key], map: "item_stock_disposals_idempotency_key")
+  // S4-2 (M3): target of the composite FK (disposal_id, item_type) of ItemStockDisposalLine.
+  @@unique([id, item_type])
   @@index([warehouse_id, created_at])
   @@index([status, created_at])
   @@index([created_at])
@@ -4986,8 +5026,9 @@ model ItemStockDisposal {
   @@map("item_stock_disposals")
 }
 
-// One FG item line of a disposal. reserved_qty = qty while WAITING_APPROVAL, 0 after approval or cancel.
-// CHECKs (migration 2): item_type FG, qty > 0 and whole, reserved_qty >= 0, whole, and <= qty.
+// One item line of a disposal. reserved_qty = qty while WAITING_APPROVAL, 0 after approval or cancel.
+// S4-2 (M3): the composite FK (disposal_id, item_type) pins the line type to the document type (replaces the FK on disposal_id).
+// CHECKs (M3 replaces migration 2): qty > 0, whole for FG; reserved_qty >= 0, <= qty, whole for FG. RM keeps 2 decimals (column scale).
 model ItemStockDisposalLine {
   id           String   @id @default(uuid()) @db.Uuid
   disposal_id  String   @db.Uuid
@@ -4998,7 +5039,7 @@ model ItemStockDisposalLine {
   created_at   DateTime @default(now())
   updated_at   DateTime @updatedAt
 
-  disposal ItemStockDisposal @relation(fields: [disposal_id], references: [id], onDelete: Cascade)
+  disposal ItemStockDisposal @relation(fields: [disposal_id, item_type], references: [id, item_type], onDelete: Cascade)
   item     Item              @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([disposal_id, item_id])

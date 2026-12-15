@@ -23,7 +23,19 @@ import {
   QCTimelineEventSchema,
   QCVersionSchema,
   QCWarehouseReferenceSchema,
+  refuseNulCharacter,
 } from "../incoming/incoming.schema.js";
+
+// ─── Error codes (po-qc-items api.md → Error codes (S4-2), BR48) ─────────────
+export const QC_ISSUE_RELEASE_ERROR_CODE = {
+  // 422: a release above the returned quantity not released, or on a CONSUMPTION issue.
+  QC_RELEASE_QTY_INVALID: "QC_RELEASE_QTY_INVALID",
+  // 409: a second reversal of a release (D12).
+  QC_RELEASE_ALREADY_REVERSED: "QC_RELEASE_ALREADY_REVERSED",
+  // 409: a return reversal that would leave the returned quantity below the released quantity.
+  QC_RELEASE_EXISTS: "QC_RELEASE_EXISTS",
+} as const;
+export type QCIssueReleaseErrorCode = (typeof QC_ISSUE_RELEASE_ERROR_CODE)[keyof typeof QC_ISSUE_RELEASE_ERROR_CODE];
 
 // ─── Request items ───────────────────────────────────────────────────────────
 // Goods Issue takes GOOD or HOLD stock only. REJECT stock stays in QC custody (user decision 19 October 2026).
@@ -112,7 +124,40 @@ export function validateQCIssueRequest(value: QCIssueRequestRules, ctx: z.Refine
   });
 }
 
+// ─── Request: release "Lepas ke Good" and its reversal (S4-2c, BR48) ──────────
+// One LOAN issue line, REJECT to GOOD at the QC Warehouse, quantity in the line unit. The server sets the date and the
+// actor and checks returned − released (422 QC_RELEASE_QTY_INVALID) and the item-unit quantity (BR15).
+export const RequestQCIssueReleaseSchema = z.strictObject({
+  expected_version: QCVersionSchema,
+  idempotency_key: QCIdempotencyKeySchema,
+  issue_item_slug: StockSlugSchema,
+  qty: RMStockQuantitySchema,
+  reason: refuseNulCharacter(StockReasonSchema),
+});
+export type RequestQCIssueReleaseDTO = z.input<typeof RequestQCIssueReleaseSchema>;
+
+// Reversal of one release, once, whole. The route param event_slug names the release.
+export const RequestQCIssueReleaseReverseSchema = z.strictObject({
+  expected_version: QCVersionSchema,
+  idempotency_key: QCIdempotencyKeySchema,
+  reason: refuseNulCharacter(StockReasonSchema),
+});
+export type RequestQCIssueReleaseReverseDTO = z.input<typeof RequestQCIssueReleaseReverseSchema>;
+
 // ─── Response ────────────────────────────────────────────────────────────────
+// S4-2c (BR48, ui.md → Section "Rilis ke Good"): one release of an issue line; the reversal fields are null until reversed.
+const QCIssueReleaseResponseSchema = z.object({
+  slug: z.string(),
+  qty: RMStockBalanceQuantitySchema,
+  reason: z.string(),
+  occurred_on: StockBusinessDateSchema,
+  created_by: z.string(),
+  created_at: zDate,
+  reversed_by: z.string().nullable(),
+  reversed_at: zDate.nullable(),
+  reverse_reason: z.string().nullable(),
+});
+
 const QCIssueReturnResponseSchema = z.object({
   slug: z.string(),
   qty: RMStockBalanceQuantitySchema,
@@ -146,6 +191,9 @@ const QCIssueItemResponseSchema = z.object({
   item_unit_qty: z.number().nonnegative(),
   returns: z.array(QCIssueReturnResponseSchema),
   settlements: z.array(QCIssueSettlementResponseSchema),
+  // S4-2c (BR48): optional in the contract lock (L212); the release task fills them.
+  released_qty: RMStockBalanceQuantitySchema.optional(),
+  releases: z.array(QCIssueReleaseResponseSchema).optional(),
 });
 
 const QCIssueCorrectionResponseSchema = z.object({
@@ -224,7 +272,7 @@ export type QueryQCIssueDTO = z.infer<typeof QueryQCIssueSchema>;
 export const ResponseQCIssueListSchema = zPaginated(ResponseQCIssueSchema, QueryQCIssueSchema);
 export type ResponseQCIssueListDTO = z.infer<typeof ResponseQCIssueListSchema>;
 
-// event_slug: return or settlement slug on the event reverse routes.
+// event_slug: return, settlement, or release slug on the event reverse routes.
 export const ParamQCIssueSchema = z.object({
   slug: StockSlugSchema,
   event_slug: StockSlugSchema.optional(),

@@ -87,7 +87,9 @@ describe("QC enums", () => {
     expect(QCApprovalDecision).toEqual(["APPROVED", "REJECTED"]);
     expect(QCAttachmentOwnerType).toEqual(["INCOMING", "ISSUE", "HANDOVER"]);
     // S4-2b T4 (BR43): PENYERAHAN_POSTED and PENYERAHAN_REVERSED join the 24 earlier values.
-    expect(QCAuditEventType).toHaveLength(26);
+    // S4-2c T4 (BR48): ISSUE_RELEASED and ISSUE_RELEASE_REVERSED make 28.
+    expect(QCAuditEventType).toHaveLength(28);
+    expect(QCAuditEventType.slice(-2)).toEqual(["ISSUE_RELEASED", "ISSUE_RELEASE_REVERSED"]);
   });
 
   test("enum schemas reject unknown values", () => {
