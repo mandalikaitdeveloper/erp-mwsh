@@ -40,7 +40,8 @@ function OpnameLoadError({ onRetry }: { onRetry: () => void }) {
 
 // Tab Stock Opname of Detail Gudang (ui.md → Detail Gudang, tab Stock Opname): the active opname with its card, then the history.
 export function WarehouseOpnameSection({ warehouse, opnamePage, onOpnamePageChange }: WarehouseOpnameSectionProps) {
-    if (warehouse.stock_role !== "STANDARD" || warehouse.deleted_at) return null;
+    // STANDARD and QC_INCOMING take an opname (N8, AC63); the QC Warehouse counts GOOD only (BR49).
+    if (warehouse.deleted_at) return null;
     return (
         <Can perm={PERMISSIONS.warehouse.opnameRead}>
             <OpnameSection key={warehouse.slug} warehouse={warehouse} opnamePage={opnamePage} onOpnamePageChange={onOpnamePageChange} />

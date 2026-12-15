@@ -71,7 +71,7 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
         <div className="flex w-full min-w-0 flex-col gap-5">
             <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">{stockTitleOf(type)}</h1>
-                {type === "fg" && <StockDocumentsMenu />}
+                <StockDocumentsMenu type={type} />
             </header>
 
             {staleAfterSave && (

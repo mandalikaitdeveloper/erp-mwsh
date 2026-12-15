@@ -17,8 +17,8 @@ describe("visibleWarehouseDetailTabs", () => {
         expect(visibleWarehouseDetailTabs(ACTIVE_STANDARD, { stockRead: false, transferRead: false, opnameRead: false })).toEqual(["network", "info"]);
     });
 
-    it("hides Transfer for a QC_INCOMING Warehouse", () => {
-        expect(visibleWarehouseDetailTabs({ stock_role: "QC_INCOMING", deleted_at: null }, FULL)).toEqual(["stock", "network", "info"]);
+    it("hides Transfer for a QC_INCOMING Warehouse (BR50)", () => {
+        expect(visibleWarehouseDetailTabs({ stock_role: "QC_INCOMING", deleted_at: null }, FULL)).not.toContain("transfer");
     });
 
     it("keeps only master data tabs for a Warehouse in the trash", () => {
@@ -36,8 +36,12 @@ describe("visibleWarehouseDetailTabs", () => {
         expect(visibleWarehouseDetailTabs({ ...ACTIVE_STANDARD, deleted_at: new Date("2026-01-03") }, FULL)).not.toContain("opname");
     });
 
-    it("hides the tab Stock Opname for a QC_INCOMING Warehouse (AC29, BR22 STANDARD only)", () => {
-        expect(visibleWarehouseDetailTabs({ stock_role: "QC_INCOMING", deleted_at: null }, FULL)).not.toContain("opname");
+    it("shows the tab Stock Opname for a QC_INCOMING Warehouse (AC63, BR49)", () => {
+        expect(visibleWarehouseDetailTabs({ stock_role: "QC_INCOMING", deleted_at: null }, FULL)).toEqual(["stock", "opname", "network", "info"]);
+    });
+
+    it("hides the tab Stock Opname for a QC_INCOMING Warehouse in the trash", () => {
+        expect(visibleWarehouseDetailTabs({ stock_role: "QC_INCOMING", deleted_at: new Date("2026-01-03") }, FULL)).not.toContain("opname");
     });
 
     it("hides the tab Stock Opname without warehouse:opname:read (AC29)", () => {
