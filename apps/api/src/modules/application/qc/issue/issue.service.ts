@@ -1,12 +1,11 @@
 import { Prisma, type QCIssueStatus, type QCIssueType, type StockCondition } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError } from "../../../../lib/errors.js";
-import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
-import { DIRECT_STOCK_SHORT_MESSAGE, directEntry, directTargets, postDirectStock, type DirectTarget } from "../internal/direct-stock.shared.js";
+import type { ItemStockEntry } from "../../../../lib/item-stock-ledger.js";
+import { itemQtyOfLine, postItemQcGroups, readItemLines } from "../internal/direct-stock.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
-    assertFgWholeQuantities,
     assertLotCategories,
     assertWarehouseNotArchived,
     dateOnly,
@@ -14,7 +13,7 @@ import {
     findQcReplay,
     insufficientBalance,
     isConcurrentUniqueViolation,
-    lockLotsWithIncomings,
+    lockItemLotsWithIncomings,
     lotReferenceSelect,
     nextQcNumbers,
     postingConflict,
@@ -37,7 +36,7 @@ import {
     toQty,
     writeAuditEvents,
     ZERO,
-    type LockedLot,
+    type LockedItemLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
@@ -46,8 +45,10 @@ import {
 import { ResponseQCIssueSchema, type QueryQCIssueDTO, type ResponseQCIssueDTO } from "./issue.schema.js";
 
 // Goods Issue: permanent consumption or loan from QC custody, without a mandatory approval.
+// S4-2b: it serves item lots at the QC Warehouse Q only (BR3). An issue line moves GOOD to REJECT at Q in the item unit, one posting
+// group per line (BR32, BR33); a LOAN return moves no stock; a settlement removes REJECT; each reversal posts the opposite entries.
 // Lock order: Incoming documents of the lots, lots, the issue document, the number lock, the warehouse
-// share lock, then the ledger. QC debits post on the server date (contract §7, plan Q06 verification).
+// share lock, then the item rows (the ledger helper takes the last two, N4).
 
 export type IssueResult = { issue: ResponseQCIssueDTO; replayed: boolean };
 type IssueItemInput = { lot_slug: string; expected_lot_version: number; source_condition: StockCondition; qty: number };
@@ -248,9 +249,9 @@ async function storedReplay(idempotency: QCIdempotency, actor: QCActor): Promise
 type LockedIssue = { id: string; type: QCIssueType; status: QCIssueStatus; version: number; qc_warehouse_id: string };
 
 /** Locks the Incoming documents and lots of an issue, then the issue row (global lock order). */
-async function lockIssueWithLots(tx: QCClient, issueId: string): Promise<{ issue: LockedIssue; lots: Map<string, LockedLot> }> {
+async function lockIssueWithLots(tx: QCClient, issueId: string): Promise<{ issue: LockedIssue; lots: Map<string, LockedItemLot> }> {
     const items = await tx.qCIssueItem.findMany({ where: { issue_id: issueId }, select: { lot_id: true } });
-    const lots = await lockLotsWithIncomings(tx, items.map((item) => item.lot_id));
+    const lots = await lockItemLotsWithIncomings(tx, items.map((item) => item.lot_id));
     const [issue] = await tx.$queryRaw<LockedIssue[]>`
         SELECT id, type, status, version, qc_warehouse_id FROM qc_issues WHERE id = ${issueId}::uuid FOR UPDATE
     `;
@@ -258,8 +259,11 @@ async function lockIssueWithLots(tx: QCClient, issueId: string): Promise<{ issue
     return { issue, lots: new Map(lots.map((lot) => [lot.id, lot])) };
 }
 
+/** BR3: a goods issue of item lots only. An issue of old lots (RM key) never shows, counts, or changes. */
+const itemIssueWhere = { items: { some: { lot: { item_id: { not: null } } } } } satisfies Prisma.QCIssueWhereInput;
+
 async function findIssueIdentity(slug: string): Promise<{ id: string }> {
-    const identity = await prisma.qCIssue.findUnique({ where: { slug }, select: { id: true } });
+    const identity = await prisma.qCIssue.findFirst({ where: { slug, ...itemIssueWhere }, select: { id: true } });
     if (!identity) throw qcNotFound("Goods Issue tidak ditemukan");
     return identity;
 }
@@ -272,31 +276,19 @@ async function assertIssueCategories(tx: QCClient, issueId: string, actor: QCAct
 const conditionChange = (condition: StockCondition, delta: Prisma.Decimal) =>
     condition === "GOOD" ? { good: delta } : condition === "HOLD" ? { hold: delta } : { reject: delta };
 
-/** Part B: the lot of a DIRECT incoming; its GOOD sits at the destination (BR15). */
-const isDirect = (lot: LockedLot): boolean => lot.incoming.coverage_rule === "DIRECT";
-
 /** Free quantity of one condition: GOOD that is allocated (reserved) is not free (QC-14). */
-const freeOf = (lot: LockedLot, condition: StockCondition): Prisma.Decimal =>
+const freeOf = (lot: LockedItemLot, condition: StockCondition): Prisma.Decimal =>
     condition === "GOOD" ? lot.good_qty.minus(lot.allocated_good_qty) : condition === "HOLD" ? lot.hold_qty : lot.reject_qty;
 
-/** One ledger entry of a lot: the QC warehouse, or the destination of a DIRECT lot found in `targets`. */
-const ledgerEntry = (
-    lot: LockedLot,
-    condition: StockCondition,
-    period: Date,
-    delta: Prisma.Decimal,
-    targets: ReadonlyMap<string, DirectTarget> = new Map(),
-): StockPostingEntry => {
-    const target = targets.get(lot.id);
-    if (target) return directEntry(target, condition, period, delta);
-    return { entity_type: "RM", entity_id: lot.rm_id, location_id: lot.qc_warehouse_id, stock_condition: condition, period_month: period, delta };
-};
-
-async function assertQcWarehouse(tx: QCClient, warehouseId: string): Promise<void> {
-    if ((await lockStockWarehouse(tx, warehouseId)) !== "QC_INCOMING") {
-        throw new BadRequestError("Gudang Goods Issue wajib gudang QC_INCOMING", "WAREHOUSE_STOCK_ROLE_INVALID");
-    }
-}
+/**
+ * The two item-ledger entries of one issue line at Q (BR33): GOOD leaves and REJECT arrives by `itemQty` (the opposite pair for a
+ * reversal). The ledger holds no HOLD at Q: an undecided lot stays GOOD there, so a HOLD line moves the same entries.
+ */
+const issuePair = (lot: LockedItemLot, qcWarehouseId: string, itemQty: Prisma.Decimal): ItemStockEntry[] => [
+    { item_id: lot.item_id, item_type: lot.item_type, warehouse_id: qcWarehouseId, stock_condition: "GOOD", delta: itemQty.negated() },
+    { item_id: lot.item_id, item_type: lot.item_type, warehouse_id: qcWarehouseId, stock_condition: "REJECT", delta: itemQty },
+];
+const reversePair = (lot: LockedItemLot, qcWarehouseId: string, itemQty: Prisma.Decimal): ItemStockEntry[] => issuePair(lot, qcWarehouseId, itemQty.negated());
 
 type LotChange = { lotId: string; good?: Prisma.Decimal; hold?: Prisma.Decimal; reject?: Prisma.Decimal; issued?: Prisma.Decimal; loan?: Prisma.Decimal };
 const LOT_COLUMNS = ["good", "hold", "reject", "issued", "loan"] as const;
@@ -335,7 +327,7 @@ export const list = async (query: QueryQCIssueDTO, actor: QCActor): Promise<Pagi
     const { skip, take } = GetPagination(query.page, query.take);
     const categories = readablePurchaseCategories(actor);
     if (categories.length === 0) return { items: [], total: 0, page: query.page, take, query };
-    const and: Prisma.QCIssueWhereInput[] = [];
+    const and: Prisma.QCIssueWhereInput[] = [itemIssueWhere];
     // ADR 0026 §3 (Q1): with every category readable the filter is a tautology, so skip it.
     if (!readsEveryPurchaseCategory(categories)) {
         and.push({ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } });
@@ -363,7 +355,7 @@ export const list = async (query: QueryQCIssueDTO, actor: QCActor): Promise<Pagi
 };
 
 export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIssueDTO> => {
-    const row = await prisma.qCIssue.findUnique({ where: { slug }, include: issueInclude });
+    const row = await prisma.qCIssue.findFirst({ where: { slug, ...itemIssueWhere }, include: issueInclude });
     if (!row) throw qcNotFound("Goods Issue tidak ditemukan");
     assertLotCategories(actor, row.items.map((item) => item.lot));
     return mapIssue(row);
@@ -396,52 +388,42 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
     const documentDate = resolveBusinessDate(data.occurred_on);
     const posting = serverBusinessDate();
     if (data.type === "CONSUMPTION" && !reason) throw stateInvalid("Alasan wajib diisi untuk pengeluaran permanen");
-    const identities = await prisma.qCLot.findMany({ where: { slug: { in: data.items.map((item) => item.lot_slug) } }, select: { id: true, slug: true } });
+    // BR3: a lot of an old row (RM key) is not found.
+    const identities = await prisma.qCLot.findMany({ where: { slug: { in: data.items.map((item) => item.lot_slug) }, item_id: { not: null } }, select: { id: true, slug: true } });
     if (identities.length !== new Set(data.items.map((item) => item.lot_slug)).size) throw qcNotFound("Lot tidak ditemukan");
     const lotIdBySlug = new Map(identities.map((lot) => [lot.slug, lot.id]));
 
     return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
-        const locked = new Map((await lockLotsWithIncomings(tx, identities.map((lot) => lot.id))).map((lot) => [lot.id, lot]));
+        const locked = new Map((await lockItemLotsWithIncomings(tx, identities.map((lot) => lot.id))).map((lot) => [lot.id, lot]));
         const references = await tx.qCLot.findMany({ where: { id: { in: [...locked.keys()] } }, select: lotReferenceSelect });
         assertLotCategories(actor, references);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.issue_id) return null;
 
-        // Part B: the destination of each DIRECT lot of the request (A4). A legacy lot has no entry here.
-        const targets = await directTargets(tx, [...locked.values()].filter(isDirect));
-        const rows = data.items.map((item) => {
+        const lines = await readItemLines(tx, [...locked.values()].map((lot) => lot.po_item_id));
+        const rows = data.items.map((item, index) => {
             const lot = locked.get(lotIdBySlug.get(item.lot_slug)!)!;
-            const target = targets.get(lot.id);
-            // A4: a DIRECT lot issues GOOD of its destination only; its HOLD waits for the QC decision.
-            if (target && item.source_condition !== "GOOD") throw new BadRequestError("Lot gudang tujuan hanya dikeluarkan dari stok GOOD", "QC_ISSUE_CONDITION_INVALID");
             if (lot.receive_corrections.length > 0) throw stateInvalid(`Lot ${lot.lot_code} sudah dikoreksi penerimaannya`);
             // Spec A3: Goods Issue starts after the quantity count, so a sample never looks like a supplier shortage.
             if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
             if (lot.version !== item.expected_lot_version) throw staleVersion();
             const qty = new Prisma.Decimal(item.qty);
-            // Kertas Tester (FG lot) rule: an FG lot moves in whole units only.
-            assertFgWholeQuantities(target ? target.kind : lot.incoming.destination_kind, [qty]);
+            // BR15: the item-unit quantity is whole for an FG item and has at most 2 decimals for an RM item; checked before the ledger.
+            const itemQty = itemQtyOfLine(lines.get(lot.po_item_id)!, qty, ["items", index, "qty"]);
             if (qty.gt(freeOf(lot, item.source_condition))) {
-                throw insufficientBalance(target ? DIRECT_STOCK_SHORT_MESSAGE : `Saldo ${item.source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);
+                throw insufficientBalance(`Saldo ${item.source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);
             }
-            return { item, lot, qty };
+            return { item, lot, qty, itemQty };
         });
-        if (targets.size > 0) {
-            // A DIRECT Goods Issue takes GOOD from one destination; the header keeps the QC warehouse of its first lot.
-            if (rows.some((row) => !targets.has(row.lot.id))) throw stateInvalid("Goods Issue tidak boleh mencampur lot gudang tujuan dan lot lama");
-            if (new Set([...targets.values()].map((target) => target.location_id)).size !== 1) throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang tujuan");
-        } else if (new Set(rows.map((row) => row.lot.qc_warehouse_id)).size !== 1) {
-            throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang QC");
-        }
+        // BR35: every lot sits at the one QC Warehouse Q.
+        if (new Set(rows.map((row) => row.lot.qc_warehouse_id)).size !== 1) throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang QC");
         const qcWarehouseId = rows[0]!.lot.qc_warehouse_id;
 
         const [issueNumber] = await nextQcNumbers(tx, "QCG");
-        if (targets.size === 0) await assertQcWarehouse(tx, qcWarehouseId);
-        const postingGroupId = crypto.randomUUID();
-        const entries = rows.map(({ item, lot, qty }) => ledgerEntry(lot, item.source_condition, posting.period, qty.negated(), targets));
-        const ledgerContext = { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Goods Issue ${issueNumber}` };
-        if (targets.size > 0) await postDirectStock(tx, entries, ledgerContext);
-        else await postStockEntries(tx, entries, ledgerContext);
+        // BR32, BR33: one posting group per issue line, GOOD − and REJECT + at Q (the ledger helper locks the Warehouse, then the item rows).
+        const postings = await postItemQcGroups(tx, rows.map(({ lot, itemQty }) => issuePair(lot, qcWarehouseId, itemQty)), {
+            actor: actor.email, reason: () => `QC Goods Issue ${issueNumber}`,
+        });
         const issue = await tx.qCIssue.create({
             data: {
                 slug: `qcg-${crypto.randomUUID()}`,
@@ -462,9 +444,9 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             select: { id: true },
         });
         await tx.qCIssueItem.createMany({
-            data: rows.map(({ item, lot, qty }) => ({
+            data: rows.map(({ item, lot, qty }, index) => ({
                 slug: `qcgi-${crypto.randomUUID()}`, issue_id: issue.id, lot_id: lot.id, qc_warehouse_id: qcWarehouseId,
-                source_condition: item.source_condition, issued_qty: qty,
+                source_condition: item.source_condition, issued_qty: qty, posting_group_id: postings[index]!.posting_group_id,
             })),
         });
         await applyLotChanges(tx, rows.map(({ item, lot, qty }) => ({
@@ -473,10 +455,13 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             ...(data.type === "LOAN" ? { loan: qty } : { issued: qty }),
         })));
         await refreshIncomingStatuses(tx, [...new Set(rows.map((row) => row.lot.incoming_id))]);
-        await writeAuditEvents(tx, [{
-            event_type: "ISSUE_POSTED", owner: { issue_id: issue.id }, actor, idempotency, posting_group_id: postingGroupId,
-            payload: { type: data.type, purpose: data.purpose, items: rows.map(({ lot, item, qty }) => ({ lot: lot.lot_code, condition: item.source_condition, qty: qty.toFixed(2) })) },
-        }]);
+        // One event per issue line keeps its posting group on the audit trail (BR32); the idempotency key rides the first event.
+        await writeAuditEvents(tx, rows.map(({ lot, item, qty }, index) => ({
+            event_type: "ISSUE_POSTED" as const, owner: { issue_id: issue.id }, actor, lot_id: lot.id,
+            posting_group_id: postings[index]!.posting_group_id,
+            ...(index === 0 && { idempotency }),
+            payload: { type: data.type, purpose: data.purpose, lot: lot.lot_code, condition: item.source_condition, qty: qty.toFixed(2) },
+        })));
         return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));
 };
@@ -512,42 +497,41 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         if (issue.version !== data.expected_version) throw staleVersion();
         const items = await tx.qCIssueItem.findMany({ where: { issue_id: issue.id, slug: { in: data.event_items.map((row) => row.issue_item_slug) } } });
         if (items.length !== data.event_items.length) throw qcNotFound("Item Goods Issue tidak ditemukan");
-        // Part B: the destinations of the DIRECT lots of this Goods Issue (the return refills GOOD there, BR17).
-        const targets = await directTargets(tx, [...lots.values()].filter(isDirect));
-        const rows = data.event_items.map((row) => {
+        const lines = await readItemLines(tx, [...lots.values()].map((lot) => lot.po_item_id));
+        const rows = data.event_items.map((row, index) => {
             const item = items.find((entry) => entry.slug === row.issue_item_slug)!;
             const lot = lots.get(item.lot_id)!;
             if (lot.version !== row.expected_lot_version) throw staleVersion();
             const qty = new Prisma.Decimal(row.qty);
-            assertFgWholeQuantities(targets.get(lot.id)?.kind ?? lot.incoming.destination_kind, [qty]);
+            // BR15: the item-unit quantity of the event is valid before anything posts.
+            const itemQty = itemQtyOfLine(lines.get(lot.po_item_id)!, qty, ["event_items", index, "qty"]);
             // returned + settled never exceeds issued (QC-12).
             if (qty.gt(outstandingOf(item, issue.type))) throw quantityMismatch("Jumlah melebihi sisa pinjaman yang belum kembali");
-            return { item, lot, qty, id: crypto.randomUUID() };
+            return { item, lot, qty, itemQty, id: crypto.randomUUID() };
         });
 
-        const postingGroupId = kind === "RETURN" ? crypto.randomUUID() : null;
+        // BR33: a return moves no stock (the quantity stays REJECT at Q and moves to the lot REJECT bucket); a settlement removes
+        // REJECT at Q in its own posting group (BR32).
+        let settlementGroups: string[] = [];
+        if (kind === "SETTLEMENT") {
+            const postings = await postItemQcGroups(tx, rows.map(({ lot, itemQty }) => [
+                { item_id: lot.item_id, item_type: lot.item_type, warehouse_id: issue.qc_warehouse_id, stock_condition: "REJECT" as const, delta: itemQty.negated() },
+            ]), { actor: actor.email, reason: () => "QC loan settlement" });
+            settlementGroups = postings.map((entry) => entry.posting_group_id);
+        }
         if (kind === "RETURN") {
-            // A return goes to HOLD so that its release is an explicit decision (spec A6). A DIRECT lot returns to GOOD (BR17).
-            const returnContext = { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC loan return" };
-            const returnEntries = rows.map(({ lot, qty }) => ledgerEntry(lot, targets.has(lot.id) ? "GOOD" : "HOLD", posting.period, qty, targets));
-            if (targets.size > 0) {
-                await postDirectStock(tx, returnEntries, returnContext);
-            } else {
-                await assertQcWarehouse(tx, issue.qc_warehouse_id);
-                await postStockEntries(tx, returnEntries, returnContext);
-            }
             await tx.qCReturn.createMany({
                 data: rows.map(({ id, item, qty }) => ({
                     id, slug: `qcr-${crypto.randomUUID()}`, issue_id: issue.id, issue_item_id: item.id, qty,
-                    notes: "notes" in data ? data.notes?.trim() || null : null, posting_group_id: postingGroupId!,
+                    notes: "notes" in data ? data.notes?.trim() || null : null,
                     occurred_on: posting.date, created_by: actor.email, created_by_id: actor.id,
                 })),
             });
         } else {
-            // A settlement turns the loan into consumption; QC stock does not change a second time (QC-13).
             await tx.qCLoanSettlement.createMany({
-                data: rows.map(({ id, item, qty }) => ({
+                data: rows.map(({ id, item, qty }, index) => ({
                     id, slug: `qcs-${crypto.randomUUID()}`, issue_id: issue.id, issue_item_id: item.id, qty, reason: reason!,
+                    posting_group_id: settlementGroups[index]!,
                     occurred_on: posting.date, created_by: actor.email, created_by_id: actor.id,
                 })),
             });
@@ -567,8 +551,8 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         await applyLotChanges(tx, rows.map(({ lot, qty }) => ({
             lotId: lot.id,
             loan: qty.negated(),
-            // A DIRECT return refills the decided GOOD of the lot (BR17); a legacy return goes to HOLD.
-            ...(kind === "RETURN" ? (targets.has(lot.id) ? { good: qty } : { hold: qty }) : { issued: qty }),
+            // BR33: a returned quantity stays REJECT in QC custody until a release; a settled quantity becomes consumption.
+            ...(kind === "RETURN" ? { reject: qty } : { issued: qty }),
         })));
         await refreshIssueStatus(tx, issue);
         await refreshIncomingStatuses(tx, [...new Set(rows.map((row) => row.lot.incoming_id))]);
@@ -576,7 +560,7 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
             event_type: kind === "RETURN" ? "ISSUE_RETURNED" as const : "ISSUE_SETTLED" as const,
             owner: { issue_id: issue.id }, actor, lot_id: lot.id,
             source_type: kind === "RETURN" ? "QC_RETURN" : "QC_LOAN_SETTLEMENT", source_id: id,
-            posting_group_id: postingGroupId,
+            posting_group_id: kind === "SETTLEMENT" ? settlementGroups[index]! : null,
             ...(index === 0 && { idempotency }),
             payload: { qty: qty.toFixed(2) },
         })));
@@ -621,15 +605,18 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         if (items.some((item) => item.returns.length > 0 || item.settlements.length > 0)) {
             throw downstreamExists("Balik pengembalian dan penyelesaian pinjaman terlebih dahulu");
         }
-        // Part B: the destinations of the DIRECT lots of this Goods Issue; their GOOD comes back there.
-        const targets = await directTargets(tx, [...lots.values()].filter(isDirect));
-        if (targets.size === 0) await assertQcWarehouse(tx, issue.qc_warehouse_id);
         await assertWarehouseNotArchived(tx, issue.qc_warehouse_id);
-        const postingGroupId = crypto.randomUUID();
-        const reversalEntries = items.map((item) => ledgerEntry(lots.get(item.lot_id)!, item.source_condition, posting.period, item.issued_qty, targets));
-        const reversalContext = { posting_group_id: postingGroupId, actor: actor.email, reason: "QC Goods Issue reversal" };
-        if (targets.size > 0) await postDirectStock(tx, reversalEntries, reversalContext);
-        else await postStockEntries(tx, reversalEntries, reversalContext);
+        // BR33, BR32: GOOD comes back and REJECT leaves at Q, one posting group per issue line (the opposite entries of its issue).
+        const lines = await readItemLines(tx, [...lots.values()].map((lot) => lot.po_item_id));
+        const postings = await postItemQcGroups(tx, items.map((item) => {
+            const lot = lots.get(item.lot_id)!;
+            return reversePair(lot, issue.qc_warehouse_id, itemQtyOfLine(lines.get(lot.po_item_id)!, item.issued_qty, ["issued_qty"]));
+        }), { actor: actor.email, reason: () => "QC Goods Issue reversal" });
+        await tx.$executeRaw`
+            UPDATE qc_issue_items AS item SET reverse_posting_group_id = change.group_id, updated_at = NOW() AT TIME ZONE 'UTC'
+            FROM (VALUES ${Prisma.join(items.map((item, index) => Prisma.sql`(${item.id}::uuid, ${postings[index]!.posting_group_id}::uuid)`))}) AS change(id, group_id)
+            WHERE item.id = change.id
+        `;
         await applyLotChanges(tx, items.map((item) => ({
             lotId: item.lot_id,
             ...conditionChange(item.source_condition, item.issued_qty),
@@ -638,8 +625,9 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         const correctionId = crypto.randomUUID();
         await tx.qCIssueCorrection.create({
             data: {
+                // The groups sit on the lines (`qc_issue_items.reverse_posting_group_id`, BR32); the header correction has none.
                 id: correctionId, slug: `qcgx-${crypto.randomUUID()}`, issue_id: issue.id, kind: "ISSUE", reason,
-                posting_group_id: postingGroupId, occurred_on: posting.date, created_by: actor.email, created_by_id: actor.id,
+                occurred_on: posting.date, created_by: actor.email, created_by_id: actor.id,
             },
         });
         await tx.qCIssue.update({
@@ -648,8 +636,9 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         });
         await refreshIncomingStatuses(tx, [...new Set([...lots.values()].map((lot) => lot.incoming_id))]);
         await writeAuditEvents(tx, [{
-            event_type: "ISSUE_REVERSED", owner: { issue_id: issue.id }, actor, idempotency, posting_group_id: postingGroupId,
-            source_type: "QC_ISSUE_CORRECTION", source_id: correctionId, payload: { reason },
+            event_type: "ISSUE_REVERSED", owner: { issue_id: issue.id }, actor, idempotency,
+            source_type: "QC_ISSUE_CORRECTION", source_id: correctionId,
+            payload: { reason, posting_groups: postings.map((entry) => entry.posting_group_id) },
         }]);
         return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));
@@ -683,24 +672,18 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
 
         let postingGroupId: string | null = null;
         if (kind === "RETURN") {
-            // Part B: a DIRECT return refilled the decided GOOD at the destination, so its reversal takes that GOOD back (BR19).
-            const target = isDirect(lot) ? (await directTargets(tx, [lot])).get(lot.id) : undefined;
-            // The returned quantity must still be free HOLD (a legacy lot) or free GOOD (a DIRECT lot).
-            if (target && freeOf(lot, "GOOD").lt(source.qty)) throw insufficientBalance("GOOD hasil pengembalian sudah dipakai");
-            if (!target && lot.hold_qty.lt(source.qty)) throw insufficientBalance("HOLD hasil pengembalian sudah dipakai atau diputuskan");
-            postingGroupId = crypto.randomUUID();
-            const reversalContext = { posting_group_id: postingGroupId, actor: actor.email, reason: "QC loan return reversal" };
-            if (target) {
-                await postDirectStock(tx, [directEntry(target, "GOOD", posting.period, source.qty.negated())], reversalContext);
-                await applyLotChanges(tx, [{ lotId: lot.id, good: source.qty.negated(), loan: source.qty }]);
-            } else {
-                await assertQcWarehouse(tx, issue.qc_warehouse_id);
-                await postStockEntries(tx, [ledgerEntry(lot, "HOLD", posting.period, source.qty.negated())], reversalContext);
-                await applyLotChanges(tx, [{ lotId: lot.id, hold: source.qty.negated(), loan: source.qty }]);
-            }
+            // BR33: a return moved no stock, so its reversal moves none; the quantity leaves the lot REJECT bucket (it must not be released yet).
+            if (lot.reject_qty.lt(source.qty)) throw insufficientBalance("REJECT hasil pengembalian sudah dipakai atau dilepas");
+            await applyLotChanges(tx, [{ lotId: lot.id, reject: source.qty.negated(), loan: source.qty }]);
             await tx.qCIssueItem.update({ where: { id: source.issue_item.id }, data: { returned_qty: { decrement: source.qty } } });
         } else {
-            // A settlement reversal reopens the loan without a stock movement.
+            // BR33, BR32: a settlement removed REJECT at Q; its reversal puts it back in its own posting group and reopens the loan.
+            const [line] = (await readItemLines(tx, [lot.po_item_id])).values();
+            const itemQty = itemQtyOfLine(line!, source.qty, ["settled_qty"]);
+            const [posted] = await postItemQcGroups(tx, [[
+                { item_id: lot.item_id, item_type: lot.item_type, warehouse_id: issue.qc_warehouse_id, stock_condition: "REJECT", delta: itemQty },
+            ]], { actor: actor.email, reason: () => "QC loan settlement reversal" });
+            postingGroupId = posted!.posting_group_id;
             await applyLotChanges(tx, [{ lotId: lot.id, issued: source.qty.negated(), loan: source.qty }]);
             await tx.qCIssueItem.update({ where: { id: source.issue_item.id }, data: { settled_qty: { decrement: source.qty } } });
         }

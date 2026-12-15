@@ -419,6 +419,18 @@ export async function refreshIncomingStatuses(tx: QCClient, incomingIds: readonl
     }
 }
 
+export type LockedItemLot = Awaited<ReturnType<typeof lockItemLots>>[number];
+
+/** The item-flow twin of `lockLotsWithIncomings` (S4-2b, BR3): the Incoming documents first, then the item lots. Old lots are not read. */
+export async function lockItemLotsWithIncomings(tx: QCClient, lotIds: readonly string[]): Promise<LockedItemLot[]> {
+    const unique = [...new Set(lotIds)];
+    if (unique.length === 0) return [];
+    const owners = await tx.qCLot.findMany({ where: { id: { in: unique } }, select: { incoming_id: true } });
+    const incomingIds = [...new Set(owners.map((owner) => owner.incoming_id))].sort();
+    await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ANY(${incomingIds}::uuid[]) ORDER BY id FOR UPDATE`;
+    return lockItemLots(tx, unique);
+}
+
 /** Locks the Incoming documents of the lots, then the lots (issue and status paths keep the global lock order). */
 export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly string[]): Promise<LockedLot[]> {
     const unique = [...new Set(lotIds)];

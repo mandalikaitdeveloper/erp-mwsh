@@ -1,6 +1,6 @@
 import prisma from "../../config/prisma.js";
 import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
-import type { OrderedPoFixture } from "../purchase/receipt/receipt.fixtures.js";
+import { seedLegacyReceipt, seedOrderedPo, type OrderedPoFixture } from "../purchase/receipt/receipt.fixtures.js";
 
 // S4-2b T10 (N5): the old rows that the item suites need only to prove BR3 (an old row is hidden). The rows are inserted
 // directly (plan S4-1 N11 pattern), because the LEGACY `incomingService.create` goes in T20. A row carries `rm_id` and no
@@ -29,4 +29,36 @@ export const seedOldRowIncoming = async (po: Pick<OrderedPoFixture, "po_id" | "p
         },
     });
     return { incoming_id: incoming.id, incoming_slug: incoming.slug, po_slug: po.po_slug };
+};
+
+/**
+ * One posted CONSUMPTION goods issue of an OLD lot (S4-2b T14, BR3): an old-row PO with its legacy receipt, an incoming item and a
+ * lot on the RM key, and the issue with its one line. The rows are inserted directly; `cleanupQcIncoming` removes them.
+ */
+export const seedOldRowIssue = async (): Promise<{ issue_slug: string; issue_number: string; lot_slug: string }> => {
+    const po = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
+    const receipt = await seedLegacyReceipt(po, [{ item_index: 0, qty: 10 }]);
+    const old = await seedOldRowIncoming(po, 10);
+    const qc = await ensureQcWarehouse();
+    const tag = crypto.randomUUID().slice(0, 8);
+    const incomingItem = await prisma.qCIncomingItem.findFirstOrThrow({ where: { incoming_id: old.incoming_id }, select: { id: true } });
+    const lot = await prisma.qCLot.create({
+        data: {
+            slug: `qcold-lot-${tag}`, lot_code: `QCL-OLD-${tag}`, incoming_id: old.incoming_id, incoming_item_id: incomingItem.id,
+            po_item_id: po.po_item_ids[0]!, rm_id: po.rm_ids[0]!, qc_warehouse_id: qc.id, receipt_item_id: receipt.items[0]!.id,
+            received_qty: 10, accepted_qty: 10, hold_qty: 8, issued_permanent_qty: 2, counted_at: new Date(),
+        },
+        select: { id: true, slug: true },
+    });
+    const issue = await prisma.qCIssue.create({
+        data: {
+            slug: `qcold-issue-${tag}`, issue_number: `QCG-OLD-${tag}`, type: "CONSUMPTION", purpose: "SAMPLING", qc_warehouse_id: qc.id,
+            occurred_on: new Date(), recipient_name: "Lab QC", reason: "Sampel uji", created_by: ACTOR, created_by_id: "qc-old-row-fixture",
+        },
+        select: { id: true, slug: true, issue_number: true },
+    });
+    await prisma.qCIssueItem.create({
+        data: { slug: `qcold-issue-item-${tag}`, issue_id: issue.id, lot_id: lot.id, qc_warehouse_id: qc.id, source_condition: "HOLD", issued_qty: 2 },
+    });
+    return { issue_slug: issue.slug, issue_number: issue.issue_number, lot_slug: lot.slug };
 };
