@@ -24,7 +24,7 @@ import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { handleApiFormError } from "@/lib/utils/error";
 import { formatQuantity } from "@/lib/utils";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { useWarehouse } from "@/features/warehouse/use.warehouse";
+import { useOpnameWarehouses } from "@/features/warehouse/stock-opname/use.opname-warehouses";
 import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import {
     useActionCreateStockOpnamePlan,
@@ -62,16 +62,8 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
     const createAction = useActionCreateStockOpnamePlan(createSlot);
     const updateAction = useActionUpdateStockOpnamePlan(opname?.slug ?? "", updateSlot);
     const action = isEdit ? updateAction : createAction;
-    const { warehouses, isLoading: warehousesLoading } = useWarehouse(
-        open
-            ? {
-                  stock_role: "STANDARD",
-                  take: 100,
-                  sortBy: "name",
-                  sortOrder: "asc",
-              }
-            : undefined,
-    );
+    // STANDARD Warehouses plus "Gudang QC" (AC63).
+    const { warehouses, isLoading: warehousesLoading } = useOpnameWarehouses(open);
 
     const initialDate = opname?.scheduled_on ?? todayYmd();
 
@@ -112,7 +104,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         pjSearch.trim() || undefined,
     );
 
-    const standardWarehouses = warehouses?.items ?? [];
+    const standardWarehouses = warehouses;
     const warehouseOptions = useMemo<Option[]>(() => {
         const list = standardWarehouses.map((w) => ({
             value: w.slug,
