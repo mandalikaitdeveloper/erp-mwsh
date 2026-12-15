@@ -98,10 +98,9 @@ describe("documents group access (AC5)", () => {
         expect(screen.getByRole("button", { name: /Pilih file/ })).toBeTruthy();
         expect(screen.getByLabelText("Nomor SJ")).toBeTruthy();
         expect(screen.getByLabelText("Tanggal SJ")).toBeTruthy();
-        const select = screen.getByLabelText("Gudang tujuan");
-        expect(within(select).getByRole("option", { name: "Gudang RM A" })).toBeTruthy();
-        // A FG warehouse is an item destination, never the shipment destination.
-        expect(within(select).queryByRole("option", { name: "Gudang FG A" })).toBeNull();
+        // S4-2a: the destination is the main RM Warehouse as read-only text. A FG warehouse is an item destination, never the shipment destination.
+        expect(screen.queryByRole("combobox", { name: /Gudang tujuan/ })).toBeNull();
+        expect(screen.getByTestId("shipment-destination").textContent).toBe("Gudang RM A");
     });
 });
 

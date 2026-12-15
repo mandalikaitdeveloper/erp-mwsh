@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { FieldErrors, UseFormReturn } from "react-hook-form";
 import { RefreshCw } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseTrackingShipmentDocumentDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { PERMISSIONS } from "@/shared/permissions";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
-import { SelectForm } from "@/components/ui/form/select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrivalFileAreaField } from "@/features/qc/incoming/components/arrival-files";
 import { ARRIVAL_DOCUMENT_KINDS, type ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
@@ -108,6 +109,17 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
     const [toDelete, setToDelete] = useState<ResponsePurchaseTrackingShipmentDocumentDTO | null>(null);
     const documents = form.watch("documents");
     const frozen = disabled || locked;
+    // S4-2a (BR13): the destination is the main RM Warehouse, read only. The sheet fills it in; an old shipment keeps its saved one.
+    const holder = warehouses.options[0];
+    const destinationValue = form.watch("destination_warehouse_slug");
+    const destinationName = destinationValue === "" ? (holder?.label ?? null) : (warehouses.options.find((option) => option.value === destinationValue)?.label ?? saved?.destination?.name ?? holder?.label ?? null);
+    const destinationError = form.formState.errors.destination_warehouse_slug?.message;
+    const holderSlug = holder?.value;
+    useEffect(() => {
+        if (holderSlug !== undefined && !locked && form.getValues("destination_warehouse_slug") === "") {
+            form.setValue("destination_warehouse_slug", holderSlug, { shouldDirty: false });
+        }
+    }, [holderSlug, locked, destinationValue]);
     const kindOf = (id: string) => documents.find((entry) => entry.selection.id === id)?.kind ?? "PACKING_LIST";
     const setDocuments = (next: ArrivalDocument[]) => {
         form.setValue("documents", next, { shouldDirty: true });
@@ -163,17 +175,28 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                         <InputForm control={form.control} name="sj_number" label="Nomor SJ" maxLength={100} disabled={frozen} error={form.formState.errors.sj_number} />
                         <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" clearable disabled={frozen} error={form.formState.errors.sj_date} onClear={() => form.setValue("sj_date", "", { shouldDirty: true })} />
                     </div>
-                    <SelectForm
-                        control={form.control}
-                        name="destination_warehouse_slug"
-                        label="Gudang tujuan"
-                        disabled={frozen}
-                        options={warehouses.options}
-                        placeholder="Pilih gudang tujuan"
-                        isLoading={warehouses.isLoading}
-                        error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.destination_warehouse_slug}
-                        description={warehouses.emptyMessage ?? "Wajib diisi."}
-                    />
+                    <div className="space-y-1.5">
+                        <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">Gudang tujuan</span>
+                        <div data-testid="shipment-destination" className="flex min-h-9 flex-wrap items-center gap-x-2 text-sm">
+                            {destinationName !== null ? (
+                                <span className="font-bold">{destinationName}</span>
+                            ) : warehouses.isLoading ? (
+                                <span className="text-muted-foreground">Memuat...</span>
+                            ) : warehouses.isError ? null : (
+                                <>
+                                    <span className="text-muted-foreground">Gudang utama belum diatur</span>
+                                    <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]}>
+                                        <Link to="/warehouse" className="font-bold text-primary underline-offset-2 hover:underline">Buka daftar Gudang</Link>
+                                    </Can>
+                                </>
+                            )}
+                        </div>
+                        {warehouses.isError ? (
+                            <p role="alert" className="text-sm text-destructive">{WAREHOUSE_OPTIONS_ERROR}</p>
+                        ) : destinationError ? (
+                            <p role="alert" className="text-sm text-destructive">{destinationError}</p>
+                        ) : null}
+                    </div>
                     {warehouses.isError && (
                         <Button type="button" variant="outline" size="sm" className="-mt-2 self-start" onClick={warehouses.retry}>
                             <RefreshCw className="size-4" aria-hidden />Coba lagi

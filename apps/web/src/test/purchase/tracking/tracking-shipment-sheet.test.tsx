@@ -176,10 +176,13 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useFormTrackingShipment: useShipmentOutcomeMock,
     useActionTrackingDocumentDelete: () => ({ ready: false, isPending: false, remove: vi.fn() }),
 }));
+// S4-2a (AC46): the destination lookup lists the main Warehouses only: at most one RM holder and one FG holder.
+const MAIN_RM = [{ value: "gudang-rm-a", label: "Gudang RM A" }];
+const MAIN_FG = [{ value: "gudang-fg-a", label: "Gudang FG A" }];
+let destinationLookup: { options: Array<{ value: string; label: string }>; finishGoodsOptions: Array<{ value: string; label: string }> } = { options: MAIN_RM, finishGoodsOptions: MAIN_FG };
 vi.mock("@/features/qc/incoming/use.incoming", () => ({
     useDestinationWarehouseOptions: () => ({
-        options: [{ value: "gudang-rm-a", label: "Gudang RM A" }],
-        finishGoodsOptions: [{ value: "gudang-fg-a", label: "Gudang FG A" }],
+        ...destinationLookup,
         isLoading: false,
         emptyMessage: null,
         isError: false,
@@ -240,11 +243,7 @@ const readyForQc = () => {
         if (stored === 0 && screen.queryByText("sj-auto.pdf") === null) {
             fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(["x"], "sj-auto.pdf", { type: "application/pdf" })] } });
         }
-        const destination = screen.queryByRole("combobox", { name: /Gudang tujuan/ });
-        if (destination !== null && (destination.textContent ?? "").includes("Pilih gudang tujuan")) {
-            fireEvent.click(destination);
-            fireEvent.click(screen.getByRole("option", { name: "Gudang RM A" }));
-        }
+        // S4-2a: the destination is the main RM Warehouse, filled in by the sheet. Nothing to pick.
     }
 };
 const save = () => {
@@ -332,6 +331,7 @@ beforeEach(() => {
     createLastVariables = undefined;
     updateLastVariables = undefined;
     checkDataResult = true;
+    destinationLookup = { options: MAIN_RM, finishGoodsOptions: MAIN_FG };
     setDetail();
     shipmentState = idle();
 });
@@ -1274,7 +1274,8 @@ describe("shipment of finished items with a document and a destination (BR36, BR
         expect(createMutate).toHaveBeenCalledTimes(1);
     });
 
-    test("AC54: the destination warehouse is asked with a field message, and its 422 path shows there", async () => {
+    test("AC54: without a main RM Warehouse the destination is asked with a field message, and its 422 path shows there", async () => {
+        destinationLookup = { options: [], finishGoodsOptions: [] };
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill("Kuantitas Bahan A", "5");
         choose(pdf("sj.pdf"));
@@ -1622,6 +1623,7 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
     });
 
     test("AC3, BR35: a new shipment with a file needs no ship date from the user: only the destination is asked", async () => {
+        destinationLookup = { options: [], finishGoodsOptions: [] };
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill("Kuantitas Bahan A", "60");
         choose(pdf("packing-list.pdf"));
@@ -1750,6 +1752,49 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         fill("Referensi", "BL-2");
         save();
         expect(await screen.findByText("Pengiriman sudah diterima. Item dikunci.")).toBeTruthy();
+    });
+});
+
+describe("main Warehouse destination (S4-2a, AC12 screen part, AC46)", () => {
+    const withWarehouseUpdate = () => {
+        lastStore = signInWith([...QC_WRITER_PERMISSIONS, PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]);
+        return renderWithStore(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />, { store: lastStore });
+    };
+
+    test("AC46: the destination of a new shipment shows the main RM Warehouse as text, with no picker, and the save sends it", async () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        expect(screen.queryByRole("combobox", { name: /Gudang tujuan/ })).toBeNull();
+        expect(screen.getByTestId("shipment-destination").textContent).toBe("Gudang RM A");
+        expect(screen.queryByText("Gudang utama belum diatur")).toBeNull();
+        fill(/Metode/, "AIR");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        const variables = createMutate.mock.calls[0]?.[0] as { body: { destination_warehouse_slug?: string } };
+        expect(variables.body.destination_warehouse_slug).toBe("gudang-rm-a");
+    });
+
+    test("AC12: without a main RM Warehouse the field says so, and a user with warehouse:update gets the link to the Gudang list", () => {
+        destinationLookup = { options: [], finishGoodsOptions: [] };
+        withWarehouseUpdate();
+        expect(screen.getByTestId("shipment-destination").textContent).toContain("Gudang utama belum diatur");
+        const link = screen.getByRole("link", { name: /Gudang/ });
+        expect(link.getAttribute("data-to")).toBe("/warehouse");
+    });
+
+    test("AC12: without a main RM Warehouse and without warehouse:update the field shows the message and no link", () => {
+        destinationLookup = { options: [], finishGoodsOptions: [] };
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        expect(screen.getByTestId("shipment-destination").textContent).toContain("Gudang utama belum diatur");
+        expect(screen.queryByRole("link", { name: /Gudang/ })).toBeNull();
+    });
+
+    test("AC46: the per-item destination of an FG item line lists the main FG Warehouse only", () => {
+        setDetail({ items: [trackingItem(), trackingItem({ slug: "item-fg", ...lineItem("fg-a", "FG-A", "Parfum A", { type: "FG" }) })] });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fireEvent.click(screen.getByRole("combobox", { name: /Tujuan Parfum A/ }));
+        const options = screen.getAllByRole("option").map((option) => option.textContent);
+        expect(options).toEqual(["Gudang FG A"]);
     });
 });
 

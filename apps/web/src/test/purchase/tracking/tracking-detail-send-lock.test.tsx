@@ -104,8 +104,7 @@ const keyOf = (call: number) => (createShipmentMock.mock.calls[call]?.[1] as { p
 /** BR36: a new shipment is saved with a document and a destination warehouse. */
 function attachDocumentAndDestination() {
     fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(["x"], "sj.pdf", { type: "application/pdf" })] } });
-    fireEvent.click(screen.getByRole("combobox", { name: /Gudang tujuan/ }));
-    fireEvent.click(screen.getByRole("option", { name: "Gudang RM A" }));
+    // S4-2a: the destination is the main RM Warehouse, filled in by the sheet and read only.
 }
 
 /** BR36: a saved shipment holds a document and a destination, so an edit of these tests needs neither again. */
