@@ -893,6 +893,9 @@ model Warehouse {
   stock_role           WarehouseStockRole @default(STANDARD)
   // Copied into each new stock opname plan (BR4). CHECK warehouses_opname_tolerance_pct_check, 0 to 100.
   opname_tolerance_pct Decimal            @default(0) @db.Decimal(5, 2)
+  // Main Warehouse mark of one type (docs/modules/warehouse/supply/data.md, Main mark). Only POST /:slug/main writes it.
+  // CHECK warehouses_main_kind_check: a holder is live, STANDARD, and has the type of its mark.
+  main_kind            WarehouseType?
   address              String?
   latitude             Decimal?           @db.Decimal(9, 6)
   longitude            Decimal?           @db.Decimal(9, 6)
@@ -930,6 +933,10 @@ model Warehouse {
 
   // At most one system row with the IN_TRANSIT role (ADR 0009).
   @@unique([stock_role], where: raw("stock_role = 'IN_TRANSIT'"), map: "warehouses_one_in_transit_key")
+  // At most one QC Warehouse, live and trashed rows (po-qc-items BR35). M1 runs a DO pre-check before this index.
+  @@unique([stock_role], where: raw("stock_role = 'QC_INCOMING'"), map: "warehouses_one_qc_incoming_key")
+  // At most one holder per main mark (supply BR9).
+  @@unique([main_kind], where: raw("main_kind IS NOT NULL"), map: "warehouses_one_main_per_kind_key")
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
   @@index([updated_at])

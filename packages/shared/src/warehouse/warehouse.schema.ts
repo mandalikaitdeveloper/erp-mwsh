@@ -6,6 +6,7 @@ import {
   StockDomainEnumSchema,
   StockOpnameStatusEnumSchema,
   WarehouseStockRoleEnumSchema,
+  WarehouseTypeEnumSchema,
   type WarehouseStockRoleDTO,
   type WarehouseTypeDTO,
 } from "../enums.js";
@@ -152,8 +153,28 @@ export const ResponseWarehouseSchema = z.object({
   supply_summary: WarehouseSupplySummarySchema.optional(),
   // Detail only (S7c2, H06: optional): the active opname that freezes this Warehouse, or null when none.
   active_opname: ResponseWarehouseActiveOpnameSchema.nullable().optional(),
+  // Main Warehouse mark (supply data.md, Main mark): null or the type. Optional until T20 (additive lock, N5).
+  main_kind: WarehouseTypeEnumSchema.nullable().optional(),
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
+
+// POST /api/app/warehouse/:slug/main: move the mark of one type to this Warehouse (supply api.md, BR10).
+// Strict: no null and no unknown key, so no request clears a mark.
+export const RequestWarehouseMainSchema = z.strictObject({
+  main_kind: WarehouseTypeEnumSchema,
+});
+export type RequestWarehouseMainDTO = z.infer<typeof RequestWarehouseMainSchema>;
+
+// Warehouse error codes (supply api.md, Error cases S4-2; po-qc-items BR34, BR35).
+export const WAREHOUSE_ERROR_CODE = {
+  WAREHOUSE_MAIN_INVALID: "WAREHOUSE_MAIN_INVALID",
+  WAREHOUSE_MAIN_LOCKED: "WAREHOUSE_MAIN_LOCKED",
+  WAREHOUSE_MAIN_NOT_SET: "WAREHOUSE_MAIN_NOT_SET",
+  WAREHOUSE_QC_INCOMING_EXISTS: "WAREHOUSE_QC_INCOMING_EXISTS",
+  WAREHOUSE_HAS_SUPPLY: "WAREHOUSE_HAS_SUPPLY",
+  WAREHOUSE_SUPPLY_INVALID: "WAREHOUSE_SUPPLY_INVALID",
+} as const;
+export type WarehouseErrorCode = (typeof WAREHOUSE_ERROR_CODE)[keyof typeof WAREHOUSE_ERROR_CODE];
 
 export const WAREHOUSE_SORT_KEYS = ["name", "created_at", "updated_at"] as const;
 
