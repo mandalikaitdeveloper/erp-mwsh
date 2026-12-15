@@ -35,6 +35,8 @@ export async function resetDatabase(): Promise<void> {
     await tx.qCIssueCorrection.deleteMany();
     await tx.qCReturn.deleteMany();
     await tx.qCLoanSettlement.deleteMany();
+    // S4-2c release rows restrict their issue line (data.md → Migration notes (S4-2), L290).
+    await tx.qCIssueRelease.deleteMany();
     await tx.qCIssueItem.deleteMany();
     await tx.qCIssue.deleteMany();
     await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
