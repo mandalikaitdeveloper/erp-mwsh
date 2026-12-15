@@ -10,7 +10,7 @@ import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js
 import { TEST_STAFF_ID } from "../../setup.js";
 import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
-import { seedItemReceipt } from "../po/po-item-qc.fixture.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { fakeS3Storage, jakartaDate, pdfFile, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 // S4-2b T9: every PO of this file is an item PO (the shipment save answers 404 for an old-row PO, BR28).
@@ -101,22 +101,20 @@ const shipmentsOf = (po: TrackingPoFixture) => prisma.purchaseTrackingShipment.f
 // Terima Fisik asks for a Surat Jalan file (arrival-document BR3, BR4).
 const WITH_SJ: Files = { sj: [pdfFile("sj.pdf", "sj")], packing: [pdfFile("pl.pdf")] };
 /**
- * The warehouse receives the incoming: the two facts of the tracking side that the lock after `Terima Fisik` reads (BR6). They are
- * written directly (a receipt row, the ATA and the revision of the shipment, the status of the incoming): the item receive of the
- * QC service (ledger at Q) is T10, which swaps this helper for the real call. The lock rule under test is the tracking save.
+ * The warehouse receives the incoming through the real item receive of the QC service (S4-2b T10: GOOD at Q in the item ledger,
+ * the receipt, the ATA and the revision of the shipment, the status of the incoming). The lock rule under test is the tracking save
+ * that follows it (BR6).
  */
 const receiveIncoming = async (po: TrackingPoFixture) => {
     const [incoming] = await incomingsOf(po);
-    const receipt = await seedItemReceipt(po, { qty: 60 });
-    const receivedOn = new Date(`${jakartaDate()}T00:00:00.000Z`);
-    await prisma.$transaction([
-        prisma.purchaseTrackingShipment.updateMany({
-            where: { qc_incoming: { is: { id: incoming!.id } } }, data: { arrived_on: receivedOn, revision: { increment: 1 } },
-        }),
-        prisma.qCIncoming.update({
-            where: { id: incoming!.id }, data: { status: "QUALITY_CHECK", receipt_id: receipt.receipt_id, received_on: receivedOn, version: { increment: 1 } },
-        }),
-    ]);
+    const lines = await prisma.qCIncomingItem.findMany({ where: { incoming_id: incoming!.id }, select: { sj_qty: true, po_item: { select: { slug: true } } } });
+    const { version } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
+    await incomingService.receive(incoming!.slug, {
+        expected_version: incoming!.version, expected_po_version: version, idempotency_key: key(), received_on: jakartaDate(),
+        sj_number: incoming!.sj_number ?? "SJ-RCV", sj_date: jakartaDate(),
+        items: lines.map((line) => ({ po_item_slug: line.po_item!.slug, received_qty: Number(line.sj_qty) })),
+        ...(incoming!.attachments.length === 0 && { sj_files: [pdfFile("sj-rcv.pdf", key())] }),
+    }, SYSTEM_ACTOR);
 };
 
 /**

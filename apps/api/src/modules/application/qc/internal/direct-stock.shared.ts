@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError } from "../../../../lib/errors.js";
+import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries, type ItemStockEntry } from "../../../../lib/item-stock-ledger.js";
 import { lockStockWarehouse, postStockEntries, type StockPostingEntry, type StockPostingResult } from "../../../../lib/stock-ledger.js";
 import { resolvePairedFgs } from "./fg-pair.shared.js";
 import type { QCClient } from "./qc.shared.js";
@@ -55,6 +56,41 @@ export const directEntry = (
     period_month: period,
     delta,
 });
+
+// ─── Item ledger variant (S4-2b, BR14, BR32) ────────────────────────────────
+export type ItemQcPosting = { posting_group_id: string; movement_id: number };
+
+/**
+ * Posts the QC entries of item rows in the item ledger, ONE posting group per entry (BR32, N4): each receipt row, count, decision
+ * row, and correction has its own group, so the stock history shows one movement per row. The caller holds the PO, incoming, and
+ * lot locks. This function takes the Warehouse locks FOR SHARE in id order, then the item rows FOR UPDATE (lock order of
+ * `lib/item-stock-ledger.ts`), then posts the entries one after the other in the caller transaction. The loop is the shape that the
+ * ledger key forces (a group holds one movement per item, Warehouse, and condition), so it is the one D09 exception of the QC flow.
+ * A shortage refuses with STOCK_INSUFFICIENT and the stock opname message (BR19). The result keeps the order of `entries`.
+ */
+export async function postItemQcEntries(
+    tx: QCClient,
+    entries: readonly ItemStockEntry[],
+    context: { actor: string; reason: (index: number) => string },
+): Promise<ItemQcPosting[]> {
+    const warehouseIds = [...new Set(entries.flatMap((entry) => (entry.warehouse_id === undefined ? [] : [entry.warehouse_id])))].sort();
+    for (const id of warehouseIds) await lockItemStockWarehouse(tx, id);
+    await lockItemStockItems(tx, entries.map((entry) => entry.item_id));
+    const postings: ItemQcPosting[] = [];
+    for (const [index, entry] of entries.entries()) {
+        const posting_group_id = crypto.randomUUID();
+        try {
+            const [posted] = await postItemStockEntries(tx, [entry], { posting_group_id, actor: context.actor, reason: context.reason(index) });
+            postings.push({ posting_group_id, movement_id: posted!.movement_id });
+        } catch (error) {
+            if (error instanceof BadRequestError && error.code === "STOCK_INSUFFICIENT") {
+                throw new BadRequestError(DIRECT_STOCK_SHORT_MESSAGE, "STOCK_INSUFFICIENT");
+            }
+            throw error;
+        }
+    }
+    return postings;
+}
 
 type DirectPostingContext = Parameters<typeof postStockEntries>[2];
 

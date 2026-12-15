@@ -1,9 +1,7 @@
 import { Prisma, type ItemType, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import { lockItemStockWarehouse } from "../../../../../lib/item-stock-ledger.js";
-import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
-import { findMainWarehouse, warehouseDestinationKind } from "../../../../../lib/warehouse-destination.js";
-import { isActivePairFg } from "../../internal/destination-warehouse.shared.js";
+import { findMainWarehouse } from "../../../../../lib/warehouse-destination.js";
 import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
     arrivalDocumentRequired,
@@ -204,10 +202,10 @@ export async function resolveItemArrivalDestinations(
     return { qcWarehouseId: qc.id, destinations };
 }
 
-/** One request row of a DIRECT receive: its stored destination and the QC change of BR14, when the row names one. */
+/** One request row of `Terima Fisik`: the stored destination of its item and the QC change of BR13, when the row names one. */
 export type ReceiveDestinationRow = {
     po_item_slug: string;
-    rm_id: string;
+    item_type: ItemType;
     stored_warehouse_id: string | null;
     stored_kind: QCDestinationKind | null;
     requested_slug: string | undefined;
@@ -216,49 +214,52 @@ export type ReceiveDestinationRow = {
 };
 
 /**
- * The destination of each received PO item of a DIRECT receive (BR14, BR15, S10). A QC change names an active STANDARD
- * warehouse: RM for any item, FG only for a Kertas Tester item with an active FG pair. A row without a change keeps
- * its stored destination. The warehouses are share-locked in id order (D14), then read again under the locks. Rows of
- * one PO item must name one warehouse.
+ * The QC Warehouse Q of the incoming and the destination of each received PO item (BR13, BR14, BR44, S4-2b T10). Q is
+ * share-locked first and must hold the QC_INCOMING role; a Q in Trash passes here and the ledger refuses the posting with 400
+ * STOCK_LOCATION_INVALID (BR35, AC47). A row without a change keeps its stored destination, even when the main mark moved
+ * (BR44). A QC change names the main RM holder (any item) or the main FG holder (an FG item only); any other Warehouse, or a
+ * type with no holder, answers 422 QC_DESTINATION_NOT_ALLOWED and never 409 WAREHOUSE_MAIN_NOT_SET (BR34). With a change, Q and
+ * the holders are share-locked in id order and the holders are read again under the locks, so a main mark move (FOR UPDATE)
+ * serializes with the receive (L381). Rows of one PO item must name one Warehouse.
  */
-export async function resolveReceiveDestinations(tx: QCClient, rows: readonly ReceiveDestinationRow[]): Promise<Map<string, ArrivalDestination>> {
-    const slugs = [...new Set(rows.flatMap((row) => (row.requested_slug === undefined ? [] : [row.requested_slug])))];
-    const idBySlug = new Map((await tx.warehouse.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } })).map((row) => [row.slug, row.id]));
-    const warehouseIdOf = (row: ReceiveDestinationRow): string | null =>
-        row.requested_slug === undefined ? row.stored_warehouse_id : idBySlug.get(row.requested_slug) ?? null;
-    const ids = [...new Set(rows.flatMap((row) => { const id = warehouseIdOf(row); return id === null ? [] : [id]; }))].sort();
-    for (const id of ids) await lockStockWarehouse(tx, id);
-    const warehouses = new Map((await tx.warehouse.findMany({
-        where: { id: { in: ids } },
-        select: { id: true, type: true, stock_role: true, deleted_at: true },
-    })).map((row) => [row.id, row]));
-    const rms = await tx.rawMaterial.findMany({
-        where: { id: { in: [...new Set(rows.map((row) => row.rm_id))] } },
-        select: { id: true, paired_fg_id: true, paired_fg: { select: { status: true, deleted_at: true } } },
-    });
-    const pairedRmIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && isActivePairFg(rm.paired_fg)).map((rm) => rm.id));
+export async function resolveItemReceiveDestinations(
+    tx: QCClient,
+    qcWarehouseId: string,
+    rows: readonly ReceiveDestinationRow[],
+): Promise<Map<string, ArrivalDestination>> {
+    const changes = rows.filter((row) => row.requested_slug !== undefined);
+    let rm = null as Awaited<ReturnType<typeof findMainWarehouse>>;
+    let fg = null as Awaited<ReturnType<typeof findMainWarehouse>>;
+    if (changes.length > 0) {
+        const read = [await findMainWarehouse(tx, "RAW_MATERIAL"), await findMainWarehouse(tx, "FINISH_GOODS")];
+        const ids = [...new Set([qcWarehouseId, ...read.flatMap((holder) => (holder ? [holder.id] : []))])].sort();
+        for (const id of ids) await lockItemStockWarehouse(tx, id);
+        rm = await findMainWarehouse(tx, "RAW_MATERIAL", { lock: "share" });
+        fg = await findMainWarehouse(tx, "FINISH_GOODS", { lock: "share" });
+    }
+    const qc = await lockItemStockWarehouse(tx, qcWarehouseId);
+    if (!qc) throw qcNotFound("Gudang QC tidak ditemukan");
+    if (qc.stock_role !== "QC_INCOMING") throw invalidQcWarehouse();
     const destinations = new Map<string, ArrivalDestination>();
     for (const row of rows) {
         const path = ["items", row.index, "destination_warehouse_slug"];
-        const warehouseId = warehouseIdOf(row);
-        const warehouse = warehouseId === null ? undefined : warehouses.get(warehouseId);
-        const kind = warehouse ? warehouseDestinationKind(warehouse) : null;
-        if (!warehouse || kind === null) {
-            throw destinationRefused(path, "Gudang tujuan harus gudang STANDARD aktif (tipe RAW_MATERIAL atau FINISH_GOODS)", "WAREHOUSE_STOCK_ROLE_INVALID");
-        }
-        // beb-s2 (D14): a row without a QC change keeps its stored kind. A warehouse that changed its type since the
-        // arrival is refused, so the lot never posts on another kind than the arrival chose.
-        if (row.requested_slug === undefined && kind !== row.stored_kind) {
-            throw destinationRefused(path, "Tipe gudang tujuan berubah sejak kedatangan; pilih gudang tujuan lagi", "WAREHOUSE_STOCK_ROLE_INVALID");
-        }
-        if (kind === "FG" && !pairedRmIds.has(row.rm_id)) {
-            throw destinationRefused(path, "Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif", "QC_DESTINATION_NOT_ALLOWED");
+        let destination: ArrivalDestination;
+        if (row.requested_slug === undefined) {
+            // The arrival sets the destination of every item row (BR13); a missing value is a broken row, not a client error.
+            if (row.stored_warehouse_id === null || row.stored_kind === null) throw new Error(`Item incoming row ${row.po_item_slug} has no destination warehouse`);
+            destination = { warehouse_id: row.stored_warehouse_id, kind: row.stored_kind };
+        } else if (rm !== null && row.requested_slug === rm.slug) {
+            destination = { warehouse_id: rm.id, kind: "RM" };
+        } else if (fg !== null && row.item_type === "FG" && row.requested_slug === fg.slug) {
+            destination = { warehouse_id: fg.id, kind: "FG" };
+        } else {
+            throw destinationRefused(path, "Tujuan harus gudang utama RM, atau gudang utama FG untuk item FG", "QC_DESTINATION_NOT_ALLOWED");
         }
         const existing = destinations.get(row.po_item_slug);
-        if (existing && existing.warehouse_id !== warehouse.id) {
+        if (existing && existing.warehouse_id !== destination.warehouse_id) {
             throw destinationRefused(path, "Baris item yang sama harus memakai gudang tujuan yang sama", "QC_DESTINATION_NOT_ALLOWED");
         }
-        destinations.set(row.po_item_slug, { warehouse_id: warehouse.id, kind });
+        destinations.set(row.po_item_slug, destination);
     }
     return destinations;
 }

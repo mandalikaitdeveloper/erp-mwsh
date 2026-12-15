@@ -2,6 +2,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
+import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { listDestinationWarehouseOptions } from "../internal/destination-warehouse.shared.js";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -25,8 +26,12 @@ import {
     downstreamExists,
     hasDownstream,
     insufficientBalance,
+    lockItemLots,
     lockLots,
     lotAlreadyCounted,
+    qcItemFields,
+    qcItemLineSelect,
+    type QcItemLine,
     refreshIncomingStatuses,
     serverBusinessDate,
     type LockedLot,
@@ -67,15 +72,14 @@ import {
     samplingStandardInclude,
     toSamplingPlanStandard,
 } from "../internal/sampling-standard.shared.js";
-import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
-import { directEntry, directTargets, postDirectStock } from "../internal/direct-stock.shared.js";
+import { directEntry, directTargets, postDirectStock, postItemQcEntries } from "../internal/direct-stock.shared.js";
 import {
     assertReceivablePo,
     createIncomingAttachments,
     invalidQcWarehouse,
     lockPurchaseOrder,
     resolvePoItems,
-    resolveReceiveDestinations,
+    resolveItemReceiveDestinations,
     lockArrivalShipment,
     incomingFromShipment,
     recordShipmentArrival,
@@ -92,6 +96,7 @@ import {
     type ArrivalFile,
 } from "./internal/incoming-arrival-files.shared.js";
 import {
+    QC_ITEM_FLOW_ERROR_CODE,
     ResponseQCIncomingSchema,
     type QCIncomingDecisionItemInputDTO,
     type QCSamplingPlanDTO,
@@ -209,8 +214,8 @@ const incomingListSelect = {
     items: {
         select: {
             po_item_id: true, sj_qty: true,
-            // N3: an old row (RM key) reads its lots through `lots_rm`; `lots` is the item-key relation.
-            lots_rm: {
+            // BR3: the list serves item rows only; `lots` is the item-key relation (N13).
+            lots: {
                 select: {
                     received_qty: true, accepted_qty: true, good_qty: true, hold_qty: true, reject_qty: true, allocated_good_qty: true,
                     issued_permanent_qty: true, loan_outstanding_qty: true, counted_at: true,
@@ -227,13 +232,9 @@ const incomingInclude = {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
             destination_warehouse: { select: { slug: true, name: true } },
-            po_item_rm: {
-                select: {
-                    slug: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true,
-                    rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { slug: true, code: true, name: true, deleted_at: true } } } },
-                },
-            },
-            lots_rm: {
+            // BR29: the item identity comes from the PO line (item, line unit, frozen factor); no RM or FG reference.
+            po_item: { select: { slug: true, ...qcItemLineSelect } },
+            lots: {
                 orderBy: { lot_code: "asc" },
                 include: {
                     receipt_item: { select: { slug: true } },
@@ -261,7 +262,7 @@ const incomingInclude = {
 
 type IncomingListRow = Prisma.QCIncomingGetPayload<{ select: typeof incomingListSelect }>;
 type IncomingRow = Prisma.QCIncomingGetPayload<{ include: typeof incomingInclude }>;
-type LotRow = IncomingRow["items"][number]["lots_rm"][number];
+type LotRow = IncomingRow["items"][number]["lots"][number];
 
 const isActiveLot = (lot: Pick<LotRow, "receive_corrections">) => lot.receive_corrections.length === 0;
 
@@ -287,7 +288,7 @@ const samplingPlanField = <T extends QCSamplingPlanDTO>(plan: T | undefined): { 
 
 /** List row: header and summary without the detail sections. */
 function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, SupplierCoverageRow>): ResponseQCIncomingDTO {
-    const lots = row.items.flatMap((item) => item.lots_rm).filter(isActiveLot);
+    const lots = row.items.flatMap((item) => item.lots).filter(isActiveLot);
     const supplierOpen = sumDecimal(
         [...new Set(row.items.map((item) => item.po_item_id))],
         (poItemId) => coverageByItem.get(poItemId)?.open_qty ?? 0,
@@ -348,14 +349,15 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
 }
 
 function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCoverageRow>, plans: SamplingPlanSource): ResponseQCIncomingDTO {
-    const allLots = row.items.flatMap((item) => item.lots_rm);
+    const allLots = row.items.flatMap((item) => item.lots);
     const sourceSlug = (correction: IncomingRow["corrections"][number]) =>
         correction.kind === "RECEIVE"
             ? allLots.find((lot) => lot.id === correction.lot?.id)?.slug ?? ""
             : correction.kind === "COUNT" ? correction.count?.slug ?? "" : correction.decision?.slug ?? "";
     const correctionLotId = (correction: IncomingRow["corrections"][number]) =>
         correction.lot?.id ?? correction.count?.lot_id ?? correction.decision?.lot_id ?? null;
-    const mapLot = (lot: LotRow, unit: string | null) => ({
+    const mapLot = (lot: LotRow, unit: string | null, line: QcItemLine) => ({
+        ...qcItemFields(line, lot.accepted_qty),
         slug: lot.slug,
         lot_code: lot.lot_code,
         version: lot.version,
@@ -411,27 +413,21 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
     return {
         ...mapIncomingSummary(row, coverageByItem),
         items: row.items.map((item) => {
-            const itemLots = item.lots_rm.filter(isActiveLot);
+            const itemLots = item.lots.filter(isActiveLot);
             const accepted = sumDecimal(itemLots, (lot) => lot.accepted_qty);
-            // The shown unit is the unit of the plan of each lot of the item (flow.md → one resolver for both paths).
-            const unit = effectiveLotUnit(item);
-            // BR14: the destination of a DIRECT item (a snapshot); null for an old row.
+            // The unit of the plan of each lot of the item: the line unit snapshot (BR16 refines it in the QC task, T12).
+            const unit = effectiveLotUnit({ uom_snapshot: item.uom_snapshot, po_item_rm: null });
+            // BR14: the destination of the item (a snapshot).
             const destination = item.destination_warehouse && item.destination_kind
                 ? { slug: item.destination_warehouse.slug, name: item.destination_warehouse.name, kind: item.destination_kind }
                 : null;
-            // N4: the legacy detail serves old rows (RM link set) only.
-            const poItem = oldRowOf(item.po_item_rm);
-            const rmRow = oldRowOf(poItem.rm);
-            const pairedFg = rmRow.paired_fg;
+            // BR3: the detail serves item rows only (the row loader keeps an item incoming). BR29: no `rm`, `uom`, or paired FG.
+            const poItem = item.po_item;
+            if (poItem === null) throw new Error("QC_ITEM_LINE_EXPECTED: incoming item without its PO line");
             return {
+                ...qcItemFields(poItem, accepted),
                 slug: item.slug,
                 po_item_slug: poItem.slug,
-                rm: {
-                    slug: rmRow.slug,
-                    code: poItem.rm_code_snapshot ?? rmRow.barcode,
-                    name: poItem.rm_name_snapshot || rmRow.name,
-                    uom: unit,
-                },
                 sj_qty: toQty(item.sj_qty),
                 allocated_qty: toQty(item.allocated_qty),
                 received_qty: toQty(item.received_qty),
@@ -440,16 +436,9 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 // The four PO item quantities from the one coverage source, equal to the PO and Tracking reads (BR15).
                 po_coverage: toItemQuantities(coverageByItem.get(item.po_item_id)),
                 destination_warehouse: destination,
-                // BR13: the active paired FG of the item RM; null without a pair.
-                paired_fg: pairedFg && pairedFg.deleted_at === null ? { slug: pairedFg.slug, name: pairedFg.name } : null,
-                // README handover-to-fg: an FG incoming shows the paired FG each lot becomes.
-                lots: item.lots_rm.map((lot) => ({
-                    ...mapLot(lot, unit),
-                    // A DIRECT item carries its own destination kind (BR15); a legacy lot uses the incoming kind.
-                    fg: (row.coverage_rule === "DIRECT" ? item.destination_kind : row.destination_kind) === "FG" && rmRow.paired_fg
-                        ? { code: rmRow.paired_fg.code, name: rmRow.paired_fg.name }
-                        : null,
-                    // The destination of a DIRECT lot is the destination of its item (BR14).
+                lots: item.lots.map((lot) => ({
+                    ...mapLot(lot, unit, poItem),
+                    // The destination of a lot is the destination of its item (BR14).
                     destination_warehouse: lot.destination_warehouse_id ? destination : null,
                 })),
             };
@@ -465,8 +454,11 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
     };
 }
 
+/** BR3: an old incoming (items on the RM key) is not an incoming of this module any more: lists hide it and a detail answers 404. */
+const itemIncomingOnly = { items: { some: { item_id: { not: null } } } } satisfies Prisma.QCIncomingWhereInput;
+
 async function loadIncomingRows(client: QCClient, where: Prisma.QCIncomingWhereInput): Promise<IncomingRow[]> {
-    return client.qCIncoming.findMany({ where, include: incomingInclude });
+    return client.qCIncoming.findMany({ where: { AND: [where, itemIncomingOnly] }, include: incomingInclude });
 }
 
 async function coverageFor(client: QCClient, rows: readonly IncomingListRow[]): Promise<Map<string, SupplierCoverageRow>> {
@@ -494,7 +486,7 @@ type KnownActiveStandard = { active: ActiveStandard };
  * version is read once, and only when a lot has HOLD quantity; the stored plans of all decisions come in one statement.
  */
 async function samplingPlanSourceFor(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<SamplingPlanSource> {
-    const lots = row.items.flatMap((item) => item.lots_rm);
+    const lots = row.items.flatMap((item) => item.lots);
     const active = known ? known.active : lots.some((lot) => lot.hold_qty.gt(0)) ? await readDefaultStandard(client) : null;
     const stored = await readStoredSamplingPlans(client, lots.flatMap((lot) => lot.decisions.map((decision) => decision.id)));
     return { standard: active?.standard ?? null, stored };
@@ -525,7 +517,8 @@ async function lockIncoming(tx: QCClient, id: string): Promise<LockedIncoming> {
 }
 
 async function findIncomingIdentity(slug: string): Promise<{ id: string; po_id: string; tracking_shipment_id: string | null }> {
-    const identity = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po_id: true, tracking_shipment_id: true } });
+    // BR3: an old incoming answers 404 on every write too (the RM-key paths of this file serve no row any more).
+    const identity = await prisma.qCIncoming.findFirst({ where: { slug, ...itemIncomingOnly }, select: { id: true, po_id: true, tracking_shipment_id: true } });
     if (!identity) throw qcNotFound("Incoming QC tidak ditemukan");
     return identity;
 }
@@ -642,7 +635,7 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
     const { skip, take } = GetPagination(query.page, query.take);
     const categories = readablePurchaseCategories(actor);
     if (categories.length === 0) return { items: [], total: 0, page: query.page, take, query };
-    const and: Prisma.QCIncomingWhereInput[] = [{ po: { supplier: supplierCategoryWhere(categories) } }];
+    const and: Prisma.QCIncomingWhereInput[] = [itemIncomingOnly, { po: { supplier: supplierCategoryWhere(categories) } }];
     if (query.status) and.push({ status: query.status });
     if (query.po_slug) and.push({ po: { slug: query.po_slug } });
     if (query.qc_warehouse_slug) and.push({ qc_warehouse: { slug: query.qc_warehouse_slug } });
@@ -928,9 +921,10 @@ const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
     })).sort((left, right) => `${left.po_item_slug}|${left.supplier_batch ?? ""}`.localeCompare(`${right.po_item_slug}|${right.supplier_batch ?? ""}`));
 
 /**
- * Receives the physical arrival into HOLD at the QC warehouse in one transaction: the PO receipt
- * (warehouse = QC warehouse, receipt_date = received_on), one lot and one receipt item per received row,
- * the HOLD posting, the consumed allocation, the PO status, and the audit event. The PO destination stays RM.
+ * `Terima Fisik` in one transaction (S4-2b): the PO receipt (warehouse = the QC Warehouse Q, receipt_date = received_on), one lot
+ * and one receipt item per received row, GOOD of each row at Q in the item ledger in its own posting group (BR14, BR32) at the
+ * posting time (BR31), the consumed allocation, the PO status, and one audit event per row. The lot keeps the line unit; the
+ * stock is in the item unit (BR9, BR15).
  */
 /** The SJ fields and the SHA-256 of each new file join the hash only when the request sends them (S11, L464). */
 const receiveSjHash = (data: ReceiveIncomingInput, files: readonly ArrivalFile[]) =>
@@ -1007,40 +1001,34 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             throw new ValidationError(message, [{ path: ["sj_files"], message }], 400, "QC_SJ_DOCUMENT_REQUIRED");
         }
 
-        // N4: the legacy receive serves old rows (rm_id set) only.
+        // BR3: the receive serves item rows only (`itemIncomingOnly` already answered 404 for an old incoming).
         const incomingItemRows = await tx.qCIncomingItem.findMany({
-            where: { incoming_id: incoming.id, rm_id: { not: null } },
+            where: { incoming_id: incoming.id, item_id: { not: null } },
             select: {
-                id: true, po_item_id: true, rm_id: true, allocated_qty: true, received_qty: true,
-                destination_warehouse_id: true, destination_kind: true, po_item_rm: { select: { slug: true } },
+                id: true, po_item_id: true, item_id: true, item_type: true, allocated_qty: true, received_qty: true,
+                destination_warehouse_id: true, destination_kind: true, po_item: { select: { slug: true, ...qcItemLineSelect } },
             },
         });
-        const incomingItems = incomingItemRows.flatMap(({ rm_id, po_item_rm, ...item }) => (
-            rm_id === null || po_item_rm === null ? [] : [{ ...item, rm_id, po_item: po_item_rm }]
+        const incomingItems = incomingItemRows.flatMap(({ item_id, item_type, po_item, ...item }) => (
+            item_id === null || item_type === null || po_item === null ? [] : [{ ...item, item_id, item_type, po_item }]
         ));
         const itemBySlug = new Map(incomingItems.map((item) => [item.po_item.slug, item]));
         if (data.items.some((row) => !itemBySlug.has(row.po_item_slug))) {
             throw quantityMismatch("Item penerimaan tidak terdapat pada Incoming ini");
         }
-        // BR14, BR15: a DIRECT receive posts each row on its own destination (QC change or stored). Other incomings keep HOLD.
-        const destinations = incoming.coverage_rule === "DIRECT"
-            ? await resolveReceiveDestinations(tx, data.items.map((row, index) => {
-                const item = itemBySlug.get(row.po_item_slug)!;
-                return {
-                    po_item_slug: row.po_item_slug,
-                    rm_id: item.rm_id,
-                    stored_warehouse_id: item.destination_warehouse_id,
-                    stored_kind: item.destination_kind,
-                    requested_slug: row.destination_warehouse_slug,
-                    index,
-                };
-            }))
-            : null;
-        if (destinations) {
-            for (const row of data.items) assertFgWholeQuantities(destinations.get(row.po_item_slug)!.kind, [row.received_qty]);
-        } else {
-            assertFgWholeQuantities(incoming.destination_kind, data.items.map((row) => row.received_qty));
-        }
+        // BR15: the item-unit quantity of each row (quantity × line factor) is whole for FG and has at most 2 decimals for RM.
+        const itemQtyOf = data.items.map((row, index) => {
+            const { po_item } = itemBySlug.get(row.po_item_slug)!;
+            const line = qcItemFields(po_item, 0);
+            return itemUnitQuantity(
+                { type: line.item.type, unit: line.item_unit },
+                row.received_qty,
+                line.item_unit_ratio,
+                line.unit.name,
+                ["items", index, "received_qty"],
+                QC_ITEM_FLOW_ERROR_CODE.QC_ITEM_UNIT_QTY_INVALID,
+            );
+        });
 
         // Over-receipt guard per PO item: remaining = supplier open − allocations of other active Incoming − received
         // but not counted quantity of COUNT lots (BR5). The physical receipt of a COUNT incoming adds no coverage (BR3).
@@ -1062,8 +1050,19 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         // Document locks (receipt sequence, lot numbers), then the warehouse share lock and the ledger.
         const receiptNumber = await nextPurchaseReceiptNumber(tx, receivedOn.period);
         const lotCodes = await nextQcNumbers(tx, "LOT", data.items.length);
-        // A DIRECT receive posts no stock on the QC warehouse (BR15); its destinations are locked above.
-        if (!destinations && (await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+        // BR13, BR14, BR44: the Warehouse locks FOR SHARE (Q and, for a QC change, the main holders), then the destination of each row.
+        // The stock itself sits at Q (BR14); the destination is where the lot goes at the `Penyerahan`.
+        const destinations = await resolveItemReceiveDestinations(tx, incoming.qc_warehouse_id, data.items.map((row, index) => {
+            const item = itemBySlug.get(row.po_item_slug)!;
+            return {
+                po_item_slug: row.po_item_slug,
+                item_type: item.item_type,
+                stored_warehouse_id: item.destination_warehouse_id,
+                stored_kind: item.destination_kind,
+                requested_slug: row.destination_warehouse_slug,
+                index,
+            };
+        }));
 
         const receiptId = crypto.randomUUID();
         await tx.purchaseReceipt.create({
@@ -1082,30 +1081,15 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 created_by: actor.email,
             },
         });
-        const postingGroupId = crypto.randomUUID();
         const rows = data.items.map((row, index) => {
             const item = itemBySlug.get(row.po_item_slug)!;
-            return { row, item, lotId: crypto.randomUUID(), receiptItemId: crypto.randomUUID(), lotCode: lotCodes[index]! };
+            return { row, item, itemQty: itemQtyOf[index]!, lotId: crypto.randomUUID(), receiptItemId: crypto.randomUUID(), lotCode: lotCodes[index]! };
         });
-        // Entity of a DIRECT posting: the RM, or the paired FG of the RM at an FG destination (BR15, 1:1).
-        const pairedFgs = destinations
-            ? await resolvePairedFgs(tx, rows.filter(({ row }) => destinations.get(row.po_item_slug)!.kind === "FG").map(({ item }) => item.rm_id))
-            : new Map<string, string>();
-        const postings = await postStockEntries(tx, rows.map(({ row, item }) => {
-            const destination = destinations?.get(row.po_item_slug);
-            if (!destination) {
-                return { entity_type: "RM" as const, entity_id: item.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const, period_month: receivedOn.period, delta: row.received_qty };
-            }
-            const fg = destination.kind === "FG";
-            return {
-                entity_type: fg ? ("FG" as const) : ("RM" as const),
-                entity_id: fg ? pairedFgs.get(item.rm_id)! : item.rm_id,
-                location_id: destination.warehouse_id,
-                stock_condition: "GOOD" as const,
-                period_month: receivedOn.period,
-                delta: row.received_qty,
-            };
-        }), { posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive ${receiptNumber}` });
+        // BR14, BR31, BR32: GOOD of each row at Q, in the item unit, one posting group per row, at the posting time. The lot stays in
+        // the line unit (BR9).
+        const postings = await postItemQcEntries(tx, rows.map(({ item, itemQty }) => ({
+            item_id: item.item_id, item_type: item.item_type, warehouse_id: incoming.qc_warehouse_id, stock_condition: "GOOD" as const, delta: itemQty,
+        })), { actor: actor.email, reason: () => `QC receive ${receiptNumber}` });
         await tx.purchaseReceiptItem.createMany({
             data: rows.map(({ row, item, receiptItemId }, index) => ({
                 id: receiptItemId,
@@ -1117,7 +1101,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 qty: row.received_qty,
                 missing_qty: 0,
                 over_receipt_reason: row.over_receipt_reason?.trim() || null,
-                stock_movement_id: postings[index]!.movement_id,
+                item_stock_movement_id: postings[index]!.movement_id,
                 created_by: actor.email,
             })),
         });
@@ -1129,10 +1113,11 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 incoming_id: incoming.id,
                 incoming_item_id: item.id,
                 po_item_id: item.po_item_id,
-                rm_id: item.rm_id,
+                item_id: item.item_id,
+                item_type: item.item_type,
                 qc_warehouse_id: incoming.qc_warehouse_id,
-                // BR14: a DIRECT lot keeps the destination of its row; `hold_qty` still waits for the QC decision (N7).
-                destination_warehouse_id: destinations ? destinations.get(row.po_item_slug)!.warehouse_id : incoming.destination_warehouse_id,
+                // BR14, BR36: the lot keeps the destination of its row (stored or the QC change); `hold_qty` waits for the QC decision.
+                destination_warehouse_id: destinations.get(row.po_item_slug)!.warehouse_id,
                 supplier_batch: row.supplier_batch?.trim() || null,
                 receipt_item_id: receiptItemId,
                 received_qty: row.received_qty,
@@ -1151,15 +1136,13 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             WHERE item.id = received.id
         `;
         // BR14: the final destination of each received item is a snapshot on its row (one statement, no loop).
-        if (destinations) {
-            const snapshots = [...new Map(data.items.map((row) => [itemBySlug.get(row.po_item_slug)!.id, destinations.get(row.po_item_slug)!])).entries()];
-            await tx.$executeRaw`
-                UPDATE qc_incoming_items AS item
-                SET destination_warehouse_id = snapshot.warehouse_id, destination_kind = snapshot.kind, updated_at = NOW() AT TIME ZONE 'UTC'
-                FROM (VALUES ${Prisma.join(snapshots.map(([id, destination]) => Prisma.sql`(${id}::uuid, ${destination.warehouse_id}, ${destination.kind}::"QCDestinationKind")`))}) AS snapshot(id, warehouse_id, kind)
-                WHERE item.id = snapshot.id
-            `;
-        }
+        const snapshots = [...new Map(data.items.map((row) => [itemBySlug.get(row.po_item_slug)!.id, destinations.get(row.po_item_slug)!])).entries()];
+        await tx.$executeRaw`
+            UPDATE qc_incoming_items AS item
+            SET destination_warehouse_id = snapshot.warehouse_id, destination_kind = snapshot.kind, updated_at = NOW() AT TIME ZONE 'UTC'
+            FROM (VALUES ${Prisma.join(snapshots.map(([id, destination]) => Prisma.sql`(${id}::uuid, ${destination.warehouse_id}, ${destination.kind}::"QCDestinationKind")`))}) AS snapshot(id, warehouse_id, kind)
+            WHERE item.id = snapshot.id
+        `;
         await tx.qCIncoming.update({
             where: { id: incoming.id },
             data: { status: "QUANTITY_CHECK", received_on: receivedOn.date, receipt_id: receiptId, version: { increment: 1 } },
@@ -1170,26 +1153,28 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             data: { status, version: { increment: 1 }, updated_by: actor.email },
         });
         if (poUpdate.count !== 1) throw staleVersion();
-        await writeAuditEvents(tx, [
-            {
-                event_type: "INCOMING_RECEIVED",
-                owner: { incoming_id: incoming.id },
-                actor,
-                idempotency,
-                posting_group_id: postingGroupId,
-                source_type: "PURCHASE_RECEIPT",
-                source_id: receiptId,
-                payload: {
+        // BR32: one event per received row, each with its lot and its posting group; the first carries the idempotency key and the
+        // request data (AB1: the SJ data and the type of each new file).
+        await writeAuditEvents(tx, rows.map(({ lotId }, index) => ({
+            event_type: "INCOMING_RECEIVED" as const,
+            owner: { incoming_id: incoming.id },
+            actor,
+            lot_id: lotId,
+            posting_group_id: postings[index]!.posting_group_id,
+            source_type: "PURCHASE_RECEIPT",
+            source_id: receiptId,
+            ...(index === 0 && { idempotency }),
+            payload: index === 0
+                ? {
                     receipt_number: receiptNumber,
                     received_on: receivedOn.value,
                     items: receiveItemsHash(data.items),
-                    // AB1: the audit row keeps the SJ data and the type of each new file.
                     sj_number: sjNumber,
                     sj_date: sjDate.toISOString().slice(0, 10),
                     sj_attachments: sjAttachments.map((file) => ({ slug: file.slug, document_type: file.document_type })),
-                },
-            },
-        ]);
+                }
+                : { receipt_number: receiptNumber },
+        })));
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS)).catch(async (error: unknown) => {
         await discardArrivalObjects(storedKeys);
@@ -1455,9 +1440,9 @@ type CorrectionContext = {
 };
 
 async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
-    const lotIdentity = await tx.qCLot.findFirst({ where: { incoming_id: incoming.id, slug: data.source_event_slug }, select: { id: true } });
+    const lotIdentity = await tx.qCLot.findFirst({ where: { incoming_id: incoming.id, slug: data.source_event_slug, item_id: { not: null } }, select: { id: true } });
     if (!lotIdentity) throw qcNotFound("Lot sumber koreksi tidak ditemukan pada Incoming ini");
-    const [lot] = await lockLots(tx, [lotIdentity.id]);
+    const [lot] = await lockItemLots(tx, [lotIdentity.id]);
     if (!lot || lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
     if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
     if (!lot.accepted_qty.equals(lot.received_qty)) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
@@ -1470,17 +1455,16 @@ async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idemp
         select: { id: true, receipt: { select: { receipt_date: true } } },
     });
     const receiptNumber = await nextPurchaseReceiptNumber(tx, occurredOn.period);
-    // Part B: a DIRECT lot gives its GOOD back on its destination (BR17); the legacy flow removes HOLD of the QC warehouse.
-    const target = incoming.coverage_rule === "DIRECT" ? (await directTargets(tx, [lot])).get(lot.id)! : null;
-    if (!target && (await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-    const postingGroupId = crypto.randomUUID();
-    const receiveCorrection = { posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive correction ${receiptNumber}` };
-    const [posting] = target
-        ? await postDirectStock(tx, [directEntry(target, "GOOD", occurredOn.period, lot.received_qty.negated())], receiveCorrection)
-        : await postStockEntries(tx, [{
-            entity_type: "RM", entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD",
-            period_month: occurredOn.period, delta: lot.received_qty.negated(),
-        }], receiveCorrection);
+    // BR14, BR32: the receipt posted GOOD at Q in the item unit; the correction takes the same quantity out, in its own posting group.
+    const line = qcItemFields(
+        await tx.purchaseOrderItem.findUniqueOrThrow({ where: { id: lot.po_item_id }, select: qcItemLineSelect }),
+        lot.received_qty,
+    );
+    const itemQty = itemUnitQuantity({ type: line.item.type, unit: line.item_unit }, lot.received_qty.toFixed(2), line.item_unit_ratio, line.unit.name, ["qty"], QC_ITEM_FLOW_ERROR_CODE.QC_ITEM_UNIT_QTY_INVALID);
+    const [posting] = await postItemQcEntries(tx, [{
+        item_id: lot.item_id, item_type: lot.item_type, warehouse_id: incoming.qc_warehouse_id, stock_condition: "GOOD", delta: itemQty.negated(),
+    }], { actor: actor.email, reason: () => `QC receive correction ${receiptNumber}` });
+    const postingGroupId = posting!.posting_group_id;
     // A legacy-shaped REVERSAL receipt keeps the original receipt as history and nets the supplier coverage.
     const reversalReceiptId = crypto.randomUUID();
     const reversalItemId = crypto.randomUUID();
@@ -1514,7 +1498,7 @@ async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idemp
             missing_qty: 0,
             reversal_of_item_id: original.id,
             reversal_reason: data.reason.trim(),
-            stock_movement_id: posting!.movement_id,
+            item_stock_movement_id: posting!.movement_id,
             created_by: actor.email,
         },
     });

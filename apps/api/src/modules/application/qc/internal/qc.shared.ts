@@ -291,6 +291,50 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
 }
 
 /**
+ * The lots of the item flow (S4-2b, BR3): the same lock as `lockLots`, for rows with `item_id` set. The caller holds the PO and
+ * the incoming locks first. Old rows (RM key) are not read.
+ */
+export async function lockItemLots(tx: QCClient, ids: readonly string[]) {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
+    const lots = await tx.qCLot.findMany({
+        where: { id: { in: unique }, item_id: { not: null } },
+        include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true, coverage_rule: true } } },
+        orderBy: { id: "asc" },
+    });
+    return lots.flatMap((lot) => (lot.item_id === null || lot.item_type === null ? [] : [{ ...lot, item_id: lot.item_id, item_type: lot.item_type }]));
+}
+
+/** What `qcItemFields` reads from the PO line of a QC row: the item with its unit, the line unit, and the frozen factor (BR8). */
+export const qcItemLineSelect = {
+    unit: { select: { id: true, name: true } },
+    item_unit_ratio_n: true,
+    item_unit_ratio_d: true,
+    item: { select: { id: true, sku: true, name: true, type: true, unit: { select: { id: true, name: true } } } },
+} satisfies Prisma.PurchaseOrderItemSelect;
+export type QcItemLine = Prisma.PurchaseOrderItemGetPayload<{ select: typeof qcItemLineSelect }>;
+
+/**
+ * BR29, AC35: the item fields of an incoming item, a lot, or a lot reference: the item, the line unit, the frozen factor, the
+ * item unit, and `qty` in the item unit (qty × n ÷ d, 2 decimals). `qty` is in the line unit. A line without its item or its
+ * factor is a broken row: a plain Error (the generic 500).
+ */
+export function qcItemFields(line: QcItemLine, qty: Prisma.Decimal.Value) {
+    if (line.item === null || line.unit === null || line.item_unit_ratio_n === null || line.item_unit_ratio_d === null) {
+        throw new Error("QC_ITEM_LINE_EXPECTED: item QC path reached a PO line without item, unit, or factor");
+    }
+    const ratio = { n: line.item_unit_ratio_n.toFixed(), d: line.item_unit_ratio_d.toFixed() };
+    return {
+        item: { id: line.item.id, sku: line.item.sku, name: line.item.name, type: line.item.type },
+        unit: { id: line.unit.id, name: line.unit.name },
+        item_unit_ratio: ratio,
+        item_unit: { id: line.item.unit.id, name: line.item.unit.name },
+        item_unit_qty: toQty(new Prisma.Decimal(qty).mul(ratio.n).div(ratio.d)),
+    };
+}
+
+/**
  * N4: the legacy QC path serves old rows only. A row of an item (no RM link) cannot exist before S4-2 (BR22),
  * so a null here breaks that rule: throw a plain Error. errorHandler logs it once and answers the generic 500.
  */
@@ -412,6 +456,10 @@ export const lotReferenceSelect = {
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
         },
     },
+    // S4-2b: an item lot reference reads the item key (BR29); `item_id` tells the two apart. The accepted quantity gives the item-unit quantity.
+    item_id: true,
+    accepted_qty: true,
+    incoming_item: { select: { po_item: { select: qcItemLineSelect } } },
     // N3: the legacy lot reference reads the RM-key relations.
     incoming_item_rm: {
         select: {
@@ -423,6 +471,26 @@ export const lotReferenceSelect = {
 export type LotReferenceRow = Prisma.QCLotGetPayload<{ select: typeof lotReferenceSelect }>;
 
 export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
+    if (lot.item_id !== null) {
+        // BR29: no `rm`, `fg`, `uom`, or paired FG on an item lot; the identity is the item fields.
+        const line = lot.incoming_item?.po_item;
+        if (!line) throw new Error("QC_ITEM_LINE_EXPECTED: item lot without its PO line");
+        return {
+            slug: lot.slug,
+            lot_code: lot.lot_code,
+            supplier_batch: lot.supplier_batch,
+            version: lot.version,
+            incoming_slug: lot.incoming.slug,
+            incoming_number: lot.incoming.incoming_number,
+            po_slug: lot.incoming.po.slug,
+            po_number: lot.incoming.po.po_number,
+            sj_number: receivedSjOf(lot.incoming).sj_number,
+            qc_warehouse: lot.incoming.qc_warehouse,
+            destination_warehouse: lot.incoming.destination_warehouse,
+            destination_kind: lot.incoming.destination_kind ?? undefined,
+            ...qcItemFields(line, lot.accepted_qty),
+        };
+    }
     const incomingItem = oldRowOf(lot.incoming_item_rm);
     const poItem = oldRowOf(incomingItem.po_item_rm);
     const rmRow = oldRowOf(poItem.rm);

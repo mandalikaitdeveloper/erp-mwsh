@@ -100,6 +100,11 @@ export const cleanupTracking = async (): Promise<void> => {
     const receiptItems = await prisma.purchaseReceiptItem.findMany({ where: { receipt_id: { in: receiptIds } }, select: { stock_movement_id: true } });
     const movementIds = receiptItems.flatMap((row) => (row.stock_movement_id === null ? [] : [row.stock_movement_id]));
     await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receiptIds } } });
+    // The item receive of QC (S4-2b T10) posts item ledger movements that the receipt items linked; they go after the links.
+    const itemIds = (await prisma.purchaseOrderItem.findMany({ where: { po_id: inPos, item_id: { not: null } }, select: { item_id: true } }))
+        .flatMap((line) => (line.item_id === null ? [] : [line.item_id]));
+    await prisma.itemStockMovement.deleteMany({ where: { item_id: { in: itemIds } } });
+    await prisma.itemStockBalance.deleteMany({ where: { item_id: { in: itemIds } } });
     await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receiptIds } } });
     await prisma.stockMovement.deleteMany({ where: { id: { in: movementIds } } });
     await prisma.rMStock.deleteMany({ where: { location_id: { in: batch.map((row) => row.warehouse_id) } } });
