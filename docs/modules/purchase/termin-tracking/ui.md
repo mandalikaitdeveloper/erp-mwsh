@@ -399,7 +399,7 @@ Catatan Kendala [ ............ ] @field
 | `Estimasi Selesai` | start (or today when empty) + days, text | - | tracking write | AC49 |
 | `Tandai Selesai` | shown while `actual_finish_date` is empty and the item is started; sends `finished: true` | `PUT …/production` | tracking write | AC51 |
 | `Selesai Aktual` + `Batalkan Selesai` | `actual_finish_date` as text with the BR33 status; `Batalkan Selesai` sends `finished: false` | `PUT …/production` | tracking write | AC51 |
-| Shipment `Tanggal Kirim` | create: "Hari ini (<date>)" as text; edit: the stored `shipped_on` as text | - | tracking write | AC53 |
+| Shipment `Tanggal Kirim` | date input (`DatePickerForm`), sends `shipped_on`; create default today (Asia/Jakarta); max today, min the PO date; edit: the stored date, editable until `Terima Fisik` (then text); a change needs `Catatan` | `POST`/`PATCH …/shipments` | tracking write | AC59, AC60, AC61 (BR39; supersedes AC53 "no date input") |
 | Shipment `Lama Pengiriman (hari)` | sends `transit_days` (0–365); ETA text = ship date + days | `POST`/`PATCH …/shipments` | tracking write | AC53 |
 
 The production dialog has no `Mulai Aktual` field: the actual start equals the start.
