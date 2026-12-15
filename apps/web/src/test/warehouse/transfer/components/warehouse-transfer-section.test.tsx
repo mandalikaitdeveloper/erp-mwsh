@@ -34,3 +34,24 @@ test("renders warehouse transfer load failure with the shared destructive Alert"
     expect(alert.textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
     expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
 });
+
+// BR50, AC64: "Gudang QC" takes no transfer, so Detail Gudang shows no transfer section or "Buat Transfer Stok" for it.
+function renderFor(target: ResponseWarehouseDTO) {
+    const store = createStore();
+    store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.transferWrite], profile: { first_name: "Staff", last_name: null, photo: null } });
+    state.isError = false;
+    return render(<Provider store={store}><WarehouseTransferSection warehouse={target} /></Provider>);
+}
+
+test("renders no transfer section and no create action for a QC_INCOMING Warehouse (AC64, BR50)", () => {
+    const { container } = renderFor({ ...warehouse, slug: "gudang-qc", name: "Gudang QC", stock_role: "QC_INCOMING" });
+    expect(container.textContent).toBe("");
+    expect(screen.queryByRole("tab", { name: /Keluar/ })).toBeNull();
+    expect(screen.queryByText(/Buat Transfer Stok/)).toBeNull();
+});
+
+test("still renders the transfer section and the create action for a STANDARD Warehouse", () => {
+    renderFor(warehouse);
+    expect(screen.getByRole("tab", { name: /Keluar/ })).toBeDefined();
+    expect(screen.getByText(/Buat Transfer Stok/)).toBeDefined();
+});
