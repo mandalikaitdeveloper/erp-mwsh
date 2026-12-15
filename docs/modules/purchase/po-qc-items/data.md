@@ -156,12 +156,47 @@ untouched. Reasons, from the dormant schema (`schema.prisma:3946-4019`, `2026101
 | Prisma model (table) | Columns (not types) | Keys and constraints | Phase |
 |---|---|---|---|
 | `QCPenyerahan` (`qc_penyerahan`) | `id`, `slug`, `penyerahan_number` (NULL in DRAFT, prefix `QCP`, set at submit), `status` (`QCPenyerahanStatus`), `version`, `incoming_id`, `qc_warehouse_id`, `destination_kind` (`QCDestinationKind`), `destination_warehouse_id` (NULL in DRAFT), `submitted_by`, `submitted_by_id`, `submitted_at`, `reversed_by`, `reversed_by_id`, `reversed_at`, `reverse_reason`, `created_at`, `updated_at` | FK `(incoming_id, qc_warehouse_id)` → `qc_incomings (id, qc_warehouse_id)` (the source is the QC Warehouse of the incoming); FK `destination_warehouse_id` → `warehouses` (Restrict). Unique `penyerahan_number`; unique `(id, qc_warehouse_id)` (target of the line FK). Partial unique `qc_penyerahan_one_draft_key` on `(incoming_id, destination_kind) WHERE status = 'DRAFT'` (BR40). CHECKs: `qc_penyerahan_draft_check` — `(status = 'DRAFT') = (penyerahan_number IS NULL AND destination_warehouse_id IS NULL AND submitted_at IS NULL)`; `qc_penyerahan_submit_check` — `status = 'DRAFT' OR (submitted_by_id IS NOT NULL AND submitted_by IS NOT NULL)`; `qc_penyerahan_reversal_check` — `(status = 'REVERSED') = (reversed_at IS NOT NULL AND reverse_reason IS NOT NULL AND reversed_by_id IS NOT NULL)`; `qc_penyerahan_warehouses_check` — `destination_warehouse_id IS NULL OR destination_warehouse_id <> qc_warehouse_id`; `qc_penyerahan_version_check` — `version > 0`. Indexes: `(status, created_at)`, `(incoming_id)`, `(destination_warehouse_id, created_at)`, `(created_at)`, GIN trigram on `penyerahan_number` | P2 (M2) |
-| `QCPenyerahanLine` (`qc_penyerahan_lines`) | `id`, `slug`, `penyerahan_id`, `lot_id`, `qc_warehouse_id`, `qty` (line unit, NULL in DRAFT), `posting_group_id` (NULL in DRAFT), `reverse_posting_group_id`, `created_at`, `updated_at` | FK `(penyerahan_id, qc_warehouse_id)` → `qc_penyerahan (id, qc_warehouse_id)`, `ON DELETE CASCADE` (a DRAFT line is hard-deleted with its DRAFT); FK `(lot_id, qc_warehouse_id)` → `qc_lots (id, qc_warehouse_id)` (Restrict, existing unique). Unique `(penyerahan_id, lot_id)`; unique `posting_group_id`; unique `reverse_posting_group_id`. CHECKs: `qc_penyerahan_lines_qty_check` — `qty IS NULL OR qty > 0`; `qc_penyerahan_lines_posting_check` — `(qty IS NULL) = (posting_group_id IS NULL)`. Index `(lot_id)` | P2 (M2) |
+| `QCPenyerahanLine` (`qc_penyerahan_lines`) | `id`, `slug`, `penyerahan_id`, `lot_id`, `qc_warehouse_id`, `qty` (line unit, NULL in DRAFT), `posting_group_id` (NULL in DRAFT), `reverse_posting_group_id`, `created_at`, `updated_at` | FK `(penyerahan_id, qc_warehouse_id)` → `qc_penyerahan (id, qc_warehouse_id)`, `ON DELETE CASCADE` (a DRAFT line is hard-deleted with its DRAFT); FK `(lot_id, qc_warehouse_id)` → `qc_lots (id, qc_warehouse_id)` (Restrict, existing unique). Unique `(penyerahan_id, lot_id)`; unique `posting_group_id`; unique `reverse_posting_group_id`. CHECKs: `qc_penyerahan_lines_qty_check` — `qty IS NULL OR qty > 0`; `qc_penyerahan_lines_posting_check` — `(qty IS NULL) = (posting_group_id IS NULL)`; `qc_penyerahan_lines_reverse_check` — `reverse_posting_group_id IS NULL OR posting_group_id IS NOT NULL`. The line state against its header: deferred constraint trigger `qc_penyerahan_state_guard` ([State guard](#penyerahan-state-guard-s4-2)). Index `(lot_id)` | P2 (M2) |
 
 The line stores no item, unit, or item-unit quantity: the lot carries the item, the PO line carries the unit and the
 frozen ratio (BR8). The item-unit quantity is `qty × n / d` at read (rule 1, one fact one place). The DRAFT row stores
 the destination type, not a Warehouse; the submit stores the Warehouse it posted to (BR44). A DRAFT has no number, so a
 deleted empty DRAFT leaves no gap in the `QCP` numbers.
+
+### Penyerahan state guard (S4-2)
+
+A row CHECK reads one row, so it cannot compare a line with its header or count the lines of a header. The state of
+each line must match the state of its header, so M2 adds one deferred constraint trigger. Precedent:
+`qc_sampling_standards_default_exists` (`20261210090100_qc_sampling_standard_simplify/migration.sql:284-322`).
+Decision: lines keep their own posting columns (one posting group per line, BR32), and the trigger checks them
+against the header. Header-owned posting fields do not fit: two lots of one item in one document post at the same
+Warehouses and condition, so they cannot share one posting group (the ledger key, Posting shape below).
+
+| Header `status` | Rule that the trigger checks at COMMIT |
+|---|---|
+| DRAFT | No line has `qty`, `posting_group_id`, or `reverse_posting_group_id` |
+| POSTED | At least one line. Every line has `qty` and `posting_group_id`, and no `reverse_posting_group_id` |
+| REVERSED | At least one line. Every line has `posting_group_id` and `reverse_posting_group_id` |
+
+- Function `qc_penyerahan_state_check(penyerahan_id)`: it refuses an isolation level other than read committed (L460).
+  It takes `pg_advisory_xact_lock(hashtext('qc_penyerahan_state:' || penyerahan_id))` before it reads (L321). Then it
+  reads the header and its lines and raises SQLSTATE 23514 with `CONSTRAINT = 'qc_penyerahan_state_guard'` for a
+  broken rule. A missing header returns at once (a DRAFT and its lines deleted in one transaction). It waits on no
+  row lock while it holds the advisory lock (L460).
+- Trigger on `qc_penyerahan`: `AFTER INSERT OR UPDATE OF status`, `DEFERRABLE INITIALLY DEFERRED`, `FOR EACH ROW`;
+  `WHEN` the status changed, or the row is new (L236).
+- Trigger on `qc_penyerahan_lines`: `AFTER INSERT OR DELETE OR UPDATE OF qty, posting_group_id,
+  reverse_posting_group_id`, deferred, `FOR EACH ROW`; it checks the header of `NEW` or `OLD`.
+- Delete guard `qc_penyerahan_delete_guard`: a `BEFORE DELETE` row trigger on `qc_penyerahan` refuses a row whose
+  status is not DRAFT (D11 below), so the line cascade never removes posted lines.
+- Race: a DRAFT line insert by the DRAFT sync and a submit of the same header both queue a check. The advisory lock
+  makes the second check wait until the first commits; read committed then shows it the committed state, and it fails.
+- Service check first (the trigger is the backstop): the submit (flow.md → Submit, step 7) and the reverse write every
+  line and the header in one transaction under the incoming row lock. The DRAFT sync changes only DRAFT documents.
+- Tests: the M2 migration test commits each broken state and expects 23514 `qc_penyerahan_state_guard`: a POSTED header
+  with a line without `qty`, a POSTED header without lines, a DRAFT header with a posted line, a REVERSED header with a
+  line without `reverse_posting_group_id`, and a delete of a POSTED header. A service test runs the DRAFT sync and a
+  submit of the same DRAFT in parallel (held-lock race) and expects one of them to fail with no partial write.
 
 ### Normalization (S4-2)
 
@@ -293,7 +328,9 @@ legacy name (`incoming.service.ts:226-235,690`, `qc.shared.ts:415-419`, `trackin
 | One main Warehouse per type, one type per Warehouse, holder live STANDARD with the type (supply BR9, BR13) | `warehouses_one_main_per_kind_key`, CHECK `warehouses_main_kind_check` ([supply data](../../warehouse/supply/data.md#main-mark-s4-2)) | P1 |
 | One open DRAFT per QC incoming and destination type (BR40) | Partial unique `qc_penyerahan_one_draft_key` | P2 |
 | A `Penyerahan` source is the QC Warehouse of its incoming and of each lot | FKs `(incoming_id, qc_warehouse_id)`, `(penyerahan_id, qc_warehouse_id)`, `(lot_id, qc_warehouse_id)` | P2 |
-| A DRAFT has no number, Warehouse, quantity, or posting; a posted line has both | CHECKs `qc_penyerahan_draft_check`, `qc_penyerahan_lines_posting_check` | P2 |
+| A DRAFT header has no number, Warehouse, or submitter; a line has a quantity exactly when it has a posting group | CHECKs `qc_penyerahan_draft_check`, `qc_penyerahan_submit_check`, `qc_penyerahan_lines_posting_check`, `qc_penyerahan_lines_reverse_check` | P2 |
+| Each line state matches its header (DRAFT: no posting; POSTED: posted, not reversed; REVERSED: posted and reversed); a POSTED or REVERSED header has at least one line | Deferred constraint trigger `qc_penyerahan_state_guard` ([State guard](#penyerahan-state-guard-s4-2)); the submit and reverse write the header and all lines in one transaction under the incoming lock | P2 |
+| A POSTED or REVERSED `Penyerahan` is never deleted (D11) | Trigger `qc_penyerahan_delete_guard` | P2 |
 | A `Penyerahan` and a release reverse once, whole (BR42, BR48) | Status CHECK + one `reverse_posting_group_id` per line or row; the service checks status under the incoming lock | P2, P4 |
 | A line takes at most the remaining GOOD of its lot (BR39) | `qc_lots_quantity_check` (`good_qty >= 0`) after the bucket update under the lot lock | P2 |
 | One posting group per row (BR32) | UNIQUE `posting_group_id` columns above; the ledger key | P2 |
@@ -308,7 +345,7 @@ rows only (the service refuses a lot without `item_id`); the new columns on old 
 | Model | Strategy | Reason |
 |---|---|---|
 | `QCPenyerahan` DRAFT | Hard delete by the system when its last line goes (remaining GOOD 0); lines cascade | A DRAFT posts nothing and has no number |
-| `QCPenyerahan` POSTED, REVERSED | Never deleted; reversed once by status (BR42) | Posted stock record (S13) |
+| `QCPenyerahan` POSTED, REVERSED | Never deleted (trigger `qc_penyerahan_delete_guard`); reversed once by status (BR42) | Posted stock record (S13) |
 | `QCPenyerahanLine` of a DRAFT | Hard delete when its lot has no remaining GOOD, or when the submit leaves it out (the next DRAFT gets the lot again) | Not posted |
 | `QCIssueRelease` | Never deleted; reversed by its row fields | Posted stock record |
 | `ItemStockDisposal` | Unchanged (S7e) | – |
@@ -327,4 +364,5 @@ rows only (the service refuses a lot without `item_id`); the new columns on old 
   `UPDATE` statement) and swaps three CHECKs. Rehearse each on a clone of the development database (memory: production
   database never reset).
 - Migration tests: M1 refuses a second QC_INCOMING row and leaves every Warehouse column unchanged (supply AC24); M2
-  keeps every receipt, QC, and issue row; M3 keeps every disposal as FG.
+  keeps every receipt, QC, and issue row, and refuses the broken `Penyerahan` states of the state guard above; M3 keeps
+  every disposal as FG.

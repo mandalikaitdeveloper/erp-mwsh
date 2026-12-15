@@ -228,8 +228,8 @@ Floorplans unchanged. Only the Warehouse options, the item type, and the decimal
 ## Permission matrix
 
 S4-1 keys are unchanged (BR20). S4-2 adds `qc:penyerahan:{read,submit,reverse}`, `qc:issue:release`, and
-`warehouse:item-stock:rm:{dispose,approve-dispose}` ([api.md](api.md) → Permission keys (S4-2)); no key has a
-`qc:handover:*` name (AB16). Roles: Buyer (`purchase:po:<category>:read`, `:write`, `:amend`), Approver (`:read`,
+`warehouse:item-stock:rm:{dispose,approve-dispose}` ([api.md](api.md) → Permission keys (S4-2): registry, dependencies,
+levels, and the category action per route); no key has a `qc:handover:*` name (AB16). Roles: Buyer (`purchase:po:<category>:read`, `:write`, `:amend`), Approver (`:read`,
 `:approve`), Purchasing tracking (`purchase:tracking:read`, `:write`, `qc:incoming:create`, category `:read` and
 `:receive`), QC staff (`qc:incoming:*`, `qc:issue:*`, `qc:penyerahan:*`, and a category key: `:read`, `:receive`, or
 `:reverse`), Inventory Control (`warehouse:stock:read`, `warehouse:item-stock:{fg,rm}:read`, `:fg:dispose`,
@@ -258,10 +258,10 @@ actions. The QC rows below include the category key.
 | return (`qc:issue:return`) | deny | deny | deny | allow | deny | deny |
 | loan settlement (`qc:issue:settle`) | deny | deny | deny | allow | deny | deny |
 | reverse issue, return, settlement, release (`qc:issue:reverse`) | deny | deny | deny | allow | deny | deny |
-| release "Lepas ke Good" at "Gudang QC" (`qc:issue:release`) | deny | deny | deny | allow | deny | deny |
+| release "Lepas ke Good" at "Gudang QC" (`qc:issue:release` + `purchase:po:<category>:read`) | deny | deny | deny | allow | deny | deny |
 | read `Penyerahan` list, detail, print (`qc:penyerahan:read` + `purchase:po:<category>:{read,receive,reverse}`) | deny | deny | deny | allow | deny | deny |
-| `Penyerahan` submit "Ajukan" (`qc:penyerahan:submit`) | deny | deny | deny | allow | deny | deny |
-| `Penyerahan` reverse "Balik" (`qc:penyerahan:reverse`) | deny | deny | deny | allow | deny | deny |
+| `Penyerahan` submit "Ajukan" (`qc:penyerahan:submit` + `purchase:po:<category>:read` and `:receive`) | deny | deny | deny | allow | deny | deny |
+| `Penyerahan` reverse "Balik" (`qc:penyerahan:reverse` + `purchase:po:<category>:read` and `:reverse`) | deny | deny | deny | allow | deny | deny |
 | read the stock of "Gudang QC" in Detail Gudang (`warehouse:stock:read`) | deny | deny | deny | deny | allow | deny |
 | RM disposal create, edit, cancel, upload at "Gudang QC" (`warehouse:item-stock:rm:dispose`) | deny | deny | deny | deny | allow | deny |
 | RM disposal approve (`warehouse:item-stock:rm:approve-dispose`) | deny | deny | deny | deny | deny | allow |
