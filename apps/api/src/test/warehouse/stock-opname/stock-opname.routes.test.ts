@@ -162,8 +162,8 @@ describe("plan routes", () => {
         expect(await prisma.stockOpname.count({ where: { warehouse: { slug: { startsWith: WH } } } })).toBe(1);
     });
 
-    test("POST refuses a QC_INCOMING Warehouse with 400 (AC1) and a Warehouse outside the scope with 404 (AC2)", async () => {
-        expect((await createPlan(tokens.planner, { warehouse_slug: ids.qcSlug })).res.status).toBe(400);
+    test("POST accepts the QC_INCOMING Warehouse with 201 (S4-2c BR49) and refuses a Warehouse outside the scope with 404 (AC2)", async () => {
+        expect((await createPlan(tokens.planner, { warehouse_slug: ids.qcSlug })).res.status).toBe(201);
         expect((await createPlan(tokens.scoped, { warehouse_slug: `${WH}a`, pj_account_id: people.scoped.id })).res.status).toBe(404);
         expect((await createPlan(tokens.scoped, { warehouse_slug: `${WH}b`, pj_account_id: people.scoped.id })).res.status).toBe(201);
     });

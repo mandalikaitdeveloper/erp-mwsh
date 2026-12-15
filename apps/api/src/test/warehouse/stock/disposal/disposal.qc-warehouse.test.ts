@@ -12,7 +12,8 @@ import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
 import { ensureSystemWarehouse, IN_TRANSIT_SLUG } from "../../../fixtures/system-warehouse.js";
 import { MAKER, cleanupTransferFixtures, seedItemStock, seedTransferFixture } from "../../../fixtures/transfer.js";
 import { transfers as transferService } from "../../../fixtures/transfer-api.js";
-import { cleanupOpnames, createItemOpnameRow } from "../../stock-opname/fixtures.js";
+import { start as startOpname } from "../../../../modules/application/warehouse/stock-opname/count/count.service.js";
+import { cleanupOpnames, createItemOpnameRow, systemActor } from "../../stock-opname/fixtures.js";
 import { cleanupItemStock, get, newItem, newWarehouse, post, postStock, tokenWith } from "../stock.fixture.js";
 import { csvFile } from "../import/import.fixture.js";
 import {
@@ -314,9 +315,23 @@ describe("AC64 regression: Q takes no adjust, no Saldo Awal, no transfer, and no
 });
 
 // L381: the disposal draft takes the Warehouse lock FOR SHARE; an opname start takes it FOR NO KEY UPDATE (count.service.ts).
-// The start commits first here, so the draft reads the freeze after its lock wait and answers 409. The start at Q itself is T12;
-// the held transaction takes the same lock and moves a PLANNED opname row of Q to COUNTING.
+// The start commits first here, so the draft reads the freeze after its lock wait and answers 409. The held transaction takes the
+// same lock as the start and moves a PLANNED opname row of Q to COUNTING. The real start at Q (T12) is the next test: a held FOR SHARE
+// does not queue the draft behind a waiting start, so a race with the real start would not be deterministic.
 describe("L381: a draft at Q and an opname start at Q serialize on the Warehouse lock", () => {
+    test("a real start at Q (S4-2c T12, BR49) freezes the draft that follows: 409 STOCK_WAREHOUSE_FROZEN and no reservation", async () => {
+        const opname = await createItemOpnameRow({ warehouseId: qcId, pjId: TEST_SUPERADMIN_ID, status: "PLANNED" });
+
+        await startOpname(opname.slug, systemActor, { all: true });
+        const outcome = await create(qcBody(), CREATOR).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
+
+        expect((await prisma.stockOpname.findUniqueOrThrow({ where: { id: opname.id } })).status).toBe("COUNTING");
+        expect(outcome.ok).toBe(false);
+        expect(outcome.ok ? null : outcome.error).toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
+        expect(await balanceAtQc(fgId, "REJECT")).toEqual({ qty: 8, reserved: 0 });
+        expect(await disposalsOf(qcSlug)).toHaveLength(0);
+    });
+
     test("a start that holds the lock first freezes the draft: 409 STOCK_WAREHOUSE_FROZEN and no reservation", async () => {
         const opname = await createItemOpnameRow({ warehouseId: qcId, pjId: TEST_SUPERADMIN_ID, status: "PLANNED" });
         const holder = await holdLock(async (tx) => {

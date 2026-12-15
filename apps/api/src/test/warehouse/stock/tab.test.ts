@@ -334,6 +334,26 @@ describe("item stock tab service (Dipesan, Tersedia, Kurang; BR51, BR55)", () =>
         expect(row).toMatchObject({ good_qty: 5, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
     });
 
+    // S4-2c T12 (BR37, AC63): the stock tab of Q shows GOOD and REJECT per item and Tersedia 0, also with a REJECT reservation
+    // (a disposal draft, BR47, BR50) and with GOOD and REJECT of both item types.
+    test("BR37: Q shows GOOD and REJECT per item, and Tersedia 0 for both, with a REJECT reservation of a disposal draft", async () => {
+        const shr = await newItem("RM", `${R}SHR-10`, `${R}shr`);
+        const ktp = await newItem("FG", `${R}KTP-GOR`, `${R}ktp`);
+        await postStock(warehouses.qcw!, [
+            { itemId: shr, itemType: "RM", delta: 1400 },
+            { itemId: shr, itemType: "RM", condition: "REJECT", delta: 100 },
+            { itemId: ktp, itemType: "FG", delta: 100 },
+        ]);
+        await prisma.itemStockBalance.updateMany({ where: { item_id: shr, warehouse_id: warehouses.qcw!, stock_condition: "REJECT" }, data: { reserved_qty: 40 } });
+
+        const items = (await tabService.readTab(QCW, tabQuery({ search: R }), ALL)).items;
+
+        expect(findRow(items, `${R}SHR-10`)).toMatchObject({
+            item_type: "RM", good_qty: 1400, reject_qty: 100, good_available_qty: 0, reject_available_qty: 0, total_qty: 1500,
+        });
+        expect(findRow(items, `${R}KTP-GOR`)).toMatchObject({ item_type: "FG", good_qty: 100, reject_qty: 0, good_available_qty: 0, reject_available_qty: 0 });
+    });
+
     test("an item with no stock in the Warehouse shows 0 in the three values when include_zero lists it", async () => {
         const row = findRow((await tabService.readTab(KDN, tabQuery({ search: SKU.hold, include_zero: "true" }), ALL)).items, SKU.hold);
 

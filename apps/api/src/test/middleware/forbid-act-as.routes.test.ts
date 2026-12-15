@@ -44,6 +44,7 @@ const BR7_ROUTES = [
     "POST /api/app/prodev/projections/:id/sign-off/approver/revoke",
     // S7e disposal approval (security review be F1).
     "POST /api/app/warehouse/stock/fg/disposal/:slug/approve",
+    "POST /api/app/warehouse/stock/rm/disposal/:slug/approve",
 ];
 // BR8: every self-service write of the target, and SSO authorize.
 const BR8_ROUTES = [

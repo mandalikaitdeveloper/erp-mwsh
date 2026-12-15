@@ -80,9 +80,12 @@ describe("plan create", () => {
         expect(opname.slug).toBe(opname.document_number.toLowerCase());
     });
 
-    test("refuses a QC_INCOMING Warehouse with 400 and writes no plan (AC1)", async () => {
-        await expect(create(input({ warehouse_slug: ids.qcSlug }))).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
-        expect(await prisma.stockOpname.count({ where: { warehouse: { slug: { startsWith: WH } } } })).toBe(0);
+    // S4-2c (BR49, N8): the QC Warehouse takes an ITEM plan like a STANDARD one. IN_TRANSIT stays refused (transfer.cross-module test).
+    test("accepts the QC_INCOMING Warehouse: a PLANNED ITEM plan at Q (BR49)", async () => {
+        const { opname } = await create(input({ warehouse_slug: ids.qcSlug }));
+
+        expect(opname).toMatchObject({ status: "PLANNED", stock_domain: "ITEM" });
+        expect(await prisma.stockOpname.count({ where: { warehouse_id: ids.qc } })).toBe(1);
     });
 
     test("refuses a deleted Warehouse with 400", async () => {
@@ -558,8 +561,8 @@ describe("plan PJ options", () => {
         expect((await planService.pjOptions({ warehouse: `${WH}gfg`, search: "sopl-pj" }, all)).map((o) => o.id)).toEqual([people.pj.id]);
     });
 
-    test("answers 404 outside the scope and an empty list for a QC_INCOMING Warehouse", async () => {
+    test("answers 404 outside the scope and the eligible PJ list for the QC_INCOMING Warehouse (BR49)", async () => {
         await expect(planService.pjOptions({ warehouse: `${WH}gfg` }, { all: false, slugs: [`${WH}gfg2`] })).rejects.toMatchObject({ statusCode: 404 });
-        expect(await planService.pjOptions({ warehouse: ids.qcSlug }, all)).toEqual([]);
+        expect((await planService.pjOptions({ warehouse: ids.qcSlug, search: "sopl-pj" }, all)).map((o) => o.id)).toEqual([people.pj.id]);
     });
 });
