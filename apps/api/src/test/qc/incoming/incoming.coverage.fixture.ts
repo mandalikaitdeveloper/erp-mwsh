@@ -4,6 +4,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import { arrivalRoomQty, loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import { ConflictError, ValidationError } from "../../../lib/errors.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -27,7 +28,7 @@ export const seedCountPo = async (ordered: number): Promise<TrackingPoFixture> =
 
 /**
  * The destination of a coverage arrival: an active STANDARD RM warehouse (BR12). The arrival also needs one active
- * QC_INCOMING warehouse for its QC documents (A6); one is created here when the fixture has none.
+ * QC_INCOMING warehouse for its QC documents (A6): the one QC Warehouse (BR35), created when the database has none.
  */
 export const seedCoverageWarehouse = async (): Promise<string> => {
     const tag = crypto.randomUUID().slice(0, 8);
@@ -35,16 +36,11 @@ export const seedCoverageWarehouse = async (): Promise<string> => {
         data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}${tag}`, name: `Coverage destination ${tag}`, type: ["RAW_MATERIAL"], stock_role: "STANDARD", updated_by: "cov5-fixture@test.local" },
         select: { slug: true },
     });
-    const qc = await prisma.warehouse.findFirst({ where: { stock_role: "QC_INCOMING", deleted_at: null, slug: { startsWith: COVERAGE_WAREHOUSE_PREFIX } }, select: { id: true } });
-    if (!qc) {
-        await prisma.warehouse.create({
-            data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}qc-${tag}`, name: `QC Coverage ${tag}`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: "cov5-fixture@test.local" },
-        });
-    }
+    await ensureQcWarehouse();
     return destination.slug;
 };
 
-/** Removes the QC rows, the receipt and stock rows of the seeded POs, the tracking rows, and the QC warehouses. */
+/** Removes the QC rows, the receipt and stock rows of the seeded POs, the tracking rows, and the coverage warehouses. */
 export const cleanupCoverage = async (): Promise<void> => {
     await cleanupQcRows();
     const poIds = seededPos.map((po) => po.po_id);

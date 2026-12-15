@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
+import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
 import { loadLastOperationalRmStock, loadLiveItemStock, loadLiveStockOfItems, loadOpeningFgStock, loadOperationalRmStock, loadQcRmStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
 
@@ -91,7 +92,7 @@ describe("operational stock readers — condition aware (ST-08)", () => {
     test("RM operational stock uses GOOD on non-QC warehouses for the exact month", async () => {
         const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}A`, slug: "fstk-rm-a", name: "FSTK RM A" } });
         const std = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}std`, name: "FSTK STD", type: ["RAW_MATERIAL"] } });
-        const qc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc`, name: "FSTK QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        const qc = await ensureQcWarehouse();
         const october = period("2026-10-01");
         await prisma.rMStock.createMany({
             data: [
@@ -110,7 +111,7 @@ describe("operational stock readers — condition aware (ST-08)", () => {
     test("README handover-to-fg BR9: RM in QC is HOLD + GOOD on QC warehouses for the exact month; REJECT is out", async () => {
         const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}Q`, slug: "fstk-rm-q", name: "FSTK RM Q" } });
         const std = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}std-q`, name: "FSTK STD Q", type: ["RAW_MATERIAL"] } });
-        const qc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc-q`, name: "FSTK QC Q", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        const qc = await ensureQcWarehouse();
         const october = period("2026-10-01");
         await prisma.rMStock.createMany({
             data: [
@@ -143,7 +144,7 @@ describe("loadLastOperationalRmStock — last balance for a month without a stoc
         const zero = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}C`, slug: "fstk-lb-c", name: "FSTK LB C" } });
         const kdg = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}kdg`, name: "FSTK LB KDG", type: ["RAW_MATERIAL"] } });
         const prd = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}prd`, name: "FSTK LB PRD", type: ["RAW_MATERIAL"] } });
-        const qc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc`, name: "FSTK LB QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        const qc = await ensureQcWarehouse();
         await prisma.rMStock.createMany({
             data: [
                 { rm_id: missing.id, location_id: kdg.id, stock_condition: "GOOD", period_month: period("2026-09-01"), qty: 3100 },

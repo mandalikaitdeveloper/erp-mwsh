@@ -8,6 +8,7 @@ import { addPeriodMonths, currentPeriodMonth as businessMonth } from "@erp/share
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/rm/stock/stock.service.js";
 import * as warehouseService from "../../../../modules/application/warehouse/warehouse.service.js";
+import { ensureQcWarehouse } from "../../../fixtures/qc-warehouse.js";
 
 const ACTOR = "rm-stock.test@test.local";
 const ACTOR_USER = { id: "rm-stock-actor", email: ACTOR };
@@ -433,6 +434,7 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
     const COND_ACTOR = "rm-stock-cond.test@test.local";
     const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
     const ids = { rm: "", std: "", other: "", qc: "" };
+    let qcSlug = "";
 
     async function cleanupConditions() {
         await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "STK-TEST-COND" } } } });
@@ -445,7 +447,9 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-COND-RM", slug: "stk-test-cond-rm", name: "Cond RM" } })).id;
         ids.std = (await prisma.warehouse.create({ data: { slug: "stk-cond-std", name: "Cond STD", type: ["RAW_MATERIAL"], updated_by: COND_ACTOR } })).id;
         ids.other = (await prisma.warehouse.create({ data: { slug: "stk-cond-std-2", name: "Cond STD 2", type: ["RAW_MATERIAL"], updated_by: COND_ACTOR } })).id;
-        ids.qc = (await prisma.warehouse.create({ data: { slug: "stk-cond-qc", name: "Cond QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: COND_ACTOR } })).id;
+        const qc = await ensureQcWarehouse();
+        ids.qc = qc.id;
+        qcSlug = qc.slug;
         // The readers use the exact period month. The previous-month row must not reach the current month.
         await prisma.rMStock.createMany({ data: [
             { rm_id: ids.rm, location_id: ids.std, stock_condition: "GOOD", period_month: periodMonth, qty: 50 },
@@ -465,7 +469,7 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         const byCode = new Map(item.locations.map((location) => [location.location_code, location]));
         expect(byCode.get("stk-cond-std")).toMatchObject({ qty: 65, good_qty: 50, hold_qty: 10, reject_qty: 5, physical_qty: 65, available_qty: 50 });
         expect(byCode.get("stk-cond-std-2")).toMatchObject({ qty: 2.5, good_qty: 0, hold_qty: 0, reject_qty: 2.5, physical_qty: 2.5, available_qty: 0 });
-        expect(byCode.get("stk-cond-qc")).toMatchObject({ qty: 20, good_qty: 20, hold_qty: 0, reject_qty: 0, physical_qty: 20, available_qty: 0 });
+        expect(byCode.get(qcSlug)).toMatchObject({ qty: 20, good_qty: 20, hold_qty: 0, reject_qty: 0, physical_qty: 20, available_qty: 0 });
     });
 
     test("condition filter selects items with that balance and keeps the physical total", async () => {
@@ -495,7 +499,8 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
 describe("stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)", () => {
     const IDEM_ACTOR = { id: "rm-idem-actor", email: ACTOR };
     const OTHER_ACTOR = { id: "rm-idem-other", email: ACTOR };
-    const ids = { rm: "", wh: "", qc: "" };
+    const ids = { rm: "", wh: "" };
+    let qcSlug = "";
     const rmSlug = "stk-test-idem-rm";
     const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
     const payload = (overrides: Partial<Parameters<typeof stockService.adjust>[0]> = {}) => ({
@@ -515,7 +520,7 @@ describe("stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)"
         await cleanupIdem();
         ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-IDEM-RM", slug: rmSlug, name: "Idem RM" } })).id;
         ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-idem-wh", name: "Idem WH", type: ["RAW_MATERIAL"] } })).id;
-        ids.qc = (await prisma.warehouse.create({ data: { slug: "stk-idem-qc", name: "Idem QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
+        qcSlug = (await ensureQcWarehouse()).slug;
     });
     afterEach(cleanupIdem);
 
@@ -536,7 +541,7 @@ describe("stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)"
     });
 
     test("rejects a QC_INCOMING warehouse", async () => {
-        await expect(stockService.adjust(payload({ location_slug: "stk-idem-qc" }), IDEM_ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(stockService.adjust(payload({ location_slug: qcSlug }), IDEM_ACTOR)).rejects.toMatchObject({ statusCode: 400 });
         expect(await prisma.stockMovement.count({ where: { entity_id: ids.rm } })).toBe(0);
     });
 
@@ -706,7 +711,7 @@ describe("stockService.list — last balance of a month without a stock count (r
         ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-LB-A", slug: "stk-test-lb-a", name: "LB RM A" } })).id;
         ids.rmCounted = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-LB-B", slug: "stk-test-lb-b", name: "LB RM B" } })).id;
         ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-lb-rm-wh", name: "LB RM WH", type: ["RAW_MATERIAL"], updated_by: LB_ACTOR } })).id;
-        ids.qc = (await prisma.warehouse.create({ data: { slug: "stk-lb-rm-qc", name: "LB RM QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: LB_ACTOR } })).id;
+        ids.qc = (await ensureQcWarehouse()).id;
         await prisma.rMStock.createMany({ data: [
             // A: no row this month. Physical = GOOD 2899.5 + HOLD 3 (previous month) + QC GOOD 20 (two months back).
             { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: twoMonthsBack, qty: 3100 },
