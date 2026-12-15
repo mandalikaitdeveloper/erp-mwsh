@@ -171,7 +171,7 @@ describe("receipt route lifecycle", () => {
   });
 
   test("400 QC_RECEIPT_REQUIRED: the legacy reversal cannot reverse a receipt item of a QC lot", async () => {
-    // S4-2b T19 (N5): the lot of an OLD row (rm_id) is inserted directly; the LEGACY `incomingService.create` is gone.
+    // S4-2b T19 (N5): the lot of an OLD row (rm_id) is inserted directly; the LEGACY incoming create service is gone.
     const old = await seedOldRowIssue();
     const lot = await prisma.qCLot.findUniqueOrThrow({
       where: { slug: old.lot_slug },

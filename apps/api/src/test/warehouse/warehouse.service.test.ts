@@ -247,7 +247,7 @@ describe("warehouse stock_role (S05)", () => {
 
 describe("warehouse guard for active QC documents (Q04)", () => {
     // The one QC Warehouse goes too: these tests trash it, and a trashed QC row would make `clean` answer 409 later.
-    // S4-2b T19: the QC seeds are item rows (shipment save, then the lot), the old `incomingService.create` is gone (BR28).
+    // S4-2b T19: the QC seeds are item rows (shipment save, then the lot), the old incoming create service is gone (BR28).
     fakeS3Storage();
     afterEach(async () => {
         await cleanupQcIncoming();

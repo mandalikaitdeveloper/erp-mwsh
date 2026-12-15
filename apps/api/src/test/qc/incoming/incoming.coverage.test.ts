@@ -203,7 +203,7 @@ describe("AC6: the arrival room subtracts received but uncounted quantities", ()
 });
 
 // Retired (L234): "AC17: a LEGACY incoming keeps today's postings (BR12)" proved the LEGACY coverage rule of an incoming that
-// the LEGACY `incomingService.create` made on an old row. BR3 hides old rows, and BR28 leaves the shipment save as the only
+// the LEGACY incoming create service made on an old row. BR3 hides old rows, and BR28 leaves the shipment save as the only
 // create path, which writes the DIRECT rule on item rows. The rule `LEGACY` has no item row to prove it on.
 
 describe("T07: held-lock races on the PO row", () => {

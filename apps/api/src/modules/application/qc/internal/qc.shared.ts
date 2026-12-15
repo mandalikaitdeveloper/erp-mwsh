@@ -29,7 +29,6 @@ export const stateInvalid = (message: string) => new BadRequestError(message, "Q
 export const quantityMismatch = (message: string) => new BadRequestError(message, "QC_QUANTITY_MISMATCH");
 export const downstreamExists = (message: string) => new BadRequestError(message, "QC_DOWNSTREAM_EXISTS");
 export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukupi") => new BadRequestError(message, "STOCK_INSUFFICIENT");
-export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
 // Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
 export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
@@ -281,23 +280,9 @@ export const toQcAttachment = (row: AttachmentRow, ownerVersion?: number): Respo
 });
 
 // ─── Lots and Incoming status ────────────────────────────────────────────────
-/** Locks lots in id order (lock order: PO, Incoming, lots, documents, balances) and returns their current rows. */
-export async function lockLots(tx: QCClient, ids: readonly string[]) {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return [];
-    await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
-    // N4: the legacy QC path serves old rows (rm_id set) only; the guard keeps rm_id non-null in the type.
-    const lots = await tx.qCLot.findMany({
-        where: { id: { in: unique }, rm_id: { not: null } },
-        include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true, coverage_rule: true } } },
-        orderBy: { id: "asc" },
-    });
-    return lots.flatMap((lot) => (lot.rm_id === null ? [] : [{ ...lot, rm_id: lot.rm_id }]));
-}
-
 /**
- * The lots of the item flow (S4-2b, BR3): the same lock as `lockLots`, for rows with `item_id` set. The caller holds the PO and
- * the incoming locks first. Old rows (RM key) are not read.
+ * Locks the lots in id order (lock order: PO, Incoming, lots, documents, balances) and returns their current rows (S4-2b, BR3):
+ * rows with `item_id` set. The caller holds the PO and the incoming locks first. Old rows (RM key) are not read.
  */
 export async function lockItemLots(tx: QCClient, ids: readonly string[]) {
     const unique = [...new Set(ids)];
@@ -340,38 +325,10 @@ export function qcItemFields(line: QcItemLine, qty: Prisma.Decimal.Value) {
 }
 
 /**
- * N4: the legacy QC path serves old rows only. A row of an item (no RM link) cannot exist before S4-2 (BR22),
- * so a null here breaks that rule: throw a plain Error. errorHandler logs it once and answers the generic 500.
- */
-export function oldRowOf<T>(value: T | null | undefined): T {
-    if (value === null || value === undefined) {
-        throw new Error("QC_OLD_ROW_EXPECTED: legacy QC path reached a row without an RM link");
-    }
-    return value;
-}
-
-/**
- * README handover-to-fg BR6: a lot of an FG incoming becomes FG stock, which is whole, so every
- * quantity that moves it must be whole. No silent rounding.
- */
-export function assertFgWholeQuantities(kind: QCDestinationKind | null,quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
-    if (kind !== "FG") return;
-    if (quantities.some((value) => !new Prisma.Decimal(value).isInteger())) {
-        throw new ValidationError(
-            "Lot Kertas Tester ke gudang FG wajib berjumlah bulat",
-            [{ path: ["qty"], message: "Jumlah harus bilangan bulat" }],
-            422,
-            "QC_FG_QTY_NOT_WHOLE",
-        );
-    }
-}
-export type LockedLot = Awaited<ReturnType<typeof lockLots>>[number];
-
-/**
  * Custody outside HOLD (decision, Goods Issue, loan, allocation, or a handover made before the handover was removed) blocks a
  * recount or a correction. `handed_over_qty` is a dormant column: it stays 0 on every new lot and keeps its value on an old lot.
  */
-export const hasDownstream = (lot: Pick<LockedLot, "good_qty" | "reject_qty" | "issued_permanent_qty" | "loan_outstanding_qty" | "handed_over_qty" | "allocated_good_qty">): boolean =>
+export const hasDownstream = (lot: Pick<LockedItemLot,"good_qty" | "reject_qty" | "issued_permanent_qty" | "loan_outstanding_qty" | "handed_over_qty" | "allocated_good_qty">): boolean =>
     [lot.good_qty, lot.reject_qty, lot.issued_permanent_qty, lot.loan_outstanding_qty, lot.handed_over_qty, lot.allocated_good_qty]
         .some((value) => new Prisma.Decimal(value).gt(0));
 
@@ -426,7 +383,7 @@ export async function refreshIncomingStatuses(tx: QCClient, incomingIds: readonl
 
 export type LockedItemLot = Awaited<ReturnType<typeof lockItemLots>>[number];
 
-/** The item-flow twin of `lockLotsWithIncomings` (S4-2b, BR3): the Incoming documents first, then the item lots. Old lots are not read. */
+/** Locks the Incoming documents of the lots, then the item lots (S4-2b, BR3; issue and status paths keep the global lock order). Old lots are not read. */
 export async function lockItemLotsWithIncomings(tx: QCClient, lotIds: readonly string[]): Promise<LockedItemLot[]> {
     const unique = [...new Set(lotIds)];
     if (unique.length === 0) return [];
@@ -434,16 +391,6 @@ export async function lockItemLotsWithIncomings(tx: QCClient, lotIds: readonly s
     const incomingIds = [...new Set(owners.map((owner) => owner.incoming_id))].sort();
     await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ANY(${incomingIds}::uuid[]) ORDER BY id FOR UPDATE`;
     return lockItemLots(tx, unique);
-}
-
-/** Locks the Incoming documents of the lots, then the lots (issue and status paths keep the global lock order). */
-export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly string[]): Promise<LockedLot[]> {
-    const unique = [...new Set(lotIds)];
-    if (unique.length === 0) return [];
-    const owners = await tx.qCLot.findMany({ where: { id: { in: unique } }, select: { incoming_id: true } });
-    const incomingIds = [...new Set(owners.map((owner) => owner.incoming_id))].sort();
-    await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ANY(${incomingIds}::uuid[]) ORDER BY id FOR UPDATE`;
-    return lockLots(tx, unique);
 }
 
 /**
@@ -477,40 +424,13 @@ export const lotReferenceSelect = {
     item_id: true,
     accepted_qty: true,
     incoming_item: { select: { po_item: { select: qcItemLineSelect } } },
-    // N3: the legacy lot reference reads the RM-key relations.
-    incoming_item_rm: {
-        select: {
-            uom_snapshot: true,
-            po_item_rm: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true } } } } } },
-        },
-    },
 } satisfies Prisma.QCLotSelect;
 export type LotReferenceRow = Prisma.QCLotGetPayload<{ select: typeof lotReferenceSelect }>;
 
+/** BR29: no `rm`, `fg`, `uom`, or paired FG on an item lot; the identity is the item fields. An old lot is never read (BR3). */
 export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
-    if (lot.item_id !== null) {
-        // BR29: no `rm`, `fg`, `uom`, or paired FG on an item lot; the identity is the item fields.
-        const line = lot.incoming_item?.po_item;
-        if (!line) throw new Error("QC_ITEM_LINE_EXPECTED: item lot without its PO line");
-        return {
-            slug: lot.slug,
-            lot_code: lot.lot_code,
-            supplier_batch: lot.supplier_batch,
-            version: lot.version,
-            incoming_slug: lot.incoming.slug,
-            incoming_number: lot.incoming.incoming_number,
-            po_slug: lot.incoming.po.slug,
-            po_number: lot.incoming.po.po_number,
-            sj_number: receivedSjOf(lot.incoming).sj_number,
-            qc_warehouse: lot.incoming.qc_warehouse,
-            destination_warehouse: lot.incoming.destination_warehouse,
-            destination_kind: lot.incoming.destination_kind ?? undefined,
-            ...qcItemFields(line, lot.accepted_qty),
-        };
-    }
-    const incomingItem = oldRowOf(lot.incoming_item_rm);
-    const poItem = oldRowOf(incomingItem.po_item_rm);
-    const rmRow = oldRowOf(poItem.rm);
+    const line = lot.incoming_item?.po_item;
+    if (lot.item_id === null || !line) throw new Error("QC_ITEM_LINE_EXPECTED: item lot without its PO line");
     return {
         slug: lot.slug,
         lot_code: lot.lot_code,
@@ -521,18 +441,10 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
         po_slug: lot.incoming.po.slug,
         po_number: lot.incoming.po.po_number,
         sj_number: receivedSjOf(lot.incoming).sj_number,
-        rm: {
-            slug: rmRow.slug,
-            code: poItem.rm_code_snapshot ?? rmRow.barcode,
-            name: poItem.rm_name_snapshot || rmRow.name,
-            uom: incomingItem.uom_snapshot ?? rmRow.unit?.name ?? null,
-        },
         qc_warehouse: lot.incoming.qc_warehouse,
         destination_warehouse: lot.incoming.destination_warehouse,
         destination_kind: lot.incoming.destination_kind ?? undefined,
-        fg: lot.incoming.destination_kind === "FG" && rmRow.paired_fg
-            ? { code: rmRow.paired_fg.code, name: rmRow.paired_fg.name }
-            : null,
+        ...qcItemFields(line, lot.accepted_qty),
     };
 };
 

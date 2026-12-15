@@ -15,8 +15,8 @@ import {
 } from "./incoming.fixture.js";
 
 // S4-2b T13: the incoming service on item rows. The incoming exists only through the shipment save (BR28), made by `shipToQc`.
-// Retired cases (L234), all of the LEGACY `incomingService.create` and `update` (the routes answer 409 ARRIVAL_VIA_TRACKING,
-// `incoming.routes.test.ts`, and T20 removes the services): the concurrent allocation race (QC-14, QC-22), the stale PO version,
+// Retired cases (L234), all of the LEGACY incoming create and update services (the routes answer 409 ARRIVAL_VIA_TRACKING,
+// `incoming.routes.test.ts`, and T20 removed the services): the concurrent allocation race (QC-14, QC-22), the stale PO version,
 // wrong warehouse, foreign PO item and destination mismatch refusals, the PO state refusal, the fully cancelled line, the create
 // idempotency and the retry after a cancel, the edit that recalculates the allocation, and the category retry (SEC-QC-02). The
 // shipment save owns those rules now: its allocation, state, and idempotency cases are in `purchase/tracking` (T8, T9).

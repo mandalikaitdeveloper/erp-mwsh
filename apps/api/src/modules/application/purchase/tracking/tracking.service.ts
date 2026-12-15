@@ -54,7 +54,7 @@ import {
     ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
-    TrackingShipmentSaveResultSchema,
+    ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
@@ -81,7 +81,6 @@ import {
     type ResponsePurchaseTrackingRemarkDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
-    type TrackingShipmentSaveResultDTO,
 } from "./tracking.schema.js";
 import {
     arrivalRoomBySlug,
@@ -101,7 +100,6 @@ import {
     toProduction,
     toQty,
     trackingCapabilities,
-    toSavedShipment,
     toShipment,
     type ShipmentAllocation,
     type TrackingFacts,
@@ -182,8 +180,6 @@ const shipmentSelect = {
                 select: {
                     slug: true,
                     ...lineIdentitySelect,
-                    // An old row (the legacy path) keeps its paired FG; an item line has no `rm`.
-                    rm: { select: { paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
                 },
             },
         },
@@ -632,7 +628,7 @@ export const listChanges = async (
 export type ProductionResult = { production: ResponsePurchaseTrackingProductionDTO; replayed: boolean };
 /** `changed` is true when the save wrote a journal row; the activity log follows it (BE-SEC-03). */
 /** The save result may hold old-row lines of the legacy save (N14) until S4-2. */
-export type ShipmentResult = { shipment: TrackingShipmentSaveResultDTO; replayed: boolean; changed: boolean };
+export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean; changed: boolean };
 
 // Local codes: the shared PURCHASE_TRACKING_ERROR_CODE has no arrival entry yet (the contract lock owns that file).
 const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
@@ -1335,13 +1331,13 @@ const executeShipmentSave = async (input: {
     read: readonly ArrivalFile[];
     /** Refuses, without locks, what the current state already refuses; the transaction repeats every check (BE-SEC-02). */
     precheck: () => Promise<void>;
-    command: (files: SaveCommandInput) => Command<TrackingShipmentSaveResultDTO>;
-}): Promise<{ result: TrackingShipmentSaveResultDTO; replayed: boolean; changed: boolean }> => {
+    command: (files: SaveCommandInput) => Command<ResponsePurchaseTrackingShipmentDTO>;
+}): Promise<{ result: ResponsePurchaseTrackingShipmentDTO; replayed: boolean; changed: boolean }> => {
     const incomingId = crypto.randomUUID();
     if (input.read.length === 0) return executeCommand(input.command({ stored: [], incomingId }));
     const lookup = async () => {
         const replay = await findStoredResponse(prisma, input.known.id, { actor: input.actor, idempotencyKey: input.idempotencyKey, hash: input.hash });
-        return replay.found ? { result: TrackingShipmentSaveResultSchema.parse(replay.response), replayed: true, changed: false } : undefined;
+        return replay.found ? { result: ResponsePurchaseTrackingShipmentSchema.parse(replay.response), replayed: true, changed: false } : undefined;
     };
     return withArrivalLock(arrivalLockKey(input.known.id, input.actor.id, input.idempotencyKey), {
         settled: lookup,
@@ -1455,7 +1451,7 @@ const runCreateShipment = async (
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => TrackingShipmentSaveResultSchema.parse(value),
+            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
             run: async (tx, po, identity) => {
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
@@ -1519,8 +1515,8 @@ const runCreateShipment = async (
 };
 
 /** The save response: the shipment DTO plus whether this save created the incoming (api.md). */
-const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingCreated: boolean): TrackingShipmentSaveResultDTO => ({
-    ...toSavedShipment(po.slug, po.status, row, now),
+const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingCreated: boolean): ResponsePurchaseTrackingShipmentDTO => ({
+    ...toShipment(po.slug, po.status, row, now),
     incoming_created: incomingCreated,
 });
 
@@ -1609,7 +1605,7 @@ const runUpdateShipment = async (
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => TrackingShipmentSaveResultSchema.parse(value),
+            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
             run: async (tx, po, identity) => {
                 if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
                 const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });

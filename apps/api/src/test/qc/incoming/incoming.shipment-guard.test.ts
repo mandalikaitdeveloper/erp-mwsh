@@ -64,7 +64,7 @@ describe("AC12 BR8 X5: QC PATCH of a linked incoming", () => {
         const linked = await seedLinkedIncoming();
         const before = await prisma.qCAuditEvent.count({ where: { incoming: { slug: linked.incoming.slug } } });
 
-        await expect(incomingService.update(linked.incoming.slug, { expected_version: linked.incoming.version, idempotency_key: crypto.randomUUID(), notes: "x" }, SYSTEM_ACTOR))
+        await expect(incomingService.refuseEdit(linked.incoming.slug, SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "INCOMING_FROM_SHIPMENT" });
 
         expect(await prisma.qCAuditEvent.count({ where: { incoming: { slug: linked.incoming.slug } } })).toBe(before);

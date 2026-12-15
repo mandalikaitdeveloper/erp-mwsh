@@ -1,4 +1,4 @@
-import type { FGStatus, Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { mainWarehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 
@@ -18,10 +18,3 @@ export const listDestinationWarehouseOptions = async (
         row.main_kind ? [{ slug: row.slug, name: row.name, kind: mainWarehouseDestinationKind(row.main_kind) }] : [],
     );
 };
-
-// BR13: a Kertas Tester pair is active when the FG is not deleted and its status is sellable. PENDING and
-// DISCONTINUE are not active. The status set is a reading of FG_STATUS; the owner confirms it (BE-B-02).
-const ACTIVE_PAIR_FG_STATUSES: readonly FGStatus[] = ["ACTIVE", "FAVOURITE", "NEW_LAUNCHING"];
-
-export const isActivePairFg = (fg: { status: FGStatus; deleted_at: Date | null } | null): boolean =>
-    fg !== null && fg.deleted_at === null && ACTIVE_PAIR_FG_STATUSES.includes(fg.status);

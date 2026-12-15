@@ -186,7 +186,7 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
 
 /**
  * An incoming WITH a Surat Jalan file, made through the shipment save (plan N4): one shipment of `qty` per PO item, then
- * `saveShipmentDocuments` with S3 faked. The LEGACY fixture path without files stays `incomingService.create` (BR12).
+ * `saveShipmentDocuments` with S3 faked. The LEGACY incoming create service is gone (S4-2b T20, BR12).
  */
 export const createArrivalWithFile = async (
     ctx: QcContext,

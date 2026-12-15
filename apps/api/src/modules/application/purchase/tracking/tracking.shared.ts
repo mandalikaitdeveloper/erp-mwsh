@@ -19,7 +19,6 @@ import {
     type ResponsePurchaseTrackingRowDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingTotalDTO,
-    type TrackingShipmentSaveResultDTO,
 } from "./tracking.schema.js";
 
 // Pure read calculations of Purchase Order Tracking (docs/modules/purchase/tracking/data.md → Read calculations).
@@ -59,13 +58,6 @@ export const shipmentFlags = (
         missing_eta: open && shipment.eta_date === null,
     };
 };
-
-/** The paired FG of an RM as the tracking reads select it. A deleted FG is not an active pair (BR13). */
-export type PairedFgSelect = { paired_fg: { slug: string; name: string; deleted_at: Date | null } | null };
-
-/** `paired_fg` of a tracking item: the active paired FG of the RM, null otherwise (BR13). */
-export const pairedFgOf = (rm: PairedFgSelect): { slug: string; name: string } | null =>
-    rm.paired_fg && rm.paired_fg.deleted_at === null ? { slug: rm.paired_fg.slug, name: rm.paired_fg.name } : null;
 
 /** The select of the item identity of one PO line: the line unit, the frozen ratio, the snapshots, the item and its unit (BR18). */
 export const lineIdentitySelect = {
@@ -429,8 +421,8 @@ export type TrackingShipmentRow = {
     qc_incoming?: TrackingIncomingRow | null;
     items: Array<{
         quantity: Prisma.Decimal;
-        // An item line carries the item fields (BR18); an old row (`item` null) keeps its RM fields and its paired FG (legacy path).
-        po_item: LineIdentityRow & { slug: string; rm: PairedFgSelect | null };
+        // An item line carries the item fields (BR18).
+        po_item: LineIdentityRow & { slug: string };
     }>;
 };
 
@@ -469,11 +461,6 @@ type ShipmentRowItem = TrackingShipmentRow["items"][number];
 /** BR18: the item fields of a shipment item. The caller passes item lines only (the shipment read of an old-row PO is 404, N14). */
 const itemShipmentFields = (item: ShipmentRowItem) => lineItemFields(item.po_item, item.quantity);
 
-/** N4, N14: an old-row line (no item) keeps its RM snapshot and paired FG in the save result until S4-2. */
-const saveShipmentFields = (item: ShipmentRowItem) => (item.po_item.item === null
-    ? { rm_code: item.po_item.rm_code_snapshot, rm_name: item.po_item.rm_name_snapshot, paired_fg: item.po_item.rm ? pairedFgOf(item.po_item.rm) : null }
-    : itemShipmentFields(item));
-
 /**
  * `arrivalRoom` (PO item slug → arrival room, BR5) adds `arrival_room_qty` to every item for the Tandai Tiba
  * dialog. Write paths that return their own result leave it out.
@@ -484,22 +471,13 @@ export const toShipment = (
     row: TrackingShipmentRow,
     now: Date,
     arrivalRoom?: ReadonlyMap<string, Prisma.Decimal>,
-): ResponsePurchaseTrackingShipmentDTO => shipmentOf(poSlug, poStatus, row, now, itemShipmentFields, arrivalRoom);
+): ResponsePurchaseTrackingShipmentDTO => shipmentOf(poSlug, poStatus, row, now, arrivalRoom);
 
-/** The shipment of a save result: item lines, or old-row lines of the legacy save (N14). */
-export const toSavedShipment = (
+const shipmentOf = (
     poSlug: string,
     poStatus: string,
     row: TrackingShipmentRow,
     now: Date,
-): TrackingShipmentSaveResultDTO => shipmentOf(poSlug, poStatus, row, now, saveShipmentFields);
-
-const shipmentOf = <ItemFields extends object>(
-    poSlug: string,
-    poStatus: string,
-    row: TrackingShipmentRow,
-    now: Date,
-    fieldsOf: (item: ShipmentRowItem) => ItemFields,
     arrivalRoom?: ReadonlyMap<string, Prisma.Decimal>,
 ) => ({
     slug: row.slug,
@@ -541,7 +519,7 @@ const shipmentOf = <ItemFields extends object>(
         quantity: toQty(item.quantity),
         ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
         destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
-        ...fieldsOf(item),
+        ...itemShipmentFields(item),
     })),
     created_by: row.created_by,
     updated_by: row.updated_by,

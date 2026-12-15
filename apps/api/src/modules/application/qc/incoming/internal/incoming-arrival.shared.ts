@@ -55,21 +55,6 @@ export function assertReceivablePo(po: LockedPo): void {
 
 export const invalidQcWarehouse = () => new BadRequestError("Gudang penerimaan wajib gudang QC_INCOMING bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
 
-export type ResolvedPoItem = { id: string; slug: string; rm_id: string; rm_uom_snapshot: string | null; rm_code_snapshot: string | null; rm_name_snapshot: string };
-
-export async function resolvePoItems(tx: QCClient, poId: string, slugs: readonly string[]): Promise<ResolvedPoItem[]> {
-    const items = await tx.purchaseOrderItem.findMany({
-        // N4: the legacy arrival path serves old rows (rm_id set) only.
-        where: { po_id: poId, slug: { in: [...slugs] }, rm_id: { not: null } },
-        select: { id: true, slug: true, rm_id: true, rm_uom_snapshot: true, rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { deleted_at: true } } },
-    });
-    if (items.length !== new Set(slugs).size) throw qcNotFound("Item PO tidak ditemukan pada PO ini");
-    if (items.some((item) => item.rm !== null && item.rm.deleted_at !== null)) throw stateInvalid("Raw Material PO sudah tidak aktif");
-    return items.flatMap(({ id, slug, rm_id, rm_uom_snapshot, rm_code_snapshot, rm_name_snapshot }) => (
-        rm_id === null ? [] : [{ id, slug, rm_id, rm_uom_snapshot, rm_code_snapshot, rm_name_snapshot }]
-    ));
-}
-
 // ─── Shipment lock ───────────────────────────────────────────────────────────
 export type LockedArrivalShipment = {
     id: string;
@@ -270,7 +255,7 @@ export async function resolveItemReceiveDestinations(
  */
 async function assertArrivalRoom(
     tx: QCClient,
-    items: ReadonlyArray<Pick<ResolvedPoItem, "id" | "slug" | "rm_name_snapshot" | "rm_code_snapshot">>,
+    items: ReadonlyArray<Pick<ResolvedItemLine, "id" | "slug" | "rm_name_snapshot" | "rm_code_snapshot">>,
     requested: ReadonlyMap<string, Prisma.Decimal>,
 ): Promise<void> {
     const coverage = new Map((await loadSupplierCoverageForItems(tx, items.map((item) => item.id))).map((row) => [row.po_item_id, row]));

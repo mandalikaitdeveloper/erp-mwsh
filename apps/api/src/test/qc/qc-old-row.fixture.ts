@@ -3,7 +3,7 @@ import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { seedLegacyReceipt, seedOrderedPo, type OrderedPoFixture } from "../purchase/receipt/receipt.fixtures.js";
 
 // S4-2b T10 (N5): the old rows that the item suites need only to prove BR3 (an old row is hidden). The rows are inserted
-// directly (plan S4-1 N11 pattern), because the LEGACY `incomingService.create` goes in T20. A row carries `rm_id` and no
+// directly (plan S4-1 N11 pattern), because the LEGACY incoming create service is gone (T20). A row carries `rm_id` and no
 // `item_id`. Remove the rows with `cleanupQcIncoming` (`incoming.fixture.ts`), which also removes the PO of `seedOrderedPo`.
 // Test code only.
 const ACTOR = "qc-old-row-fixture@test.local";

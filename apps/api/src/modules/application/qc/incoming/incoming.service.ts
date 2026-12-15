@@ -3,10 +3,9 @@ import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCInc
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
-import { findMainWarehouse, warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { findMainWarehouse } from "../../../../lib/warehouse-destination.js";
 import { listDestinationWarehouseOptions } from "../internal/destination-warehouse.shared.js";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
-import { lockStockWarehouse } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
@@ -36,7 +35,6 @@ import {
     findQcReplay,
     isConcurrentUniqueViolation,
     nextQcNumbers,
-    oldRowOf,
     postingConflict,
     purchaseCategoryOf,
     qcNotFound,
@@ -54,7 +52,6 @@ import {
     toQcAttachment,
     toQty,
     writeAuditEvents,
-    destinationMismatch,
     type PurchaseCategoryAction,
     type QCActor,
     type QCClient,
@@ -75,15 +72,12 @@ import { itemQtyOfLine, postItemQcEntries, postItemQcGroups, readItemLines } fro
 import {
     assertReceivablePo,
     createIncomingAttachments,
-    invalidQcWarehouse,
     lockPurchaseOrder,
-    resolvePoItems,
     resolveItemReceiveDestinations,
     lockArrivalShipment,
     incomingFromShipment,
     recordShipmentArrival,
     type LockedPo,
-    type ResolvedPoItem,
 } from "./internal/incoming-arrival.shared.js";
 import { shipmentOverdueDays } from "./internal/incoming-shipment-list.shared.js";
 import {
@@ -114,27 +108,6 @@ import {
 
 export type IncomingResult = { incoming: ResponseQCIncomingDTO; replayed: boolean };
 
-type IncomingItemInput = { po_item_slug: string; sj_qty: number };
-export type CreateIncomingInput = {
-    po_slug: string;
-    expected_po_version: number;
-    idempotency_key: string;
-    sj_number: string;
-    sj_date: string;
-    qc_warehouse_slug: string;
-    destination_warehouse_slug?: string | undefined;
-    notes?: string | undefined;
-    items: IncomingItemInput[];
-};
-export type UpdateIncomingInput = {
-    expected_version: number;
-    idempotency_key: string;
-    sj_number?: string | undefined;
-    sj_date?: string | undefined;
-    qc_warehouse_slug?: string | undefined;
-    notes?: string | undefined;
-    items?: IncomingItemInput[] | undefined;
-};
 export type CancelIncomingInput = { expected_version: number; idempotency_key: string; reason: string };
 export type CountIncomingInput = {
     expected_version: number;
@@ -555,62 +528,6 @@ async function findIncomingIdentity(slug: string): Promise<{ id: string; po_id: 
     return identity;
 }
 
-type IncomingWarehouses = { qcId: string; destinationId: string | null; destinationKind: QCDestinationKind | null };
-
-/**
- * QC warehouse and the optional destination of the request, both under the share lock. The PO has no
- * destination (BR7); a destination of this closed LEGACY path (BR12) comes only from the request, else null.
- */
-async function resolveWarehouses(tx: QCClient, qcSlug: string, destinationSlug: string | undefined): Promise<IncomingWarehouses> {
-    const slugs = destinationSlug === undefined ? [qcSlug] : [qcSlug, destinationSlug];
-    const found = await tx.warehouse.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } });
-    const qc = found.find((row) => row.slug === qcSlug);
-    const requested = destinationSlug === undefined ? undefined : found.find((row) => row.slug === destinationSlug);
-    if (!qc) throw qcNotFound("Gudang QC tidak ditemukan");
-    if (destinationSlug !== undefined && !requested) throw destinationMismatch("Gudang tujuan tidak ditemukan");
-    const ids = requested ? [qc.id, requested.id] : [qc.id];
-    // Share locks in id order, then the committed role and archive state (lock order in lib/stock-ledger.ts).
-    for (const id of [...ids].sort()) await lockStockWarehouse(tx, id);
-    const rows = await tx.warehouse.findMany({ where: { id: { in: ids } }, select: { id: true, type: true, stock_role: true, deleted_at: true } });
-    const qcRow = rows.find((row) => row.id === qc.id);
-    if (!qcRow || qcRow.deleted_at !== null) throw qcNotFound("Gudang QC tidak ditemukan");
-    if (qcRow.stock_role !== "QC_INCOMING" || !qcRow.type.includes("RAW_MATERIAL")) throw invalidQcWarehouse();
-    if (!requested) return { qcId: qcRow.id, destinationId: null, destinationKind: null };
-    const destination = rows.find((row) => row.id === requested.id);
-    const destinationKind = destination ? warehouseDestinationKind(destination) : null;
-    if (!destination || destinationKind === null) {
-        throw destinationMismatch("Gudang tujuan wajib gudang STANDARD bertipe RAW_MATERIAL atau FG");
-    }
-    return { qcId: qcRow.id, destinationId: destination.id, destinationKind };
-}
-
-/**
- * Allocates PO remaining quantity to one Incoming: remaining = supplier open − allocations of other
- * active Incoming documents. The caller holds the PO lock, so concurrent arrivals see each other.
- */
-async function allocateRemaining(
-    tx: QCClient,
-    items: readonly ResolvedPoItem[],
-    requested: readonly IncomingItemInput[],
-    ownAllocation: Map<string, Prisma.Decimal>,
-): Promise<Map<string, Prisma.Decimal>> {
-    const coverage = new Map((await loadSupplierCoverageForItems(tx, items.map((item) => item.id))).map((row) => [row.po_item_id, row]));
-    const allocation = new Map<string, Prisma.Decimal>();
-    for (const item of items) {
-        const line = coverage.get(item.id);
-        const others = (line?.active_incoming_qty ?? new Prisma.Decimal(0)).minus(ownAllocation.get(item.id) ?? 0);
-        const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(others).minus(line?.uncounted_received_qty ?? 0);
-        if (remaining.lte(0)) throw quantityMismatch(`Item PO ${item.slug} tidak memiliki sisa yang dapat dialokasikan`);
-        const sjQty = new Prisma.Decimal(requested.find((row) => row.po_item_slug === item.slug)!.sj_qty);
-        allocation.set(item.id, Prisma.Decimal.min(sjQty, remaining));
-    }
-    return allocation;
-}
-
-const itemsHash = (items: readonly IncomingItemInput[] | undefined) =>
-    items?.map((item) => ({ po_item_slug: item.po_item_slug, sj_qty: new Prisma.Decimal(item.sj_qty).toFixed(2) }))
-        .sort((left, right) => left.po_item_slug.localeCompare(right.po_item_slug));
-
 /** The first result of the mutation, or null when a concurrent identical request committed first. */
 type Outcome = ResponseQCIncomingDTO | null;
 
@@ -751,153 +668,16 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
     };
 };
 
-// ─── Create, edit, cancel ────────────────────────────────────────────────────
-export const create = async (data: CreateIncomingInput, actor: QCActor): Promise<IncomingResult> => {
-    const idempotency: QCIdempotency = {
-        scope: qcScope("QC_INCOMING_CREATE", actor.id),
-        key: data.idempotency_key,
-        hash: qcRequestHash({
-            po_slug: data.po_slug,
-            expected_po_version: data.expected_po_version,
-            sj_number: data.sj_number.trim(),
-            sj_date: data.sj_date,
-            qc_warehouse_slug: data.qc_warehouse_slug,
-            destination_warehouse_slug: data.destination_warehouse_slug,
-            notes: data.notes?.trim() || null,
-            items: itemsHash(data.items),
-        }),
-    };
-    const replay = await storedReplay(idempotency, { actor, action: "receive" });
-    if (replay) return replay;
-    const po = await prisma.purchaseOrder.findUnique({ where: { slug: data.po_slug }, select: { id: true } });
-    if (!po) throw qcNotFound("PO tidak ditemukan");
-
-    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
-        const locked = await lockPurchaseOrder(tx, po.id);
-        assertPurchaseCategory(actor, locked, "receive");
-        const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return null;
-        if (locked.version !== data.expected_po_version) throw staleVersion();
-        assertReceivablePo(locked);
-        const [incomingNumber] = await nextQcNumbers(tx, "QCI");
-        const warehouses = await resolveWarehouses(tx, data.qc_warehouse_slug, data.destination_warehouse_slug);
-        const items = await resolvePoItems(tx, locked.id, data.items.map((item) => item.po_item_slug));
-        const allocation = await allocateRemaining(tx, items, data.items, new Map());
-
-        const incoming = await tx.qCIncoming.create({
-            data: {
-                slug: `qci-${crypto.randomUUID()}`,
-                incoming_number: incomingNumber!,
-                po_id: locked.id,
-                qc_warehouse_id: warehouses.qcId,
-                destination_warehouse_id: warehouses.destinationId,
-                // Stored once (README BR3): a later warehouse type change cannot alter it.
-                destination_kind: warehouses.destinationKind,
-                // This create path is closed to clients (ARRIVAL_VIA_TRACKING); it stays for the LEGACY fixtures (BR12, AC17).
-                coverage_rule: "LEGACY",
-                sj_number: data.sj_number.trim(),
-                sj_date: new Date(`${data.sj_date}T00:00:00.000Z`),
-                notes: data.notes?.trim() || null,
-                created_by: actor.email,
-                created_by_id: actor.id,
-            },
-            select: { id: true },
-        });
-        await tx.qCIncomingItem.createMany({
-            data: items.map((item) => ({
-                slug: `qcii-${crypto.randomUUID()}`,
-                incoming_id: incoming.id,
-                po_id: locked.id,
-                po_item_id: item.id,
-                rm_id: item.rm_id,
-                uom_snapshot: item.rm_uom_snapshot,
-                sj_qty: data.items.find((row) => row.po_item_slug === item.slug)!.sj_qty,
-                allocated_qty: allocation.get(item.id)!,
-            })),
-        });
-        await writeAuditEvents(tx, [{
-            event_type: "INCOMING_CREATED",
-            owner: { incoming_id: incoming.id },
-            actor,
-            idempotency,
-            payload: { po_slug: locked.slug, sj_number: data.sj_number.trim(), items: itemsHash(data.items) ?? [] },
-        }]);
-        return storeResult(tx, idempotency, incoming.id);
-    }, TX_OPTIONS));
-};
-
-export const update = async (slug: string, data: UpdateIncomingInput, actor: QCActor): Promise<IncomingResult> => {
-    const idempotency: QCIdempotency = {
-        scope: qcScope("QC_INCOMING_UPDATE", actor.id),
-        key: data.idempotency_key,
-        hash: qcRequestHash({
-            slug,
-            expected_version: data.expected_version,
-            sj_number: data.sj_number?.trim(),
-            sj_date: data.sj_date,
-            qc_warehouse_slug: data.qc_warehouse_slug,
-            notes: data.notes?.trim(),
-            items: itemsHash(data.items),
-        }),
-    };
-    const replay = await storedReplay(idempotency, { actor, action: "receive" });
-    if (replay) return replay;
+// ─── Edit refusal and cancel ─────────────────────────────────────────────────
+/**
+ * N11 (S4-2b T20): the LEGACY `create` and `update` services are gone. An arrival starts from a Tracking shipment, and the
+ * Tracking save is its only editor (BR12). The PATCH route keeps its order for an incoming of a client: 404 for an unknown
+ * document, 403 without the PO category grant, then 409 INCOMING_FROM_SHIPMENT. It writes nothing.
+ */
+export const refuseEdit = async (slug: string, actor: QCActor): Promise<never> => {
     const identity = await findIncomingIdentity(slug);
-
-    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
-        const po = await lockPurchaseOrder(tx, identity.po_id);
-        assertPurchaseCategory(actor, po, "receive");
-        // Lock order PO → shipment (when linked) → incoming (flow.md → Lock order). The link is read again under the lock (X5).
-        if (identity.tracking_shipment_id) await lockArrivalShipment(tx, identity.tracking_shipment_id);
-        const incoming = await lockIncoming(tx, identity.id);
-        if (incoming.tracking_shipment_id !== null) throw incomingFromShipment();
-        const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return null;
-        if (incoming.version !== data.expected_version) throw staleVersion();
-        if (incoming.status !== "AWAITING_RECEIPT") throw stateInvalid("Incoming hanya dapat diubah sebelum diterima");
-
-        let qcWarehouseId = incoming.qc_warehouse_id;
-        if (data.qc_warehouse_slug !== undefined) {
-            qcWarehouseId = (await resolveWarehouses(tx, data.qc_warehouse_slug, undefined)).qcId;
-        }
-        if (data.items) {
-            const items = await resolvePoItems(tx, po.id, data.items.map((item) => item.po_item_slug));
-            const existing = await tx.qCIncomingItem.findMany({ where: { incoming_id: incoming.id }, select: { po_item_id: true, allocated_qty: true } });
-            const allocation = await allocateRemaining(tx, items, data.items, new Map(existing.map((row) => [row.po_item_id, row.allocated_qty])));
-            // No lot exists before receive, so the item set is replaced.
-            await tx.qCIncomingItem.deleteMany({ where: { incoming_id: incoming.id } });
-            await tx.qCIncomingItem.createMany({
-                data: items.map((item) => ({
-                    slug: `qcii-${crypto.randomUUID()}`,
-                    incoming_id: incoming.id,
-                    po_id: po.id,
-                    po_item_id: item.id,
-                    rm_id: item.rm_id,
-                    uom_snapshot: item.rm_uom_snapshot,
-                    sj_qty: data.items!.find((row) => row.po_item_slug === item.slug)!.sj_qty,
-                    allocated_qty: allocation.get(item.id)!,
-                })),
-            });
-        }
-        await tx.qCIncoming.update({
-            where: { id: incoming.id },
-            data: {
-                qc_warehouse_id: qcWarehouseId,
-                ...(data.sj_number !== undefined && { sj_number: data.sj_number.trim() }),
-                ...(data.sj_date !== undefined && { sj_date: new Date(`${data.sj_date}T00:00:00.000Z`) }),
-                ...(data.notes !== undefined && { notes: data.notes.trim() || null }),
-                version: { increment: 1 },
-            },
-        });
-        await writeAuditEvents(tx, [{
-            event_type: "INCOMING_UPDATED",
-            owner: { incoming_id: incoming.id },
-            actor,
-            idempotency,
-            payload: { expected_version: data.expected_version, items: itemsHash(data.items) ?? null },
-        }]);
-        return storeResult(tx, idempotency, incoming.id);
-    }, TX_OPTIONS));
+    await assertReceiveCategory(identity.po_id, actor);
+    throw incomingFromShipment();
 };
 
 export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCActor): Promise<IncomingResult> => {

@@ -39,20 +39,19 @@ export const samplingPlansHandler = async (c: QCContext) => {
 };
 
 // Receipt flow BR12, AB5: an arrival starts from a Tracking shipment ("Tandai Tiba"). This route stays only to refuse
-// a stale browser tab or an old bundle. `incomingService.create` stays for the LEGACY fixtures of the QC suites.
+// a stale browser tab or an old bundle. The LEGACY create service is gone (S4-2b T20, N11).
 // The refused attempt is logged, so a stale client shows in the activity log (R002).
 export const createHandler = async (c: QCContext): Promise<never> => {
-    const body = getValidated<incomingService.CreateIncomingInput>(c, "json");
+    const body = getValidated<{ po_slug: string; sj_number: string }>(c, "json");
     await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${body.po_slug}, SJ ${withoutControlChars(body.sj_number)}: arrival starts from Tracking`);
     throw new ConflictError("Kedatangan dicatat dari pengiriman di PO Tracking (Tandai Tiba)", "ARRIVAL_VIA_TRACKING");
 };
 
-export const updateHandler = async (c: QCContext) => {
+// The edit of an incoming belongs to the Tracking shipment save (BR12); the service refuses and writes nothing.
+export const updateHandler = async (c: QCContext): Promise<never> => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const body = getValidated<incomingService.UpdateIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingService.update(slug, body, c.get("user"));
-    if (!replayed) await logActivity(c, "UPDATE", `Updated QC Incoming ${incoming.incoming_number} (${incoming.slug})`);
-    return sendSuccess(c, { ...incoming, replayed }, 200);
+    await logActivity(c, "UPDATE", `Refused QC Incoming edit (${withoutControlChars(slug)}): the edit belongs to the Tracking shipment`);
+    return incomingService.refuseEdit(slug, c.get("user"));
 };
 
 export const cancelHandler = async (c: QCContext) => {
