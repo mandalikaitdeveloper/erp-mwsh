@@ -149,20 +149,17 @@ export async function resolveDetail(
                             qc_lots: { select: { slug: true, lot_code: true } },
                             // Count adjustments only: a REJECT_REPLACE correction is not a count (receipt flow BR6).
                             quantity_corrections: { where: { source_kind: "COUNT" }, select: { delta_qty: true } },
+                            // BR3 above leaves only item lines here; the item identity comes from the line snapshot (BR29, AC35).
                             po_item: {
                                 select: {
                                     slug: true,
-                                    rm: {
-                                        select: {
-                                            slug: true,
-                                            barcode: true,
-                                            name: true,
-                                            unit: { select: { name: true } },
-                                        },
-                                    },
-                                    // An item PO has no receipt until S4-2 (BR22); the fallback keeps the type total.
-                                    item: { select: { id: true, sku: true, name: true } },
-                                    unit: { select: { name: true } },
+                                    item: { select: { id: true, sku: true, name: true, type: true, unit: { select: { id: true, name: true } } } },
+                                    unit: { select: { id: true, name: true } },
+                                    item_unit_ratio_n: true,
+                                    item_unit_ratio_d: true,
+                                    rm_code_snapshot: true,
+                                    rm_name_snapshot: true,
+                                    rm_uom_snapshot: true,
                                 },
                             },
                             reversal_of: {
@@ -265,34 +262,40 @@ export async function resolveDetail(
 
     const receiptSummaries: ReceiptSummaryPayload[] = po.receipts.map(
         (receipt) => {
-            const items: ReceiptItemPayload[] = receipt.items.map((item) => ({
-                slug: item.slug,
-                po_item_slug: item.po_item.slug,
-                rm: item.po_item.rm
-                    ? {
-                        slug: item.po_item.rm.slug,
-                        code: item.po_item.rm.barcode,
-                        name: item.po_item.rm.name,
-                        uom: item.po_item.rm.unit?.name ?? null,
-                    }
-                    : { slug: item.po_item.item?.id ?? "", code: item.po_item.item?.sku ?? null, name: item.po_item.item?.name ?? "", uom: item.po_item.unit?.name ?? null },
-                type: item.type,
-                qty: item.qty,
-                missing_qty: item.missing_qty,
-                over_receipt_reason: item.over_receipt_reason,
-                reversal_reason: item.reversal_reason,
-                reversal_of_item_slug: item.reversal_of?.slug ?? null,
-                reversed_by_item_slug: item.reversed_by?.slug ?? null,
-                // A receipt item of a QC lot is corrected through QC, never through the legacy reversal.
-                is_reversible:
-                    item.type === "RECEIPT" && item.qty.gt(0) && item.reversed_by === null && item.qc_lots.length === 0,
-                created_by: item.created_by,
-                created_at: item.created_at,
-                qc_lot: item.qc_lots[0] ?? null,
-                count_adjustment_qty: Number(item.quantity_corrections
-                    .reduce((sum, correction) => sum.plus(correction.delta_qty), new Prisma.Decimal(0))
-                    .toFixed(2)) + 0,
-            }));
+            const items: ReceiptItemPayload[] = receipt.items.map((item) => {
+                const line = item.po_item;
+                if (line.item === null || line.unit === null || line.item_unit_ratio_n === null || line.item_unit_ratio_d === null) {
+                    throw new Error("Receipt line has no item identity");
+                }
+                // The same snapshot rule as the PO line (AC24): a later rename keeps the receipt row on the old SKU and name.
+                const identity = lineItemIdentity(
+                    { ...line.item, sku: line.rm_code_snapshot ?? line.item.sku, name: line.rm_name_snapshot },
+                    { id: line.unit.id, name: line.rm_uom_snapshot ?? line.unit.name },
+                    { n: line.item_unit_ratio_n.toFixed(), d: line.item_unit_ratio_d.toFixed() },
+                    item.qty,
+                );
+                return {
+                    slug: item.slug,
+                    po_item_slug: line.slug,
+                    ...identity,
+                    type: item.type,
+                    qty: item.qty,
+                    missing_qty: item.missing_qty,
+                    over_receipt_reason: item.over_receipt_reason,
+                    reversal_reason: item.reversal_reason,
+                    reversal_of_item_slug: item.reversal_of?.slug ?? null,
+                    reversed_by_item_slug: item.reversed_by?.slug ?? null,
+                    // A receipt item of a QC lot is corrected through QC, never through the legacy reversal.
+                    is_reversible:
+                        item.type === "RECEIPT" && item.qty.gt(0) && item.reversed_by === null && item.qc_lots.length === 0,
+                    created_by: item.created_by,
+                    created_at: item.created_at,
+                    qc_lot: item.qc_lots[0] ?? null,
+                    count_adjustment_qty: Number(item.quantity_corrections
+                        .reduce((sum, correction) => sum.plus(correction.delta_qty), new Prisma.Decimal(0))
+                        .toFixed(2)) + 0,
+                };
+            });
             return {
                 slug: receipt.slug,
                 receipt_number: receipt.receipt_number,

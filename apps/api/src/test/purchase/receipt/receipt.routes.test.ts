@@ -12,9 +12,14 @@ import {
   seedOrderedPo,
 } from "./receipt.fixtures.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
-import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
-import { attachSjFile } from "../../qc/qc.fixture.js";
+import { cleanupQcIncoming, fakeS3Storage } from "../../qc/incoming/incoming.fixture.js";
+import { cleanupQcItemFixture, receiveAtQc, seedItemQcContext, shipToQc } from "../../qc/qc-item.fixture.js";
+import { seedOldRowIssue } from "../../qc/qc-old-row.fixture.js";
+import { cleanupTracking } from "../tracking/tracking.fixture.js";
+import { cleanupShipping } from "../tracking/tracking.shipping.fixture.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+
+fakeS3Storage();
 
 let receiptCreateToken: string;
 let receiptReverseToken: string;
@@ -27,6 +32,10 @@ const json = (t: string) => ({ ...auth(t), "content-type": "application/json" })
 
 afterEach(async () => {
   await cleanupQcIncoming();
+  await cleanupTracking();
+  await cleanupShipping();
+  await cleanupQcItemFixture();
+  await ensureQcWarehouse();
   await cleanupReceiptFixtures();
   await prisma.loggingActivity.deleteMany({ where: { email: "receipt-route-other@test.local" } });
   await prisma.account.deleteMany({ where: { email: "receipt-route-other@test.local" } });
@@ -162,28 +171,48 @@ describe("receipt route lifecycle", () => {
   });
 
   test("400 QC_RECEIPT_REQUIRED: the legacy reversal cannot reverse a receipt item of a QC lot", async () => {
-    const ctx = await seedQcContext({ ordered: [10] });
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
-    await attachSjFile(incoming.slug);
-    const { incoming: received } = await incomingService.receive(incoming.slug, {
-      expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-      items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 10 }],
-    }, SYSTEM_ACTOR);
+    // S4-2b T19 (N5): the lot of an OLD row (rm_id) is inserted directly; the LEGACY `incomingService.create` is gone.
+    const old = await seedOldRowIssue();
+    const lot = await prisma.qCLot.findUniqueOrThrow({
+      where: { slug: old.lot_slug },
+      select: { receipt_item: { select: { slug: true, receipt: { select: { slug: true, po: { select: { id: true, version: true } } } } } } },
+    });
     const response = await app.request(
-      `/api/app/purchase/po/receipts/${received.receipt!.slug}/reverse`,
+      `/api/app/purchase/po/receipts/${lot.receipt_item!.receipt.slug}/reverse`,
       {
         method: "POST",
         headers: json(superToken),
         body: JSON.stringify({
-          expected_version: received.po.version,
+          expected_version: lot.receipt_item!.receipt.po.version,
           idempotency_key: crypto.randomUUID(),
-          receipt_item_slug: received.items![0]!.lots[0]!.receipt_item_slug,
+          receipt_item_slug: lot.receipt_item!.slug,
           reason: "Coba reversal langsung",
         }),
       },
     );
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: "QC_RECEIPT_REQUIRED" });
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: lot.receipt_item!.receipt.po.id } })).toBe(1);
+  });
+
+  // Old receipt endpoints keep their old-row schema (S4-2b non-goal): a receipt item of an ITEM lot is not an old row (BR3, BR29).
+  test("404 PURCHASE_RECEIPT_ITEM_NOT_FOUND: the legacy reversal does not see a receipt item of an item lot at Q", async () => {
+    const ctx = await seedItemQcContext({ ordered: [10] });
+    const created = await shipToQc(ctx, 10);
+    await receiveAtQc(ctx, created.slug, [{ qty: 10 }]);
+    const item = await prisma.purchaseReceiptItem.findFirstOrThrow({
+      where: { po_item_id: ctx.po.po_item_ids[0]! },
+      select: { slug: true, receipt: { select: { slug: true, po: { select: { version: true } } } } },
+    });
+
+    const response = await app.request(`/api/app/purchase/po/receipts/${item.receipt.slug}/reverse`, {
+      method: "POST",
+      headers: json(superToken),
+      body: JSON.stringify({ expected_version: item.receipt.po.version, idempotency_key: crypto.randomUUID(), receipt_item_slug: item.slug, reason: "Coba reversal item" }),
+    });
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: "PURCHASE_RECEIPT_ITEM_NOT_FOUND" });
     expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
   });
 
