@@ -182,6 +182,23 @@ describe("AC14: a count posts the delta at Q in the item unit", () => {
         expect(Number(lot.hold_qty)).toBe(2.9);
     });
 
+    test("regression: the count converts with the line factor (1 ROLL = 500 PCS): −0.6 ROLL → GOOD at Q −300 PCS, the lot moves in ROLL", async () => {
+        const s = await seed();
+        await receive(s, [{ po_item_slug: s.po.po_item_slugs[0]!, received_qty: 3 }]);
+
+        const { response } = await countRoute(s, [{ lot: await lotOf(s), actual_qty: 2.4, reason: "Kurang" }]);
+
+        expect(response.status).toBe(201);
+        const movements = await movementsOf(s.shrId);
+        expect(deltaOf(movements.at(-1)!)).toBe(-300);
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1200 });
+        const lot = await lotOf(s);
+        expect(Number(lot.accepted_qty)).toBe(2.4);
+        expect(Number(lot.hold_qty)).toBe(2.4);
+        const count = await prisma.qCCount.findFirstOrThrow({ where: { incoming_id: s.incoming.id } });
+        expect(Number(count.delta_qty)).toBe(-0.6);
+    });
+
     test("a count equal to the SJ moves no stock and posts nothing", async () => {
         const s = await seed();
         await receivedAndCounted(s);

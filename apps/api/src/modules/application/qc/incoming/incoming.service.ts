@@ -101,7 +101,7 @@ import {
     type ResponseQCIncomingSamplingPlansDTO,
 } from "./incoming.schema.js";
 
-// QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
+// QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt (GOOD at the QC Warehouse Q, BR14),
 // counts, quality decisions, and corrections. Lock order on every path: PO, Incoming, lots, then (decision only) the
 // sampling standard table lock in SHARE mode (sampling-standard-simplify flow.md → Locks), then the document-number
 // lock, the warehouse share lock, the item, and the balances (lib/stock-ledger.ts).
@@ -723,7 +723,7 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
     }, TX_OPTIONS));
 };
 
-// ─── Receive into QC HOLD (Q05) ──────────────────────────────────────────────
+// ─── Receive: GOOD at the QC Warehouse Q (Q05, BR14) ──────────────────────────────────────────────
 // S11: the QC destination of a row joins the hash only when the request sends it, so a key of an old request keeps its hash.
 const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
     items.map((item) => ({
@@ -1040,7 +1040,7 @@ const countItemsHash = (items: CountIncomingInput["count_items"]) =>
 
 /**
  * Records counts on the server date. A non-zero delta against the accepted quantity writes an immutable
- * PurchaseReceiptQuantityCorrection, moves HOLD through the ledger, and changes the supplier coverage and
+ * PurchaseReceiptQuantityCorrection, posts the delta as GOOD at Q in the item ledger (item unit), and changes the supplier coverage and
  * the PO status in the same transaction. A zero delta records only the count. The SJ and receipt stay unchanged.
  */
 export const recordCounts = async (slug: string, data: CountIncomingInput, actor: QCActor): Promise<IncomingResult> => {
@@ -1110,7 +1110,7 @@ async function postCounts(
     const reasonIssues: Array<{ path: Array<string | number>; message: string }> = [];
     const counts = rows.map((row, index) => {
         const lot = lots.get(row.lot_slug)!;
-        // A count needs the whole custody in HOLD; decisions, issues, and loans block it.
+        // A count needs the whole lot in its HOLD bucket (the lot bookkeeping, not a ledger condition); decisions, issues, and loans block it.
         if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
         const sjQty = sjReference.get(lot.incoming_item_id) ?? null;
         if (row.matches_sj && sjQty === null) {
@@ -1131,7 +1131,7 @@ async function postCounts(
         const itemDelta = itemActual.minus(itemQtyOfLine(line, lot.accepted_qty, ["count_items", index, "actual_qty"]));
         const delta = actual.minus(lot.accepted_qty);
         if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
-        // Supplier coverage moves by the delta of a LEGACY lot (its receipt already posted the received quantity).
+        // Supplier coverage moves by the delta of a lot of a DIRECT incoming (its receipt already posted the received quantity).
         // A COUNT lot earns its first coverage at its first active count: the whole counted quantity (BR4).
         const coverageDelta = countRule && lot.counted_at === null ? actual : delta;
         return { row, index, lot, expected, actual, delta, itemDelta, coverageDelta };
@@ -1275,7 +1275,7 @@ async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idemp
         item_id: lot.item_id, item_type: lot.item_type, warehouse_id: incoming.qc_warehouse_id, stock_condition: "GOOD", delta: itemQty.negated(),
     }], { actor: actor.email, reason: () => `QC receive correction ${receiptNumber}` });
     const postingGroupId = posting!.posting_group_id;
-    // A legacy-shaped REVERSAL receipt keeps the original receipt as history and nets the supplier coverage.
+    // A REVERSAL receipt row keeps the original receipt as history and nets the supplier coverage.
     const reversalReceiptId = crypto.randomUUID();
     const reversalItemId = crypto.randomUUID();
     await tx.purchaseReceipt.create({
@@ -1359,7 +1359,7 @@ async function correctCount({ tx, incoming, po, data, actor, occurredOn, idempot
         }
         if (replacement[0].expected_lot_version !== lot.version) throw staleVersion();
     }
-    // A RECEIVE correction ends the lot: its counts stay as history and no longer move HOLD or coverage.
+    // A RECEIVE correction ends the lot: its counts stay as history and no longer move the lot HOLD bucket, the stock at Q, or coverage.
     if (lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
     if (count.corrections.length > 0) throw stateInvalid("Hitung sudah dikoreksi");
     const active = await tx.qCCount.findMany({
@@ -1374,8 +1374,8 @@ async function correctCount({ tx, incoming, po, data, actor, occurredOn, idempot
     if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
 
-    // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a
-    // LEGACY lot, the whole counted quantity of a COUNT lot's first count (BR4).
+    // The lot HOLD bucket and GOOD at Q reverse the count delta. The coverage reverses what the count posted: the same delta for a
+    // DIRECT lot, the whole counted quantity of a COUNT lot's first count (BR4).
     const delta = count.delta_qty.negated();
     const coverageDelta = incoming.coverage_rule === "COUNT" ? (count.receipt_correction?.delta_qty.negated() ?? new Prisma.Decimal(0)) : delta;
     // Reversing a negative count raises coverage: it uses the count over-receipt guard (contract §7), and the
@@ -1608,7 +1608,8 @@ async function readDecisionStandards(tx: QCClient, chosenSlugs: readonly string[
 }
 
 /**
- * Moves HOLD quantities of counted lots to GOOD and REJECT in one posting group. The rest stays HOLD,
+ * Moves the lot HOLD bucket of counted lots to its GOOD and REJECT buckets; at Q the rejected part moves GOOD → REJECT, one posting
+ * group per decision row (BR14, BR32). The rest stays in the lot HOLD bucket,
  * other lots keep their own state, and REJECT creates no supplier claim or replacement obligation.
  * After the lot locks the service takes the table lock of the sampling standard in SHARE mode, then computes the
  * sampling plan of each decided lot from the default version or from the version that the item chose
@@ -1726,7 +1727,7 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
             full_inspection_reason: plan.full_inspection,
         }] : []));
         if (planRows.length > 0) await tx.qCDecisionSamplingPlan.createMany({ data: planRows });
-        // BR6, BR18: a REJECT of a COUNT or DIRECT incoming waits for Purchasing, one follow-up per lot. A LEGACY incoming keeps today's behavior (BR12).
+        // BR6, BR18: a REJECT of a COUNT or DIRECT incoming waits for Purchasing, one follow-up per lot. The item flow creates DIRECT incomings only (no LEGACY rule).
         if (incoming.coverage_rule === "COUNT" || incoming.coverage_rule === "DIRECT") {
             await createRejectFollowups(tx, decisions.filter(({ reject }) => reject.gt(0)).map(({ id, lot, reject }) => ({
                 po_id: po.id, po_item_id: lot.po_item_id, qc_lot_id: lot.id, qc_decision_id: id, reject_qty: reject,
