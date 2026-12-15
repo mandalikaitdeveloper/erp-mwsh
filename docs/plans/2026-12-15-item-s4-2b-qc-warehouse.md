@@ -199,6 +199,14 @@ Notes (only decisions a skill template cannot show):
   (before the fork) adds the BR39 contract part: an optional `shipped_on` on the shipment create and update requests; T43 and
   T44 implement BR39 (user scope change 2026-12-15, termin-tracking README BR39, AC59–AC61).
 
+- N13 (T39 result, 2026-12-15). The relation renames of T39 (`0043712ed`) are type-silent: each renamed field keeps its
+  target model and its optionality, so `@erp/api` compiles with 0 errors, and an old caller now reads the item-key relation
+  (`po_item`, `lots`, `incoming_item`) and gets null or empty on legacy RM rows. N3's "expected type errors" do not exist.
+  T41 finds its callers by grep of the old names (`po_item`, `po_item_by_item`, `lots`, `lots_by_item`, `incoming_item`,
+  `incoming_item_by_item`, `qc_incoming_items`, `qc_incoming_items_by_item`, `posting_group_id` on `qc_returns`) in
+  `apps/api/src/modules/application/{qc,purchase/tracking}/**` and `apps/api/src/lib/purchase-coverage/`, and by the module
+  test run (legacy-row tests fail where a caller reads the wrong relation). Until T41 lands, the `be` branch reads old rows wrongly.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -251,3 +259,5 @@ Notes (only decisions a skill template cannot show):
 | T42 | T42 | claude:opus (Orca) | `e226215fc` → `9b78b7a49` | `test src/test/setup.reset.test.ts` (RED 11 fail → GREEN 10 pass), `test src/test/qc src/test/purchase/tracking` 1455 pass 1 fail, API typecheck 0 | 0 / 1 / 0 | TRUNCATE `qc_penyerahan_lines`, `qc_penyerahan` in the QC reset transaction. The one red: `tracking.shipment-days.test.ts` stale since the BR39 contract (`94c2298f0`): the PATCH accepts `shipped_on` and the service ignores it until T43 → moved into T43. Lesson candidate (contract field accepted before its service) recorded at close-out |
 | T6 | T6 | claude:claude-opus-5-5 | `9b78b7a49` | hand-off | 0 | Contract SHA `7be9c1562` + `94c2298f0`; reset order T42 = Fork SHA `9b78b7a49`; N3/N12 web caller list (13 files) to FE (T23 first); next BE (T7) and FE (T23) in parallel (boundary answered: "Lanjutkan plan b", then "Oke, lanjutkan"). ARC stops until T7 (then T39) |
 | T7 | T7 | claude:sonnet (Orca) | `9b78b7a49` → `a890eb733` (be) | `test:migration` 1050 pass, API tsc 0, `check:conventions` 0 | 0 | M2 migration test 16 cases (state guard at COMMIT, delete guards, one DRAFT key, CHECKs, old rows kept); weak: no qc_issue_items row fixture. Subject tag corrected s4-2a → s4-2b by amend (spec-builder bug fixed). Skills not opened (recorded) |
+| T39 | T39 | claude:opus (Orca) | `a890eb733` → `0043712ed` (be) | validate, format (on a copy, L182), migrate diff, deploy be dev/test + clone rehearsal, generate, turbo typecheck | 0 / api 0 errors / web 56 (N12) | M2b `20261215110000_qc_return_posting_nullable` (one ALTER, 5 drift DROP INDEX removed); renames per data.md. Finding N13: renames are type-silent, so the N3 type-error list does not exist (lesson at close-out). Schema edited with a python replace, not Edit (recorded) |
+| T40 | T40 | claude:claude-opus-5-5 | `0043712ed` (be) | hand-off | 0 | Contract delta SHA `0043712ed`; caller list = the N13 grep list (no type errors); next BE (T41). FE: no `@erp/shared` change, so FE keeps working and rebases on `0043712ed`'s parent line only at its next pause (the web never reads Prisma) |
