@@ -250,30 +250,51 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
         s = await seedIncoming((await seedMainWarehouses()).w1.slug);
     });
 
-    test("a count of a lot whose quantity differs from the SJ", async () => {
+    // The state a refused write must leave alone: the item ledger at Q (rows and movements), the lot buckets, and the incoming status.
+    const stateOf = async () => {
+        const lots = await Promise.all((await lotsOf(s)).map(async (lot) => ({ slug: lot.slug, version: lot.version, ...(await lotNumbers(lot.slug)) })));
+        const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { id: s.incoming.id }, select: { status: true, version: true } });
+        return { movements: await movements(s.shrId), good: await bal(s.shrId, "GOOD"), reject: await bal(s.shrId, "REJECT"), lots, incoming };
+    };
+
+    // The incoming is in the status that accepts a count (after Terima Fisik, the count stage). The control first proves that the same
+    // count succeeds without an opname, so the refusal below comes from the freeze and not from the status (BR49, T07).
+    test("a count of a lot whose quantity differs from the SJ: control passes without an opname; with one it answers 409 and nothing changes", async () => {
         await receive(s);
+        const received = await stateOf();
+        expect((await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR)).status).toBe(received.incoming.status);
         const freeze = await freezeQ();
-        const before = await movements(s.shrId);
 
         frozen(await rejectionOf(count(s, 2.5)));
 
-        expect(await movements(s.shrId)).toBe(before);
+        expect(await stateOf()).toEqual(received);
         await unfreeze(freeze.id);
         await count(s, 2.5);
+        const counted = await stateOf();
+        expect(counted.incoming.status).not.toBe(received.incoming.status);
+        expect(counted.movements).toBeGreaterThan(received.movements);
+        expect(counted.good).toBe(received.good - 250);
+        expect(counted.lots[0]).toMatchObject({ slug: received.lots[0]!.slug, good: expect.any(Number) });
+        expect(counted.lots).not.toEqual(received.lots);
     });
 
     // A decision with a REJECT part posts GOOD → REJECT at Q; an all-GOOD decision posts nothing, so the ledger freeze has no write to refuse.
-    test("a decision that moves quantity to REJECT", async () => {
+    test("a decision that moves quantity to REJECT: control passes without an opname; with one it answers 409 and nothing changes", async () => {
         await receive(s);
         await count(s);
+        const counted = await stateOf();
         const freeze = await freezeQ();
-        const before = await movements(s.shrId);
 
         frozen(await rejectionOf(decide(s, 2)));
 
-        expect(await movements(s.shrId)).toBe(before);
+        expect(await stateOf()).toEqual(counted);
         await unfreeze(freeze.id);
         await decide(s, 2);
+        const decided = await stateOf();
+        expect(decided.movements).toBeGreaterThan(counted.movements);
+        expect(decided.good).toBe(counted.good - 500);
+        expect(decided.reject).toBe(counted.reject + 500);
+        expect(decided.lots[0]).toMatchObject({ good: 2, reject: 1 });
     });
 
     test("a goods issue, a Penyerahan submit, and a release", async () => {
