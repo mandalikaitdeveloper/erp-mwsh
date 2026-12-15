@@ -100,9 +100,11 @@ async function resolveConcurrentCreate(err: unknown, scope: string, key: string,
     throw err;
 }
 
-// The Warehouse of a disposal is live and STANDARD (BR15, A26). A create checks it under the lock.
-function assertStandardWarehouse(warehouse: { deleted_at: Date | null; stock_role: string } | null): void {
-    if (!warehouse || warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw locationInvalid();
+// The Warehouse of a disposal is live and STANDARD (BR15, A26), or the live QC Warehouse Q for its REJECT stock (BR47, S4-2c).
+// Any other role is refused. A create checks it under the lock.
+function assertDisposalWarehouse(warehouse: { deleted_at: Date | null; stock_role: string } | null): void {
+    if (!warehouse || warehouse.deleted_at) throw locationInvalid();
+    if (warehouse.stock_role !== "STANDARD" && warehouse.stock_role !== "QC_INCOMING") throw locationInvalid();
 }
 
 // Each line is a live FG item (BR70). A missing or trashed item is 404; a live RM item is 400 (T8, api.md → Error cases).
@@ -148,7 +150,7 @@ async function lockDisposalWrite(tx: Prisma.TransactionClient, slug: string, ext
 export async function create(body: RequestItemStockDisposalDTO, actor: DisposalActor): Promise<DisposalWriteResult> {
     const now = new Date();
     const key = body.idempotency_key.toLowerCase();
-    const scope = disposalCreateScope(actor.id);
+    const scope = disposalCreateScope(actor.id, "FG");
     const requestHash = disposalCreateRequestHash(body);
     // The replay runs first: a retry gets its first answer also after the date or the stock changed (S11).
     const replay = await replayInSnapshot(scope, key, requestHash);
@@ -170,7 +172,7 @@ export async function create(body: RequestItemStockDisposalDTO, actor: DisposalA
             const concurrent = await findDisposalReplay(tx, scope, key, requestHash);
             if (concurrent) return { replay: concurrent };
 
-            assertStandardWarehouse(warehouse);
+            assertDisposalWarehouse(warehouse);
             assertFgLines(body.lines, items);
 
             // The server sets the actor, the status, and the version (contract §6). The lines come from the body.

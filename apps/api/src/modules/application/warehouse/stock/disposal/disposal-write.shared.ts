@@ -1,3 +1,4 @@
+import type { ItemType } from "@prisma/client";
 import type {
     RequestItemStockDisposalDTO,
     ResponseItemStockDisposalDocumentDTO,
@@ -11,8 +12,10 @@ import { readDisposalDocument, type DisposalReadClient } from "./disposal-read.s
 
 export type DisposalActor = { id: string; email: string };
 
-// Idempotency scope of a disposal create per actor (api.md → Behavior rules): the same key from another actor is a new request.
-export const disposalCreateScope = (actorId: string): string => `ITEM_STOCK_DISPOSAL:${actorId}`;
+// Idempotency scope of a disposal create per actor and item type (api.md → Behavior rules): the same key from another actor, or on
+// the other item type, is a new request. The FG scope keeps its stored form, so a retry of an old FG document still replays (S4-2c).
+export const disposalCreateScope = (actorId: string, itemType: ItemType = "FG"): string =>
+    itemType === "FG" ? `ITEM_STOCK_DISPOSAL:${actorId}` : `ITEM_STOCK_DISPOSAL:${itemType}:${actorId}`;
 
 // The payload that a create key stands for. `notes` is null when absent. Edit, cancel, and approve carry no key (their version does).
 export const disposalCreateRequestHash = (body: RequestItemStockDisposalDTO): string =>

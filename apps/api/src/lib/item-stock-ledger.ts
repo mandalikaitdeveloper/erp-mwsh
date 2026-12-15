@@ -328,7 +328,7 @@ export async function postItemStockEntries(
  * Changes the GOOD reservation of the keys and nothing else (S7c1, flow.md → Entries 5–7). It writes the balance row and no
  * movement. It takes the same locks as `postItemStockEntries`: the caller holds the Warehouse and the items, this function
  * locks the balance rows in key order. A key keeps 0 <= reserved_after <= qty_after, and a missing row has Tersedia 0,
- * so a booking above Tersedia answers 400 STOCK_INSUFFICIENT. Only a live STANDARD Warehouse can hold a reservation.
+ * so a booking above Tersedia answers 400 STOCK_INSUFFICIENT. A live STANDARD Warehouse holds a reservation; the QC Warehouse holds a REJECT one only.
  * A replay is the caller's job: the transfer event holds the stored response (flow.md → Replay of a reservation-only write).
  */
 export async function changeItemStockReservations(
@@ -468,9 +468,15 @@ function assertDocumentShape(context: ItemStockContext): void {
     }
 }
 
+// A STANDARD Warehouse holds every reservation. The QC Warehouse holds the REJECT reservation of a disposal only (S4-2c N4, BR47);
+// a GOOD or RETURN reservation there stays refused (BR50). Every other role holds none.
+function holdsReservation(role: WarehouseStockRole, condition: StockCondition): boolean {
+    return role === "STANDARD" || (role === "QC_INCOMING" && condition === "REJECT");
+}
+
 /**
  * Refuses a missing or trashed Warehouse, and a missing, trashed, or other-type item. A change of a reservation also needs a
- * STANDARD Warehouse (flow.md → S7c1 Entries 6). Reads after the caller's locks (L354).
+ * STANDARD Warehouse, or the QC Warehouse for REJECT (flow.md → S7c1 Entries 6; S4-2c N4). Reads after the caller's locks (L354).
  * An outlet key (S7f, BR76) needs a live outlet, an FG item, and the condition GOOD or RETURN. A reservation there is RETURN only (BR78).
  */
 async function assertLiveTargets(tx: Prisma.TransactionClient, changes: Change[]): Promise<void> {
@@ -510,7 +516,7 @@ async function assertLiveTargets(tx: Prisma.TransactionClient, changes: Change[]
             continue;
         }
         if (change.reserve.isZero()) continue;
-        if (warehouseById.get(change.key.warehouse_id!)!.stock_role !== "STANDARD") {
+        if (!holdsReservation(warehouseById.get(change.key.warehouse_id!)!.stock_role, change.key.stock_condition)) {
             throw new BadRequestError("Gudang ini tidak menyimpan stok yang bisa dipesan", "STOCK_LOCATION_INVALID");
         }
     }
