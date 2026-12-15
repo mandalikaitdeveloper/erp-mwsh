@@ -140,7 +140,8 @@ const po: ResponsePurchaseOrderDTO = {
         items: [{
             slug: "receipt-item-a",
             po_item_slug: "item-1",
-            rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+            item: { id: "00000000-0000-4000-8000-0000000000b1", sku: "RM-A", name: "RM A", type: "RM" },
+            unit: { id: 13, name: "KG" }, item_unit: { id: 13, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 5,
             type: "RECEIPT",
             qty: 5,
             missing_qty: 2,
@@ -694,7 +695,7 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/Gudang RM/i)).toBeDefined();
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
         expect(screen.getByText(/5 KG/i)).toBeDefined();
-        expect(screen.getByText(/Qty Kurang: 2 KG/i)).toBeDefined();
+        expect(screen.getByText((_, el) => el?.tagName === "P" && (el.textContent ?? "").startsWith("Qty Kurang:") && (el.textContent ?? "").includes("2 KG"))).toBeDefined();
         expect(screen.getByText(/Kelebihan kirim supplier/i)).toBeDefined();
         expect(screen.getAllByText(/receiver@test.local/i).length).toBeGreaterThan(0);
         expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
