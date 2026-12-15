@@ -7,7 +7,7 @@ Routes: `apps/web/src/app/(application)/purchase/` (po, candidates, draft, track
 issue, penyerahan), `apps/web/src/app/(application)/warehouse/stock/rm/disposal/` (S4-2).
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s4-1-po.md` (S4-1), `docs/qa/<YYYY-MM-DD>-item-s4-2-qc.md` (S4-2).
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plan after S4-1 merges). S4-1 is a delta on existing screens: no new route, no new list screen, and no label change except
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). S4-1 is a delta on existing screens: no new route, no new list screen, and no label change except
 the identity column. S4-2 adds two new list screens: `/qc/penyerahan` with its detail, and `/warehouse/stock/rm/disposal`. Data names come from `@erp/shared` after the contract lock (`api.md`).
 
 S4-2 scope addition 2026-12-15 (requirements, SA part A; Ready PENDING): destination options are the main Warehouses
@@ -78,11 +78,11 @@ from Detail Gudang "Gudang QC", the stock lists, and the Stock Opname list.
 |---|---|---|---|---|
 | `/purchase/po/*`, `/purchase/draft/*`, `/purchase/po/new` | PO list, editor, detail | `purchase:po:<category>:read` | unchanged keys (BR20) | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `/purchase/candidates` | Kandidat WO | `purchase:po:<category>:read` | unchanged keys | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
-| `/purchase/tracking/*` | PO Tracking and shipments | `purchase:tracking:read` | unchanged keys | implemented (S4-1 display); receive link and FG destination planned (S4-2) |
+| `/purchase/tracking/*` | PO Tracking and shipments | `purchase:tracking:read` | unchanged keys | implemented (S4-1 display); receive link and FG destination planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md) read-only main RM, [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) FG destination and save) |
 | `/purchase/tracking` (tab Produksi), `/purchase/delivery` | Production items and deliveries | `purchase:tracking:read` | unchanged keys | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
-| `/qc/incoming/*`, `/qc/issue/*` | QC Incoming and goods issue | `qc:incoming:read`, `qc:issue:read` (+ PO category key) | unchanged keys; release `qc:issue:release`, release reversal `qc:issue:reverse` | planned (S4-2) |
-| `/qc/penyerahan`, `/qc/penyerahan/$slug` | `Penyerahan` list, detail, print | `qc:penyerahan:read` + PO category key | submit `qc:penyerahan:submit`, reverse `qc:penyerahan:reverse` | planned (S4-2) |
-| `/warehouse/stock/fg/disposal/*` (existing), `/warehouse/stock/rm/disposal/*` (new), `/warehouse/stock-opname/*`, `/warehouse/$slug` tab Stok | Disposal, opname, and stock at "Gudang QC" | `warehouse:item-stock:fg:read`, `warehouse:item-stock:rm:read`, `warehouse:opname:read`, `warehouse:stock:read` | FG: `warehouse:item-stock:fg:{dispose,approve-dispose}` (existing); RM: `warehouse:item-stock:rm:{dispose,approve-dispose}` (new); opname: `warehouse:opname:{write,approve}` (existing) | planned (S4-2 scope addition, P4) |
+| `/qc/incoming/*`, `/qc/issue/*` | QC Incoming and goods issue | `qc:incoming:read`, `qc:issue:read` (+ PO category key) | unchanged keys; release `qc:issue:release`, release reversal `qc:issue:reverse` | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md); release [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)) |
+| `/qc/penyerahan`, `/qc/penyerahan/$slug` | `Penyerahan` list, detail, print | `qc:penyerahan:read` + PO category key | submit `qc:penyerahan:submit`, reverse `qc:penyerahan:reverse` | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)) |
+| `/warehouse/stock/fg/disposal/*` (existing), `/warehouse/stock/rm/disposal/*` (new), `/warehouse/stock-opname/*`, `/warehouse/$slug` tab Stok | Disposal, opname, and stock at "Gudang QC" | `warehouse:item-stock:fg:read`, `warehouse:item-stock:rm:read`, `warehouse:opname:read`, `warehouse:stock:read` | FG: `warehouse:item-stock:fg:{dispose,approve-dispose}` (existing); RM: `warehouse:item-stock:rm:{dispose,approve-dispose}` (new); opname: `warehouse:opname:{write,approve}` (existing) | planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)) |
 
 ## Elements
 

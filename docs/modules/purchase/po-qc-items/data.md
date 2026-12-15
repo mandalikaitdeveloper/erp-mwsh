@@ -3,20 +3,20 @@
 Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md); precedent: [S3b data](../../forecast/rm-items/data.md).
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plan after S4-1 merges). Migrations:
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Migrations:
 
 - **S4-1** `20261214140000_po_qc_item_key` (implemented): the item key and the line unit on the PO line, the item key on the QC chain, and the
   removal of the integration purchase order scopes from stored API keys. Additive for the key chain: no table is
   created, renamed, or dropped, and no PO or QC row is inserted, updated, or deleted.
 - **S4-1** `20261214140100_po_line_sku_snapshot_length` (implemented): `rm_code_snapshot` VARCHAR(50) → VARCHAR(100)
   (plan N10, Field meaning below).
-- **S4-2 M1** `warehouse_main_mark_qc_guard` (planned (S4-2), phase P1): the main mark `warehouses.main_kind` and the
+- **S4-2 M1** `warehouse_main_mark_qc_guard` (planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)), phase P1): the main mark `warehouses.main_kind` and the
   one QC Warehouse guard. Owned by [warehouse supply data](../../warehouse/supply/data.md#main-mark-s4-2); the QC guard
   is in [One QC Warehouse](#one-qc-warehouse-s4-2) below. No row is updated.
-- **S4-2 M2** `qc_item_flow_penyerahan` (planned (S4-2), phase P2): the receipt link to an item stock movement, the
+- **S4-2 M2** `qc_item_flow_penyerahan` (planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)), phase P2): the receipt link to an item stock movement, the
   `Penyerahan` tables, the per-row posting columns of the goods issue, and the new QC audit event kinds. Replaces the
   name `purchase_receipt_item_stock_link` of the S4-1 plan (N5). No row is updated.
-- **S4-2 M3** `qc_warehouse_reject_flows` (planned (S4-2), phase P4): the REJECT release table, `released_qty` on the
+- **S4-2 M3** `qc_warehouse_reject_flows` (planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)), phase P4): the REJECT release table, `released_qty` on the
   goods issue lines, and the disposal changes for RM items at the QC Warehouse. Existing rows get the column defaults
   only.
 
@@ -61,7 +61,7 @@ can change (`plan_purchase`), so the service owns it.
 | `QCIncomingItem` (`qc_incoming_items`) | `item_id`, `item_type` | New FK `qc_incoming_items_po_item_item_fkey` `(po_item_id, po_id, item_id)` → `purchase_order_items (id, po_id, item_id)` (MATCH SIMPLE: old rows with a NULL `item_id` skip it). New unique `(id, incoming_id, po_item_id, item_id)` (FK target of the lot). The old FK on `rm_id` stays | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `QCLot` (`qc_lots`) | `item_id`, `item_type` | New FK `qc_lots_incoming_item_item_fkey` `(incoming_item_id, incoming_id, po_item_id, item_id)` → `qc_incoming_items`. New index `(qc_warehouse_id, item_id)`. The old FK on `rm_id` stays | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `IntegrationClient` (`integration_clients`) | – | Data step: `array_remove` of the three `integration:purchase-order:*:read` scopes from `scopes` (BR19). The only row update of the migration | implemented ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
-| `PurchaseReceiptItem` (`purchase_receipt_items`) | `item_stock_movement_id INT NULL UNIQUE` (FK `item_stock_movements`, Restrict) | CHECK `purchase_receipt_items_movement_one_check`: `num_nonnulls(stock_movement_id, item_stock_movement_id) <= 1`. UNIQUE holds because each receipt row has its own posting group with one movement (see [Posting shape](#posting-shape-s4-2-br32)) | planned (S4-2, M2) |
+| `PurchaseReceiptItem` (`purchase_receipt_items`) | `item_stock_movement_id INT NULL UNIQUE` (FK `item_stock_movements`, Restrict) | CHECK `purchase_receipt_items_movement_one_check`: `num_nonnulls(stock_movement_id, item_stock_movement_id) <= 1`. UNIQUE holds because each receipt row has its own posting group with one movement (see [Posting shape](#posting-shape-s4-2-br32)) | planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), M2) |
 
 ## Field meaning
 
@@ -112,7 +112,7 @@ gets one more check: an item with PO lines answers 409 `ITEM_HAS_PURCHASE` befor
 
 ## S4-2 model
 
-Status of this section and the sections below: planned (S4-2). Phase per item: P1, P2, or P4 ([flow.md → Delivery](flow.md#delivery-s4-2)).
+Status of this section and the sections below: planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md) for P1, [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) for P2, [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md) for P4). Phase per item: P1, P2, or P4 ([flow.md → Delivery](flow.md#delivery-s4-2)).
 
 ```mermaid
 erDiagram

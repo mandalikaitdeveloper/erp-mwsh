@@ -1,6 +1,6 @@
 # PO and QC on items — Flow
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plan after S4-1 merges). States of the PO, the shipment, the QC incoming, and the lot do not change. This file holds the item
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). States of the PO, the shipment, the QC incoming, and the lot do not change. This file holds the item
 path, the unit conversion steps, and the cross-module calls.
 
 ## Main path
@@ -73,7 +73,7 @@ calls them. Readers that show PO data filter `item_id IS NOT NULL` (BR3).
 
 ## Main path (S4-2)
 
-Status: planned (S4-2). Q = the one QC Warehouse (BR35). Main RM and main FG = the holders of the main mark
+Status: planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md); release [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Q = the one QC Warehouse (BR35). Main RM and main FG = the holders of the main mark
 ([supply flow](../../warehouse/supply/flow.md#main-mark-move-s4-2)). Every stock step posts in the item ledger at the
 posting time (BR31), one posting group per row (BR32, [data.md → Posting shape](data.md#posting-shape-s4-2-br32)).
 

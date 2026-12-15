@@ -3,7 +3,7 @@
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. Every item below is implemented
 (plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`), except the section
-[Main mark (S4-2)](#main-mark-s4-2), which is planned (S4-2).
+[Main mark (S4-2)](#main-mark-s4-2), which is planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)).
 
 ## Model
 
@@ -70,7 +70,7 @@ Changed models:
 
 ## Main mark (S4-2)
 
-Status: planned (S4-2), phase P1, migration M1 `warehouse_main_mark_qc_guard`
+Status: planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)), phase P1, migration M1 `warehouse_main_mark_qc_guard`
 ([po-qc-items data.md](../../purchase/po-qc-items/data.md)). README BR9–BR13.
 
 Decision: one nullable column `warehouses.main_kind WarehouseType`, not two flags.
@@ -85,7 +85,7 @@ without an extra CHECK, and the type list `WarehouseType` already names the two 
 
 | Model (table) | Change | Constraint | Status |
 |---|---|---|---|
-| `Warehouse` (`warehouses`) | `main_kind WarehouseType NULL` (no default; M1 writes no value, BR11) | Partial unique `warehouses_one_main_per_kind_key` on `(main_kind) WHERE main_kind IS NOT NULL` (Prisma `@@unique([main_kind], where: raw(...))`, as `warehouses_one_in_transit_key`, `schema.prisma:932`). CHECK `warehouses_main_kind_check`: `main_kind IS NULL OR (stock_role = 'STANDARD' AND deleted_at IS NULL AND main_kind = ANY("type"))` | planned (S4-2) |
+| `Warehouse` (`warehouses`) | `main_kind WarehouseType NULL` (no default; M1 writes no value, BR11) | Partial unique `warehouses_one_main_per_kind_key` on `(main_kind) WHERE main_kind IS NOT NULL` (Prisma `@@unique([main_kind], where: raw(...))`, as `warehouses_one_in_transit_key`, `schema.prisma:932`). CHECK `warehouses_main_kind_check`: `main_kind IS NULL OR (stock_role = 'STANDARD' AND deleted_at IS NULL AND main_kind = ANY("type"))` | planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
 
 The CHECK is the backstop of BR9 and BR13: a soft delete, a role change, or a type removal of a holder fails with
 SQLSTATE 23514 when the service check is missed. The service answers first with 409 `WAREHOUSE_MAIN_LOCKED`

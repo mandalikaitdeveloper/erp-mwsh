@@ -1,6 +1,6 @@
 # PO and QC on items — API
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (S4-2). Paths stay unless this file says otherwise. Every response goes through `sendSuccess`; every write
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Paths stay unless this file says otherwise. Every response goes through `sendSuccess`; every write
 writes the activity log; S4-1 keys stay (BR20); S4-2 adds keys ([Permission keys (S4-2)](#permission-keys-s4-2)). Contract: `@erp/shared` `purchase/po`, `purchase/po/candidates`,
 `purchase/approval`, `purchase/tracking`, `qc/incoming`, `qc/issue`.
 
@@ -45,7 +45,7 @@ writes the activity log; S4-1 keys stay (BR20); S4-2 adds keys ([Permission keys
 
 ## Changed endpoints (S4-2)
 
-Status: planned (S4-2). Phase per row: [flow.md → Delivery](flow.md#delivery-s4-2). Paths and keys stay unless the
+Status: planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md) for P1, [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) for P2, [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md) for P4). Phase per row: [flow.md → Delivery](flow.md#delivery-s4-2). Paths and keys stay unless the
 row says otherwise. Every write keeps its `idempotency_key`, `expected_version`, and activity log. Item identity on
 each row follows [Item identity in QC responses](#item-identity-in-qc-responses-s4-2). Old `rm_id` rows answer 404 on
 a detail and do not show in a list (BR3).
@@ -74,7 +74,7 @@ a detail and do not show in a list (BR3).
 
 ## New endpoints (S4-2)
 
-Status: planned (S4-2). Base `/api/app/qc/penyerahan` (P2), the release (P4), and the RM disposal (P4). Every list and
+Status: planned ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md) for P2, [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md) for P4). Base `/api/app/qc/penyerahan` (P2), the release (P4), and the RM disposal (P4). Every list and
 detail of the QC module also needs a PO category key, as today (`permissions.ts:219,223`): `purchase:po:<category>:read`,
 `:receive`, or `:reverse`; it limits the list rows, and a detail or an action on a document of another category answers
 403 (`assertPurchaseCategory`, `qc.shared.ts:71-76`, the existing QC rule; S05). The action per route is in
