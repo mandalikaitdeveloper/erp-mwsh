@@ -1,34 +1,44 @@
-import type { QCClient } from "./qc.shared.js";
+import { Prisma } from "@prisma/client";
+import { qcItemFields, qcItemLineSelect, type QCClient, type QcItemLine } from "./qc.shared.js";
 
-// The effective unit of a lot (docs/modules/qc/sampling-standard/flow.md → Main flow — plan of a lot): the unit snapshot
-// of its Incoming item, else the current unit name of its RM. The Incoming detail and the decision write use this one
-// rule, so the plan that a reader sees and the plan that a decision checks read the same unit (BR7, BR12).
+// The sampling plan input of an item lot (BR16, S4-2b T12). The units are found by id on the PO line (`unit_id`) and its item
+// (`items.unit_id`), never by the text snapshot. The Incoming detail, the plans of a chosen version, and the decision write use
+// this one rule, so the plan that a reader sees and the plan that a decision checks read the same unit (sampling-standard BR7, BR12).
 
-/** The unit sources of one Incoming item: its snapshot and the unit of its RM. */
-export type LotUnitSource = { uom_snapshot: string | null; po_item_rm: { rm: { unit: { name: string } | null } | null } | null };
+/** The unit text that passes the BR7 test of the sampling standard (`PCS`, case and outer spaces ignored). */
+const isPcs = (name: string): boolean => name.trim().toUpperCase() === "PCS";
 
-/** The unit text of the lots of the item, or null when neither source has one (the plan reads it as not `PCS`, BR7). */
-export const effectiveLotUnit = (item: LotUnitSource): string | null => item.uom_snapshot ?? item.po_item_rm?.rm?.unit?.name ?? null;
-
-type LotUnitRow = { lot_id: string; uom_snapshot: string | null; unit_name: string | null };
+/** The unit and the quantity (decimal text) that `computeSamplingPlan` reads for one lot. */
+export type LotPlanInput = { unit: string; quantity: string };
 
 /**
- * The effective unit of each given lot, by lot id: one statement for all lots (D09). The decision write reads it after
- * the lot locks, in its transaction, so a unit change that commits while the decision waits is seen (plan T15.11).
- * The RM of the item equals the RM of its PO item, the source of the detail (foreign key qc_incoming_items_po_item_fkey).
+ * BR16: a lot is planned when its line unit or its item unit is `PCS`. The plan quantity is the lot quantity when the line unit is
+ * `PCS`, else the lot quantity × the frozen line factor (item unit `PCS`). A lot with neither unit `PCS` keeps its line unit, so the
+ * plan answers "Tidak berlaku" with that unit. `quantity` is in the line unit.
  */
-export async function readLotUnits(client: QCClient, lotIds: readonly string[]): Promise<Map<string, string | null>> {
+export const lotPlanInput = (line: QcItemLine, quantity: Prisma.Decimal.Value): LotPlanInput => {
+    const fields = qcItemFields(line, 0);
+    const lineQuantity = new Prisma.Decimal(quantity);
+    if (isPcs(fields.unit.name)) return { unit: fields.unit.name, quantity: lineQuantity.toFixed(2) };
+    if (isPcs(fields.item_unit.name)) {
+        const converted = lineQuantity.mul(fields.item_unit_ratio.n).div(fields.item_unit_ratio.d);
+        return { unit: fields.item_unit.name, quantity: converted.toFixed() };
+    }
+    return { unit: fields.unit.name, quantity: lineQuantity.toFixed(2) };
+};
+
+/**
+ * The PO line of each given lot, by lot id: one statement for all lots (D09). The decision write reads it after the lot locks, in
+ * its transaction, so a unit change that commits while the decision waits is seen (plan T15.11).
+ */
+export async function readLotLines(client: QCClient, lotIds: readonly string[]): Promise<Map<string, QcItemLine>> {
     if (lotIds.length === 0) return new Map();
-    const rows = await client.$queryRaw<LotUnitRow[]>`
-        SELECT l.id::text AS lot_id, i.uom_snapshot, u.name AS unit_name
-        FROM qc_lots l
-        JOIN qc_incoming_items i ON i.id = l.incoming_item_id
-        JOIN raw_materials r ON r.id = i.rm_id
-        LEFT JOIN units u ON u.id = r.unit_id
-        WHERE l.id = ANY(${[...lotIds]}::uuid[])
-    `;
-    return new Map(rows.map((row) => [
-        row.lot_id,
-        effectiveLotUnit({ uom_snapshot: row.uom_snapshot, po_item_rm: { rm: { unit: row.unit_name === null ? null : { name: row.unit_name } } } }),
-    ]));
+    const lots = await client.qCLot.findMany({
+        where: { id: { in: [...lotIds] } },
+        select: { id: true, incoming_item: { select: { po_item: { select: qcItemLineSelect } } } },
+    });
+    return new Map(lots.flatMap((lot) => {
+        const line = lot.incoming_item?.po_item;
+        return line ? [[lot.id, line] as const] : [];
+    }));
 }

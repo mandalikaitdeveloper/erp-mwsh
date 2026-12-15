@@ -1,9 +1,11 @@
 import { Prisma } from "@prisma/client";
+import { QC_ITEM_FLOW_ERROR_CODE } from "@erp/shared/qc/incoming/incoming.schema";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries, type ItemStockEntry } from "../../../../lib/item-stock-ledger.js";
+import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
 import { lockStockWarehouse, postStockEntries, type StockPostingEntry, type StockPostingResult } from "../../../../lib/stock-ledger.js";
 import { resolvePairedFgs } from "./fg-pair.shared.js";
-import type { QCClient } from "./qc.shared.js";
+import { qcItemFields, qcItemLineSelect, type QCClient, type QcItemLine } from "./qc.shared.js";
 
 // Part B (BR15, BR17–BR19): a lot of a DIRECT incoming posts its GOOD and REJECT on its own destination warehouse.
 // The legacy flow (COUNT, LEGACY) keeps HOLD on the QC warehouse and does not use this file.
@@ -73,15 +75,33 @@ export async function postItemQcEntries(
     entries: readonly ItemStockEntry[],
     context: { actor: string; reason: (index: number) => string },
 ): Promise<ItemQcPosting[]> {
+    const postings = await postItemQcGroups(tx, entries.map((entry) => [entry]), context);
+    return postings.map(({ posting_group_id, movement_ids }) => ({ posting_group_id, movement_id: movement_ids[0]! }));
+}
+
+/** One posting group of a QC row: its movements follow the order of its entries. */
+export type ItemQcGroupPosting = { posting_group_id: string; movement_ids: number[] };
+
+/**
+ * Posts one posting group per element of `groups` (BR32, N4): the entries of one QC row share a group, so a decision row that moves
+ * GOOD down and REJECT up writes both movements under one group id. Locks and the shortage message are those of `postItemQcEntries`.
+ * A group holds at most one entry per item, Warehouse, and condition (the ledger key).
+ */
+export async function postItemQcGroups(
+    tx: QCClient,
+    groups: ReadonlyArray<readonly ItemStockEntry[]>,
+    context: { actor: string; reason: (index: number) => string },
+): Promise<ItemQcGroupPosting[]> {
+    const entries = groups.flat();
     const warehouseIds = [...new Set(entries.flatMap((entry) => (entry.warehouse_id === undefined ? [] : [entry.warehouse_id])))].sort();
     for (const id of warehouseIds) await lockItemStockWarehouse(tx, id);
     await lockItemStockItems(tx, entries.map((entry) => entry.item_id));
-    const postings: ItemQcPosting[] = [];
-    for (const [index, entry] of entries.entries()) {
+    const postings: ItemQcGroupPosting[] = [];
+    for (const [index, group] of groups.entries()) {
         const posting_group_id = crypto.randomUUID();
         try {
-            const [posted] = await postItemStockEntries(tx, [entry], { posting_group_id, actor: context.actor, reason: context.reason(index) });
-            postings.push({ posting_group_id, movement_id: posted!.movement_id });
+            const posted = await postItemStockEntries(tx, [...group], { posting_group_id, actor: context.actor, reason: context.reason(index) });
+            postings.push({ posting_group_id, movement_ids: posted.map((result) => result.movement_id) });
         } catch (error) {
             if (error instanceof BadRequestError && error.code === "STOCK_INSUFFICIENT") {
                 throw new BadRequestError(DIRECT_STOCK_SHORT_MESSAGE, "STOCK_INSUFFICIENT");
@@ -90,6 +110,28 @@ export async function postItemQcEntries(
         }
     }
     return postings;
+}
+
+/** The PO line of each given PO item id: the item, the line unit, and the frozen factor. One statement (D09). */
+export async function readItemLines(tx: QCClient, poItemIds: readonly string[]): Promise<Map<string, QcItemLine>> {
+    const rows = await tx.purchaseOrderItem.findMany({ where: { id: { in: [...new Set(poItemIds)] } }, select: { id: true, ...qcItemLineSelect } });
+    return new Map(rows.map(({ id, ...line }) => [id, line]));
+}
+
+/**
+ * BR9, BR15: a quantity in the line unit as its item-unit quantity (× the frozen factor). Whole for an FG item and at most 2 decimals
+ * for an RM item, else 422 QC_ITEM_UNIT_QTY_INVALID at `path`. Nothing is rounded; the check runs before the ledger.
+ */
+export function itemQtyOfLine(line: QcItemLine, quantity: Prisma.Decimal.Value, path: Array<string | number>): Prisma.Decimal {
+    const fields = qcItemFields(line, 0);
+    return itemUnitQuantity(
+        { type: fields.item.type, unit: fields.item_unit },
+        new Prisma.Decimal(quantity).toFixed(2),
+        fields.item_unit_ratio,
+        fields.unit.name,
+        path,
+        QC_ITEM_FLOW_ERROR_CODE.QC_ITEM_UNIT_QTY_INVALID,
+    );
 }
 
 type DirectPostingContext = Parameters<typeof postStockEntries>[2];
