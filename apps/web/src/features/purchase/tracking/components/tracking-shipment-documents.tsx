@@ -115,11 +115,18 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
     const destinationName = destinationValue === "" ? (holder?.label ?? null) : (warehouses.options.find((option) => option.value === destinationValue)?.label ?? saved?.destination?.name ?? holder?.label ?? null);
     const destinationError = form.formState.errors.destination_warehouse_slug?.message;
     const holderSlug = holder?.value;
+    const isNewShipment = saved === null;
     useEffect(() => {
-        if (holderSlug !== undefined && !locked && form.getValues("destination_warehouse_slug") === "") {
-            form.setValue("destination_warehouse_slug", holderSlug, { shouldDirty: false });
+        if (locked) return;
+        const current = form.getValues("destination_warehouse_slug");
+        // A new shipment always follows the current holder (also when the holder changes or goes while the sheet is open).
+        if (isNewShipment) {
+            if (current !== (holderSlug ?? "")) form.setValue("destination_warehouse_slug", holderSlug ?? "", { shouldDirty: false });
+            return;
         }
-    }, [holderSlug, locked, destinationValue]);
+        // A saved shipment keeps its stored destination; only an empty one is filled.
+        if (holderSlug !== undefined && current === "") form.setValue("destination_warehouse_slug", holderSlug, { shouldDirty: false });
+    }, [holderSlug, locked, destinationValue, isNewShipment]);
     const kindOf = (id: string) => documents.find((entry) => entry.selection.id === id)?.kind ?? "PACKING_LIST";
     const setDocuments = (next: ArrivalDocument[]) => {
         form.setValue("documents", next, { shouldDirty: true });

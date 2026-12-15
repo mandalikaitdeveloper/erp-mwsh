@@ -1774,6 +1774,27 @@ describe("main Warehouse destination (S4-2a, AC12 screen part, AC46)", () => {
         expect(variables.body.destination_warehouse_slug).toBe("gudang-rm-a");
     });
 
+    test("BR13: a new shipment follows the current main RM holder when it changes while the sheet is open, and the save sends it", async () => {
+        const sheet = () => <TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />;
+        const view = render(sheet());
+        expect(screen.getByTestId("shipment-destination").textContent).toBe("Gudang RM A");
+        destinationLookup = { options: [{ value: "gudang-rm-b", label: "Gudang RM B" }], finishGoodsOptions: MAIN_FG };
+        view.rerender(sheet());
+        expect(screen.getByTestId("shipment-destination").textContent).toBe("Gudang RM B");
+        fill(/Metode/, "AIR");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        const variables = createMutate.mock.calls[0]?.[0] as { body: { destination_warehouse_slug?: string } };
+        expect(variables.body.destination_warehouse_slug).toBe("gudang-rm-b");
+    });
+
+    test("BR13: an existing shipment keeps its stored destination when the main RM holder differs", () => {
+        setShipment({ destination: { slug: "gudang-rm-old", name: "Gudang RM Lama" } });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.getByTestId("shipment-destination").textContent).toBe("Gudang RM Lama");
+    });
+
     test("AC12: without a main RM Warehouse the field says so, and a user with warehouse:update gets the link to the Gudang list", () => {
         destinationLookup = { options: [], finishGoodsOptions: [] };
         withWarehouseUpdate();
