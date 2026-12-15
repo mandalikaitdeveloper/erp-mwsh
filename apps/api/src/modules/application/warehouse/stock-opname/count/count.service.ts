@@ -7,7 +7,7 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
     ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertItemDomain, assertPj, idempotencyConflict, identityKey, isActiveStatus,
-    isFractionalFgCount, isResultHidden, itemLineRowOf, jakartaToday, legacyLines, legacyPeriod, likeEscape, loadDetail, loadItemIdentities, lockOpname,
+    isFractionalFgCount, isOpnameWarehouseRole, isResultHidden, itemLineRowOf, jakartaToday, legacyLines, legacyPeriod, likeEscape, loadDetail, loadItemIdentities, lockOpname,
     monthText, opnameNotFound, periodFits, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
     toItemLineResponse, warehouseInvalid, type ItemLineRow, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
@@ -34,6 +34,7 @@ const ITEM_TYPE_OF_WAREHOUSE = { FINISH_GOODS: "FG", RAW_MATERIAL: "RM" } as con
  * so no ledger writer is in flight at this Warehouse and none can start until the commit. Lock order after that: the items, then
  * the balances, both sorted. Two reads cover every item (D09): the candidates, and their GOOD balances. One insert writes the lines.
  * A candidate is a live item of the Warehouse type, or a live item with a nonzero balance in any condition at this Warehouse.
+ * An empty `types` list (the QC Warehouse, BR49) leaves the second kind only.
  * The system quantity is the GOOD on hand, Dipesan included, and 0 when the item has no GOOD row.
  */
 async function snapshotItemLines(tx: Prisma.TransactionClient, opnameId: string, warehouseId: string, types: WarehouseType[]): Promise<void> {
@@ -94,7 +95,7 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
             const cutoff = now ?? new Date();
             // Read after the lock: a Warehouse change that held it has committed.
             const warehouse = await tx.warehouse.findUniqueOrThrow({ where: { id: opname.warehouse_id }, select: { type: true, stock_role: true, deleted_at: true } });
-            if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw warehouseInvalid();
+            if (warehouse.deleted_at || !isOpnameWarehouseRole(warehouse.stock_role)) throw warehouseInvalid();
             const active = await tx.stockOpname.findFirst({
                 where: { warehouse_id: opname.warehouse_id, status: { in: [...ACTIVE_STATUSES] }, id: { not: opname.id } },
                 select: { id: true },
@@ -102,7 +103,8 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
             if (active) throw activeExists();
 
             if (isItem) {
-                await snapshotItemLines(tx, opname.id, opname.warehouse_id, warehouse.type);
+                // BR49, BR36: the type list of the QC Warehouse adds no item, so only an item with a balance there is a line.
+                await snapshotItemLines(tx, opname.id, opname.warehouse_id, warehouse.stock_role === "QC_INCOMING" ? [] : warehouse.type);
                 await tx.stockOpname.update({
                     where: { id: opname.id },
                     data: { status: "COUNTING", count_round: 1, started_by_id: actor.id, started_at: cutoff },

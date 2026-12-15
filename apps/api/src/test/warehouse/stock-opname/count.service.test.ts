@@ -5,6 +5,7 @@ import * as planService from "../../../modules/application/warehouse/stock-opnam
 import { COUNT_CSV_MAX_BYTES, parseCountedQty } from "../../../modules/application/warehouse/stock-opname/count/count-csv.utils.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, month, systemActor, type Person } from "./fixtures.js";
 
 const PREFIX = "socn";
@@ -144,13 +145,19 @@ describe("start (BR6-BR9)", () => {
     expect(await prisma.stockOpnameItem.count({ where: { stock_opname_id: second.id } })).toBe(0);
   });
 
-  test("answers 409 for a status other than PLANNED, 404 outside the scope, and 400 for a QC_INCOMING Warehouse", async () => {
+  // S4-2c (BR49): the QC Warehouse is accepted now; only the system Warehouse "Dalam Perjalanan" stays refused.
+  test("answers 409 for a status other than PLANNED, 404 outside the scope, and 400 for the IN_TRANSIT Warehouse", async () => {
     const counting = await plan({ status: "COUNTING" });
-    const planned = await plan({ warehouseId: ids.qcWh });
+    const transit = await ensureSystemWarehouse();
+    const planned = await plan({ warehouseId: transit.id });
 
-    await expect(countService.start(counting.slug, pj(), all, NOV20)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
-    await expect(countService.start(counting.slug, pj(), { all: false, slugs: [`${WH}rm`] }, NOV20)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(countService.start(planned.slug, pj(), all, NOV20)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
+    try {
+      await expect(countService.start(counting.slug, pj(), all, NOV20)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
+      await expect(countService.start(counting.slug, pj(), { all: false, slugs: [`${WH}rm`] }, NOV20)).rejects.toMatchObject({ statusCode: 404 });
+      await expect(countService.start(planned.slug, pj(), all, NOV20)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
+    } finally {
+      await prisma.stockOpname.delete({ where: { id: planned.id } });
+    }
   });
 });
 

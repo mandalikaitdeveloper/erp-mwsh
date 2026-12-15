@@ -8,7 +8,7 @@ import type { PaginatedResponse } from "../../../../../types/index.js";
 import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../stock/stock-read.shared.js";
 import { warehouseScopeWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import {
-    ACTIVE_STATUSES, accountName, domainInvalid, idempotencyConflict, isResultHidden, itemResultJoinSql, jakartaToday, loadDetail,
+    ACTIVE_STATUSES, accountName, domainInvalid, idempotencyConflict, isOpnameWarehouseRole, isResultHidden, itemResultJoinSql, jakartaToday, loadDetail,
     loadListAccuracies, lockOpname, opnameInclude, opnameListNextSteps, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
     pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemLineResponse, toItemResponse, toListItem, toMonth, warehouseInvalid,
     warehouseNotFound, type ItemLineRow, type OpnameActor, type OpnameClient,
@@ -55,7 +55,7 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
                 select: { id: true, slug: true, stock_role: true, deleted_at: true, opname_tolerance_pct: true },
             });
             if (!warehouse) throw warehouseNotFound();
-            if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw warehouseInvalid();
+            if (warehouse.deleted_at || !isOpnameWarehouseRole(warehouse.stock_role)) throw warehouseInvalid();
             await assertPjEligible(tx, data.pj_account_id, warehouse.slug);
             // Inside the transaction: a refused or replayed create gives its number back (no gap).
             const documentNumber = await nextStockDocumentNumber("SO", tx);
@@ -310,7 +310,7 @@ export const pjOptions = async (query: QueryStockOpnamePjOptionDTO, scope: Wareh
         select: { slug: true, stock_role: true },
     });
     if (!warehouse) throw warehouseNotFound();
-    if (warehouse.stock_role !== "STANDARD") return [];
+    if (!isOpnameWarehouseRole(warehouse.stock_role)) return [];
     const accounts = await prisma.account.findMany({
         where: {
             AND: [

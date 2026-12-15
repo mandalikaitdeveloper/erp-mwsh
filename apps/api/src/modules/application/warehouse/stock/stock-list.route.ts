@@ -10,6 +10,7 @@ import { limitTableReports } from "../../../../middleware/report-rate-limit.js";
 import {
     ParamItemStockCardSchema,
     QueryItemStockCardSchema,
+    QueryItemStockLocationsSchema,
     QueryItemStockSchema,
     QueryItemStockSummarySchema,
     RequestAdjustItemStockFgSchema,
@@ -57,11 +58,11 @@ const keys = PERMISSIONS.warehouse;
 
 route.get("/fg", requirePerm(keys.itemStockFgRead), limitReads, validate("query", QueryItemStockSchema), fg.list);
 route.get("/fg/summary", requirePerm(keys.itemStockFgRead), limitReads, validate("query", QueryItemStockSummarySchema), fg.summary);
-route.get("/fg/locations", requirePerm(keys.itemStockFgRead), fg.locations);
+route.get("/fg/locations", requirePerm(keys.itemStockFgRead), validate("query", QueryItemStockLocationsSchema), fg.locations);
 
 route.get("/rm", requirePerm(keys.itemStockRmRead), limitReads, validate("query", QueryItemStockSchema), rm.list);
 route.get("/rm/summary", requirePerm(keys.itemStockRmRead), limitReads, validate("query", QueryItemStockSummarySchema), rm.summary);
-route.get("/rm/locations", requirePerm(keys.itemStockRmRead), rm.locations);
+route.get("/rm/locations", requirePerm(keys.itemStockRmRead), validate("query", QueryItemStockLocationsSchema), rm.locations);
 
 route.post("/fg/adjust", requirePerm(keys.itemStockFgWrite), limitWrites, adjustBodyLimit, validate("json", RequestAdjustItemStockFgSchema), fg.adjust);
 route.post("/rm/adjust", requirePerm(keys.itemStockRmWrite), limitWrites, adjustBodyLimit, validate("json", RequestAdjustItemStockRmSchema), rm.adjust);

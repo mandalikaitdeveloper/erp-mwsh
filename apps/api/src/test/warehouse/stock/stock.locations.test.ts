@@ -45,6 +45,63 @@ describe("GET /api/app/warehouse/stock/{fg,rm}/locations", () => {
     });
 });
 
+// S4-2c N3: `purpose=disposal` appends the live QC Warehouse for the disposal form. The default list stays STANDARD only (BR50).
+describe("GET /api/app/warehouse/stock/{fg,rm}/locations?purpose=disposal (S4-2c N3)", () => {
+    const D = "isq-";
+    beforeAll(async () => {
+        await cleanupItemStock(D);
+        await ensureSystemWarehouse();
+        await newWarehouse({ slug: `${D}b-sby`, name: "ISQ Bravo", types: ["FINISH_GOODS"] });
+        await newWarehouse({ slug: `${D}a-prd`, name: "ISQ Alpha", types: ["RAW_MATERIAL"] });
+        await ensureQcWarehouse();
+    });
+    afterAll(() => cleanupItemStock(D));
+
+    test.each([["fg", FG_READ], ["rm", RM_READ]])("%s: adds the live QC Warehouse to the STANDARD ones, in name order", async (type, perm) => {
+        const qc = await ensureQcWarehouse();
+        const qcRow = await prisma.warehouse.findUniqueOrThrow({ where: { id: qc.id }, select: { slug: true, name: true } });
+
+        const res = await get(`/api/app/warehouse/stock/${type}/locations?purpose=disposal`, await tokenWith([perm]));
+
+        expect(res.status).toBe(200);
+        const body = ResponseItemStockLocationsSchema.parse((await res.json()).data);
+        const mine = body.locations.filter((location) => location.slug.startsWith(D));
+        expect(mine).toEqual([{ slug: `${D}a-prd`, name: "ISQ Alpha" }, { slug: `${D}b-sby`, name: "ISQ Bravo" }]);
+        expect(body.locations).toContainEqual({ slug: qcRow.slug, name: qcRow.name });
+        expect(body.locations.map((location) => location.slug)).not.toContain(IN_TRANSIT_SLUG);
+        const names = body.locations.map((location) => location.name);
+        expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    });
+
+    test("the default list stays STANDARD only: the QC Warehouse is not in it", async () => {
+        const qc = await ensureQcWarehouse();
+
+        const res = await get("/api/app/warehouse/stock/fg/locations", await tokenWith([FG_READ]));
+
+        const slugs = ResponseItemStockLocationsSchema.parse((await res.json()).data).locations.map((location) => location.slug);
+        expect(slugs).not.toContain(qc.slug);
+    });
+
+    test("a trashed QC Warehouse is not added", async () => {
+        const qc = await ensureQcWarehouse();
+        await prisma.warehouse.update({ where: { id: qc.id }, data: { deleted_at: new Date() } });
+        try {
+            const res = await get("/api/app/warehouse/stock/fg/locations?purpose=disposal", await tokenWith([FG_READ]));
+
+            const slugs = ResponseItemStockLocationsSchema.parse((await res.json()).data).locations.map((location) => location.slug);
+            expect(slugs).not.toContain(qc.slug);
+        } finally {
+            await ensureQcWarehouse();
+        }
+    });
+
+    test("an unknown purpose answers 422 at the route", async () => {
+        const res = await get("/api/app/warehouse/stock/fg/locations?purpose=other", await tokenWith([FG_READ]));
+
+        expect(res.status).toBe(422);
+    });
+});
+
 // S22, D10: the lookup holds at most LOCATIONS_MAX live STANDARD Warehouses. Over the bound it refuses; it never cuts the list.
 describe("GET /api/app/warehouse/stock/{fg,rm}/locations: bound (S22, D10)", () => {
     const BULK = "isb-";
