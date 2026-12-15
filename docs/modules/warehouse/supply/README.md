@@ -174,6 +174,10 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR8 (in the trans
 | D12, D14 | A relation save locks the edited Warehouse and every Warehouse it names `FOR UPDATE` in sorted id order before it reads or writes rows | The transfer route check holds `FOR SHARE` on the same rows (`flow.md`) |
 | A02 | The transfer reads `warehouse_supplies` with its own query; the Warehouse service owns the writes | No cross-feature service import |
 | D10 | At most 50 Warehouses per side in one request (ASSUMPTION A4) | Bounded request (S22) |
+| D13 (S4-2) | One column `main_kind WarehouseType?`, partial unique per type, CHECK holder live `STANDARD` with the type ([data.md](data.md#main-mark-s4-2)) | "A Warehouse is main for one type only" fits one column without an extra CHECK |
+| D12, D14 (S4-2) | `POST /warehouse/:slug/main` locks the target and the holder `FOR UPDATE` in sorted id order and retries when the holder changed; readers take `FOR SHARE` ([flow.md](flow.md#main-mark-move-s4-2)) | Atomic move, sampling-standard precedent |
+| S01 (S4-2) | No new key: `warehouse:update` with `warehouse:read`, all scope | BR10, access-scope BR6 |
+| H06 (S4-2) | Additive: one route, one optional response field `main_kind` | No client breaks |
 
 ## Coverage
 

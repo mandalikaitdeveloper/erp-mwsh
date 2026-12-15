@@ -1,7 +1,7 @@
 # Warehouse supply — Flows
 
-Every item below is implemented (plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`). The
-relation has no status and no job.
+Every item below is implemented (plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`), except
+[Main mark move (S4-2)](#main-mark-move-s4-2), which is planned (S4-2). The relation has no status and no job.
 
 ## Relation save (`PUT /api/app/warehouse/:slug` with a relation field)
 
@@ -73,3 +73,56 @@ A save that sends both fields replaces both sides in the same transaction, under
 
 The transfer reads `warehouse_supplies` with its own query; it imports no service of the master
 (A02). DRP, the Forecast, and the outlet replenishment do not read the table (README → Scope).
+
+## Main mark move (S4-2)
+
+Status: planned (S4-2), phase P1. README BR9–BR13. `POST /api/app/warehouse/:slug/main` ([api.md](api.md#main-mark-s4-2)).
+Precedent: the default move of the sampling standard under `FOR UPDATE` (`sampling-standard.service.ts:195-199`) and the
+lock set check of the relation save above.
+
+```mermaid
+sequenceDiagram
+    actor M as Master data owner
+    participant A as warehouse service
+    participant D as Postgres
+    M->>A: POST /warehouse/b/main, main_kind RAW_MATERIAL
+    A->>D: find B in scope, read the holder A of RAW_MATERIAL
+    A->>D: lock A and B FOR UPDATE, sorted id
+    A->>A: holder still A, else roll back and retry (3 times, then 409 CONFLICT)
+    A->>A: BR9 checks on B, BR12 no Dipasok dari rows of B
+    A->>D: UPDATE A SET main_kind NULL, then UPDATE B SET main_kind RAW_MATERIAL
+    A-->>M: 200, activity log of A and B
+```
+
+| # | Step | Rule |
+|---|---|---|
+| 1 | The route checks `warehouse:read` and `warehouse:update` (all scope), `forbidActAs`, and the body | BR10, access-scope BR6 |
+| 2 | Find the target in scope (not the system row); read the current holder of the type (unlocked) | – |
+| 3 | Lock the target and the holder `FOR UPDATE` in one sorted statement; read both again. When the holder is no longer the one read in step 2, roll back and run again; after 3 attempts answer 409 `CONFLICT` | D14, AB7 |
+| 4 | Target already holds this mark: return 200 with no write. Target is trashed, not `STANDARD`, lacks the type, or holds the other mark: 422 `WAREHOUSE_MAIN_INVALID` | BR9 |
+| 5 | The target has a `warehouse_supplies` row as the receiver: 409 `WAREHOUSE_HAS_SUPPLY` with the supplier names | BR12 |
+| 6 | Clear the mark of the old holder, then set it on the target (this order keeps the partial unique true after each statement) | BR10 |
+| 7 | The handler writes the activity log of both Warehouses | BR10, S02 |
+
+Two parallel moves (AC18): both read holder A; the first locks A and B and commits; the second waits on A, sees in step
+3 that A is no longer the holder, runs again with holder B, and commits. The partial unique
+`warehouses_one_main_per_kind_key` is the last guard; the service maps its P2002 to 409 `CONFLICT`.
+
+Guards of other writes (S4-2):
+
+| Write | Guard | Lock | Status |
+|---|---|---|---|
+| Relation save (`supplies_to_warehouse_slugs`) | A partner that holds a mark is a receiver: 400 `WAREHOUSE_SUPPLY_INVALID` (BR12). Read `main_kind` of the locked partners in step 5 of the relation save | step 3 of the relation save (sorted `FOR UPDATE` of the edited row and every partner): the same row lock as the move, so the two serialize | planned (S4-2) |
+| Soft delete, `stock_role` change, type removal of a holder | 409 `WAREHOUSE_MAIN_LOCKED` (BR13); CHECK `warehouses_main_kind_check` as backstop | the existing `FOR UPDATE` of the row | planned (S4-2) |
+| Create, or `stock_role` change to `QC_INCOMING` | 409 `WAREHOUSE_QC_INCOMING_EXISTS` while another QC_INCOMING row exists (po-qc-items BR35); the partial unique `warehouses_one_qc_incoming_key` maps its P2002 to the same code | the existing row lock; the index decides a parallel create | planned (S4-2) |
+
+Cross-module readers (S4-2):
+
+| Reader | Read | Lock | Status |
+|---|---|---|---|
+| Destination options of Purchase and QC | Live rows with `main_kind` set, at most two | none, read only | planned (S4-2) |
+| Shipment save, `Terima Fisik`, `Penyerahan` submit | The holder of one type: `SELECT … WHERE main_kind = $1 AND deleted_at IS NULL FOR SHARE`; an empty result is read once more. Reason: a move that committed during the wait drops the old row, and the first snapshot does not hold the new row. Still empty: 409 `WAREHOUSE_MAIN_NOT_SET` | `FOR SHARE`, so a move (`FOR UPDATE`) waits for the save, or the save waits for the move and then reads the new holder | planned (S4-2) |
+| Transfer route check | No change: a holder has no "Dipasok dari" row (BR12) | as today | planned (S4-2, no change) |
+
+The reader helper lives in `apps/api/src/lib/warehouse-destination.ts` (A08: it imports no module). DRP, the Forecast,
+and the outlet replenishment do not read the mark.

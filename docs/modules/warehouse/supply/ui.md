@@ -110,6 +110,28 @@ Batal @muted | Simpan @primary
 | Simpan | – | `PUT /api/app/warehouse/:slug` with only `supplied_from_warehouse_slugs` or only `supplies_to_warehouse_slugs` | `warehouse:update` and `warehouse:read` | AC1–AC5 |
 | Batal | – | close; no request | – | – |
 
+### Detail Gudang and Gudang list — main mark (S4-2, Revision 2026-12-15)
+
+Floorplan: object page (unchanged). One header action and one dialog with one field (DS-F04).
+
+```wireframe
+Gudang RM Utama [Aktif] [Gudang Utama RM] | Jadikan Gudang Utama @muted | Ubah @muted | Hapus @muted
+Jadikan Gudang Utama
+Tipe gudang utama: ( ) RM  ( ) FG
+"Gudang Utama RM sekarang: Gudang Pusat RM. Tanda pindah ke gudang ini." @muted
+Batal @muted | Simpan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Badge "Gudang Utama RM" or "Gudang Utama FG" (Detail Gudang header and Gudang list name column) | `main_kind` (null: no badge) | read → `GET /api/app/warehouse/:slug`, `GET /api/app/warehouse` | warehouse read access | AC16 |
+| "Jadikan Gudang Utama" (header) | shown only for a live `STANDARD` Warehouse without a mark | → dialog | `warehouse:update` and `warehouse:read` (hidden otherwise) | AC16, AC19 |
+| Dialog field "Tipe gudang utama" | RM or FG, only the types in the Warehouse type list (BR9); the name of the current holder of the chosen mark, with the text that the mark moves (BR10) | form state; holder from `GET /api/app/warehouse` (`main_kind`) | `warehouse:read` | AC16, AC17 |
+| Dialog "Simpan" | `main_kind`; 422 `WAREHOUSE_MAIN_INVALID` → the field; 409 `WAREHOUSE_HAS_SUPPLY` → the supplier names in the dialog; 409 `CONFLICT` → error toast "Gudang utama sedang berubah, coba lagi" | `POST /api/app/warehouse/:slug/main` | `warehouse:update` and `warehouse:read` | AC16–AC19, AC21 |
+| "Dipasok dari" of a main Warehouse | the text "Gudang utama tidak dipasok gudang lain" instead of a list (BR12) | read → `GET /api/app/warehouse/:slug` | warehouse read access | AC20 |
+| Options of "Ubah Gudang yang Dipasok" | a main Warehouse is not offered (BR12) | options → `GET /api/app/warehouse?stock_role=STANDARD&take=500` | `warehouse:read` | AC20 |
+| "Hapus", type or role edit of a main Warehouse | 409 `WAREHOUSE_MAIN_LOCKED` → error toast "Pindahkan gudang utama dulu" (BR13) | `DELETE /api/app/warehouse/:slug`, `PUT /api/app/warehouse/:slug` | `warehouse:delete`, `warehouse:update` (existing) | AC23 |
+
 ## Permission matrix
 
 Roles: the levels of the panel "Gudang" (access-scope `ui.md`). A system position is allowed
@@ -120,6 +142,8 @@ everywhere.
 | see both lists of B (`warehouse:read` or `warehouse:read:b`) | allow | allow | allow (names as text) | deny |
 | see both lists of A (outside the scope of the third Role) | allow | allow | deny (404) | deny |
 | change either side (`warehouse:update` and `warehouse:read`) | allow | deny | deny | deny |
+| set the main mark (`warehouse:update` and `warehouse:read`, all scope) | allow | deny | deny | deny |
+| see the main badge (warehouse read access) | allow | allow | allow | deny |
 
 ## Forms
 
