@@ -207,6 +207,12 @@ Notes (only decisions a skill template cannot show):
   `apps/api/src/modules/application/{qc,purchase/tracking}/**` and `apps/api/src/lib/purchase-coverage/`, and by the module
   test run (legacy-row tests fail where a caller reads the wrong relation). Until T41 lands, the `be` branch reads old rows wrongly.
 
+- N14 (user 2026-12-15, speed: "lama banget?" → "QA plan b + c sekaligus", "BE paralel 2 worktree"). The QA group of this
+  plan (black box, white box, QA final review, sign-off) runs once, together with plan S4-2c, in one QA report
+  `docs/qa/2026-12-15-item-s4-2bc-qc-warehouse.md` after the plan c records. This plan still ends with its records (T33) and its
+  integration verify; its QA rows are recorded as "moved to the joint QA of plan c". Plan c runs its `be` tasks in two
+  parallel worktrees on disjoint files.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -233,7 +239,7 @@ Notes (only decisions a skill template cannot show):
 - GitHub tracking: `yes`
 - Team mode: `team`
 - Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
-- QA report: `docs/qa/2026-12-15-item-s4-2b-qc-warehouse.md` (README QA scope, S4-2b part: black box AC12–AC17, AC33–AC45, AC47 `Terima Fisik` part, AC48–AC60, AC65 without the release clause, AC66, AC67; white box BR3 QC reads, BR9, BR13–BR16, BR27–BR46)
+- QA report: joint with plan S4-2c, `docs/qa/2026-12-15-item-s4-2bc-qc-warehouse.md` (N14; was `docs/qa/2026-12-15-item-s4-2b-qc-warehouse.md`) (README QA scope, S4-2b part: black box AC12–AC17, AC33–AC45, AC47 `Terima Fisik` part, AC48–AC60, AC65 without the release clause, AC66, AC67; white box BR3 QC reads, BR9, BR13–BR16, BR27–BR46)
 - Contract SHA: `7be9c1562` (lock T4) + `94c2298f0` (BR39 contract part, ARC, before the fork)
 - Contract delta SHA (T39, on the `be` track): `PENDING`
 - Fork SHA (track worktrees start here): `9b78b7a49` (T42 on top of the lock T4 and the BR39 contract part)
