@@ -3,7 +3,6 @@ import type { ItemType, Prisma, StockOpnameStatus } from "@prisma/client";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import { QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../../fixtures/rbac.js";
 import type { OpnameActor } from "../../../modules/application/warehouse/stock-opname/stock-opname.shared.js";
 import * as countService from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
@@ -38,7 +37,7 @@ export const systemActor: OpnameActor = { id: TEST_SUPERADMIN_ID, email: "supera
  * item movements of an opname post, corrections, decisions, and lines first.
  */
 export async function cleanupOpnames(slugPrefix: string): Promise<void> {
-    const warehouse = { OR: [{ slug: { startsWith: slugPrefix } }, { slug: QC_WAREHOUSE_SLUG }] };
+    const warehouse = { OR: [{ slug: { startsWith: slugPrefix } }, { stock_role: "QC_INCOMING" as const }] };
     const where = { stock_opname: { warehouse } };
     await prisma.itemStockMovement.deleteMany({ where });
     await prisma.stockOpnameCountCorrection.deleteMany({ where });
