@@ -406,8 +406,8 @@ export type TrackingIncomingRow = {
     items?: Array<{
         destination_kind: QCDestinationKindDTO | null;
         destination_warehouse: { slug: string; name: string } | null;
-        // A row of the legacy flow always has its PO item; the lock made the column nullable (S4-1).
-        po_item_rm: { slug: string } | null;
+        // N9: an item row names its PO item through the item relation `po_item`; the relation is nullable in the schema.
+        po_item: { slug: string } | null;
     }>;
     attachments?: Array<{ slug: string; original_name: string; document_type: QCAttachmentDocumentTypeDTO; size_bytes: number }>;
 };
@@ -453,12 +453,12 @@ const shipmentDestinationOf = (incoming: TrackingIncomingRow | null | undefined)
     return warehouse ? { slug: warehouse.slug, name: warehouse.name } : null;
 };
 
-/** A per-item destination exists only for an FG override (Kertas Tester, BR13); otherwise the shipment destination applies. */
+/** A per-item destination exists only for the FG option of an FG item line (BR13); otherwise the shipment destination applies. */
 const itemDestinationOf = (
     incoming: TrackingIncomingRow | null | undefined,
     poItemSlug: string,
 ): { slug: string; name: string; kind: QCDestinationKindDTO } | null => {
-    const item = incoming?.items?.find((row) => row.po_item_rm?.slug === poItemSlug);
+    const item = incoming?.items?.find((row) => row.po_item?.slug === poItemSlug);
     return item?.destination_kind === "FG" && item.destination_warehouse
         ? { slug: item.destination_warehouse.slug, name: item.destination_warehouse.name, kind: "FG" }
         : null;

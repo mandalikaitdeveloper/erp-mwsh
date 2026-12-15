@@ -29,7 +29,7 @@ import {
     recomputeItemSummary,
     shippableByBatches,
 } from "./production-batch.shared.js";
-import { lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
+import { lockArrivalShipment, resolveItemArrivalDestinations, resolveItemLines, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {
     arrivalFilesHash,
     checkArrivalFiles,
@@ -165,7 +165,7 @@ const shipmentSelect = {
             sj_number: true,
             sj_date: true,
             items: {
-                select: { destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item_rm: { select: { slug: true } } },
+                select: { destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item: { select: { slug: true } } },
             },
             attachments: {
                 where: { deleted_at: null },
@@ -641,8 +641,6 @@ const staleRevision = (): ConflictError =>
     new ConflictError("Data PO Tracking sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
 const notEditable = (): ConflictError =>
     new ConflictError("Status Purchase Order tidak mengizinkan perubahan PO Tracking", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
-const itemFlowPending = (): ConflictError =>
-    new ConflictError("Pengiriman PO item belum bisa disimpan sampai alur QC item tersedia (S4-2).", PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING);
 const reasonRequired = (message: string): ValidationError =>
     new ValidationError(message, undefined, 422, PURCHASE_TRACKING_ERROR_CODE.REASON_REQUIRED);
 
@@ -669,7 +667,7 @@ type Command<T> = {
     actor: Actor;
     idempotencyKey: string;
     hash: string;
-    /** BR3: the command refuses a PO with an old line (404). The shipment save does not set it (N14). */
+    /** BR3: the command refuses a PO with an old line (404). Every command sets it since S4-2 (BR28 closed the old-row save). */
     itemLinesOnly?: boolean;
     /** Extra grants of the command, checked after the category scope and before a replay is returned. */
     authorize?: (category: PurchaseOrderCategoryDTO) => void;
@@ -1180,8 +1178,35 @@ const touchesIncoming = (body: ShipmentSaveFields, fileCount: number): boolean =
     body.sj_date !== undefined ||
     (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined);
 
+/** The FG options of a request, each with its request row (`index`) for the error path `items.N.destination_warehouse_slug`. */
 const overridesOf = (items: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug?: string | undefined }>) =>
-    items.flatMap((row) => (row.destination_warehouse_slug === undefined ? [] : [{ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug }]));
+    items.flatMap((row, index) => (row.destination_warehouse_slug === undefined ? [] : [{ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug, index }]));
+
+/**
+ * The FG options of an edit: the stored ones of the incoming, replaced by the ones of the request, for the items that the save
+ * leaves (`finalSlugs`, in the order of the request when it sends items). The pre-check and the transaction use it both.
+ */
+const editedOverrides = (
+    finalSlugs: readonly string[],
+    stored: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug: string }>,
+    requested: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug?: string | undefined }> | undefined,
+) => {
+    const overrides = new Map(stored.map((row) => [row.po_item_slug, row.destination_warehouse_slug]));
+    for (const row of overridesOf(requested ?? [])) overrides.set(row.po_item_slug, row.destination_warehouse_slug);
+    return finalSlugs.flatMap((slug, index) => (overrides.has(slug) ? [{ po_item_slug: slug, destination_warehouse_slug: overrides.get(slug)!, index }] : []));
+};
+
+/**
+ * BR13, BR34, BR35 before any file is stored (S01, X1): Q exists and the destinations name the main Warehouses. It reads without
+ * locks and only refuses what the current state already refuses; the transaction runs the same check under the locks (BE-SEC-02).
+ */
+const precheckDestinations = async (
+    poId: string,
+    input: { slugs: readonly string[]; destination: string; overrides: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug: string; index?: number }> },
+): Promise<void> => {
+    const items = await resolveItemLines(prisma, poId, input.slugs);
+    await resolveItemArrivalDestinations(prisma, { items, destinationSlug: input.destination, overrides: input.overrides });
+};
 
 const fieldRefused = (fields: ReadonlyArray<{ path: string[]; message: string }>): ValidationError =>
     new ValidationError("Validasi gagal", fields.map((field) => ({ code: "custom", ...field })), 422);
@@ -1273,9 +1298,10 @@ const prepareShipmentFiles = async (
         }
         throw error;
     }
+    // BR28 (S4-2): the save serves item POs only. A PO with an old line answers 404 here, before any file is read or stored.
     const known = await prisma.purchaseOrder.findFirst({
-        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
-        select: { id: true, supplier: { select: { source: true, is_fragrance: true } }, items: { where: { item_id: { not: null } }, take: 1, select: { id: true } } },
+        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)), ...itemPoOnly },
+        select: { id: true, supplier: { select: { source: true, is_fragrance: true } } },
     });
     if (!known) throw poNotFound();
     const direct = touchesIncoming(body, entries.length);
@@ -1283,9 +1309,6 @@ const prepareShipmentFiles = async (
         ? await prisma.qCIncoming.findFirst({ where: { po_id: known.id, tracking_shipment: { slug: shipmentSlug } }, select: { id: true } })
         : null;
     if (direct || linked) assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
-    // BR22 (S4-1): a save that creates or changes the QC incoming of a PO with item lines waits for S4-2. It runs before the
-    // termin-tracking document checks and before any object is stored: the files below are read and hashed, never stored.
-    if (direct && known.items.length > 0) throw itemFlowPending();
     return { known, read: await readArrivalFiles(entries) };
 };
 
@@ -1355,7 +1378,7 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
                 select: {
                     sj_qty: true,
                     destination_kind: true,
-                    po_item_rm: { select: { slug: true } },
+                    po_item: { select: { slug: true } },
                     destination_warehouse: { select: { slug: true } },
                 },
             },
@@ -1363,9 +1386,8 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         },
     });
     if (!row) return null;
-    // The incoming of a shipment save is a legacy-flow row (BR22): every item names its PO item.
-    // N3: the old row names its PO item through the RM-key relation `po_item_rm`.
-    const items = row.items.flatMap(({ po_item_rm, ...item }) => (po_item_rm === null ? [] : [{ ...item, po_item: po_item_rm }]));
+    // N9: the incoming of a shipment save has item rows only (BR28); each names its PO item through the item relation `po_item`.
+    const items = row.items.flatMap(({ po_item, ...item }) => (po_item === null ? [] : [{ ...item, po_item }]));
     const warehouseOf = new Map(items.map((item) => [item.po_item.slug, item.destination_warehouse?.slug]));
     return {
         id: row.id,
@@ -1373,7 +1395,7 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         sj_number: row.sj_number,
         sj_date: row.sj_date,
         documents: row._count.attachments,
-        // The shipment default: the warehouse of the RM items. A Kertas Tester item keeps its own FG warehouse (BR13).
+        // The shipment default: the warehouse of the RM-kind items. An FG item with the FG option keeps its own FG warehouse (BR13).
         defaultDestination: items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
         warehouseOf,
         fgOverrides: items.flatMap((item) =>
@@ -1413,9 +1435,12 @@ const runCreateShipment = async (
             assertDocumentFields({ documents: read.length, destination: body.destination_warehouse_slug });
             // BR37 runs before any file is stored: a refused save uploads nothing. The transaction repeats it under the lock.
             await assertProductionFinished(prisma, { items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)), requested: body.items });
+            // BR13, BR34, BR35: Q and the main destinations, before the first object is stored. The destination is set (BR36 check above).
+            await precheckDestinations(known.id, { slugs: body.items.map((row) => row.po_item_slug), destination: body.destination_warehouse_slug!, overrides: overridesOf(body.items) });
         },
         command: ({ stored, incomingId }) => ({
             poSlug,
+            itemLinesOnly: true,
             actor,
             idempotencyKey: body.idempotency_key,
             hash,
@@ -1544,18 +1569,26 @@ const runUpdateShipment = async (
             });
             // The files exist here: the save leaves the kept documents plus these (BR36).
             assertDocumentFields({ documents: (incoming?.documents ?? 0) + read.length, destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
+            const storedItems = await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: existing.id }, select: { quantity: true, po_item: { select: { slug: true } } } });
             // BR37 before any file is stored: only an item that is new or raised needs a finished batch.
             if (body.items) {
-                const stored = await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: existing.id }, select: { quantity: true, po_item: { select: { slug: true } } } });
                 await assertProductionFinished(prisma, {
                     items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)),
                     requested: body.items,
-                    previous: new Map(stored.map((row) => [row.po_item.slug, row.quantity])),
+                    previous: new Map(storedItems.map((row) => [row.po_item.slug, row.quantity])),
                 });
             }
+            // BR13, BR34, BR35: Q and the main destinations of the items that the save leaves, before the first object is stored.
+            const finalSlugs = body.items ? body.items.map((row) => row.po_item_slug) : storedItems.map((row) => row.po_item.slug);
+            await precheckDestinations(known.id, {
+                slugs: finalSlugs,
+                destination: (body.destination_warehouse_slug ?? incoming?.defaultDestination)!,
+                overrides: editedOverrides(finalSlugs, incoming?.fgOverrides ?? [], body.items),
+            });
         },
         command: ({ stored, incomingId }) => ({
             poSlug,
+            itemLinesOnly: true,
             actor,
             idempotencyKey: body.idempotency_key,
             hash,
@@ -1675,14 +1708,12 @@ const runUpdateShipment = async (
                 const finalItems: Array<{ po_item_slug: string; quantity: Prisma.Decimal }> = body.items
                     ? body.items.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) }))
                     : previousAllocations;
-                const overrides = new Map((incoming?.fgOverrides ?? []).map((row) => [row.po_item_slug, row.destination_warehouse_slug]));
-                for (const row of overridesOf(body.items ?? [])) overrides.set(row.po_item_slug, row.destination_warehouse_slug);
                 const sync = !syncNeeded ? null : await syncShipmentIncoming(tx, {
                     poId: po.id,
                     shipment: { id: existing.id, slug: existing.slug, reference: reference === undefined ? existing.reference : reference },
                     items: finalItems,
                     destination_warehouse_slug: destination!,
-                    destination_overrides: finalItems.flatMap((row) => (overrides.has(row.po_item_slug) ? [{ po_item_slug: row.po_item_slug, destination_warehouse_slug: overrides.get(row.po_item_slug)! }] : [])),
+                    destination_overrides: editedOverrides(finalItems.map((row) => row.po_item_slug), incoming?.fgOverrides ?? [], body.items),
                     sj_number: sjNumber === undefined ? incoming?.sj_number ?? null : sjNumber,
                     sj_date: body.sj_date === undefined ? (incoming?.sj_date ? incoming.sj_date.toISOString().slice(0, 10) : null) : body.sj_date,
                     shipped_on_set: null,
