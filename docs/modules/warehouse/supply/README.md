@@ -8,7 +8,7 @@ Docs: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). 
 
 Revision 2026-11-28 (implemented on `feature/warehouse-ui-flow`, [ux-flow](../ux-flow/README.md)): "Dipasok dari" is read only; the relation is set only from the supplying Warehouse (ux-flow BR7, A1). "Outlet yang Disuplai" is edited only in Detail Gudang (ux-flow BR8–BR12, BR23–BR25); `supplied_from_warehouse_slugs` left the API (ux-flow api.md C2).
 
-Revision 2026-12-15 (S4-2 scope addition, branch `feature/item-s4-2-qc`, discovery, Ready PENDING): the main
+Revision 2026-12-15 (S4-2 scope addition, branch `feature/item-s4-2-qc`, Ready 2026-12-15, designed, plan [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)): the main
 Warehouse mark "Gudang Utama RM" and "Gudang Utama FG", and the rule that a main Warehouse is never the receiver of a
 relation. Rows BR9–BR13, AC16–AC24, and AB7–AB9 are new. Reader: [po-qc-items](../../purchase/po-qc-items/README.md)
 BR13, BR34, BR38, BR44. Status: planned ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)).
@@ -259,7 +259,7 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR8 (in the trans
 Ready: 2026-11-22, user (answers in session) — the Definition of Ready holds (`feature-discovery`
 step 7). The ASSUMPTION rows A1–A8 apply as written and the start bundle shows them.
 
-S4-2 scope addition Ready: PENDING user (2026-12-15), with po-qc-items. Open questions for ARC: the data shape of
+S4-2 scope addition Ready: 2026-12-15, user, with po-qc-items. Open questions for ARC: the data shape of
 the mark, the partial unique per type, the lock order of the move with the relation save (D14), and the 422 codes of
 BR9 and BR10. No open question for the user on these rows.
 

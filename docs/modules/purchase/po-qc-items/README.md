@@ -1,7 +1,7 @@
 # PO and QC on items (item slice S4)
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 in discovery (delta 2026-12-15, branch `feature/item-s4-2-qc`).
-S4-2 scope addition 2026-12-15 (discovery, Ready PENDING): item arrivals post at the QC Warehouse, a new document
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 designed (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md))
+S4-2 scope addition 2026-12-15 (Ready 2026-12-15, designed): item arrivals post at the QC Warehouse, a new document
 `Penyerahan` moves GOOD to the main Warehouse, and Purchase sends only to the main RM and main FG Warehouses. Rows
 BR13, BR14, BR27, BR33, AC12–AC16, AC33, AC38–AC43 changed; BR34–BR50, AC45–AC67, AB12–AB17 new. The main Warehouse
 mark lives in [warehouse supply](../../warehouse/supply/README.md) BR9–BR13.
@@ -426,9 +426,10 @@ FINISH_GOODS Warehouse; Q = the QC Warehouse (QC_INCOMING, type RAW_MATERIAL onl
 | AC65 | BR40 | Given the lot of AC49 with its DRAFT line of 2.8 ROLL, when QC submits the DRAFT with the line at 2 ROLL, then a new DRAFT holds the lot with 0.8 ROLL; when QC reverses the 2 ROLL document, then the open DRAFT line shows 2.8 ROLL; when QC posts a LOAN goods issue of 1 ROLL from the lot, then the line shows 1.8 ROLL, and a submit with the version read before the issue answers 409 `STALE_VERSION`; after a return of 0.6 ROLL and a release of 0.6 ROLL (BR48), the line shows 2.4 ROLL (1,200 PCS); a reversal of the goods issue instead of the return raises the line from 1.8 to 2.8 ROLL; at each step GOOD of the lot at Q has a DRAFT line | `/qc/penyerahan` | service test (S4-2) |
 | AC66 | BR30, BR40 | Given a RECEIVED item PO of `KTP-GOR` whose QC incoming is INSPECTION_COMPLETED, no open LOAN goods issue, and a DRAFT line of 100 PCS of `KTP-GOR`, when an editor moves `KTP-GOR` to Trash, then 409 `ITEM_HAS_OPEN_PURCHASE`, and `KTP-GOR` stays live; after QC submits the DRAFT (no DRAFT line names `KTP-GOR`), the Trash move passes when no other rule refuses it | `/item/fg` (Trash) | route test (S4-2) |
 | AC67 | BR40, BR43 | Given 60 `Penyerahan` documents of LOCAL POs (one DRAFT, 58 POSTED, one REVERSED) and 5 of IMPORT POs, when a QC user with `qc:penyerahan:read` and `purchase:po:local:read` opens `/qc/penyerahan`, then page 1 shows 50 LOCAL rows, newest first, and page 2 the other 10; the DRAFT row shows no number and the current main Warehouse of its type; the status filter POSTED gives a total of 58 rows; the detail of an IMPORT document answers 403; "Cetak" of a POSTED document gives the number, the submitter, the QC Warehouse, the main Warehouse, and each line with the line unit and "= n <item unit>" (`SHR-10` 2 ROLL = 1,000 PCS); the print of a DRAFT answers 409 `QC_PENYERAHAN_STATE_INVALID` | `/qc/penyerahan`, `/qc/penyerahan/$slug` | route test, QA black box (S4-2) |
+| AC68 | BR47 | Given REJECT 4 PCS of the FG item `KTP-GOR` at Q, when a user creates and approves an FG disposal at Q with proof for 4 PCS, then REJECT at Q of `KTP-GOR` is 0; a line of 1.5 PCS is refused with 422 (FG whole, BR15) | `/warehouse/stock` | route test (S4-2c) |
 
 QA scope: S4-1 black box AC1–AC11, AC18–AC30; white box BR1–BR13, BR15, BR17–BR24. S4-2 black box AC12–AC17,
-AC33–AC67; white box BR3 (QC reads), BR9, BR13–BR16, BR27–BR50, and supply BR9–BR13 (AC16–AC24).
+AC33–AC68; white box BR3 (QC reads), BR9, BR13–BR16, BR27–BR50, and supply BR9–BR13 (AC16–AC24).
 
 ## Abuse cases
 
@@ -469,7 +470,7 @@ AC33–AC67; white box BR3 (QC reads), BR9, BR13–BR16, BR27–BR50, and supply
 | C10 | Non-functional | Clear | Dev volume: 607 lines, 123 POs; S4-2: posting time, no back-dated stock (BR31, ADR 0023); stock never negative (BR14); scope addition: activity log and QC audit on `Penyerahan` (BR43) |
 | C11 | Impact on modules and contract | Clear | Findings; `@erp/shared` purchase, qc, integration; S4-2: `qc/incoming`, `qc/issue`, PO detail receipts, tracking error code (BR27, BR29), item Trash (BR30). Scope addition: `warehouse` master and supply (supply BR9–BR13), the destination reader, the QC arrival Warehouse, item stock condition, disposal, and opname at the QC Warehouse (BR47–BR49), a new `Penyerahan` contract; production branch constraint (non-goals) |
 | C12 | Terminology | Partial | Item, SKU, unit conversion, line unit (`docs/product-context.md`). New terms from the user (2026-12-15): "Gudang Utama RM", "Gudang Utama FG", "Gudang QC", "Penyerahan"; SA term "Lepas ke Good" (BR48). ARC or SA adds them to `docs/product-context.md` → Domain Vocabulary at design |
-| C13 | Completion signal | Clear | AC1–AC32 (S4-1); AC12–AC17, AC33–AC67 (S4-2); supply AC16–AC24; release gate with ID1–ID7 |
+| C13 | Completion signal | Clear | AC1–AC32 (S4-1); AC12–AC17, AC33–AC68 (S4-2); supply AC16–AC24; release gate with ID1–ID7 |
 
 ## SOP decisions
 

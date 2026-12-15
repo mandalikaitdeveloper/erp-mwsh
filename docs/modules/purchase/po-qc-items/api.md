@@ -219,3 +219,9 @@ Main mark and QC Warehouse codes (`WAREHOUSE_MAIN_LOCKED`, `WAREHOUSE_QC_INCOMIN
 | `GET /api/integration/v1/purchase-orders`, `GET /api/integration/v1/purchase-orders/:slug` | Route, controller, service, `@erp/shared` `integration/purchase-order`, the OpenAPI paths (`lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`), the web integration docs entries, Postman entries, and tests. The path answers 404 | removed |
 | Scopes `integration:purchase-order:{fragrance,import,local}:read` | Removed from `INTEGRATION_SCOPES` and the API key form; the migration removes them from stored keys (`data.md`) | removed |
 | `docs/modules/integration/` purchase order docs | Marked removed, with a link to this module ([integration purchase order](../../integration/purchase-order/README.md)) | removed |
+
+## Disposal Warehouse picker (S4-2c, ARC 2026-12-15)
+
+`GET /api/app/warehouse/stock/{fg,rm}/locations` keeps returning STANDARD Warehouses only (`stock.service.ts:370-389`; adjust,
+"Saldo Awal", condition, and the stock filters use it, BR50). It takes an optional query `purpose=disposal` that adds the QC
+Warehouse; only the disposal form sends it (plan S4-2c N3).

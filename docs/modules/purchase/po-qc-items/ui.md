@@ -10,7 +10,7 @@ QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s4-1-po.md` (S4-1), `do
 Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). S4-1 is a delta on existing screens: no new route, no new list screen, and no label change except
 the identity column. S4-2 adds two new list screens: `/qc/penyerahan` with its detail, and `/warehouse/stock/rm/disposal`. Data names come from `@erp/shared` after the contract lock (`api.md`).
 
-S4-2 scope addition 2026-12-15 (requirements, SA part A; Ready PENDING): destination options are the main Warehouses
+S4-2 scope addition 2026-12-15 (requirements, SA part A; Ready 2026-12-15): destination options are the main Warehouses
 only (README BR13, BR34); `Terima Fisik` posts at the QC Warehouse (BR14); a new `Penyerahan` list and detail with automatic DRAFT rows (BR38–BR45);
 disposal, the REJECT release, and the item opname accept the QC Warehouse (BR47–BR49). The main mark itself is set in
 Detail Gudang ([supply ui.md](../../warehouse/supply/ui.md) → Revision 2026-12-15). Q-U1, Q-U2, and Q-U3 answered 2026-12-15: one
