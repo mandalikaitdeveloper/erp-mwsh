@@ -2154,8 +2154,8 @@ model PurchaseOrderItem {
   receipts    PurchaseReceiptItem[]
   changes     PurchaseOrderChange[]
 
-  qc_incoming_items            QCIncomingItem[]                    @relation("QCIncomingItemPOItemRM")
-  qc_incoming_items_by_item    QCIncomingItem[]                    @relation("QCIncomingItemPOItemItem")
+  qc_incoming_items_rm         QCIncomingItem[]                    @relation("QCIncomingItemPOItemRM")
+  qc_incoming_items            QCIncomingItem[]                    @relation("QCIncomingItemPOItemItem")
   receipt_quantity_corrections PurchaseReceiptQuantityCorrection[]
   reject_followups             PurchaseRejectFollowup[]
   tracking_production          PurchaseTrackingProduction?
@@ -3576,13 +3576,13 @@ model QCIncomingItem {
   updated_at               DateTime           @updatedAt
 
   incoming              QCIncoming         @relation(fields: [incoming_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incoming_items_incoming_po_id_fkey")
-  po_item               PurchaseOrderItem? @relation("QCIncomingItemPOItemRM", fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
+  po_item_rm            PurchaseOrderItem? @relation("QCIncomingItemPOItemRM", fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
   // Item rows: the incoming item carries the item of its PO line. MATCH SIMPLE: a NULL item_id skips it.
-  po_item_by_item       PurchaseOrderItem? @relation("QCIncomingItemPOItemItem", fields: [po_item_id, po_id, item_id], references: [id, po_id, item_id], onDelete: Restrict, map: "qc_incoming_items_po_item_item_fkey")
+  po_item               PurchaseOrderItem? @relation("QCIncomingItemPOItemItem", fields: [po_item_id, po_id, item_id], references: [id, po_id, item_id], onDelete: Restrict, map: "qc_incoming_items_po_item_item_fkey")
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
   item                  Item?              @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  lots                  QCLot[]            @relation("QCLotIncomingItemRM")
-  lots_by_item          QCLot[]            @relation("QCLotIncomingItemItem")
+  lots_rm               QCLot[]            @relation("QCLotIncomingItemRM")
+  lots                  QCLot[]            @relation("QCLotIncomingItemItem")
   destination_warehouse Warehouse?         @relation("QCIncomingItemDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
 
   @@unique([incoming_id, po_item_id])
@@ -3631,13 +3631,13 @@ model QCLot {
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
-  incoming              QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
-  incoming_item         QCIncomingItem?     @relation("QCLotIncomingItemRM", fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
+  incoming         QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
+  incoming_item_rm QCIncomingItem?     @relation("QCLotIncomingItemRM", fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
   // Item rows: the lot carries the item of its incoming item. MATCH SIMPLE: a NULL item_id skips it.
-  incoming_item_by_item QCIncomingItem?     @relation("QCLotIncomingItemItem", fields: [incoming_item_id, incoming_id, po_item_id, item_id], references: [id, incoming_id, po_item_id, item_id], onDelete: Restrict, map: "qc_lots_incoming_item_item_fkey")
+  incoming_item    QCIncomingItem?     @relation("QCLotIncomingItemItem", fields: [incoming_item_id, incoming_id, po_item_id, item_id], references: [id, incoming_id, po_item_id, item_id], onDelete: Restrict, map: "qc_lots_incoming_item_item_fkey")
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
-  item                  Item?               @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  receipt_item          PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
+  item             Item?               @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  receipt_item     PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
 
   counts              QCCount[]
   decisions           QCDecision[]
@@ -3910,7 +3910,8 @@ model QCReturn {
   issue_item_id    String   @db.Uuid
   qty              Decimal  @db.Decimal(18, 2)
   notes            String?  @db.VarChar(2000)
-  posting_group_id String   @db.Uuid
+  // Null on an item LOAN return: it posts no stock (BR33). Old rows keep their value.
+  posting_group_id String?  @db.Uuid
   occurred_on      DateTime @db.Date
   created_by       String   @db.VarChar(100)
   created_by_id    String   @db.VarChar(36)
