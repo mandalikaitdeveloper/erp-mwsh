@@ -18,5 +18,10 @@ export function useOpnameWarehouses(enabled: boolean) {
         // A role lookup that answers the same row twice must not show it twice.
         return merged.filter((row, index) => merged.findIndex((other) => other.slug === row.slug) === index);
     }, [standardItems, qcItems]);
-    return { warehouses, isLoading: standard.isLoading || qc.isLoading };
+    // A failed role read drops its Warehouses from the list, so the caller must show it (FD10).
+    const isError = standard.isError || qc.isError;
+    const refetch = async () => {
+        await Promise.all([standard.isError ? standard.refetch() : undefined, qc.isError ? qc.refetch() : undefined]);
+    };
+    return { warehouses, isLoading: standard.isLoading || qc.isLoading, isError, refetch };
 }

@@ -78,6 +78,8 @@ const hookMocks = vi.hoisted(() => ({
         refetch: vi.fn(),
     },
     qcWarehouses: [] as unknown[],
+    qcError: false,
+    warehouseRefetch: vi.fn(),
     warehouses: [
         {
             slug: "gfg-sby",
@@ -103,9 +105,9 @@ vi.mock("@/features/warehouse/use.warehouse", () => ({
             ? { items: hookMocks.qcWarehouses, total: hookMocks.qcWarehouses.length, page: 1, take: 100 }
             : { items: hookMocks.warehouses, total: hookMocks.warehouses.length, page: 1, take: 100 },
         isLoading: false,
-        isError: false,
+        isError: params?.stock_role === "QC_INCOMING" && hookMocks.qcError,
         isFetching: false,
-        refetch: vi.fn(),
+        refetch: hookMocks.warehouseRefetch,
     }),
 }));
 
@@ -197,6 +199,8 @@ beforeEach(() => {
         { slug: "gfg-sby", name: "Gudang FG SBY", type: ["FINISH_GOODS"], stock_role: "STANDARD", opname_tolerance_pct: 2 },
     ];
     hookMocks.qcWarehouses = [];
+    hookMocks.qcError = false;
+    hookMocks.warehouseRefetch.mockReset();
 });
 
 afterEach(() => {
@@ -212,6 +216,19 @@ describe("StockOpnameList filter Gudang at the QC Warehouse (AC63)", () => {
         fireEvent.click(screen.getByRole("combobox", { name: "Gudang" }));
         expect(await screen.findByRole("option", { name: /Gudang FG SBY/ })).toBeTruthy();
         expect(await screen.findByRole("option", { name: /Gudang QC/ })).toBeTruthy();
+    });
+
+    it("shows the Warehouse lookup error with a retry when the QC lookup failed (FD10)", () => {
+        hookMocks.qcError = true;
+        renderList();
+        expect(screen.getByText("Daftar gudang gagal dimuat. Gudang QC mungkin tidak tampil. Coba lagi.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(hookMocks.warehouseRefetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows no lookup error when both lookups succeed", () => {
+        renderList();
+        expect(screen.queryByText(/Daftar gudang gagal dimuat/)).toBeNull();
     });
 
     it("offers no Gudang QC when none exists", async () => {

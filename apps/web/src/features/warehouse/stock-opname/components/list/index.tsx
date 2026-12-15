@@ -24,7 +24,7 @@ export function StockOpnameList() {
     const state = useStockOpnameTableState();
     const { data, meta, isLoading, isFetching, isError, refetch } = useStockOpnameQuery(state.queryParams);
     // STANDARD Warehouses plus "Gudang QC" (AC63).
-    const { warehouses: standardWarehouses, isLoading: warehousesLoading } = useOpnameWarehouses(true);
+    const { warehouses: standardWarehouses, isLoading: warehousesLoading, isError: warehousesError, refetch: refetchWarehouses } = useOpnameWarehouses(true);
 
     const warehouseOptions = useMemo<Option[]>(
         () => standardWarehouses.map((w) => ({ value: w.slug, label: w.name })),
@@ -155,6 +155,18 @@ export function StockOpnameList() {
                     </Button>
                 )}
             </div>
+
+            {warehousesError && (
+                <Alert variant="destructive">
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    <AlertDescription className="flex items-center justify-between gap-2">
+                        <span>Daftar gudang gagal dimuat. Gudang QC mungkin tidak tampil. Coba lagi.</span>
+                        <Button variant="outline" size="xs" onClick={() => void refetchWarehouses()}>
+                            Coba lagi
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
 
             {isError ? (
                 <Alert variant="destructive">
