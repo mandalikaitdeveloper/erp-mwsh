@@ -11,7 +11,8 @@ import { seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixture
 //   - `seedItemTrackingPo`: an ITEM PO (`seedItemOrderedPo`, prefix "PIQC-"). Every tracking reader and the production and
 //     remark writes use item lines only (BR3), so the tracking suites seed this PO.
 //   - `seedTrackingPo`: an OLD-row PO (`rm_id` lines) of the Purchase receipt seed, whose slug prefix ("prcv-tst-") is shared with
-//     the receipt suites. The old QC flow (suites of `src/test/qc`) enters through the shipment save of such a PO until S12.
+//     the receipt suites. Since S4-2b the tracking suites use it only for the negative cases of BR3 and BR28 (the shipment save
+//     of such a PO answers 404); the suites of `src/test/qc` use it until T11 to T15 move them.
 // The cleanup never goes by prefix for old rows: it removes only the rows of the POs that a seed function created (a registry of
 // their ids), child rows first (L144). The item PO fixture removes its PO rows, items, and suppliers by its own prefix. The
 // guarded global reset (`resetDatabase`) stays with the test preload.
@@ -81,6 +82,8 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.qCIncomingCorrection.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCDecision.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCCount.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document (the order of `resetDatabase()`).
+    await prisma.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;
     await prisma.qCLot.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncomingItem.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncoming.deleteMany({ where: { id: { in: incomingIds } } });
@@ -99,6 +102,11 @@ export const cleanupTracking = async (): Promise<void> => {
     const receiptItems = await prisma.purchaseReceiptItem.findMany({ where: { receipt_id: { in: receiptIds } }, select: { stock_movement_id: true } });
     const movementIds = receiptItems.flatMap((row) => (row.stock_movement_id === null ? [] : [row.stock_movement_id]));
     await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receiptIds } } });
+    // The item receive of QC (S4-2b T10) posts item ledger movements that the receipt items linked; they go after the links.
+    const itemIds = (await prisma.purchaseOrderItem.findMany({ where: { po_id: inPos, item_id: { not: null } }, select: { item_id: true } }))
+        .flatMap((line) => (line.item_id === null ? [] : [line.item_id]));
+    await prisma.itemStockMovement.deleteMany({ where: { item_id: { in: itemIds } } });
+    await prisma.itemStockBalance.deleteMany({ where: { item_id: { in: itemIds } } });
     await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receiptIds } } });
     await prisma.stockMovement.deleteMany({ where: { id: { in: movementIds } } });
     await prisma.rMStock.deleteMany({ where: { location_id: { in: batch.map((row) => row.warehouse_id) } } });
@@ -211,42 +219,13 @@ export const seedItemTrackingPo = async (input: SeedInput & {
 /**
  * An issued PO of OLD rows (`rm_id` lines, no `item_id`): the receipt seed plus category, status, date, units and cancelled
  * quantities. BR3 hides it from the tracking list, detail, Delivery lists, production and remark writes, auto-start,
- * payments, the shipment reads, and the change journal. The shipment save keeps working for it (N14): the old QC flow
- * (flow.md → Legacy paths kept) enters through the shipment save until S4-2. The QC suites and the suites of the shipment
- * save seed it. A test that reads the result through a reader uses `readAsItemPo`.
+ * payments, the shipment reads, and the change journal; the shipment save answers 404 for it (BR28). The tracking suites seed
+ * it only for these negative cases (BR3, BR28). The QC suites of `src/test/qc` still seed it until T11 to T15 move them.
  */
 export const seedTrackingPo = async (input: SeedInput): Promise<LegacyTrackingPoFixture> => {
     const po = await seedOrderedPo({ version: 1, ordered_quantities: input.quantities });
     const shaped = await shapePo(po, po.rm_ids, input, () => ({}));
     return { ...po, ...shaped };
-};
-
-/**
- * Runs a tracking reader on an old-row PO: BR3 answers 404 for it, so the lines carry an item for the length of `read`
- * (direct updates, no endpoint), then they return to `item_id` null. The assertions keep their DTO shape.
- */
-export const readAsItemPo = async <T>(po: Pick<TrackingPoFixture, "po_item_ids">, read: () => Promise<T>): Promise<T> => {
-    // An item PO already passes the BR3 scope: nothing to lend.
-    if ((await prisma.purchaseOrderItem.count({ where: { id: { in: [...po.po_item_ids] }, item_id: null } })) === 0) return read();
-    const donor = await seedItemTrackingPo({ quantities: po.po_item_ids.map(() => 1) });
-    const lines = await prisma.purchaseOrderItem.findMany({ where: { id: { in: [...po.po_item_ids] } }, select: { id: true, rm_id: true } });
-    // The CHECKs pair the owner (`rm_id` xor `item_id`) and the unit, so each swap is one statement.
-    for (const [index, id] of po.po_item_ids.entries()) {
-        const { item_id, item_type, unit_id, item_unit_ratio_n, item_unit_ratio_d } = await prisma.purchaseOrderItem.findUniqueOrThrow({
-            where: { id: donor.po_item_ids[index]! }, select: { item_id: true, item_type: true, unit_id: true, item_unit_ratio_n: true, item_unit_ratio_d: true },
-        });
-        await prisma.purchaseOrderItem.update({ where: { id }, data: { rm_id: null, item_id, item_type, unit_id, item_unit_ratio_n, item_unit_ratio_d } });
-    }
-    try {
-        return await read();
-    } finally {
-        for (const line of lines) {
-            await prisma.purchaseOrderItem.update({
-                where: { id: line.id },
-                data: { rm_id: line.rm_id, item_id: null, item_type: null, unit_id: null, item_unit_ratio_n: null, item_unit_ratio_d: null },
-            });
-        }
-    }
 };
 
 /**

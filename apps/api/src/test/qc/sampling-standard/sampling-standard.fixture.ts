@@ -13,9 +13,9 @@ import {
     type ResponseQCSamplingRangeDTO,
     type ResponseQCSamplingStandardDTO,
 } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
-import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
-import { seedTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
-import { seedCountCorrection, type CoverageReceiptTarget } from "../qc.fixture.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { receiveAtQc, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
 
 // Shared support of the sampling standard database suites (plan 2026-12-04-qc-sampling-standard, T9).
 // The guard cases use a raw `pg` connection: adapter-pg drops the CONSTRAINT field of a raised error,
@@ -330,36 +330,37 @@ export type DecisionFixture = {
     qc_warehouse_id: string;
     destination_warehouse_id: string;
     supplier_id: number;
-    rm_id: string;
+    item_id: string;
 };
 
 /**
- * One quality decision without a plan row, on a PO of `seedTrackingPo` (tracking.read.test.ts:141-154):
- * a legacy receipt on the destination warehouse of the PO, a lot on its own QC warehouse with that receipt
- * item (`seedCountCorrection`), then one decision row of that lot. Its cleanup is `cleanupQcRows`, then
- * `cleanupTracking`, then `cleanupQcCoverageWarehouses` (plan N2, T9.16).
+ * One quality decision without a plan row, on an item PO (S4-2b T15): the shipment save, `Terima Fisik` of 100, and a count of
+ * 90 run through the real services (item incoming and lot at the QC Warehouse Q, receipt, count correction), then one decision row
+ * of that lot is inserted directly (no plan row). The cleanup is `cleanupQcRows`, then `cleanupTracking`, then
+ * `cleanupQcItemFixture`, then `cleanupQcCoverageWarehouses` (plan N2, T9.16). `destination_warehouse_id` is the warehouse of
+ * the PO itself, which `cleanupTracking` removes.
  */
 export const seedDecisionFixture = async (): Promise<DecisionFixture> => {
     const tag = crypto.randomUUID().slice(0, 8);
-    const po = await seedTrackingPo({ quantities: [100] });
-    const receipt = await seedLegacyReceipt(po, [{ item_index: 0, qty: 100 }]);
-    const target: CoverageReceiptTarget = {
-        po_id: po.po_id,
-        po_item_id: po.po_item_ids[0]!,
-        rm_id: po.rm_ids[0]!,
-        destination_warehouse_id: po.warehouse_id,
-        receipt_id: receipt.receipt_id,
-        receipt_item_id: receipt.items[0]!.id,
-        received_qty: 100,
-    };
-    const seeded = await seedCountCorrection(target, 90, tag);
-    const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_id }, select: { qc_warehouse_id: true } });
-    const order = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { supplier_id: true } });
+    const ctx = await seedItemQcContext({ ordered: [100] });
+    const created = await shipToQc(ctx, 100);
+    const received = await receiveAtQc(ctx, created.slug, [{ qty: 100 }]);
+    const lotSlug = received.items![0]!.lots[0]!.slug;
+    const counted = await incomingService.detail(created.slug, SYSTEM_ACTOR);
+    const countLot = counted.items![0]!.lots[0]!;
+    await incomingService.recordCounts(created.slug, {
+        expected_version: counted.version, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(),
+        count_items: [{ lot_slug: countLot.slug, expected_lot_version: countLot.version, matches_sj: false, actual_qty: 90, reason: "Selisih hitung fixture" }],
+    }, SYSTEM_ACTOR);
+    const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lotSlug }, select: { id: true, incoming_id: true, qc_warehouse_id: true } });
+    const order = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { supplier_id: true } });
+    const receipt = await prisma.purchaseReceipt.findFirstOrThrow({ where: { po_id: ctx.po.po_id }, select: { id: true } });
+    const correction = await prisma.purchaseReceiptQuantityCorrection.findFirstOrThrow({ where: { po_id: ctx.po.po_id }, select: { id: true } });
     const decision = await prisma.qCDecision.create({
         data: {
             slug: `qcs-decision-${tag}`,
-            incoming_id: seeded.incoming_id,
-            lot_id: seeded.lot_id,
+            incoming_id: lot.incoming_id,
+            lot_id: lot.id,
             good_qty: 90,
             reject_qty: 0,
             posting_group_id: crypto.randomUUID(),
@@ -369,16 +370,16 @@ export const seedDecisionFixture = async (): Promise<DecisionFixture> => {
         },
     });
     return {
-        po_id: po.po_id,
-        receipt_id: receipt.receipt_id,
-        correction_id: seeded.correction_id,
-        incoming_id: seeded.incoming_id,
-        lot_id: seeded.lot_id,
+        po_id: ctx.po.po_id,
+        receipt_id: receipt.id,
+        correction_id: correction.id,
+        incoming_id: lot.incoming_id,
+        lot_id: lot.id,
         decision_id: decision.id,
         qc_warehouse_id: lot.qc_warehouse_id,
-        destination_warehouse_id: po.warehouse_id,
+        destination_warehouse_id: ctx.po.warehouse_id,
         supplier_id: order.supplier_id,
-        rm_id: po.rm_ids[0]!,
+        item_id: ctx.po.item_ids[0]!,
     };
 };
 

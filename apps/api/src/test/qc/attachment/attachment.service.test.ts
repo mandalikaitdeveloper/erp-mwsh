@@ -5,9 +5,12 @@ import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { cleanupQcIncoming, createArrivalWithFile, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
-import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
+import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupDirectScenario } from "../incoming/incoming.direct.fixture.js";
+import { seedAwaitingItemIncoming, seedCountedItemLot, type CountedItemLot } from "../qc-item.fixture.js";
 
+// S4-2b T15: the suite moves from old-row arrivals to the item flow (item PO, shipment save, incoming at Q). The assertions stay.
+// An unlinked incoming (the cancel cases, BR10) is an item incoming whose shipment link the setup cuts (`seedAwaitingItemIncoming`).
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
 const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
 const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
@@ -19,9 +22,9 @@ afterAll(() => {
 beforeEach(async () => {
     putSpy.mockClear();
     deleteSpy.mockClear();
-    await cleanupQcIncoming();
+    await cleanupDirectScenario();
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupDirectScenario);
 
 const PDF = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n");
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -31,37 +34,32 @@ type DocumentType = "SURAT_JALAN" | "PACKING_LIST" | "OTHER";
 const uploadInput = (version: number, key = crypto.randomUUID(), documentType: DocumentType = "OTHER") =>
     ({ document_type: documentType, title: "Foto SJ", expected_version: version, idempotency_key: key });
 
-const incomingVersion = async (lot: CountedLot) =>
+const incomingVersion = async (lot: CountedItemLot) =>
     (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { version: true } })).version;
 
-/** The create stores its Surat Jalan file through S3; the S3 call counts of a test start after the seed. */
-const seedLot = async (input: Parameters<typeof seedCountedLot>[0]) => {
-    const lot = await seedCountedLot({ ...input, viaArrival: true });
+/** The shipment save stores its Surat Jalan file through S3; the S3 call counts of a test start after the seed. */
+const seedLot = async (input: Parameters<typeof seedCountedItemLot>[0]) => {
+    const lot = await seedCountedItemLot(input);
     putSpy.mockClear();
     deleteSpy.mockClear();
     return lot;
 };
-/** An arrival that still waits for the receive (status AWAITING_RECEIPT) with the one Surat Jalan file of its create. */
+/** An arrival that still waits for the receive (status AWAITING_RECEIPT) with the one Surat Jalan file of its shipment save. */
 const seedAwaiting = async () => {
-    const ctx = await seedQcContext({ ordered: [100] });
-    const { incoming } = await createArrivalWithFile(ctx);
+    const awaiting = await seedAwaitingItemIncoming();
     putSpy.mockClear();
     deleteSpy.mockClear();
-    return { ctx, slug: incoming.slug, version: incoming.version, initialSj: incoming.attachments![0]!.slug };
+    return awaiting;
 };
 /**
- * An unlinked incoming (no shipment link, LEGACY fixture path, BR12) that waits for the receive with one Surat Jalan file.
+ * An unlinked incoming (no shipment link) that waits for the receive with one Surat Jalan file.
  * The cancel cases use it: BR10 refuses the cancel of an incoming linked to a shipment.
  */
 const seedCancellable = async () => {
-    const ctx = await seedQcContext({ ordered: [100] });
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 60 }] }), SYSTEM_ACTOR);
-    const { attachment } = await attachmentService.upload(
-        "INCOMING", incoming.slug, uploadInput(incoming.version, crypto.randomUUID(), "SURAT_JALAN"), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR,
-    );
+    const awaiting = await seedAwaitingItemIncoming({ unlinked: true });
     putSpy.mockClear();
     deleteSpy.mockClear();
-    return { ctx, slug: incoming.slug, version: attachment.owner_version!, initialSj: attachment.slug };
+    return awaiting;
 };
 const versionOfSlug = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug }, select: { version: true } })).version;
 /** Uploads one file of the given type and returns the attachment with the new owner version. */

@@ -4,7 +4,9 @@ import prisma from "../../../config/prisma.js";
 import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import { cleanupTracking } from "../../purchase/tracking/tracking.fixture.js";
 import { resetDatabase } from "../../setup.js";
+import { cleanupShipping } from "../../purchase/tracking/tracking.shipping.fixture.js";
 import { cleanupQcCoverageWarehouses, cleanupQcRows } from "../qc.fixture.js";
+import { cleanupQcItemFixture } from "../qc-item.fixture.js";
 import {
     commitSamplingGraph,
     connectTestClient,
@@ -77,14 +79,15 @@ const fixtureRows = async (fixture: DecisionFixture) => ({
     qc_warehouse: await prisma.warehouse.count({ where: { id: fixture.qc_warehouse_id } }),
     destination_warehouse: await prisma.warehouse.count({ where: { id: fixture.destination_warehouse_id } }),
     supplier: await prisma.supplier.count({ where: { id: fixture.supplier_id } }),
-    rm: await prisma.rawMaterial.count({ where: { id: fixture.rm_id } }),
+    // S4-2b T15: the PO line is an item, not an RM.
+    item: await prisma.item.count({ where: { id: fixture.item_id } }),
 });
 
 const FIXTURE_PRESENT = {
-    po: 1, receipt: 1, correction: 1, incoming: 1, lot: 1, decision: 1, qc_warehouse: 1, destination_warehouse: 1, supplier: 1, rm: 1,
+    po: 1, receipt: 1, correction: 1, incoming: 1, lot: 1, decision: 1, qc_warehouse: 1, destination_warehouse: 1, supplier: 1, item: 1,
 };
 const FIXTURE_GONE = {
-    po: 0, receipt: 0, correction: 0, incoming: 0, lot: 0, decision: 0, qc_warehouse: 0, destination_warehouse: 0, supplier: 0, rm: 0,
+    po: 0, receipt: 0, correction: 0, incoming: 0, lot: 0, decision: 0, qc_warehouse: 0, destination_warehouse: 0, supplier: 0, item: 0,
 };
 
 const seedGraph = async (): Promise<{ fixture: DecisionFixture; standardId: string }> => {
@@ -108,6 +111,8 @@ afterEach(async () => {
     await dropRefusingTrigger();
     await cleanupQcRows();
     await cleanupTracking();
+    await cleanupShipping();
+    await cleanupQcItemFixture();
     await cleanupQcCoverageWarehouses();
 });
 

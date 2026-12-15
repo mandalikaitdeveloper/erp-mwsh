@@ -12,21 +12,14 @@ import {
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingShipmentListSchema,
     ResponsePurchaseTrackingShipmentSchema,
-    TrackingShipmentSaveResultSchema,
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { pdfFile } from "../../qc/incoming/incoming.fixture.js";
 import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
-import { cleanupTracking, day, seedItemTrackingPo, seedProduction, seedShipment, seedTrackingPo as seedOldRowPo, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupTracking, day, seedItemTrackingPo, seedProduction, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 
-// Two PO flavors (S4-1 T13): the reads and the production route use item POs (BR3 hides an old-row PO from them); the shipment
-// save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO), so a `describe` of shipment saves sets the
-// old-row flavor in its own `beforeEach`.
-let seedFlavor: "item" | "old" = "item";
-const seedTrackingPo = (input: Parameters<typeof seedOldRowPo>[0]): Promise<TrackingPoFixture> => (seedFlavor === "item" ? seedItemTrackingPo(input) : seedOldRowPo(input));
-beforeEach(() => { seedFlavor = "item"; });
-const oldRowShipments = () => beforeEach(() => { seedFlavor = "old"; });
+// S4-2b T9: every PO of this file is an item PO (BR3 hides an old-row PO; the shipment save answers 404 for it, BR28).
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.routes.test.ts
@@ -92,7 +85,7 @@ const activityCount = (needle: string) => prisma.loggingActivity.count({ where: 
 
 describe("401 and 403 on every route", () => {
     test("401 without a token on all eight routes", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 10 }] });
         const requests: Array<[string, string]> = [
             ["GET", ""],
@@ -111,7 +104,7 @@ describe("401 and 403 on every route", () => {
     });
 
     test("AC15: a user with PO read only gets 403 on every tracking route", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 10 }] });
         const requests: Array<[string, string, Record<string, unknown> | undefined]> = [
             ["GET", "", undefined],
@@ -134,7 +127,7 @@ describe("401 and 403 on every route", () => {
     });
 
     test("AC8: a reader without the write grant gets 403 on the three writes and nothing changes", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { eta_date: day("2026-01-20"), items: [{ index: 0, qty: 10 }] });
 
         expect((await send(tokens.reader, "PUT", `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, productionBody())).status).toBe(403);
@@ -145,7 +138,7 @@ describe("401 and 403 on every route", () => {
     });
 
     test("tracking grants without any PO category read grant get 403 on list, detail and writes", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         expect((await get(tokens.noCategory, "")).status).toBe(403);
         expect((await get(tokens.noCategory, `/${po.po_slug}`)).status).toBe(403);
@@ -155,7 +148,7 @@ describe("401 and 403 on every route", () => {
 
 describe("reads: AC20 envelope, scope and paging", () => {
     test("AC20: authorized readers get the documented payloads in the standard envelope", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 600 }] });
         await seedProduction(po, 0);
         await prisma.purchaseTrackingChange.create({
@@ -188,7 +181,7 @@ describe("reads: AC20 envelope, scope and paging", () => {
     });
 
     test("L2: the raw HTTP change entry carries no stored response or request hash (Zod parsing would strip them)", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         await prisma.purchaseTrackingChange.create({
             data: {
                 po_id: po.po_id, target: "SHIPMENT", target_id: "t-1", operation: "CREATE", idempotency_key: key(), request_hash: "f".repeat(64),
@@ -208,8 +201,8 @@ describe("reads: AC20 envelope, scope and paging", () => {
     });
 
     test("AC7 and AB4: a reader of local POs cannot reach an import PO; lists and counts omit it", async () => {
-        const importPo = await seedTrackingPo({ quantities: [100], category: "IMPORT" });
-        const localPo = await seedTrackingPo({ quantities: [100], category: "LOCAL" });
+        const importPo = await seedItemTrackingPo({ quantities: [100], category: "IMPORT" });
+        const localPo = await seedItemTrackingPo({ quantities: [100], category: "LOCAL" });
         const shipment = await seedShipment(importPo, { items: [{ index: 0, qty: 10 }] });
 
         for (const path of [`/${importPo.po_slug}`, `/${importPo.po_slug}/shipments`, `/${importPo.po_slug}/shipments/${shipment.slug}`, `/${importPo.po_slug}/changes`]) {
@@ -227,9 +220,9 @@ describe("reads: AC20 envelope, scope and paging", () => {
     });
 
     test("M5 (AB4): category scope applies before paging - a newer inaccessible PO does not hide the accessible one on a one-row page", async () => {
-        const accessible = await seedTrackingPo({ quantities: [100], category: "LOCAL", po_date: day("2026-01-01") });
+        const accessible = await seedItemTrackingPo({ quantities: [100], category: "LOCAL", po_date: day("2026-01-01") });
         await seedShipment(accessible, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 40 }] });
-        const hidden = await seedTrackingPo({ quantities: [900], category: "IMPORT", po_date: day("2026-01-05") });
+        const hidden = await seedItemTrackingPo({ quantities: [900], category: "IMPORT", po_date: day("2026-01-05") });
         await seedShipment(hidden, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 700 }] });
 
         const page = await body<{ items: Array<{ slug: string; totals: Array<{ ordered_qty: number; shipped_qty: number | null }> }>; total: number; page: number; take: number }>(
@@ -247,10 +240,10 @@ describe("reads: AC20 envelope, scope and paging", () => {
     });
 
     test("404 for a missing PO, a draft, a pending PO and a shipment of another PO", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
-        const draft = await seedTrackingPo({ quantities: [100], status: "DRAFT" });
-        const pending = await seedTrackingPo({ quantities: [100], status: "PENDING_APPROVAL" });
-        const other = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
+        const draft = await seedItemTrackingPo({ quantities: [100], status: "DRAFT" });
+        const pending = await seedItemTrackingPo({ quantities: [100], status: "PENDING_APPROVAL" });
+        const other = await seedItemTrackingPo({ quantities: [100] });
         const foreign = await seedShipment(other, { items: [{ index: 0, qty: 1 }] });
 
         for (const path of ["/missing-po", `/${draft.po_slug}`, `/${pending.po_slug}`, `/${po.po_slug}/shipments/${foreign.slug}`, `/${po.po_slug}/shipments/missing`, "/missing-po/changes"]) {
@@ -259,7 +252,7 @@ describe("reads: AC20 envelope, scope and paging", () => {
     });
 
     test("400 for an incompatible tab and status, bad paging and unknown query keys", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         for (const path of [
             "?tab=active&status=RECEIVED", "?tab=history&status=ORDERED", "?tab=other", "?category=OTHER", "?take=101", "?take=0", "?page=0",
@@ -275,7 +268,7 @@ describe("reads: AC20 envelope, scope and paging", () => {
     });
 
     test("the shipment list and change list page in a fixed order", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const older = await seedShipment(po, { created_at: new Date("2026-01-01T00:00:00.000Z"), items: [{ index: 0, qty: 1 }] });
         const newer = await seedShipment(po, { created_at: new Date("2026-01-02T00:00:00.000Z"), items: [{ index: 0, qty: 1 }] });
         for (const [index, at] of ["2026-01-01", "2026-01-02", "2026-01-03"].entries()) {
@@ -297,7 +290,7 @@ describe("reads: AC20 envelope, scope and paging", () => {
     });
 
     test("AC35: the tracker has no export route", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         for (const path of ["/export", "/export.csv", "/csv", `/${po.po_slug}/export`, `/${po.po_slug}/shipments/export`, "/report"]) {
             const response = await get(tokens.super, path);
@@ -309,7 +302,7 @@ describe("reads: AC20 envelope, scope and paging", () => {
 
 describe("PUT /:poSlug/items/:poItemSlug/production", () => {
     test("BR17: a body with planned_finish_date is 422 (strict) and stores nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const path = `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`;
 
         const response = await send(tokens.writer, "PUT", path, productionBody({ planned_start_date: "2027-03-05", production_days: 30, planned_finish_date: "2027-12-31" }));
@@ -320,7 +313,7 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
     });
 
     test("200 with the saved resource, 200 on an identical retry with one activity log, 409 for another body", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const path = `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`;
         const payload = productionBody({ production_days: 18, blocker_note: "Rahasia catatan kendala" });
 
@@ -342,8 +335,8 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
     });
 
     test("409 STALE_VERSION, 422 for invalid bodies, 404 for unknown PO or item", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
-        const other = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
+        const other = await seedItemTrackingPo({ quantities: [100] });
         const path = `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`;
         await send(tokens.writer, "PUT", path, productionBody());
 
@@ -373,8 +366,8 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
     });
 
     test("AC34 and a completed PO: 409 PO_NOT_EDITABLE for cancelled, 422 REASON_REQUIRED for completed without a reason", async () => {
-        const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
-        const completed = await seedTrackingPo({ quantities: [100, 100], status: "RECEIVED" });
+        const cancelled = await seedItemTrackingPo({ quantities: [100], status: "CANCELLED" });
+        const completed = await seedItemTrackingPo({ quantities: [100, 100], status: "RECEIVED" });
         await seedProduction(completed, 0, { stage: "WAITING" });
 
         const rejected = await send(tokens.writer, "PUT", `/${cancelled.po_slug}/items/${cancelled.po_item_slugs[0]}/production`, productionBody({ reason: "x" }));
@@ -393,16 +386,14 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
 });
 
 describe("POST /:poSlug/shipments", () => {
-    oldRowShipments();
     test("AC3: 201 once, 200 on an identical retry with one activity log, 409 for another body", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const payload = shipmentBody(po, 600, { transit_days: 18, reference: "RAHASIA-REF-1" });
 
         const first = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(first.status).toBe(201);
         const firstBody = await body<unknown>(first);
-        // The save of an old-row PO returns the legacy save result (N14): its items keep the RM snapshot.
-        const created = TrackingShipmentSaveResultSchema.parse(firstBody);
+        const created = ResponsePurchaseTrackingShipmentSchema.parse(firstBody);
         expect(created).toMatchObject({ po_slug: po.po_slug, revision: 1, is_shipped: true, reference: "RAHASIA-REF-1" });
         const retry = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(retry.status).toBe(200);
@@ -419,8 +410,8 @@ describe("POST /:poSlug/shipments", () => {
     });
 
     test("L3: the same actor and key on another PO is a separate command with its own effect", async () => {
-        const first = await seedTrackingPo({ quantities: [100] });
-        const second = await seedTrackingPo({ quantities: [100] });
+        const first = await seedItemTrackingPo({ quantities: [100] });
+        const second = await seedItemTrackingPo({ quantities: [100] });
         const sharedKey = key();
 
         const a = await send(tokens.writer, "POST", `/${first.po_slug}/shipments`, shipmentBody(first, 5, { idempotency_key: sharedKey }));
@@ -435,10 +426,10 @@ describe("POST /:poSlug/shipments", () => {
     });
 
     test("AC2, AC12, AC24 and AC34: 409 for draft and cancelled POs, 404 for a foreign item, 422 for a missing reason", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
-        const other = await seedTrackingPo({ quantities: [100] });
-        const draft = await seedTrackingPo({ quantities: [100], status: "DRAFT" });
-        const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
+        const other = await seedItemTrackingPo({ quantities: [100] });
+        const draft = await seedItemTrackingPo({ quantities: [100], status: "DRAFT" });
+        const cancelled = await seedItemTrackingPo({ quantities: [100], status: "CANCELLED" });
 
         expect((await send(tokens.writer, "POST", `/${draft.po_slug}/shipments`, shipmentBody(draft, 5))).status).toBe(409);
         const afterCancel = await send(tokens.writer, "POST", `/${cancelled.po_slug}/shipments`, shipmentBody(cancelled, 5));
@@ -458,7 +449,7 @@ describe("POST /:poSlug/shipments", () => {
     });
 
     test("422 for invalid bodies and 400 for a blank PO slug", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const path = `/${po.po_slug}/shipments`;
 
         for (const invalid of [
@@ -476,7 +467,7 @@ describe("POST /:poSlug/shipments", () => {
     });
 
     test("Q3: a create body with arrived_on answers 422 VALIDATION_ERROR and writes no shipment", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         for (const arrived_on of ["2026-01-09", null]) {
             const response = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { arrived_on }));
@@ -490,9 +481,8 @@ describe("POST /:poSlug/shipments", () => {
 });
 
 describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
-    oldRowShipments();
     test("AC13, AC19: 200 with the new revision, activity log once, 409 STALE_VERSION on the old revision", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 600 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
         const payload = { idempotency_key: key(), expected_revision: 1, transit_days: 17, note: "Jadwal maju" };
@@ -500,7 +490,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const first = await send(tokens.writer, "PATCH", path, payload);
         expect(first.status).toBe(200);
         const firstBody = await body<unknown>(first);
-        expect(TrackingShipmentSaveResultSchema.parse(firstBody)).toMatchObject({ revision: 2, arrived_on: null });
+        expect(ResponsePurchaseTrackingShipmentSchema.parse(firstBody)).toMatchObject({ revision: 2, arrived_on: null });
         const replay = await send(tokens.writer, "PATCH", path, payload);
         expect(replay.status).toBe(200);
         // L3: the replay returns the first DTO unchanged.
@@ -515,10 +505,9 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     });
 
     test("M7 (F6): the activity events are minimal, name the actor, and replays and rejections add none", async () => {
-        const active = await seedTrackingPo({ quantities: [100, 100] });
-        // The production save runs on an item PO (BR3); the shipment saves run on the old-row POs of the legacy path (BR22).
+        const active = await seedItemTrackingPo({ quantities: [100, 100] });
         const itemPo = await seedItemTrackingPo({ quantities: [100] });
-        const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const completed = await seedItemTrackingPo({ quantities: [100], status: "RECEIVED" });
         const done = await seedShipment(completed, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 100 }] });
         const secrets = ["NOTE-RAHASIA-1", "REF-RAHASIA-2", "REASON-RAHASIA-3", "2026-01-20"];
         // The baseline is the latest activity id of ANY actor before the first request. Every later record counts when
@@ -567,9 +556,9 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     });
 
     test("AC28 and AC34: completed PO needs a reason, cancelled PO answers 409 PO_NOT_EDITABLE", async () => {
-        const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const completed = await seedItemTrackingPo({ quantities: [100], status: "RECEIVED" });
         const done = await seedShipment(completed, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 100 }] });
-        const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
+        const cancelled = await seedItemTrackingPo({ quantities: [100], status: "CANCELLED" });
         const stopped = await seedShipment(cancelled, { items: [{ index: 0, qty: 10 }] });
 
         const noReason = await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX" });
@@ -582,8 +571,8 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     });
 
     test("422 for an empty change and invalid values, 404 for a foreign or missing shipment", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
-        const other = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
+        const other = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
         const foreign = await seedShipment(other, { items: [{ index: 0, qty: 1 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
@@ -604,7 +593,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     });
 
     test("a create or update body with the removed reason field answers 422 VALIDATION_ERROR and writes nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
         const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
 
@@ -620,7 +609,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     });
 
     test("Q3: an update body with arrived_on answers 422 VALIDATION_ERROR and keeps the shipment unchanged", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
         const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
@@ -636,7 +625,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     });
 
     test("D1 (Q3): a PATCH of an arrived shipment that changes items or the shipping date answers 409 SHIPMENT_ALREADY_RECEIVED", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 10 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
 
@@ -653,7 +642,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
 describe("unsupported media type on the mutation routes", () => {
     test("PUT production, POST shipments and PATCH shipment answer 415 for a non-JSON body", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 10 }] });
         const targets = [
             ["PUT", `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, productionBody()],
@@ -694,7 +683,7 @@ describe("M6 (AC17, AB5): the existing Purchase list, detail and lines carry no 
     };
 
     test("the seeded PO is present in each raw response, and no tracking key appears at any depth", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         await seedProduction(po, 0, { stage: "READY_TO_SHIP", blocker_note: "Catatan kendala internal" });
         await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-INTERNAL-1", items: [{ index: 0, qty: 600 }] });
         const asRaw = async (path: string) => {
@@ -727,7 +716,7 @@ describe("M6 (AC17, AB5): the existing Purchase list, detail and lines carry no 
 
 describe("AC17 and AB5: standard Purchase responses carry no tracking data", () => {
     test("PO detail and list omit tracking data for a user without tracking access, even when tracking rows exist", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         await seedProduction(po, 0, { stage: "READY_TO_SHIP", blocker_note: "Catatan kendala internal" });
         await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-INTERNAL-1", items: [{ index: 0, qty: 600 }] });
 
@@ -752,7 +741,7 @@ describe("AC13, BR9: Tandai Tiba has no endpoint", () => {
     // tracking.shipment-documents.test.ts ("a file in a part with another name answers 422").
     test("AC13: POST .../shipments/<slug>/arrival answers 404 for a full-access token, for a multipart body, and creates no incoming", async () => {
         const arriver = await token([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate]);
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-AC13", items: [{ index: 0, qty: 40 }] });
         const form = new FormData();
         form.append("payload", JSON.stringify({}));
@@ -782,8 +771,8 @@ describe("production batches: POST, PUT, DELETE /:poSlug/items/:poItemSlug/batch
     const batchBody = (over: Record<string, unknown> = {}) => ({ idempotency_key: key(), quantity: 600, production_days: 7, ...over });
 
     test("401 without a token, 403 for a reader and for a PO read only user, 404 for a PO outside the category", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
-        const importPo = await seedTrackingPo({ quantities: [1000], category: "IMPORT" });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
+        const importPo = await seedItemTrackingPo({ quantities: [1000], category: "IMPORT" });
         for (const [method, path] of [["POST", batchPath(po)], ["PUT", batchPath(po, "pbt-x")], ["DELETE", batchPath(po, "pbt-x")]] as const) {
             expect((await app.request(`${BASE}${path}`, { method, headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(401);
             expect((await send(tokens.reader, method, path, { idempotency_key: key(), quantity: 1, expected_revision: 1 })).status).toBe(403);
@@ -793,7 +782,7 @@ describe("production batches: POST, PUT, DELETE /:poSlug/items/:poItemSlug/batch
     });
 
     test("POST creates the batch (201, shared schema), PUT finishes it (200), a stale PUT is 409, DELETE of a finished batch is 422", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const created = await send(tokens.writer, "POST", batchPath(po), batchBody());
         expect(created.status).toBe(201);
         const batch = ResponsePurchaseTrackingBatchSchema.parse(await body(created));
@@ -808,7 +797,7 @@ describe("production batches: POST, PUT, DELETE /:poSlug/items/:poItemSlug/batch
     });
 
     test("DELETE removes an unfinished batch; the detail then shows no batch and the full unallocated quantity", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const batch = ResponsePurchaseTrackingBatchSchema.parse(await body(await send(tokens.writer, "POST", batchPath(po), batchBody())));
         const removed = await send(tokens.writer, "DELETE", batchPath(po, batch.slug), { idempotency_key: key(), expected_revision: 1 });
         expect(removed.status).toBe(200);
@@ -818,7 +807,7 @@ describe("production batches: POST, PUT, DELETE /:poSlug/items/:poItemSlug/batch
     });
 
     test("422 for a body with a date or a stage, a zero quantity, or a missing key; 404 for an unknown batch", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         for (const bad of [{ planned_start_date: "2026-12-14" }, { stage: "WAITING" }, { quantity: 0 }, { idempotency_key: undefined }]) {
             expect((await send(tokens.writer, "POST", batchPath(po), batchBody(bad))).status).toBe(422);
         }
@@ -827,7 +816,7 @@ describe("production batches: POST, PUT, DELETE /:poSlug/items/:poItemSlug/batch
     });
 
     test("PB-AC2: a total above the net quantity is 422", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         expect((await send(tokens.writer, "POST", batchPath(po), batchBody({ quantity: 600 }))).status).toBe(201);
         expect((await send(tokens.writer, "POST", batchPath(po), batchBody({ quantity: 401 }))).status).toBe(422);
     });

@@ -186,7 +186,7 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
 
 /**
  * An incoming WITH a Surat Jalan file, made through the shipment save (plan N4): one shipment of `qty` per PO item, then
- * `saveShipmentDocuments` with S3 faked. The LEGACY fixture path without files stays `incomingService.create` (BR12).
+ * `saveShipmentDocuments` with S3 faked. The LEGACY incoming create service is gone (S4-2b T20, BR12).
  */
 export const createArrivalWithFile = async (
     ctx: QcContext,
@@ -220,7 +220,14 @@ export const createArrivalWithFile = async (
     return { incoming, shipment, arrival };
 };
 
-export const createInput = (ctx: QcContext, overrides: Partial<{
+/** The body of the refused `POST /qc/incoming` (AB5). It reads only these context fields, so an item context (`qc-item.fixture.ts`) fits too. */
+export type CreateInputContext = {
+    po: Pick<QcContext["po"], "po_slug" | "version" | "po_item_slugs">;
+    qcWarehouse: { slug: string };
+    destination: { slug: string };
+};
+
+export const createInput = (ctx: CreateInputContext, overrides: Partial<{
     sj_number: string;
     sj_date: string;
     qc_warehouse_slug: string;

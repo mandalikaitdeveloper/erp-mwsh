@@ -5,16 +5,16 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { remove as removeAttachment } from "../../../modules/application/qc/attachment/attachment.service.js";
-// A save of an old-row PO returns the legacy save result (N14): its items keep the RM snapshot until S4-2.
-import { ResponsePurchaseTrackingShipmentSchema, TrackingShipmentSaveResultSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
+import { ResponsePurchaseTrackingShipmentSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
-import { receivePhysical } from "../../qc/incoming/incoming.coverage.fixture.js";
-import { fakeS3Storage, pdfFile, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { fakeS3Storage, jakartaDate, pdfFile, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
-// `seedTrackingPo` seeds an old-row PO: the shipment save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO).
-import { cleanupTracking, day, readAsItemPo, seedProduction, seedShipment, seedTrackingPo as seedUnfinishedPo, type TrackingPoFixture } from "./tracking.fixture.js";
+// S4-2b T9: every PO of this file is an item PO (the shipment save answers 404 for an old-row PO, BR28).
+import { cleanupTracking, day, seedItemTrackingPo as seedUnfinishedPo, seedProduction, seedShipment, type ItemTrackingPoFixture as TrackingPoFixture } from "./tracking.fixture.js";
 import { seedFinishedPo } from "./tracking.shipping.fixture.js";
 
 // BR37: only a finished item ships, so every PO of this file has its production finished unless a test says otherwise.
@@ -49,6 +49,7 @@ const deleteSpy = spyOn(s3Lib, "deleteObject");
 
 const cleanup = async () => {
     await cleanupTracking();
+    await prisma.warehouse.updateMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX }, main_kind: { not: null } }, data: { main_kind: null } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX } } });
 };
 beforeEach(async () => {
@@ -65,8 +66,12 @@ const createWarehouse = async (stockRole: "STANDARD" | "QC_INCOMING"): Promise<s
     const tag = crypto.randomUUID().slice(0, 8);
     const warehouse = await prisma.warehouse.create({
         data: { slug: `${QC_WAREHOUSE_PREFIX}${tag}`, name: `Single form ${tag}`, type: ["RAW_MATERIAL"], stock_role: stockRole, updated_by: "sdoc@test.local" },
-        select: { slug: true },
+        select: { id: true, slug: true },
     });
+    // The first STANDARD warehouse of a test is the main RM Warehouse, the only destination of an RM item (BR13, BR34).
+    if (stockRole === "STANDARD" && !(await prisma.warehouse.findFirst({ where: { main_kind: "RAW_MATERIAL" }, select: { id: true } }))) {
+        await setMainWarehouse("RAW_MATERIAL", warehouse.id);
+    }
     return warehouse.slug;
 };
 
@@ -95,9 +100,21 @@ const shipmentsOf = (po: TrackingPoFixture) => prisma.purchaseTrackingShipment.f
 
 // Terima Fisik asks for a Surat Jalan file (arrival-document BR3, BR4).
 const WITH_SJ: Files = { sj: [pdfFile("sj.pdf", "sj")], packing: [pdfFile("pl.pdf")] };
+/**
+ * The warehouse receives the incoming through the real item receive of the QC service (S4-2b T10: GOOD at Q in the item ledger,
+ * the receipt, the ATA and the revision of the shipment, the status of the incoming). The lock rule under test is the tracking save
+ * that follows it (BR6).
+ */
 const receiveIncoming = async (po: TrackingPoFixture) => {
     const [incoming] = await incomingsOf(po);
-    await receivePhysical(po, incoming!.slug, 60);
+    const lines = await prisma.qCIncomingItem.findMany({ where: { incoming_id: incoming!.id }, select: { sj_qty: true, po_item: { select: { slug: true } } } });
+    const { version } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
+    await incomingService.receive(incoming!.slug, {
+        expected_version: incoming!.version, expected_po_version: version, idempotency_key: key(), received_on: jakartaDate(),
+        sj_number: incoming!.sj_number ?? "SJ-RCV", sj_date: jakartaDate(),
+        items: lines.map((line) => ({ po_item_slug: line.po_item!.slug, received_qty: Number(line.sj_qty) })),
+        ...(incoming!.attachments.length === 0 && { sj_files: [pdfFile("sj-rcv.pdf", key())] }),
+    }, SYSTEM_ACTOR);
 };
 
 /**
@@ -107,7 +124,7 @@ const receiveIncoming = async (po: TrackingPoFixture) => {
 const seedPlanned = async (quantities = [100]) => {
     const po = await seedTrackingPo({ quantities });
     const row = await seedShipment(po, { shipped_on: day("2026-12-10"), eta_date: day("2026-12-20"), transit_days: 10, items: [{ index: 0, qty: 60 }] });
-    return { po, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await readAsItemPo(po, () => trackingService.getShipment(po.po_slug, row.slug, SYSTEM_ACTOR))) };
+    return { po, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await trackingService.getShipment(po.po_slug, row.slug, SYSTEM_ACTOR)) };
 };
 const patchPayload = (revision: number, over: Record<string, unknown> = {}) => ({ idempotency_key: key(), expected_revision: revision, ...over });
 /** AC2: SH-01 with one Packing List file, ship date and destination. */
@@ -117,7 +134,7 @@ const seedDocumented = async (files: Files = { packing: [pdfFile("pl.pdf")] }) =
     const response = await save(tokens.full, "PATCH", `/${planned.po.po_slug}/shipments/${planned.shipment.slug}`,
         patchPayload(planned.shipment.revision, { destination_warehouse_slug: destination, sj_number: "SJ-DOC-1", sj_date: "2026-12-10", note: "Dokumen tiba" }), files);
     expect(response.status).toBe(200);
-    return { ...planned, destination, shipment: TrackingShipmentSaveResultSchema.parse(await data(response)) };
+    return { ...planned, destination, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await data(response)) };
 };
 
 const NO_DOCUMENT_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
@@ -168,7 +185,7 @@ describe("a shipment needs a document (BR36: AC54, AC55)", () => {
         const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po, { destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "ac54")] });
 
         expect(response.status).toBe(201);
-        expect(TrackingShipmentSaveResultSchema.parse(await data(response))).toMatchObject({ incoming_created: true, qc_incoming: { status: "AWAITING_RECEIPT" } });
+        expect(ResponsePurchaseTrackingShipmentSchema.parse(await data(response))).toMatchObject({ incoming_created: true, qc_incoming: { status: "AWAITING_RECEIPT" } });
         expect(await shipmentsOf(po)).toHaveLength(1);
         expect(await incomingsOf(po)).toHaveLength(1);
     });
@@ -202,7 +219,7 @@ describe("a shipment needs a document (BR36: AC54, AC55)", () => {
             patchPayload(shipment.revision, { reference: "BL-LEGACY", destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "ac55")] });
 
         expect(response.status).toBe(200);
-        expect(TrackingShipmentSaveResultSchema.parse(await data(response))).toMatchObject({ revision: 2, reference: "BL-LEGACY", incoming_created: true });
+        expect(ResponsePurchaseTrackingShipmentSchema.parse(await data(response))).toMatchObject({ revision: 2, reference: "BL-LEGACY", incoming_created: true });
         expect(await incomingsOf(po)).toHaveLength(1);
     });
 
@@ -295,7 +312,7 @@ describe("a shipment carries only finished items (BR37: AC56, AC57)", () => {
         const po = await twoItems("in_production");
         const destination = await createWarehouse("STANDARD");
         const created = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, itemBody(po, 0, { destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "base")] });
-        const shipment = TrackingShipmentSaveResultSchema.parse(await data(created));
+        const shipment = ResponsePurchaseTrackingShipmentSchema.parse(await data(created));
         putSpy.mockClear();
 
         const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, {
@@ -329,7 +346,7 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
             createPayload(po, { destination_warehouse_slug: destination, sj_number: "SJ-9", sj_date: "2026-12-12" }), { sj: [pdfFile("sj.pdf")] });
 
         expect(response.status).toBe(201);
-        const created = TrackingShipmentSaveResultSchema.parse(await data(response));
+        const created = ResponsePurchaseTrackingShipmentSchema.parse(await data(response));
         const [incoming] = await incomingsOf(po);
         expect(incoming).toMatchObject({ sj_number: "SJ-9", status: "AWAITING_RECEIPT" });
         expect(created.incoming_created).toBe(true);
@@ -343,7 +360,7 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
         const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po, { destination_warehouse_slug: destination, transit_days: 5 }), { packing: [pdfFile("pl.pdf")] });
 
         expect(response.status).toBe(201);
-        const created = TrackingShipmentSaveResultSchema.parse(await data(response));
+        const created = ResponsePurchaseTrackingShipmentSchema.parse(await data(response));
         expect(created.shipped_on).not.toBeNull();
         expect(created.eta_date!.getTime() - created.shipped_on!.getTime()).toBe(5 * 86_400_000);
         expect(await incomingsOf(po)).toHaveLength(1);
@@ -415,7 +432,7 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
             patchPayload(shipment.revision, { items: [{ po_item_slug: po.po_item_slugs[0], quantity: 50 }] }));
 
         expect(response.status).toBe(200);
-        const updated = TrackingShipmentSaveResultSchema.parse(await data(response));
+        const updated = ResponsePurchaseTrackingShipmentSchema.parse(await data(response));
         expect(updated.items.map((item) => item.quantity)).toEqual([50]);
         expect(updated).toMatchObject({ incoming_created: false, qc_incoming: { status: "AWAITING_RECEIPT" } });
         const [after] = await incomingsOf(po);

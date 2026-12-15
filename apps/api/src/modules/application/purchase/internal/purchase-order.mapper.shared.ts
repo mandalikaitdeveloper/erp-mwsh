@@ -61,7 +61,12 @@ export type PurchaseOrderItemPayload = {
 export type ReceiptItemPayload = {
     slug: string;
     po_item_slug: string;
-    rm: { slug: string; code: string | null; name: string; uom: string | null };
+    // S4-2b (BR29, AC35): the item identity of the PO line, with the line unit and the item-unit quantity. No RM field.
+    item: { id: string; sku: string; name: string; type: "FG" | "RM" };
+    unit: { id: number; name: string };
+    item_unit_ratio: { n: string; d: string };
+    item_unit: { id: number; name: string };
+    item_unit_qty: Prisma.Decimal;
     type: "RECEIPT" | "REVERSAL";
     qty: Prisma.Decimal;
     missing_qty: Prisma.Decimal;
@@ -311,7 +316,11 @@ export function mapPurchaseOrderDetail(
             items: receipt.items.map((item) => ({
                 slug: item.slug,
                 po_item_slug: item.po_item_slug,
-                rm: item.rm,
+                item: item.item,
+                unit: item.unit,
+                item_unit_ratio: item.item_unit_ratio,
+                item_unit: item.item_unit,
+                item_unit_qty: toNumber(item.item_unit_qty),
                 type: item.type,
                 qty: toNumber(item.qty),
                 missing_qty: toNumber(item.missing_qty),

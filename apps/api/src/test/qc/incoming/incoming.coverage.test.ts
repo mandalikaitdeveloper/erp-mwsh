@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { balanceOf, createInput, jakartaDate, jakartaPeriod, seedQcContext, SYSTEM_ACTOR, cleanupQcIncoming } from "./incoming.fixture.js";
+import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { itemBalance } from "../../fixtures/transfer.js";
 import {
     arriveRaw,
     amendFloorOf,
@@ -19,21 +20,20 @@ import {
     seedItemUncountedLot,
 } from "./incoming.coverage.fixture.js";
 import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
-import { attachSjFile } from "../qc.fixture.js";
 import { arrivalRoomQty, loadSupplierCoverage, toItemQuantities } from "../../../lib/purchase-coverage/coverage.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import { cleanupItemQcPos, seedItemOrderedPo } from "../../purchase/po/po-item-qc.fixture.js";
 
 // bun test --serial src/test/qc/incoming/incoming.coverage.test.ts
-// Receipt flow T5: a COUNT incoming posts HOLD at the physical receipt and supplier coverage at the QC count
-// (BR3, BR4, BR5); a LEGACY incoming keeps today's postings (BR12).
+// Receipt flow T5: a COUNT incoming posts GOOD at the QC Warehouse Q at the physical receipt (BR14) and supplier coverage at the
+// QC count (BR3, BR4, BR5). The LEGACY rule has no item row (S4-2b T13): the shipment save creates every item incoming.
 beforeEach(cleanupCoverage);
 afterEach(cleanupCoverage);
 
 const num = (value: { toNumber: () => number }) => value.toNumber();
 
 describe("AC4: physical receipt of a COUNT incoming leaves Open", () => {
-    test("receiving 600 posts HOLD 600, no supplier coverage, and an unchanged PO status", async () => {
+    test("receiving 600 posts GOOD 600 at Q, no supplier coverage, and an unchanged PO status", async () => {
         const po = await seedCountPo(1000);
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
@@ -50,7 +50,7 @@ describe("AC4: physical receipt of a COUNT incoming leaves Open", () => {
         expect(received.po.status).toBe("ORDERED");
         expect(received.status).toBe("QUANTITY_CHECK");
         const qcWarehouse = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { qc_warehouse_id: true } });
-        expect(await balanceOf(po.rm_ids[0]!, qcWarehouse.qc_warehouse_id, "HOLD", jakartaPeriod())).toBe(600);
+        expect((await itemBalance(po.item_ids[0]!, qcWarehouse.qc_warehouse_id, "GOOD")).qty).toBe(600);
     });
 });
 
@@ -202,35 +202,9 @@ describe("AC6: the arrival room subtracts received but uncounted quantities", ()
     });
 });
 
-describe("AC17: a LEGACY incoming keeps today's postings (BR12)", () => {
-    test("receiving 300 drops Open by 300 at the receipt; the count posts only its delta", async () => {
-        const ctx = await seedQcContext({ ordered: [1000] });
-        try {
-            const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 300 }] }), SYSTEM_ACTOR);
-            await attachSjFile(incoming.slug);
-            const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { coverage_rule: true } });
-            expect(stored.coverage_rule).toBe("LEGACY");
-
-            const received = (await incomingService.receive(incoming.slug, {
-                expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-                items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 300 }],
-            }, SYSTEM_ACTOR)).incoming;
-
-            expect(received.summary.supplier_open_qty).toBe(700);
-            expect(received.po.status).toBe("PARTIALLY_RECEIVED");
-            const lot = received.items![0]!.lots[0]!;
-            const counted = (await incomingService.recordCounts(incoming.slug, {
-                expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-                count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 290, reason: "Kurang 10" }],
-            }, SYSTEM_ACTOR)).incoming;
-            expect(counted.summary.supplier_open_qty).toBe(710);
-            const corrections = await prisma.purchaseReceiptQuantityCorrection.findMany({ where: { po_id: ctx.po.po_id } });
-            expect(corrections.map((row) => Number(row.delta_qty))).toEqual([-10]);
-        } finally {
-            await cleanupQcIncoming();
-        }
-    });
-});
+// Retired (L234): "AC17: a LEGACY incoming keeps today's postings (BR12)" proved the LEGACY coverage rule of an incoming that
+// the LEGACY incoming create service made on an old row. BR3 hides old rows, and BR28 leaves the shipment save as the only
+// create path, which writes the DIRECT rule on item rows. The rule `LEGACY` has no item row to prove it on.
 
 describe("T07: held-lock races on the PO row", () => {
     const capacityUsed = async (poId: string) => {

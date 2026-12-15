@@ -7,11 +7,15 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { cleanupTracking, seedTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { receiveLinked, seedLinkedIncoming } from "./incoming.direct.fixture.js";
-import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, seedQcWarehouse, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { seedOrderedPo } from "../../purchase/receipt/receipt.fixtures.js";
+import { seedOldRowIncoming } from "../qc-old-row.fixture.js";
+import { cleanupDirectScenario, receiveLinked, seedLinkedIncoming } from "./incoming.direct.fixture.js";
+import { jakartaDate, seedQcWarehouse, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // bun test --serial src/test/qc/incoming/incoming.arrival.test.ts
-// AB5 (the old create path is refused) and the QC list row of a shipment incoming (shipment-arrival BR19, AC24).
+// AB5 (the old create path is refused) and the QC list row of a shipment incoming (shipment-arrival BR19, AC24), on item rows
+// (S4-2b T11). The old-row incoming of the last case proves BR3 (hidden from the list); it replaces the case that created a
+// shipment-less incoming through the LEGACY create (L234).
 // The QC cancel no longer reopens a shipment: it refuses a linked incoming (incoming.shipment-guard.test.ts).
 const BASE = "/api/app/qc/incoming";
 const LOCAL_PURCHASE = [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];
@@ -23,10 +27,7 @@ beforeAll(async () => {
     });
 });
 
-const cleanup = async () => {
-    await cleanupTracking();
-    await cleanupQcIncoming();
-};
+const cleanup = cleanupDirectScenario;
 beforeEach(cleanup);
 afterEach(cleanup);
 
@@ -102,10 +103,14 @@ describe("AC24 BR19: the QC list row of a shipment incoming", () => {
         expect(row.shipment?.overdue_days).toBeNull();
     });
 
-    test("an incoming without a shipment has shipment null", async () => {
-        const ctx = await seedQcContext({});
-        const created = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
+    test("BR3: an old-row incoming (no item, no shipment) is absent from the list", async () => {
+        const oldPo = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
+        const old = await seedOldRowIncoming(oldPo);
+        const linked = await seedLinkedIncoming();
 
-        expect((await rowOf(created.incoming.slug)).shipment ?? null).toBeNull();
+        const { items } = await incomingService.list(QueryQCIncomingSchema.parse({ take: "50" }), SYSTEM_ACTOR);
+
+        expect(items.some((item) => item.slug === old.incoming_slug)).toBe(false);
+        expect(items.some((item) => item.slug === linked.incoming.slug)).toBe(true);
     });
 });

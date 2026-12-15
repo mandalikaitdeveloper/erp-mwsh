@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { Client } from "pg";
 import { cleanupTracking } from "../../purchase/tracking/tracking.fixture.js";
+import { cleanupShipping } from "../../purchase/tracking/tracking.shipping.fixture.js";
 import { cleanupQcCoverageWarehouses, cleanupQcRows } from "../qc.fixture.js";
+import { cleanupQcItemFixture } from "../qc-item.fixture.js";
 import {
     checkViolation,
     connectTestClient,
@@ -68,6 +70,8 @@ afterAll(async () => {
     await db.end();
     await cleanupQcRows();
     await cleanupTracking();
+    await cleanupShipping();
+    await cleanupQcItemFixture();
     await cleanupQcCoverageWarehouses();
 });
 

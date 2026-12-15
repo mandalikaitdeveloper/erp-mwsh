@@ -2,37 +2,25 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import {
-    balanceOf,
-    cleanupQcIncoming,
-    createInput,
-    jakartaDate,
-    jakartaPeriod,
-    seedQcContext,
-    SYSTEM_ACTOR,
-    type QcContext,
-} from "./incoming.fixture.js";
-import { attachSjFile } from "../qc.fixture.js";
+import { SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { cleanupDirectScenario } from "./incoming.direct.fixture.js";
+import { itemMovements, qcQty, receiveAtQc, seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
 
-// Change 2 (BR12-BR14): a COUNT correction carries one replacement count and runs as one transaction.
-beforeEach(cleanupQcIncoming);
+// Change 2 (BR12-BR14): a COUNT correction carries one replacement count and runs as one transaction. S4-2b T13: the item incoming at
+// Q (BR14): the counted quantity is GOOD at Q in the item ledger, and the supplier coverage follows the count.
+beforeEach(cleanupDirectScenario);
 afterEach(async () => {
     setSystemTime();
-    await cleanupQcIncoming();
+    await cleanupDirectScenario();
 });
 
 type Incoming = Awaited<ReturnType<typeof incomingService.receive>>["incoming"];
 type CountRow = { matches_sj: boolean; actual_qty?: number; reason?: string; over_receipt_reason?: string };
+type QcContext = ItemQcContext;
 
 const receivedLot = async (ctx: QcContext, sjQty: number, receivedQty: number): Promise<Incoming> => {
-    const { incoming } = await incomingService.create(createInput(ctx, {
-        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: sjQty }],
-    }), SYSTEM_ACTOR);
-    await attachSjFile(incoming.slug);
-    return (await incomingService.receive(incoming.slug, {
-        expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: receivedQty }],
-    }, SYSTEM_ACTOR)).incoming;
+    const created = await shipToQc(ctx, sjQty);
+    return receiveAtQc(ctx, created.slug, [{ qty: receivedQty }]);
 };
 
 const lotOf = (incoming: Incoming) => incoming.items![0]!.lots[0]!;
@@ -67,7 +55,7 @@ const snapshot = async (ctx: QcContext, incoming: Incoming) => {
         po,
         open: coverage?.open_qty.toNumber(),
         lot: { hold: Number(lot.hold_qty), accepted: Number(lot.accepted_qty), version: lot.version, counted_at: lot.counted_at },
-        movements: await prisma.stockMovement.count({ where: { entity_id: ctx.po.rm_ids[0]! } }),
+        movements: await itemMovements(ctx),
         coverageRows: await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: ctx.po.po_id } }),
         counts: await prisma.qCCount.count({ where: { lot_id: lot.id } }),
         corrections: await prisma.qCIncomingCorrection.count({ where: { incoming: { slug: incoming.slug } } }),
@@ -77,7 +65,7 @@ const snapshot = async (ctx: QcContext, incoming: Incoming) => {
 
 describe("Koreksi Hitung with a replacement count (BR12)", () => {
     test("AC24: one request reverses the 27 and records 28; HOLD becomes 28 and the lot stays counted", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 30, 30);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 27, reason: "Kurang 3" });
 
@@ -88,7 +76,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
         expect(lotOf(incoming).counts).toHaveLength(2);
         expect(lotOf(incoming).counts[0]?.reversed).toBe(true);
         expect(lotOf(incoming).counts[1]).toMatchObject({ actual_qty: 28, previous_qty: 30, delta_qty: -2, reversed: false });
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(28);
+        expect(await qcQty(ctx, 0)).toBe(28);
         const [coverage] = await loadSupplierCoverage(prisma, [ctx.po.po_id]);
         expect(coverage?.open_qty.toNumber()).toBe(72);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } });
@@ -97,7 +85,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
     });
 
     test("AC25: Sesuai Diterima records 30 with delta 0 against the SJ reference 32", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 32, 30);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 27, reason: "Kurang 5" });
 
@@ -105,11 +93,11 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
 
         expect(lotOf(incoming).counts[1]).toMatchObject({ expected_qty: 32, previous_qty: 30, actual_qty: 30, delta_qty: 0, reversed: false });
         expect(lotOf(incoming)).toMatchObject({ accepted_qty: 30, hold_qty: 30 });
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(30);
+        expect(await qcQty(ctx, 0)).toBe(30);
     });
 
     test("AC26, AB8: an over-receipt refusal of the replacement rolls back the reversal; HOLD and coverage stay", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 90, 90);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 88, reason: "Kurang 2" });
         const before = await snapshot(ctx, counted);
@@ -122,18 +110,9 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
     });
 
     test("AC27, AB7: a replacement for another lot gives 422 and nothing changes", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
-        const { incoming: created } = await incomingService.create(createInput(ctx, {
-            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
-        }), SYSTEM_ACTOR);
-        await attachSjFile(created.slug);
-        const received = (await incomingService.receive(created.slug, {
-            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-            items: [
-                { po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 40, supplier_batch: "B-1" },
-                { po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 60, supplier_batch: "B-2" },
-            ],
-        }, SYSTEM_ACTOR)).incoming;
+        const ctx = await seedItemQcContext({ ordered: [100] });
+        const created = await shipToQc(ctx, 100);
+        const received = await receiveAtQc(ctx, created.slug, [{ qty: 40, batch: "B-1" }, { qty: 60, batch: "B-2" }]);
         const [first, second] = received.items![0]!.lots;
         const counted = (await incomingService.recordCounts(received.slug, {
             expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
@@ -148,7 +127,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
     });
 
     test("a stale replacement lot version gives 409 STALE_VERSION and nothing changes", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 30, 30);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 27, reason: "Kurang 3" });
         const before = await snapshot(ctx, counted);
@@ -159,7 +138,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
     });
 
     test("AC28: a lot with a decision keeps the downstream refusal and nothing changes", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 30, 30);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 27, reason: "Kurang 3" });
         const { incoming: decided } = await incomingService.recordDecisions(counted.slug, {
@@ -174,7 +153,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
     });
 
     test("a replacement below the reference without a reason gives 422 on count_items.0.reason and changes nothing", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 30, 30);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 27, reason: "Kurang 3" });
         const before = await snapshot(ctx, counted);
@@ -185,7 +164,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
     });
 
     test("AB9: an identical replay returns the stored result; the same key with another replacement gets 409", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 30, 30);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 27, reason: "Kurang 3" });
         const input = correctionOf(counted, { matches_sj: false, actual_qty: 28, reason: "Salah hitung" });
@@ -203,7 +182,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
     });
 
     test("a correction without a replacement still reverses only (existing behavior)", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 30, 30);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 27, reason: "Kurang 3" });
 
@@ -217,7 +196,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
 describe("Over-receipt reason at the field (BR14)", () => {
     // AC30 on a COUNT incoming (the receipt flow of production): incoming.count-correction.coverage.test.ts.
     test("the replacement of a Koreksi Hitung gives the same 422 detail path", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 90, 90);
         const counted = await countOf(received, { matches_sj: true });
 
