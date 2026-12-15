@@ -21,6 +21,21 @@ Design decisions (`frontend-design` steps 1–8):
 
 Revision 2026-11-28 ([ux-flow](../ux-flow/ui.md), implemented): "Dipasok dari" has no "Ubah" and the dialog "Ubah Gudang Pemasok" is gone; "Outlet yang Disuplai" gets its own "Ubah" dialog. The rows below that name the "Dipasok dari" edit are history.
 
+Revision 2026-12-15 (S4-2 scope addition, requirements, SA part A; Ready PENDING; README BR9–BR13):
+
+- Detail Gudang header: a badge "Gudang Utama RM" or "Gudang Utama FG" next to the status for the holder (AC16).
+- Detail Gudang header action "Jadikan Gudang Utama" for a user with `warehouse:update` and `warehouse:read`
+  (hidden otherwise, AC19). It shows only for a live `STANDARD` Warehouse without a mark. It opens a dialog with one
+  choice, RM or FG, limited to the types of the Warehouse (BR9). When another Warehouse holds the chosen mark, the
+  dialog names it and says the mark moves (BR10). One primary action "Simpan". A 409 `WAREHOUSE_HAS_SUPPLY` shows
+  the supplier names in the dialog (BR12, AC21).
+- The Gudang list shows the badge in the name column, so the administrator finds the main Warehouses (AC16).
+- Tab "Jaringan Pasokan" of a main Warehouse: "Dipasok dari" shows the text "Gudang utama tidak dipasok gudang lain"
+  instead of a list (BR12). The dialog "Ubah Gudang yang Dipasok" of another Warehouse does not offer a main
+  Warehouse (AC20).
+- "Hapus" and the type or role edit of a main Warehouse show the 409 message "Pindahkan gudang utama dulu" (BR13, AC23).
+- List loading mode: no new list screen.
+
 ## Screen flow
 
 ```mermaid

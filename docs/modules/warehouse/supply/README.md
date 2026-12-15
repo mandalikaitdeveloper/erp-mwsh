@@ -8,6 +8,11 @@ Docs: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). 
 
 Revision 2026-11-28 (implemented on `feature/warehouse-ui-flow`, [ux-flow](../ux-flow/README.md)): "Dipasok dari" is read only; the relation is set only from the supplying Warehouse (ux-flow BR7, A1). "Outlet yang Disuplai" is edited only in Detail Gudang (ux-flow BR8–BR12, BR23–BR25); `supplied_from_warehouse_slugs` left the API (ux-flow api.md C2).
 
+Revision 2026-12-15 (S4-2 scope addition, branch `feature/item-s4-2-qc`, discovery, Ready PENDING): the main
+Warehouse mark "Gudang Utama RM" and "Gudang Utama FG", and the rule that a main Warehouse is never the receiver of a
+relation. Rows BR9–BR13, AC16–AC24, and AB7–AB9 are new. Reader: [po-qc-items](../../purchase/po-qc-items/README.md)
+BR13, BR34, BR38, BR44. Status: planned (S4-2).
+
 Revision 2026-12-04 (decision l, [item-stock S7c1 plan](../../../plans/2026-12-04-item-stock-s7c1.md)): a relation may join Warehouses of different types. BR2 drops the shared-type part, BR8 retires, and AC4, AC11, AC14, AC15, and AB6 change as their rows state. Status: planned (T29, T30).
 
 ## Purpose
@@ -96,6 +101,11 @@ Out of scope:
 | BR6 | A Warehouse with a relation cannot change its stock role away from `STANDARD`. | BR2 | service | implemented |
 | BR7 | The Warehouse relation and the Outlet supply are independent. A Warehouse may supply Warehouses and Outlets at once; a change of one never changes the other. | user clarification 2026-11-22 | service, web | implemented |
 | BR8 | A Warehouse cannot remove a type while a remaining relation partner would then share no type with it. The refusal names those partners. | BR2; DESIGN review r2 S2-F1 | service | retired (decision l, 2026-12-04) |
+| BR9 | A Warehouse may hold the main mark of one Warehouse type: "Gudang Utama RM" (RAW_MATERIAL) or "Gudang Utama FG" (FINISH_GOODS). At most one Warehouse holds each mark, and a Warehouse holds at most one mark, also when its type list has both types. The holder is a live `STANDARD` Warehouse whose type list includes the type of the mark. A request that breaks this is refused with 422, and nothing changes | User, 2026-12-15 (S4-2 scope addition point 2: "exactly one main RM and one main FG"; "not both") | service, DB | planned (S4-2) |
+| BR10 | A holder of `warehouse:update` with the scope "Semua gudang" sets a mark in Detail Gudang. A set on Warehouse B moves the mark from its holder A in one transaction, so two holders never exist, also for two parallel requests. After the first set, a mark is never removed without a new holder. Each set writes the activity log of both Warehouses | User, 2026-12-15 (point 2: atomic move); BR3; access-scope BR6; precedent `sampling-standard.service.ts:195-199` | route, service, DB | planned (S4-2) |
+| BR11 | The migration sets no mark and changes no Warehouse row. Until the administrator sets a mark, the Purchase saves that need it are refused ([po-qc-items](../../purchase/po-qc-items/README.md) BR34) | User, 2026-12-15 (point 2); data-preserving migration | DB | planned (S4-2) |
+| BR12 | A main Warehouse supplies other Warehouses and outlets, but it is never the receiver of a relation. A relation save that names a main Warehouse as the receiver, from either side, is refused with 400 `WAREHOUSE_SUPPLY_INVALID`, and no relation changes. A mark set on a Warehouse that has "Dipasok dari" rows is refused with 409 `WAREHOUSE_HAS_SUPPLY`, with the supplier names. So no GOOD transfer goes into a main Warehouse (transfer BR34). Inbound paths without a relation stay: REJECT and RETURN on the reverse route (item-stock BR71), outlet RETURN (item-stock BR78), and `Penyerahan` from the QC Warehouse (po-qc-items BR38) | User, 2026-12-15 (point 3) | service | planned (S4-2) |
+| BR13 | A main Warehouse cannot move to the trash, remove the type of its mark, or change its stock role; each is refused with 409, with the message to move the mark first | User, 2026-12-15 (point 2: "exactly one"); BR5, BR6 pattern | service | planned (S4-2) |
 
 ## Acceptance criteria
 
@@ -121,6 +131,21 @@ Example data: Warehouses A, B, and C (RM, `STANDARD`), F (FG only, `STANDARD`), 
 | AC14 | BR8 | Retired (decision l, 2026-12-04). Given B (RM and FG) supplied from A (RM only), when a request sets the type of B to FG only, with no relation field, then 409 `WAREHOUSE_HAS_SUPPLY` naming A, and B keeps RM and FG. When the request also sets "Gudang yang Dipasok" of B to F (FG) and keeps "Dipasok dari", then the same 409 | `-` | service test |
 | AC15 | BR8 | Retired (decision l, 2026-12-04). Given A and B (both RM and FG) and B supplied from A, when one request sets A to RM only and a parallel request sets B to FG only, then one commits and the other gets 409 `WAREHOUSE_HAS_SUPPLY`; A and B still share a type | `-` | service test (held-lock race) |
 
+Example data for AC16–AC24 (S4-2): A and B (RM, `STANDARD`), C (RM, `STANDARD`), F and G (FG, `STANDARD`), H (RM and
+FG, `STANDARD`), Q (the QC Warehouse). No mark is set unless the row says so.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC16 | BR9, BR10 | Given no main RM, when the administrator sets "Gudang Utama RM" on A, then A shows the mark; when the administrator then sets it on B, then B shows it, A does not, and exactly one Warehouse holds it | `/warehouse/b` | route test, QA black box |
+| AC17 | BR9 | Given F main FG, when the administrator sets "Gudang Utama FG" on A (RM only), "Gudang Utama RM" on Q, or "Gudang Utama RM" on a trashed Warehouse, then 422 each; given H main FG, when the administrator sets "Gudang Utama RM" on H, then 422 and H keeps only the FG mark | `/warehouse/a` | route test |
+| AC18 | BR10 | Given A main RM, when two administrators set "Gudang Utama RM" on B and on C at the same time, then both commit one after the other, and exactly one of B and C holds the mark at the end | – | service test (held-lock race) |
+| AC19 | BR10 | Given A main RM, when the administrator removes the mark from A without a new holder, then 422, and A keeps it; a token with `warehouse:read:a` and `warehouse:update` gets 403 | `/warehouse/a` | route test |
+| AC20 | BR12 | Given A main RM, when the administrator sets "Gudang yang Dipasok" of C to A, then 400 `WAREHOUSE_SUPPLY_INVALID`, and no relation changes; when the administrator sets "Gudang yang Dipasok" of A to C, then 200, and C shows "Dipasok dari: A" | `/warehouse/c` | route test |
+| AC21 | BR12 | Given B supplied from C, when the administrator sets "Gudang Utama RM" on B, then 409 `WAREHOUSE_HAS_SUPPLY` naming C; after the relation is removed, the set passes | `/warehouse/b` | route test |
+| AC22 | BR12 | Given A main RM and C supplied from A, with FG item X at C in REJECT 5 and GOOD 5, when a user creates a transfer from C to A with one REJECT line of 5, then it passes (item-stock BR71); a transfer from C to A with a GOOD line is refused with 400 `STOCK_TRANSFER_ROUTE_INVALID` | `/warehouse/transfer` | service test |
+| AC23 | BR13 | Given A main RM, when the administrator moves A to the trash, removes RAW_MATERIAL from A, or changes its stock role, then 409 each, and A is unchanged; after the mark moves to B, the trash move of A passes when no other rule refuses it | `/warehouse/a` | route test |
+| AC24 | BR11 | Given A, B, F, and Q before the migration, when the migration runs, then no Warehouse holds a mark, and every other column keeps its value | – | migration test |
+
 QA scope: report needed: black box AC1–AC15, white box BR1–BR8 (in the transfer QA report
 `docs/qa/2026-11-22-warehouse-transfer.md`, one branch).
 
@@ -134,6 +159,9 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR8 (in the trans
 | AB4 | Cross-scope read | A reader with only `warehouse:read:b` requests Detail Gudang A to read its relations | 404 `NOT_FOUND`; A is not listed as a link | BR4, access-scope BR4 | `warehouse.supply.routes.test.ts` (AB4) | implemented |
 | AB5 | Parallel side edits | Two administrators save "Gudang yang Dipasok" of A and "Dipasok dari" of B at once | Both saves lock A and B in sorted id order; the second runs after the first; no unique error reaches the user | BR3, D14 | `warehouse.supply.service.test.ts` → parallel edits (AB5) | implemented |
 | AB6 | Parallel type narrowing | Two administrators narrow the types of A and B, which supply each other, at the same time | No refusal (decision l, 2026-12-04). The partner rows stay locked with the edited row in sorted id order, so the two updates run one after the other. Both updates commit | BR8, D14 | `warehouse.supply.service.test.ts` → type race (AB6), changed by T29 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md, T29 `85c5f0b87`) |
+| AB7 | Two main Warehouses | Two administrators set one mark on two Warehouses at once, or a request sets both marks on one Warehouse | One holder per mark and one mark per Warehouse | BR9, BR10, D14 | AC17, AC18 | planned (S4-2) |
+| AB8 | GOOD into a main Warehouse by a relation | A relation save names a main Warehouse as the receiver, so a GOOD transfer can go into it | 400 `WAREHOUSE_SUPPLY_INVALID`; no relation | BR12 | AC20 | planned (S4-2) |
+| AB9 | Main Warehouse lost | The main Warehouse goes to the trash or loses its type, and Purchase has no destination | 409; the mark moves first | BR13 | AC23 | planned (S4-2) |
 
 ## SOP decisions
 
@@ -154,16 +182,16 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR8 (in the trans
 | C1 | Problem and outcome | Clear | user 2026-11-22 (B) |
 | C2 | Actors, permissions, scope | Clear | user 2026-11-22 (B: `warehouse:update`, no new key); access-scope BR6 |
 | C3 | Scope and non-goals | Clear | user 2026-11-22 (DRP, outlet clarification) |
-| C4 | Rules and examples | Clear | BR1–BR8, AC1–AC15 |
+| C4 | Rules and examples | Clear | BR1–BR8, AC1–AC15; S4-2: BR9–BR13, AC16–AC24 (user, 2026-12-15) |
 | C5 | Data, lifecycle, delete strategy | Clear | user (B: decide soft delete, restore, clean like the outlet rows); BR5; `data.md` |
 | C6 | States and transitions | N/A | A relation has no status |
 | C7 | UX flow and list mode | Clear | `ui.md`; no list screen |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB6 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB9 |
 | C9 | Integrations and background work | N/A | No job, sheet, or integration API change; the integration Warehouse reply does not change |
 | C10 | Non-functional, privacy, compliance | Clear | No personal data; A2 |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `api.md` → Contract changes |
 | C12 | Terminology | Clear | "Dipasok dari", "Gudang yang Dipasok" (user) |
-| C13 | Completion signal | Clear | AC1–AC15 |
+| C13 | Completion signal | Clear | AC1–AC24 |
 
 ## Clarifications
 
@@ -211,11 +239,26 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR8 (in the trans
   Relation save). A removed type is checked against every remaining partner, also in a request
   without a relation field (BR8). The type part of A8 is retired (decision l, 2026-12-04).
 
+### Session 2026-12-15 (S4-2 main Warehouse)
+
+- Request (user, 2026-12-15, recorded in [po-qc-items](../../purchase/po-qc-items/README.md) → Clarifications →
+  Session 2026-12-15 (S4-2 warehouse main and QC Warehouse), points 2 and 3): one main RM and one main FG
+  Warehouse; one mark per Warehouse; an atomic move; no mark from the migration; a main Warehouse is never supplied,
+  except returns and `Penyerahan`. Applied: BR9–BR13, AC16–AC24, AB7–AB9.
+- Decision (SA, no question): the mark is Warehouse master data next to the relation, so its rows live here.
+  Purchase and QC read it (po-qc-items BR13, BR34, BR38, BR44).
+- Decision (SA, from "exactly one", no question): after the first set a mark only moves (BR10), and the main
+  Warehouse cannot go to the trash or lose its type (BR13), as BR5 and BR6 guard a relation.
+
 ## Ready
 
 Ready: 2026-11-22, user (answers in session) — the Definition of Ready holds (`feature-discovery`
 step 7). The ASSUMPTION rows A1–A8 apply as written and the start bundle shows them.
 
+S4-2 scope addition Ready: PENDING user (2026-12-15), with po-qc-items. Open questions for ARC: the data shape of
+the mark, the partial unique per type, the lock order of the move with the relation save (D14), and the 422 codes of
+BR9 and BR10. No open question for the user on these rows.
+
 ## Open questions
 
-- None. Open items are the ASSUMPTION rows A1–A8.
+- None. Open items are the ASSUMPTION rows A1–A8. S4-2: see po-qc-items → Ready.
