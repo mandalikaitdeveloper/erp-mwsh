@@ -3,7 +3,7 @@
 Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md); precedent: [S3b data](../../forecast/rm-items/data.md).
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a and S4-2b implemented, S4-2c planned (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Migrations:
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a, S4-2b, and S4-2c implemented (S4-2 complete) (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Migrations:
 
 - **S4-1** `20261214140000_po_qc_item_key` (implemented): the item key and the line unit on the PO line, the item key on the QC chain, and the
   removal of the integration purchase order scopes from stored API keys. Additive for the key chain: no table is
@@ -17,7 +17,7 @@ Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-
   `Penyerahan` tables, the per-row posting columns of the goods issue, and the new QC audit event kinds. Replaces the
   name `purchase_receipt_item_stock_link` of the S4-1 plan (N5). No row is updated.
 - **S4-2 M2b** `20261215110000_qc_return_posting_nullable` (implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)), phase P2, plan N3): `qc_returns.posting_group_id` drops NOT NULL, because an item LOAN return posts no stock (BR33). One `ALTER COLUMN ... DROP NOT NULL`; old rows keep their value.
-- **S4-2 M3** `qc_warehouse_reject_flows` (planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)), phase P4): the REJECT release table, `released_qty` on the
+- **S4-2 M3** `qc_warehouse_reject_flows` (implemented ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)), phase P4): the REJECT release table, `released_qty` on the
   goods issue lines, and the disposal changes for RM items at the QC Warehouse. Existing rows get the column defaults
   only.
 
@@ -113,7 +113,7 @@ gets one more check: an item with PO lines answers 409 `ITEM_HAS_PURCHASE` befor
 
 ## S4-2 model
 
-Status of this section and the sections below: P1 implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)); P2 implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)); P4 planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Phase per item: P1, P2, or P4 ([flow.md → Delivery](flow.md#delivery-s4-2)).
+Status of this section and the sections below: P1 implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)); P2 implemented ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)); P4 implemented ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)). Phase per item: P1, P2, or P4 ([flow.md → Delivery](flow.md#delivery-s4-2)).
 
 ```mermaid
 erDiagram

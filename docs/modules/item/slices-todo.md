@@ -191,7 +191,7 @@ The recommendation computes the need in the recipe unit, converts it to the stoc
 |---|---|---|---|
 | 1 | S8 Forecast FG (with Settings, Sales Analytics, and the integration forecast group) | F1; item issuance and item stock (done). Task 1: the S0.1 baseline of the integration forecast group | The default RM Recommendation mode reads the FG forecast × BOM. |
 | 2 | S3b RM Recommendation | S8, F1 | It reads the FG forecast, the item recipe, and the item stock. Its Work Orders feed the PO. |
-| 3 | S4 PO and QC (with the purchase unit, section S4). S4-1 PO done; S4-2a main Warehouse done; S4-2b QC at the QC Warehouse and Penyerahan done (QA joint with S4-2c); S4-2c REJECT exits next | S3b | PO lines are allocated to Work Orders (`po_work_order_allocations`). |
+| 3 | S4 PO and QC (with the purchase unit, section S4). S4-1 PO done; S4-2a main Warehouse done; S4-2b QC at the QC Warehouse and Penyerahan done; S4-2c REJECT exits done (S4-2 complete; QA joint for S4-2b and S4-2c, Next: QA) | S3b | PO lines are allocated to Work Orders (`po_work_order_allocations`). |
 | 4 | S9 Prodev and Forecast Discontinue | S8, S3b | Both read the forecast and the recipe, and write Work Orders. |
 | 5 | S5 pair removal | S3b, S4 | The pair lives in the RM planning, the PO, and the QC handover. |
 | 6 | S10 Outlet and POS | S8 | The old outlet upload and safety stock feed the FG forecast. |
@@ -368,7 +368,7 @@ The largest single module: 19 API files, 3 shared files, 30 API test files, 11 w
 
 ### S4 — PO and QC accept FG items (migrate)
 
-Rewritten at its discovery (2026-12-11): [PO and QC on items README](../purchase/po-qc-items/README.md) holds the scope, the BR and AC rows, and the intended differences. Split: S4-1 PO is done ([plan](../../plans/2026-12-11-item-s4-1-po.md), implemented on `feature/item-s4-po-qc`; the integration purchase order is removed, BR19). S4-2 QC follows on `feature/item-s4-2-qc`: S4-2a (main Warehouse) and S4-2b (QC on items at the QC Warehouse, `Penyerahan`) are done ([plan S4-2b](../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)); S4-2c (REJECT exits: release, disposal, opname at the QC Warehouse) is next, and QA runs for S4-2b and S4-2c together. The checklist below is history.
+Rewritten at its discovery (2026-12-11): [PO and QC on items README](../purchase/po-qc-items/README.md) holds the scope, the BR and AC rows, and the intended differences. Split: S4-1 PO is done ([plan](../../plans/2026-12-11-item-s4-1-po.md), implemented on `feature/item-s4-po-qc`; the integration purchase order is removed, BR19). S4-2 QC follows on `feature/item-s4-2-qc`: S4-2a (main Warehouse) and S4-2b (QC on items at the QC Warehouse, `Penyerahan`) are done ([plan S4-2b](../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)); S4-2c (REJECT exits: release, disposal, opname at the QC Warehouse) is done, so S4-2 is complete; QA runs for S4-2b and S4-2c together. The checklist below is history.
 
 In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 

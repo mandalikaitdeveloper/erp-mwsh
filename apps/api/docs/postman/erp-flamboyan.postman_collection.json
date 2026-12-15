@@ -283,6 +283,10 @@
     {
       "key": "notification_slug",
       "value": ""
+    },
+    {
+      "key": "qc_release_slug",
+      "value": ""
     }
   ],
   "item": [
@@ -3702,6 +3706,39 @@
               }
             },
             {
+              "name": "Locations Item Stock FG (Pemusnahan, purpose=disposal)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/locations?purpose=disposal",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock",
+                    "fg",
+                    "locations"
+                  ],
+                  "query": [
+                    {
+                      "key": "purpose",
+                      "value": "disposal"
+                    }
+                  ]
+                },
+                "description": "Same lookup with purpose=disposal: adds the QC Warehouse to the STANDARD Warehouses. Only the disposal form sends it (BR50). Needs warehouse:item-stock:fg:read."
+              }
+            },
+            {
               "name": "Adjust Item Stock FG",
               "request": {
                 "method": "POST",
@@ -4659,6 +4696,355 @@
               ]
             },
             {
+              "name": "Pemusnahan RM (Gudang QC)",
+              "description": "RM disposal of REJECT stock: request, change, cancel, approve (S7e, ADR 0027).",
+              "item": [
+                {
+                  "name": "Riwayat Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal?search=DSP&status=WAITING_APPROVAL&page=1&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal"
+                      ],
+                      "query": [
+                        {
+                          "key": "search",
+                          "value": "DSP",
+                          "disabled": true
+                        },
+                        {
+                          "key": "status",
+                          "value": "WAITING_APPROVAL",
+                          "disabled": true
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    },
+                    "description": "Riwayat Pemusnahan (paged). Needs rm:read and rm:dispose or rm:approve-dispose. Status: WAITING_APPROVAL, APPROVED, or CANCELLED."
+                  }
+                },
+                {
+                  "name": "Pilihan Item Pemusnahan RM",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/item-options?location_slug=gudang-qc&search=GOR&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "item-options"
+                      ],
+                      "query": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-qc"
+                        },
+                        {
+                          "key": "search",
+                          "value": "GOR",
+                          "disabled": true
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    },
+                    "description": "RM items with REJECT Sisa above 0 at one Warehouse. Needs rm:dispose. take is at most 100."
+                  }
+                },
+                {
+                  "name": "Buat Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"location_slug\": \"gudang-qc\",\n  \"occurred_on\": \"{{reject_occurred_on}}\",\n  \"reason\": \"Rusak tidak layak\",\n  \"notes\": \"Opsional\",\n  \"lines\": [\n    {\n      \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n      \"qty\": 1.5\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    },
+                    "description": "Request a disposal at the QC Warehouse (BR47); a line takes up to 2 decimals in the item unit of RM REJECT stock. Status becomes WAITING_APPROVAL. Needs rm:dispose. 201 new; 200 replayed."
+                  }
+                },
+                {
+                  "name": "Detail Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}"
+                      ]
+                    },
+                    "description": "One disposal: header, lines with REJECT on hand and reserved, approval and cancel data, and attachments. Needs rm:read."
+                  }
+                },
+                {
+                  "name": "Ubah Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"occurred_on\": \"{{reject_occurred_on}}\",\n  \"reason\": \"Rusak tidak layak\",\n  \"notes\": \"Opsional\",\n  \"lines\": [\n    {\n      \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n      \"qty\": 3\n    }\n  ]\n}"
+                    },
+                    "description": "Changes a WAITING_APPROVAL disposal. Replaces the lines and moves the reservation. Needs rm:dispose and expected_version."
+                  }
+                },
+                {
+                  "name": "Batal Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}/cancel",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}",
+                        "cancel"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"reason\": \"Salah input\"\n}"
+                    },
+                    "description": "Cancels a WAITING_APPROVAL disposal. Status becomes CANCELLED. Needs rm:dispose and expected_version."
+                  }
+                },
+                {
+                  "name": "Setujui Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}/approve",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}",
+                        "approve"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1\n}"
+                    },
+                    "description": "Approves a disposal with an attachment. Posts the movements. Needs rm:approve-dispose. Not allowed in an act-as session."
+                  }
+                },
+                {
+                  "name": "Upload Attachment Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}/attachments",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}",
+                        "attachments"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "title",
+                          "value": "Bukti pemusnahan",
+                          "type": "text"
+                        },
+                        {
+                          "key": "idempotency_key",
+                          "value": "{{$guid}}",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    },
+                    "description": "Adds one file to a disposal. Allowed only while WAITING_APPROVAL. multipart/form-data with file, title, and idempotency_key. Needs rm:dispose."
+                  }
+                },
+                {
+                  "name": "Download Attachment Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}/attachments/{{item_stock_disposal_attachment_slug}}/download",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}",
+                        "attachments",
+                        "{{item_stock_disposal_attachment_slug}}",
+                        "download"
+                      ]
+                    },
+                    "description": "A presigned download link for one file of a disposal. Answers { url, expires_at }. Needs rm:read and rm:dispose or rm:approve-dispose."
+                  }
+                }
+              ]
+            },
+            {
               "name": "Report CSV Item Stock FG (Daftar)",
               "request": {
                 "method": "POST",
@@ -5012,6 +5398,39 @@
                   ]
                 },
                 "description": "Lookup of the live STANDARD Warehouses (no QC, no \"Dalam Perjalanan\", no Trash). Needs warehouse:item-stock:rm:read. More than 500 Warehouses answers 400 STOCK_LOCATIONS_TOO_MANY."
+              }
+            },
+            {
+              "name": "Locations Item Stock RM (Pemusnahan, purpose=disposal)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/locations?purpose=disposal",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock",
+                    "rm",
+                    "locations"
+                  ],
+                  "query": [
+                    {
+                      "key": "purpose",
+                      "value": "disposal"
+                    }
+                  ]
+                },
+                "description": "Same lookup with purpose=disposal: adds the QC Warehouse to the STANDARD Warehouses. Only the disposal form sends it (BR50). Needs warehouse:item-stock:rm:read."
               }
             },
             {
@@ -24677,6 +25096,128 @@
                       "if (item) { pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug); pm.collectionVariables.set(\"qc_lot_version\", String(item.lot.version)); }",
                       "if (item && item.returns.length) pm.collectionVariables.set(\"qc_return_slug\", item.returns[item.returns.length - 1].slug);",
                       "if (item && item.settlements.length) pm.collectionVariables.set(\"qc_settlement_slug\", item.settlements[item.settlements.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Release QC loan return to Good (Lepas ke Good)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/releases",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "releases"
+                  ]
+                },
+                "description": "Moves returned REJECT at the QC Warehouse to GOOD of an FG or RM item (BR48). LOAN issue only. Requires qc:issue:release plus the category key. releases[] sits per issue line. 201 new, 200 replay; 401, 403, 404; 409 STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 QC_RELEASE_QTY_INVALID, QC_ITEM_UNIT_QTY_INVALID; 400 STOCK_INSUFFICIENT.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"issue_item_slug\": \"{{qc_issue_item_slug}}\",\n  \"qty\": 0.6,\n  \"reason\": \"Lolos pengecekan ulang\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug);",
+                      "if (item && item.releases && item.releases.length) pm.collectionVariables.set(\"qc_release_slug\", item.releases[item.releases.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Reverse QC release (Balik Lepas ke Good)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/releases/{{qc_release_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "releases",
+                    "{{qc_release_slug}}",
+                    "reverse"
+                  ]
+                },
+                "description": "Reverses one release, once and whole (BR48). Requires qc:issue:reverse plus the category key. 201 new, 200 replay; 401, 403, 404; 409 QC_RELEASE_ALREADY_REVERSED, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 400 STOCK_INSUFFICIENT.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Salah catat rilis\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug);",
+                      "if (item && item.releases && item.releases.length) pm.collectionVariables.set(\"qc_release_slug\", item.releases[item.releases.length - 1].slug);"
                     ]
                   }
                 }

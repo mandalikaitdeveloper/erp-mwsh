@@ -1,6 +1,6 @@
 # PO and QC on items (item slice S4)
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a implemented, S4-2b implemented, S4-2c designed (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md))
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a implemented, S4-2b implemented, S4-2c implemented (S4-2 complete) (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md))
 S4-2 scope addition 2026-12-15 (Ready 2026-12-15, designed): item arrivals post at the QC Warehouse, a new document
 `Penyerahan` moves GOOD to the main Warehouse, and Purchase sends only to the main RM and main FG Warehouses. Rows
 BR13, BR14, BR27, BR33, AC12–AC16, AC33, AC38–AC43 changed; BR34–BR50, AC45–AC67, AB12–AB17 new. The main Warehouse
