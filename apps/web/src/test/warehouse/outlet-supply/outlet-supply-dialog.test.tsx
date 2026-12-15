@@ -19,7 +19,7 @@ Element.prototype.scrollIntoView ??= () => {};
 // The Warehouse Pusat SBY already supplies Outlet Satu (1).
 const warehouse = {
     slug: "gfg-sby", name: "Pusat SBY", type: ["FINISH_GOODS"], stock_role: "STANDARD", opname_tolerance_pct: 0, address: null,
-    latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
+    latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null, main_kind: null,
     outlets: [{ slug: "outlet-1", name: "Outlet Satu", code: "O1", type: "RETAIL", priority: 1 }],
 } as unknown as ResponseWarehouseDTO; // reason: mock plumbing; only the fields the dialog reads
 

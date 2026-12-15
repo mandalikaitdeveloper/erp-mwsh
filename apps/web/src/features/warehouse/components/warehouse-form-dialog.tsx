@@ -22,13 +22,14 @@ const Form = BaseForm as React.ComponentType<
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { cn } from "@/lib/utils";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import { WAREHOUSE_TYPE, type WarehouseTypeDTO } from "@erp/shared";
 import { useWarehouseForm } from "../use.warehouse";
 import {
     RequestWarehouseSchema,
+    WAREHOUSE_ERROR_CODE,
     type RequestWarehouseDTO,
     type ResponseWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
@@ -92,6 +93,11 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
             onSuccess?.(res);
             onOpenChange(false);
         } catch (error) {
+            // po-qc-items BR35: one QC Warehouse. The message goes under "Peran Stok" and the dialog stays open.
+            if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === WAREHOUSE_ERROR_CODE.WAREHOUSE_QC_INCOMING_EXISTS) {
+                form.setError("stock_role", { type: "server", message: "Gudang QC sudah ada" });
+                return;
+            }
             // handleApiFormError only wires 400-with-details onto fields; any
             // other failure (400 duplicate name, 500, network) returns false and
             // would otherwise vanish — surface it as a toast so the form never

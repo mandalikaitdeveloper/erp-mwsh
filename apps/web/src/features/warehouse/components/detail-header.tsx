@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { History, Trash2 } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
@@ -11,6 +11,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatQuantity } from "@/lib/utils";
 import { WAREHOUSE_STOCK_ROLE_LABELS, WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
+import { WarehouseMainDialog } from "./warehouse-main-dialog";
 
 interface Props {
     warehouse: ResponseWarehouseDTO;
@@ -23,6 +24,9 @@ interface Props {
 /** Object page header: title, status, and "Hapus" or "Pulihkan" only (BR3). Edits live in the Informasi tab. */
 export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onRemove, onRestore }: Props) {
     const isTrashed = warehouse.deleted_at != null;
+    const [mainOpen, setMainOpen] = useState(false);
+    // Supply ui.md → main mark: only a live STANDARD Warehouse without a mark can take it (BR9).
+    const canSetMain = warehouse.stock_role === "STANDARD" && warehouse.main_kind == null;
     return (
         <>
         <ObjectPageHeader
@@ -45,6 +49,14 @@ export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onRe
                             </Button>
                         </Can>
                     ) : (
+                        <>
+                        {canSetMain && (
+                            <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]}>
+                                <Button variant="outline" size="sm" onClick={() => setMainOpen(true)}>
+                                    Jadikan Gudang Utama
+                                </Button>
+                            </Can>
+                        )}
                         <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.delete]}>
                             <ConfirmDialog
                                 trigger={
@@ -59,11 +71,13 @@ export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onRe
                                 onConfirm={onRemove}
                             />
                         </Can>
+                        </>
                     )}
                 </div>
             }
             navigationLabel="Bagian Gudang"
         />
+        {mainOpen && <WarehouseMainDialog open warehouse={warehouse} onOpenChange={setMainOpen} />}
         {warehouse.active_opname && <Alert><AlertDescription><p>Gudang ini sedang stock opname {warehouse.active_opname.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.</p><Link className="text-primary underline" to="/warehouse/stock-opname/$slug" params={{ slug: warehouse.active_opname.slug }}>Lihat opname</Link></AlertDescription></Alert>}
         </>
     );
