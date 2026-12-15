@@ -82,6 +82,7 @@ function warehouse(overrides: Pick<ResponseWarehouseDTO, "slug" | "name"> & Part
         created_at: new Date("2026-01-01"),
         updated_at: new Date("2026-01-02"),
         deleted_at: null,
+        main_kind: null,
         ...overrides,
     };
 }
@@ -141,6 +142,22 @@ describe("WarehouseList layout (list report)", () => {
         expect(screen.getByRole("group", { name: "Toolbar Daftar Gudang" }).textContent).toContain("Gudang di Sampah");
         expect(screen.queryByRole("button", { name: /tambah gudang/i })).toBeNull();
         expect(screen.queryByRole("button", { name: "Muat Ulang Gudang" })).toBeNull();
+    });
+});
+
+describe("WarehouseList main badge (supply AC16)", () => {
+    it("AC16: the name cell of a holder shows its badge, and the other rows show none", () => {
+        hooks.rows = [
+            warehouse({ slug: "grm-pusat", name: "Pusat RM", type: ["RAW_MATERIAL"], main_kind: "RAW_MATERIAL" }),
+            warehouse({ slug: "gfg-pusat", name: "Pusat FG", main_kind: "FINISH_GOODS" }),
+            warehouse({ slug: "gfg-bali", name: "Bali", main_kind: null }),
+        ];
+        render(<WarehouseList />);
+        const rows = screen.getAllByRole("row").slice(1);
+        const nameCell = (index: number) => within(rows[index]).getAllByRole("cell")[0].textContent ?? "";
+        expect(nameCell(0)).toContain("Gudang Utama RM");
+        expect(nameCell(1)).toContain("Gudang Utama FG");
+        expect(nameCell(2)).not.toContain("Gudang Utama");
     });
 });
 

@@ -17,6 +17,8 @@ type LinkedWarehouse = NonNullable<ResponseWarehouseDTO["supplied_from"]>[number
 interface Props { warehouse: ResponseWarehouseDTO }
 
 const SUPPLIED_FROM_EMPTY = "Gudang ini belum punya gudang pemasok. Pemasok diatur di Detail Gudang pemasok, bagian Gudang yang Dipasok.";
+/** BR12: a main Warehouse is never the receiver of a supply relation. */
+const SUPPLIED_FROM_MAIN = "Gudang utama tidak dipasok gudang lain";
 const SUPPLIED_FROM_NOTE = "Pemasok diatur di Detail Gudang pemasok, bagian Gudang yang Dipasok.";
 
 /**
@@ -65,7 +67,7 @@ export function WarehouseNetworkSection({ warehouse }: Props) {
                 <NetworkGroup
                     title="Dipasok dari"
                     count={warehouse.supplied_from?.length ?? 0}
-                    empty={SUPPLIED_FROM_EMPTY}
+                    empty={warehouse.main_kind != null ? SUPPLIED_FROM_MAIN : SUPPLIED_FROM_EMPTY}
                     note={SUPPLIED_FROM_NOTE}
                 >
                     <WarehouseItems items={warehouse.supplied_from ?? []} canRead={canRead} />

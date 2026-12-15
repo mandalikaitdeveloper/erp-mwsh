@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
+import { errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import { WarehouseFormDialog } from "@/features/warehouse/components/warehouse-form-dialog";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
@@ -43,6 +45,33 @@ function renderEdit(warehouse: ResponseWarehouseDTO) {
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+});
+
+describe("WarehouseFormDialog: a main Warehouse keeps its type and role (supply BR13, AC23)", () => {
+    it("AC23: 409 WAREHOUSE_MAIN_LOCKED on a role edit shows the toast Pindahkan gudang utama dulu and keeps the dialog open", async () => {
+        const store = getDefaultStore();
+        store.set(errorAtom, { message: "", details: [] });
+        mutations.update.mockRejectedValue(new ApiClientError(409, "Konflik", { code: "WAREHOUSE_MAIN_LOCKED", message: "Konflik" }));
+        const onOpenChange = vi.fn();
+        render(<WarehouseFormDialog open={true} onOpenChange={onOpenChange} warehouse={{ ...BASE_WAREHOUSE, main_kind: "FINISH_GOODS" }} />);
+        fireEvent.click(screen.getByRole("radio", { name: "QC Incoming" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Pindahkan gudang utama dulu"));
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("AC23: 409 WAREHOUSE_MAIN_LOCKED on a type edit shows the same toast", async () => {
+        const store = getDefaultStore();
+        store.set(errorAtom, { message: "", details: [] });
+        mutations.update.mockRejectedValue(new ApiClientError(409, "Konflik", { code: "WAREHOUSE_MAIN_LOCKED", message: "Konflik" }));
+        render(<WarehouseFormDialog open={true} onOpenChange={vi.fn()} warehouse={{ ...BASE_WAREHOUSE, main_kind: "FINISH_GOODS" }} />);
+        fireEvent.click(screen.getByRole("checkbox", { name: "Raw Material" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "Finished Goods" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Pindahkan gudang utama dulu"));
+    });
 });
 
 const QC_EXISTS_MESSAGE = "Gudang QC sudah ada";

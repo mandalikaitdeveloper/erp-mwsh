@@ -134,4 +134,22 @@ describe("WarehouseDetailHeader: Jadikan Gudang Utama (AC16, AC19)", () => {
     });
 });
 
+describe("WarehouseDetailHeader main badge (supply AC16)", () => {
+    it("AC16: shows the badge Gudang Utama RM for the RM holder", () => {
+        renderHeader({ ...BASE_WAREHOUSE, type: ["RAW_MATERIAL"], main_kind: "RAW_MATERIAL" });
+        expect(screen.getByText("Gudang Utama RM")).toBeDefined();
+        expect(screen.queryByText("Gudang Utama FG")).toBeNull();
+    });
+
+    it("AC16: shows the badge Gudang Utama FG for the FG holder", () => {
+        renderHeader({ ...BASE_WAREHOUSE, main_kind: "FINISH_GOODS" });
+        expect(screen.getByText("Gudang Utama FG")).toBeDefined();
+    });
+
+    it("AC16: shows no badge without a mark", () => {
+        renderHeader(BASE_WAREHOUSE);
+        expect(screen.queryByText(/^Gudang Utama (RM|FG)$/)).toBeNull();
+    });
+});
+
 it("shows the active opname and its link", () => { renderHeader({ ...BASE_WAREHOUSE, active_opname: { slug: "so-1", document_number: "SO-001", status: "COUNTING", stock_domain: "ITEM" } }); expect(screen.getByRole("alert").textContent).toContain("Gudang ini sedang stock opname SO-001. Posting stok ditolak sampai opname diposting atau dibatalkan."); expect(screen.getByRole("link", { name: "Lihat opname" }).getAttribute("href")).toBe("/warehouse/stock-opname/$slug"); });

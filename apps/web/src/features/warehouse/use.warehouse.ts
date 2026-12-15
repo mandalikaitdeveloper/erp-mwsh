@@ -4,7 +4,9 @@ import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
+import { WAREHOUSE_ERROR_CODE } from "@erp/shared/warehouse/warehouse.schema";
+import { WAREHOUSE_MAIN_LOCKED_MESSAGE } from "./warehouse.constants";
 import { cleanTrashResultMessage } from "@/lib/clean-trash-message";
 import { warehouseQueries } from "./warehouse.queries";
 import * as warehouseService from "./warehouse.service";
@@ -137,6 +139,11 @@ export function useWarehouseActions() {
             invalidate();
         },
         onError: (err) => {
+            // BR13: a main Warehouse cannot go to the trash; the UI owns the wording.
+            if (err.status === 409 && apiErrorCode(err) === WAREHOUSE_ERROR_CODE.WAREHOUSE_MAIN_LOCKED) {
+                setError({ message: WAREHOUSE_MAIN_LOCKED_MESSAGE });
+                return;
+            }
             setError({ message: err.message || "Gagal menghapus gudang" });
         },
     });

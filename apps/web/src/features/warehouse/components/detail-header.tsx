@@ -11,6 +11,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatQuantity } from "@/lib/utils";
 import { WAREHOUSE_STOCK_ROLE_LABELS, WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
+import { WarehouseMainBadge } from "./warehouse-main-badge";
 import { WarehouseMainDialog } from "./warehouse-main-dialog";
 
 interface Props {
@@ -33,9 +34,12 @@ export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onRe
             backLink={<Link to="/warehouse"><ObjectPageBackLink>Kembali ke Daftar Gudang</ObjectPageBackLink></Link>}
             title={warehouse.name}
             statuses={
-                <StatusPill className={isTrashed ? "border-destructive/25 bg-destructive/10 text-destructive" : "border-success/25 bg-success/10 text-success"}>
-                    {isTrashed ? "Di Sampah" : "Aktif"}
-                </StatusPill>
+                <>
+                    <StatusPill className={isTrashed ? "border-destructive/25 bg-destructive/10 text-destructive" : "border-success/25 bg-success/10 text-success"}>
+                        {isTrashed ? "Di Sampah" : "Aktif"}
+                    </StatusPill>
+                    <WarehouseMainBadge mainKind={warehouse.main_kind} />
+                </>
             }
             subtitle={<span className="font-mono">{warehouse.slug}</span>}
             note={<WarehouseKeyFacts warehouse={warehouse} />}

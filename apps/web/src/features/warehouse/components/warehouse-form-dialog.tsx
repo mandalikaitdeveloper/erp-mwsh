@@ -33,7 +33,7 @@ import {
     type RequestWarehouseDTO,
     type ResponseWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
-import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_OPTIONS } from "../warehouse.constants";
+import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_OPTIONS, WAREHOUSE_MAIN_LOCKED_MESSAGE } from "../warehouse.constants";
 
 interface Props {
     open: boolean;
@@ -96,6 +96,11 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
             // po-qc-items BR35: one QC Warehouse. The message goes under "Peran Stok" and the dialog stays open.
             if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === WAREHOUSE_ERROR_CODE.WAREHOUSE_QC_INCOMING_EXISTS) {
                 form.setError("stock_role", { type: "server", message: "Gudang QC sudah ada" });
+                return;
+            }
+            // supply BR13: a main Warehouse keeps its type and role. The toast names the fix; the dialog stays open.
+            if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === WAREHOUSE_ERROR_CODE.WAREHOUSE_MAIN_LOCKED) {
+                setError({ message: WAREHOUSE_MAIN_LOCKED_MESSAGE });
                 return;
             }
             // handleApiFormError only wires 400-with-details onto fields; any

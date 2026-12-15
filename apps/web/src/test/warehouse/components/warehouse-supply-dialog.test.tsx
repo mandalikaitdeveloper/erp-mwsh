@@ -19,7 +19,7 @@ Element.prototype.scrollIntoView ??= () => {};
 
 const current: ResponseWarehouseDTO = {
     slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", opname_tolerance_pct: 0, address: null,
-    latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
+    latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null, main_kind: null,
 };
 const supplyOptions = vi.hoisted(() => ({ result: { data: undefined as WarehouseListResult | undefined, isPending: false, isError: false, refetch: () => {} } }));
 const option = (slug: string, stockRole: "STANDARD" | "QC_INCOMING", type: ResponseWarehouseDTO["type"], deletedAt: Date | null = null): ResponseWarehouseDTO => ({
@@ -51,6 +51,18 @@ test("filters options, sends only one supply field, and maps server 400 to the f
 
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ slug: "warehouse-a", body: { supplies_to_warehouse_slugs: ["fg-b"] }, successMessage: "Gudang yang dipasok disimpan." }));
     expect(await screen.findByText("Gudang tidak valid")).toBeDefined();
+});
+
+test("AC20: a main Warehouse is not offered as a receiver", async () => {
+    const holder = { ...option("fg-holder", "STANDARD", ["FINISH_GOODS"]), main_kind: "FINISH_GOODS" as const };
+    renderDialog(vi.fn(), {
+        data: { items: [option("fg-b", "STANDARD", ["FINISH_GOODS"]), holder], total: 2, page: 1, take: 500 },
+        isPending: false, isError: false, refetch: vi.fn(),
+    });
+
+    fireEvent.click(await screen.findByRole("combobox"));
+    expect(await screen.findByRole("option", { name: /Gudang fg-b/ })).toBeDefined();
+    expect(screen.queryByRole("option", { name: /Gudang fg-holder/ })).toBeNull();
 });
 
 test("uses supply options hook and shows required helper text", async () => {
