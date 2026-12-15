@@ -10,9 +10,9 @@ import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
 import { validateItemStockSearch } from "@/features/warehouse/stock/stock/stock-state";
-import { DISPOSAL_STATUS_LABELS } from "../disposal.labels";
+import { DISPOSAL_PATHS, DISPOSAL_STATUS_LABELS, DISPOSAL_TYPE_CONFIG } from "../disposal.labels";
+import type { ItemStockType } from "../disposal.service";
 import { useDisposalList } from "../use.disposal";
 import { useDisposalSearch } from "../use.disposal-search";
 import { disposalColumns } from "./disposal-columns";
@@ -21,11 +21,11 @@ import { disposalColumns } from "./disposal-columns";
 const ALL_STATUSES = "ALL";
 
 /** Pemusnahan: the list report of disposals (ui.md S7e). Paged, as Riwayat Kondisi (A33). The one primary action is "Buat Pemusnahan", for the dispose key. */
-export function DisposalListScreen() {
+export function DisposalListScreen({ type = "fg" }: { type?: ItemStockType }) {
     usePageTitle("Pemusnahan");
     const { has } = usePermissions();
-    const { search, patch, input } = useDisposalSearch();
-    const list = useDisposalList(search);
+    const { search, patch, input } = useDisposalSearch(type);
+    const list = useDisposalList(search, type);
     const rows = list.data?.items ?? [];
     const filtered = Boolean(search.search) || Boolean(search.status);
     const toolbar = (columnSettings?: ReactNode) => (
@@ -33,10 +33,10 @@ export function DisposalListScreen() {
     );
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
-            <Link to="/warehouse/stock/fg" search={validateItemStockSearch({})} className="text-sm text-primary">Kembali ke Stok Finish Goods</Link>
+            <Link to={DISPOSAL_PATHS[type].stock} search={validateItemStockSearch({})} className="text-sm text-primary">{DISPOSAL_TYPE_CONFIG[type].stockBack}</Link>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-2xl font-bold">Pemusnahan</h1>
-                {has(PERMISSIONS.warehouse.itemStockFgDispose) && <Button asChild><Link to="/warehouse/stock/fg/disposal/new">Buat Pemusnahan</Link></Button>}
+                {has(DISPOSAL_TYPE_CONFIG[type].dispose) && <Button asChild><Link to={DISPOSAL_PATHS[type].create}>Buat Pemusnahan</Link></Button>}
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
                 <Input aria-label="Cari pemusnahan" placeholder="Cari nomor dokumen, SKU, atau nama" value={input.value} onChange={(event) => input.setValue(event.target.value)} />
@@ -50,7 +50,7 @@ export function DisposalListScreen() {
             </div>
             {list.isError && <Alert variant="destructive"><AlertTitle>Pemusnahan gagal dimuat. Coba lagi.</AlertTitle><AlertDescription><Button type="button" size="sm" variant="outline" onClick={() => void list.refetch()}>Muat ulang</Button></AlertDescription></Alert>}
             {list.isLoading ? <TableSkeleton /> : rows.length ? (
-                <DataTable tableId="item-stock-disposal" columns={disposalColumns} data={rows} renderToolbar={toolbar}
+                <DataTable tableId={`item-stock-disposal-${type}`} columns={disposalColumns[type]} data={rows} renderToolbar={toolbar}
                     page={search.page} pageSize={search.take} total={list.data?.total ?? 0}
                     onPageChange={(page) => patch({ page })} onPageSizeChange={(take) => patch({ take, page: 1 })}
                     virtualize={false} getRowId={(row) => row.slug} />

@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { formatQuantity } from "@/lib/utils";
 import { useDebounce } from "@/shared/hooks";
 import type { ItemLinePick } from "./item-lines-table";
+import type { ItemStockType } from "../disposal.service";
 import { useDisposalItemOptions } from "../use.disposal";
 
 interface Props {
@@ -15,14 +16,15 @@ interface Props {
     taken: ReadonlySet<string>;
     disabled: boolean;
     onPick: (item: ItemLinePick) => void;
+    type?: ItemStockType;
 }
 
-/** "Tambah barang": the FG items with REJECT Sisa above 0 at the chosen Gudang, searched on the server (AC134, AC139). */
-export function DisposalItemPicker({ locationSlug, taken, disabled, onPick }: Props) {
+/** "Tambah barang": the items of the type (FG or RM) with REJECT Sisa above 0 at the chosen Gudang, searched on the server (AC134, AC139, AC61). */
+export function DisposalItemPicker({ locationSlug, taken, disabled, onPick, type = "fg" }: Props) {
     const [open, setOpen] = useState(false);
     const [text, setText] = useState("");
     const search = useDebounce(text.trim(), 300);
-    const list = useDisposalItemOptions(locationSlug, search);
+    const list = useDisposalItemOptions(locationSlug, search, type);
     const withSisa = (list.data ?? []).filter((item) => item.reject_available_qty > 0);
     const options = withSisa.filter((item) => !taken.has(item.item_id));
     return (

@@ -57,7 +57,7 @@ describe("DisposalNewScreen", () => {
         mount();
         expect(screen.getByRole("button", { name: "Tambah barang" }).hasAttribute("disabled")).toBe(true);
         await pickLocation("Gudang FG Surabaya");
-        expect(hooks.options).toHaveBeenLastCalledWith("gfg-sby", "");
+        expect(hooks.options).toHaveBeenLastCalledWith("gfg-sby", "", "fg");
         fireEvent.click(screen.getByRole("button", { name: "Tambah barang" }));
         expect((await screen.findAllByRole("option")).map((node) => node.textContent?.trim())).toEqual(["GOR-30 — GORGEOUS 30ML (Sisa: 5)"]);
     });
