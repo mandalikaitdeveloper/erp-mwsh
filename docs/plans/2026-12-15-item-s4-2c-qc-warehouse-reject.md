@@ -117,6 +117,11 @@ Notes (only decisions a skill template cannot show):
   section for a Warehouse that is not STANDARD; `plan.service.ts:58,313` and `count.service.ts:97` refuse it. `ui.md`
   names "the Warehouse picker of the item opname plan". T12 and T18 accept Q in these three places.
 
+- N12 (user 2026-12-15, speed). (a) One joint QA for plans S4-2b and S4-2c: T24–T27 write
+  `docs/qa/2026-12-15-item-s4-2bc-qc-warehouse.md` and cover the S4-2b scope too (plan b N14), including the ship date input
+  (termin-tracking BR39, AC59–AC61). (b) Two parallel `be` worktrees after T28 (Execution Context). T12 starts after `be2`
+  (T10, T11) merges into `be`.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -135,7 +140,7 @@ Notes (only decisions a skill template cannot show):
 - Doc author: claude:claude-opus-5-5 (SA and ARC, this session)
 - Doc reviewer: codex:gpt-6-luna, effort high, parallel slices (L557)
 - Main executor (contract): ARC = mikaeladityan.99@gmail.com (claude:opus)
-- Parallel executors: `be = mikaeladityan.99@gmail.com (claude:sonnet); fe = mikaeladityan.99@gmail.com (claude:sonnet)`; one large `be` task per worker launch (L215)
+- Parallel executors: `be = mikaeladityan.99@gmail.com (claude:sonnet); fe = mikaeladityan.99@gmail.com (claude:sonnet)`; one large `be` task per worker launch (L215). Speed (user 2026-12-15, N12): after T28 the `be` track splits into two parallel worktrees on disjoint files: `be` (T8, T9: `qc/issue/**`) and `be2` (T10, T11: `lib/item-stock-ledger.ts`, `warehouse/stock/disposal/**`); `be2` merges into `be` before T12
 - Per-position fields: `SA executor = claude opus 5.5 (this session); Contract executor = claude:opus; be run shape = worker per track; fe run shape = worker per track; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
 - Code reviewer: codex:gpt-6-luna, effort high, parallel slices; the reviewer may read any repo file (L557)
 - Review cap: 5 per stage
@@ -143,7 +148,7 @@ Notes (only decisions a skill template cannot show):
 - GitHub tracking: `yes`
 - Team mode: `team`
 - Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
-- QA report: `docs/qa/2026-12-15-item-s4-2c-qc-warehouse-reject.md` (README QA scope, S4-2c part: black box AC61–AC64 and the release clause of AC65; white box BR33 release part, BR47–BR50)
+- QA report: joint with plan S4-2b, `docs/qa/2026-12-15-item-s4-2bc-qc-warehouse.md` (N12; the S4-2b QA scope of that plan's Execution Context plus the S4-2c part: black box AC61–AC64 and the release clause of AC65; white box BR33 release part, BR47–BR50)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING` (the commit recorded at the hand-off T6: T29 on top of the lock T4)
 - Base commit: `PENDING` (after S4-2b merged into the branch; stacked on `feature/item-s4-po-qc` until #930 merges, then merge `origin/staging` and rename M3 per N1, L138)
@@ -153,7 +158,7 @@ Notes (only decisions a skill template cannot show):
 
 - Milestone: #81
 - Phase issues: SA #931 (closed at the SA hand-off), ARC #932, BE #933, FE #934, QA #935
-- Issues: `PENDING` (track issues after the approval, `github-tracking` → Plan approved)
+- Issues: contract #946, be #947, fe #948, docs #949, qa #950
 - Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
