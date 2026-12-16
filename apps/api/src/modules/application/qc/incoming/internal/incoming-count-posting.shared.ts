@@ -1,4 +1,14 @@
 import { Prisma } from "@prisma/client";
+import { RMStockNonnegativeQuantitySchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import {
+    findCountBoxIssues,
+    isAboveTolerance,
+    needsSurplusReason,
+    resolveCountBoxLines,
+    summarizeCountBoxes,
+    type CountBoxLine,
+    type CountSummary,
+} from "@erp/shared/qc/incoming/count-calculation";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
 import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
@@ -14,7 +24,7 @@ import {
     refreshIncomingStatuses,
     staleVersion,
     stateInvalid,
-    sumDecimal,
+    toQty,
     writeAuditEvents,
     type serverBusinessDate,
     type LockedLot,
@@ -23,31 +33,33 @@ import {
     type QCIdempotency,
 } from "../../internal/qc.shared.js";
 import { directEntry, directTargets, postDirectStock } from "../../internal/direct-stock.shared.js";
+import { readLotUnits } from "../../internal/lot-unit.shared.js";
+import type { RequestQCIncomingCountDTO } from "../incoming.schema.js";
 import { invalidQcWarehouse, type LockedPo } from "./incoming-arrival.shared.js";
+import { lotSurplusRemainder } from "./incoming-count-view.shared.js";
 import type { CorrectionContext, CorrectionInput, LockedIncoming } from "./incoming-lock.shared.js";
 
 // QC Incoming, count part: the postings of a count and of its correction. They run in the transaction of the caller.
 
-export type CountIncomingInput = {
-    expected_version: number;
-    expected_po_version: number;
-    idempotency_key: string;
-    count_items: Array<{
-        lot_slug: string;
-        expected_lot_version: number;
-        matches_sj: boolean;
-        actual_qty?: number | undefined;
-        reason?: string | undefined;
-        over_receipt_reason?: string | undefined;
-    }>;
-};
+export type CountItemInput = RequestQCIncomingCountDTO["count_items"][number];
+/** The contract takes exactly one lot per request (DEC22), so the type has exactly one item. */
+export type CountIncomingInput = Omit<RequestQCIncomingCountDTO, "count_items"> & { count_items: [CountItemInput] };
 
 type CorrectCountInput = CorrectionInput & {
     /** One replacement count for the lot of the source count (BR12). */
     count_items?: CountIncomingInput["count_items"] | undefined;
 };
 
-const OVER_RECEIPT_REASON_REQUIRED = "Alasan kelebihan terhadap sisa PO wajib diisi";
+const SURPLUS_REASON_REQUIRED = "Alasan jumlah melebihi sisa PO wajib diisi";
+const COUNTED_QTY_TOO_LARGE = "Hasil hitung melebihi 1.000.000.000";
+
+/** BR25: the user accepts a quantity above 110% of Jumlah diterima first. `details` holds both quantities for the question. */
+const confirmationRequired = (receivedQty: number, countedQty: number) => new ValidationError(
+    "Hasil hitung lebih dari 110% jumlah diterima. Konfirmasi dulu, lalu simpan lagi.",
+    { received_qty: receivedQty, counted_qty: countedQty },
+    422,
+    "QC_COUNT_CONFIRMATION_REQUIRED",
+);
 
 type CountPostingContext = {
     tx: QCClient;
@@ -60,160 +72,136 @@ type CountPostingContext = {
 };
 
 /**
- * The count checks and postings shared by a count request and the replacement of a Koreksi Hitung (plan N7):
- * reference, BR5 reason, over-receipt guard (BR14), count rows, coverage rows, HOLD posting, lot update, and audit.
- * The caller holds the PO, Incoming, and lot locks, passes the freshly locked lots, and moves the PO version.
+ * The stored lines and the quantity of one count, from the boxes that QC entered (lot-inspection BR1-BR21). Every field
+ * rule that needs the lot or its PO item answers in one 422: the box rules, and the reason of a surplus above the PO
+ * remainder (BR24). The coverage is read after the locks, without the own Selisih of the lot (plan N5).
  */
-export async function postCounts(
-    { tx, incoming, po, actor, occurredOn, idempotency }: CountPostingContext,
-    rows: CountIncomingInput["count_items"],
-    lots: Map<string, LockedLot>,
-): Promise<{ coverageMoved: boolean }> {
-    const countRule = incoming.coverage_rule === "COUNT";
-    // Part B: each DIRECT lot counts on its own destination (BR15); the legacy flow keeps HOLD of the QC warehouse.
-    const targets = incoming.coverage_rule === "DIRECT" ? await directTargets(tx, [...lots.values()]) : null;
-    const kindOf = (lot: LockedLot) => targets?.get(lot.id)?.kind ?? incoming.destination_kind;
-    // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
-    // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
-    const sjItems = await tx.qCIncomingItem.findMany({
-        where: { id: { in: [...new Set([...lots.values()].map((lot) => lot.incoming_item_id))] } },
-        select: { id: true, sj_qty: true, _count: { select: { lots: true } } },
-    });
-    const sjReference = new Map(sjItems.map((item) => [item.id, item._count.lots === 1 ? item.sj_qty : null]));
-
-    const reasonIssues: Array<{ path: Array<string | number>; message: string }> = [];
-    const counts = rows.map((row, index) => {
-        const lot = lots.get(row.lot_slug)!;
-        // A count needs the whole custody in HOLD; decisions, issues, and loans block it.
-        if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
-        const sjQty = sjReference.get(lot.incoming_item_id) ?? null;
-        if (row.matches_sj && sjQty === null) {
-            throw quantityMismatch(`Item lot ${lot.lot_code} memiliki beberapa batch; isi jumlah aktual per lot`);
-        }
-        const expected = sjQty ?? lot.received_qty;
-        const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
-        // BR5: a reason is required only when the actual quantity differs from the reference quantity.
-        if (!actual.equals(expected) && !row.reason?.trim()) {
-            reasonIssues.push({ path: ["count_items", index, "reason"], message: "Alasan selisih wajib diisi" });
-        }
-        // README BR6: check the resolved actual, so matches_sj cannot post a fractional SJ quantity to an FG lot.
-        assertFgWholeQuantities(kindOf(lot), [actual]);
-        const delta = actual.minus(lot.accepted_qty);
-        if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
-        // Supplier coverage moves by the delta of a LEGACY lot (its receipt already posted the received quantity).
-        // A COUNT lot earns its first coverage at its first active count: the whole counted quantity (BR4).
-        const coverageDelta = countRule && lot.counted_at === null ? actual : delta;
-        return { row, index, lot, expected, actual, delta, coverageDelta };
-    });
-    // One 422 for the whole request, before any write: every row without a reason names its own path.
-    if (reasonIssues.length > 0) throw new ValidationError("Alasan selisih wajib diisi", reasonIssues);
-
-    // Positive coverage deltas use the receipt over-receipt guard per PO item (contract §7). The room excludes
-    // the received but not counted quantity of the other COUNT lots; the lots of this request convert into coverage.
-    const byItem = new Map<string, typeof counts>();
-    for (const count of counts) byItem.set(count.lot.po_item_id, [...(byItem.get(count.lot.po_item_id) ?? []), count]);
-    const coverage = new Map((await loadSupplierCoverageForItems(tx, [...byItem.keys()])).map((row) => [row.po_item_id, row]));
-    // BR14: a missing over-receipt reason is a field error, one detail per positive row without a reason.
-    const overReceiptIssues: Array<{ path: Array<string | number>; message: string }> = [];
-    for (const [poItemId, itemCounts] of byItem) {
-        const net = sumDecimal(itemCounts, (count) => count.coverageDelta);
-        if (net.lte(0)) continue;
-        const line = coverage.get(poItemId);
-        const convertingNow = countRule ? sumDecimal(itemCounts.filter((count) => count.lot.counted_at === null), (count) => count.lot.received_qty) : new Prisma.Decimal(0);
-        const remaining = (line?.open_qty ?? new Prisma.Decimal(0))
-            .minus(line?.active_incoming_qty ?? 0)
-            .minus((line?.uncounted_received_qty ?? new Prisma.Decimal(0)).minus(convertingNow));
-        // BR16: the reason sits on the excess rows (new quantity above the lot quantity before this count; after a
-        // reversal that is the previous_qty of the source count). Without an excess row it sits on the last row of the item
-        // whose coverage change is positive, so the reason is stored with that coverage row. A positive net has one.
-        const excess = itemCounts.filter((count) => count.actual.gt(count.lot.accepted_qty));
-        const reasonRows = excess.length > 0 ? excess : [itemCounts.filter((count) => count.coverageDelta.gt(0)).at(-1)!];
-        const check = classifyOverReceipt(remaining, net, reasonRows.every((count) => Boolean(count.row.over_receipt_reason?.trim())));
-        if (check === "NO_REMAINING") throw quantityMismatch("Kelebihan hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
-        if (check === "OVER_TOLERANCE") throw quantityMismatch("Kelebihan hitung melebihi toleransi 10%");
-        if (check === "REASON_REQUIRED") {
-            for (const count of reasonRows) {
-                if (!count.row.over_receipt_reason?.trim()) {
-                    overReceiptIssues.push({ path: ["count_items", count.index, "over_receipt_reason"], message: OVER_RECEIPT_REASON_REQUIRED });
-                }
-            }
+async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedLot): Promise<{ lines: CountBoxLine[]; summary: CountSummary }> {
+    const receivedQty = toQty(lot.received_qty);
+    const unit = (await readLotUnits(tx, [lot.id])).get(lot.id) ?? null;
+    const lines = resolveCountBoxLines(item, receivedQty);
+    const summary = summarizeCountBoxes(lines, receivedQty);
+    const issues = findCountBoxIssues(item, { unit, received_qty: receivedQty });
+    // The same upper bound as every other RM quantity of a request, so a decision can take the whole lot.
+    if (!RMStockNonnegativeQuantitySchema.safeParse(summary.counted_qty).success) issues.push({ path: ["box_lines"], message: COUNTED_QTY_TOO_LARGE });
+    if (summary.difference_qty > 0 && !item.over_receipt_reason?.trim()) {
+        const [coverage] = await loadSupplierCoverageForItems(tx, [lot.po_item_id]);
+        if (needsSurplusReason(summary.difference_qty, lotSurplusRemainder(coverage, lot))) {
+            issues.push({ path: ["over_receipt_reason"], message: SURPLUS_REASON_REQUIRED });
         }
     }
-    if (overReceiptIssues.length > 0) throw new ValidationError(OVER_RECEIPT_REASON_REQUIRED, overReceiptIssues);
+    const [first] = issues;
+    if (first) throw new ValidationError(first.message, issues.map((issue) => ({ ...issue, path: ["count_items", 0, ...issue.path] })));
+    return { lines, summary };
+}
 
-    const moving = counts.filter((count) => !count.delta.isZero());
-    const postingGroupId = moving.length > 0 ? crypto.randomUUID() : null;
-    const countRows = counts.map((count) => ({ ...count, id: crypto.randomUUID() }));
-    await tx.qCCount.createMany({
-        data: countRows.map(({ id, row, lot, expected, actual, delta }) => ({
-            id,
+/** The count with its baris isi and baris temuan. The lines stay as they are after this write (BR13). */
+async function createCount(
+    { tx, incoming, actor, occurredOn }: CountPostingContext,
+    item: CountItemInput,
+    lot: LockedLot,
+    { lines, summary }: { lines: readonly CountBoxLine[]; summary: CountSummary },
+    posting: { delta: Prisma.Decimal; groupId: string | null },
+): Promise<string> {
+    const isBelowMinimum = item.opened_box_count < summary.minimum_opened_box_count;
+    const { id } = await tx.qCCount.create({
+        data: {
             slug: `qcc-${crypto.randomUUID()}`,
             incoming_id: incoming.id,
             lot_id: lot.id,
-            matches_sj: row.matches_sj,
-            expected_qty: expected,
+            // Only a count from before this release can say "Sesuai SJ" or hold a typed reason (BR11, BR12).
+            matches_sj: false,
+            expected_qty: lot.received_qty,
             previous_qty: lot.accepted_qty,
-            actual_qty: actual,
-            delta_qty: delta,
-            reason: row.reason?.trim() || null,
-            posting_group_id: delta.isZero() ? null : postingGroupId,
+            actual_qty: summary.counted_qty,
+            delta_qty: posting.delta,
+            opened_box_count: item.opened_box_count,
+            minimum_opened_box_count: summary.minimum_opened_box_count,
+            opened_box_reason: isBelowMinimum ? item.opened_box_reason!.trim() : null,
+            posting_group_id: posting.groupId,
             occurred_on: occurredOn.date,
             created_by: actor.email,
             created_by_id: actor.id,
-        })),
+        },
+        select: { id: true },
     });
-    const coverageMoves = countRows.filter((count) => !count.coverageDelta.isZero());
-    if (coverageMoves.length > 0) {
-        await tx.purchaseReceiptQuantityCorrection.createMany({
-            data: coverageMoves.map(({ id, row, lot, coverageDelta }) => ({
+    const lineRows = lines.map(({ findings, ...line }) => ({ row: { id: crypto.randomUUID(), count_id: id, ...line }, findings }));
+    await tx.qCCountBoxLine.createMany({ data: lineRows.map(({ row }) => row) });
+    const findingRows = lineRows.flatMap(({ row, findings }) => findings.map((finding) => ({ line_id: row.id, ...finding })));
+    if (findingRows.length > 0) await tx.qCCountBoxFinding.createMany({ data: findingRows });
+    return id;
+}
+
+/**
+ * The count checks and postings shared by a count request and the replacement of a Koreksi Hitung: box rules, surplus
+ * reason (BR24), confirmation above 110% (BR25), count and line rows, coverage row, stock posting, lot update, and audit.
+ * A surplus is always posted: no PO remainder and no tolerance refuses it (BR22). The caller holds the PO, Incoming, and
+ * lot locks, passes the freshly locked lot, and moves the PO version.
+ */
+export async function postCount(context: CountPostingContext, item: CountItemInput, lot: LockedLot): Promise<{ coverageMoved: boolean }> {
+    const { tx, incoming, po, actor, occurredOn, idempotency } = context;
+    // A count needs the whole custody in HOLD; decisions, issues, and loans block it.
+    if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
+    // Part B: a DIRECT lot counts on its own destination (BR15); the legacy flow keeps HOLD of the QC warehouse.
+    const target = incoming.coverage_rule === "DIRECT" ? (await directTargets(tx, [lot])).get(lot.id)! : null;
+    const result = await resolveCount(tx, item, lot);
+    const { summary } = result;
+    assertFgWholeQuantities(target?.kind ?? incoming.destination_kind, [summary.counted_qty]);
+    const actual = new Prisma.Decimal(summary.counted_qty);
+    const delta = actual.minus(lot.accepted_qty);
+    if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
+    // BR25, plan N6: the last check before the first write. A refused request stores no idempotency record.
+    const receivedQty = toQty(lot.received_qty);
+    if (isAboveTolerance(summary.counted_qty, receivedQty) && !item.confirm_over_tolerance) throw confirmationRequired(receivedQty, summary.counted_qty);
+
+    // Supplier coverage moves by the delta of a lot whose receipt already posted the received quantity.
+    // A COUNT lot earns its first coverage at its first active count: the whole counted quantity (receipt flow BR4).
+    const coverageDelta = incoming.coverage_rule === "COUNT" && lot.counted_at === null ? actual : delta;
+    const postingGroupId = delta.isZero() ? null : crypto.randomUUID();
+    const countId = await createCount(context, item, lot, result, { delta, groupId: postingGroupId });
+    if (!coverageDelta.isZero()) {
+        await tx.purchaseReceiptQuantityCorrection.create({
+            data: {
                 slug: `prqc-${crypto.randomUUID()}`,
                 po_id: po.id,
                 po_item_id: lot.po_item_id,
                 receipt_item_id: lot.receipt_item_id,
-                count_id: id,
+                count_id: countId,
                 delta_qty: coverageDelta,
-                over_receipt_reason: coverageDelta.gt(0) ? row.over_receipt_reason?.trim() || null : null,
+                over_receipt_reason: summary.difference_qty > 0 ? item.over_receipt_reason?.trim() || null : null,
                 occurred_on: occurredOn.date,
                 created_by: actor.email,
-            })),
+            },
         });
     }
-    if (targets && moving.length > 0) {
-        await postDirectStock(tx, moving.map(({ lot, delta }) => directEntry(targets.get(lot.id)!, "GOOD", occurredOn.period, delta)), {
-            posting_group_id: postingGroupId!, actor: actor.email, reason: "QC count correction",
+    if (postingGroupId && target) {
+        await postDirectStock(tx, [directEntry(target, "GOOD", occurredOn.period, delta)], {
+            posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction",
         });
-    } else if (moving.length > 0) {
+    } else if (postingGroupId) {
         if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-        await postStockEntries(tx, moving.map(({ lot, delta }) => ({
-            entity_type: "RM",
-            entity_id: lot.rm_id,
-            location_id: incoming.qc_warehouse_id,
-            stock_condition: "HOLD",
-            period_month: occurredOn.period,
-            delta,
-        })), { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC count correction" });
+        await postStockEntries(tx, [{
+            entity_type: "RM", entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD",
+            period_month: occurredOn.period, delta,
+        }], { posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction" });
     }
-    const lotUpdates = counts.map(({ lot, delta }) => Prisma.sql`(${lot.id}::uuid, ${delta.toFixed(2)}::numeric)`);
-    await tx.$executeRaw`
-        UPDATE qc_lots AS lot
-        SET accepted_qty = lot.accepted_qty + change.delta, hold_qty = lot.hold_qty + change.delta,
-            counted_at = NOW() AT TIME ZONE 'UTC', version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
-        FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, delta)
-        WHERE lot.id = change.id
-    `;
+    await tx.qCLot.update({
+        where: { id: lot.id },
+        data: { accepted_qty: { increment: delta }, hold_qty: { increment: delta }, counted_at: new Date(), version: { increment: 1 } },
+    });
     await refreshIncomingStatuses(tx, [incoming.id]);
-    await writeAuditEvents(tx, countRows.map(({ id, lot, delta }, index) => ({
-        event_type: "INCOMING_COUNTED" as const,
+    await writeAuditEvents(tx, [{
+        event_type: "INCOMING_COUNTED",
         owner: { incoming_id: incoming.id },
         actor,
         lot_id: lot.id,
         source_type: "QC_COUNT",
-        source_id: id,
-        posting_group_id: delta.isZero() ? null : postingGroupId,
-        ...(index === 0 && idempotency && { idempotency }),
+        source_id: countId,
+        posting_group_id: postingGroupId,
+        ...(idempotency && { idempotency }),
         payload: { delta_qty: delta.toFixed(2) },
-    })));
-    return { coverageMoved: coverageMoves.length > 0 };
+    }]);
+    return { coverageMoved: !coverageDelta.isZero() };
 }
 
 /** Reverses the last count of a lot and, with a replacement (BR12), records the new count. Returns true when the coverage moved. */
@@ -228,7 +216,7 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
     // AB7: the replacement belongs to the lot of the source count. The lot version is the one the client saw before the reversal.
     const replacement = data.count_items;
     if (replacement) {
-        if (replacement[0]?.lot_slug !== lot.slug) {
+        if (replacement[0].lot_slug !== lot.slug) {
             throw new ValidationError("Hitung pengganti harus untuk lot hitung sumber", [{ path: ["count_items", 0, "lot_slug"], message: "Hitung pengganti harus untuk lot hitung sumber" }]);
         }
         if (replacement[0].expected_lot_version !== lot.version) throw staleVersion();
@@ -327,6 +315,6 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
     // BR12: the replacement runs the shared count checks on the lot as the reversal left it, in this transaction.
     // Any refusal throws here and rolls the reversal back with it.
     const [reversed] = await lockLots(tx, [lot.id]);
-    const posted = await postCounts({ tx, incoming, po, actor, occurredOn }, replacement, new Map([[reversed!.slug, reversed!]]));
+    const posted = await postCount({ tx, incoming, po, actor, occurredOn }, replacement[0], reversed!);
     return !coverageDelta.isZero() || posted.coverageMoved;
 }

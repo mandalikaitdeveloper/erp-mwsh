@@ -25,33 +25,40 @@ import {
     type IncomingResult,
     type Outcome,
 } from "./internal/incoming-lock.shared.js";
-import { postCounts, type CountIncomingInput } from "./internal/incoming-count-posting.shared.js";
+import { postCount, type CountIncomingInput, type CountItemInput } from "./internal/incoming-count-posting.shared.js";
 
 // QC Incoming, count part: the counts of the lots and their supplier coverage. The count correction (Koreksi Hitung) stands in
 // internal/incoming-count-posting.shared.ts. Lock order: incoming.service.ts.
 
 export type { CountIncomingInput };
 
-export const countItemsHash = (items: CountIncomingInput["count_items"]) =>
-    items.map((item) => ({
-        lot_slug: item.lot_slug,
-        expected_lot_version: item.expected_lot_version,
-        matches_sj: item.matches_sj,
-        actual_qty: item.actual_qty === undefined ? null : new Prisma.Decimal(item.actual_qty).toFixed(2),
-        reason: item.reason?.trim() || null,
-        over_receipt_reason: item.over_receipt_reason?.trim() || null,
-    })).sort((left, right) => left.lot_slug.localeCompare(right.lot_slug));
+const decimalText = (value: number): string => new Prisma.Decimal(value).toFixed(2);
+
+/** What identifies one count item in the idempotency hash. "Kirim Ulang" sends the same entry again (S11). */
+export const countItemHash = (item: CountItemInput) => ({
+    lot_slug: item.lot_slug,
+    expected_lot_version: item.expected_lot_version,
+    box_lines: item.box_lines.map((line) => ({ ...line, box_content_qty: decimalText(line.box_content_qty) })),
+    opened_box_count: item.opened_box_count,
+    opened_box_reason: item.opened_box_reason?.trim() || null,
+    findings: (item.findings ?? []).map((finding) => ({ ...finding, content_qty: decimalText(finding.content_qty) })),
+    weights: (item.weights ?? []).map((weight) => ({ ...weight, weight_qty: decimalText(weight.weight_qty) })),
+    over_receipt_reason: item.over_receipt_reason?.trim() || null,
+    confirm_over_tolerance: item.confirm_over_tolerance ?? false,
+});
 
 /**
- * Records counts on the server date. A non-zero delta against the accepted quantity writes an immutable
- * PurchaseReceiptQuantityCorrection, moves HOLD through the ledger, and changes the supplier coverage and
- * the PO status in the same transaction. A zero delta records only the count. The SJ and receipt stay unchanged.
+ * Records the count of one lot on the server date, from the boxes that QC entered; the server computes the quantity (S10).
+ * A non-zero delta against the accepted quantity writes an immutable PurchaseReceiptQuantityCorrection, moves the stock
+ * through the ledger, and changes the supplier coverage and the PO status in the same transaction. A zero delta records
+ * only the count. The SJ and receipt stay unchanged.
  */
 export const recordCounts = async (slug: string, data: CountIncomingInput, actor: QCActor): Promise<IncomingResult> => {
+    const [item] = data.count_items;
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_COUNT", actor.id),
         key: data.idempotency_key,
-        hash: qcRequestHash({ slug, expected_version: data.expected_version, expected_po_version: data.expected_po_version, items: countItemsHash(data.count_items) }),
+        hash: qcRequestHash({ slug, expected_version: data.expected_version, expected_po_version: data.expected_po_version, items: [countItemHash(item)] }),
     };
     const replay = await storedReplay(prisma, idempotency, { actor, action: "receive" });
     if (replay) return replay;
@@ -67,15 +74,11 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
-        const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
-
+        const lot = (await lockIncomingLots(tx, incoming.id, [item])).get(item.lot_slug)!;
         // BR7: a lot with an active count is never counted again. The user corrects the last count first.
-        for (const row of data.count_items) {
-            const lot = lots.get(row.lot_slug)!;
-            if (lot.counted_at !== null) throw lotAlreadyCounted(lot.lot_code);
-        }
+        if (lot.counted_at !== null) throw lotAlreadyCounted(lot.lot_code);
 
-        const { coverageMoved } = await postCounts({ tx, incoming, po, actor, occurredOn, idempotency }, data.count_items, lots);
+        const { coverageMoved } = await postCount({ tx, incoming, po, actor, occurredOn, idempotency }, item, lot);
         if (coverageMoved) await updatePurchaseOrderCoverage(tx, po.id, data.expected_po_version, actor.email);
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));

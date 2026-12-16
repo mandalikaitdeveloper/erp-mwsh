@@ -14,7 +14,7 @@ import {
     seedCoverageWarehouse,
     type IncomingView,
 } from "./incoming.coverage.fixture.js";
-import { countItem, type CountRow } from "./incoming.count-body.fixture.js";
+import { countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
 
 // Change 2 (BR12, BR14) on a COUNT incoming: the receipt flow of production. A COUNT lot earns its supplier coverage
 // at the count, so the reversal gives the whole counted quantity back and the replacement posts the new quantity.
@@ -22,9 +22,9 @@ beforeEach(cleanupCoverage);
 afterEach(cleanupCoverage);
 
 const num = (value: { toNumber: () => number }) => value.toNumber();
-const overReceiptDetail = [{ path: ["count_items", 0, "over_receipt_reason"], message: "Alasan kelebihan terhadap sisa PO wajib diisi" }];
+const overReceiptDetail = [{ path: ["count_items", 0, "over_receipt_reason"], message: "Alasan jumlah melebihi sisa PO wajib diisi" }];
 
-const correctionWith = (counted: IncomingView, replacement: CountRow) => {
+const correctionWith = (counted: IncomingView, replacement: CountRow): incomingService.CorrectIncomingInput => {
     const lot = counted.items![0]!.lots[0]!;
     return {
         expected_version: counted.version,
@@ -60,10 +60,10 @@ describe("Koreksi Hitung with a replacement on a COUNT incoming (BR12)", () => {
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
         await receivePhysical(po, incomingSlug, 600);
-        const counted = await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20" });
+        const counted = await countLot(incomingSlug, countedAs(580, "Kurang 20"));
         const before = await stateOf(po, incomingSlug);
 
-        const { incoming } = await incomingService.correct(incomingSlug, correctionWith(counted, { matches_sj: false, actual_qty: 590, reason: "Salah hitung" }), SYSTEM_ACTOR);
+        const { incoming } = await incomingService.correct(incomingSlug, correctionWith(counted, countedAs(590, "Salah hitung")), SYSTEM_ACTOR);
 
         const lot = incoming.items![0]!.lots[0]!;
         expect(lot).toMatchObject({ accepted_qty: 590, hold_qty: 590 });
@@ -81,9 +81,9 @@ describe("Koreksi Hitung with a replacement on a COUNT incoming (BR12)", () => {
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
         await receivePhysical(po, incomingSlug, 600);
-        const counted = await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20" });
+        const counted = await countLot(incomingSlug, countedAs(580, "Kurang 20"));
 
-        const { incoming } = await incomingService.correct(incomingSlug, correctionWith(counted, { matches_sj: true }), SYSTEM_ACTOR);
+        const { incoming } = await incomingService.correct(incomingSlug, correctionWith(counted, MATCHES_SJ), SYSTEM_ACTOR);
 
         expect(incoming.items![0]!.lots[0]!.counts.at(-1)).toMatchObject({ expected_qty: 600, previous_qty: 600, actual_qty: 600, delta_qty: 0, reversed: false });
         const after = await stateOf(po, incomingSlug);
@@ -92,23 +92,23 @@ describe("Koreksi Hitung with a replacement on a COUNT incoming (BR12)", () => {
 
     test("AC26, AB8: a replacement above the remainder without a reason rolls back the reversal; HOLD and coverage stay", async () => {
         // PO 50: lot 1 counted 30 (remainder 20); lot 2 received 20 and counted 20. A replacement of 22 for lot 2
-        // exceeds the remainder 20 and stays inside the 10% tolerance, so it needs an over-receipt reason.
+        // is a surplus of 2 with no PO remainder, so it needs a reason (lot-inspection BR24).
         const po = await seedCountPo(50);
         const warehouse = await seedCoverageWarehouse();
         const first = await arriveShipmentOf(po, 30, warehouse);
         await receivePhysical(po, first.incomingSlug, 30);
-        await countLot(first.incomingSlug, { matches_sj: true });
+        await countLot(first.incomingSlug, MATCHES_SJ);
         const second = await arriveShipmentOf(po, 20, warehouse);
         await receivePhysical(po, second.incomingSlug, 20);
-        const counted = await countLot(second.incomingSlug, { matches_sj: true });
+        const counted = await countLot(second.incomingSlug, MATCHES_SJ);
         const before = await stateOf(po, second.incomingSlug);
 
-        const failure = await incomingService.correct(second.incomingSlug, correctionWith(counted, { matches_sj: false, actual_qty: 22, reason: "Lebih 2" }), SYSTEM_ACTOR).catch((error: unknown) => error);
+        const failure = await incomingService.correct(second.incomingSlug, correctionWith(counted, countedAs(22, "Lebih 2")), SYSTEM_ACTOR).catch((error: unknown) => error);
 
         expect(failure).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", details: overReceiptDetail });
         expect(await stateOf(po, second.incomingSlug)).toEqual(before);
 
-        const { incoming } = await incomingService.correct(second.incomingSlug, correctionWith(counted, { matches_sj: false, actual_qty: 22, reason: "Lebih 2", over_receipt_reason: "Bonus supplier" }), SYSTEM_ACTOR);
+        const { incoming } = await incomingService.correct(second.incomingSlug, correctionWith(counted, countedAs(22, "Lebih 2", "Bonus supplier")), SYSTEM_ACTOR);
         expect(incoming.items![0]!.lots[0]).toMatchObject({ accepted_qty: 22, hold_qty: 22 });
         const rows = await prisma.purchaseReceiptQuantityCorrection.findMany({ where: { po_id: po.po_id, over_receipt_reason: { not: null } } });
         expect(rows.map((row) => row.over_receipt_reason)).toEqual(["Bonus supplier"]);
@@ -119,15 +119,15 @@ describe("Koreksi Hitung with a replacement on a COUNT incoming (BR12)", () => {
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
         await receivePhysical(po, incomingSlug, 600);
-        const counted = await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20" });
-        const input = correctionWith(counted, { matches_sj: false, actual_qty: 590, reason: "Salah hitung" });
+        const counted = await countLot(incomingSlug, countedAs(580, "Kurang 20"));
+        const input = correctionWith(counted, countedAs(590, "Salah hitung"));
 
         const first = await incomingService.correct(incomingSlug, input, SYSTEM_ACTOR);
         const retry = await incomingService.correct(incomingSlug, input, SYSTEM_ACTOR);
         const settled = await stateOf(po, incomingSlug);
 
         expect([first.replayed, retry.replayed]).toEqual([false, true]);
-        await expect(incomingService.correct(incomingSlug, { ...input, count_items: [{ ...input.count_items[0]!, actual_qty: 595 }] }, SYSTEM_ACTOR))
+        await expect(incomingService.correct(incomingSlug, { ...input, count_items: [{ ...input.count_items![0], opened_box_reason: "Alasan lain" }] }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         expect(await stateOf(po, incomingSlug)).toEqual(settled);
         expect((await incomingOf(incomingSlug)).items![0]!.lots[0]!.counts).toHaveLength(2);
@@ -140,14 +140,14 @@ describe("Koreksi Hitung races behind the PO lock (T07, T08, D12, D14)", () => {
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
         await receivePhysical(po, incomingSlug, 600);
-        const counted = await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20" });
+        const counted = await countLot(incomingSlug, countedAs(580, "Kurang 20"));
         return { po, incomingSlug, counted };
     };
 
     test("two identical requests with one key in parallel: one effect, the other returns the stored result", async () => {
         const { po, incomingSlug, counted } = await seedCounted();
         const before = await stateOf(po, incomingSlug);
-        const input = correctionWith(counted, { matches_sj: false, actual_qty: 590, reason: "Salah hitung" });
+        const input = correctionWith(counted, countedAs(590, "Salah hitung"));
 
         const [a, b] = await raceBehindPoLock(po.po_id, () => incomingService.correct(incomingSlug, input, SYSTEM_ACTOR), () => incomingService.correct(incomingSlug, input, SYSTEM_ACTOR));
 
@@ -166,8 +166,8 @@ describe("Koreksi Hitung races behind the PO lock (T07, T08, D12, D14)", () => {
     test("two different requests for the same source count in parallel: one succeeds, the other is refused, state equals the single success", async () => {
         const { po, incomingSlug, counted } = await seedCounted();
         const before = await stateOf(po, incomingSlug);
-        const first = correctionWith(counted, { matches_sj: false, actual_qty: 590, reason: "Salah hitung" });
-        const second = correctionWith(counted, { matches_sj: false, actual_qty: 595, reason: "Salah hitung" });
+        const first = correctionWith(counted, countedAs(590, "Salah hitung"));
+        const second = correctionWith(counted, countedAs(595, "Salah hitung"));
 
         const [a, b] = await raceBehindPoLock(po.po_id, () => incomingService.correct(incomingSlug, first, SYSTEM_ACTOR), () => incomingService.correct(incomingSlug, second, SYSTEM_ACTOR));
 
@@ -183,18 +183,18 @@ describe("Koreksi Hitung races behind the PO lock (T07, T08, D12, D14)", () => {
     });
 });
 
-describe("Over-receipt reason at the field on a COUNT incoming (BR14)", () => {
+describe("Surplus reason at the field on a COUNT incoming (lot-inspection BR24)", () => {
     test("AC30: Holy Sweet 50, B1 counted 30, B2 counted 22 without a reason gives 422 on count_items.0.over_receipt_reason", async () => {
         const po = await seedCountPo(50);
         const warehouse = await seedCoverageWarehouse();
         const first = await arriveShipmentOf(po, 30, warehouse);
         await receivePhysical(po, first.incomingSlug, 30);
-        await countLot(first.incomingSlug, { matches_sj: true });
+        await countLot(first.incomingSlug, MATCHES_SJ);
         const second = await arriveShipmentOf(po, 20, warehouse);
         await receivePhysical(po, second.incomingSlug, 20);
         const before = await stateOf(po, second.incomingSlug);
 
-        const failure = await countLot(second.incomingSlug, { matches_sj: false, actual_qty: 22, reason: "Lebih 2" }).catch((error: unknown) => error);
+        const failure = await countLot(second.incomingSlug, countedAs(22, "Lebih 2")).catch((error: unknown) => error);
 
         expect(failure).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", details: overReceiptDetail });
         expect(await stateOf(po, second.incomingSlug)).toEqual(before);

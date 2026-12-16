@@ -54,7 +54,7 @@ import { coverageFor, incomingListSelect, loadIncomingRows, mapIncomingSummary, 
 import { correctReceive } from "./internal/incoming-receive-correction.shared.js";
 import { correctCount } from "./internal/incoming-count-posting.shared.js";
 import { correctDecision } from "./internal/incoming-decision-correction.shared.js";
-import { countItemsHash, type CountIncomingInput } from "./incoming.count.service.js";
+import { countItemHash, type CountIncomingInput } from "./incoming.count.service.js";
 import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
@@ -398,7 +398,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
             slug, expected_version: data.expected_version, expected_po_version: data.expected_po_version,
             correction_kind: data.correction_kind, source_event_slug: data.source_event_slug, reason: data.reason.trim(),
             // AB9: the replacement is part of the request. The key stays absent without one, so older stored hashes still match.
-            ...(data.count_items && { count_items: countItemsHash(data.count_items) }),
+            ...(data.count_items && { count_items: data.count_items.map(countItemHash) }),
         }),
     };
     const affectsCoverage = data.correction_kind !== "DECISION";

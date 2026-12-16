@@ -57,7 +57,7 @@ const waitUntil = async (done: () => Promise<boolean>): Promise<void> => {
 /** The lot of one RM of the incoming (index 0 = RM-1, index 1 = KT-1). */
 const lotOf = (s: Scenario, rmIndex: number) => prisma.qCLot.findFirstOrThrow({
     where: { incoming: { slug: s.incoming.slug }, rm_id: s.po.rm_ids[rmIndex]! },
-    select: { id: true, slug: true, version: true },
+    select: { id: true, slug: true, version: true, received_qty: true },
 });
 
 /** Counts the lot of one RM with the current versions of the incoming and the lot. */

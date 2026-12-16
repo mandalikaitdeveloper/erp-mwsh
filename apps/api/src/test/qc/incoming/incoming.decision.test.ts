@@ -14,7 +14,7 @@ import {
     type QcContext,
 } from "./incoming.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
-import { countBody, countedAs, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
+import { countBody, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
 import { decisionBody, decisionItem, type DecisionRow } from "./incoming.decision-body.fixture.js";
 
 beforeEach(cleanupQcIncoming);
@@ -22,7 +22,7 @@ afterEach(cleanupQcIncoming);
 
 type Incoming = Awaited<ReturnType<typeof incomingService.receive>>["incoming"];
 
-/** Receives the given batches of item 0 and counts the listed lots without a difference (several batches give an explicit actual_qty). */
+/** Receives the given batches of item 0 and counts the listed lots without a difference (one request per lot). */
 const countedIncoming = async (ctx: QcContext, batches: number[], countBatches = batches.map((_qty, index) => index)): Promise<Incoming> => {
     const total = batches.reduce((sum, qty) => sum + qty, 0);
     const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: total }] }), SYSTEM_ACTOR);
@@ -31,11 +31,10 @@ const countedIncoming = async (ctx: QcContext, batches: number[], countBatches =
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: batches.map((qty, index) => ({ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty, supplier_batch: `B-${index + 1}` })),
     }, SYSTEM_ACTOR)).incoming;
-    const lots = lotsOf(current);
-    const toCount = countBatches.map((index) => lots.find((lot) => lot.supplier_batch === `B-${index + 1}`)!);
-    if (toCount.length > 0) {
-        const items = toCount.map((lot) => countItem(lot, batches.length === 1 ? MATCHES_SJ : countedAs(lot.received_qty, "Hitung per batch")));
-        current = (await incomingService.recordCounts(incoming.slug, countBody(current, items), SYSTEM_ACTOR)).incoming;
+    // One request counts one lot (lot-inspection api.md → Count request).
+    for (const index of countBatches) {
+        const lot = lotByBatch(current, `B-${index + 1}`);
+        current = (await incomingService.recordCounts(incoming.slug, countBody(current, [countItem(lot, MATCHES_SJ)]), SYSTEM_ACTOR)).incoming;
     }
     return current;
 };

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { QCIncomingCorrectionKindEnumSchema } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
@@ -11,6 +12,8 @@ import {
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
     QueryQCIncomingSchema,
+    RequestQCIncomingCountCorrectionSchema,
+    RequestQCIncomingCountSchema,
     RequestQCIncomingSchema,
     validateQCIncomingRequest,
 } from "./incoming.schema.js";
@@ -45,20 +48,18 @@ const UpdateIncomingSchema = RequestQCIncomingSchema
     .required({ expected_version: true })
     .extend({ items: ArrivalItemsSchema.optional() })
     .superRefine(validateQCIncomingRequest);
-const CountIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, count_items: true })
-    .required({ expected_version: true, expected_po_version: true, count_items: true })
-    .superRefine(validateQCIncomingRequest);
-// RECEIVE and COUNT corrections change the supplier coverage, so they carry the PO version.
-const CorrectIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, correction_kind: true, source_event_slug: true, reason: true, count_items: true })
-    .required({ expected_version: true, correction_kind: true, source_event_slug: true, reason: true })
+// RECEIVE corrections change the supplier coverage, so they carry the PO version. A DECISION correction changes none.
+const CorrectOtherIncomingSchema = RequestQCIncomingSchema
+    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, source_event_slug: true, reason: true })
+    .required({ expected_version: true, source_event_slug: true, reason: true })
+    .extend({ correction_kind: QCIncomingCorrectionKindEnumSchema.exclude(["COUNT"]) })
     .superRefine((value, ctx) => {
-        validateQCIncomingRequest(value, ctx);
         if (value.correction_kind !== "DECISION" && value.expected_po_version === undefined) {
-            ctx.addIssue({ code: "custom", path: ["expected_po_version"], message: "Versi PO wajib untuk koreksi penerimaan atau hitung" });
+            ctx.addIssue({ code: "custom", path: ["expected_po_version"], message: "Versi PO wajib untuk koreksi penerimaan" });
         }
     });
+// Only a COUNT correction takes a replacement count, with the entry of a count request (lot-inspection BR14).
+const CorrectIncomingSchema = z.discriminatedUnion("correction_kind", [RequestQCIncomingCountCorrectionSchema, CorrectOtherIncomingSchema]);
 const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
@@ -107,7 +108,7 @@ incomingRoute.post(
     requirePerm(PERMISSIONS.qc.incomingCount),
     validate("param", ParamQCIncomingSchema),
     incomingBodyLimit,
-    validate("json", CountIncomingSchema),
+    validate("json", RequestQCIncomingCountSchema),
     countHandler,
 );
 incomingRoute.post(

@@ -27,13 +27,11 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         const request = countBody(received, [countItem(lot, countedAs(98, "Kurang 2"))]);
         const noCount = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingReceive, ...LOCAL_PURCHASE_KEYS]);
         expect((await send(noCount, "POST", countPath, request)).status).toBe(403);
-        expect((await send(tokens.local, "POST", countPath, { ...request, count_items: [{ ...request.count_items[0], actual_qty: undefined }] })).status).toBe(422);
-        const noReason = await send(tokens.local, "POST", countPath, { ...request, count_items: [{ ...request.count_items[0], reason: undefined }] });
+        expect((await send(tokens.local, "POST", countPath, { ...request, count_items: [{ ...request.count_items[0], opened_box_count: undefined }] })).status).toBe(422);
+        // 0 of 1 box opened is below the minimum, so the box reason is the field that the service asks for.
+        const noReason = await send(tokens.local, "POST", countPath, { ...request, count_items: [{ ...request.count_items[0], opened_box_reason: undefined }] });
         expect(noReason.status).toBe(422);
-        expect(await noReason.json()).toMatchObject({
-            code: "VALIDATION_ERROR",
-            details: [{ path: ["count_items", 0, "reason"], message: "Alasan selisih wajib diisi" }],
-        });
+        expect(await noReason.json()).toMatchObject({ code: "VALIDATION_ERROR", details: [{ path: ["count_items", 0, "opened_box_reason"] }] });
         const counted = await send(tokens.local, "POST", countPath, request);
         expect(counted.status).toBe(201);
         const countedBody = (await counted.json()) as { data: ResponseQCIncomingDTO };
@@ -82,7 +80,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(correctedBody.data.items![0]!.lots[0]).toMatchObject({ accepted_qty: 99 });
         expect(correctedBody.data.items![0]!.lots[0]!.counts).toHaveLength(2);
         expect((await send(tokens.local, "POST", path, body)).status).toBe(200);
-        const conflict = await send(tokens.local, "POST", path, { ...body, count_items: [{ ...body.count_items[0], actual_qty: 97 }] });
+        const conflict = await send(tokens.local, "POST", path, { ...body, count_items: [{ ...body.count_items[0], opened_box_reason: "Alasan lain" }] });
         expect(conflict.status).toBe(409);
         expect(await conflict.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     });
@@ -134,7 +132,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(0);
     });
 
-    test("AC11: matches_sj false with the SJ quantity and no reason is 201 with delta 0 and no reason stored", async () => {
+    test("a count equal to Jumlah diterima is 201 with delta 0 and no reason stored", async () => {
         const received = await receivedIncoming(ctx, tokens.local);
         const lot = received.items![0]!.lots[0]!;
 
@@ -143,6 +141,33 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(counted.status).toBe(201);
         const body = (await counted.json()) as { data: ResponseQCIncomingDTO };
         expect(body.data.items![0]!.lots[0]!.counts[0]).toMatchObject({ delta_qty: 0, reason: null });
+    });
+
+    test("AC9, AC12, AB1: a typed result, too many finding boxes, or two lots in the body give 422 and store nothing", async () => {
+        const received = await receivedIncoming(ctx, tokens.local);
+        const lot = received.items![0]!.lots[0]!;
+        const line = { box_content_qty: 25, box_count: 4, has_remainder_box: false };
+        const valid = { ...countItem(lot, countedAs(100)), box_lines: [line] };
+        const refused: Array<[string, Record<string, unknown>[]]> = [
+            ["typed quantity", [{ ...valid, actual_qty: 100 }]],
+            ["Sesuai SJ", [{ ...valid, matches_sj: true }]],
+            ["typed difference", [{ ...valid, difference_qty: 0 }]],
+            ["typed reason of a difference", [{ ...valid, reason: "Kurang 2" }]],
+            ["typed minimum", [{ ...valid, minimum_opened_box_count: 0 }]],
+            ["normal boxes", [{ ...valid, box_lines: [{ ...line, normal_box_count: 4 }] }]],
+            ["contents of the box sisa", [{ ...valid, box_lines: [{ ...line, remainder_qty: 5 }] }]],
+            ["T of a weighed box", [{ ...valid, opened_box_count: 1, weights: [{ line_position: 1, weight_qty: 25, is_remainder_box: false, tolerance_qty: 1 }] }]],
+            ["findings for 3 of 2 opened boxes", [{ ...valid, opened_box_count: 2, findings: [{ line_position: 1, box_count: 3, content_qty: 24 }] }]],
+            ["two lots", [valid, valid]],
+        ];
+
+        const statuses = await Promise.all(refused.map(async ([name, count_items]) => {
+            const body = { ...countBody(received, [countItem(lot, countedAs(100))]), count_items };
+            return [name, (await send(tokens.local, "POST", `${BASE}/${received.slug}/counts`, body)).status];
+        }));
+
+        expect(statuses).toEqual(refused.map(([name]) => [name, 422]));
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(0);
     });
 
     test("AB1: a second count on a counted lot with fresh versions is 409 QC_LOT_ALREADY_COUNTED and changes nothing", async () => {
