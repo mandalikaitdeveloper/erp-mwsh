@@ -3410,15 +3410,60 @@ model QCCount {
   created_by       String   @db.VarChar(100)
   created_by_id    String   @db.VarChar(36)
   created_at       DateTime @default(now())
+  // Counted from boxes (lot-inspection BR2, BR9, BR10). All three are null on a count from before that release (BR43).
+  // SQL only (migration): the CHECKs qc_counts_opened_boxes_check and qc_counts_reason_check.
+  opened_box_count         Int?
+  minimum_opened_box_count Int?
+  opened_box_reason        String? @db.VarChar(500)
 
   lot                QCLot                              @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_counts_lot_incoming_id_fkey")
   receipt_correction PurchaseReceiptQuantityCorrection?
   corrections        QCIncomingCorrection[]
+  box_lines          QCCountBoxLine[]
+  notifications      Notification[]
 
   @@unique([id, incoming_id])
   @@index([lot_id, created_at])
   @@index([incoming_id, created_at])
   @@map("qc_counts")
+}
+
+// One baris isi of a count (lot-inspection BR1, BR5). Written with its count, then frozen.
+// SQL only (migration): CHECK qc_count_box_lines_values_check, and a trigger that refuses UPDATE and DELETE (BR13).
+model QCCountBoxLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  count_id        String   @db.Uuid
+  position        Int
+  box_content_qty Decimal  @db.Decimal(18, 2)
+  box_count       Int
+  // Contents of the box sisa; null when this line has none.
+  remainder_qty   Decimal? @db.Decimal(18, 2)
+
+  count    QCCount             @relation(fields: [count_id], references: [id], onDelete: Restrict)
+  findings QCCountBoxFinding[]
+
+  @@unique([count_id, position])
+  @@map("qc_count_box_lines")
+}
+
+// One baris temuan, or one weighed box of a KG lot (lot-inspection BR3, BR16). Written with its count, then frozen.
+// SQL only (migration): CHECK qc_count_box_findings_values_check, and a trigger that refuses UPDATE and DELETE (BR13).
+model QCCountBoxFinding {
+  id               String   @id @default(uuid()) @db.Uuid
+  line_id          String   @db.Uuid
+  position         Int
+  box_count        Int
+  // Contents of each box, or the net weight of the weighed box.
+  content_qty      Decimal  @db.Decimal(18, 2)
+  // T of a weighed box in KG (BR17), with steps of 0.1 g; null for a typed finding.
+  tolerance_qty    Decimal? @db.Decimal(18, 4)
+  is_remainder_box Boolean  @default(false)
+
+  line QCCountBoxLine @relation(fields: [line_id], references: [id], onDelete: Restrict)
+
+  @@unique([line_id, position])
+  @@unique([line_id], where: raw("is_remainder_box"), map: "qc_count_box_findings_one_remainder_per_line")
+  @@map("qc_count_box_findings")
 }
 
 // Immutable quality decision: HOLD to GOOD and REJECT on one lot.
@@ -4089,29 +4134,34 @@ model StockOpnameDecision {
 
 enum NotificationType {
   PO_PAYMENT_RECORDED
+  QC_COUNT_DIFFERENCE
 }
 
-// BR31 bell inbox. One row per account, payment, and type.
-// SQL only (migration): CHECK category IN ('FRAGRANCE', 'IMPORT', 'LOCAL') and the partial
-// unread index (account_id, category) WHERE read_at IS NULL (L525).
+// BR31 bell inbox. One row per account and source: a payment (PO_PAYMENT_RECORDED) or a count (QC_COUNT_DIFFERENCE).
+// SQL only (migration): CHECK category IN ('FRAGRANCE', 'IMPORT', 'LOCAL'), CHECK notifications_source_check (exactly the
+// source of the type), and the partial unread index (account_id, category) WHERE read_at IS NULL (L525).
 model Notification {
   id         String           @id @default(uuid())
   slug       String           @unique @db.VarChar(255)
   account_id String
   type       NotificationType
   po_id      String
-  payment_id String
+  payment_id String?
+  count_id   String?          @db.Uuid
   category   String           @db.VarChar(20)
   read_at    DateTime?
   created_at DateTime         @default(now())
 
-  account Account              @relation(fields: [account_id], references: [id], onDelete: Cascade)
-  po      PurchaseOrder        @relation(fields: [po_id], references: [id], onDelete: Restrict)
-  payment PurchaseOrderPayment @relation(fields: [payment_id], references: [id], onDelete: Restrict)
+  account Account               @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  po      PurchaseOrder         @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  payment PurchaseOrderPayment? @relation(fields: [payment_id], references: [id], onDelete: Restrict)
+  count   QCCount?              @relation(fields: [count_id], references: [id], onDelete: Restrict)
 
   @@unique([account_id, payment_id, type])
+  @@unique([account_id, count_id])
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)])
   @@index([po_id])
   @@index([payment_id])
+  @@index([count_id])
   @@map("notifications")
 }

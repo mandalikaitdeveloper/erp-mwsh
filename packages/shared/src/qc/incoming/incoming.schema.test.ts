@@ -340,6 +340,40 @@ describe("ResponseQCIncomingSchema", () => {
   });
 });
 
+describe("count from boxes (lot-inspection BR13, BR24, BR43)", () => {
+  const countSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element.shape.counts.element;
+  const oldCount = lot.counts[0];
+  const line = {
+    position: 1, box_content_qty: 25, box_count: 20, remainder_qty: null, normal_box_count: 19, average_weight_qty: 24.88, is_average_below: true,
+    findings: [{ position: 1, box_count: 1, content_qty: 24.4, tolerance_qty: 0.25, is_remainder_box: false, effect_qty: -0.6, is_strong_shortage: true }],
+  };
+
+  test("a count from before the release still parses without lines", () => {
+    expect(countSchema.parse(oldCount).box_lines).toBeUndefined();
+    const parsed = countSchema.parse({
+      ...oldCount, opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Kurang 2", box_lines: [],
+    });
+    expect(parsed).toMatchObject({ note: "Kurang 2", box_lines: [] });
+  });
+
+  test("a count carries its lines, the opened boxes, both reasons, and the note", () => {
+    const count = {
+      ...oldCount, reason: null, opened_box_count: 5, minimum_opened_box_count: 6, opened_box_reason: "Forklift rusak",
+      over_receipt_reason: "Bonus supplier", note: "1 box (@ 24,4, \u22120,6)", box_lines: [line],
+    };
+    expect(countSchema.parse(count)).toMatchObject({ opened_box_count: 5, minimum_opened_box_count: 6, box_lines: [line] });
+    expect(countSchema.safeParse({ ...count, opened_box_count: -1 }).success).toBe(false);
+    expect(countSchema.safeParse({ ...count, box_lines: [{ ...line, normal_box_count: -1 }] }).success).toBe(false);
+  });
+
+  test("a lot carries the PO remainder for a surplus", () => {
+    const lotSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element;
+    expect(lotSchema.parse(lot).surplus_remainder_qty).toBeUndefined();
+    expect(lotSchema.parse({ ...lot, surplus_remainder_qty: 60 }).surplus_remainder_qty).toBe(60);
+    expect(lotSchema.safeParse({ ...lot, surplus_remainder_qty: -1 }).success).toBe(false);
+  });
+});
+
 describe("ResponseQCIncomingListSchema", () => {
   // The list endpoint returns PaginatedResponse: the page, the effective take, and the parsed query.
   const page = (overrides: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({

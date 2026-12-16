@@ -6,6 +6,7 @@ import { zPaginated } from "../../lib/paginated.js";
 /** Message text per type. The text is not stored; the response derives it from `type` (BR31). */
 export const NOTIFICATION_MESSAGE: Record<NotificationTypeDTO, string> = {
   PO_PAYMENT_RECORDED: "Pembayaran tercatat, cek PO Tracking produksi",
+  QC_COUNT_DIFFERENCE: "Selisih hitung QC",
 };
 
 export const NOTIFICATION_LIST_TAKE_DEFAULT = 50;
@@ -25,12 +26,24 @@ export const ParamNotificationSchema = z.object({
 }).strict();
 export type ParamNotificationDTO = z.infer<typeof ParamNotificationSchema>;
 
+/** Selisih of one saved count (lot-inspection BR34). Transport and reference are null for an Incoming without a shipment. */
+export const NotificationCountDifferenceSchema = z.object({
+  transport_method: z.string().nullable(),
+  shipment_reference: z.string().nullable(),
+  item_name: z.string(),
+  unit: z.string().nullable(),
+  difference_qty: z.number().finite(),
+});
+export type NotificationCountDifferenceDTO = z.infer<typeof NotificationCountDifferenceSchema>;
+
 export const ResponseNotificationSchema = z.object({
   slug: z.string(),
   type: NotificationTypeEnumSchema,
   message: z.string(),
   po: z.object({ slug: z.string(), po_number: z.string().nullable() }),
-  payment: z.object({ amount: z.number(), currency: SupplierCurrencyEnumSchema }),
+  // Each row has the source of its type: the payment, or the count difference. The other one is null.
+  payment: z.object({ amount: z.number(), currency: SupplierCurrencyEnumSchema }).nullable(),
+  count_difference: NotificationCountDifferenceSchema.nullable().optional(),
   created_at: zDate,
   read_at: zDate.nullable(),
 });

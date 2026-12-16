@@ -15,6 +15,7 @@ import {
   PURCHASE_TRACKING_DELIVERY_STATUS,
   PURCHASE_TRACKING_DELIVERY_TAB,
   PURCHASE_TRACKING_ARRIVAL_STATUS,
+  PURCHASE_TRACKING_QUANTITY_FLAG,
   PURCHASE_TRACKING_TIMELINE_STATUS,
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingDeliverySchema,
@@ -566,6 +567,45 @@ describe("tracking additive fields (receipt flow)", () => {
     expect(itemSchema.shape.open_qty.safeParse(50).success).toBe(true);
     expect(itemSchema.shape.open_qty.safeParse(-1).success).toBe(false);
     expect(itemSchema.shape.in_qc_qty.safeParse(undefined).success).toBe(true);
+  });
+});
+
+describe("quantity flags and count result (lot-inspection BR27 to BR33)", () => {
+  const itemSchema = ResponsePurchaseTrackingItemSchema;
+  const shipmentItem = { po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Kartu Garansi", unit: "pcs", quantity: 1_800 };
+  const countResult = {
+    received_qty: 1_800, counted_qty: 1_860, difference_qty: 60,
+    lots: [{ lot_code: "LOT-0012", note: "2 box lebih (+60)", opened_box_reason: null, over_receipt_reason: "Bonus supplier" }],
+  };
+
+  test("the flags are a surplus, a surplus over the tolerance, or a shortage", () => {
+    expect([...PURCHASE_TRACKING_QUANTITY_FLAG]).toEqual(["SURPLUS", "SURPLUS_OVER_TOLERANCE", "SHORTAGE"]);
+  });
+
+  test("an item has one flag or none, and its count surplus", () => {
+    for (const flag of [...PURCHASE_TRACKING_QUANTITY_FLAG, null, undefined]) expect(itemSchema.shape.quantity_flag.safeParse(flag).success).toBe(true);
+    expect(itemSchema.shape.quantity_flag.safeParse("EXCESS_SHIPPED").success).toBe(false);
+    expect(itemSchema.shape.count_surplus_qty.safeParse(60).success).toBe(true);
+    expect(itemSchema.shape.count_surplus_qty.safeParse(-60).success).toBe(false);
+  });
+
+  test("a PO row and a delivery row have the flags of their items", () => {
+    for (const schema of [ResponsePurchaseTrackingRowSchema.shape.quantity_flags, ResponsePurchaseTrackingDeliverySchema.shape.quantity_flags]) {
+      expect(schema.safeParse(["SURPLUS", "SHORTAGE"]).success).toBe(true);
+      expect(schema.safeParse([]).success).toBe(true);
+      expect(schema.safeParse(undefined).success).toBe(true);
+      expect(schema.safeParse(["X"]).success).toBe(false);
+    }
+  });
+
+  test("a shipment item has no count result before the receive, and no counted quantity before every lot is counted", () => {
+    const schema = ResponsePurchaseTrackingShipmentSchema.shape.items.element;
+    expect(schema.parse(shipmentItem).count_result).toBeUndefined();
+    expect(schema.parse({ ...shipmentItem, count_result: null }).count_result).toBeNull();
+    expect(schema.parse({ ...shipmentItem, count_result: countResult }).count_result).toEqual(countResult);
+    const waiting = { ...countResult, counted_qty: null, difference_qty: null, lots: [] };
+    expect(schema.parse({ ...shipmentItem, count_result: waiting }).count_result).toEqual(waiting);
+    expect(schema.safeParse({ ...shipmentItem, count_result: { ...countResult, counted_qty: -1 } }).success).toBe(false);
   });
 });
 

@@ -355,6 +355,32 @@ export const QC_INCOMING_RECEIVE_SJ_FILES_FIELD = "sj_files";
 export const QC_INCOMING_RECEIVE_MAX_SJ_FILES = QC_ARRIVAL_MAX_FILES;
 
 // ─── Response ────────────────────────────────────────────────────────────────
+// The stored lines of a count from boxes, with the values that count-calculation.ts derives from them (lot-inspection BR13).
+const QCCountBoxFindingResponseSchema = z.object({
+  position: z.number().int().positive(),
+  box_count: z.number().int().positive(),
+  // Contents of each box, or the net weight of the weighed box.
+  content_qty: RMStockBalanceQuantitySchema,
+  // T of a weighed box (BR17); null for a typed finding.
+  tolerance_qty: z.number().positive().nullable(),
+  is_remainder_box: z.boolean(),
+  effect_qty: QCSignedQuantitySchema,
+  is_strong_shortage: z.boolean(),
+});
+
+export const ResponseQCCountBoxLineSchema = z.object({
+  position: z.number().int().positive(),
+  box_content_qty: RMStockBalanceQuantitySchema,
+  box_count: z.number().int().nonnegative(),
+  // Contents of the box sisa; null without one.
+  remainder_qty: RMStockBalanceQuantitySchema.nullable(),
+  normal_box_count: z.number().int().nonnegative(),
+  average_weight_qty: RMStockBalanceQuantitySchema.nullable(),
+  is_average_below: z.boolean(),
+  findings: z.array(QCCountBoxFindingResponseSchema),
+});
+export type ResponseQCCountBoxLineDTO = z.infer<typeof ResponseQCCountBoxLineSchema>;
+
 const QCIncomingCountResponseSchema = z.object({
   slug: z.string(),
   matches_sj: z.boolean(),
@@ -367,6 +393,14 @@ const QCIncomingCountResponseSchema = z.object({
   created_by: z.string(),
   created_at: zDate,
   reversed: z.boolean(),
+  // Additive (lot-inspection api.md → Response changes). A count from before that release has no lines, null numbers,
+  // and its stored reason as the note (BR43).
+  opened_box_count: z.number().int().nonnegative().nullable().optional(),
+  minimum_opened_box_count: z.number().int().nonnegative().nullable().optional(),
+  opened_box_reason: z.string().nullable().optional(),
+  over_receipt_reason: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+  box_lines: z.array(ResponseQCCountBoxLineSchema).optional(),
 });
 
 const QCIncomingDecisionResponseSchema = z.object({
@@ -420,6 +454,8 @@ const QCIncomingLotResponseSchema = z.object({
   // Additive: the live plan of a lot with HOLD, else the stored plan of its latest decision that is not corrected.
   // Absent when no plan exists. The list response omits it (api.md → state table).
   sampling_plan: QCSamplingPlanSchema.optional(),
+  // Additive (lot-inspection BR24): the PO remainder that a surplus of this lot can use without a typed reason.
+  surplus_remainder_qty: RMStockBalanceQuantitySchema.optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({

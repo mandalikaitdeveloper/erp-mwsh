@@ -60,6 +60,18 @@ describe("response schemas", () => {
     expect(parsed.read_at).toBeInstanceOf(Date);
   });
 
+  test("a count row has no payment and names the difference (lot-inspection BR34)", () => {
+    const difference = { transport_method: "Udara", shipment_reference: "AWB-1", item_name: "KARTU GARANSI", unit: "PCS", difference_qty: 60 };
+    const parsed = ResponseNotificationSchema.parse({ ...row, type: "QC_COUNT_DIFFERENCE", payment: null, count_difference: difference });
+    expect(parsed.payment).toBeNull();
+    expect(parsed.count_difference).toEqual(difference);
+    expect(ResponseNotificationSchema.parse(row).count_difference).toBeUndefined();
+    // An Incoming from before the shipments has no transport.
+    expect(ResponseNotificationSchema.safeParse({
+      ...row, payment: null, count_difference: { ...difference, transport_method: null, shipment_reference: null, difference_qty: -2.5 },
+    }).success).toBe(true);
+  });
+
   test("row rejects an unknown type", () => {
     expect(ResponseNotificationSchema.safeParse({ ...row, type: "X" }).success).toBe(false);
   });
@@ -78,5 +90,9 @@ describe("response schemas", () => {
 describe("NOTIFICATION_MESSAGE", () => {
   test("has the text of PO_PAYMENT_RECORDED", () => {
     expect(NOTIFICATION_MESSAGE.PO_PAYMENT_RECORDED).toBe("Pembayaran tercatat, cek PO Tracking produksi");
+  });
+
+  test("has the text of QC_COUNT_DIFFERENCE", () => {
+    expect(NOTIFICATION_MESSAGE.QC_COUNT_DIFFERENCE).toBe("Selisih hitung QC");
   });
 });
