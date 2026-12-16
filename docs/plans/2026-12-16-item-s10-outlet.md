@@ -117,10 +117,16 @@ rows; they do not edit the ledger.
 - Team mode: `team`
 - Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
 - QA report: `docs/qa/2026-12-16-item-s10-outlet.md`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Contract SHA: `1a59b054c`
+- Fork SHA (track worktrees start here): `1a59b054c`
+- Base commit: `6bfc8f73e` (approval commit; PR base `origin/staging` 5eaa57f82)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): Redis `6382` (private, no persistence) for dev and scoped tests; the parallel full suite uses the shared test Redis `6380` with its run lock.
+
+  | Owner | Worktree | Dev database | Test database | Dev `REDIS_DB` | Test `REDIS_DB` | API port | Command scope |
+  |---|---|---|---|---|---|---|---|
+  | contract (ARC), records, O7 | `~/orca/workspaces/ERP-FLAMBOYAN/osprey` | `flamboyan_s10_contract` | `flamboyan_s10_contract_test` | 10 | 1 | 3110 | shared tests, `test:migration`, O7 baseline after the be track settles |
+  | be | `~/orca/workspaces/ERP-FLAMBOYAN/s10-be` | `flamboyan_s10_be` | `flamboyan_s10_be_test` | 11 | 2 | 3111 | scoped `bun run --cwd apps/api test <path>` |
+  | fe | `~/orca/workspaces/ERP-FLAMBOYAN/s10-fe` | – | – | – | – | – | Vitest only |
 
 ## GitHub
 
@@ -142,3 +148,5 @@ rows; they do not edit the ledger.
 | PLAN r2 | – | codex:gpt-6-luna low (Orca) | `3582f0d9d` | delta round, dispatch `ctx_94af11135c6e` | 0 | APPROVED (`docs/reviews/2026-12-16-item-s10-plan-r2.md`) |
 | start bundle | – | user | `3582f0d9d` | "Lanjut hingga push pr" | – | Design and plan approved, mode 1; GitHub milestone #83, issues #968–#976 |
 | O3 readiness | – | claude:claude-opus-5-5 | – | probes table `docs/testing/agent-transport-probes.md` rows 2026-12-16 (Sonnet Orca), 2026-12-05 (AGY Orca reviewer); Codex luna in use this run | 0 | No new probe needed; Redis 6382 started; DBs `flamboyan_s10_{contract,be}` and `_test` created |
+| T4 | T4 | claude:sonnet (Orca, dispatch `ctx_2f24e0330f7d`) | `6bfc8f73e` → `1a59b054c` | `bun test packages/shared/src/outlet/safety-stock`; shared gate; turbo typecheck; `check:parity` | 0 / 0 / 1 (N1 callers only) / 0 | RED 3 fail → GREEN 11 pass; first run stopped on `columns.tsx` (missing from N1, fixed `0feb255cd`); orchestrator rerun 11 pass; issue #973 T4 ticked |
+| hand-off ARC | T6 | claude:claude-opus-5-5 | `1a59b054c` | worktrees `s10-be`, `s10-fe` from the contract SHA | 0 | N1 errors: API `safety-stock.service.ts` 64, 163, 208 → T7; web `columns.tsx` 67, 70, 241, 244, `scope-panel.tsx` 220, 221, `safety-stock-preferences.ts` 10 → T11 |
