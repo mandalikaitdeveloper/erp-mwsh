@@ -10,7 +10,7 @@ Scope: apps/api/src/lib/s3.ts, qc/attachment, purchase/po/term-document, invento
 Skill: backend-security-review
 Findings: none. Severity count: High 0, Medium 0, Low 0.
 Remediation: none needed
-Re-review: PENDING scan output
+Re-review: checklist and abuse-case walk repeated on the committed diff. `bun run check:security -- --base 0fc278f2e83fdc8ee0f054ee6ab26a96426c22c6 --head HEAD` printed `security-quality: PASS (9 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Scope of the walk
