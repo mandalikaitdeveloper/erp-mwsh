@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { AppError, ConflictError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
-import { lockItemStockItems, lockItemStockOutlets, postItemStockEntries, type ItemStockEntry } from "../../../lib/item-stock-ledger.js";
+import { lockItemStockItems, lockItemStockOutlets, postItemStockEntries, type ItemStockEntry, type ItemStockInsufficientDetail } from "../../../lib/item-stock-ledger.js";
 import { isPrismaTransactionStartTimeout, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
 import type { IntegrationClientContext } from "../../../types/index.js";
 import {
@@ -115,6 +115,20 @@ async function resolveClientOutletId(tx: Prisma.TransactionClient, clientId: str
     return outlet.id;
 }
 
+// BR12 (S05, API3): the ledger details hold internal ids and reservation data. The client gets one object per refused line with the
+// line path, the SKU it sent, the free qty, and the qty it asked for. Status 400 and code STOCK_INSUFFICIENT stay.
+function clientShortage(error: AppError, lines: StockDocumentLine[]): ValidationError {
+    const raw = (error as { details?: unknown }).details;
+    const ledgerDetails = Array.isArray(raw) ? (raw as ItemStockInsufficientDetail[]) : [];
+    const details = ledgerDetails.flatMap((detail) => {
+        const index = detail.path?.[1];
+        const line = typeof index === "number" ? lines[index] : undefined;
+        if (!line) return [];
+        return [{ path: ["lines", index as number, "qty"], fg_code: line.fg_code, available_qty: detail.available_qty, requested_qty: Math.abs(line.qty) }];
+    });
+    return new ValidationError(error.message, details, 400, "STOCK_INSUFFICIENT");
+}
+
 // BR10: a line fg_code is the SKU of a live FG item. An unknown, RM, or trashed SKU answers 422 on its line.
 const fgCodeRefused = (index: number, code: string) => issue(["lines", index, "fg_code"], `FG code tidak dikenal: ${code}`);
 
@@ -223,6 +237,7 @@ async function applyStockDocument(
             // A parallel document that took a line id first: the ledger key lock waits for the winner, then answers a conflict (other hash).
             // The header replay conflict is raised by findReplay before this call, so this code is the movement id (BR14).
             if (err instanceof AppError && err.code === "IDEMPOTENCY_CONFLICT") throw invalid([movementIdReused(["lines"])]);
+            if (err instanceof AppError && err.code === "STOCK_INSUFFICIENT") throw clientShortage(err, body.lines);
             throw err;
         }
     }

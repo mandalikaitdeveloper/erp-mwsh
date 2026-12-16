@@ -122,6 +122,12 @@ describe("POST /stock-documents — item rules (AC14, AC15, AC18, AC19, AC21; BR
         const json = (await res.json()) as ErrorBody;
         expect(json.code).toBe("STOCK_INSUFFICIENT");
         expect(json.details?.map((detail) => detail.path).sort()).toEqual([["lines", 0, "qty"], ["lines", 2, "qty"]]);
+        // S05, API3: only path, fg_code, available_qty, and requested_qty; no internal id and no reservation data.
+        const byLine = new Map((json.details as unknown as Array<Record<string, unknown>>).map((detail) => [(detail.path as number[])[1], detail]));
+        expect(byLine.get(0)).toEqual({ path: ["lines", 0, "qty"], fg_code: ISD.fg[0], available_qty: 1, requested_qty: 2 });
+        expect(byLine.get(2)).toEqual({ path: ["lines", 2, "qty"], fg_code: ISD.fg[2], available_qty: 0, requested_qty: 1 });
+        const text = JSON.stringify(json);
+        for (const key of ["item_id", "outlet_id", "reserved_qty", "on_hand_qty", "stock_condition"]) expect(text).not.toContain(key);
         expect(await prisma.integrationStockDocument.count({ where: { document_id: String(body.document_id) } })).toBe(0);
         expect(await balanceQty(fgId(ISD.fg[1]), fx.outletId)).toBe(SEED_QTY);
     });
