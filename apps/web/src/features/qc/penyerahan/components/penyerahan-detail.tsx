@@ -10,6 +10,7 @@ import { PENYERAHAN_STATUS } from "../../components/qc-labels";
 import { QCError, QCField, QCLoading, QCQty, QCStatusBadge, formatAuditTime, formatBusinessDate } from "../../components/qc-ui";
 import { parsePenyerahanSearch } from "../penyerahan-search";
 import { usePenyerahanDetail } from "../use.penyerahan";
+import { PenyerahanActions } from "./penyerahan-actions";
 import { FieldBlocks, LotCode, type RowField } from "./penyerahan-fields";
 
 type Line = NonNullable<ResponseQCPenyerahanDTO["items"]>[number];
@@ -45,6 +46,7 @@ function PenyerahanDetailView({ document }: { document: ResponseQCPenyerahanDTO 
             <h1 className="font-mono text-lg font-bold text-foreground">{document.handover_number}</h1>
             <QCStatusBadge {...PENYERAHAN_STATUS[document.status]} />
           </div>
+          <PenyerahanActions document={document} />
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -5,6 +5,8 @@ import {
   ResponseQCPenyerahanSchema,
   type QueryQCPenyerahanDTO,
   type QueryQCPenyerahanLotDTO,
+  type RequestQCPenyerahanDTO,
+  type RequestQCPenyerahanReverseDTO,
   type ResponseQCPenyerahanDTO,
   type ResponseQCPenyerahanListDTO,
   type ResponseQCPenyerahanLotListDTO,
@@ -26,3 +28,10 @@ export const list = async (query: Partial<QueryQCPenyerahanDTO> = {}): Promise<R
 
 export const detail = async (slug: string): Promise<ResponseQCPenyerahanDTO> =>
   parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(path(slug)), INVALID);
+
+/** A lost answer is an ApiOutcomeUnknownError, so the hook keeps the attempt with its key (FS12). */
+export const create = async (body: RequestQCPenyerahanDTO, isCurrent: () => boolean): Promise<ResponseQCPenyerahanDTO> =>
+  parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(BASE, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }), INVALID);
+
+export const reverse = async (slug: string, body: RequestQCPenyerahanReverseDTO): Promise<ResponseQCPenyerahanDTO> =>
+  parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(`${path(slug)}/reverse`, { method: "POST", json: body }), INVALID);

@@ -7,8 +7,10 @@ const { printMock, uploadMock, incomingDetail } = vi.hoisted(() => ({ printMock:
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(async () => ({ url: "https://files.example.com/ba.pdf", expires_at: new Date() })), remove: vi.fn() }));
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: incomingDetail }));
-vi.mock("@/features/qc/penyerahan/penyerahan.service", () => ({ listLots: vi.fn(), list: vi.fn(), detail: vi.fn() }));
+vi.mock("@/features/qc/penyerahan/penyerahan.service", () => ({ listLots: vi.fn(), list: vi.fn(), detail: vi.fn(), create: vi.fn(), reverse: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useBlocker: () => ({ status: "idle" }),
   Link: ({ children, to, params }: { children: ReactNode; to: string; params?: Record<string, string> }) => <a href={to.replace("$slug", params?.slug ?? "")}>{children}</a>,
 }));
 
@@ -29,7 +31,7 @@ afterEach(() => { vi.resetAllMocks(); });
 
 const RELEASE_VALUES = {
   "PO / Supplier": "PO-0012PT Pemasok", Status: "RELEASE", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Reject: "3 Pcs", "Sampel & pengeluaran": "15 Pcs",
-  "Sudah diserahkan": "0 Pcs", "Dapat diserahkan": "982 Pcs", Aksi: "",
+  "Sudah diserahkan": "0 Pcs", "Dapat diserahkan": "982 Pcs", Aksi: "Serahkan",
 };
 const HOLD_VALUES = {
   "PO / Supplier": "PO-0012PT Pemasok", Status: "HOLDBAH-202612-00001 · 1.000 Pcs", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Reject: "–", "Sampel & pengeluaran": "–",
@@ -39,8 +41,8 @@ const HOLD_VALUES = {
 it("AC11 AC12 AC22 shows a HOLD and a RELEASE lot, and REJECT 3 is not in Dapat diserahkan", async () => {
   listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));
   openPage(QC_STAFF);
-  expect((await tableRow(/LOT-0012/)).values).toEqual({ "Lot / Item": "LOT-0012BOX PARFUM", ...RELEASE_VALUES });
-  expect((await tableRow(/LOT-0013/)).values).toEqual({ "Lot / Item": "LOT-0013TUTUP BOTOL", ...HOLD_VALUES });
+  expect((await tableRow(/LOT-0012/)).values).toEqual({ "": "", "Lot / Item": "LOT-0012BOX PARFUM", ...RELEASE_VALUES });
+  expect((await tableRow(/LOT-0013/)).values).toEqual({ "": "", "Lot / Item": "LOT-0013TUTUP BOTOL", ...HOLD_VALUES });
   expect(screen.getByText("2 lot")).toBeTruthy();
   expect(listLots.mock.calls).toEqual([[{ page: 1, take: 25 }]]);
 });
@@ -131,10 +133,13 @@ it("Lihat BA opens the signed files of the HOLD", async () => {
   expect(await within(screen.getByRole("dialog", { name: "BA BAH-202612-00001" })).findByRole("button", { name: "Lihat ba-1.pdf" })).toBeTruthy();
 });
 
-it("permission matrix: a reader has no upload, and without Incoming read the BA and the links are gone", async () => {
+it("permission matrix: a reader has no upload, no selection, and no Serahkan", async () => {
   listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));
   openPage(READER);
   expect((await tableRow(/LOT-0013/)).values.Aksi).toBe("Unduh BA");
+  expect((await tableRow(/LOT-0012/)).values.Aksi).toBe("");
+  expect(screen.queryByRole("button", { name: /Serahkan/ })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
 });
 it("permission matrix: Penyerahan read alone shows the lot codes as text", async () => {
   listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));

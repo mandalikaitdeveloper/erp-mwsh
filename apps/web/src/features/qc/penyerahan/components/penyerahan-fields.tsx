@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DataTable } from "@/components/ui/table/data";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -9,18 +10,29 @@ import { PERMISSIONS } from "@/shared/permissions";
 /** One value of a row. The table and the narrow blocks render the same fields, so neither can miss one (L533). */
 export type RowField<Row> = { id: string; header: string; cell: (row: Row) => ReactNode; numeric?: boolean };
 
+/** The selection of rows. `rows` of `toggle` is one row, or every row of the page. */
+export type RowSelection<Row> = { isSelected: (row: Row) => boolean; toggle: (rows: Row[], selected: boolean) => void; nameOf: (row: Row) => string };
+
+function RowCheckbox<Row>({ row, selection }: { row: Row; selection: RowSelection<Row> }) {
+  return <Checkbox checked={selection.isSelected(row)} onCheckedChange={(checked) => selection.toggle([row], checked === true)} aria-label={`Pilih ${selection.nameOf(row)}`} />;
+}
+
 /** The rows below `sm`: the first field is the heading, and each other field has its label. */
-export function FieldBlocks<Row>({ label, fields: [heading, ...fields], rows, getRowId }: {
+export function FieldBlocks<Row>({ label, fields: [heading, ...fields], rows, getRowId, selection }: {
   label: string;
   fields: RowField<Row>[];
   rows: Row[];
   getRowId: (row: Row) => string;
+  selection?: RowSelection<Row>;
 }) {
   return (
     <ul aria-label={label} className="grid gap-3 sm:hidden">
       {rows.map((row) => (
         <li key={getRowId(row)} className="flex flex-col gap-3 rounded-md border border-border p-3">
-          {heading?.cell(row)}
+          <div className="flex items-start gap-3">
+            {selection && <RowCheckbox row={row} selection={selection} />}
+            {heading?.cell(row)}
+          </div>
           <dl className="grid grid-cols-2 gap-3">
             {fields.map((field) => (
               <div key={field.id} className="min-w-0">
@@ -35,6 +47,17 @@ export function FieldBlocks<Row>({ label, fields: [heading, ...fields], rows, ge
   );
 }
 
+// The id "select" keeps the column first in DataTable. The checkboxes name their lots, and the list owns the selection.
+function selectColumn<Row>(selection: RowSelection<Row>, rows: Row[]): ColumnDef<Row> {
+  const count = rows.filter(selection.isSelected).length;
+  return {
+    id: "select",
+    enableHiding: false,
+    header: () => <Checkbox checked={count === 0 ? false : count === rows.length ? true : "indeterminate"} onCheckedChange={(checked) => selection.toggle(rows, checked === true)} aria-label="Pilih semua di halaman ini" />,
+    cell: ({ row }) => <RowCheckbox row={row.original} selection={selection} />,
+  };
+}
+
 type PenyerahanListProps<Row> = {
   tableId: string;
   label: string;
@@ -46,25 +69,26 @@ type PenyerahanListProps<Row> = {
   total: number;
   onPage: (page: number) => void;
   onTake: (take: number) => void;
+  selection?: RowSelection<Row>;
 };
 
 /** A paged list: a table, and one block per row below `sm`. */
-export function PenyerahanList<Row>({ tableId, label, fields, rows, getRowId, page, take, total, onPage, onTake }: PenyerahanListProps<Row>) {
-  const columns = useMemo<ColumnDef<Row>[]>(() => fields.map((field, index) => ({
+export function PenyerahanList<Row>({ tableId, label, fields, rows, getRowId, page, take, total, onPage, onTake, selection }: PenyerahanListProps<Row>) {
+  const columns = useMemo<ColumnDef<Row>[]>(() => [...(selection ? [selectColumn(selection, rows)] : []), ...fields.map((field, index) => ({
     id: field.id,
     header: field.header,
     // The identifier stays in view (DS-G02).
     enableHiding: index > 0,
     meta: field.numeric ? { headerClassName: "text-right", getCellClassName: () => "text-right tabular-nums" } : undefined,
-    cell: ({ row }) => field.cell(row.original),
-  })), [fields]);
+    cell: ({ row }: { row: { original: Row } }) => field.cell(row.original),
+  }))], [fields, selection, rows]);
   return (
     <div className="flex flex-col gap-3">
       <div className="hidden sm:block">
         <DataTable tableId={tableId} columns={columns} data={rows} page={page} pageSize={take} total={total} onPageChange={onPage} onPageSizeChange={onTake}
-          getRowId={getRowId} showPagination={false} />
+          getRowId={getRowId} showPagination={false} enableMultiSelect={selection !== undefined} />
       </div>
-      <FieldBlocks label={label} fields={fields} rows={rows} getRowId={getRowId} />
+      <FieldBlocks label={label} fields={fields} rows={rows} getRowId={getRowId} selection={selection} />
       <DataTablePagination page={page} take={take} total={total} onPageChange={onPage} onPageSizeChange={onTake} />
     </div>
   );

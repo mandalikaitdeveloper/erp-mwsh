@@ -4,8 +4,11 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { Provider } from "jotai";
 import type { ReactNode } from "react";
 
-vi.mock("@/features/qc/penyerahan/penyerahan.service", () => ({ listLots: vi.fn(), list: vi.fn(), detail: vi.fn() }));
+vi.mock("@/features/qc/penyerahan/penyerahan.service", () => ({ listLots: vi.fn(), list: vi.fn(), detail: vi.fn(), create: vi.fn(), reverse: vi.fn() }));
+vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useBlocker: () => ({ status: "idle" }),
   Link: ({ children, to, params }: { children: ReactNode; to: string; params?: Record<string, string> }) => <a href={to.replace("$slug", params?.slug ?? "")}>{children}</a>,
 }));
 
