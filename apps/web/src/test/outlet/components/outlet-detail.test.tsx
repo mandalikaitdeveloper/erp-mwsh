@@ -4,14 +4,13 @@ import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { OutletDetail } from "@/features/outlet/components/detail";
 import type { ResponseOutletDTO } from "@erp/shared/outlet/outlet.schema";
-import type { QueryOutletStockDetailDTO } from "@erp/shared/outlet/stock/stock.schema";
 
 const access = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const fixture = vi.hoisted(() => ({ outlet: null as unknown }));
 
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => (
-        <a href={params ? to.replace("$slug", params.slug) : to}>{children}</a>
+    Link: ({ to, params, search, children }: { to: string; params?: { slug: string }; search?: Record<string, string>; children: ReactNode }) => (
+        <a href={`${params ? to.replace("$slug", params.slug) : to}${search ? `?${new URLSearchParams(search).toString()}` : ""}`}>{children}</a>
     ),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
@@ -24,12 +23,6 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/outlet/use.outlet", () => ({
     useOutlet: () => ({ outlet: fixture.outlet }),
-}));
-vi.mock("@/features/outlet/stock/use.stock", () => ({
-    useOutletStockDetail: () => ({ isLoading: false, data: undefined, error: null }),
-}));
-vi.mock("@/features/outlet/stock/components/stock-card", () => ({
-    OutletStockCard: () => null,
 }));
 
 const outlet: ResponseOutletDTO = {
@@ -52,7 +45,6 @@ const outlet: ResponseOutletDTO = {
 };
 
 const MUTED_LINE = "Gudang pemasok diatur di Detail Gudang, bagian Outlet yang Disuplai.";
-const query: QueryOutletStockDetailDTO = { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" };
 
 afterEach(() => {
     cleanup();
@@ -62,7 +54,7 @@ afterEach(() => {
 test("AC32: Outlet detail shows the supplying Warehouses as links with Prioritas and the muted line for warehouse:read", () => {
     access.permissions = new Set(["outlet:read", "warehouse:read"]);
     fixture.outlet = outlet;
-    render(<OutletDetail slug="o2" query={query} navigate={() => undefined} />);
+    render(<OutletDetail slug="o2" />);
 
     expect(screen.getByRole("link", { name: "Bandung" }).getAttribute("href")).toBe("/warehouse/gfg-bdg");
     expect(screen.getByRole("link", { name: "Bali" }).getAttribute("href")).toBe("/warehouse/gfg-bali");
@@ -73,10 +65,50 @@ test("AC32: Outlet detail shows the supplying Warehouses as links with Prioritas
     expect(screen.queryByRole("button", { name: /Ubah/ })).toBeNull();
 });
 
+// AC15. Until T13 moves the route, "Lihat Stok" opens the item stock screen path that exists now (plan N5).
+const STOCK_HREF = "/outlet/item-stock?outlet=out-1";
+const stockOutlet: ResponseOutletDTO = { ...outlet, slug: "out-1", code: "OUT-1", name: "Outlet Satu" };
+
+test("AC15: the page has no stock card and shows Lihat Stok with outlet:read and outlet:item-stock:read", () => {
+    access.permissions = new Set(["outlet:read", "outlet:item-stock:read"]);
+    fixture.outlet = stockOutlet;
+    render(<OutletDetail slug="OUT-1" />);
+
+    expect(screen.queryByText("Kartu stok")).toBeNull();
+    expect(screen.getByRole("link", { name: "Lihat Stok" }).getAttribute("href")).toBe(STOCK_HREF);
+    expect(screen.getByRole("link", { name: /Kembali ke Daftar/ }).getAttribute("href")).toBe("/outlet");
+});
+
+test("AC15: no Lihat Stok with outlet:read only", () => {
+    access.permissions = new Set(["outlet:read"]);
+    fixture.outlet = stockOutlet;
+    render(<OutletDetail slug="OUT-1" />);
+
+    expect(screen.queryByRole("link", { name: "Lihat Stok" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Kembali ke Daftar/ }).getAttribute("href")).toBe("/outlet");
+});
+
+test("AC15: no Lihat Stok for an outlet in Trash", () => {
+    access.permissions = new Set(["outlet:read", "outlet:item-stock:read"]);
+    fixture.outlet = { ...stockOutlet, deleted_at: new Date("2026-11-02") };
+    render(<OutletDetail slug="OUT-1" />);
+
+    expect(screen.getByText("Di trash")).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Lihat Stok" })).toBeNull();
+});
+
+test("AC15: no Lihat Stok while the outlet master data loads", () => {
+    access.permissions = new Set(["outlet:read", "outlet:item-stock:read"]);
+    fixture.outlet = undefined;
+    render(<OutletDetail slug="OUT-1" />);
+
+    expect(screen.queryByRole("link", { name: "Lihat Stok" })).toBeNull();
+});
+
 test("AC32: Outlet detail shows the supplier names as text without warehouse:read", () => {
     access.permissions = new Set(["outlet:read"]);
     fixture.outlet = outlet;
-    render(<OutletDetail slug="o2" query={query} navigate={() => undefined} />);
+    render(<OutletDetail slug="o2" />);
 
     expect(screen.queryByRole("link", { name: "Bandung" })).toBeNull();
     expect(screen.getByText("Bandung")).toBeDefined();

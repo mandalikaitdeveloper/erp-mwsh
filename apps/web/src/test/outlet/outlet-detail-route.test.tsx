@@ -9,30 +9,22 @@ import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { recordingQueryClient } from "@/test/lib/loader-probe";
 
-// BR30/AC37: the Outlet detail page keeps its guard, its loader gating, and its empty and error states after the route split (FA01).
-const access = vi.hoisted(() => ({ permissions: new Set<string>(), stockError: null as unknown }));
+// BR11/AC15: the Outlet detail page guards on outlet:read only, prefetches only the outlet info, and has no stock search or stock card (FA01).
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-    Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: (key: string) => access.permissions.has(key), hasAny: () => false, hasAll: () => false }),
+  usePermissions: () => ({ has: () => false, hasAny: () => false, hasAll: () => false }),
 }));
 vi.mock("@/features/outlet/use.outlet", () => ({ useOutlet: () => ({ outlet: undefined }) }));
-vi.mock("@/features/outlet/stock/use.stock", () => ({
-    useOutletStockDetail: () => ({ isLoading: false, data: undefined, error: access.stockError }),
-}));
-vi.mock("@/features/outlet/stock/components/stock-card", () => ({ OutletStockCard: () => <div>Kartu stok</div> }));
 
 import { Route } from "@/app/(application)/outlet/$slug/index";
 import { outletQueries } from "@/features/outlet/outlet.queries";
-import { outletStockQueries } from "@/features/outlet/stock/stock.queries";
-import { OutletDetail } from "@/features/outlet/components/detail";
 import { OutletDetailError, OutletDetailPending } from "@/features/outlet/components/outlet-detail-states";
 
 const USER_ID = "outlet-user";
-const search = { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" } as const;
 
 const storeWith = (permissions: PermissionKey[]) => {
   const user: AuthUser = {
@@ -54,8 +46,8 @@ const beforeLoad = (permissions: PermissionKey[]) => {
   return run({ context: { store: storeWith(permissions) } } as never);
 };
 
-// The outlet info query resolves with the given outlet; any other query (the stock) is recorded and never resolves, like `startQuery` expects.
-const runLoader = async (permissions: PermissionKey[], deletedAt: Date | null) => {
+// The outlet info query resolves with the given outlet; any other query is recorded and never resolves, like `startQuery` expects.
+const runLoader = async (permissions: PermissionKey[]) => {
   const run = Route.options.loader;
   if (typeof run !== "function") throw new Error("Expected loader");
   const queryClient = recordingQueryClient();
@@ -65,74 +57,54 @@ const runLoader = async (permissions: PermissionKey[], deletedAt: Date | null) =
   vi.spyOn(queryClient, "query").mockImplementation(((options: { queryKey: unknown[] }) => {
     if (JSON.stringify(options.queryKey) === infoKey) {
       info.push(options.queryKey);
-      return Promise.resolve({ deleted_at: deletedAt });
+      return Promise.resolve({ deleted_at: null });
     }
     started.push(options.queryKey);
     return new Promise(() => {});
   }) as never);
-  await run({ context: { store: storeWith(permissions), queryClient }, params: { slug: "o1" }, deps: { search } } as never);
+  await run({ context: { store: storeWith(permissions), queryClient }, params: { slug: "o1" } } as never);
   return { started, info };
 };
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  access.permissions = new Set();
-  access.stockError = null;
 });
 
 describe("outlet detail route guard", () => {
-  it("redirects a user with neither the outlet read nor the stock read key", () => {
+  it("redirects a user with no key", () => {
     expect(() => beforeLoad([])).toThrow();
   });
 
-  it("passes a user with either key", () => {
+  it("redirects a user with outlet:item-stock:read only (AC15)", () => {
+    expect(() => beforeLoad([PERMISSIONS.outlet.itemStockRead])).toThrow();
+  });
+
+  it("passes a user with outlet:read", () => {
     expect(() => beforeLoad([PERMISSIONS.outlet.read])).not.toThrow();
-    expect(() => beforeLoad([PERMISSIONS.outlet.stockRead])).not.toThrow();
+    expect(() => beforeLoad([PERMISSIONS.outlet.read, PERMISSIONS.outlet.itemStockRead])).not.toThrow();
   });
 });
 
-describe("outlet detail route loader", () => {
-  it("loads the outlet and starts the stock for a user with both keys and a live outlet", async () => {
-    const { started, info } = await runLoader([PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead], null);
-    expect(info).toHaveLength(1);
-    expect(started).toEqual([outletStockQueries.detail(USER_ID, "o1", search).queryKey]);
+describe("outlet detail route has no stock search and no stock prefetch (BR11)", () => {
+  it("declares no search schema", () => {
+    expect(Route.options.validateSearch).toBeUndefined();
   });
 
-  it("skips the stock for a trashed outlet", async () => {
-    const { started } = await runLoader([PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead], new Date("2026-11-01"));
+  it("loads only the outlet info, for a user with both keys", async () => {
+    const { started, info } = await runLoader([PERMISSIONS.outlet.read, PERMISSIONS.outlet.itemStockRead]);
+    expect(info).toEqual([outletQueries.detail("o1").queryKey]);
     expect(started).toEqual([]);
   });
 
-  it("starts only the stock for a stock-only user and never reads the outlet info", async () => {
-    const { started, info } = await runLoader([PERMISSIONS.outlet.stockRead], null);
-    expect(info).toEqual([]);
-    expect(started).toHaveLength(1);
-  });
-
-  it("starts nothing for an info-only user", async () => {
-    const { started, info } = await runLoader([PERMISSIONS.outlet.read], null);
+  it("loads only the outlet info, for an info-only user", async () => {
+    const { started, info } = await runLoader([PERMISSIONS.outlet.read]);
     expect(info).toEqual([outletQueries.detail("o1").queryKey]);
     expect(started).toEqual([]);
   });
 });
 
-describe("outlet detail page states", () => {
-  it("shows the stock card for a stock-only user", () => {
-    access.permissions = new Set([PERMISSIONS.outlet.stockRead]);
-    render(<OutletDetail slug="o1" query={search} navigate={() => undefined} />);
-    expect(screen.getByText("Kartu stok")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Kembali ke Daftar/ }).getAttribute("href")).toBe("/outlet/stock");
-  });
-
-  it("shows the empty state when a stock-only user meets a 404", () => {
-    access.permissions = new Set([PERMISSIONS.outlet.stockRead]);
-    access.stockError = new ApiClientError(404, "Not found");
-    render(<OutletDetail slug="gone" query={search} navigate={() => undefined} />);
-    expect(screen.getByText("Outlet tidak ditemukan")).toBeTruthy();
-    expect(screen.queryByText("Kartu stok")).toBeNull();
-  });
-
+describe("outlet detail route states", () => {
   it("the route error component tells a 404 from another failure and links back to the list", () => {
     const { unmount } = render(<OutletDetailError error={new ApiClientError(404, "Not found")} />);
     expect(screen.getByText("Outlet tidak ditemukan")).toBeTruthy();

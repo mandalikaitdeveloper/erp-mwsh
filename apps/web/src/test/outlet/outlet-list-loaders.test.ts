@@ -142,10 +142,15 @@ function detailQueryClient(slug = "gfg-sby") {
 }
 
 describe("Outlet detail loader (route 20)", () => {
-    const search = () => validate(OutletDetailRoute, {}) as Parameters<typeof outletStockQueries.detail>[2];
-    const both = [PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead];
+    // BR11: the route has no stock search schema and no stock prefetch.
+    const search = () => ({});
+    const both = [PERMISSIONS.outlet.read, PERMISSIONS.outlet.itemStockRead];
 
-    it("waits for the outlet info, then starts the stock query without waiting for it", async () => {
+    it("has no stock search schema", () => {
+        expect(OutletDetailRoute.options.validateSearch).toBeUndefined();
+    });
+
+    it("waits for the outlet info and starts no stock query (AC15)", async () => {
         outletServiceMock.detail.mockResolvedValue({ slug: "gfg-sby", deleted_at: null });
         const queryClient = detailQueryClient();
 
@@ -156,8 +161,7 @@ describe("Outlet detail loader (route 20)", () => {
         expect(outcome).toBe("resolved");
         expect(outletServiceMock.detail).toHaveBeenCalledWith("gfg-sby");
         expect(queryClient.infoReads).toEqual([{ queryKey: outletQueries.detail("gfg-sby").queryKey, staleTime: "static" }]);
-        expect(queryClient.queries).toHaveLength(1);
-        expect(queryClient.queries[0]?.queryKey).toEqual(outletStockQueries.detail("u1", "gfg-sby", search()).queryKey);
+        expect(queryClient.queries).toHaveLength(0);
     });
 
     it("keeps the info read awaited: it holds the loader until the info answers", async () => {
@@ -182,31 +186,13 @@ describe("Outlet detail loader (route 20)", () => {
         expect(queryClient.queries).toHaveLength(0);
     });
 
-    it("skips the stock query for a trashed outlet", async () => {
+    it("starts no query for a trashed outlet", async () => {
         outletServiceMock.detail.mockResolvedValue({ slug: "gfg-sby", deleted_at: new Date("2026-10-01T00:00:00.000Z") });
         const queryClient = detailQueryClient();
 
         await runLoader(OutletDetailRoute, { queryClient, store: makeStore(makeUser(both)), search: search(), params: { slug: "gfg-sby" } });
 
         expect(queryClient.queries).toHaveLength(0);
-    });
-
-    it("a stock-only user starts the stock query and reads no info", async () => {
-        const queryClient = detailQueryClient();
-
-        const outcome = await loaderOutcome(() =>
-            runLoader(OutletDetailRoute, {
-                queryClient,
-                store: makeStore(makeUser([PERMISSIONS.outlet.stockRead])),
-                search: search(),
-                params: { slug: "gfg-sby" },
-            }),
-        );
-
-        expect(outcome).toBe("resolved");
-        expect(outletServiceMock.detail).not.toHaveBeenCalled();
-        expect(queryClient.queries).toHaveLength(1);
-        expect(queryClient.queries[0]?.queryKey).toEqual(outletStockQueries.detail("u1", "gfg-sby", search()).queryKey);
     });
 
     it("starts no query without a user", async () => {
