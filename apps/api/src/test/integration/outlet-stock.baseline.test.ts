@@ -2,8 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { readFileSync } from "node:fs";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { flushRedis } from "../setup.js";
+import { cleanupItemStock, newItem } from "../warehouse/stock/stock.fixture.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "./integration.fixture.js";
 
 // S11 wire baseline (BR19) of GET /api/integration/v1/outlets/{code}/stock, taken on the `staging` code.
@@ -40,7 +40,6 @@ function unionShape(rows: Record<string, unknown>[]): Shape {
 const PREFIX = "blstk-";
 const OUTLET_CODE = "BLSTK-1";
 const EMPTY_OUTLET_CODE = "BLSTK-2";
-const businessMonth = new Date(`${currentPeriodMonth()}-01T00:00:00.000Z`);
 const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds));
 
 let auth: { Authorization: string } = { Authorization: "" };
@@ -53,7 +52,7 @@ const get = async (code: string, query = "") => {
 };
 
 const cleanup = async () => {
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await cleanupItemStock("BLSTK-");
     await prisma.outlet.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await cleanupIntegrationClients();
 };
@@ -64,11 +63,12 @@ beforeAll(async () => {
     auth = (await createIntegrationClientWithKey({ code: "stkbaseline", scopes: ["integration:outlet-stock:read"] })).authHeader;
     outletId = (await prisma.outlet.create({ data: { code: OUTLET_CODE, slug: `${PREFIX}outlet`, name: "BL Stock Outlet" } })).id;
     await prisma.outlet.create({ data: { code: EMPTY_OUTLET_CODE, slug: `${PREFIX}empty`, name: "BL Empty Outlet" } });
-    const a = await prisma.finishGood.create({ data: { code: "BLSTK-A", slug: `${PREFIX}a`, name: "BL Stock a" } });
-    const b = await prisma.finishGood.create({ data: { code: "BLSTK-B", slug: `${PREFIX}b`, name: "BL Stock b" } });
-    await prisma.finishGood.create({ data: { code: "BLSTK-C", slug: `${PREFIX}c`, name: "BL Stock c" } }); // no stock row
-    await prisma.fGStock.create({ data: { fg_id: a.id, location_id: outletId, period_month: businessMonth, qty: 5, updated_at: at(1), stock_condition: "GOOD" } });
-    await prisma.fGStock.create({ data: { fg_id: b.id, location_id: outletId, period_month: businessMonth, qty: 3, updated_at: at(2), stock_condition: "GOOD" } });
+    // S11: the fixture holds FG items and live item balances (the old fg_stocks rows are no longer read).
+    const a = await newItem("FG", "BLSTK-A", "BL Stock a");
+    const b = await newItem("FG", "BLSTK-B", "BL Stock b");
+    await newItem("FG", "BLSTK-C", "BL Stock c"); // no balance row
+    await prisma.itemStockBalance.create({ data: { item_id: a, item_type: "FG", outlet_id: outletId, stock_condition: "GOOD", qty: 5, updated_at: at(1) } });
+    await prisma.itemStockBalance.create({ data: { item_id: b, item_type: "FG", outlet_id: outletId, stock_condition: "GOOD", qty: 3, updated_at: at(2) } });
 });
 beforeEach(flushRedis);
 afterAll(cleanup);
