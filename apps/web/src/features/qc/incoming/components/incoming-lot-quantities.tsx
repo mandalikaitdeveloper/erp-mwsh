@@ -68,8 +68,8 @@ export function IncomingLotQuantities({ incoming, item, locked }: { incoming: Re
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>
                 {difference === null ? "—" : <span className={difference !== 0 ? "font-semibold tabular-nums text-warning" : "tabular-nums"}>{formatSignedQuantity(difference, uom)}</span>}
               </TableCell>
-              <TableCell className="whitespace-normal text-right max-md:col-span-2">
-                <span className="block text-left text-xs text-muted-foreground md:hidden">Rencana Sampling</span>
+              <TableCell className="whitespace-normal md:text-right max-md:col-span-2">
+                <span className="block text-xs text-muted-foreground md:hidden">Rencana Sampling</span>
                 <IncomingSamplingPlan plan={lot.sampling_plan} />
               </TableCell>
               <TableCell className="max-md:col-span-2">

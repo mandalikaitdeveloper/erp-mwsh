@@ -1,7 +1,7 @@
 import type { ResponseQCPenyerahanDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { PENYERAHAN_STATUS } from "../components/qc-labels";
-import { formatAuditTime, formatBusinessDate, qty } from "../components/qc-ui";
+import { formatAuditTime, formatBusinessDate, qty } from "../qc-format";
 import { signatureBox } from "../incoming/prints/lot-document";
 
 /** The document of one Penyerahan (BR18). A reversed one prints with the watermark "DIBATALKAN". */

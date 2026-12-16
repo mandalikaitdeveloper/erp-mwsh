@@ -1,7 +1,7 @@
 import { isWeighedCountUnit } from "@erp/shared/qc/incoming/count-calculation";
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { LOT_QUALITY_STATUS } from "../../components/qc-labels";
-import { qty } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import { lotSourceFields, planFields, signatureBox, type LotPrint } from "./lot-document";
 
 // Rows to write in by hand. A full A4 page with both tables and the signatures holds these.

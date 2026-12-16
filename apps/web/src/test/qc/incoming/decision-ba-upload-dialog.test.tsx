@@ -1,18 +1,21 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createStore, Provider } from "jotai";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Provider } from "jotai";
 import { ApiClientError } from "@/lib/api";
 
 const { uploadMock } = vi.hoisted(() => ({ uploadMock: vi.fn() }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(), remove: vi.fn() }));
 
-import { DecisionBaUploadDialog } from "@/features/qc/incoming/components/decision-ba-upload-dialog";
 import type { BaHold } from "@/features/qc/incoming/incoming-decision-forms";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { notificationAtom } from "@/shared/store";
 import { setupQueryClient } from "../qc.render";
-import { wireBaFile } from "./decision.fixtures";
+import { authScopeFromStore } from "@/features/auth/auth-scope";
+import { signInWith } from "../../purchase/tracking/render-with-store";
+import { BaOpener, WithBaUpload } from "./ba-upload.render";
+import { incomingWith, wireBaFile, wireHold, wireLot } from "./decision.fixtures";
+import { DECIDE_GRANTS } from "./decision.render";
 
 const hold: BaHold = {
   slug: "qcd-hold", ba_number: "BAH-202612-00001", held_qty: 1000, uom: "Pcs", item_name: "Box Parfum 50 ml", lot_code: "LOT-0012", lot_version: 3, file_count: 0,
@@ -27,25 +30,34 @@ const pick = (...files: File[]) => fireEvent.change(screen.getByLabelText("File 
 const send = () => fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
 const sent = (call: number) => uploadMock.mock.calls[call]![2];
 
+/** The Incoming page part: an opener, the notice, and the dialog. `update` is a fresh read of the page. */
 function open(fields: Partial<BaHold> = {}) {
   const { wrapper, client } = setupQueryClient();
-  const store = createStore();
-  const onClose = vi.fn();
-  const ui = (next: BaHold) => <Provider store={store}><DecisionBaUploadDialog hold={next} onClose={onClose} /></Provider>;
+  const store = signInWith(DECIDE_GRANTS);
+  const key = qcIncomingKeys.scopedDetail("inc-1", authScopeFromStore(store));
+  const ui = (next: BaHold) => <Provider store={store}><WithBaUpload><BaOpener hold={next} /></WithBaUpload></Provider>;
   const { rerender } = render(ui({ ...hold, ...fields }), { wrapper });
-  return { client, store, onClose, update: (next: Partial<BaHold>) => rerender(ui({ ...hold, ...next })) };
+  fireEvent.click(screen.getByRole("button", { name: "Buka LOT-0012" }));
+  return {
+    client, store,
+    update: (next: Partial<BaHold>) => {
+      client.setQueryData(key, incomingWith([wireLot("lot-0012", { version: next.lot_version, decisions: [{ ...wireHold(), slug: hold.slug }] })]));
+      rerender(ui({ ...hold, ...next }));
+    },
+  };
 }
+const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 afterEach(() => { vi.resetAllMocks(); });
 
 it("AC62 names the BA, the item, the lot, and the held quantity, and sends one request per file with the next lot version", async () => {
   uploadMock.mockResolvedValueOnce(stored(4)).mockResolvedValueOnce(stored(5));
-  const { onClose, store } = open();
+  const { store } = open();
   expect(screen.getByRole("dialog", { name: "Unggah BA BAH-202612-00001" })).toBeTruthy();
   expect(screen.getByText("Box Parfum 50 ml · LOT-0012 · HOLD 1.000 Pcs")).toBeTruthy();
   pick(pdf("hal-1.pdf"), pdf("hal-2.pdf"));
   expect(screen.getByText("2 dari 5 file")).toBeTruthy();
   send();
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  await closed();
   expect(uploadMock).toHaveBeenCalledTimes(2);
   expect(sent(0)).toMatchObject({ title: "hal-1", document_type: "BERITA_ACARA", expected_version: 3 });
   expect(sent(1)).toMatchObject({ title: "hal-2", expected_version: 4 });
@@ -74,16 +86,16 @@ it("counts the stored files: one of two more fits after four", () => {
   expect(screen.getByRole("button", { name: "Pilih File" }).hasAttribute("disabled")).toBe(true);
 });
 
-it.each([[400, "Isi file tidak cocok dengan formatnya"], [413, "File terlalu besar"]])("a %i shows at its file, and the stored files leave the list", async (status, message) => {
-  uploadMock.mockResolvedValueOnce(stored(4)).mockRejectedValueOnce(new ApiClientError(status, message));
-  const { onClose } = open();
+it.each([[400, "Isi file tidak cocok dengan formatnya", "DOCUMENT_FILE_INVALID"], [413, "File terlalu besar", "DOCUMENT_FILE_TOO_LARGE"]])("a %i shows at its file, and the stored files leave the list", async (status, message, code) => {
+  uploadMock.mockResolvedValueOnce(stored(4)).mockRejectedValueOnce(new ApiClientError(status, message, { code }));
+  open();
   pick(pdf("baik.pdf"), pdf("rusak.pdf"));
   send();
   const files = within(await screen.findByRole("list", { name: "File BA" }));
   expect((await files.findByRole("alert")).textContent).toBe(message);
   expect(files.queryByText("baik.pdf")).toBeNull();
   expect(screen.getByText("2 dari 5 file")).toBeTruthy();
-  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
 it("409 QC_ATTACHMENT_LOCKED shows on the form and reads the Incoming again", async () => {
@@ -97,27 +109,81 @@ it("409 QC_ATTACHMENT_LOCKED shows on the form and reads the Incoming again", as
   expect(invalidate).toHaveBeenCalledWith({ queryKey: qcIncomingKeys.details() });
 });
 
-it("FS10 a lost answer repeats the same request, also after the detail has a newer version", async () => {
-  uploadMock.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(stored(4));
-  const { onClose, update } = open();
-  pick(pdf());
+const lose = async () => {
+  uploadMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const page = open();
+  pick(pdf("hal-1.pdf"), pdf("hal-2.pdf"));
   send();
-  expect((await screen.findByRole("alert")).textContent).toContain("Status unggahan belum pasti");
+  expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+  return page;
+};
+
+it("FS10 FS12 a lost answer outlives the dialog: the same request goes again, then the rest of the files", async () => {
+  const { update } = await lose();
+  expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Hapus hal-1.pdf" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Pilih File" }).hasAttribute("disabled")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+  await closed();
+  expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+
+  // The detail can already show the stored file. Every opener shows the same attempt again.
   update({ lot_version: 4, file_count: 1 });
-  send();
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "Lihat Unggahan BA" }));
+  expect(screen.getByText("2 dari 5 file")).toBeTruthy();
+  uploadMock.mockResolvedValueOnce(stored(4)).mockResolvedValueOnce(stored(5));
+  fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+  await closed();
   expect(sent(1)).toEqual(sent(0));
+  expect(sent(2)).toMatchObject({ title: "hal-2", expected_version: 4 });
+  expect(uploadMock).toHaveBeenCalledTimes(3);
+  expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+});
+
+it("FS12 a 429 keeps the attempt, and a locked HOLD ends it with its message", async () => {
+  await lose();
+  uploadMock.mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" }));
+  fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+  expect(await screen.findByText(/Terlalu banyak permintaan/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+  uploadMock.mockRejectedValueOnce(new ApiClientError(409, "HOLD sudah berakhir", { code: "QC_ATTACHMENT_LOCKED" }));
+  fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+  expect(await screen.findByText("HOLD sudah berakhir")).toBeTruthy();
+  expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+  expect(sent(2)).toEqual(sent(0));
+});
+
+it("FS12 a page that closes between two files sends no more", async () => {
+  let finish: (value: unknown) => void = () => undefined;
+  uploadMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  open();
+  pick(pdf("hal-1.pdf"), pdf("hal-2.pdf"));
+  send();
+  await screen.findByRole("button", { name: "Mengunggah…" });
+  cleanup();
+  await act(async () => { finish(stored(4)); });
+  expect(uploadMock).toHaveBeenCalledTimes(1);
+});
+
+it("Escape gives the focus back to the opener", async () => {
+  const { wrapper } = setupQueryClient();
+  render(<Provider store={signInWith(DECIDE_GRANTS)}><WithBaUpload><BaOpener hold={hold} /></WithBaUpload></Provider>, { wrapper });
+  const opener = screen.getByRole("button", { name: "Buka LOT-0012" });
+  opener.focus();
+  fireEvent.click(opener);
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(opener));
 });
 
 it("a refused version takes the fresh one with a new key", async () => {
   uploadMock.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" })).mockResolvedValueOnce(stored(8));
-  const { onClose, update } = open();
+  const { update } = open();
   pick(pdf());
   send();
   await screen.findByRole("alert");
   update({ lot_version: 7 });
   send();
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  await closed();
   expect(sent(1).expected_version).toBe(7);
   expect(sent(1).idempotency_key).not.toBe(sent(0).idempotency_key);
 });
@@ -125,14 +191,14 @@ it("a refused version takes the fresh one with a new key", async () => {
 it("FF06 a double click sends one request, and the dialog stays open while it runs", async () => {
   let finish: (value: unknown) => void = () => undefined;
   uploadMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-  const { onClose } = open();
+  open();
   pick(pdf());
   send();
   const busy = await screen.findByRole("button", { name: "Mengunggah…" });
   fireEvent.click(busy);
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog")).toBeTruthy();
   finish(stored(4));
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  await closed();
   expect(uploadMock).toHaveBeenCalledTimes(1);
 });

@@ -4,7 +4,7 @@ import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatQuantity, formatWib } from "@/lib/utils";
+import { cn, formatQuantity, formatWib } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { DefectPhotoDialog, defectPhotoTitle } from "@/features/qc/components/defect-photo-dialog";
 import { poPermission } from "../po-permissions";
@@ -44,7 +44,7 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                {["Material", "Lot", "Qty REJECT", "Catatan QC", "Status", "Aksi"].map((label) => <TableHead key={label} className={HEAD}>{label}</TableHead>)}
+                                {["Material", "Lot", "Qty REJECT", "Catatan QC", "Status", "Aksi"].map((label) => <TableHead key={label} className={cn(HEAD, label === "Catatan QC" && "min-w-64")}>{label}</TableHead>)}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -93,6 +93,7 @@ function QcNote({ row, unit, onOpen }: { row: ResponsePurchaseRejectFollowupDTO;
                 <li key={defect.position} className="flex flex-wrap items-center gap-x-2 whitespace-normal">
                     <span className="whitespace-nowrap font-bold tabular-nums">{formatQuantity(defect.defect_qty)}{unit ? ` ${unit}` : ""}</span>
                     <span className="break-words">{defect.reason}</span>
+                    <span className="text-muted-foreground">{defect.source === "SORTING" ? "Cacat sortir" : "Cacat sampel"}</span>
                     {onOpen && defect.photos.map(({ slug, original_name }, index) => {
                         const title = defectPhotoTitle(index, defect.reason);
                         return (

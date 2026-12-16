@@ -6,7 +6,7 @@ Design rules: `docs/DESIGN.md`. Pattern source: SAP Fiori for Web v1.154 through
 `apps/web/src/features/purchase/po/`, `apps/web/src/features/me/notification/`.
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-lot-inspection.md`.
 
-Status: the items of BR1–BR35 and BR43 are implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md)). Every other item is planned ([quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). No route, list screen, or permission key is
+Status: implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). No route, list screen, or permission key is
 added. An interactive mockup is in `.design-board/qc-lot-inspection/mockup.html` (local only, not committed).
 This file wins when the two differ.
 
@@ -50,11 +50,11 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/incoming/$slug` | Receive, count, decide, and read one Incoming | `qc:incoming:read` | Terima Fisik (`qc:incoming:receive`), Hitung Kuantitas and Koreksi Hitung (`qc:incoming:count`), each with the PO category `read` and `receive` keys; Keputusan Kualitas (`qc:incoming:decide` + PO category `read` key) | implemented, the decision planned |
+| `/qc/incoming/$slug` | Receive, count, decide, and read one Incoming | `qc:incoming:read` | Terima Fisik (`qc:incoming:receive`), Hitung Kuantitas and Koreksi Hitung (`qc:incoming:count`), each with the PO category `read` and `receive` keys; Keputusan Kualitas (`qc:incoming:decide` + PO category `read` key) | implemented |
 | `/purchase/delivery` | Shipment list | `purchase:tracking:read` | none | implemented |
 | `/purchase/delivery/$poSlug` | Difference per item and shipment | `purchase:tracking:read` + PO category `read` key | none added | implemented |
 | `/purchase/tracking` tab `Riwayat`, `/purchase/tracking/$poSlug` | Flags of a finished PO, flags per item | `purchase:tracking:read` + PO category `read` key | none added | implemented |
-| PO detail | Baris cacat with photos in "Tindak Lanjut REJECT" | read access of the PO detail | open a photo | planned (existing section) |
+| PO detail | Baris cacat with photos in "Tindak Lanjut REJECT" | read access of the PO detail | open a photo | implemented (existing section) |
 
 ## Screen design decisions
 
@@ -121,7 +121,7 @@ Task: QC staff count one lot from its boxes, several times per day, next to the 
 
 ```wireframe
 Hitung Kuantitas @primary | x @muted
-Lot 1 dari 3 [BOX PARFUM 50 ML · LOT-0012] | Jumlah diterima 1.000 Pcs @primary
+Lot 1 dari 3 [LOT-0012 · BOX PARFUM 50 ML] | Jumlah diterima 1.000 Pcs @primary
 Isi per Box | Jumlah Box Fisik | = 1.000 Pcs | Tambah Isi Lain
 [x] 1 box sisa berisi 10 Pcs
 Jumlah Box Dibuka (Minimal 7 dari 34 box)
@@ -164,7 +164,7 @@ Task: QC staff record the defects of the sample and decide one lot. Floorplan: d
 
 ```wireframe
 Keputusan Kualitas @primary | x @muted
-Lot 1 dari 2 [BOX PARFUM 50 ML · LOT-0012] | Belum diputuskan 1.000 Pcs @primary
+Lot 1 dari 2 [LOT-0012 · BOX PARFUM 50 ML] | Belum diputuskan 1.000 Pcs @primary
 Periksa 80 unit · Terima sampai 7 cacat (Ac) · Tolak mulai 8 cacat (Re) | Ubah Standar @muted
 Cacat sampel: Jumlah | Alasan | [foto] Tambah Foto | Tambah Cacat
 Rekomendasi: Terima @card
@@ -178,7 +178,7 @@ The same dialog for a lot on HOLD:
 
 ```wireframe
 Keputusan Kualitas @primary | x @muted
-Lot 1 dari 2 [BOX PARFUM 50 ML · LOT-0012] | HOLD 1.000 Pcs @primary
+Lot 1 dari 2 [LOT-0012 · BOX PARFUM 50 ML] | HOLD 1.000 Pcs @primary
 Lot ditahan. 9 cacat dari 80 unit, tolak mulai 8. @card
 BAH-202612-00001 | Unduh BA @primary
 BA bertanda tangan: belum ada | Unggah BA
@@ -196,7 +196,7 @@ Belum diputuskan 1.000 | Lot Berikutnya | Tutup @muted
 | Cacat sampel of a later decision | the lines of the first decision, read-only | – | same | AC49 |
 | Tidak ada cacat (checkbox) | shows without a line (D9) | on: GOOD = the undecided quantity, REJECT = 0 | same | AC50 |
 | Rekomendasi | "Rekomendasi: Terima" (green) or "Rekomendasi: HOLD" (red), with an icon, the numbers, and the text of BR37 | – | same | AC43 |
-| Hasil pemeriksaan | radio "Terima" and "Tahan lot (HOLD)". In the first decision at or above Re only HOLD is possible, so the form shows text instead of the radio. A later decision has no such limit: once a HOLD has ended, the rest is decided as GOOD and REJECT, and HOLD stays a choice. HOLD hides GOOD, REJECT, and the samples. Below Re, or without a plan, it needs "Alasan Menahan Lot" | – | same | AC45, AC59 |
+| Hasil pemeriksaan | radio "Terima" and "Tahan lot (HOLD)". In the first decision at or above Re only HOLD is possible, so the form shows text instead of the radio. A later decision has no such limit: once a HOLD has ended, the rest is decided as GOOD and REJECT, and HOLD stays a choice. HOLD hides GOOD, REJECT, and the samples. Below Re, without a plan, or in a later decision, it needs "Alasan Menahan Lot" | – | same | AC45, AC59 |
 | Tahan Lot (primary for HOLD) | the cacat sampel, photos, reason, plan key, versions, `idempotency_key` | `POST /api/app/qc/incoming/:slug/decisions` with the result HOLD. Then the lot shows its HOLD state (D12) | same | AC45, AC59 |
 | HOLD state: Unduh BA | BA number, the content of BR51 | BA print in the print window | `qc:incoming:read` | AC61 |
 | HOLD state: Unggah BA | the files with name and size; "Hapus" with a reason until a later decision | → Unggah BA dialog | `qc:incoming:decide` + PO category `read` key | AC62 |
@@ -313,8 +313,8 @@ N/A: no new list screen. `/purchase/delivery` and the tab `Riwayat` keep their m
 |---|---|---|---|---|
 | Hitung Kuantitas | baris isi, box sisa, opened boxes, findings or weights, reasons | BR1–BR3, BR8, BR10, BR16, BR24, BR25 | 422 details → the field of the line, or a form message for an error of a whole list; 409 → form message and a fresh read; entries stay | implemented |
 | Koreksi Hitung | the same, and Alasan Koreksi | the same, BR14 | the same; stock opname message (AB8) → form message | implemented |
-| Unggah BA | 1–5 files | type and size (BR52) | 400, 413 → at the file; 409 `QC_ATTACHMENT_LOCKED` → form message and a fresh read | planned |
-| Keputusan Kualitas | result, cacat sampel, tick, cacat sortir, photos, action, GOOD, REJECT, reasons, samples, Catatan | BR36, BR39, BR40, BR45, BR47, BR49, BR54, BR55 | 422 details → the field of the line; a refused photo → its line; 413 → form message; 409 `SAMPLING_PLAN_CHANGED` as today; 409 `QC_HOLD_BA_REQUIRED` → the HOLD state of the dialog | planned |
+| Unggah BA | 1–5 files | type and size (BR52) | 400, 413 → at the file; 409 `QC_ATTACHMENT_LOCKED` → form message and a fresh read | implemented |
+| Keputusan Kualitas | result, cacat sampel, tick, cacat sortir, photos, action, GOOD, REJECT, reasons, samples, Catatan | BR36, BR39, BR40, BR45, BR47, BR49, BR54, BR55 | 422 details → the field of the line; a refused photo → its line; 413 → form message; 409 `SAMPLING_PLAN_CHANGED` as today; 409 `QC_HOLD_BA_REQUIRED` → the HOLD state of the dialog | implemented |
 | Terima Fisik | existing | BR26 | existing | implemented |
 
 Rules for all four:
@@ -349,6 +349,8 @@ Uncertain save:
 - Leaving asks "Tutup tanpa memastikan status?" instead of D5. The page then shows the `Alert` "Status penyimpanan belum pasti" with
   "Periksa Data" and "Kirim Ulang". A new open of the dialog shows the same attempt, read-only. The other write dialogs of the
   Incoming stay closed until the result is known.
+- The same rules hold for "Unggah BA" and "Keluarkan Barang" on this page. Their `Alert` opens the attempt again with "Lihat Unggahan BA"
+  or "Lihat Pengeluaran". While a BA upload is uncertain, the decision dialog shows the notice and saves nothing.
 
 ## Accessibility
 

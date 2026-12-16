@@ -48,8 +48,9 @@ describe("penyerahan.service writes", () => {
 
   it("reverse posts the reason with the version", async () => {
     fetchMock.mockResolvedValueOnce(wireReversed());
+    const isCurrent = () => true;
     const body = { idempotency_key: KEY_1, expected_version: 1, reason: "Salah gudang" };
-    expect((await penyerahanService.reverse("qch/1", body)).status).toBe("REVERSED");
-    expect(fetchMock.mock.calls).toEqual([["/qc/penyerahan/qch%2F1/reverse", { method: "POST", json: body }]]);
+    expect((await penyerahanService.reverse("qch/1", body, isCurrent)).status).toBe("REVERSED");
+    expect(fetchMock.mock.calls).toEqual([["/qc/penyerahan/qch%2F1/reverse", { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }]]);
   });
 });

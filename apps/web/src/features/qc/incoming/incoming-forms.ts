@@ -4,7 +4,7 @@ import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/q
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { keepRows, optionalText, round2 } from "../qc-form";
-import { qty } from "../components/qc-ui";
+import { qty } from "../qc-format";
 
 // Form rows of Terima Fisik (an arrival is created from Tracking, not here). Number inputs give null when blank.
 // The forms after the receipt: incoming-count-forms.ts and incoming-decision-forms.ts.

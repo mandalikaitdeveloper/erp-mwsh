@@ -12,7 +12,8 @@ import type { QCCountItemInputDTO } from "@erp/shared/qc/incoming/incoming-count
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
 import { showQCApiError } from "../../qc-form";
-import { QCFormError, qty } from "../../components/qc-ui";
+import { QCFormError } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import { blankCountValues, countFormPath, countFormSchema, growWeights, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
 import { countBreakdown, type CountLot } from "../incoming-count-forms";
 import { terminalIncomingError } from "../incoming-errors";

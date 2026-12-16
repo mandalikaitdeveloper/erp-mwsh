@@ -1,6 +1,7 @@
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { LOT_QUALITY_STATUS } from "../../components/qc-labels";
-import { QCStatusBadge, qty } from "../../components/qc-ui";
+import { QCStatusBadge } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import { isCountableLot } from "../incoming-count-forms";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];

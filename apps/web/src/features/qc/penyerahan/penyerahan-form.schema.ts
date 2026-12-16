@@ -1,12 +1,15 @@
 import { z } from "zod";
-import { QC_PENYERAHAN_MAX_LINES, type QCPenyerahanLineInputDTO, type ResponseQCPenyerahanLotDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
+import { QC_PENYERAHAN_MAX_LINES, QCPenyerahanLineInputSchema, type QCPenyerahanLineInputDTO, type ResponseQCPenyerahanLotDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { formatQuantity } from "@/lib/utils";
-import { qty } from "../components/qc-ui";
+import { qty } from "../qc-format";
 import { parseQCNumber, QC_NUMBER_MESSAGE } from "../incoming/qc-number";
 
 type Row = ResponseQCPenyerahanLotDTO;
-export type HandOverLine = { lot_slug: string; qty: string };
-export type HandOverValues = { lines: HandOverLine[] };
+// The quantity is text while QC types it. The lot follows the shared line (FA02).
+const HandOverLineSchema = QCPenyerahanLineInputSchema.pick({ lot_slug: true }).extend({ qty: z.string() });
+const HandOverValuesSchema = z.object({ lines: z.array(HandOverLineSchema) });
+export type HandOverLine = z.infer<typeof HandOverLineSchema>;
+export type HandOverValues = z.infer<typeof HandOverValuesSchema>;
 
 /** Dapat diserahkan (BR12). A lot that is on HOLD by now has none (BR14). */
 export const leftOf = (row: Row): number => (row.quality_status === "RELEASE" ? row.available_qty : 0);
@@ -24,7 +27,7 @@ export function followLots(lines: readonly HandOverLine[], before: readonly Row[
 
 function lineProblem(text: string, row: Row | undefined): string | null {
   const left = row ? leftOf(row) : 0;
-  if (!row || left === 0) return `Tidak ada sisa lot ${row?.lot_code ?? ""}. Hapus lot ini.`;
+  if (!row || left === 0) return `Tidak ada sisa lot ${row?.lot_code ?? ""}. Keluarkan lot ini.`;
   if (text.trim() === "") return "Isi lebih dari 0.";
   const value = parseQCNumber(text, 2);
   if (value === null) return QC_NUMBER_MESSAGE;
@@ -35,7 +38,7 @@ function lineProblem(text: string, row: Row | undefined): string | null {
 
 /** The check before the request (BR15, BR17). The server checks every line again under its locks (FA01). */
 export const handOverFormSchema = (rows: readonly Row[]) =>
-  z.object({ lines: z.array(z.object({ lot_slug: z.string(), qty: z.string() })) }).superRefine(({ lines }, ctx) => {
+  HandOverValuesSchema.superRefine(({ lines }, ctx) => {
     lines.forEach((line, index) => {
       const message = lineProblem(line.qty, rows.find(({ slug }) => slug === line.lot_slug));
       if (message) ctx.addIssue({ code: "custom", path: ["lines", index, "qty"], message });

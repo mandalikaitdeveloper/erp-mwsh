@@ -16,8 +16,9 @@ const INVALID = "Respons Goods Issue QC tidak valid. Coba lagi.";
 
 const path = (slug: string, ...rest: string[]): string =>
   [`${BASE}/${encodeURIComponent(slug)}`, ...rest.map(encodeURIComponent)].join("/");
-const post = async (url: string, body: object): Promise<ResponseQCIssueDTO> =>
-  parseQCResponse(ResponseQCIssueSchema, await apiFetch<unknown>(url, { method: "POST", json: body }), INVALID);
+// With `isCurrent` a lost answer is an ApiOutcomeUnknownError, so the command hook keeps the attempt (FS12).
+const post = async (url: string, body: object, isCurrent?: () => boolean): Promise<ResponseQCIssueDTO> =>
+  parseQCResponse(ResponseQCIssueSchema, await apiFetch<unknown>(url, { method: "POST", json: body, ...(isCurrent && { isCurrent, throwOnUnknownOutcome: true }) }), INVALID);
 
 export const list = async (
   query: Partial<QueryQCIssueDTO> = {},
@@ -32,7 +33,8 @@ export const create = (
   body: Pick<RequestQCIssueDTO, "idempotency_key" | "purpose_detail" | "custodian_location" | "due_date" | "reason" | "notes">
     & Required<Pick<RequestQCIssueDTO, "type" | "purpose" | "occurred_on" | "recipient_name">>
     & { items: QCIssueItemInputDTO[] },
-): Promise<ResponseQCIssueDTO> => post(BASE, body);
+  isCurrent: () => boolean,
+): Promise<ResponseQCIssueDTO> => post(BASE, body, isCurrent);
 
 // Loan return of one or more issue items (event_items).
 export const recordReturn = (
@@ -40,7 +42,8 @@ export const recordReturn = (
   body: Pick<RequestQCIssueDTO, "idempotency_key" | "notes">
     & Required<Pick<RequestQCIssueDTO, "expected_version">>
     & { event_items: QCIssueEventItemInputDTO[] },
-): Promise<ResponseQCIssueDTO> => post(path(slug, "returns"), body);
+  isCurrent: () => boolean,
+): Promise<ResponseQCIssueDTO> => post(path(slug, "returns"), body, isCurrent);
 
 // Settles the outstanding loan quantity as consumption (event_items).
 export const settle = (

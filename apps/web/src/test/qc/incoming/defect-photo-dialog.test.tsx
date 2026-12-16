@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
+import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { ApiClientError } from "@/lib/api";
 
@@ -47,4 +48,34 @@ it("a new photo shows the local file without a request, and its address ends wit
   expect(linkMock).not.toHaveBeenCalled();
   unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:local");
+});
+
+it("a link that answers while its picture does not shows the error, and Coba Lagi reads a new link", async () => {
+  linkMock.mockResolvedValueOnce({ url: "https://files.example.com/old.jpg", expires_at: new Date() }).mockResolvedValueOnce({ url: "https://files.example.com/new.jpg", expires_at: new Date() });
+  open({ slug: "photo-1", original_name: "tutup.jpg" });
+  fireEvent.error(await screen.findByRole("img"));
+  expect(screen.getByText("Foto gagal dimuat. Coba lagi.")).toBeTruthy();
+  expect(screen.queryByRole("img")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+  await waitFor(() => expect(screen.getByRole("img").getAttribute("src")).toBe("https://files.example.com/new.jpg"));
+  expect(linkMock).toHaveBeenCalledTimes(2);
+});
+
+it("Escape gives the focus back to the button that opened the photo", async () => {
+  linkMock.mockResolvedValue({ url: "https://files.example.com/a.jpg", expires_at: new Date() });
+  function Page() {
+    const [shown, setShown] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setShown(true)}>Foto 1</button>
+        {shown && <IncomingDefectPhotoDialog title="Foto 1" photo={{ slug: "photo-1", original_name: "a.jpg" }} incomingSlug="inc-1" onClose={() => setShown(false)} />}
+      </>
+    );
+  }
+  render(<Provider store={signInWith(DECIDE_GRANTS)}><Page /></Provider>, { wrapper: setupQueryClient().wrapper });
+  const opener = screen.getByRole("button", { name: "Foto 1" });
+  opener.focus();
+  fireEvent.click(opener);
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(opener));
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "jotai";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { WithBaUpload } from "./ba-upload.render";
 import { IncomingLotHistory, IncomingLots } from "@/features/qc/incoming/components/incoming-lots";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
@@ -28,7 +29,7 @@ const item = (overrides: Record<string, unknown> = {}) => ({
 // reason: the same partial items, inside the Incoming that the documents and the history need.
 const withItems = (...items: Item[]) => ({ ...wireIncoming, items }) as unknown as ResponseQCIncomingDTO;
 const show = (incoming: ResponseQCIncomingDTO, { grants = [], locked }: { grants?: string[]; locked?: boolean } = {}) =>
-    render(<Provider store={signInWith(grants)}><IncomingLots incoming={incoming} locked={locked} /></Provider>, { wrapper: setupQueryClient().wrapper });
+    render(<Provider store={signInWith(grants)}><WithBaUpload><IncomingLots incoming={incoming} locked={locked} /></WithBaUpload></Provider>, { wrapper: setupQueryClient().wrapper });
 const history = (value: Item) => render(<IncomingLotHistory incoming={withItems(value)} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />);
 
 describe("IncomingLots correction history", () => {

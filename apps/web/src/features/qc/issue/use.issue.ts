@@ -1,9 +1,10 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryQCIssueDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
+import { useQCCommand } from "../use.qc-command";
 import * as issueService from "./issue.service";
 import { issueQueries, qcIssueKeys } from "./issue.queries";
 
@@ -29,24 +30,44 @@ export function useIssueDetail(slug: string | undefined) {
   });
 }
 
-export function useIssueCreate() {
-  return useQCMutation<ResponseQCIssueDTO, Vars<Parameters<typeof issueService.create>[0]>>({
-    mutationFn: (body, idempotency_key) => issueService.create({ ...body, idempotency_key }),
-    invalidates: () => [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all],
-    alsoInvalidate: invalidateAllRMStockCaches,
-    // The lot versions come from the Incoming detail.
-    reloads: () => [qcIncomingKeys.all],
-  });
-}
+// Refusals that the server gives only after its replay check. Each one follows from a version, a status, or the payload, so the
+// first send did not commit either. STOCK_INSUFFICIENT and a stock opname can pass later, so they are not here.
+const POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_QUANTITY_MISMATCH"] as const;
 
+/** "Catat Pengeluaran" (FS10, FS12). The page owns the attempt, so it outlives the dialog (L472). */
+export function useIssueCreate() {
+  const client = useQueryClient();
+  const create = useQCCommand<Vars<Parameters<typeof issueService.create>[0]>, ResponseQCIssueDTO>({
+    target: "create",
+    send: (body, idempotency_key, isCurrent) => issueService.create({ ...body, idempotency_key }, isCurrent),
+    postReplayCodes: POST_REPLAY_CODES,
+    savedTitle: ({ issue_number }) => `Goods Issue ${issue_number} tersimpan`,
+    onCommit: () => {
+      for (const queryKey of [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
+      void invalidateAllRMStockCaches(client);
+    },
+  });
+  // The list tells whether the document exists, and the lot versions come from the Incoming detail.
+  const check = () => Promise.all([qcIssueKeys.lists(), qcIncomingKeys.all].map((queryKey) => client.invalidateQueries({ queryKey })));
+  return { ...create, check };
+}
+export type IssueCreate = ReturnType<typeof useIssueCreate>;
+
+/** "Catat Pengembalian" (FS10, FS12). The detail page owns the attempt. */
 export function useIssueReturn(slug: string) {
-  return useQCMutation<ResponseQCIssueDTO, Vars<Parameters<typeof issueService.recordReturn>[1]>>({
-    mutationFn: (body, idempotency_key) => issueService.recordReturn(slug, { ...body, idempotency_key }),
-    invalidates: () => moved(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => reloadOwn(slug),
+  return useQCCommand<Vars<Parameters<typeof issueService.recordReturn>[1]>, ResponseQCIssueDTO>({
+    target: slug,
+    send: (body, idempotency_key, isCurrent, target) => issueService.recordReturn(target, { ...body, idempotency_key }, isCurrent),
+    postReplayCodes: POST_REPLAY_CODES,
+    refreshQueryKeys: [qcIssueKeys.detail(slug)],
+    savedTitle: ({ issue_number }) => `Pengembalian ${issue_number} tersimpan`,
+    onCommit: (client) => {
+      for (const queryKey of [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
+      void invalidateAllRMStockCaches(client);
+    },
   });
 }
+export type IssueReturn = ReturnType<typeof useIssueReturn>;
 
 // A settlement turns the outstanding loan into consumption without a stock movement.
 export function useIssueSettle(slug: string) {

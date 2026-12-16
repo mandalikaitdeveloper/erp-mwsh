@@ -1,11 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useSetAtom, useStore } from "jotai";
+import type { QueryClient } from "@tanstack/react-query";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
-import { useCommandOutcome } from "@/hooks/use-command-outcome";
-import { notificationAtom } from "@/shared/store";
-import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
+import { useQCCommand, type QCCommand } from "../use.qc-command";
+import { useQCSession } from "../use.qc-session";
 import { qcIncomingKeys } from "./incoming.queries";
 
 export type LotCommand<TPayload> = {
@@ -22,61 +18,22 @@ export type LotCommand<TPayload> = {
   /** Other reads that the save changes. The Incoming and its lists refresh without it. */
   onCommit?: (client: QueryClient) => void;
 };
+export type LotCommandRecovery<TPayload> = QCCommand<TPayload, ResponseQCIncomingDTO>;
 
-/**
- * One write of a lot (count, correction, decision) that the Incoming page owns, so its key and payload outlive the
- * dialog that started it (FS10, FS12, L472). The key layer compares payloads as JSON: a payload with files also needs a
- * text value that names each file.
- */
-export function useLotCommandRecovery<TPayload>({ slug, send, postReplayCodes, releaseCodes, savedTitle, onCommit }: LotCommand<TPayload>) {
-  const slot = useCommandAttemptSlot<TPayload, QCSession, string>();
-  const client = useQueryClient();
-  const store = useStore();
-  const session = useQCSession();
-  const notify = useSetAtom(notificationAtom);
-  const sent = useRef<TPayload | null>(null);
-  const [saved, setSaved] = useState<"refreshing" | "failed" | null>(null);
-  const sameSession = () => store.get(qcSessionAtom) === session;
-
-  const command = useCommandOutcome<TPayload, ResponseQCIncomingDTO, QCSession, string>({
-    slot,
+/** One write of a lot (count, correction, decision) that the Incoming page owns. */
+export function useLotCommandRecovery<TPayload>({ slug, send, postReplayCodes, releaseCodes, savedTitle, onCommit }: LotCommand<TPayload>): LotCommandRecovery<TPayload> {
+  const { scope } = useQCSession();
+  return useQCCommand<TPayload, ResponseQCIncomingDTO>({
     target: slug,
-    readIdentity: () => store.get(qcSessionAtom),
-    execute: (payload, key, isCurrent, target) => {
-      sent.current = payload;
-      return send(target, payload, key, isCurrent);
-    },
+    send: (payload, key, isCurrent, target) => send(target, payload, key, isCurrent),
     postReplayCodes,
     releaseCodes,
-    refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, session.scope)],
-    onCommit: () => {
-      if (!sameSession()) return;
-      if (sent.current !== null) notify({ title: savedTitle(sent.current), message: "" });
-      setSaved("refreshing");
+    refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, scope)],
+    savedTitle: (_response, payload) => savedTitle(payload),
+    onCommit: (client) => {
       void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
       void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
       onCommit?.(client);
     },
-    onRefreshResult: (fresh) => {
-      if (sameSession()) setSaved(fresh ? null : "failed");
-    },
   });
-
-  // A new Incoming or session mounts a new page. A queued write cannot leave the retired slot.
-  useEffect(() => () => {
-    const attempt = slot.get();
-    if (attempt) slot.release(attempt.key);
-  }, [slot.get, slot.release]);
-
-  return {
-    command,
-    /** A saved write whose refresh runs or failed. The page offers "Muat Ulang" for "failed". */
-    saved,
-    /** Call after a successful read of the Incoming, and when a 403 or 404 hides it. */
-    clearSaved: () => setSaved(null),
-    /** The page keeps the Incoming through a failed read while this is true. */
-    pending: command.attempt !== null || saved !== null,
-  };
 }
-
-export type LotCommandRecovery<TPayload> = ReturnType<typeof useLotCommandRecovery<TPayload>>;

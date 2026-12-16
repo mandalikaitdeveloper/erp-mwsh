@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { formatCurrencyAmount, formatExchangeRate, formatQuantity, formatUnitPrice } from "@/lib/utils";
-import { formatBusinessDate } from "@/features/qc/components/qc-ui";
+import { formatBusinessDate } from "@/features/qc/qc-format";
 import { CHARGE_TREATMENT_LABELS } from "@/features/master/charge-category/charge-category.labels";
 import { incompleteKeyMessage } from "../../po-incomplete";
 import { formatDeduction } from "../../po-discount";

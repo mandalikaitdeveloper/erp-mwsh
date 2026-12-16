@@ -278,7 +278,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
 
         const dialog = within(screen.getByRole("dialog", { name: "Koreksi Hitung" }));
-        expect(dialog.getByText("Bahan A · LOT-001")).toBeDefined();
+        expect(dialog.getByText("LOT-001 · Bahan A")).toBeDefined();
         expect(dialog.getByRole("textbox", { name: /^Alasan Koreksi/ })).toBeDefined();
     });
 

@@ -17,7 +17,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/qc/issue/use.issue", () => ({
   useIssueDetail: issueDetailMock,
-  useIssueReturn: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useIssueReturn: () => ({ uncertain: false, saved: null, pending: false, check: vi.fn(), command: { attempt: null, isSaving: false, firstSendFailure: null, postReplayRejection: null } }),
   useIssueSettle: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useIssueReverse: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useIssueReverseReturn: () => ({ mutateAsync: vi.fn(), isPending: false }),

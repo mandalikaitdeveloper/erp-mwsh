@@ -13,7 +13,9 @@ export function IncomingDefectPhotoDialog({ incomingSlug, photo, title, onClose 
     : <StoredPhoto title={title} photo={photo} incomingSlug={incomingSlug} onClose={onClose} />;
 }
 
-function LocalPhoto({ title, file, onClose }: { title: string; file: File; onClose: () => void }) {
+type LocalPhotoProps = { title: string; file: File; onClose: () => void };
+
+function LocalPhoto({ title, file, onClose }: LocalPhotoProps) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     const address = URL.createObjectURL(file);
@@ -23,7 +25,9 @@ function LocalPhoto({ title, file, onClose }: { title: string; file: File; onClo
   return <DefectPhotoDialog title={title} fileName={file.name} url={url} onClose={onClose} />;
 }
 
-function StoredPhoto({ title, photo, incomingSlug, onClose }: { title: string; photo: Extract<DefectPhoto, { slug: string }>; incomingSlug: string; onClose: () => void }) {
+type StoredPhotoProps = Omit<Props, "photo"> & { photo: Extract<DefectPhoto, { slug: string }> };
+
+function StoredPhoto({ title, photo, incomingSlug, onClose }: StoredPhotoProps) {
   const link = useDefectPhotoLink(incomingSlug, photo.slug);
   return <DefectPhotoDialog title={title} fileName={photo.original_name} url={link.data?.url ?? null} failed={link.isError && !link.isFetching}
     onRetry={() => void link.refetch()} onClose={onClose} />;

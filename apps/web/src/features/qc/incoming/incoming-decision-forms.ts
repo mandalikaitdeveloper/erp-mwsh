@@ -9,7 +9,7 @@ import type { QCDecisionResultDTO } from "@erp/shared/enums";
 import { formatQuantity } from "@/lib/utils";
 import { optionalText, round2 } from "../qc-form";
 import type { QCFileSelection } from "../qc-file-selection";
-import { parseQCNumber } from "./qc-number";
+import { isExactQuantity, parseQCNumber } from "./qc-number";
 
 // Form model of "Keputusan Kualitas": one lot per save (docs/modules/qc/lot-inspection/ui.md). The check of its entries is in
 // incoming-decision-form.schema.ts. The other forms: incoming-forms.ts and incoming-count-forms.ts.
@@ -154,8 +154,11 @@ export function startDecisionValues(lot: IncomingLot): DecisionFormValues {
   };
 }
 
-/** A quantity of the form: 0 for an empty or unreadable text. The check of the form reports those. */
-export const readQuantity = (text: string): number => parseQCNumber(text, 2) ?? 0;
+/** A quantity of the form: 0 for a text that is empty, unreadable, or too large for the rules. The check of the form reports those. */
+export function readQuantity(text: string): number {
+  const value = parseQCNumber(text, 2) ?? 0;
+  return isExactQuantity(value) ? value : 0;
+}
 
 const toDefectInputs = (source: DecisionDefectInput["source"], lines: readonly DefectLine[]): DecisionDefectInput[] =>
   lines.map((line) => ({ source, defect_qty: readQuantity(line.defect_qty) }));

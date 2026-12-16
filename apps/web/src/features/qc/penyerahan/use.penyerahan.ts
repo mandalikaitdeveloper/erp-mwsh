@@ -1,24 +1,22 @@
-import { useEffect } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useSetAtom, useStore } from "jotai";
-import type {
-  QueryQCPenyerahanDTO, QueryQCPenyerahanLotDTO, RequestQCPenyerahanDTO, ResponseQCPenyerahanDTO, ResponseQCPenyerahanLotDTO,
+import { useStore } from "jotai";
+import {
+  QC_PENYERAHAN_MAX_LINES,
+  type QueryQCPenyerahanDTO, type QueryQCPenyerahanLotDTO, type RequestQCPenyerahanDTO, type RequestQCPenyerahanReverseDTO,
+  type ResponseQCPenyerahanDTO, type ResponseQCPenyerahanLotDTO, type ResponseQCPenyerahanLotListDTO,
 } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
 import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject/use.reject";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
-import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
-import { useCommandOutcome } from "@/hooks/use-command-outcome";
-import { classifyMutationOutcome } from "@/lib/mutation-outcome";
-import { notificationAtom } from "@/shared/store";
 import { incomingQueries, qcIncomingKeys } from "../incoming/incoming.queries";
-import { useQCMutation } from "../incoming/qc-mutation";
 import { renderBaHoldPrint } from "../incoming/prints/ba-hold-print";
 import { useActionLotPrint } from "../incoming/use.lot-print";
-import { qcSessionAtom, type QCSession } from "../use.qc-session";
+import { useBaUploadPart } from "../incoming/use.ba-upload";
+import { useQCCommand } from "../use.qc-command";
 import { findHold } from "./penyerahan-hold";
+import type { PenyerahanSearch, ReadySearch } from "./penyerahan-search";
 import * as penyerahanService from "./penyerahan.service";
 import { penyerahanQueries, qcPenyerahanKeys } from "./penyerahan.queries";
 
@@ -47,72 +45,70 @@ const MOVED = [qcPenyerahanKeys.all, qcIncomingKeys.all, purchasePoKeys.all];
 const refreshStocks = (client: QueryClient) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]);
 
 // Refusals that the server gives only after its replay check, under the locks: the first send did not commit either. A refusal
-// that can pass later, such as a stock opname, is not here: the first request can still wait for a lock.
-const POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_DESTINATION_MISMATCH", "QC_FG_QTY_NOT_WHOLE", "VALIDATION_ERROR", "WAREHOUSE_ARCHIVED",
+// that can pass later, such as a stock opname, is not here: the first request can still wait for a lock. A field error
+// (422 VALIDATION_ERROR) is not here either, because the body check raises it before the replay check.
+const POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_DESTINATION_MISMATCH", "QC_FG_QTY_NOT_WHOLE", "WAREHOUSE_ARCHIVED",
   "WAREHOUSE_STOCK_ROLE_INVALID", "FG_PAIR_INVALID"] as const;
 
 export type HandOverPayload = Omit<RequestQCPenyerahanDTO, "idempotency_key">;
 
 /** "Serahkan" (FS10, FS12). The page owns the attempt, so its key and lines outlive the dialog (L472). */
 export function usePenyerahanCreate() {
-  const slot = useCommandAttemptSlot<HandOverPayload, QCSession, "create">();
   const client = useQueryClient();
-  const store = useStore();
-  const notify = useSetAtom(notificationAtom);
-  const command = useCommandOutcome<HandOverPayload, ResponseQCPenyerahanDTO, QCSession, "create">({
-    slot,
+  // No read of this page must show the document: the page opens its detail, which reads fresh.
+  const create = useQCCommand<HandOverPayload, ResponseQCPenyerahanDTO>({
     target: "create",
-    readIdentity: () => store.get(qcSessionAtom),
-    execute: async (payload, idempotency_key, isCurrent) => {
-      const saved = await penyerahanService.create({ ...payload, idempotency_key }, isCurrent);
-      notify({ title: `Penyerahan ${saved.handover_number} tersimpan`, message: "" });
-      return saved;
-    },
+    send: (payload, idempotency_key, isCurrent) => penyerahanService.create({ ...payload, idempotency_key }, isCurrent),
     postReplayCodes: POST_REPLAY_CODES,
+    savedTitle: ({ handover_number }) => `Penyerahan ${handover_number} tersimpan`,
     onCommit: () => {
       for (const queryKey of MOVED) void client.invalidateQueries({ queryKey });
       void refreshStocks(client);
     },
   });
-  // A queued send cannot leave the slot of a closed page.
-  useEffect(() => () => {
-    const attempt = slot.get();
-    if (attempt) slot.release(attempt.key);
-  }, [slot.get, slot.release]);
-
   return {
-    command,
+    ...create,
     /** "Periksa Data": reads both lists again. A document that is missing there proves nothing yet. */
     check: () => client.invalidateQueries({ queryKey: qcPenyerahanKeys.all }),
     /** The lots as they are now. A lot that left the list has nothing left to hand over. */
     readLots: async (rows: readonly ResponseQCPenyerahanLotDTO[]): Promise<ResponseQCPenyerahanLotDTO[]> => {
-      const fresh = await Promise.all(rows.map(async (row) => {
-        const { items } = await client.query({ ...penyerahanQueries.lots({ search: row.lot_code }), staleTime: 0 });
-        return items.find(({ slug }) => slug === row.slug) ?? { ...row, available_qty: 0 };
-      }));
+      const lots = rows.map(({ slug }) => slug).join(",");
+      const { items } = await client.query({ ...penyerahanQueries.lots({ lots, take: QC_PENYERAHAN_MAX_LINES }), staleTime: 0 });
+      const now = new Map(items.map((item) => [item.slug, item]));
       void client.invalidateQueries({ queryKey: qcPenyerahanKeys.lots() });
-      return fresh;
+      return rows.map((row) => now.get(row.slug) ?? { ...row, available_qty: 0 });
     },
   };
 }
 export type PenyerahanCreate = ReturnType<typeof usePenyerahanCreate>;
 
-const REVERSE_UNSURE = "Status pembatalan belum pasti. Tekan Batalkan Penyerahan lagi untuk memastikan; stok tidak bergerak dua kali.";
+const lotsKey = ({ tab: _tab, ...query }: ReadySearch) => qcPenyerahanKeys.lotList(query);
 
-/** "Batalkan Penyerahan" (BR19). The same reason sends the same key again, so a second try after a lost answer is safe (FS10). */
-export function useActionPenyerahanReverse(slug: string) {
-  const mutation = useQCMutation<ResponseQCPenyerahanDTO, Omit<Parameters<typeof penyerahanService.reverse>[1], "idempotency_key">>({
-    mutationFn: (body, idempotency_key) => penyerahanService.reverse(slug, { ...body, idempotency_key }),
-    invalidates: () => MOVED,
-    alsoInvalidate: refreshStocks,
-    reloads: () => [qcPenyerahanKeys.detail(slug)],
+/** "Unggah BA" of the list. The search is the one of the open tab; the history shows no HOLD. */
+export function usePenyerahanBaUpload(search: PenyerahanSearch) {
+  const shown = search.tab === "ready" ? [lotsKey(search)] : [];
+  return useBaUploadPart({
+    refreshQueryKeys: shown,
+    readVersion: (client, holdSlug) =>
+      shown.flatMap((queryKey) => client.getQueryData<ResponseQCPenyerahanLotListDTO>(queryKey)?.items ?? []).find(({ hold }) => hold?.decision_slug === holdSlug)?.version,
   });
-  return async (body: Parameters<typeof mutation.mutateAsync>[0]) => {
-    try {
-      return await mutation.mutateAsync(body);
-    } catch (error) {
-      if (classifyMutationOutcome(error) === "uncertain") throw new Error(REVERSE_UNSURE);
-      throw error;
-    }
-  };
 }
+
+export type ReversePayload = Omit<RequestQCPenyerahanReverseDTO, "idempotency_key">;
+
+/** "Batalkan Penyerahan" (BR19, FS10, FS12). The detail page owns the attempt. */
+export function usePenyerahanReverse(slug: string) {
+  return useQCCommand<ReversePayload, ResponseQCPenyerahanDTO>({
+    target: slug,
+    send: (payload, idempotency_key, isCurrent, target) => penyerahanService.reverse(target, { ...payload, idempotency_key }, isCurrent),
+    // Both follow from the version or the status of the document, and neither goes back.
+    postReplayCodes: ["STALE_VERSION", "QC_STATE_INVALID"],
+    refreshQueryKeys: [qcPenyerahanKeys.detail(slug)],
+    savedTitle: ({ handover_number }) => `Penyerahan ${handover_number} dibatalkan`,
+    onCommit: (client) => {
+      for (const queryKey of [qcPenyerahanKeys.lots(), qcPenyerahanKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
+      void refreshStocks(client);
+    },
+  });
+}
+export type PenyerahanReverse = ReturnType<typeof usePenyerahanReverse>;

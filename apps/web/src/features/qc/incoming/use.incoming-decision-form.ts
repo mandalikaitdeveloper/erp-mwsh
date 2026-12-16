@@ -7,7 +7,7 @@ import { showQCApiError } from "../qc-form";
 import { useQCDialogSession } from "../use.qc-dialog-session";
 import { decisionFormSchema } from "./incoming-decision-form.schema";
 import {
-  decidableLots, decisionContext, decisionPathMapper, enteredText, entryResult, shownQuantities, startDecisionValues, toDecisionCommand, waitsForBa,
+  decidableLots, decisionContext, decisionPathMapper, enteredText, entryResult, startDecisionValues, toDecisionCommand, waitsForBa,
   type DecisionFormValues, type DecisionLotRow,
 } from "./incoming-decision-forms";
 import {
@@ -80,7 +80,6 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const { plan, chosen } = row ? decisionLotPlan(row.lot.sampling_plan, values.standard, reads, row.lot.slug) : { plan: undefined, chosen: false };
   const context = row ? decisionContext(row.lot, row.item.rm.uom, plan) : null;
   check.current = context && decisionFormSchema(context, chosen);
-  const quantities = context && shownQuantities(values, context);
 
   const versions = useIncomingSamplingPlans(incoming.slug, values.standard ? [values.standard] : [], canChoose);
   const { state: refresh, refreshing, start: refreshPlans } = useDecisionRefresh({ open: true, detail: detailRead, reads: versions.reads, choosing: pending !== null });
@@ -120,12 +119,6 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     command.discard();
     if (planChanged) onAccept();
   }, []);
-
-  useEffect(() => {
-    if (!quantities) return;
-    if (!values.good_touched && values.good_qty !== quantities.good_qty) form.setValue("good_qty", quantities.good_qty);
-    if (!values.reject_touched && values.reject_qty !== quantities.reject_qty) form.setValue("reject_qty", quantities.reject_qty);
-  }, [quantities?.good_qty, quantities?.reject_qty, values.good_touched, values.reject_touched, values.good_qty, values.reject_qty, form]);
 
   const checkedEntries = useRef(entered);
   useEffect(() => {

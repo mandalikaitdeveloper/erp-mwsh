@@ -28,6 +28,12 @@ describe("first decision of a lot with a plan", () => {
         expect(formOf({}, { defects: [line("81")] }).errors).toMatchObject({ no_defects: "Jumlah cacat melebihi 80 unit yang diperiksa" });
     });
 
+    test("a number that is too large for the rules shows at its field, and nothing calculates with it", () => {
+        const huge = "1".padEnd(22, "0");
+        expect(formOf({}, { defects: [line(huge)] }).errors).toMatchObject({ "defects.0.defect_qty": "Angka terlalu besar" });
+        expect(formOf({}, { no_defects: true, good_qty: huge, good_touched: true }).errors).toMatchObject({ good_qty: "Angka terlalu besar" });
+    });
+
     test("AC43 AC52 7 of 80 stays a decision, 8 of 80 can only be a HOLD", () => {
         expect(formOf({}, { defects: [line("4"), line("3")] }).result).toBe("DECIDED");
         expect(formOf({}, { defects: [line("6", "Bocor"), line("1", "Bocor dan miring")] }).result).toBe("DECIDED");

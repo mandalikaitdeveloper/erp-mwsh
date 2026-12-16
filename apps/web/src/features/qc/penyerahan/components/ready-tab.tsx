@@ -7,7 +7,8 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCFilterBar } from "../../components/qc-filter-bar";
 import { LOT_QUALITY_STATUS } from "../../components/qc-labels";
-import { QCQty, QCStatusBadge, qty } from "../../components/qc-ui";
+import { QCQty, QCStatusBadge } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import { checkSelection } from "../penyerahan-form.schema";
 import type { ReadySearch } from "../penyerahan-search";
 import { usePenyerahanLots } from "../use.penyerahan";
@@ -17,6 +18,8 @@ import { LotCode, PenyerahanList, type RowField, type RowSelection } from "./pen
 
 type Row = ResponseQCPenyerahanLotDTO;
 const NO_ROWS: Row[] = [];
+// What QC can hand over and the action stay in view beside the quantities (DS-G02).
+const PINNING = { left: ["lot"], right: ["available", "actions"] };
 
 const amount = (value: number, uom: string | null) => <QCQty value={value} uom={uom} className="text-sm" />;
 // A HOLD has no result yet. A quantity of an earlier decision still shows.
@@ -27,7 +30,7 @@ const FIELDS: RowField<Row>[] = [
     id: "lot",
     header: "Lot / Item",
     cell: (row) => (
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col whitespace-normal sm:w-44">
         <LotCode code={row.lot_code} incomingSlug={row.incoming.slug} />
         <span className="text-xs text-foreground">{row.rm.name}</span>
       </div>
@@ -37,7 +40,7 @@ const FIELDS: RowField<Row>[] = [
     id: "po",
     header: "PO / Supplier",
     cell: (row) => (
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col whitespace-normal">
         <span className="font-mono text-sm">{row.po.po_number ?? "—"}</span>
         <span className="text-xs text-muted-foreground">{row.supplier.name}</span>
       </div>
@@ -80,6 +83,7 @@ export function ReadyTab({ search, onChange, onHandOver }: { search: ReadySearch
   const fields = useMemo<RowField<Row>[]>(() => [...FIELDS, {
     id: "actions",
     header: "Aksi",
+    wide: true,
     cell: (row) => (row.quality_status === "HOLD" ? <HoldBaActions row={row} /> : canSubmit && row.destination_warehouse && (
       <Button type="button" variant="outline" size="sm" className="max-sm:h-11" aria-label={`Serahkan ${row.lot_code}`} onClick={() => onHandOver([row])}>Serahkan</Button>
     )),
@@ -110,7 +114,7 @@ export function ReadyTab({ search, onChange, onHandOver }: { search: ReadySearch
       } : undefined}
         query={lots} failed="Gagal memuat daftar lot." onFirstPage={() => onChange({ ...search, page: 1 })}
         empty={filtered ? { title: "Tidak ada lot yang cocok.", hint: "Ubah filter." } : { title: "Belum ada lot untuk diserahkan.", hint: "Lot muncul di sini setelah Keputusan Kualitas disimpan." }}>
-        <PenyerahanList tableId="qc-penyerahan-lots" label="Lot" fields={fields} selection={selection} rows={rows} getRowId={(row) => row.slug} page={search.page} take={search.take}
+        <PenyerahanList tableId="qc-penyerahan-lots" pinning={PINNING} label="Lot" fields={fields} selection={selection} rows={rows} getRowId={(row) => row.slug} page={search.page} take={search.take}
           total={lots.data?.total ?? 0} onPage={(page) => onChange({ ...search, page })} onTake={(take) => onChange({ ...search, take, page: 1 })} />
       </ListPanel>
     </>

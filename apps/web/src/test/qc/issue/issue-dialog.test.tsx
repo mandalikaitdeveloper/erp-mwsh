@@ -8,9 +8,11 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ list: vi.fn(), detai
 vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
 
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ApiClientError } from "@/lib/api";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as issueService from "@/features/qc/issue/issue.service";
-import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
+import { IssueCreateNotice, IssueDialog as Dialog } from "@/features/qc/issue/components/issue-dialog";
+import { useIssueCreate } from "@/features/qc/issue/use.issue";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { getDefaultStore } from "jotai";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
@@ -33,6 +35,17 @@ const counted = ResponseQCIncomingSchema.parse({
         }],
     }],
 });
+
+/** The page part that owns the attempt. */
+function IssueDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; incomingSlug: string }) {
+    const create = useIssueCreate();
+    return (
+        <>
+            {create.uncertain && !props.open && <IssueCreateNotice create={create} onOpen={() => props.onOpenChange(true)} />}
+            <Dialog {...props} create={create} />
+        </>
+    );
+}
 
 const store = getDefaultStore();
 const detailKey = (slug: string) => [...qcIncomingKeys.detail(slug), authScopeFromStore(store)];
@@ -139,6 +152,55 @@ describe("IssueDialog", () => {
             items: undecided.items!.map((item) => ({ ...item, lots: item.lots.map((lot) => ({ ...lot, quality_status: "HOLD" })) })),
         }));
         expect(screen.getByText(/^HOLD 40 · GOOD bebas 60/)).toBeTruthy();
+    });
+
+    const fillLoan = () => {
+        fireEvent.change(screen.getByLabelText("Penerima"), { target: { value: "Rina" } });
+        fireEvent.change(screen.getByLabelText("Lokasi penguasaan barang"), { target: { value: "Lab" } });
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "10" } });
+    };
+
+    it("DS-M07 FS12: a lost answer keeps the entries read-only through a close, and Kirim Ulang sends the same request", async () => {
+        vi.mocked(issueService.create).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        const { client, wrapper } = setupQueryClient();
+        client.setQueryData(detailKey(counted.slug), counted);
+        const onOpenChange = vi.fn();
+        const ui = (open: boolean) => <IssueDialog open={open} onOpenChange={onOpenChange} incomingSlug={counted.slug} />;
+        const { rerender } = render(ui(true), { wrapper });
+        await screen.findByText("LOT-0001");
+        fillLoan();
+        fireEvent.click(postButton());
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Posting Pengeluaran" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(onOpenChange).toHaveBeenLastCalledWith(false);
+        rerender(ui(false));
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Pengeluaran" }));
+        expect(onOpenChange).toHaveBeenLastCalledWith(true);
+        rerender(ui(true));
+
+        await screen.findByText("LOT-0001");
+        const quantity = screen.getByLabelText<HTMLInputElement>("Jumlah");
+        expect(quantity.value).toBe("10");
+        expect(quantity.closest("fieldset")?.disabled).toBe(true);
+        vi.mocked(issueService.create).mockResolvedValueOnce({ slug: "iss-1", issue_number: "QCG-1" } as never);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
+        const [first, second] = vi.mocked(issueService.create).mock.calls;
+        expect(second![0]).toEqual(first![0]);
+    });
+
+    it("a refusal shows at its field, and the next save has a new key", async () => {
+        vi.mocked(issueService.create).mockRejectedValue(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: "items.0.qty", message: "Melebihi sisa" }] }));
+        await openWith(counted);
+        fillLoan();
+        fireEvent.click(postButton());
+        expect(await screen.findByText("Melebihi sisa")).toBeTruthy();
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "5" } });
+        fireEvent.click(postButton());
+        await waitFor(() => expect(issueService.create).toHaveBeenCalledTimes(2));
+        const [first, second] = vi.mocked(issueService.create).mock.calls;
+        expect(second![0].idempotency_key).not.toBe(first![0].idempotency_key);
     });
 
     it("AC64: a loan of 10 with the purpose Prodev is sent", async () => {

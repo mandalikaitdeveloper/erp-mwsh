@@ -24,10 +24,10 @@ const SECTION_ERROR = "no_defects-message";
 
 type Form = UseFormReturn<DecisionFormValues>;
 
+type DecisionPlanLineProps = { plan: IncomingDecisionForm["plan"]; isDefault: boolean; changed: boolean; loading: boolean };
+
 /** The plan of the shown lot (BR36, BR42), or that it has none. */
-export function DecisionPlanLine({ plan, isDefault, changed, loading }: {
-  plan: IncomingDecisionForm["plan"]; isDefault: boolean; changed: boolean; loading: boolean;
-}) {
+export function DecisionPlanLine({ plan, isDefault, changed, loading }: DecisionPlanLineProps) {
   if (loading) return <p role="status" className="text-sm text-muted-foreground">Memuat rencana sampling...</p>;
   if (!plan) return null;
   return (
@@ -67,6 +67,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   const whole = context.lot.plan !== null;
   const result = entryResult(values, context);
   const sampled = sampleDefects(values, context);
+  const quantities = shownQuantities(values, context);
   const sectionError = form.formState.errors.no_defects?.message;
   const sampleTitle = whole ? "Cacat sampel" : "Cacat";
   // Without a line or the tick the numbers say nothing yet.
@@ -92,9 +93,9 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
       {result === "HOLD" ? <DeviationReason form={form} show={asksDeviationReason(values, context)} label="Alasan Menahan Lot" /> : (
         <>
           <SortingLines form={form} values={values} context={context} whole={whole} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto} />
-          <div className="grid grid-cols-2 gap-3">
-            <QuantityField form={form} name="good_qty" label="GOOD" touched="good_touched" uom={context.uom} />
-            <QuantityField form={form} name="reject_qty" label="REJECT" touched="reject_touched" uom={context.uom} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <QuantityField form={form} name="good_qty" label="GOOD" touched="good_touched" shown={quantities.good_qty} uom={context.uom} />
+            <QuantityField form={form} name="reject_qty" label="REJECT" touched="reject_touched" shown={quantities.reject_qty} uom={context.uom} />
           </div>
           <DeviationReason form={form} show={asksDeviationReason(values, context)} label="Alasan Berbeda dari Rekomendasi" />
         </>
@@ -105,7 +106,9 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   );
 }
 
-function ResultField({ form, forced }: { form: Form; forced: boolean }) {
+type ResultFieldProps = { form: Form; forced: boolean };
+
+function ResultField({ form, forced }: ResultFieldProps) {
   const id = useId();
   return (
     <div className="flex flex-col gap-2">
@@ -122,9 +125,9 @@ function ResultField({ form, forced }: { form: Form; forced: boolean }) {
   );
 }
 
-export function RadioChoice({ id, value, label, disabled, describedBy, invalid }: {
-  id: string; value: string; label: string; disabled?: boolean; describedBy?: string; invalid?: boolean;
-}) {
+type RadioChoiceProps = { id: string; value: string; label: string; disabled?: boolean; describedBy?: string; invalid?: boolean };
+
+export function RadioChoice({ id, value, label, disabled, describedBy, invalid }: RadioChoiceProps) {
   return (
     <div className="flex items-center gap-2 max-sm:min-h-11">
       <RadioGroupItem id={id} value={value} disabled={disabled} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
@@ -133,12 +136,16 @@ export function RadioChoice({ id, value, label, disabled, describedBy, invalid }
   );
 }
 
+type DeviationReasonProps = { form: Form; show: boolean; label: string };
+
 /** The text stays in the form while the field is hidden, so it shows again with the rule (ui.md → Forms). */
-function DeviationReason({ form, show, label }: { form: Form; show: boolean; label: string }) {
+function DeviationReason({ form, show, label }: DeviationReasonProps) {
   return show ? <InputForm name="deviation_reason" control={form.control} label={label} required maxLength={REASON_MAX} autoComplete="off" className={touchField} /> : null;
 }
 
-function SortingLines({ form, values, context, whole, onPreparing, onOpenPhoto }: Omit<DecisionLotFormProps, "lot" | "samples"> & { whole: boolean }) {
+type SortingLinesProps = Omit<DecisionLotFormProps, "lot" | "samples"> & { whole: boolean };
+
+function SortingLines({ form, values, context, whole, onPreparing, onOpenPhoto }: SortingLinesProps) {
   // An open HOLD shows the lines only for its action; another decision can always add them (BR47).
   if (context.stage === "HOLD" && !showsSorting(values, context)) return null;
   return (
@@ -147,11 +154,19 @@ function SortingLines({ form, values, context, whole, onPreparing, onOpenPhoto }
   );
 }
 
-function QuantityField({ form, name, label, touched, uom }: {
-  form: Form; name: "good_qty" | "reject_qty"; label: string; touched: "good_touched" | "reject_touched"; uom: string | null;
-}) {
+type QuantityFieldProps = {
+  form: Form;
+  name: "good_qty" | "reject_qty";
+  label: string;
+  touched: "good_touched" | "reject_touched";
+  /** What QC typed, else what the form calculates (BR38). */
+  shown: string;
+  uom: string | null;
+};
+
+function QuantityField({ form, name, label, touched, shown, uom }: QuantityFieldProps) {
   return (
-    <InputForm name={name} control={form.control} label={label} inputMode="decimal" autoComplete="off" className={touchField}
+    <InputForm name={name} shownValue={shown} control={form.control} label={label} inputMode="decimal" autoComplete="off" className={touchField}
       suffix={uom && <span className="text-xs text-muted-foreground">{uom}</span>} onChange={() => form.setValue(touched, true)} />
   );
 }

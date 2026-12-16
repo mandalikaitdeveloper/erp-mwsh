@@ -5,12 +5,12 @@ import {
   QCDecisionItemFieldsSchema, QCDecisionItemInputSchema, QCDecisionSamplePurposeSchema,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { round2 } from "../qc-form";
-import { qty } from "../components/qc-ui";
+import { qty } from "../qc-format";
 import {
   asksDeviationReason, decisionEntry, decisionPathMapper, entryResult, readQuantity, shownQuantities, showsSorting, toDecisionCommand,
   type DecisionContext, type DecisionFormValues, type DefectPhoto,
 } from "./incoming-decision-forms";
-import { parseQCNumber, QC_NUMBER_MESSAGE } from "./qc-number";
+import { isExactQuantity, parseQCNumber, QC_NUMBER_MESSAGE, QC_NUMBER_TOO_LARGE } from "./qc-number";
 
 // The check of "Keputusan Kualitas" before the request (ui.md → Forms). The formulas are the shared ones of the API, so the
 // form and the server give the same answer. The server checks every value again (FA01).
@@ -40,7 +40,13 @@ const DecisionFormFieldsSchema = QCDecisionItemFieldsSchema.pick({ result: true 
 
 type FormIssue = { path: string; message: string };
 
-const isUnreadable = (text: string): boolean => text.trim() !== "" && parseQCNumber(text, 2) === null;
+/** The problem of a typed number, or null. An empty text is the question of its own field. */
+function numberProblem(text: string): string | null {
+  if (text.trim() === "") return null;
+  const value = parseQCNumber(text, 2);
+  if (value === null) return QC_NUMBER_MESSAGE;
+  return isExactQuantity(value) ? null : QC_NUMBER_TOO_LARGE;
+}
 
 /** Texts that are no number. An empty number of a line has no value either; an empty GOOD or REJECT has its own message. */
 function numberIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
@@ -52,9 +58,9 @@ function numberIssues(values: DecisionFormValues, context: DecisionContext): For
     ...(decided ? values.samples.map((sample, index) => ({ path: `samples.${index}.qty`, text: sample.qty })) : []),
   ];
   return [
-    ...lines.filter(({ text }) => text.trim() === "" || isUnreadable(text)),
-    ...(decided ? [{ path: "good_qty", text: shown.good_qty }, { path: "reject_qty", text: shown.reject_qty }].filter(({ text }) => isUnreadable(text)) : []),
-  ].map(({ path }) => ({ path, message: QC_NUMBER_MESSAGE }));
+    ...lines.map(({ path, text }) => ({ path, message: text.trim() === "" ? QC_NUMBER_MESSAGE : numberProblem(text) })),
+    ...(decided ? [{ path: "good_qty", message: numberProblem(shown.good_qty) }, { path: "reject_qty", message: numberProblem(shown.reject_qty) }] : []),
+  ].flatMap(({ path, message }) => (message === null ? [] : [{ path, message }]));
 }
 
 /** BR55: the first sample that does not fit names what is left of GOOD for it. */

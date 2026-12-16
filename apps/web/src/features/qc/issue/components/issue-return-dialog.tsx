@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useForm, type Control, type FieldErrors, type FieldPath, type FieldValues } from "react-hook-form";
 import { Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,11 +6,14 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { useIssueReturn } from "../use.issue";
+import type { IssueReturn } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, syncRows } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
+import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
+import { useQCRefusal } from "@/features/qc/use.qc-command";
+import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 
 type Item = NonNullable<ResponseQCIssueDTO["items"]>[number];
 type Values = { notes: string; rows: EventRow[] };
@@ -77,65 +80,77 @@ export function IssueEventRows<T extends FieldValues & { rows: EventRow[] }>({ i
 }
 
 // A return can be partial; goods of an older lot come back undecided for a new decision (spec A6), and goods of a new lot come back as GOOD (lot-release BR12).
-export function IssueReturnDialog({ open, onOpenChange, issue }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  issue: ResponseQCIssueDTO;
-}) {
-  const recordReturn = useIssueReturn(issue.slug);
+type IssueReturnDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; issue: ResponseQCIssueDTO; recordReturn: IssueReturn };
+
+// The page keeps it mounted, so the entries of an unknown save show again, read-only (DS-M07).
+export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: IssueReturnDialogProps) {
+  const { command, uncertain, check } = recordReturn;
+  const busy = command.isSaving;
+  const kept = command.attempt !== null;
+  const wireRows = useRef<readonly number[]>([]);
   const items = outstandingItems(issue);
   const form = useForm<Values>({ defaultValues: { notes: "", rows: eventRows(items) } });
-  const startRequest = useQCDialogSession(open);
-  const { errors, isSubmitting } = form.formState;
+  const returnFocus = useReturnFocusToPage(open);
+  const { errors } = form.formState;
 
   useEffect(() => {
-    if (open) form.reset({ notes: "", rows: eventRows(outstandingItems(issue)) });
+    if (open && !kept) form.reset({ notes: "", rows: eventRows(outstandingItems(issue)) });
   }, [open, form]);
 
   // A 409 reload can change the outstanding items. Keep each typed quantity on its own item.
   const itemKey = items.map((item) => item.slug).join(",");
   useEffect(() => {
+    if (kept) return;
     const rows = form.getValues("rows");
     const next = syncEventRows(rows, items);
     if (next !== rows) form.setValue("rows", [...next]);
-  }, [itemKey, form]);
+  }, [itemKey, kept, form]);
+
+  const pathOf = (path: string): FieldPath<Values> | null => (path === "notes" ? "notes" : eventRowPath(wireRows.current, path));
+  useQCRefusal(recordReturn, (error) => {
+    showQCApiError(error, form.setError, pathOf);
+    if (error.status === 409) void check();
+  });
+  const finish = async (sending: ReturnType<typeof command.resend>) => {
+    const result = await sending.catch(() => null);
+    if (result?.sent) onOpenChange(false);
+  };
 
   const submit = form.handleSubmit(async (values) => {
     const versions = new Map(items.map((item) => [item.slug, item.lot.version]));
     const current = values.rows.map((row) => ({ ...row, expected_lot_version: versions.get(row.issue_item_slug) ?? row.expected_lot_version }));
-    const { items: eventItems, wireRows } = buildEventItems(current);
+    const { items: eventItems, wireRows: sentRows } = buildEventItems(current);
+    wireRows.current = sentRows;
     const body = { notes: optionalText(values.notes), event_items: eventItems };
-    const mapPath = (path: string): FieldPath<Values> | null => (path === "notes" ? "notes" : eventRowPath(wireRows, path));
     const checked = ReturnCheckSchema.safeParse(body);
     if (!checked.success) {
-      applyQCIssues(checked.error.issues, form.setError, mapPath);
+      applyQCIssues(checked.error.issues, form.setError, pathOf);
       return;
     }
-    const isCurrent = startRequest();
-    try {
-      await recordReturn.mutateAsync({ ...body, expected_version: issue.version });
-      if (!isCurrent()) return;
-      onOpenChange(false);
-    } catch (error) {
-      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
-    }
+    await finish(command.submit({ ...body, expected_version: issue.version }));
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+    <Dialog open={open} onOpenChange={(next) => { if (next || !busy) onOpenChange(next); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={returnFocus}>
         <QCDialogHeader icon={Undo2} title="Catat Pengembalian Pinjaman" description="Barang kembali ke stok lot. Jika masuk sebagai Belum diputuskan, putuskan kualitasnya lagi." />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
-          <IssueEventRows items={items} control={form.control} errors={errors} />
-          <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
+          <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-3">
+            <IssueEventRows items={items} control={form.control} errors={errors} />
+            <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
+          </fieldset>
           <QCFormError message={errors.root?.message} />
+          {/* Beside the buttons: the form can be longer than the screen. */}
+          {uncertain && <QCCommandNotice command={command} subject="pengembalian" onCheck={() => void check()} />}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              Batal
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
+              {uncertain ? "Tutup" : "Batal"}
             </Button>
-            <Button type="submit" size="sm" variant="success" disabled={isSubmitting || items.length === 0}>
-              {isSubmitting ? "Menyimpan..." : "Simpan Pengembalian"}
-            </Button>
+            {uncertain ? command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => void finish(command.resend())}>Kirim Ulang</Button> : (
+              <Button type="submit" size="sm" variant="success" disabled={busy || items.length === 0}>
+                {busy ? "Menyimpan..." : "Simpan Pengembalian"}
+              </Button>
+            )}
           </div>
         </QCForm>
       </DialogContent>

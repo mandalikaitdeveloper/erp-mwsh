@@ -1,7 +1,7 @@
 import type { PrintDocumentField, PrintDocumentSignature } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatSjDate, formatSjNumber } from "../../components/qc-ui";
+import { formatSjDate, formatSjNumber } from "../../qc-format";
 import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
 
 /** What every document of a lot prints from. */

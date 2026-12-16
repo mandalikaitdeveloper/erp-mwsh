@@ -33,5 +33,5 @@ export const detail = async (slug: string): Promise<ResponseQCPenyerahanDTO> =>
 export const create = async (body: RequestQCPenyerahanDTO, isCurrent: () => boolean): Promise<ResponseQCPenyerahanDTO> =>
   parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(BASE, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }), INVALID);
 
-export const reverse = async (slug: string, body: RequestQCPenyerahanReverseDTO): Promise<ResponseQCPenyerahanDTO> =>
-  parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(`${path(slug)}/reverse`, { method: "POST", json: body }), INVALID);
+export const reverse = async (slug: string, body: RequestQCPenyerahanReverseDTO, isCurrent: () => boolean): Promise<ResponseQCPenyerahanDTO> =>
+  parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(`${path(slug)}/reverse`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }), INVALID);

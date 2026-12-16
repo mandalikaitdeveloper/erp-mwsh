@@ -4,18 +4,20 @@ import type { ResponseQCPenyerahanDTO } from "@erp/shared/qc/penyerahan/penyerah
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { QCReasonDialog } from "../../components/qc-reason-dialog";
-import { useActionLotPrint } from "../../incoming/use.lot-print";
-import { renderPenyerahanPrint, returnedText } from "../penyerahan-print";
-import { useActionPenyerahanReverse } from "../use.penyerahan";
+import { useActionLotPrint } from "@/features/qc/incoming/use.lot-print";
+import { renderPenyerahanPrint } from "../penyerahan-print";
+import type { PenyerahanReverse } from "../use.penyerahan";
+import { ReverseDialog } from "./reverse-dialog";
+
+type PenyerahanActionsProps = { document: ResponseQCPenyerahanDTO; reverse: PenyerahanReverse };
 
 /** "Cetak" for every reader, and "Batalkan Penyerahan" once for Kepala QC (BR18, BR19). */
-export function PenyerahanActions({ document }: { document: ResponseQCPenyerahanDTO }) {
+export function PenyerahanActions({ document, reverse }: PenyerahanActionsProps) {
   const { has } = usePermissions();
   const { print, isPending } = useActionLotPrint();
-  const reverse = useActionPenyerahanReverse(document.slug);
   const [asking, setAsking] = useState(false);
-  const canReverse = document.status === "RECEIVED" && has(PERMISSIONS.qc.penyerahanReverse);
+  // A saved reversal whose refresh still runs or failed cannot start again. An unknown one opens its own attempt.
+  const canReverse = has(PERMISSIONS.qc.penyerahanReverse) && (reverse.uncertain || (document.status === "RECEIVED" && reverse.saved === null));
   return (
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={isPending} onClick={() => void print(() => renderPenyerahanPrint(document))}>
@@ -26,9 +28,7 @@ export function PenyerahanActions({ document }: { document: ResponseQCPenyerahan
           <RotateCcw className="size-3.5" aria-hidden /> Batalkan Penyerahan
         </Button>
       )}
-      <QCReasonDialog open={asking} onOpenChange={setAsking} icon={RotateCcw} title={`Batalkan Penyerahan ${document.handover_number}?`}
-        description={`${returnedText(document)} kembali ke Gudang QC.`} confirmLabel="Batalkan Penyerahan" destructive
-        onSubmit={(reason) => reverse({ expected_version: document.version, reason })} />
+      {asking && <ReverseDialog document={document} reverse={reverse} onClose={() => setAsking(false)} />}
     </div>
   );
 }

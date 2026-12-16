@@ -16,6 +16,8 @@ type PropsInputForm = {
     suffix?: React.ReactNode;
     blankNumberValue?: null;
     numberAsString?: boolean;
+    /** Shown instead of the stored value, for a value that the screen calculates until the user types. */
+    shownValue?: string;
 };
 
 export function InputForm({
@@ -30,6 +32,7 @@ export function InputForm({
     suffix,
     blankNumberValue,
     numberAsString = false,
+    shownValue,
     ...props
 }: React.ComponentProps<"input"> & PropsInputForm) {
     return (
@@ -55,7 +58,7 @@ export function InputForm({
                             id={name}
                             aria-invalid={displayError ? true : props["aria-invalid"]}
                             aria-describedby={[props["aria-describedby"], displayError?.message && errorId].filter(Boolean).join(" ") || undefined}
-                            value={field.value ?? ""}
+                            value={shownValue ?? field.value ?? ""}
                             onChange={(e) => {
                                 let val = e.target.value;
                                 if (props.type === "number") {

@@ -6,7 +6,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useIncomingList } from "../use.incoming";
 import { INCOMING_STATUS } from "../../components/qc-labels";
-import { QCStatusBadge, formatSjDate, formatSjNumber, qty } from "../../components/qc-ui";
+import { QCStatusBadge } from "../../components/qc-ui";
+import { formatSjDate, formatSjNumber, qty } from "../../qc-format";
 
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 const num = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";

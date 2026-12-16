@@ -10,6 +10,7 @@ import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
+import { WithBaUpload } from "./ba-upload.render";
 
 // "Keputusan Kualitas" with the page state around it. Each test file mocks the decision service, the photo copy, and the router.
 export const DECIDE_GRANTS = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
@@ -19,8 +20,8 @@ function Page({ incoming, open, onOpenChange }: { incoming: ResponseQCIncomingDT
   const { command, saved } = useIncomingDecide(incoming.slug);
   const [planChanged, setPlanChanged] = useState(false);
   useQuery({ queryKey: qcIncomingKeys.scopedDetail(incoming.slug, useQCSession().scope), queryFn: () => null });
-  return <IncomingDecisionDialog open={open} onOpenChange={onOpenChange} incoming={incoming} command={command} saved={saved} planChanged={planChanged} detailRead="ready"
-    onPlanChanged={() => { setPlanChanged(true); return reload(); }} onRefused={reload} onAccept={() => setPlanChanged(false)} reload={reload} />;
+  return <WithBaUpload slug={incoming.slug}><IncomingDecisionDialog open={open} onOpenChange={onOpenChange} incoming={incoming} command={command} saved={saved} planChanged={planChanged} detailRead="ready"
+    onPlanChanged={() => { setPlanChanged(true); return reload(); }} onRefused={reload} onAccept={() => setPlanChanged(false)} reload={reload} /></WithBaUpload>;
 }
 
 export function openDecision(incoming: ResponseQCIncomingDTO, grants = DECIDE_GRANTS) {

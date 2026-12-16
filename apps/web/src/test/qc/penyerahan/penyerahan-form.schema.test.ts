@@ -25,8 +25,8 @@ describe("handOverFormSchema (BR15, BR17)", () => {
   });
 
   it("refuses a lot that has nothing left, or that is on HOLD by now", () => {
-    expect(problem({ ...lot!, available_qty: 0 }, "1")).toEqual([["lines.0.qty", "Tidak ada sisa lot LOT-0012. Hapus lot ini."]]);
-    expect(problem({ ...lot!, quality_status: "HOLD" }, "1")).toEqual([["lines.0.qty", "Tidak ada sisa lot LOT-0012. Hapus lot ini."]]);
+    expect(problem({ ...lot!, available_qty: 0 }, "1")).toEqual([["lines.0.qty", "Tidak ada sisa lot LOT-0012. Keluarkan lot ini."]]);
+    expect(problem({ ...lot!, quality_status: "HOLD" }, "1")).toEqual([["lines.0.qty", "Tidak ada sisa lot LOT-0012. Keluarkan lot ini."]]);
   });
 });
 

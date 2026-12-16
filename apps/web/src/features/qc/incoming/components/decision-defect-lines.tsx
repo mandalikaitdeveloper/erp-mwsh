@@ -3,9 +3,10 @@ import { useFieldArray, type UseFormReturn } from "react-hook-form";
 import { Camera, Plus, X } from "lucide-react";
 import { QC_DECISION_MAX_PHOTOS_PER_DEFECT } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { Button } from "@/components/ui/button";
+import { QCIconButton } from "@/features/qc/components/qc-icon-button";
 import { InputForm } from "@/components/ui/form/input";
 import { selectQCFile } from "../../qc-file-selection";
-import { qty } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import { copyDefectPhoto, DEFECT_PHOTO_UNREADABLE } from "../defect-photo-copy";
 import { blankDefectLine, type DecisionFormValues, type DefectPhoto } from "../incoming-decision-forms";
 import { defectPhotoTitle } from "../../components/defect-photo-dialog";
@@ -113,9 +114,9 @@ function DefectLineFields({ form, name, title, index, whole, onRemove, onPrepari
           <InputForm name={`${path}.defect_qty`} control={form.control} label="Jumlah" inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField} />
           <InputForm name={`${path}.reason`} control={form.control} label="Alasan" maxLength={REASON_MAX} autoComplete="off" className={touchField} />
         </div>
-        <Button type="button" variant="ghost" size="icon" className="mt-5 size-9 shrink-0 max-sm:size-11" aria-label={`Hapus ${title.toLowerCase()} ${index + 1}`} onClick={onRemove}>
+        <QCIconButton className="mt-5" label={`Hapus ${title.toLowerCase()} ${index + 1}`} onClick={onRemove}>
           <X className="size-4" aria-hidden />
-        </Button>
+        </QCIconButton>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <DefectPhotoButtons photos={photos} reason={reason} onOpen={onOpenPhoto}
@@ -144,10 +145,15 @@ function DefectLineFields({ form, name, title, index, whole, onRemove, onPrepari
 
 const photoName = (photo: DefectPhoto) => ("file" in photo ? photo.file.name : photo.original_name);
 
+type DefectPhotoButtonsProps = {
+  photos: readonly DefectPhoto[];
+  reason: string;
+  onOpen: (photo: ShownDefectPhoto) => void;
+  onRemove?: (index: number) => void;
+};
+
 /** One button per photo. Each names the photo and the reason. */
-export function DefectPhotoButtons({ photos, reason, onOpen, onRemove }: {
-  photos: readonly DefectPhoto[]; reason: string; onOpen: (photo: ShownDefectPhoto) => void; onRemove?: (index: number) => void;
-}) {
+export function DefectPhotoButtons({ photos, reason, onOpen, onRemove }: DefectPhotoButtonsProps) {
   return photos.map((photo, index) => {
     const title = defectPhotoTitle(index, reason);
     return (
@@ -156,9 +162,9 @@ export function DefectPhotoButtons({ photos, reason, onOpen, onRemove }: {
           <span className="truncate">{photoName(photo)}</span>
         </Button>
         {onRemove && (
-          <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 max-sm:size-11" aria-label={`Hapus ${title}`} onClick={() => onRemove(index)}>
+          <QCIconButton className="size-8" label={`Hapus ${title}`} onClick={() => onRemove(index)}>
             <X className="size-3.5" aria-hidden />
-          </Button>
+          </QCIconButton>
         )}
       </span>
     );
@@ -167,10 +173,10 @@ export function DefectPhotoButtons({ photos, reason, onOpen, onRemove }: {
 
 type StoredDefect = { position: number; defect_qty: number; reason: string; photos: { slug: string; original_name: string }[] };
 
+type StoredDefectLinesProps = { title: string; defects: readonly StoredDefect[]; uom: string | null; onOpenPhoto: (photo: ShownDefectPhoto) => void };
+
 /** Stored baris cacat, read-only: the cacat sampel of the first decision, and those of a HOLD (BR44). */
-export function StoredDefectLines({ title, defects, uom, onOpenPhoto }: {
-  title: string; defects: readonly StoredDefect[]; uom: string | null; onOpenPhoto: (photo: ShownDefectPhoto) => void;
-}) {
+export function StoredDefectLines({ title, defects, uom, onOpenPhoto }: StoredDefectLinesProps) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h3 className={sectionTitle}>{title}</h3>

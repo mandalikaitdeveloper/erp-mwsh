@@ -209,7 +209,7 @@ describe("baris cacat of a REJECT (lot-inspection AC54, BR48)", () => {
         photoLink.mockReturnValue({ data: { url: "https://files.example.com/a.jpg" }, isError: false, isFetching: false, refetch: vi.fn() });
         view(READ, rejected());
         const lines = within(screen.getByRole("list", { name: "Cacat LOT-202611-00001" })).getAllByRole("listitem");
-        expect(lines.map((line) => line.textContent)).toEqual(["2 PCSTutup bocorFoto 1", "1 PCSCetakan miringFoto 1"]);
+        expect(lines.map((line) => line.textContent)).toEqual(["2 PCSTutup bocorCacat sampelFoto 1", "1 PCSCetakan miringCacat sampelFoto 1"]);
         expect(screen.queryByText(/2 Tutup bocor; 1/)).toBeNull();
 
         for (const [title, slug] of [["Foto 1: Tutup bocor", "photo-1"], ["Foto 1: Cetakan miring", "photo-2"]] as const) {

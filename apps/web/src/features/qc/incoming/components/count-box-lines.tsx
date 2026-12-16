@@ -5,7 +5,7 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
 import { QC_COUNT_MAX_BOX_LINES } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { summarizeCountBoxes } from "@erp/shared/qc/incoming/count-calculation";
-import { qty } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import { removeBoxLine, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
 import { useFocusAfterRender } from "../use.focus-after-render";
 

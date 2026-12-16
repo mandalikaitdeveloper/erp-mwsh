@@ -9,7 +9,7 @@ export type CountLot = CountFormLot & { lot_code: string; label: string; countab
 export const countLots = (incoming: ResponseQCIncomingDTO): CountLot[] =>
   (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => ({
     slug: lot.slug, version: lot.version, unit: item.rm.uom, received_qty: lot.received_qty, surplus_remainder_qty: lot.surplus_remainder_qty,
-    lot_code: lot.lot_code, label: `${item.rm.name} · ${lot.lot_code}`, countable: isCountableLot(lot),
+    lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot),
   })));
 
 type BreakdownLine = {

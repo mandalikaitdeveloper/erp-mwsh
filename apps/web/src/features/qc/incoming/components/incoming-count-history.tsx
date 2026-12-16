@@ -1,7 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
-import { formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
+import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import { countBoxText } from "../incoming-count-forms";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";

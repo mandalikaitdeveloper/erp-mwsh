@@ -1,6 +1,6 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
-import { qty } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import type { CountBreakdownRow } from "../incoming-count-forms";
 
 /** "Rincian hitungan": how the boxes make the counted quantity. Display only; the server computes it again (FD09). */

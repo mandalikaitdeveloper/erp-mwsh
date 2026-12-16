@@ -13,12 +13,13 @@ import { registerAuthBridge } from "@/features/auth/auth.bridge";
 import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import * as service from "@/features/qc/incoming/incoming.service";
 import * as decisionService from "@/features/qc/incoming/incoming-decision.service";
+import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import * as standardService from "@/features/qc/sampling-standard/sampling-standard.service";
 import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
-import { incomingWith, noPlan, planFields, wireHold, wireLot } from "./decision.fixtures";
+import { incomingWith, noPlan, planFields, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 
 vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(), useBlocker: () => ({ status: "idle" }),
@@ -222,6 +223,57 @@ it("ui.md Uncertain save: while a decision is uncertain, another lot on HOLD off
   await lost(p, "Simpan & Lanjut");
   await closeUnknown();
   expect(await documents()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001"]);
+});
+
+const WRITER = [...grants, "qc:issue:write", "qc:incoming:create", "qc:incoming:correct"];
+// The fieldset around a button can disable it too.
+const disabled = (name: string) => screen.getByRole("button", { name }).matches(":disabled");
+const openTab = (name: RegExp) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+
+it("DS-M07 an uncertain decision stops every other write of the Incoming", async () => {
+  const decided = wireLot("lot-done", { hold_qty: 0, quality_status: "RELEASE", sampling_plan: planFields, decisions: [wireDecision("qcd-1", { good_qty: 1000, reject_qty: 0 })] });
+  const p = page(signInWith(WRITER), undefined, incomingWith([wireLot("lot-open", { sampling_plan: noPlan }), decided]));
+  await screen.findByRole("button", { name: "Keluarkan Barang" });
+  expect(disabled("Keluarkan Barang")).toBe(false);
+  openTab(/Riwayat/);
+  expect(screen.getAllByRole("button", { name: /^Koreksi/ }).length).toBeGreaterThan(0);
+  openTab(/Pemeriksaan/);
+  await lost(p);
+  await closeUnknown();
+
+  expect(disabled("Keluarkan Barang")).toBe(true);
+  expect(disabled("Keputusan Kualitas")).toBe(false);
+  openTab(/Dokumen/);
+  expect(disabled("Tambah Lampiran")).toBe(true);
+  openTab(/Riwayat/);
+  expect(screen.queryByRole("button", { name: /^Koreksi/ })).toBeNull();
+});
+
+it("DS-M07 an uncertain Unggah BA from Keputusan Kualitas stays on the page and stops the other writes", async () => {
+  const upload = vi.spyOn(attachmentService, "upload").mockRejectedValueOnce(new TypeError("Lost"));
+  const held = wireLot("lot-hold", { quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields });
+  page(signInWith(WRITER), undefined, incomingWith([held]));
+  fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
+  click("Unggah BA");
+  const dialog = () => within(screen.getByRole("dialog", { name: "Unggah BA BAH-202612-00001" }));
+  fireEvent.change(dialog().getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "ba.pdf", { type: "application/pdf" })] } });
+  fireEvent.click(dialog().getByRole("button", { name: "Unggah" }));
+  await dialog().findByText(uncertain);
+  fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+  const decision = within(await screen.findByRole("dialog", { name: "Keputusan Kualitas" }));
+  expect(decision.getByText(uncertain)).toBeTruthy();
+  expect(decision.queryByRole("button", { name: "Unggah BA" })).toBeNull();
+  fireEvent.click(decision.getByRole("button", { name: "Tutup" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  expect(disabled("Keputusan Kualitas")).toBe(true);
+  expect(disabled("Keluarkan Barang")).toBe(true);
+  click("Lihat Unggahan BA");
+  upload.mockResolvedValueOnce({ owner_version: 4 } as Awaited<ReturnType<typeof attachmentService.upload>>);
+  fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(upload.mock.calls[1]!.slice(0, 3)).toEqual(upload.mock.calls[0]!.slice(0, 3));
+  await waitFor(() => expect(disabled("Keputusan Kualitas")).toBe(false));
 });
 
 it("T24.18 no recovery shows only QCError after a temporary failure", async () => {

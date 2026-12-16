@@ -308,7 +308,7 @@ describe("Hitung Kuantitas: several lots (AC16, BR15)", () => {
 
     show(countIncoming([counted("a", 9_000), countLot("b", 600)], "PCS", 4));
     await waitFor(() => expect(field("Isi per Box")).toHaveProperty("value", ""));
-    expect(dialogText()).toContain("Bahan b · B");
+    expect(dialogText()).toContain("B · Bahan b");
     expect(dialogText()).toContain("Jumlah diterima 600 PCS");
     enter("30", "20", "6");
     click("Simpan Hitung");

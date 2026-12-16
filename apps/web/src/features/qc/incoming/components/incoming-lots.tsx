@@ -2,7 +2,8 @@ import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCQty, formatBusinessDate, qty } from "../../components/qc-ui";
+import { QCQty } from "../../components/qc-ui";
+import { formatBusinessDate, qty } from "../../qc-format";
 import { QC_INCOMING_CORRECTION_KIND } from "../../components/qc-labels";
 import { isCountableLot } from "../incoming-count-forms";
 import { IncomingCountHistory } from "./incoming-count-history";
@@ -73,7 +74,7 @@ export function IncomingLots({ incoming, locked = false }: { incoming: ResponseQ
             {item.lots.length ? <IncomingLotQuantities incoming={incoming} item={item} locked={locked} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
             <Collapsible>
               <CollapsibleTrigger asChild>
-                <Button type="button" variant="ghost" size="sm">Saldo dan transaksi · {item.rm.name}<ChevronDown aria-hidden /></Button>
+                <Button type="button" variant="ghost" size="sm" className="h-auto min-h-8 max-w-full justify-start text-left whitespace-normal max-sm:min-h-11">Saldo dan transaksi · {item.rm.name}<ChevronDown aria-hidden /></Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-3 py-3">
                 <p className="text-sm text-muted-foreground">Alokasi {qty(item.allocated_qty, item.rm.uom)} · Terima awal {qty(item.received_qty, item.rm.uom)} · Penyesuaian hitung {qty(adjustment, item.rm.uom)} · Terverifikasi {qty(item.accepted_qty, item.rm.uom)} · Selisih SJ {qty(item.difference_qty, item.rm.uom)}</p>

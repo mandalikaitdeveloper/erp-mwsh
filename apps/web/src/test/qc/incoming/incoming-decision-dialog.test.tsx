@@ -38,6 +38,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker, Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
 }));
 
+import { WithBaUpload } from "./ba-upload.render";
 import { IncomingDecisionDialog as DecisionDialog } from "@/features/qc/incoming/components/incoming-decision-dialog";
 
 const planKey = "a".repeat(64);
@@ -59,9 +60,9 @@ function IncomingDecisionDialog(props: { open: boolean; onOpenChange: (open: boo
   // The page reads the detail, so the refresh after a save has a read to wait for. `incoming` is its answer.
   useQuery({ queryKey: qcIncomingKeys.scopedDetail(props.incoming.slug, useQCSession().scope), queryFn: () => null });
   // The page passes the promise of its detail read (FE-fix-r3 F1). The page layer of a refusal: incoming-detail-decision.test.tsx.
-  return <DecisionDialog {...props} command={command} saved={saved} planChanged={planChanged} detailRead="ready"
+  return <WithBaUpload slug={props.incoming.slug}><DecisionDialog {...props} command={command} saved={saved} planChanged={planChanged} detailRead="ready"
     onPlanChanged={() => { setPlanChanged(true); return reload(); }} onRefused={() => reload()}
-    onAccept={() => setPlanChanged(false)} reload={reload} />;
+    onAccept={() => setPlanChanged(false)} reload={reload} /></WithBaUpload>;
 }
 /** The undecided quantity of each lot. A lot starts with 150, or with more when its hold is above that. */
 function planned(plans: QCSamplingPlanLiveDTO[], holds = plans.map(() => 150), uncounted: number[] = []) {
@@ -115,12 +116,12 @@ describe("one lot per save (D2, D3, D5)", () => {
   const toLot2 = async () => {
     Element.prototype.scrollIntoView = vi.fn();
     fireEvent.keyDown(bar(), { key: "ArrowDown" });
-    fireEvent.keyDown(await screen.findByRole("option", { name: "Bahan A · LOT-002" }), { key: "Enter" });
+    fireEvent.keyDown(await screen.findByRole("option", { name: "LOT-002 · Bahan A" }), { key: "Enter" });
   };
 
   it("shows one lot, its undecided quantity, and the saves of a lot with another lot after it", () => {
     openDialog(two());
-    expect(bar().textContent).toBe("Bahan A · LOT-001");
+    expect(bar().textContent).toBe("LOT-001 · Bahan A");
     expect(screen.getByText("Belum diputuskan 150 Pcs")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Simpan & Lanjut" }).className).toContain("bg-success");
     expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
@@ -133,7 +134,7 @@ describe("one lot per save (D2, D3, D5)", () => {
     click("Simpan & Lanjut");
     await waitFor(() => expect(screen.getByLabelText("Memuat data")).toBeTruthy());
     update({ ...two(0), version: 4 });
-    expect(await screen.findByText("Bahan A · LOT-002")).toBeTruthy();
+    expect(await screen.findByText("LOT-002 · Bahan A")).toBeTruthy();
     expect(screen.getByText(limits(50, 5))).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: NO_DEFECTS }).getAttribute("aria-checked")).toBe("false");
     tick();
@@ -154,7 +155,7 @@ describe("one lot per save (D2, D3, D5)", () => {
   it("asks before a lot change and a close drop entries; an automatic GOOD is no entry", async () => {
     const update = openDialog(two());
     await toLot2();
-    expect(bar().textContent).toBe("Bahan A · LOT-002");
+    expect(bar().textContent).toBe("LOT-002 · Bahan A");
     tick();
     click("Batal");
     const question = within(screen.getByRole("dialog", { name: "Buang perubahan?" }));
@@ -257,7 +258,7 @@ describe("another lot of the Incoming changes", () => {
     update(planned(plans, [0, 150]));
     expect(screen.getByText(warning)).toBeTruthy();
     click("Tampilkan Rencana Terbaru");
-    expect(screen.getByText("Bahan A · LOT-002")).toBeTruthy();
+    expect(screen.getByText("LOT-002 · Bahan A")).toBeTruthy();
     expect(good()).toHaveProperty("value", "");
     expect(screen.queryByText(warning)).toBeNull();
   });
@@ -649,7 +650,7 @@ describe("T18 version choice", () => {
       next.version = 4;
       next.items![0]!.lots[0]!.hold_qty = 0;
       await act(async () => update(next));
-      await screen.findByText("Bahan A · LOT-002");
+      await screen.findByText("LOT-002 · Bahan A");
     }
     it("starts with the version and the reason of the lot before it, both visible, and sends them", async () => {
       await saveFirst();

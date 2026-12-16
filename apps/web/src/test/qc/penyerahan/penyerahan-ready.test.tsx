@@ -113,7 +113,7 @@ it("AC13 Unggah BA sends the file with the version of the lot, and the list read
   const dialog = screen.getByRole("dialog", { name: "Unggah BA BAH-202612-00001" });
   fireEvent.change(within(dialog).getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "ba.pdf", { type: "application/pdf" })] } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Unggah" }));
-  await waitFor(() => expect(uploadMock).toHaveBeenCalledWith("DECISION", "qcd-hold", expect.objectContaining({ document_type: "BERITA_ACARA", expected_version: 2 })));
+  await waitFor(() => expect(uploadMock).toHaveBeenCalledWith("DECISION", "qcd-hold", expect.objectContaining({ document_type: "BERITA_ACARA", expected_version: 2 }), expect.any(Function)));
   // The row stays on HOLD and leads to the decision.
   const { row, values } = await waitFor(async () => {
     const found = await tableRow(/LOT-0013/);

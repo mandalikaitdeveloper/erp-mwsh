@@ -1,6 +1,6 @@
 import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
-import { formatBusinessDate, qty } from "../../components/qc-ui";
+import { formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import type { IncomingLot } from "../incoming-decision-forms";
 import { activeDecisions, defectTotal, lotSourceFields, planFields, signatureBox, type LotPrint } from "./lot-document";

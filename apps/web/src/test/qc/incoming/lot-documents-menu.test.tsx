@@ -13,17 +13,18 @@ import { errorAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
 import { incomingWith, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
+import { WithBaUpload } from "./ba-upload.render";
 import { DECIDE_GRANTS } from "./decision.render";
 
 function show(decisions: Record<string, unknown>[], { grants = DECIDE_GRANTS, locked = false, lot = {} }: { grants?: string[]; locked?: boolean; lot?: Record<string, unknown> } = {}) {
   const store = signInWith(grants);
-  const ui = (next: Record<string, unknown>[]) => {
-    const incoming = incomingWith([wireLot("lot-0012", { decisions: next, ...lot })]);
+  const ui = (next: Record<string, unknown>[], changed: Record<string, unknown> = {}) => {
+    const incoming = incomingWith([wireLot("lot-0012", { decisions: next, ...lot, ...changed })]);
     const item = incoming.items![0]!;
-    return <Provider store={store}><LotDocumentsMenu incoming={incoming} item={item} lot={item.lots[0]!} locked={locked} /></Provider>;
+    return <Provider store={store}><WithBaUpload><LotDocumentsMenu incoming={incoming} item={item} lot={item.lots[0]!} locked={locked} /></WithBaUpload></Provider>;
   };
   const { rerender } = render(ui(decisions), { wrapper: setupQueryClient().wrapper });
-  return { store, update: (next: Record<string, unknown>[]) => rerender(ui(next)) };
+  return { store, update: (next: Record<string, unknown>[], changed?: Record<string, unknown>) => rerender(ui(next, changed)) };
 }
 const openMenu = () => fireEvent.keyDown(screen.getByRole("button", { name: "Dokumen LOT-0012" }), { key: "Enter" });
 const items = () => screen.getAllByRole("menuitem").map((entry) => entry.textContent?.trim());
@@ -64,6 +65,16 @@ it("AC9 AC10 a RELEASE lot has its report and its labels", async () => {
   expect(items()).toEqual(["Unduh SPK", "Unduh Laporan Kualitas", "Cetak Label QC"]);
   fireEvent.click(screen.getByRole("menuitem", { name: "Cetak Label QC" }));
   expect(await screen.findByRole("dialog", { name: "Cetak Label QC" })).toBeTruthy();
+});
+
+it("BR10 the label dialog ends when the lot is no longer RELEASE", async () => {
+  const released = wireDecision("qcd-1", { good_qty: 997, reject_qty: 3 });
+  const { update } = show([released], { lot: { hold_qty: 0, quality_status: "RELEASE" } });
+  openMenu();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Cetak Label QC" }));
+  await screen.findByRole("dialog", { name: "Cetak Label QC" });
+  update([released, wireHold()], { quality_status: "HOLD" });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it.each(["HOLD", "REJECT", null])("AC9 AC10 status %s has no report and no label", (quality_status) => {

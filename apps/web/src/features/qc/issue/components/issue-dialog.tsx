@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, type FieldPath } from "react-hook-form";
 import { useNavigate } from "@tanstack/react-router";
 import { PackageMinus, Plus, Trash2 } from "lucide-react";
@@ -19,12 +19,15 @@ import {
 } from "@erp/shared/qc/issue/issue.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
-import { useIssueCreate } from "../use.issue";
+import type { IssueCreate } from "../use.issue";
 import { buildIssueItems, issueLotAvailable, type IssueRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
+import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
+import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
+import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_TYPE } from "../../components/qc-labels";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 
 type Values = {
   type: QCIssueTypeDTO;
@@ -87,28 +90,35 @@ const startCondition = (lot: Lot): QCIssueSourceConditionDTO =>
 const lotRows = (lots: readonly Lot[]): IssueRow[] =>
   lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: startCondition(lot), qty: null }));
 
-export function IssueDialog({ open, onOpenChange, incomingSlug }: {
+type IssueDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   // Opened from an Incoming detail: the lots of that Incoming.
   incomingSlug?: string;
-}) {
+  create: IssueCreate;
+};
+
+/** The page keeps it mounted, so the entries of an unknown save show again, read-only (DS-M07). */
+export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueDialogProps) {
   const navigate = useNavigate();
   const { has } = usePermissions();
-  const create = useIssueCreate();
+  const { command, uncertain, check } = create;
+  const busy = command.isSaving;
+  const kept = command.attempt !== null;
+  const wireRows = useRef<readonly number[]>([]);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | undefined>(incomingSlug);
   const candidates = useIncomingList({ search: search || undefined, take: 25 }, open && !incomingSlug);
   const incoming = useIncomingDetail(open ? selected : undefined);
   const lots = useMemo(() => countedLots(incoming.data), [incoming.data]);
   const form = useForm<Values>({ defaultValues: blank() });
-  const startRequest = useQCDialogSession(open);
+  const returnFocus = useReturnFocusToPage(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
-  const { errors, isSubmitting } = form.formState;
+  const { errors } = form.formState;
   const values = form.watch();
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || kept) return;
     setSelected(incomingSlug);
     setSearch("");
     // A cached Incoming gives its lots in the same render; the reset keeps them, or the field array stays empty.
@@ -118,8 +128,21 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
   // A new Incoming choice starts one row per counted lot.
   const lotKey = lots.map((lot) => lot.slug).join(",");
   useEffect(() => {
-    form.setValue("rows", lotRows(lots));
+    if (open && !kept) form.setValue("rows", lotRows(lots));
   }, [lotKey, form]);
+
+  useQCRefusal(create, (error) => {
+    showQCApiError(error, form.setError, pathMapper(wireRows.current));
+    // The lot versions come from the Incoming detail.
+    if (error.status === 409) void check();
+  });
+
+  const finish = async (sending: ReturnType<typeof command.resend>) => {
+    const result = await sending.catch(() => null);
+    if (!result?.sent) return;
+    onOpenChange(false);
+    if (has(PERMISSIONS.qc.issueRead)) void navigate({ to: "/qc/issue/$slug", params: { slug: result.response.slug } });
+  };
 
   const incomingOptions = (candidates.data?.items ?? [])
     .filter((row) => row.status !== "CANCELLED" && row.status !== "AWAITING_RECEIPT")
@@ -128,7 +151,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
   const submit = form.handleSubmit(async (input) => {
     const versions = new Map(lots.map((lot) => [lot.slug, lot.version]));
     const current = input.rows.map((row) => ({ ...row, expected_lot_version: versions.get(row.lot_slug) ?? row.expected_lot_version }));
-    const { items, wireRows } = buildIssueItems(current);
+    const built = buildIssueItems(current);
     const body = {
       type: input.type,
       purpose: input.purpose,
@@ -139,34 +162,27 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
       due_date: input.type === "LOAN" ? optionalText(input.due_date) : undefined,
       reason: optionalText(input.reason),
       notes: optionalText(input.notes),
-      items,
+      items: built.items,
     };
-    const mapPath = pathMapper(wireRows);
     const checked = IssueCheckSchema.safeParse(body);
     if (!checked.success) {
-      applyQCIssues(checked.error.issues, form.setError, mapPath);
+      applyQCIssues(checked.error.issues, form.setError, pathMapper(built.wireRows));
       return;
     }
-    const isCurrent = startRequest();
-    try {
-      const issue = await create.mutateAsync(body);
-      if (!isCurrent()) return;
-      onOpenChange(false);
-      if (has(PERMISSIONS.qc.issueRead)) void navigate({ to: "/qc/issue/$slug", params: { slug: issue.slug } });
-    } catch (error) {
-      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
-    }
+    wireRows.current = built.wireRows;
+    await finish(command.submit(body));
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+    <Dialog open={open} onOpenChange={(next) => { if (next || !busy) onOpenChange(next); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl" onCloseAutoFocus={returnFocus}>
         <QCDialogHeader
           icon={PackageMinus}
           title="Catat Pengeluaran QC"
           description="Pemakaian permanen atau pinjaman mengurangi saldo fisik QC. Sisa supplier PO tidak berubah."
         />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
+          <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-4">
           {!incomingSlug && (
             <div className="flex flex-col gap-1.5">
               <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Incoming</span>
@@ -215,7 +231,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
               if (!lot) return null;
               const condition = values.rows[index]?.source_condition ?? "HOLD";
               return (
-                <div key={field.id} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_8rem_9rem_auto] md:items-end">
+                <div key={field.id} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_11rem_8rem_auto] md:items-end">
                   <div className="text-xs">
                     <p className="text-sm font-bold text-foreground">{lot.rmName} · <span className="font-mono">{lot.lot_code}</span></p>
                     <p className="text-muted-foreground">
@@ -239,17 +255,29 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
             })}
           </div>
           <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
+          </fieldset>
           <QCFormError message={errors.root?.message} />
+          {/* Beside the buttons: the form can be longer than the screen. */}
+          {uncertain && <QCCommandNotice command={command} subject="pengeluaran" onCheck={() => void check()} />}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              Batal
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
+              {uncertain ? "Tutup" : "Batal"}
             </Button>
-            <Button type="submit" size="sm" disabled={isSubmitting || rows.fields.length === 0}>
-              {isSubmitting ? "Menyimpan..." : "Posting Pengeluaran"}
-            </Button>
+            {uncertain ? command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => void finish(command.resend())}>Kirim Ulang</Button> : (
+              <Button type="submit" size="sm" disabled={busy || rows.fields.length === 0}>
+                {busy ? "Menyimpan..." : "Posting Pengeluaran"}
+              </Button>
+            )}
           </div>
         </QCForm>
       </DialogContent>
     </Dialog>
   );
+}
+
+type IssueCreateNoticeProps = { create: IssueCreate; onOpen: () => void };
+
+/** The unknown result on the page while the dialog is closed (DS-M07). */
+export function IssueCreateNotice({ create, onOpen }: IssueCreateNoticeProps) {
+  return <QCCommandNotice command={create.command} subject="pengeluaran" onCheck={() => void create.check()} open={{ label: "Lihat Pengeluaran", onClick: onOpen }} />;
 }

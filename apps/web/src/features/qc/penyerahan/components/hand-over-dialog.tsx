@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PackageCheck, X } from "lucide-react";
 import { useFieldArray, useForm, type Resolver } from "react-hook-form";
 import type { ResponseQCPenyerahanDTO, ResponseQCPenyerahanLotDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
-import { Button } from "@/components/ui/button";
+import { QCIconButton } from "@/features/qc/components/qc-icon-button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { InputForm } from "@/components/ui/form/input";
@@ -11,9 +11,11 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { apiErrorCode } from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import { LotSaveActions } from "../../incoming/components/lot-dialog-frame";
 import { showQCApiError } from "../../qc-form";
+import { useQCRefusal } from "../../use.qc-command";
 import { followLots, handOverFormSchema, leftOf, startLines, toHandOverItems, type HandOverLine, type HandOverValues } from "../penyerahan-form.schema";
 import type { PenyerahanCreate } from "../use.penyerahan";
 import { HandOverNotice } from "./hand-over-notice";
@@ -46,7 +48,7 @@ export function HandOverDialog({ draft, create, onSent, onSaved, onClose }: Hand
   const [refusals, setRefusals] = useState(0);
   const body = useRef<HTMLDivElement>(null);
 
-  const uncertain = Boolean(command.attempt?.replay);
+  const { uncertain } = create;
   const busy = command.isSaving;
   const locked = uncertain || busy;
   const dirty = JSON.stringify(lines) !== JSON.stringify(startLines(draft.rows));
@@ -67,15 +69,13 @@ export function HandOverDialog({ draft, create, onSent, onSaved, onClose }: Hand
     }
   }
 
-  const refusal = command.firstSendFailure ?? command.postReplayRejection;
-  useEffect(() => {
-    if (!refusal || !command.acknowledge(refusal.key)) return;
-    const code = apiErrorCode(refusal.error) ?? "";
+  useQCRefusal(create, (error) => {
+    const code = apiErrorCode(error) ?? "";
     // A stale version has its own text above the lines.
-    if (code !== "STALE_VERSION") showQCApiError(refusal.error, form.setError, linePath);
+    if (code !== "STALE_VERSION") showQCApiError(error, form.setError, linePath);
     if (LOT_CHANGED.includes(code)) void reload();
     setRefusals((count) => count + 1);
-  }, [refusal, command.acknowledge, form]);
+  });
 
   // The focus goes to the first refused line (DS-O04).
   useEffect(() => {
@@ -121,9 +121,9 @@ export function HandOverDialog({ draft, create, onSent, onSaved, onClose }: Hand
                         <InputForm name={`lines.${index}.qty`} control={form.control} label="Jumlah diserahkan" inputMode="decimal" autoComplete="off" className="text-right max-sm:h-11 max-sm:text-base"
                           suffix={row.rm.uom && <span className="text-xs text-muted-foreground">{row.rm.uom}</span>} />
                         {fields.length > 1 && (
-                          <Button type="button" variant="ghost" size="icon" className="mt-5 size-9 shrink-0 max-sm:size-11" aria-label={`Hapus ${row.lot_code}`} onClick={() => remove(index)}>
+                          <QCIconButton className="mt-5" label={`Keluarkan ${row.lot_code}`} onClick={() => remove(index)}>
                             <X className="size-4" aria-hidden />
-                          </Button>
+                          </QCIconButton>
                         )}
                       </div>
                     </div>

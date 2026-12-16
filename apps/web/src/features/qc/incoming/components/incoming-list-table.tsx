@@ -3,7 +3,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCQty, QCStatusBadge, formatSjDate, formatSjNumber } from "../../components/qc-ui";
+import { QCQty, QCStatusBadge } from "../../components/qc-ui";
+import { formatSjDate, formatSjNumber } from "../../qc-format";
 import { formatShipmentEta, incomingStatusView } from "../incoming-status";
 
 type Row = ResponseQCIncomingDTO;

@@ -85,7 +85,7 @@ describe("Serahkan (AC14, AC16, AC17)", () => {
     const store = openPage(QC_STAFF);
     const dialog = await openRow();
     expect(dialog.getByText("Dapat diserahkan 982 Pcs")).toBeTruthy();
-    expect(dialog.queryByRole("button", { name: "Hapus LOT-0012" })).toBeNull();
+    expect(dialog.queryByRole("button", { name: "Keluarkan LOT-0012" })).toBeNull();
     expect(qtyOf(dialog).value).toBe("982");
     send(dialog);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/qc/penyerahan/$slug", params: { slug: "qch-1" } }));
@@ -123,7 +123,7 @@ describe("Serahkan (AC14, AC16, AC17)", () => {
     await pick("LOT-0015");
     fireEvent.click(toolbar());
     const dialog = within(screen.getByRole("dialog"));
-    fireEvent.click(dialog.getByRole("button", { name: "Hapus LOT-0012" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Keluarkan LOT-0012" }));
     send(dialog);
     await waitFor(() => expect(errorsOf(dialog, "LOT-0015")).toContain("Paling banyak 300 Pcs"));
     expect(create.mock.calls[0]![0].items).toEqual([{ lot_slug: "lot-0015", expected_lot_version: 7, qty: 500 }]);
@@ -155,7 +155,7 @@ describe("changed data (409)", () => {
     await waitFor(() => expect(qtyOf(dialog).value).toBe("582"));
     expect(qtyOf(dialog, "LOT-0015").value).toBe("450");
     await waitFor(() => expect(errorsOf(dialog, "LOT-0015")).toContain("Paling banyak 400 Pcs."));
-    expect(listLots).toHaveBeenCalledWith({ search: "LOT-0012" });
+    expect(listLots.mock.calls.filter(([query]) => query?.lots)).toEqual([[{ lots: "lot-0012,lot-0015", take: 50 }]]);
 
     type(qtyOf(dialog, "LOT-0015"), "400");
     send(dialog);
@@ -173,7 +173,7 @@ describe("changed data (409)", () => {
     expect(await dialog.findByText("Data lot terbaru gagal dimuat.")).toBeTruthy();
     listLots.mockResolvedValue(lotPage([]));
     fireEvent.click(dialog.getByRole("button", { name: "Muat Ulang" }));
-    await waitFor(() => expect(errorsOf(dialog)).toContain("Tidak ada sisa lot LOT-0012. Hapus lot ini."));
+    await waitFor(() => expect(errorsOf(dialog)).toContain("Tidak ada sisa lot LOT-0012. Keluarkan lot ini."));
   });
 });
 

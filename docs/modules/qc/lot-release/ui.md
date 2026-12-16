@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Pattern source: SAP Fiori for Web v1.154 through
 `frontend-design`. Feature code: `apps/web/src/features/qc/penyerahan/` (new), `apps/web/src/features/qc/incoming/`.
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-lot-release.md`.
 
-Status of every item in this file: planned ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)). The decision dialog, the HOLD state, and the dialog "Unggah BA" are
+Status of every item in this file: implemented ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)). The decision dialog, the HOLD state, and the dialog "Unggah BA" are
 in [lot-inspection](../lot-inspection/ui.md).
 
 New menu item in the group "QC Incoming", after "Goods Issue & Pinjaman": "Penyerahan" → `/qc/penyerahan`, with `qc:penyerahan:read`.
@@ -32,10 +32,10 @@ flowchart LR
 
 | Screen | Route | File route | Feature folder | Permission | Status |
 |---|---|---|---|---|---|
-| Penyerahan (two tabs) | `/qc/penyerahan` | `apps/web/src/app/(application)/qc/penyerahan/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | planned (new) |
-| Penyerahan detail | `/qc/penyerahan/$slug` | `apps/web/src/app/(application)/qc/penyerahan/$slug/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | planned (new) |
-| Incoming detail | `/qc/incoming/$slug` | existing | `qc/incoming` | `qc:incoming:read` | planned (delta) |
-| RM Recommendation, with its planning view | `/forecast/rm` | existing | `forecast/rm` | `forecast:rm:read` | planned (one hint) |
+| Penyerahan (two tabs) | `/qc/penyerahan` | `apps/web/src/app/(application)/qc/penyerahan/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | implemented (new) |
+| Penyerahan detail | `/qc/penyerahan/$slug` | `apps/web/src/app/(application)/qc/penyerahan/$slug/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | implemented (new) |
+| Incoming detail | `/qc/incoming/$slug` | existing | `qc/incoming` | `qc:incoming:read` | implemented (delta) |
+| RM Recommendation, with its planning view | `/forecast/rm` | existing | `forecast/rm` | `forecast:rm:read` | implemented (one hint) |
 
 ## Design decisions
 
@@ -87,6 +87,8 @@ Cari item, lot, atau PO | Status: Semua
 | Row, RELEASE | "Serahkan" | → Serahkan dialog with this lot | `qc:penyerahan:submit` | AC14 |
 | Row, HOLD | "Unduh BA"; "Unggah BA", or "Lihat BA" after the upload | BA print; → Unggah BA dialog | `qc:incoming:read`; upload: `qc:incoming:decide` | AC13 |
 | Lot code | – | → `/qc/incoming/$slug` of the lot | `qc:incoming:read`; else plain text | – |
+
+At 1440 px the table scrolls sideways. "Lot / Item", "Dapat diserahkan", and "Aksi" start pinned.
 
 After a BA upload the row stays on HOLD. The hint "BA sudah diunggah. Lanjutkan di Keputusan Kualitas." links to the Incoming.
 
@@ -173,7 +175,7 @@ Both tabs: paged (user 2026-12-16), page and take in the URL, as the Incoming an
 | Siap Diserahkan | "Belum ada lot untuk diserahkan. Lot muncul di sini setelah Keputusan Kualitas disimpan." With a filter: "Tidak ada lot yang cocok. Ubah filter." | table skeleton | "Gagal memuat daftar lot." with "Muat Ulang" |
 | Riwayat | "Belum ada penyerahan." With a filter: "Tidak ada penyerahan yang cocok. Ubah filter." | table skeleton | "Gagal memuat riwayat penyerahan." with "Muat Ulang" |
 | Serahkan dialog, changed data | – | – | 409: "Data lot berubah. Periksa lagi jumlahnya." The lines load again, typed quantities stay |
-| Serahkan dialog, lost answer | – | – | DS-M07, with the rules of lot-inspection → Uncertain save |
+| Serahkan, Batalkan Penyerahan, and Unggah BA, lost answer | – | – | DS-M07, with the rules of lot-inspection → Uncertain save. The page shows the `Alert` after the dialog closes. Unggah BA opens again with "Lihat Unggahan BA" |
 | Warehouse under stock opname | – | – | the existing message of the ledger, in the form |
 | Print window blocked | – | – | the existing message of `print-host.ts` |
 
