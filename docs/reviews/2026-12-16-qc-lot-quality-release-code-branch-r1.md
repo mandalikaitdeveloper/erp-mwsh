@@ -17,3 +17,8 @@ Verdict: **REVISE**, one medium finding.
   Tests: `issue.lot-place.test.ts` → "a lot of the old rule whose whole GOOD came back from a loan as HOLD" (2 tests). The refusal failed before the fix.
 
 Lesson: L544.
+
+## Round 2
+
+A new session of the same reviewer read the delta `ed74e130c` → `38a18d5f6` (2 files).
+Verdict: **APPROVED**. branch-1 is closed, and there is no new finding.
