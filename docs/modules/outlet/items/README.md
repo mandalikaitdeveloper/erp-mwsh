@@ -1,6 +1,6 @@
 # Outlet on items (item slice S10)
 
-Status: designed (2026-12-16); plan next
+Status: designed (2026-12-16; DESIGN review APPROVED at `27a3c1585`); plan [2026-12-16-item-s10-outlet](../../../plans/2026-12-16-item-s10-outlet.md)
 Owner modules: backend `apps/api/src/modules/application/outlet/` (upload, view, safety-stock, stock); contract
 `packages/shared/src/outlet/`; frontend `apps/web/src/features/outlet/`, the outlet routes `apps/web/src/app/(application)/outlet/`,
 and the outlet item stock routes of `apps/web/src/features/warehouse/stock/outlet*`

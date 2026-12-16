@@ -127,3 +127,7 @@ Notes (only decisions a skill template cannot show):
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `341f6de8a` → `87d54413f` | SA hand-off note (README `## Ready`) | 0 | Part A PASS: every answer applied, 0 ASSUMPTION, every AC testable, ui.md decisions before Elements, no empty matrix cell |
+| DESIGN r1 | – | codex:gpt-6-luna low (Orca, 4 slices) | `87d54413f` | `orca orchestration worker-start` ×4, run `run_fe3431f1f47c` | 0 | S2 APPROVED; S1, S3, S4 REVISE; 7 accepted, 4 rejected with evidence (`docs/reviews/2026-12-16-item-s10-design-r1.md`); fixes `74c8084af` |
+| DESIGN r2 | – | codex:gpt-6-luna low (Orca) | `74c8084af` | delta round, dispatch `ctx_15b6d6195a9d` | 0 | REVISE, 1 medium rejected in substance, text clarified (`docs/reviews/2026-12-16-item-s10-design-r2.md`); fix `27a3c1585` |
+| DESIGN r3 | – | codex:gpt-6-luna low (Orca) | `27a3c1585` | delta round, dispatch `ctx_45d72d091d71` | 0 | APPROVED (`docs/reviews/2026-12-16-item-s10-design-r3.md`) |
+| self-review ARC | – | claude:claude-opus-5-5 | `27a3c1585` | plan checklist, `plan-checks.md` greps (N1, N3), `bun run check:workflow`, board render | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; ownership rows disjoint; BR1–BR13 and AC1–AC18 mapped (AC17 in T16, AC18 by the unchanged S8 suite in the final verify); `check:workflow` 0 error |
