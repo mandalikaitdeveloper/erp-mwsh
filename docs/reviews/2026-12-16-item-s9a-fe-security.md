@@ -7,6 +7,8 @@ Remediation: none needed
 Re-review: after the evidence commit `9d7592b4d`, `bun run check:security -- --base 67fd2b8bd10d25569128585c4ebf6c6d33e6e751 --head HEAD` printed `security-quality: PASS (88 changed files, 1 security scope(s))` (exit 0); `test:logic src/test/prodev` 166 pass; `test:ui` of the T19 list 219 pass; `check:conventions` 0 error; `check:arch` 13 pass; `check:parity` 0 error; the web type check shows errors only in the S9b `features/forecast/discontinue/` and its tests
 Status: PASS
 
+Re-review: after CODE review round 1, `use.bom-copy.ts` keeps a request generation per row, so only the latest copy of a row writes its result and clears its loading mark; no new endpoint, mutation, token, or input path; `test:logic src/test/prodev` 168 pass (2 new, RED first); `test:ui` of the T19 list 199 pass (3 new unit-select cases); `check:conventions` 0 error; the web type check shows errors only in the S9b `features/forecast/discontinue/` tests
+
 ## Entry points reviewed: 9
 
 | Entry point | Chain | Permission (ui.md and api.md) |
