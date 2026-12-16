@@ -9,7 +9,7 @@ import { testUser } from "../purchase/tracking/render-with-store";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@tanstack/react-router")>();
-    return { ...actual, Link: ({ children }: { children: ReactNode }) => <span>{children}</span>, useNavigate: () => vi.fn() };
+    return { ...actual, Link: ({ children }: { children: ReactNode }) => <span>{children}</span>, useNavigate: () => vi.fn(), useBlocker: () => ({ status: "idle" }) };
 });
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }) }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "aaaaaaaa-0000-4000-8000-000000000009", email: "kepala.qc@example.com" } }) }));
@@ -49,7 +49,7 @@ function pending<T>() {
 
 // A destructive dialog has the alertdialog role.
 const openDialog = () => screen.queryByRole("dialog") ?? screen.getByRole("alertdialog");
-const dialogTitle = () => within(openDialog()).getByRole("heading").textContent;
+const dialogTitle = () => within(openDialog()).getByRole("heading", { level: 2 }).textContent;
 
 const wireLot = (slug: string, counted: boolean) => ({
     slug,
