@@ -238,7 +238,7 @@ Paths start at the repo root; `incoming/` is `apps/api/src/modules/application/q
 - QA report: `docs/qa/2026-12-16-qc-lot-release.md` (black box S2 AC42–AC54, AC48 decision part, AC56, AC59–AC67 and S3 AC1–AC29; white box S2 BR36–BR42, BR44–BR57, AB5, AB9–AB17 and S3 BR1–BR22, AB1–AB9). The date becomes the date of the QA run
 - Golden fixture approval: the user (Kujangga), 2026-12-16, the table D1–D17 of commit `f971562bb`
 - Contract SHA: `PENDING` (after T4, T5, and T47)
-- Fork SHA (start of this branch): `PENDING` (from the sister plan)
+- Fork SHA (start of this branch): `6a8d35ac6` (from the sister plan). Its shared tasks T9, T10, and T20–T22 have open checks: see `Deferred checks` in the sister plan. The first device runs them and fixes what they find in its own files
 - Base commit: `PENDING`
 - Environment per track: `PENDING` (N12)
 

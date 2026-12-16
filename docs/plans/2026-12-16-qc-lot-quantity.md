@@ -227,7 +227,7 @@ Before the Fork SHA only this device works, so T8–T10, T20–T22, and T40 can 
 - Golden fixture approval: the user (Kujangga), 2026-12-16, the table C1–C26 of commit `f971562bb`
 - Contract SHA: `1da38a0f6` (T4, T5, and T39)
 - Deferred checks: on 2026-12-16 the user asked to run the tests after all work is done ("testnya nanti aja ketika semua sudah dikerjakan"). A ledger row with Exit `not closed` names the checks that did not run. All of them run, and must be green, before the CODE review and before a PR. Until then no task with such a row counts as verified
-- Fork SHA (the sister branch starts here): `PENDING` (after T10 and T22)
+- Fork SHA (the sister branch starts here): `6a8d35ac6` (after T10 and T22). The checks of T9, T10, and T20–T22 are still open (`Deferred checks`)
 - Base commit: `c0171822c`
 - Environment per track: one for all tracks, because this session runs them one after another. Development database `flamboyan_qc_lot` with `REDIS_DB=14`, test database `flamboyan_qc_lot_test` with `REDIS_DB=13`, and the test Redis on port 6380 for the parallel suite (L534)
 
