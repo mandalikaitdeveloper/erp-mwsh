@@ -21,9 +21,6 @@ Side effect: PO term document and FG reject headers now also encode `' ( ) *` (R
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | T1 | claude:sonnet-5.5 | d9f6a2388 → 7038ec633 | RED: `bun run --cwd apps/api test` of s3.test, s3.presign-limit, attachment.service (SyntaxError: no `buildContentDisposition`; 2 presign-error tests and the long-name QC test failed). GREEN: s3.test, s3.presign-limit, attachment.service, term-document.service 72 pass 0 fail; reject tests 43 pass; `tsc --noEmit` clean; `check:conventions` 0 error | 0 | Deviation: the real Bun rule is "A-Za-z0-9-_.~ raw, every other byte 3 characters" (not `encodeURIComponent(...).length`; the `''` and `%` of the header count). The helper measures it with `queryEncodedLength`. Test DB needed `prisma generate` and `test:setup` first (stale client) |
-| T2 | T2 | claude:sonnet-5.5 | 7038ec633 → (this commit) | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | `security-quality: PASS (9 changed files, 1 security scope(s))`; evidence `docs/reviews/2026-12-17-s3-presign-long-filename-security.md`, no findings |
-| self-review BE | T2 | claude:sonnet-5.5 | – | `backend-security-review` checklist | 0 | `docs/reviews/2026-12-17-s3-presign-long-filename-security.md` |
 | T1 | be | BE | lib + service | `apps/api/src/lib/s3.ts`, the three services above, `apps/api/src/test/lib/s3.test.ts`, `apps/api/src/test/lib/s3.presign-limit.test.ts`, `apps/api/src/test/qc/attachment/attachment.service.test.ts` | `backend-testing` | `bun run --cwd apps/api test src/test/lib/s3.test.ts src/test/lib/s3.presign-limit.test.ts src/test/qc/attachment/attachment.service.test.ts src/test/purchase/po/term-document/term-document.service.test.ts` (fails first) | – |
 | T2 | be | BE | gates | `docs/reviews/2026-12-17-s3-presign-long-filename-security.md`, this plan | `backend-security-review` | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`; hand-off to QA | T1 |
 
@@ -44,6 +41,13 @@ Side effect: PO term document and FG reject headers now also encode `' ( ) *` (R
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| T1 | T1 | claude:sonnet-5.5 | d9f6a2388 → 7038ec633 | RED: `bun run --cwd apps/api test` of s3.test, s3.presign-limit, attachment.service (SyntaxError: no `buildContentDisposition`; 2 presign-error tests and the long-name QC test failed). GREEN: s3.test, s3.presign-limit, attachment.service, term-document.service 72 pass 0 fail; reject tests 43 pass; `tsc --noEmit` clean; `check:conventions` 0 error | 0 | Deviation: the real Bun rule is "A-Za-z0-9-_.~ raw, every other byte 3 characters" (not `encodeURIComponent(...).length`; the `''` and `%` of the header count). The helper measures it with `queryEncodedLength`. Test DB needed `prisma generate` and `test:setup` first (stale client) |
+| T2 | T2 | claude:sonnet-5.5 | 7038ec633 → 0838efff7 | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | `security-quality: PASS (9 changed files, 1 security scope(s))`; evidence `docs/reviews/2026-12-17-s3-presign-long-filename-security.md`, no findings |
+| self-review BE | T2 | claude:sonnet-5.5 | 0838efff7 | `backend-security-review` checklist | 0 | `docs/reviews/2026-12-17-s3-presign-long-filename-security.md` |
+| CODE r1 | T1 | codex:gpt-6-luna medium (2 slices) | 0838efff7 | `codex exec -s read-only` | 0 | REVISE: A-F1 medium, B-F1 low (extension rule over 16 characters); accepted as a documentation gap, `docs/reviews/2026-12-17-s3-presign-long-filename-code-branch-r1.md`; no lesson: plan wording aligned to the helper |
+| fix r1 | T1 | claude:opus-5.5 | 0838efff7 → 606a22aa4 | `bun run --cwd apps/api test src/test/lib/s3.presign-limit.test.ts src/test/lib/s3.test.ts`; `bun run --cwd apps/api typecheck` | 0 | 30 pass 0 fail; typecheck clean (first `tsc` without `NODE_OPTIONS` ran out of memory, L067) |
+| CODE r2 | T1 | codex:gpt-6-luna medium | 606a22aa4 | `codex exec -s read-only` (delta) | 0 | APPROVED, `docs/reviews/2026-12-17-s3-presign-long-filename-code-branch-r2.md` |
+| deviation | T1 | claude:sonnet-5.5 | 7038ec633 | real Bun presign test | 1 → 0 | The plan's limit rule was wrong; L536 |
 
 ## Record
 

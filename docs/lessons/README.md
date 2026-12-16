@@ -496,3 +496,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L533 | 2026-12-12 | frontend | When a list gains a column, add the value to its narrow-screen card view too, and test both. | list, column, card, mobile, narrow, responsive, DataTable | active |
 | L534 | 2026-12-12 | tooling | Give a worktree's development REDIS_DB an index above the parallel test worker indexes, even on another Redis port. | REDIS_DB, parallel, worker, benchmark, guard, worktree, env | active |
 | L535 | 2026-12-14 | frontend | After a form stops editing a field, a stale reload keeps the saved value, not the buyer's old copy. | wizard, stale, reload, diff, charges, terms, financials | active |
+| L536 | 2026-12-17 | backend | Probe a library input limit with every character class before you write the limit as a rule. | limit, probe, bun, presign, encoding, content-disposition, s3 | active |
