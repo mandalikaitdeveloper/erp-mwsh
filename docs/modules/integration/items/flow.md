@@ -54,8 +54,12 @@ sequenceDiagram
 - One `postItemStockEntries` call per document, no loop of posts (no N+1). Each entry carries its own
   `posting_group_id` (Ledger change below).
 - A parallel document that reuses a `movement_id` waits on the ledger key lock, then the ledger answers
-  `IDEMPOTENCY_CONFLICT` (other hash). The service maps it to 422 `movement_id sudah dipakai dokumen lain` on `lines`,
-  as the old P2002 mapping did (BR14).
+  409 `IDEMPOTENCY_CONFLICT` (other hash, `item-stock-ledger.ts:300-305`). `postStockDocument` catches that error in its
+  existing `catch` (`stock-document.service.ts:221-231`), next to the P2002 mapping: an `AppError` with code
+  `IDEMPOTENCY_CONFLICT` thrown by the ledger (not the header replay, which runs before the post) becomes 422
+  `movement_id sudah dipakai dokumen lain` on `["lines"]`. The throw ends the transaction, so the header and every
+  movement roll back (BR14). The header replay conflict keeps its own 409 path: it is raised by `findReplay`, before the
+  post, and the service tells the two apart by the call that threw (a flag set just before `postItemStockEntries`).
 - The 400 `STOCK_INSUFFICIENT` rolls back the header too, so a later post of the same `document_id` is a new attempt (BR12).
 - The activity log row per applied document stays (old BR18).
 
@@ -71,9 +75,15 @@ outlets of a client locks the outlet rows FOR UPDATE (old BR5), so it and a post
 1. `lockItemStockOutlets` also returns `integration_client_id` (null when free). Two statements, as
    `lockOutletsForStockWrite` does (`lib/stock-ledger.ts:84-103`): the share lock first, then the read of
    `integration_stock_locations` with `removed_at IS NULL`. Existing callers ignore the new field, except the guards below.
-2. `ItemStockEntry` gets an optional `posting_group_id`; when set it overrides `context.posting_group_id` for that
-   entry. Only the stock document sets it.
-3. `integrationManagedLocationError` moves next to the item ledger (or is imported from `lib/stock-ledger.ts`, which S12
+2. `ItemStockEntry` gets an optional `posting_group_id`. The movement insert (`item-stock-ledger.ts:763`) writes
+   `entry.posting_group_id ?? context.posting_group_id`. `assertDocumentShape` refuses an entry group when the context
+   links a document (`condition_document_id` equals the group, `:466-467`), so only a posting without a document link may
+   use it. Only the stock document sets it. Existing callers set none, so their insert stays the same.
+3. Two entries of one key (item, outlet, condition) in one call: the stock document can send them (user Q11). The
+   ledger must apply them in order on the same live row, so the second `qty_before` is the first `qty_after`, and the
+   shortage check runs per entry (BR3 of item stock). The be task proves this with a ledger test before the service
+   uses it; if the ledger keeps one step per key, the task changes the step map to one step per entry.
+4. `integrationManagedLocationError` moves next to the item ledger (or is imported from `lib/stock-ledger.ts`, which S12
    removes; the plan picks the move so S12 does not break it).
 
 ## Managed-outlet guard on ERP writers (BR16)
@@ -82,7 +92,7 @@ outlets of a client locks the outlet rows FOR UPDATE (old BR5), so it and a post
 |---|---|---|
 | Outlet adjust | after `lockItemStockOutlets` in `outlet.service.ts` `adjust` | 409 `STOCK_LOCATION_INTEGRATION_MANAGED` |
 | Outlet condition move and its reversal | after `lockItemStockOutlets` in `createCondition`, `reverseCondition` | same 409 |
-| Sales import preview | the outlet lookup marks each row of a managed outlet as an error row | error row; execute refuses the file (existing rule) |
+| Sales import preview | the outlet lookup reads the active `integration_stock_locations` rows (no lock: a preview writes nothing) and marks each row of a managed outlet as an error row | 200 with error rows; execute refuses the file (existing rule) |
 | Sales import post (worker) | after `lockItemStockOutlets` in `outlet-sales-post.shared.ts` | job FAILED with the 409 message; nothing posts |
 | Sales import cancel | after `lockItemStockOutlets` in `cancel` | 409 |
 | Item transfer to or from an outlet | none | posts as today |

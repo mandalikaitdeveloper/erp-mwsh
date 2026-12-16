@@ -33,7 +33,7 @@ plan shows a sequential scan over all balances (`backend-database`, no speculati
 | `reason` | the kind |
 | `actor` | `integration:<client code>` |
 | `posting_group_id` | a new UUID per line (user Q11): two lines of one SKU and condition in one document would break the unique `(posting_group_id, item_id, outlet_id, stock_condition)` |
-| `idempotency_scope` | `integration:<client id>` (48 characters; column 64) |
+| `idempotency_scope` | `integration:<client id>`: 12 + 36 = 48 characters, because `integration_clients.id` is a Prisma `uuid()` text of 36 characters (`schema.prisma` `IntegrationClient.id @default(uuid())`); column `VarChar(64)` (`ItemStockMovement.idempotency_scope`). The old path uses the same scope on `stock_movements` today |
 | `idempotency_key` | the line `movement_id`, lowercase |
 | `request_hash` | the document request hash (64 hex characters; column 64) |
 | document links (`condition_document_id`, …) | null; the one-document CHECK allows none |

@@ -17,7 +17,7 @@ for a refusal of its write (`docs/DESIGN.md` → message channel by situation):
 |---|---|---|---|
 | Outlet adjust panel (`outlet-adjust-panel.tsx`) | Simpan | the panel Alert, as for `STOCK_INSUFFICIENT` | server text |
 | Outlet condition panel (`outlet-condition-panel.tsx`) | Simpan, Batalkan (reverse) | the panel Alert | server text |
-| Sales import wizard, preview step (`outlet-sales-wizard.ts`) | Unggah | error row reason | "Outlet dikelola client integrasi" |
+| Sales import wizard, preview step (`outlet-sales-wizard.ts`) | Unggah | error row reason (the preview answers 200; no 409) | "Outlet dikelola client integrasi" |
 | Sales import wizard, status step | Proses | the failed status text | server text |
 | Sales import cancel dialog (`outlet-sales-cancel-dialog.tsx`) | Batalkan impor | the dialog message | server text |
 

@@ -27,7 +27,7 @@ release (D5).
   later stock documents). ERP users of the outlet item stock.
 - **Outcome.** Every integration path reads FG items by SKU and the live item stock. POS documents post to the item
   stock ledger at the outlet. ERP writers do not double-count the stock of an outlet that POS owns.
-- **Success signal.** AC1–AC24 pass. The wire baseline of each changed endpoint differs from its saved baseline only
+- **Success signal.** AC1–AC26 pass. The wire baseline of each changed endpoint differs from its saved baseline only
   by the intended differences ID1–ID11.
 - **Non-goals.** The endpoints that do not read FG or RM: `outlets`, `catalog/outlets`, `warehouses`, `auth`
   (no change). `forecast-groups` (done in S8). The integration purchase order (removed in S4, BR19 of
@@ -151,7 +151,7 @@ Out: see Non-goals.
 | BR13 | The sign check per kind, the time window of `occurred_at`, the line limit, the body limit, the scope, and the outlet-per-client check stay as old BR1, BR4, BR9, BR12, BR16 | old stock-document README | service | decided |
 | BR14 | A nonzero `movement_id` is unique per client across the old `stock_movements` and the new `item_stock_movements`. Reuse answers 422 | old BR8 | service | decided |
 | BR15 | Replay by `(client, document_id)` and the request hash stay as old BR2 and BR3, also for a document applied before S11 (its movements stay in the old ledger) | old BR2, BR3 | service | decided |
-| BR16 | At an outlet set on an integration client, the item outlet adjust, the condition move and its reversal, and the outlet sales import (preview error row, post, and cancel) answer 409 `STOCK_LOCATION_INTEGRATION_MANAGED`; the sales import refuses the whole file. Item transfers between a Warehouse and that outlet stay allowed | user Q5; old BR6 | service | decided |
+| BR16 | At an outlet set on an integration client, the item outlet adjust, the condition move and its reversal, the outlet sales import post (worker), and the sales import cancel answer 409 `STOCK_LOCATION_INTEGRATION_MANAGED` (the worker job ends FAILED with that message). The sales import preview answers 200 with each row of a managed outlet as an error row "Outlet dikelola client integrasi", so execute refuses the whole file (item-stock BR89 rule). Item transfers between a Warehouse and that outlet stay allowed | user Q5; old BR6 | service | decided |
 | BR17 | Operating rule for POS (Rollout): POS sends no `receipt` or `transfer_in` for goods that an ERP item transfer delivered; ERP posts them at receive | user Q5 | runbook | decided |
 | BR18 | After S11 the Integration API reads and writes no `finish_goods`, `finish_good_categories`, `fg_stocks`, or `stock_movements` row, except the BR14 and BR15 lookups. Old rows stay until S12 | ADR 0029; user Q7 | service | decided |
 | BR19 | Before a task changes an endpoint, its wire baseline (one shape JSON per endpoint, S8 pattern) is saved from `staging` behavior. After the change, the baseline differs only by ID1–ID11 | slices-todo S0.1 | test | decided |
@@ -166,7 +166,7 @@ Out: see Non-goals.
 | AC2 | BR1 | Given FG item `GOR-31` moved to Trash after T, when the client calls with `updated_since=T`, then the row `GOR-31` has `deleted_at` set | feed | route test |
 | AC3 | BR2 | Given FG items `GOR-30` and `GOR-31`, when `codes=GOR-30`, then only `GOR-30`; when `search=gor-3`, then both | feed | route test |
 | AC4 | BR3 | Given three FG items and `take=2`, when the client follows `next_cursor`, then it gets the third item once and `next_cursor` null | feed | route test |
-| AC5 | BR3 | Given a cursor encoded with the old payload `{m:"full", s:"edp-rose-30ml"}`, when the client sends it, then 422 "Cursor tidak valid" | feed | route test |
+| AC5 | BR3 | Given a cursor encoded with the old full payload `{m:"full", s:"edp-rose-30ml"}`, an old incremental payload `{m:"inc", u:"2026-10-15T01:02:03.456Z", s:"edp-rose-30ml"}`, or the text `abc`, when the client sends each one to the FG feed or to the outlet stock, then 422 "Cursor tidak valid" | feed, outlet stock | route test |
 | AC6 | BR4 | Given FG items in item categories `parfum` and `hampers`, when `/page?category_slug=parfum`, then only the `parfum` items, each without `slug` | page | route test |
 | AC7 | BR5 | Given any client with the scope, when `/page?status=FAVOURITE`, then 422 | page | route test |
 | AC8 | BR6 | Given item categories `hampers` and `parfum` with no item in `hampers`, when filter options are read, then both categories show, `hampers` first | filter-options | route test |
@@ -179,11 +179,13 @@ Out: see Non-goals.
 | AC15 | BR10 | Given RM item `RM-10`, when POS posts a line for `RM-10`, then 422 on `lines.0.fg_code` | stock documents | route test |
 | AC16 | BR11 | Given `GOR-30` GOOD 5 at `OUT-1`, when POS posts `sale` qty −2, then 200 `applied` and GOOD is 3; one item movement OUT with actor `integration:<client code>` and reason `sale` | stock documents | route test |
 | AC17 | BR11 | Given `GOR-30` RETURN 0 at `OUT-1`, when POS posts `refund` qty 1, then RETURN is 1 and GOOD is unchanged | stock documents | route test |
-| AC18 | BR12 | Given `GOR-30` GOOD 1 and `GOR-31` GOOD 5, when POS posts a `sale` with −2 for `GOR-30` and −1 for `GOR-31`, then 400 `STOCK_INSUFFICIENT` naming line 0; both balances unchanged; no header | stock documents | route test |
-| AC19 | BR12 | Given the document of AC18 was refused, when POS posts a `receipt` of 5 for `GOR-30` and then repeats the AC18 document, then the second answer is 200 `applied` | stock documents | route test |
+| AC18 | BR12 | Given `GOR-30` GOOD 1, `GOR-31` GOOD 5, and `GOR-32` GOOD 0, when POS posts a `sale` with −2 for `GOR-30`, −1 for `GOR-31`, and −1 for `GOR-32`, then 400 `STOCK_INSUFFICIENT` with details for lines 0 and 2; all three balances unchanged; no header row and no item movement for the `document_id` | stock documents | route test |
+| AC19 | BR12 | Given the document of AC18 was refused, when POS posts a `receipt` of 5 for `GOR-30` and of 1 for `GOR-32`, and then repeats the AC18 document with the same `document_id` and body, then the answer is 200 `applied` (not `replayed`), GOR-30 is 4, GOR-31 is 4, GOR-32 is 0, and one header exists | stock documents | route test |
 | AC20 | BR14 | Given `movement_id` M was used by a document applied before S11 (old ledger), when a new document reuses M on a nonzero line, then 422 | stock documents | service test |
 | AC21 | BR15 | Given a document applied, when POS repeats it with the same body, then 200 `replayed` with the same `movement_ids`; with another body, 409 `IDEMPOTENCY_CONFLICT` | stock documents | route test |
-| AC22 | BR16 | Given outlet `OUT-1` set on client POS, when an ERP user adjusts `GOR-30` at `OUT-1`, moves its condition, or executes a sales import with a row for `OUT-1`, then 409 `STOCK_LOCATION_INTEGRATION_MANAGED`; at outlet `OUT-2` without a client, the same writes succeed | outlet writers | route test |
+| AC22 | BR16 | Given outlet `OUT-1` set on client POS, when an ERP user adjusts `GOR-30` at `OUT-1`, moves its condition, or reverses a condition move made before the assignment, then 409 `STOCK_LOCATION_INTEGRATION_MANAGED`; at outlet `OUT-2` without a client, the same writes succeed | outlet writers | route test |
+| AC25 | BR16 | Given outlet `OUT-1` set on client POS, when an ERP user previews a sales file with rows for `OUT-1` and `OUT-2`, then 200 with the `OUT-1` row as an error row "Outlet dikelola client integrasi" and execute refused; when the outlet is assigned after a clean preview and before the worker posts, the job ends FAILED with the 409 message and nothing posts; a cancel of an import at `OUT-1` answers 409 | sales import | route test; worker test |
+| AC26 | BR11 | Given `GOR-30` GOOD 5 at `OUT-1`, when POS posts one `sale` document with two lines for `GOR-30` (−1 and −2), then 200 `applied`, GOOD is 2, and two item movements exist with qty_before/qty_after 5→4 and 4→2, each with its own posting group | stock documents | route test |
 | AC23 | BR16 | Given outlet `OUT-1` set on client POS, when an ERP user sends and receives an item transfer from a Warehouse to `OUT-1`, then the transfer posts | transfer | route test |
 | AC24 | BR19 | Given the saved baselines, when the suite runs after the change, then each shape differs from the `staging` baseline only by the listed ID rows | baseline | baseline test |
 
@@ -215,7 +217,7 @@ Out: see Non-goals.
 | C1 | Problem and outcome | Clear | slices-todo S11; BRIEF; S10 README weak point 3 |
 | C2 | Actors, permissions, scope | Clear | existing scopes; no new key |
 | C3 | Scope and non-goals | Clear | Codebase findings; user Q10 |
-| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC24 |
+| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC26 |
 | C5 | Data, lifecycle, delete strategy | Clear | no new table; old rows kept (BR18, user Q7) |
 | C6 | States and transitions | Clear | item status read only; document status `applied` or `replayed` unchanged |
 | C7 | UX flow and list mode | Clear | No new screen; [ui.md](ui.md) names the message of the BR16 guard on the existing outlet screens |
@@ -224,7 +226,7 @@ Out: see Non-goals.
 | C10 | Non-functional, privacy, compliance | Clear | limits unchanged (BR13); nonnegative stock invariant kept (BR12) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; breaking `@erp/shared/integration/catalog`, `outlet-stock` |
 | C12 | Terminology | Clear | item, SKU, FG item, outlet item stock, managed outlet (`docs/product-context.md`, item-stock README) |
-| C13 | Completion signal | Clear | AC1–AC24; release gate ID1–ID11 |
+| C13 | Completion signal | Clear | AC1–AC26; release gate ID1–ID11 |
 
 ## Clarifications
 
@@ -254,8 +256,9 @@ Out: see Non-goals.
 ## Rollout
 
 - **Release.** S11 reaches production only with the final `staging` → `main` release (D5), together with S12.
-- **Ecommerce (catalog).** Read `code` instead of `slug`. Drop every stored cursor and run one full sync. Map the
-  status values to ACTIVE, NEW_LAUNCHING, DISCONTINUE.
+- **Ecommerce (catalog).** Read `code` instead of `slug`. Drop every stored cursor and run one full sync; an old cursor
+  answers 422. Map the status values to ACTIVE, NEW_LAUNCHING, DISCONTINUE; a `status` filter with PENDING or FAVOURITE
+  answers 422. `category` and `category_slug` now name item categories: read the new slugs from `/filter-options`.
 - **POS and Ecommerce (outlet stock).** Read `fg_code` instead of `fg_slug`. `qty` now includes RETURN stock.
 - **POS (stock documents).** Send documents in posting order. Handle 400 `STOCK_INSUFFICIENT` as "retry later" (the
   document is not stored). Send `fg_code` as the item SKU. A `refund` goes to RETURN stock. Do not send `receipt` or
