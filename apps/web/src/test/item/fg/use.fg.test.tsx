@@ -492,6 +492,20 @@ describe("useActionFgItem", () => {
         expectFgKeysInvalidated(invalidate);
     });
 
+    // QA Q1, S9a BR14: a write on a member item of an OPEN Projection answers 409 "Item dikelola Prodev".
+    it.each([
+        ["trash", () => vi.mocked(fgService.trash), (a: ReturnType<typeof useActionFgItem>) => a.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30" })],
+        ["bulkStatus", () => vi.mocked(fgService.bulkStatus), (a: ReturnType<typeof useActionFgItem>) => a.bulkStatus.mutateAsync({ ids: [ITEM_ID], status: "DISCONTINUE" })],
+        ["bulkOthers", () => vi.mocked(fgService.bulkOthers), (a: ReturnType<typeof useActionFgItem>) => a.bulkOthers.mutateAsync({ ids: [ITEM_ID], is_others: true })],
+    ])("%s shows the server message of a 409 'Item dikelola Prodev', not the retry text (QA Q1)", async (_name, service, run) => {
+        service().mockRejectedValueOnce(new ApiClientError(409, "Item dikelola Prodev: Aurora", { success: false, code: "CONFLICT" }));
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(run(result.current)).rejects.toThrow(); });
+
+        expect(store.get(errorAtom).message).toBe("Item dikelola Prodev: Aurora");
+    });
+
     it("permanentDelete calls the service with the id and toasts the SKU, then invalidates FG keys", async () => {
         vi.mocked(fgService.permanentDelete).mockResolvedValueOnce({ count: 1 });
         const { result, store, invalidate } = setup(() => useActionFgItem());

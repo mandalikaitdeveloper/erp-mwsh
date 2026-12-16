@@ -21,7 +21,7 @@ describe("Prodev run request", () => {
 });
 
 describe("Prodev forecast adjust request (BR22)", () => {
-  const body = { fg_slug: "aurora-100", month: 3, year: 2027, final_forecast: 120, version: 1 };
+  const body = { item_id: "00000000-0000-4000-8000-000000000001", month: 3, year: 2027, final_forecast: 120, version: 1 };
   const ok = (value: unknown) => RequestProdevForecastAdjustSchema.safeParse(value).success;
 
   test("accepts one member and month with the row version", () => {
@@ -43,7 +43,7 @@ describe("Prodev forecast adjust request (BR22)", () => {
   });
 
   test("bounds month and year, caps the slug, and is strict", () => {
-    for (const patch of [{ month: 0 }, { month: 13 }, { year: 1999 }, { year: 2101 }, { fg_slug: "" }, { fg_slug: "x".repeat(151) }, { safety_quantity: 1 }, { base_forecast: 1 }]) {
+    for (const patch of [{ month: 0 }, { month: 13 }, { year: 1999 }, { year: 2101 }, { item_id: "" }, { item_id: "aurora-100" }, { safety_quantity: 1 }, { base_forecast: 1 }]) {
       expect(ok({ ...body, ...patch })).toBe(false);
     }
   });
@@ -61,7 +61,7 @@ describe("Prodev run and forecast responses", () => {
   };
   const forecast = {
     members: [{
-      fg_slug: "aurora-100", fg_code: "PP100E-AURORA", fg_name: "AURORA 100", role: "MAIN_BOTTLE", model_used: "ETS",
+      item_id: "00000000-0000-4000-8000-000000000001", sku: "PP100E-AURORA", name: "AURORA 100", role: "MAIN_BOTTLE", model_used: "ETS",
       months: [month, { ...month, month: 4, is_adjusted: false, adjusted_by: null, adjusted_at: null }],
     }],
   };
@@ -79,5 +79,13 @@ describe("Prodev run and forecast responses", () => {
   test("rejects a string quantity and more than 12 months", () => {
     expect(ResponseProdevForecastSchema.safeParse({ members: [{ ...forecast.members[0], months: [{ ...month, final_forecast: "120" }] }] }).success).toBe(false);
     expect(ResponseProdevForecastSchema.safeParse({ members: [{ ...forecast.members[0], months: Array.from({ length: 13 }, () => month) }] }).success).toBe(false);
+  });
+});
+
+describe("S9a forecast contract on items (ID4)", () => {
+  test("the adjustment names the member by item id", () => {
+    const body = { item_id: "00000000-0000-4000-8000-000000000001", month: 1, year: 2027, final_forecast: 10, version: 1 };
+    expect(RequestProdevForecastAdjustSchema.safeParse(body).success).toBe(true);
+    expect(RequestProdevForecastAdjustSchema.safeParse({ ...body, item_id: undefined, fg_slug: "x" }).success).toBe(false);
   });
 });

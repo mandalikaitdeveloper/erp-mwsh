@@ -11,8 +11,12 @@ const unitOf = (projectionId: string, input: { month: number; year: number }): S
     scope: "PRODEV", projectionId, month: input.month, year: input.year,
 });
 
+// An old Projection (no item member) is unknown here: 404 (S9a BR1, AC28).
 const assertProjectionExists = async (projectionId: string): Promise<void> => {
-    const projection = await prisma.prodevProjection.findUnique({ where: { id: projectionId }, select: { id: true } });
+    const projection = await prisma.prodevProjection.findFirst({
+        where: { id: projectionId, members: { some: { item_id: { not: null } } } },
+        select: { id: true },
+    });
     if (!projection) throw projectionNotFound();
 };
 

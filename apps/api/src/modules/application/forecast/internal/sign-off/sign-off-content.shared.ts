@@ -38,7 +38,7 @@ export type UnitContent = {
     workOrderIds: number[];
 };
 
-/** `rm_id` holds the subject of the row: an item id for an RM_GROUP unit (BR3, BR14), an RM id for Prodev and Discontinue. */
+/** `rm_id` holds the subject of the row: the item id, for every unit scope (S3b-1 BR3, BR14; S9a BR18). */
 type ContentRow = {
     kind: "wo" | "corr";
     id: number | null;
@@ -52,7 +52,6 @@ type ContentRow = {
 
 // A quantity prints as numeric(18,2) text, the two decimals of the tuple.
 const ITEM_WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.item_id AS rm_id, wo.quantity::numeric(18,2)::text AS quantity, NULL::text AS reason, wo.month, wo.year, wo.prodev_projection_id AS projection_id`;
-const WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.rm_id, wo.quantity::numeric(18,2)::text AS quantity, NULL::text AS reason, wo.month, wo.year, wo.prodev_projection_id AS projection_id`;
 
 /** The map key of a unit: the scope, the group or Projection, and the period. The stage and the lock helpers use the same key. */
 export const unitKeyOf = (unit: SignOffUnit): string => {
@@ -100,30 +99,32 @@ const readRows = async (db: Prisma.TransactionClient, units: readonly SignOffUni
         }
     }
     if (prodev.length > 0) {
+        // S9a BR18: item Work Orders and corrections only (`item_id IS NOT NULL`). An old `rm_id` row never enters the content.
         const projectionIds = [...new Set(prodev.map((unit) => unit.projectionId))];
         const orders = await db.$queryRaw<ContentRow[]>(Prisma.sql`
-            SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
-            WHERE wo.source = 'PRODEV' AND wo.prodev_projection_id IN (${Prisma.join(projectionIds)}) AND ${periodFilter(prodev)}
+            SELECT ${ITEM_WO_COLUMNS} FROM "rm_work_orders" wo
+            WHERE wo.source = 'PRODEV' AND wo.item_id IS NOT NULL
+              AND wo.prodev_projection_id IN (${Prisma.join(projectionIds)}) AND ${periodFilter(prodev)}
         `);
         const corrections = await db.$queryRaw<ContentRow[]>(Prisma.sql`
-            SELECT 'corr' AS kind, NULL::int AS id, c.rm_id, c.quantity::numeric(18,2)::text AS quantity, c.reason,
+            SELECT 'corr' AS kind, NULL::int AS id, c.item_id AS rm_id, c.quantity::numeric(18,2)::text AS quantity, c.reason,
                    0 AS month, 0 AS year, c.projection_id
             FROM "prodev_recommendation_corrections" c
-            WHERE c.projection_id IN (${Prisma.join(projectionIds)})
+            WHERE c.item_id IS NOT NULL AND c.projection_id IN (${Prisma.join(projectionIds)})
         `);
         for (const unit of prodev) {
             const own = orders.filter((row) => row.projection_id === unit.projectionId && inPeriod(row, unit));
-            const rmIds = new Set(own.map((row) => row.rm_id));
-            // A correction counts only for an RM that has a Work Order in the unit.
-            const attached = corrections.filter((row) => row.projection_id === unit.projectionId && rmIds.has(row.rm_id));
+            const itemIds = new Set(own.map((row) => row.rm_id));
+            // A correction counts only for an item that has a Work Order in the unit.
+            const attached = corrections.filter((row) => row.projection_id === unit.projectionId && itemIds.has(row.rm_id));
             rowsByUnit.set(unitKeyOf(unit), [...own, ...attached]);
         }
     }
     if (discontinue.length > 0) {
-        // Corrections apply to General WOs only, so a Discontinue unit has none.
+        // Corrections apply to General WOs only, so a Discontinue unit has none. Item Work Orders only (S9b BR13, N8).
         const rows = await db.$queryRaw<ContentRow[]>(Prisma.sql`
-            SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
-            WHERE wo.source = 'DISCONTINUE' AND ${periodFilter(discontinue)}
+            SELECT ${ITEM_WO_COLUMNS} FROM "rm_work_orders" wo
+            WHERE wo.source = 'DISCONTINUE' AND wo.item_id IS NOT NULL AND ${periodFilter(discontinue)}
         `);
         for (const unit of discontinue) rowsByUnit.set(unitKeyOf(unit), rows.filter((row) => inPeriod(row, unit)));
     }

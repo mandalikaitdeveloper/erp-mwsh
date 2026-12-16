@@ -41,12 +41,14 @@ function makeWrapper() {
 }
 
 const period = { month: 11, year: 2026 };
+const FG_ITEM_ID = "0b5f6a7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
+const ANCHOR_ITEM_ID = "1c6a7b8f-2d3e-4f40-9b0c-1d2e3f4a5b6c";
 const fgRow: ResponseDiscontinueFgDTO = {
-    fg_slug: "fg-aurora",
-    fg_code: "FG-1",
-    fg_name: "Aurora",
-    anchor: { rm_slug: "rm-alkohol", rm_name: "Alkohol", quantity: 10, equivalent_fg: 5, valid: true },
-    recipe_rms: [],
+    item_id: FG_ITEM_ID,
+    sku: "FG-1",
+    name: "Aurora",
+    anchor: { item_id: ANCHOR_ITEM_ID, sku: "RM-1", name: "Alkohol", uom: "KG", quantity: 10, equivalent_fg: 5, valid: true },
+    recipe_materials: [],
 };
 
 afterEach(() => vi.resetAllMocks());
@@ -79,10 +81,10 @@ describe("useDiscontinueLoss", () => {
         const response = { rows: [], remaining_value: 0, purchase_value: 0, missing_prices: 0, anchor_valid: true };
         vi.mocked(discontinueService.loss).mockResolvedValueOnce(response);
 
-        const { result } = renderHook(() => useDiscontinueLoss("fg-aurora", period), { wrapper });
+        const { result } = renderHook(() => useDiscontinueLoss(FG_ITEM_ID, period), { wrapper });
 
         await waitFor(() => expect(result.current.data).toEqual(response));
-        expect(vi.mocked(discontinueService.loss).mock.calls).toEqual([["fg-aurora", period]]);
+        expect(vi.mocked(discontinueService.loss).mock.calls).toEqual([[FG_ITEM_ID, period]]);
     });
 
     it("does not call the service while no FG is chosen", () => {
@@ -96,7 +98,7 @@ describe("useDiscontinueLoss", () => {
 });
 
 describe("useFormDiscontinueAnchor", () => {
-    const body = { fg_slug: "fg-aurora", month: 11, year: 2026, anchor_rm_slug: "rm-alkohol", quantity: 10 };
+    const body = { fg_item_id: FG_ITEM_ID, month: 11, year: 2026, anchor_item_id: ANCHOR_ITEM_ID, quantity: 10 };
 
     it("saves the anchor, shows the toast, and invalidates the whole feature root with type all", async () => {
         const { wrapper, qc, store } = makeWrapper();
@@ -129,10 +131,10 @@ describe("useActionDiscontinueAnchorReset", () => {
         vi.mocked(discontinueService.resetAnchor).mockResolvedValueOnce({ reset: true });
 
         const { result } = renderHook(() => useActionDiscontinueAnchorReset(), { wrapper });
-        result.current.mutate({ fgSlug: "fg-aurora", period });
+        result.current.mutate({ fgItemId: FG_ITEM_ID, period });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(vi.mocked(discontinueService.resetAnchor).mock.calls).toEqual([["fg-aurora", period]]);
+        expect(vi.mocked(discontinueService.resetAnchor).mock.calls).toEqual([[FG_ITEM_ID, period]]);
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [DISCONTINUE_KEY], type: "all" });
     });
 
@@ -141,7 +143,7 @@ describe("useActionDiscontinueAnchorReset", () => {
         vi.mocked(discontinueService.resetAnchor).mockRejectedValueOnce(new ApiClientError(404, "Anchor tidak ditemukan"));
 
         const { result } = renderHook(() => useActionDiscontinueAnchorReset(), { wrapper });
-        result.current.mutate({ fgSlug: "fg-aurora", period });
+        result.current.mutate({ fgItemId: FG_ITEM_ID, period });
 
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(store.get(errorAtom).message).toBe("Anchor tidak ditemukan");

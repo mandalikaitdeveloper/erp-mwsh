@@ -34,7 +34,7 @@ export type ForecastAdjustFormValues = z.input<typeof ForecastAdjustFormSchema>;
 /** Form values → body. Call after `ForecastAdjustFormSchema` accepted the values. */
 export function toForecastAdjustRequest(values: ForecastAdjustFormValues): RequestProdevForecastAdjustDTO {
     return {
-        fg_slug: values.fg_slug,
+        item_id: values.item_id,
         month: values.month,
         year: values.year,
         final_forecast: toNumber(values.final_forecast),

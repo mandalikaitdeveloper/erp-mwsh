@@ -1,23 +1,24 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ItemType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
-import { assertReportSize, assertSelectedMembership } from "../../../../../lib/table-report.js";
+import { REPORT_MAX_ROWS } from "@erp/shared/report/report.schema";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, assertSelectedMembership } from "../../../../../lib/table-report.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { hasKey } from "../../../../../lib/utils/has-key.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
-import { loadOperationalRmStock, loadQcRmStock } from "../../internal/forecast.stock.shared.js";
-import { fetchOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
-import { readRmNotes } from "../../rm/internal/rm-note.read.shared.js";
-import { lockFinalizedWorkOrderPeriods, workOrderPeriodKey } from "../../rm/internal/rm-work-order.shared.js";
+import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
+import { fetchItemOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
+import { readItemNotes } from "../../rm/internal/rm-note.read.shared.js";
+import { lockFinalizedItemPeriods, workOrderPeriodKey } from "../../rm/internal/rm-work-order.shared.js";
 import { WRITER_GATE } from "../../internal/sign-off/recommendation-gate.shared.js";
 import { assertUnitStage, lockUnits } from "../../internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../internal/sign-off/sign-off-content.shared.js";
 import { computeAnchorNeeds, recommendationOf } from "../discontinue.calc.utils.js";
 import {
     ANCHOR_SELECT,
-    COUNTED_RM_SQL,
+    COUNTED_ITEM_SQL,
     DISCONTINUE_FG_WHERE,
     effectiveMapOf,
     loadDiscontinueRecipes,
@@ -36,117 +37,121 @@ import {
 
 type Period = { month: number; year: number };
 
-/** One material row with the ids and exact values the Work Order save needs. */
-export type MaterialRow = ResponseDiscontinueMaterialDTO & { rm_id: string; recommendationExact: Prisma.Decimal };
+/** One material row with the exact value the Work Order save needs. */
+export type MaterialRow = ResponseDiscontinueMaterialDTO & { recommendationExact: Prisma.Decimal };
 
-type RmInfo = { rm_slug: string; rm_code: string | null; rm_name: string; uom: string | null };
-type NeedEntry = RmInfo & { total: Prisma.Decimal; breakdown: ResponseDiscontinueMaterialDTO["breakdown"] };
+type ItemInfo = { sku: string; name: string; item_type: ItemType; uom: string | null };
+type NeedEntry = ItemInfo & { total: Prisma.Decimal; breakdown: ResponseDiscontinueMaterialDTO["breakdown"] };
 
 const ZERO = new Prisma.Decimal(0);
 
+/** Same 400 as `assertReportSize`, with a cap the caller can lower (a read holds at most `maxRows + 1` rows). */
+const assertWithinMaxRows = (rowCount: number, maxRows: number): void => {
+    if (rowCount > maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+};
+
 /**
- * BR8: every material row of one month, unsorted. The needs of every valid anchor of a Discontinue FG are
- * summed per RM; an RM with a Discontinue Work Order of the month is a row even without a need, so the save
- * can remove that DRAFT. Six batched reads whatever the FG and RM counts (N5): anchors, recipes, Work
- * Orders, stock, Open PO, RM notes. The anchor count is bounded by the Discontinue FG count.
+ * BR8: every material row of one month, unsorted. The needs of every valid anchor of a Discontinue FG item are
+ * summed per component item; an item with a Discontinue item Work Order of the month is a row even without a need,
+ * so the save can remove that DRAFT. Old anchors (`fg_id`) and old Work Orders (`rm_id`) never match (ADR 0029, AB3).
+ * Six batched reads whatever the item counts (N5): anchors, recipes, Work Orders, stock, Open PO, notes.
+ * S22, D10: the anchor read and the Work Order read take at most `maxRows + 1` rows. A month above `maxRows`
+ * is a 400 (the report size error), never a silent cut.
+ * @throws BadRequestError when the month has more than `maxRows` anchors or Work Orders.
  */
-export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promise<MaterialRow[]> => {
-    const anchors = await db.discontinueAnchor.findMany({
-        where: { month: period.month, year: period.year, fg: DISCONTINUE_FG_WHERE },
-        select: { ...ANCHOR_SELECT, fg: { select: { slug: true, code: true, name: true } } },
-        orderBy: { fg: { code: "asc" } },
+export const loadMaterialRows = async (db: DiscontinueDb, period: Period, maxRows: number = REPORT_MAX_ROWS): Promise<MaterialRow[]> => {
+    const anchorRows = await db.discontinueAnchor.findMany({
+        where: { month: period.month, year: period.year, item: DISCONTINUE_FG_WHERE },
+        select: { ...ANCHOR_SELECT, item: { select: { id: true, sku: true, name: true } } },
+        orderBy: [{ item: { sku: "asc" } }, { id: "asc" }],
+        take: maxRows + 1,
     });
+    assertWithinMaxRows(anchorRows.length, maxRows);
+    const anchors = anchorRows.filter(hasKey("item_id")).filter(hasKey("anchor_item_id")).filter(hasKey("item"));
     const [recipes, workOrderRows] = await Promise.all([
-        loadDiscontinueRecipes(db, anchors.map((anchor) => anchor.fg_id)),
+        loadDiscontinueRecipes(db, anchors.map((anchor) => anchor.item_id)),
         db.rMWorkOrder.findMany({
-            // Old rows only (BR21, N4): a Discontinue Work Order never has an item key (CHECK rm_work_orders_item_source_check).
-            where: { source: "DISCONTINUE", month: period.month, year: period.year, item_id: null },
-            select: { id: true, rm_id: true, status: true, quantity: true, version: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } } },
+            where: { source: "DISCONTINUE", month: period.month, year: period.year, item_id: { not: null } },
+            select: { id: true, item_id: true, item_type: true, status: true, quantity: true, version: true, item: { select: { sku: true, name: true, type: true, unit: { select: { name: true } } } } },
+            orderBy: { id: "asc" },
+            take: maxRows + 1,
         }),
     ]);
-    const workOrders = workOrderRows.filter(hasKey("rm_id")).filter(hasKey("rm"));
+    assertWithinMaxRows(workOrderRows.length, maxRows);
+    const workOrders = workOrderRows.filter(hasKey("item_id")).filter(hasKey("item"));
 
     const needs = new Map<string, NeedEntry>();
     for (const anchor of anchors) {
-        const recipe = recipes.get(anchor.fg_id) ?? [];
-        const result = computeAnchorNeeds({ rm_id: anchor.anchor_rm_id, quantity: anchor.quantity }, effectiveMapOf(recipe));
+        const recipe = recipes.get(anchor.item_id) ?? [];
+        const result = computeAnchorNeeds({ item_id: anchor.anchor_item_id, quantity: anchor.quantity }, effectiveMapOf(recipe));
         if (!result.valid) continue;
-        for (const rm of recipe) {
-            const need = result.needs.get(rm.rm_id) ?? ZERO;
+        for (const component of recipe) {
+            const need = result.needs.get(component.item_id) ?? ZERO;
             if (need.lte(0)) continue;
-            const entry = needs.get(rm.rm_id) ?? { rm_slug: rm.rm_slug, rm_code: rm.rm_code, rm_name: rm.rm_name, uom: rm.uom, total: ZERO, breakdown: [] };
+            const entry = needs.get(component.item_id)
+                ?? { sku: component.sku, name: component.name, item_type: component.item_type, uom: component.uom, total: ZERO, breakdown: [] };
             entry.total = entry.total.add(need);
-            entry.breakdown.push({ fg_slug: anchor.fg.slug, fg_code: anchor.fg.code, fg_name: anchor.fg.name, need: need.toNumber() });
-            needs.set(rm.rm_id, entry);
+            entry.breakdown.push({ item_id: anchor.item.id, sku: anchor.item.sku, name: anchor.item.name, need: need.toNumber() });
+            needs.set(component.item_id, entry);
         }
     }
-    const workOrderByRm = new Map(workOrders.map((order) => [order.rm_id, order]));
+    const workOrderByItem = new Map(workOrders.map((order) => [order.item_id, order]));
     for (const order of workOrders) {
-        if (needs.has(order.rm_id)) continue;
-        needs.set(order.rm_id, { rm_slug: order.rm.slug, rm_code: order.rm.barcode, rm_name: order.rm.name, uom: order.rm.unit?.name ?? null, total: ZERO, breakdown: [] });
+        if (needs.has(order.item_id)) continue;
+        needs.set(order.item_id, { sku: order.item.sku, name: order.item.name, item_type: order.item.type, uom: order.item.unit.name, total: ZERO, breakdown: [] });
     }
 
-    const rmIds = [...needs.keys()];
-    const [stock, inQc, openPo, notes] = await Promise.all([
-        loadOperationalRmStock(db, rmIds, period.month, period.year),
-        loadQcRmStock(db, rmIds, period.month, period.year),
-        fetchOpenPoQuantityMap(db, rmIds),
+    const itemIds = [...needs.keys()];
+    const [stock, openPo, notes] = await Promise.all([
+        loadLiveStockOfItems(db, itemIds),
+        fetchItemOpenPoQuantityMap(db, itemIds),
         // rm-notes N3: one note query per material view, for the view's month.
-        readRmNotes(db, rmIds, period.month, period.year),
+        readItemNotes(db, itemIds, period.month, period.year),
     ]);
-    return [...needs].map(([rmId, entry]) => {
-        const rmStock = stock.get(rmId) ?? 0;
-        const rmInQc = inQc.get(rmId) ?? 0;
-        const rmOpenPo = openPo.get(rmId) ?? 0;
-        const recommendationExact = recommendationOf(entry.total, rmStock, rmInQc, rmOpenPo);
-        const order = workOrderByRm.get(rmId);
+    return [...needs].map(([itemId, entry]) => {
+        const itemStock = stock.get(itemId) ?? 0;
+        const itemOpenPo = openPo.get(itemId) ?? 0;
+        const recommendationExact = recommendationOf(entry.total, itemStock, itemOpenPo);
+        const order = workOrderByItem.get(itemId);
         return {
-            rm_id: rmId,
-            rm_slug: entry.rm_slug,
-            rm_code: entry.rm_code,
-            rm_name: entry.rm_name,
+            item_id: itemId,
+            sku: entry.sku,
+            name: entry.name,
+            item_type: entry.item_type,
             uom: entry.uom,
-            stock: Math.max(0, rmStock),
-            in_qc: Math.max(0, rmInQc),
-            open_po: Math.max(0, rmOpenPo),
+            stock: Math.max(0, itemStock),
+            open_po: Math.max(0, itemOpenPo),
             total_need: entry.total.toNumber(),
             recommendation: recommendationExact.toNumber(),
             recommendationExact,
             breakdown: entry.breakdown,
             work_order: order ? { id: order.id, status: order.status, quantity: order.quantity.toNumber(), version: order.version } : null,
-            note: notes.get(rmId) ?? null,
+            note: notes.get(itemId) ?? null,
         };
     });
 };
 
 type MaterialFilter = Pick<QueryDiscontinueMaterialDTO, "search" | "sortBy"> & { order?: "asc" | "desc" };
 
-const compareCode = (a: MaterialRow, b: MaterialRow): number => {
-    if (a.rm_code === b.rm_code) return 0;
-    if (a.rm_code === null) return 1;
-    if (b.rm_code === null) return -1;
-    return a.rm_code.localeCompare(b.rm_code);
-};
-
-/** Search by RM code or name, then a stable sort from the whitelist (D05) with the RM slug as the tie-break. */
+/** Search by SKU or name, then a stable sort from the whitelist (D05) with the item id as the tie-break. */
 export const filterAndSortMaterials = (rows: MaterialRow[], filter: MaterialFilter): MaterialRow[] => {
     const search = filter.search?.toLowerCase();
     const matched = search
-        ? rows.filter((row) => row.rm_name.toLowerCase().includes(search) || (row.rm_code?.toLowerCase().includes(search) ?? false))
+        ? rows.filter((row) => row.name.toLowerCase().includes(search) || row.sku.toLowerCase().includes(search))
         : rows;
     const direction = filter.order === "desc" ? -1 : 1;
     const primary = (a: MaterialRow, b: MaterialRow): number => {
         switch (filter.sortBy) {
-            case "name": return a.rm_name.localeCompare(b.rm_name);
+            case "name": return a.name.localeCompare(b.name);
             case "total_need": return a.total_need - b.total_need;
             case "recommendation": return a.recommendation - b.recommendation;
-            default: return compareCode(a, b);
+            default: return a.sku.localeCompare(b.sku);
         }
     };
-    return [...matched].sort((a, b) => primary(a, b) * direction || a.rm_slug.localeCompare(b.rm_slug));
+    return [...matched].sort((a, b) => primary(a, b) * direction || a.item_id.localeCompare(b.item_id));
 };
 
-const toResponse = ({ rm_id: _rmId, recommendationExact: _exact, ...row }: MaterialRow): ResponseDiscontinueMaterialDTO => row;
+const toResponse = ({ recommendationExact: _exact, ...row }: MaterialRow): ResponseDiscontinueMaterialDTO => row;
 
 /** BR8: one page of the material view (D5: paged). The month view is built in memory, then paged (N5). */
 export const listMaterials = async (
@@ -164,13 +169,13 @@ const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 
 export type SaveActor = { id: string; email: string };
 type SkipCode = ResponseDiscontinueWorkOrderSaveDTO["skipped"][number]["code"];
-type LockedOrder = { id: number; rm_id: string; status: "DRAFT" | "APPROVED"; version: number; quantity: Prisma.Decimal };
+type LockedOrder = { id: number; item_id: string; item_type: ItemType; status: "DRAFT" | "APPROVED"; version: number; quantity: Prisma.Decimal };
 type LockedState = { orders: Map<string, LockedOrder>; allocated: Set<number>; finalized: Set<string> };
 type SavePlan = {
-    creates: Array<{ rm_id: string; quantity: Prisma.Decimal }>;
+    creates: Array<{ item_id: string; item_type: ItemType; quantity: Prisma.Decimal }>;
     updates: Array<{ order: LockedOrder; quantity: Prisma.Decimal }>;
     deletes: LockedOrder[];
-    skipped: Array<{ rm_slug: string; code: SkipCode }>;
+    skipped: Array<{ item_id: string; sku: string; code: SkipCode }>;
 };
 
 const staleWorkOrder = () => new ConflictError("Work Order berubah. Muat ulang lalu coba lagi.", "STALE_VERSION");
@@ -195,18 +200,19 @@ const findReplay = async (
 };
 
 /**
- * N3 lock order after the month lock: RM rows FOR UPDATE in id order, then the RM periods FOR SHARE
- * (the finalized guard), then the Discontinue Work Orders of the month FOR UPDATE in id order.
+ * N2 lock order after the unit lock and the month lock (flow.md → Lock order): the items `FOR UPDATE` in id order, then
+ * the item periods `FOR SHARE` (the finalized guard, `lockFinalizedItemPeriods`), then the Discontinue item Work Orders
+ * of the month `FOR UPDATE` in id order. Old `rm_id` Work Orders are not read and not locked (ADR 0029).
  */
 const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], period: Period): Promise<LockedState> => {
-    const rmIds = rows.map((row) => row.rm_id).sort();
-    if (rmIds.length > 0) {
-        await tx.$queryRaw(Prisma.sql`SELECT id FROM "raw_materials" WHERE id IN (${Prisma.join(rmIds)}) ORDER BY id FOR UPDATE`);
+    const itemIds = rows.map((row) => row.item_id).sort();
+    if (itemIds.length > 0) {
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "items" WHERE id IN (${Prisma.join(itemIds)}) ORDER BY id FOR UPDATE`);
     }
-    const finalized = await lockFinalizedWorkOrderPeriods(tx, rmIds.map((rmId) => ({ rmId, month: period.month, year: period.year })));
+    const finalized = await lockFinalizedItemPeriods(tx, itemIds.map((itemId) => ({ itemId, month: period.month, year: period.year })));
     const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
-        SELECT id, rm_id, status, version, quantity FROM "rm_work_orders"
-        WHERE source = 'DISCONTINUE' AND item_id IS NULL AND month = ${period.month} AND year = ${period.year}
+        SELECT id, item_id, item_type, status, version, quantity FROM "rm_work_orders"
+        WHERE source = 'DISCONTINUE' AND item_id IS NOT NULL AND month = ${period.month} AND year = ${period.year}
         ORDER BY id FOR UPDATE`);
     const allocations = orders.length === 0 ? [] : await tx.pOWorkOrderAllocation.findMany({
         where: { work_order_id: { in: orders.map((order) => order.id) } },
@@ -214,7 +220,7 @@ const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], p
         distinct: ["work_order_id"],
     });
     return {
-        orders: new Map(orders.map((order) => [order.rm_id, order])),
+        orders: new Map(orders.map((order) => [order.item_id, order])),
         allocated: new Set(allocations.map((allocation) => allocation.work_order_id)),
         finalized,
     };
@@ -222,26 +228,26 @@ const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], p
 
 /**
  * BR9 per material row: create a DRAFT for a new positive recommendation, update a DRAFT whose quantity
- * changed, delete a DRAFT at 0. A row that would change is skipped when its period is finalized, its Work
+ * changed, delete a DRAFT at 0. A row that would change is skipped when its item period is finalized, its Work
  * Order has a PO allocation, or its Work Order is APPROVED. An unchanged row is not reported.
  */
 const planSave = (rows: MaterialRow[], locked: LockedState, period: Period): SavePlan => {
     const plan: SavePlan = { creates: [], updates: [], deletes: [], skipped: [] };
     for (const row of rows) {
-        const order = locked.orders.get(row.rm_id);
+        const order = locked.orders.get(row.item_id);
         const target = row.recommendationExact;
         if (order ? order.quantity.equals(target) : target.lte(0)) continue;
-        const code: SkipCode | null = locked.finalized.has(workOrderPeriodKey(row.rm_id, period.month, period.year))
-            ? "RM_PERIOD_FINALIZED"
+        const code: SkipCode | null = locked.finalized.has(workOrderPeriodKey(row.item_id, period.month, period.year))
+            ? "ITEM_PERIOD_FINALIZED"
             : order && locked.allocated.has(order.id)
                 ? "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS"
                 : order?.status === "APPROVED" ? "WORK_ORDER_APPROVED" : null;
-        if (code) plan.skipped.push({ rm_slug: row.rm_slug, code });
-        else if (!order) plan.creates.push({ rm_id: row.rm_id, quantity: target });
+        if (code) plan.skipped.push({ item_id: row.item_id, sku: row.sku, code });
+        else if (!order) plan.creates.push({ item_id: row.item_id, item_type: row.item_type, quantity: target });
         else if (target.lte(0)) plan.deletes.push(order);
         else plan.updates.push({ order, quantity: target });
     }
-    plan.skipped.sort((a, b) => a.rm_slug.localeCompare(b.rm_slug));
+    plan.skipped.sort((a, b) => a.sku.localeCompare(b.sku) || a.item_id.localeCompare(b.item_id));
     return plan;
 };
 
@@ -249,10 +255,10 @@ const planSave = (rows: MaterialRow[], locked: LockedState, period: Period): Sav
 const applySave = async (tx: Prisma.TransactionClient, plan: SavePlan, period: Period, actorEmail: string): Promise<void> => {
     const created = plan.creates.length === 0 ? [] : await tx.rMWorkOrder.createManyAndReturn({
         data: plan.creates.map((create) => ({
-            rm_id: create.rm_id, month: period.month, year: period.year, quantity: create.quantity,
+            item_id: create.item_id, item_type: create.item_type, month: period.month, year: period.year, quantity: create.quantity,
             source: "DISCONTINUE" as const, created_by: actorEmail, updated_by: actorEmail,
         })),
-        select: { id: true, rm_id: true, status: true, version: true, quantity: true },
+        select: { id: true, item_id: true, item_type: true, status: true, version: true, quantity: true },
     });
     const updated = plan.updates.length === 0 ? [] : await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
         UPDATE "rm_work_orders" AS w
@@ -262,17 +268,21 @@ const applySave = async (tx: Prisma.TransactionClient, plan: SavePlan, period: P
             ${plan.updates.map(({ quantity }) => quantity.toFixed())}::numeric[],
             ${plan.updates.map(({ order }) => order.version)}::int[]
         ) AS v(id, quantity, version)
-        WHERE w.id = v.id AND w.version = v.version AND w.status = 'DRAFT' AND w.source = 'DISCONTINUE'
-        RETURNING w.id, w.rm_id, w.status, w.version, w.quantity`);
+        WHERE w.id = v.id AND w.version = v.version AND w.status = 'DRAFT' AND w.source = 'DISCONTINUE' AND w.item_id IS NOT NULL
+        RETURNING w.id, w.item_id, w.item_type, w.status, w.version, w.quantity`);
     if (updated.length !== plan.updates.length) throw staleWorkOrder();
     if (plan.deletes.length > 0) {
-        const deleted = await tx.rMWorkOrder.deleteMany({ where: { id: { in: plan.deletes.map((order) => order.id) }, status: "DRAFT", source: "DISCONTINUE" } });
+        const deleted = await tx.rMWorkOrder.deleteMany({
+            where: { id: { in: plan.deletes.map((order) => order.id) }, status: "DRAFT", source: "DISCONTINUE", item_id: { not: null } },
+        });
         if (deleted.count !== plan.deletes.length) throw staleWorkOrder();
     }
     const before = new Map(plan.updates.map(({ order }) => [order.id, order]));
-    const change = (order: { id: number; rm_id: string }) => ({ rm_id: order.rm_id, month: period.month, year: period.year, work_order_id: order.id, created_by: actorEmail });
+    const change = (order: { id: number; item_id: string; item_type: ItemType }) => ({
+        item_id: order.item_id, item_type: order.item_type, month: period.month, year: period.year, work_order_id: order.id, created_by: actorEmail,
+    });
     const changes = [
-        ...created.filter(hasKey("rm_id")).map((order) => ({ ...change(order), type: "CREATED" as const, before: Prisma.DbNull, after: snapshotOf(order) })),
+        ...created.filter(hasKey("item_id")).filter(hasKey("item_type")).map((order) => ({ ...change(order), type: "CREATED" as const, before: Prisma.DbNull, after: snapshotOf(order) })),
         ...updated.map((order) => ({ ...change(order), type: "QUANTITY_UPDATED" as const, before: snapshotOf(before.get(order.id)!), after: snapshotOf(order) })),
         ...plan.deletes.map((order) => ({ ...change(order), type: "RESET" as const, before: snapshotOf(order), after: { deleted: true } })),
     ];
@@ -280,8 +290,8 @@ const applySave = async (tx: Prisma.TransactionClient, plan: SavePlan, period: P
 };
 
 /**
- * BR9: saves the Discontinue Work Orders of one month from the material view, recomputed inside the
- * transaction under the month lock (N3). Idempotent per actor and key (S11): a replay returns the first
+ * BR9: saves the Discontinue item Work Orders of one month from the material view, recomputed inside the
+ * transaction under the month lock (N2). Idempotent per actor and key (S11): a replay returns the first
  * result with `replayed: true`, and the controller then writes no activity log.
  * @throws ConflictError IDEMPOTENCY_CONFLICT when the key was used for another month.
  */
@@ -294,7 +304,7 @@ export const saveWorkOrders = async (body: RequestDiscontinueWorkOrderSaveDTO, a
     if (replay) return replay;
     try {
         return await prisma.$transaction(async (tx): Promise<ResponseDiscontinueWorkOrderSaveDTO> => {
-            // Unit lock SHARED before every other lock (flow.md → Concurrency); the stage is read after the row locks (BR22).
+            // Unit lock SHARED before every other lock (flow.md → Lock order); the stage is read after the row locks (BR22).
             const units: SignOffUnit[] = [{ scope: "DISCONTINUE", ...period }];
             await lockUnits(tx, units, "SHARED");
             await lockDiscontinuePeriod(tx, period.month, period.year);
@@ -327,11 +337,10 @@ type ReportColumn = (typeof DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS)[number];
 type CsvValue = string | number | null;
 
 const REPORT_COLUMNS: Record<ReportColumn, { label: string; cell: (row: MaterialRow) => CsvValue }> = {
-    rm_code: { label: "Kode RM", cell: (row) => row.rm_code },
-    rm_name: { label: "Nama RM", cell: (row) => row.rm_name },
+    sku: { label: "SKU", cell: (row) => row.sku },
+    name: { label: "Nama", cell: (row) => row.name },
     uom: { label: "Satuan", cell: (row) => row.uom },
     stock: { label: "Stok", cell: (row) => row.stock },
-    in_qc: { label: "Di QC", cell: (row) => row.in_qc ?? null },
     open_po: { label: "Open PO", cell: (row) => row.open_po },
     total_need: { label: "Total Kebutuhan", cell: (row) => row.total_need },
     recommendation: { label: "Rekomendasi", cell: (row) => row.recommendation },
@@ -349,47 +358,76 @@ const csvCell = (value: CsvValue): string => {
 };
 
 /**
- * S18 cap before any row read: an upper bound of the material rows of the month, the counted recipe RMs of
- * every anchored Discontinue FG plus the RMs with a Discontinue Work Order of the month.
- * One set query: each branch is read once and the two are merged with UNION (distinct RM ids). The Prisma
- * relation filter put an EXISTS over the whole recipe of the FG inside an EXISTS per RM, so the planner could
- * fall back to a per-RM loop over every recipe line (RMs x lines). A counted recipe line of the FG also
- * proves BR1 (the FG has a counted line), so BR1 needs no separate subquery.
+ * S18 cap before any row read: an upper bound of the material rows of the month, the counted recipe components of
+ * every anchored Discontinue FG item plus the items with a Discontinue item Work Order of the month.
+ * One set query: each branch is read once and the two are merged with UNION (distinct item ids). A counted recipe line
+ * of the FG item also proves BR1 (the FG item has a counted line), so BR1 needs no separate subquery. Old anchors and
+ * old `rm_id` Work Orders never match (AB3).
  */
 export const countMaterialCandidates = async (db: DiscontinueDb, period: Period): Promise<number> => {
     const [row] = await db.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
         SELECT COUNT(*) AS total FROM (
-            SELECT i.rm_id
-            FROM fg_recipe_items i
-            JOIN raw_materials rm ON rm.id = i.rm_id
-            WHERE ${COUNTED_RM_SQL}
-              AND EXISTS (SELECT 1 FROM finish_goods fg WHERE fg.id = i.fg_id AND fg.status = 'DISCONTINUE' AND fg.deleted_at IS NULL)
-              AND EXISTS (SELECT 1 FROM discontinue_anchors a WHERE a.fg_id = i.fg_id AND a.month = ${period.month} AND a.year = ${period.year})
+            SELECT l.component_item_id AS item_id
+            FROM production_recipe_lines l
+            JOIN items c ON c.id = l.component_item_id
+            WHERE ${COUNTED_ITEM_SQL}
+              AND EXISTS (SELECT 1 FROM items fg WHERE fg.id = l.recipe_item_id AND fg.type = 'FG' AND fg.status = 'DISCONTINUE' AND fg.deleted_at IS NULL)
+              AND EXISTS (SELECT 1 FROM discontinue_anchors a WHERE a.item_id = l.recipe_item_id AND a.month = ${period.month} AND a.year = ${period.year})
             UNION
-            SELECT w.rm_id
+            SELECT w.item_id
             FROM rm_work_orders w
-            WHERE w.source = 'DISCONTINUE' AND w.item_id IS NULL AND w.month = ${period.month} AND w.year = ${period.year}
+            WHERE w.source = 'DISCONTINUE' AND w.item_id IS NOT NULL AND w.month = ${period.month} AND w.year = ${period.year}
         ) candidates
     `);
     return Number(row?.total ?? 0);
 };
 
 /**
- * BR12: the material CSV of one month (BOM, CRLF). ALL exports every filtered row up to the cap;
- * SELECTED exports the chosen RM slugs and refuses a slug that is no longer a material row (409).
- * @throws BadRequestError over the cap or without a period.
- * @throws ConflictError when a selected RM is no longer a material row.
+ * S18, S22: the raw rows that `loadMaterialRows` reads: the anchors of Discontinue FG items (BR1, the filter of the
+ * anchor read, `DISCONTINUE_FG_WHERE`) plus the Discontinue item Work Orders of the month. One set query; the sum is what
+ * the export compares with the cap, because the two reads together hold that many rows in memory.
  */
-export const buildMaterialReportCsv = async (db: DiscontinueDb, request: RequestDiscontinueMaterialReportDTO): Promise<Buffer> => {
+export const countMaterialReadRows = async (db: DiscontinueDb, period: Period): Promise<number> => {
+    const [row] = await db.$queryRaw<Array<{ anchors: bigint; work_orders: bigint }>>(Prisma.sql`
+        SELECT
+            (SELECT COUNT(*) FROM discontinue_anchors a
+             JOIN items fg ON fg.id = a.item_id
+             WHERE a.month = ${period.month} AND a.year = ${period.year}
+               AND fg.type = 'FG' AND fg.status = 'DISCONTINUE' AND fg.deleted_at IS NULL
+               AND EXISTS (
+                   SELECT 1 FROM production_recipe_lines l JOIN items c ON c.id = l.component_item_id
+                   WHERE l.recipe_item_id = fg.id AND ${COUNTED_ITEM_SQL}
+               )) AS anchors,
+            (SELECT COUNT(*) FROM rm_work_orders w
+             WHERE w.source = 'DISCONTINUE' AND w.item_id IS NOT NULL AND w.month = ${period.month} AND w.year = ${period.year}) AS work_orders
+    `);
+    return Number(row?.anchors ?? 0) + Number(row?.work_orders ?? 0);
+};
+
+/**
+ * BR14: the material CSV of one month (BOM, CRLF). ALL exports every filtered row up to the cap;
+ * SELECTED exports the chosen item ids and refuses an id that is no longer a material row (409).
+ * Both checks run before any row read: the candidate rows (ALL) or the selected ids (SELECTED), and the raw anchor and
+ * Work Order counts that the reads bound, so a month over the cap is refused here and never by a read (S18, S22).
+ * @param maxRows the cap; the report cap, lowered only by a test.
+ * @throws BadRequestError over the cap or without a period.
+ * @throws ConflictError when a selected item is no longer a material row.
+ */
+export const buildMaterialReportCsv = async (
+    db: DiscontinueDb,
+    request: RequestDiscontinueMaterialReportDTO,
+    maxRows: number = REPORT_MAX_ROWS,
+): Promise<Buffer> => {
     const query = request.query;
     if (!query) throw new BadRequestError("Periode wajib diisi");
     const period = { month: query.month, year: query.year };
-    assertReportSize(request.scope === "ALL" ? await countMaterialCandidates(db, period) : request.selected_ids.length);
-    let rows = filterAndSortMaterials(await loadMaterialRows(db, period), request.scope === "ALL" ? query : { sortBy: query.sortBy, order: query.order });
+    assertWithinMaxRows(request.scope === "ALL" ? await countMaterialCandidates(db, period) : request.selected_ids.length, maxRows);
+    assertWithinMaxRows(await countMaterialReadRows(db, period), maxRows);
+    let rows = filterAndSortMaterials(await loadMaterialRows(db, period, maxRows), request.scope === "ALL" ? query : { sortBy: query.sortBy, order: query.order });
     if (request.scope === "SELECTED") {
         const selected = new Set(request.selected_ids);
-        rows = rows.filter((row) => selected.has(row.rm_slug));
-        assertSelectedMembership(request.selected_ids, rows.map((row) => row.rm_slug));
+        rows = rows.filter((row) => selected.has(row.item_id));
+        assertSelectedMembership(request.selected_ids, rows.map((row) => row.item_id));
     }
     const columns = request.columns ?? [...DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS];
     const lines = [
@@ -399,9 +437,16 @@ export const buildMaterialReportCsv = async (db: DiscontinueDb, request: Request
     return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
 };
 
-/** BR12 in one read-only RepeatableRead transaction, so every read sees one snapshot. */
+/** S22: wait 10 s + run 45 s = 55 s, below the 60 s request timeout, so no query outlives the answer. */
+export const MATERIAL_REPORT_TX_OPTIONS = {
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    maxWait: REPORT_TX_MAX_WAIT_MS,
+    timeout: REPORT_TX_TIMEOUT_MS,
+};
+
+/** BR14 in one read-only RepeatableRead transaction, so every read sees one snapshot. */
 export const reportCsv = (request: RequestDiscontinueMaterialReportDTO): Promise<Buffer> =>
     prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         return buildMaterialReportCsv(tx, request);
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
+    }, MATERIAL_REPORT_TX_OPTIONS);

@@ -45,10 +45,10 @@ describe("prodev option query factory", () => {
             "adoptable-groups",
             { page: 1, take: 20 },
         ]);
-        expect(optionQueries.rmOptions({ page: 1, take: 20, search: "a" }).queryKey).not.toEqual(
-            optionQueries.rmOptions({ page: 1, take: 20 }).queryKey,
+        expect(optionQueries.componentOptions({ page: 1, take: 20, search: "a" }).queryKey).not.toEqual(
+            optionQueries.componentOptions({ page: 1, take: 20 }).queryKey,
         );
-        expect(optionQueries.referenceBom("fg-ref").queryKey).toEqual([PRODEV_OPTION_KEY, "reference-bom", "fg-ref"]);
+        expect(optionQueries.referenceRecipe(ID).queryKey).toEqual([PRODEV_OPTION_KEY, "reference-recipe", ID]);
         expect(optionQueries.referenceMembers(ID, { page: 1, take: 100 }).queryKey[0]).toBe(PRODEV_OPTION_KEY);
         expect(optionQueries.referenceGroups({ page: 1, take: 20 }).queryKey[0]).toBe(PRODEV_OPTION_KEY);
     });

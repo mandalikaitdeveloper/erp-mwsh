@@ -25,8 +25,8 @@ const ROUTE_PATH = "/forecast/discontinue";
 // 1. READ — a null input keeps the query idle (inactive tab, no FG chosen)
 export const useDiscontinueFg = (params: QueryDiscontinueFgDTO | null) => useQuery(discontinueQueries.fgList(params));
 
-export const useDiscontinueLoss = (fgSlug: string | null, period: QueryDiscontinuePeriodDTO) =>
-    useQuery(discontinueQueries.loss(fgSlug, period));
+export const useDiscontinueLoss = (fgItemId: string | null, period: QueryDiscontinuePeriodDTO) =>
+    useQuery(discontinueQueries.loss(fgItemId, period));
 
 // 2. WRITE — anchor upsert. The dialog maps field errors with handleApiFormError.
 export function useFormDiscontinueAnchor() {
@@ -50,9 +50,9 @@ export function useActionDiscontinueAnchorReset() {
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
 
-    return useMutation<ResponseDiscontinueAnchorResetDTO, ApiClientError, { fgSlug: string; period: QueryDiscontinuePeriodDTO }>({
+    return useMutation<ResponseDiscontinueAnchorResetDTO, ApiClientError, { fgItemId: string; period: QueryDiscontinuePeriodDTO }>({
         mutationKey: [DISCONTINUE_KEY, "anchor", "reset"],
-        mutationFn: ({ fgSlug, period }) => discontinueService.resetAnchor(fgSlug, period),
+        mutationFn: ({ fgItemId, period }) => discontinueService.resetAnchor(fgItemId, period),
         onSuccess: () => {
             setNotif({ title: "Anchor Discontinue", message: "Anchor berhasil direset" });
             void qc.invalidateQueries({ queryKey: [DISCONTINUE_KEY], type: "all" });

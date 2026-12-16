@@ -2,13 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { FG_BULK_STATUS_BLOCKED } from "@erp/shared/inventory/fg/fg.schema";
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
-import * as projectionService from "../../../modules/application/prodev/projection/projection.service.js";
 import { bulkUpsertFG, type BulkFGRow } from "../../../modules/application/inventory/fg/import/bulk/bulk.upsert.js";
 import { processFGImportJob } from "../../../modules/application/inventory/fg/import/queue/import.worker.js";
 import type { FGImportPreviewRow } from "../../../modules/application/inventory/fg/import/import.schema.js";
 import { ImportCacheService } from "../../../lib/utils/import.cache.js";
-import { ACTOR, cleanupProdev, createFg, createGroup, createRm, fgCode, PRDV } from "../../prodev/prodev.fixtures.js";
-import { seedProjection } from "../../prodev/prodev.seed.js";
+import { ACTOR, cleanupProdev, createFg, createGroup, fgCode, PRDV } from "../../prodev/prodev.fixtures.js";
 
 const KEY = "T14";
 const OPEN_FG_MESSAGE = "FG dipakai Proyeksi Prodev yang masih OPEN";
@@ -20,10 +18,20 @@ afterEach(async () => {
   await cleanupProdev();
 });
 
+// S9a (README Non-goals): the old FG guard keeps guarding the old `fg_id` members. Prodev no longer writes such a member, so
+// the fixture writes the old OPEN Projection straight to the tables, as the production data holds it until S12.
 async function seedOpenMember(suffix: string) {
-  const rm = await createRm(`${KEY}-${suffix}`, { barcode: `PRDV-${KEY}-${suffix}` });
-  const { projection, members } = await seedProjection(`${KEY} ${suffix}`, [{ key: `${KEY}${suffix}`, bom: [{ rm, quantity: 1 }] }]);
-  const member = members[0]!;
+  const referenceGroup = await createGroup(`${PRDV} ${KEY} ${suffix} Ref`);
+  const adoptedGroup = await createGroup(`${PRDV} ${KEY} ${suffix}`);
+  const reference = await createFg({ code: fgCode(`${KEY}${suffix}REF`), name: `${PRDV} ${KEY} REF`, status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
+  const member = await createFg({ code: fgCode(`${KEY}${suffix}`), name: `${PRDV} ${KEY}`, group_id: adoptedGroup.id, role: "SINGLE" });
+  const projection = await prisma.prodevProjection.create({
+    data: {
+      forecast_group_id: adoptedGroup.id, reference_group_id: referenceGroup.id, launch_month: 6, launch_year: 2031, horizon: 3,
+      group_adopted: true, created_by: ACTOR,
+      members: { create: [{ fg_id: member.id, reference_fg_id: reference.id }] },
+    },
+  });
   const param = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: member.id } });
   const group = await prisma.forecastGroup.findUniqueOrThrow({ where: { id: param.forecast_group_id ?? "" } });
   return { projection, member, param, group };
@@ -180,34 +188,6 @@ describe("FG import guard for an OPEN Prodev member (BR12, N11)", () => {
   });
 });
 
-describe("FG guard races (BR19, AB12, N2)", () => {
-  test.each(["single", "bulk"] as const)("a Prodev create racing a %s status change never leaves an ACTIVE member", async (mode) => {
-    for (let round = 0; round < 4; round++) {
-      const rm = await createRm(`${KEY}-race-${round}`);
-      const referenceGroup = await createGroup(`${PRDV} ${KEY} race ref ${round}`);
-      const reference = await createFg({ code: fgCode(`${KEY}RACE${round}REF`), name: `${PRDV} ref`, status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
-      const adoptedGroup = await createGroup(`${PRDV} ${KEY} race ${round}`);
-      const candidate = await createFg({ code: fgCode(`${KEY}RACE${round}`), name: `${PRDV} candidate`, group_id: adoptedGroup.id, role: "SINGLE" });
-
-      const [created, changed] = await Promise.allSettled([
-        projectionService.create({
-          group: { mode: "ADOPT", group_id: adoptedGroup.id, gender: "UNISEX" },
-          reference_group_id: referenceGroup.id,
-          launch_month: 6,
-          launch_year: 2031,
-          horizon: 3,
-          members: [{ fg_slug: candidate.slug, reference_fg_slug: reference.slug, bom: [{ rm_slug: rm.slug, quantity: 1, use_size_calc: false }] }],
-        }, ACTOR),
-        mode === "bulk"
-          ? fgService.changeBulkStatus({ slugs: [candidate.slug], status: "ACTIVE" }, ACTOR)
-          : fgService.changeStatus(candidate.slug, "ACTIVE", ACTOR),
-      ]);
-
-      expect([created.status, changed.status].filter((status) => status === "fulfilled")).toHaveLength(1);
-      const reason = (created.status === "rejected" ? created.reason : changed.status === "rejected" ? changed.reason : null) as { statusCode: number };
-      expect(reason.statusCode).toBe(created.status === "rejected" ? 400 : 409);
-      const openMembers = await prisma.prodevProjectionMember.count({ where: { fg_id: candidate.id, projection: { status: "OPEN" } } });
-      expect((await stored(candidate.id)).status === "ACTIVE" && openMembers > 0).toBe(false);
-    }
-  });
-});
+// The old "Prodev create racing an FG status change" block (BR19, AB12, N2) is gone: a Prodev save no longer reads or locks
+// `finish_goods` rows, so no create can race this guard. The item side of that race is proved by `projection.lock.test.ts`
+// (Projection save against an item status edit, N7) and by the item guard tests of T12.

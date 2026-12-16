@@ -1,18 +1,33 @@
 import { Prisma, type ForecastRole, type GENDER } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
-import { generateUniqueFGSlugs } from "../../../../lib/fg-slug.js";
-import { logger } from "../../../../lib/logger.js";
+import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../lib/locks.js";
 import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { normalizeForecastGroupName } from "../../../../lib/planning/settings.bootstrap.engine.js";
-import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
-import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
-import { REFERENCE_FG_WHERE, hasAdoptableMembers, loadSalesHistoryMonths, withFinishGood } from "../internal/prodev.fg.shared.js";
 import {
-    lockFgs, lockGroup, lockOpenProjection, projectionNotFound, staleProjection, type LockedProjection,
+    componentRefusals,
+    conversionIdsOf,
+    findBatchRecipeLoop,
+    normalizeLineUnits,
+    readConversionTrees,
+    recipeLoopError,
+    replaceRecipes,
+    unitOptionsByComponent,
+    type LockedItem,
+    type RecipeLineInput,
+    type RecipeWriteRow,
+    type UnitRefusal,
+} from "../../../../lib/recipe-write.js";
+import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
+import { createFgItems, type FgItemCreateRow } from "../../item/item-create.shared.js";
+import { abbreviationOf } from "../internal/prodev.code.utils.js";
+import { hasAdoptableMembers, loadSalesHistoryMonths } from "../internal/prodev.fg.shared.js";
+import {
+    lockGroup, lockItemsAndConversions, lockOpenProjection, projectionNotFound, staleProjection, type LockedProjection,
 } from "../internal/prodev.lock.shared.js";
 import { periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
+import { RECIPE_LINE_INCLUDE, recipeLineResponses } from "../internal/prodev.recipe-line.shared.js";
 import type {
     QueryProdevProjectionDTO,
     RequestProdevProjectionDTO,
@@ -29,13 +44,19 @@ import type {
 type Db = Prisma.TransactionClient;
 
 const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+// The reads of one request run in one REPEATABLE READ snapshot, as the production recipe reads (flow.md → Reads).
+const READ_OPTIONS = { ...TX_OPTIONS, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
+
+// Prodev reads item members only (S9a BR1): an old member row has `fg_id` and no `item_id` and never shows, counts, or locks.
+const ITEM_MEMBER = { item_id: { not: null } } satisfies Prisma.ProdevProjectionMemberWhereInput;
+const SKU_TAKEN_MESSAGE = "SKU sudah dipakai item lain";
 
 // ── Read model ───────────────────────────────────────────────────────────────
 
 const PROJECTION_INCLUDE = {
     forecast_group: { select: { name: true } },
     reference_group: { select: { name: true } },
-    _count: { select: { members: true } },
+    _count: { select: { members: { where: ITEM_MEMBER } } },
 } satisfies Prisma.ProdevProjectionInclude;
 
 type ProjectionRow = Prisma.ProdevProjectionGetPayload<{ include: typeof PROJECTION_INCLUDE }>;
@@ -45,12 +66,13 @@ type ProjectionCounts = { work_order_count: number; draft_work_order_count: numb
 const loadCounts = async (db: Db, ids: string[]): Promise<Map<string, ProjectionCounts>> => {
     const orders = await db.rMWorkOrder.groupBy({
         by: ["prodev_projection_id", "status"],
-        where: { prodev_projection_id: { in: ids } },
+        // BR1: an old Work Order (`rm_id`, no `item_id`) is never counted.
+        where: { prodev_projection_id: { in: ids }, item_id: { not: null } },
         _count: { _all: true },
     });
     const forecasts = await db.prodevForecast.groupBy({
         by: ["projection_id"],
-        where: { projection_id: { in: ids } },
+        where: { projection_id: { in: ids }, item_id: { not: null } },
         _count: { _all: true },
     });
     const withForecast = new Set(forecasts.map((row) => row.projection_id));
@@ -95,41 +117,49 @@ const toResponse = (
     ...(members ? { members } : {}),
 });
 
+/** The Projections that have an item member: an old Projection is unknown to Prodev (BR1, AC28). */
+const itemProjectionWhere = (id?: string): Prisma.ProdevProjectionWhereInput => ({
+    ...(id === undefined ? {} : { id }),
+    members: { some: ITEM_MEMBER },
+});
+
+/** Narrows the nullable item relations of an item member row; the `ITEM_MEMBER` filter makes both present. */
+const withItems = <T extends { item: object | null; reference_item: object | null }>(
+    rows: T[],
+): Array<T & { item: NonNullable<T["item"]>; reference_item: NonNullable<T["reference_item"]> }> =>
+    rows.flatMap((row) =>
+        row.item === null || row.reference_item === null ? [] : [{ ...row, item: row.item, reference_item: row.reference_item }]);
+
 const readDetail = async (db: Db, id: string): Promise<ResponseProdevProjectionDTO> => {
-    const row = await db.prodevProjection.findUnique({ where: { id }, include: PROJECTION_INCLUDE });
+    const row = await db.prodevProjection.findFirst({ where: itemProjectionWhere(id), include: PROJECTION_INCLUDE });
     if (!row) throw projectionNotFound();
     const counts = await loadCounts(db, [id]);
-    const members = await db.prodevProjectionMember.findMany({
-        where: { projection_id: id },
-        orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+    const rows = await db.prodevProjectionMember.findMany({
+        where: { projection_id: id, ...ITEM_MEMBER },
+        orderBy: [{ item: { sku: "asc" } }, { id: "asc" }],
         select: {
             fg_created: true,
-            fg: { select: { slug: true, code: true, name: true, gender: true, forecast_param: { select: { forecast_role: true } } } },
-            reference_fg: { select: { slug: true, code: true, name: true } },
+            item: { select: { id: true, sku: true, name: true, gender: true, forecast_params: { select: { forecast_role: true }, take: 1 } } },
+            reference_item: { select: { id: true, sku: true, name: true } },
         },
     });
+    const members = withItems(rows);
     const response = toResponse(row, counts.get(id), members.map((member) => ({
-        fg_slug: member.fg.slug,
-        fg_code: member.fg.code,
-        fg_name: member.fg.name,
-        role: member.fg.forecast_param?.forecast_role ?? null,
-        reference_fg_slug: member.reference_fg.slug,
-        reference_fg_code: member.reference_fg.code,
-        reference_fg_name: member.reference_fg.name,
+        item_id: member.item.id,
+        sku: member.item.sku,
+        name: member.item.name,
+        role: member.item.forecast_params[0]?.forecast_role ?? null,
+        reference_item_id: member.reference_item.id,
+        reference_sku: member.reference_item.sku,
+        reference_name: member.reference_item.name,
         fg_created: member.fg_created,
     })));
-    // Defaults for the edit modal: new FG of an edit start from these (BR24, N10).
+    // Defaults for the edit modal: new items of an edit start from these (BR4, old BR24).
     return {
         ...response,
-        default_abbreviation: defaultAbbreviation(members[0]?.fg.code),
-        gender: majorityGender(members.map((member) => member.fg.gender)),
+        default_abbreviation: members[0] ? abbreviationOf(members[0].item.sku) : null,
+        gender: majorityGender(members.flatMap((member) => (member.item.gender === null ? [] : [member.item.gender]))),
     };
-};
-
-/** The text after the first `-` of a FG code; null when the code has no `-` or nothing after it (BR24). */
-const defaultAbbreviation = (code: string | undefined): string | null => {
-    const dash = code?.indexOf("-") ?? -1;
-    return code && dash >= 0 && dash < code.length - 1 ? code.slice(dash + 1) : null;
 };
 
 /** Lists Projections with their counts. A fixed number of queries per page (6 measured), none per row. */
@@ -137,6 +167,7 @@ export const list = async (query: QueryProdevProjectionDTO): Promise<ResponsePro
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const where: Prisma.ProdevProjectionWhereInput = {
+        ...itemProjectionWhere(),
         ...(query.status ? { status: query.status } : {}),
         ...(query.search ? { forecast_group: { name: { contains: query.search, mode: "insensitive" } } } : {}),
     };
@@ -152,147 +183,129 @@ export const list = async (query: QueryProdevProjectionDTO): Promise<ResponsePro
     return { items: rows.map((row) => toResponse(row, counts.get(row.id))), total, page, take, query };
 };
 
-/** Returns one Projection with its members. Throws NotFoundError for an unknown id. */
+/** Returns one Projection with its members. Throws NotFoundError for an unknown id and for an old Projection. */
 export const detail = (id: string): Promise<ResponseProdevProjectionDTO> => readDetail(prisma, id);
 
-/** Returns the copied sales of every member. Throws NotFoundError for an unknown id. */
+/** Returns the copied sales of every member item. Throws NotFoundError for an unknown id and for an old Projection. */
 export const salesCopies = async (id: string): Promise<ResponseProdevSalesDTO> => {
-    const row = await prisma.prodevProjection.findUnique({
-        where: { id },
+    const row = await prisma.prodevProjection.findFirst({
+        where: itemProjectionWhere(id),
         select: {
             members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                where: ITEM_MEMBER,
+                orderBy: [{ item: { sku: "asc" } }, { id: "asc" }],
                 select: {
-                    fg: { select: { slug: true, code: true, name: true } },
-                    sales_copies: { orderBy: [{ year: "asc" }, { month: "asc" }], select: { year: true, month: true, qty: true } },
+                    item: { select: { id: true, sku: true, name: true } },
+                    item_sales_copies: { orderBy: [{ year: "asc" }, { month: "asc" }], select: { year: true, month: true, qty: true } },
                 },
             },
         },
     });
     if (!row) throw projectionNotFound();
     return {
-        members: row.members.map((member) => ({
-            fg_slug: member.fg.slug, fg_code: member.fg.code, fg_name: member.fg.name, months: member.sales_copies,
-        })),
+        members: row.members.flatMap((member) => (member.item === null ? [] : [{
+            item_id: member.item.id, sku: member.item.sku, name: member.item.name, months: member.item_sales_copies,
+        }])),
     };
 };
 
-/** Returns the BOM of every member. Throws NotFoundError for an unknown id. */
-export const memberBoms = async (id: string): Promise<ResponseProdevBomDTO> => {
-    const row = await prisma.prodevProjection.findUnique({
-        where: { id },
-        select: {
-            members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
-                select: {
-                    fg: {
-                        select: {
-                            slug: true, code: true, name: true,
-                            recipe: {
-                                select: {
-                                    items: {
-                                        orderBy: { id: "asc" },
-                                        select: {
-                                            quantity: true, use_size_calc: true,
-                                            rm: { select: { slug: true, name: true, barcode: true, unit: { select: { name: true } } } },
-                                        },
-                                    },
-                                },
-                            },
-                        },
-                    },
+/** Returns the recipe of every member item, with units (BR7). Throws NotFoundError for an unknown id and for an old Projection. */
+export const memberBoms = async (id: string): Promise<ResponseProdevBomDTO> =>
+    prisma.$transaction(async (tx) => {
+        const row = await tx.prodevProjection.findFirst({
+            where: itemProjectionWhere(id),
+            select: {
+                members: {
+                    where: ITEM_MEMBER,
+                    orderBy: [{ item: { sku: "asc" } }, { id: "asc" }],
+                    select: { item: { select: { id: true, sku: true, name: true } } },
                 },
             },
-        },
-    });
-    if (!row) throw projectionNotFound();
-    return {
-        members: row.members.map(({ fg }) => ({
-            fg_slug: fg.slug,
-            fg_code: fg.code,
-            fg_name: fg.name,
-            items: (fg.recipe?.items ?? []).map((item) => ({
-                rm_slug: item.rm.slug,
-                rm_name: item.rm.name,
-                rm_barcode: item.rm.barcode,
-                rm_unit: item.rm.unit?.name ?? null,
-                quantity: Number(item.quantity),
-                use_size_calc: item.use_size_calc,
+        });
+        if (!row) throw projectionNotFound();
+        const items = row.members.flatMap((member) => (member.item === null ? [] : [member.item]));
+        const lines = await tx.productionRecipeLine.findMany({
+            where: { recipe_item_id: { in: items.map((item) => item.id) } },
+            orderBy: { id: "asc" },
+            include: RECIPE_LINE_INCLUDE,
+        });
+        const trees = await readConversionTrees(tx, conversionIdsOf(lines.map((line) => line.component)));
+        const optionsByItem = unitOptionsByComponent(lines.map((line) => line.component), trees);
+        return {
+            members: items.map((item) => ({
+                item_id: item.id,
+                sku: item.sku,
+                name: item.name,
+                items: recipeLineResponses(item.id, lines.filter((line) => line.recipe_item_id === item.id), optionsByItem),
             })),
-        })),
-    };
-};
+        };
+    }, READ_OPTIONS);
 
-// ── Member preparation (BR1, BR2, BR15, BR19, BR23, BR25) ────────────────────
+// ── Member preparation (BR2–BR7, BR17, BR20) ─────────────────────────────────
 
 type SaveBody = Pick<RequestProdevProjectionDTO, "group" | "reference_group_id" | "members">;
 type RequestMember = RequestProdevProjectionMemberDTO;
-type NewFgMember = Extract<RequestMember, { code: string }>;
-type BomItem = RequestMember["bom"][number];
+type NewMember = Extract<RequestMember, { sku: string }>;
+type AdoptedMember = Extract<RequestMember, { item_id: string }>;
 
-type AdoptedMember = Extract<RequestMember, { fg_slug: string }>;
+const isNewMember = (member: RequestMember): member is NewMember => "sku" in member;
+const isAdoptedMember = (member: RequestMember): member is AdoptedMember => "item_id" in member;
 
-const isNewFgMember = (member: RequestMember): member is NewFgMember => "code" in member;
-const isAdoptedMember = (member: RequestMember): member is AdoptedMember => "fg_slug" in member;
+/** A member that Prodev writes. A new item is created before this shape is built, so `itemId` is always set. */
+type PreparedMember = { itemId: string; referenceItemId: string; lines: RecipeLineInput[]; created: boolean };
+type SaveResult = { detail: ResponseProdevProjectionDTO; createdSkus: string[]; trashedSkus: string[] };
+type TrashedItem = { id: string; sku: string };
 
-type PreparedMember = { fgId: string; referenceFgId: string; items: BomItem[]; created: boolean };
-type FgRef = { id: string; code: string };
-type SaveResult = { detail: ResponseProdevProjectionDTO; createdFgs: FgRef[]; deletedFgs: FgRef[] };
-
-/** What an edit changed besides the Projection: the FG that Prodev created and soft deleted. For the activity log (S02). */
-export type ProjectionChange = { projection: ResponseProdevProjectionDTO; createdFgCodes: string[]; deletedFgCodes: string[] };
+/** What an edit changed besides the Projection: the items that Prodev created and moved to Trash. For the activity log (S02). */
+export type ProjectionChange = { projection: ResponseProdevProjectionDTO; createdSkus: string[]; trashedSkus: string[] };
 
 const assertDistinctMembers = (members: RequestMember[]): void => {
-    const keys = members.map((member) => (isNewFgMember(member) ? `code:${member.code}` : `slug:${member.fg_slug}`));
-    if (new Set(keys).size !== keys.length) {
-        throw new BadRequestError("FG yang sama tidak boleh muncul di dua baris");
-    }
-};
-
-const assertReferenceGroup = async (tx: Db, groupId: string): Promise<void> => {
-    const eligible = await tx.finishGoodForecastParam.findFirst({
-        where: { forecast_group_id: groupId, item_id: null, fg: REFERENCE_FG_WHERE },
-        select: { fg_id: true },
-    });
-    if (!eligible) throw new BadRequestError("Grup referensi tidak valid atau tidak punya FG ACTIVE/FAVOURITE");
+    const keys = members.map((member) => (isNewMember(member) ? `sku:${member.sku}` : `item:${member.item_id}`));
+    if (new Set(keys).size !== keys.length) throw new BadRequestError("Item yang sama tidak boleh muncul di dua baris");
 };
 
 const REFERENCE_SELECT = {
-    id: true, slug: true, is_others: true, description: true, size_id: true, category_id: true, unit_id: true,
-    forecast_param: {
+    id: true, sku: true, is_others: true, description: true, size_id: true, category_id: true, unit_id: true, unit_conversion_id: true,
+    forecast_params: {
+        take: 1,
         select: {
             forecast_group_id: true, forecast_role: true, z_value: true, lead_time: true,
             reference_distribution_percentage: true, distribution_percentage: true, safety_percentage: true,
         },
     },
-} satisfies Prisma.FinishGoodSelect;
+} satisfies Prisma.ItemSelect;
 
-type ReferenceFg = Prisma.FinishGoodGetPayload<{ select: typeof REFERENCE_SELECT }>;
+type ReferenceItem = Prisma.ItemGetPayload<{ select: typeof REFERENCE_SELECT }>;
 
-/** Reads the reference FG of the rows in one query; each must sit in the reference group (BR2). */
-const resolveReferences = async (tx: Db, body: SaveBody): Promise<Map<string, ReferenceFg>> => {
-    await assertReferenceGroup(tx, body.reference_group_id);
-    const slugs = [...new Set(body.members.map((member) => member.reference_fg_slug))];
-    const found = await tx.finishGood.findMany({ where: { ...REFERENCE_FG_WHERE, slug: { in: slugs } }, select: REFERENCE_SELECT });
-    const bySlug = new Map(
-        found.filter((fg) => fg.forecast_param?.forecast_group_id === body.reference_group_id).map((fg) => [fg.slug, fg]),
-    );
-    for (const slug of slugs) {
-        if (!bySlug.has(slug)) throw new BadRequestError(`FG referensi ${slug} tidak valid`);
+const invalidReference = (label: string) => new BadRequestError(`FG referensi ${label} tidak valid`);
+
+/**
+ * Reads the reference items of the rows in one query. Each must be an ACTIVE FG item, not in Trash, in the reference
+ * group (BR2). The status comes from the locked rows, never from an earlier read (L354).
+ */
+const resolveReferences = async (tx: Db, body: SaveBody, locked: Map<string, LockedItem>): Promise<Map<string, ReferenceItem>> => {
+    const ids = [...new Set(body.members.map((member) => member.reference_item_id))];
+    for (const id of ids) {
+        const item = locked.get(id);
+        if (!item || item.type !== "FG" || item.deleted_at !== null || item.status !== "ACTIVE") throw invalidReference(item?.sku ?? id);
     }
-    return bySlug;
+    const found = await tx.item.findMany({ where: { id: { in: ids } }, select: REFERENCE_SELECT });
+    const byId = new Map(found.map((item) => [item.id, item]));
+    for (const id of ids) {
+        const item = byId.get(id);
+        if (!item || item.forecast_params[0]?.forecast_group_id !== body.reference_group_id) throw invalidReference(item?.sku ?? id);
+    }
+    return byId;
 };
 
-/** The role of a new FG is the role of its reference row; an Others or role-less reference offers none (BR23). */
-const newFgRole = (reference: ReferenceFg): ForecastRole => {
-    const role = reference.forecast_param?.forecast_role ?? null;
-    if (reference.is_others || role === null) {
-        throw new BadRequestError(`FG referensi ${reference.slug} tidak bisa dipakai untuk FG baru`);
-    }
+/** The role of a new item is the role of its reference row; an Others or role-less reference offers none (BR3). */
+const newItemRole = (reference: ReferenceItem): ForecastRole => {
+    const role = reference.forecast_params[0]?.forecast_role ?? null;
+    if (reference.is_others || role === null) throw new BadRequestError(`FG referensi ${reference.sku} tidak bisa dipakai untuk item baru`);
     return role;
 };
 
-/** The gender that most FG have; UNISEX on a tie (BR24). */
+/** The gender that most items have; UNISEX on a tie (old BR24). */
 const majorityGender = (genders: GENDER[]): GENDER => {
     const counts = new Map<GENDER, number>();
     for (const gender of genders) counts.set(gender, (counts.get(gender) ?? 0) + 1);
@@ -300,209 +313,194 @@ const majorityGender = (genders: GENDER[]): GENDER => {
     return !top || (runnerUp && runnerUp[1] === top[1]) ? "UNISEX" : top[0];
 };
 
-type NewFgRow = { member: NewFgMember; reference: ReferenceFg; role: ForecastRole };
 type GroupTarget = { id: string; name: string; gender: GENDER };
 
-/** Writes the new FG and their forecast params: one read of slugs, one insert, one insert (N3, N4). */
-const createFgs = async (
-    tx: Db,
-    rows: NewFgRow[],
-    group: GroupTarget,
-    actorEmail: string,
-): Promise<Map<string, PreparedMember>> => {
-    if (rows.length === 0) return new Map();
-    const slugs = await generateUniqueFGSlugs(tx, rows.map(() => group.name));
-    const created = await tx.finishGood.createManyAndReturn({
-        data: rows.map(({ member, reference }, index) => ({
-            code: member.code,
-            slug: slugs[index]!,
-            name: group.name,
-            gender: group.gender,
-            status: "NEW_LAUNCHING" as const,
-            is_others: false,
-            description: reference.description,
-            size_id: reference.size_id,
-            category_id: reference.category_id,
-            unit_id: reference.unit_id,
-            updated_by: actorEmail,
-        })),
-        select: { id: true, code: true },
-    });
-    const idByCode = new Map(created.map((fg) => [fg.code, fg.id]));
-    await tx.finishGoodForecastParam.createMany({
-        data: rows.map(({ member, reference, role }) => ({
-            fg_id: idByCode.get(member.code)!,
-            forecast_group_id: group.id,
-            forecast_role: role,
-            z_value: reference.forecast_param?.z_value ?? null,
-            lead_time: reference.forecast_param?.lead_time ?? null,
-            reference_distribution_percentage: reference.forecast_param?.reference_distribution_percentage ?? null,
-            distribution_percentage: reference.forecast_param?.distribution_percentage ?? 0,
-            safety_percentage: reference.forecast_param?.safety_percentage ?? 0,
-        })),
-    });
-    return new Map(rows.map(({ member, reference }) => [
-        member.code,
-        { fgId: idByCode.get(member.code)!, referenceFgId: reference.id, items: member.bom, created: true },
-    ]));
+/** The SKU rule (BR4): a taken SKU, a trashed one included, is a 400 with the row path of each taken row. */
+const assertSkusFree = async (tx: Db, members: RequestMember[]): Promise<void> => {
+    const skus = members.filter(isNewMember).map((member) => member.sku);
+    if (skus.length === 0) return;
+    const rows = await tx.item.findMany({ where: { sku: { in: skus } }, select: { sku: true } });
+    const taken = new Set(rows.map((row) => row.sku));
+    const details = members.flatMap((member, index) =>
+        isNewMember(member) && taken.has(member.sku) ? [{ path: ["members", index, "sku"], message: SKU_TAKEN_MESSAGE }] : []);
+    if (details.length > 0) throw new ValidationError(SKU_TAKEN_MESSAGE, details, 400);
 };
 
-/** Locks the BOM materials `FOR SHARE` in id order and returns their ids (BR15, BR19). */
-const lockMaterials = async (tx: Db, members: RequestMember[]): Promise<Map<string, string>> => {
-    const rmSlugs = [...new Set(members.flatMap((member) => member.bom.map((item) => item.rm_slug)))];
-    const rms = await tx.$queryRaw<Array<{ id: string; slug: string }>>(Prisma.sql`
-        SELECT id, slug FROM "raw_materials"
-        WHERE slug IN (${Prisma.join(rmSlugs)}) AND is_others = false AND deleted_at IS NULL
-        ORDER BY id FOR SHARE`);
-    if (rms.length !== rmSlugs.length) throw new BadRequestError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
-    return new Map(rms.map((rm) => [rm.slug, rm.id]));
+type NewItemRow = { member: NewMember; reference: ReferenceItem; role: ForecastRole };
+
+/** Writes the new FG items and their forecast params through the batched helper: 2 statements whatever the row count (BR3, D09). */
+const createItems = async (tx: Db, rows: NewItemRow[], group: GroupTarget, actorEmail: string): Promise<Map<string, string>> => {
+    const data = rows.map(({ member, reference, role }): FgItemCreateRow => {
+        const params = reference.forecast_params[0];
+        return {
+            item: {
+                sku: member.sku,
+                name: group.name,
+                category_id: reference.category_id,
+                unit_id: reference.unit_id,
+                unit_conversion_id: reference.unit_conversion_id,
+                description: reference.description,
+                plan_purchase: false,
+                size_id: reference.size_id,
+                gender: group.gender,
+                status: "NEW_LAUNCHING",
+                is_others: false,
+            },
+            forecast: {
+                forecast_group_id: group.id,
+                forecast_role: role,
+                z_value: params?.z_value,
+                lead_time: params?.lead_time,
+                safety_percentage: params?.safety_percentage,
+                reference_distribution_percentage: params?.reference_distribution_percentage,
+                distribution_percentage: params?.distribution_percentage,
+            },
+        };
+    });
+    const created = await createFgItems(tx, data, actorEmail);
+    return new Map(created.map((item) => [item.sku, item.id]));
 };
 
-type AdoptedGroup = GroupTarget & { fgs: Array<{ id: string; slug: string; code: string }> };
+/** The 400 of a component that the item recipe refuses, with the member and the line index (BR7). */
+const refuseComponents = (members: PreparedMember[], locked: Map<string, LockedItem>): void => {
+    const lines = members.flatMap((member, memberIndex) =>
+        componentRefusals(member.itemId, member.lines, locked).map((refusal) => ({ member: memberIndex, ...refusal })));
+    if (lines.length > 0) {
+        throw new ValidationError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid", { lines }, 400, "INVALID_RECIPE_COMPONENT");
+    }
+};
+
+/** Normalizes the line units of every member (BR37, BR38) and names each refused line by member and index. */
+const normalizeMemberUnits = (
+    members: PreparedMember[],
+    locked: Map<string, LockedItem>,
+    trees: Awaited<ReturnType<typeof readConversionTrees>>,
+): PreparedMember[] => {
+    const refusals: Array<UnitRefusal & { member: number }> = [];
+    const normalized = members.map((member, memberIndex) => {
+        try {
+            return { ...member, lines: normalizeLineUnits(member.lines, locked, trees) };
+        } catch (error) {
+            if (!(error instanceof ValidationError) || error.code !== "INVALID_RECIPE_UNIT") throw error;
+            const detail = error.details as { lines: UnitRefusal[] };
+            refusals.push(...detail.lines.map((line) => ({ member: memberIndex, index: line.index })));
+            return member;
+        }
+    });
+    if (refusals.length > 0) throw new ValidationError("Satuan tidak ada di konversi bahan", { lines: refusals }, 400, "INVALID_RECIPE_UNIT");
+    return normalized;
+};
+
+const recipeLinesOf = (member: RequestMember): RecipeLineInput[] =>
+    member.bom.map((line) => ({
+        component_item_id: line.component_item_id,
+        quantity: line.quantity,
+        unit_id: line.unit_id ?? null,
+        use_size_calc: line.use_size_calc ?? false,
+    }));
 
 /**
- * Locks the group, then its FG in id order (N1, BR19), then reads the group again and checks BR25:
- * no Projection uses it, 1 to 20 members, every member live, non-Others, and NEW_LAUNCHING.
+ * Locks the touched items and conversions (BR20), refuses a bad component, normalizes units, runs the one loop check over
+ * every member, then writes all member recipes in 4 statements (BR7, D09). The caller holds the graph lock and has created
+ * the new items, so every member has its id. `locked` holds the rows of every existing touched item.
  */
-const loadAdoptedGroup = async (tx: Db, groupId: string, gender: GENDER): Promise<AdoptedGroup> => {
-    if (!(await lockGroup(tx, groupId))) throw new NotFoundError("Grup yang dipakai tidak ditemukan");
-    const params = await tx.finishGoodForecastParam.findMany({
-        where: { forecast_group_id: groupId, item_id: null },
-        select: { fg_id: true },
-        take: MAX_PRODEV_MEMBERS + 1,
-    });
-    await lockFgs(tx, [], params.flatMap((param) => (param.fg_id === null ? [] : [param.fg_id])));
-    // Read after the locks: a writer that changed a status committed first (AB18).
-    const group = await tx.forecastGroup.findUniqueOrThrow({
-        where: { id: groupId },
-        select: {
-            name: true,
-            prodev_projection: { select: { id: true } },
-            members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
-                take: MAX_PRODEV_MEMBERS + 1,
-                select: { fg: { select: { id: true, slug: true, code: true, status: true, deleted_at: true, is_others: true } } },
-            },
-        },
-    });
-    if (group.prodev_projection) throw new ConflictError("Grup sudah dipakai Proyeksi lain");
-    const fgs = withFinishGood(group.members).map((member) => member.fg);
-    // A member without an FG is an item row (S8): the group is not adoptable (BR5).
-    if (fgs.length !== group.members.length || !hasAdoptableMembers(fgs)) {
-        throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching`);
-    }
-    return { id: groupId, name: group.name, gender, fgs };
+const writeMemberRecipes = async (
+    tx: Db,
+    members: PreparedMember[],
+    locked: Map<string, LockedItem>,
+    actorEmail: string,
+): Promise<void> => {
+    const conversionIds = conversionIdsOf(members.flatMap((member) => member.lines.map((line) => locked.get(line.component_item_id))));
+    const trees = await readConversionTrees(tx, conversionIds);
+    const normalized = normalizeMemberUnits(members, locked, trees);
+    const writes: RecipeWriteRow[] = normalized.map((member) => ({ itemId: member.itemId, items: member.lines }));
+    const loop = await findBatchRecipeLoop(tx, writes);
+    if (loop) throw await recipeLoopError(tx, loop);
+    await replaceRecipes(tx, writes, actorEmail);
 };
 
 // ── Member writes ────────────────────────────────────────────────────────────
 
-/** Replaces the BOM of each member, as the Recipe write does (BR15). The FG and RM rows are locked already. */
-const replaceBoms = async (
-    tx: Db,
-    members: PreparedMember[],
-    rmIdBySlug: Map<string, string>,
-    actorEmail: string,
-): Promise<void> => {
-    const fgIds = members.map((member) => member.fgId);
-    await tx.fGRecipe.createMany({ data: fgIds.map((fg_id) => ({ fg_id, updated_by: actorEmail })), skipDuplicates: true });
-    await tx.fGRecipe.updateMany({ where: { fg_id: { in: fgIds } }, data: { updated_by: actorEmail } });
-    await tx.fGRecipeItem.deleteMany({ where: { fg_id: { in: fgIds } } });
-    await tx.fGRecipeItem.createMany({
-        data: members.flatMap((member) => member.items.map((item) => ({
-            fg_id: member.fgId,
-            rm_id: rmIdBySlug.get(item.rm_slug)!,
-            quantity: item.quantity,
-            use_size_calc: item.use_size_calc ?? false,
-        }))),
-    });
-};
-
-/** Copies the reference sales of the months before the launch month, zero months included (BR3). */
+/** Copies the reference sales of the months before the launch month, zero months included (BR6). */
 const copySales = async (
     tx: Db,
     projectionId: string,
-    members: Array<Pick<PreparedMember, "fgId" | "referenceFgId">>,
+    members: Array<Pick<PreparedMember, "itemId" | "referenceItemId">>,
     launch: { year: number; month: number },
 ): Promise<void> => {
     if (members.length === 0) return;
     const periods = periodsBefore(launch, await loadSalesHistoryMonths(tx));
-    const referenceIds = [...new Set(members.map((member) => member.referenceFgId))];
-    const sums = await tx.fGIssuance.groupBy({
-        by: ["fg_id", "year", "month"],
+    const referenceIds = [...new Set(members.map((member) => member.referenceItemId))];
+    const sums = await tx.itemIssuance.groupBy({
+        by: ["item_id", "year", "month"],
         _sum: { qty: true },
-        where: { fg_id: { in: referenceIds }, OR: periods.map((period) => ({ year: period.year, month: period.month })) },
+        where: { item_id: { in: referenceIds }, OR: periods.map((period) => ({ year: period.year, month: period.month })) },
     });
-    const qtyByKey = new Map(sums.map((row) => [`${row.fg_id}|${periodKey(row)}`, Number(row._sum.qty ?? 0)]));
-    await tx.prodevSalesCopy.deleteMany({ where: { fg_id: { in: members.map((member) => member.fgId) } } });
+    const qtyByKey = new Map(sums.map((row) => [`${row.item_id}|${periodKey(row)}`, Number(row._sum.qty ?? 0)]));
+    await tx.prodevSalesCopy.deleteMany({ where: { item_id: { in: members.map((member) => member.itemId) } } });
     await tx.prodevSalesCopy.createMany({
         data: members.flatMap((member) => periods.map((period) => ({
             projection_id: projectionId,
-            fg_id: member.fgId,
+            item_id: member.itemId,
             year: period.year,
             month: period.month,
-            qty: qtyByKey.get(`${member.referenceFgId}|${periodKey(period)}`) ?? 0,
+            qty: qtyByKey.get(`${member.referenceItemId}|${periodKey(period)}`) ?? 0,
         }))),
     });
 };
 
-// ── Save errors and the sheet sync (BR24, BR27, N2, N3, N5) ──────────────────
+/** The rows of the member table of one Projection: both item keys carry their type FG (CHECKs, ADR 0029). */
+const memberRows = (projectionId: string, members: Array<{ itemId: string; referenceItemId: string; created: boolean }>) =>
+    members.map((member) => ({
+        projection_id: projectionId,
+        item_id: member.itemId,
+        item_type: "FG" as const,
+        reference_item_id: member.referenceItemId,
+        reference_item_type: "FG" as const,
+        fg_created: member.created,
+    }));
 
-const MAX_SAVE_ATTEMPTS = 3;
+/**
+ * Moves the items that Prodev created to the item Trash and clears their group and role (BR17, ID6). The recipe stays; the
+ * item page can restore. A trashed item has no member row any more, so the permanent delete is allowed later.
+ */
+const trashCreatedItems = async (tx: Db, items: TrashedItem[], actorEmail: string): Promise<void> => {
+    if (items.length === 0) return;
+    const ids = items.map((item) => item.id);
+    await tx.item.updateMany({ where: { id: { in: ids } }, data: { deleted_at: new Date(), version: { increment: 1 }, updated_by: actorEmail } });
+    await tx.finishGoodForecastParam.updateMany({ where: { item_id: { in: ids } }, data: { forecast_group_id: null, forecast_role: null } });
+};
+
+// ── Save errors (BR3, BR4) ───────────────────────────────────────────────────
 
 const mapConflict = (error: unknown): never => {
     if (isPrismaUniqueErrorOn(error, "name_key")) throw new ConflictError("Nama grup sudah dipakai");
-    if (isPrismaUniqueError(error)) throw new ConflictError("FG sudah dipakai Proyeksi lain");
+    if (isPrismaUniqueError(error)) throw new ConflictError("Item sudah dipakai Proyeksi lain");
     throw error;
 };
 
-/** Reads which request codes exist and names their rows, as the FG builder does (N2). */
-const codeTakenError = async (members: RequestMember[]): Promise<Error> => {
-    const codes = members.filter(isNewFgMember).map((member) => member.code);
-    const rows = await prisma.finishGood.findMany({ where: { code: { in: codes } }, select: { code: true } });
-    const taken = new Set(rows.map((row) => row.code));
+/** A SKU that a parallel save took after the read of `assertSkusFree`: names the rows as the read does, else asks to retry (D13). */
+const skuTakenError = async (members: RequestMember[]): Promise<Error> => {
+    const skus = members.filter(isNewMember).map((member) => member.sku);
+    const rows = await prisma.item.findMany({ where: { sku: { in: skus } }, select: { sku: true } });
+    const taken = new Set(rows.map((row) => row.sku));
     const details = members.flatMap((member, index) =>
-        isNewFgMember(member) && taken.has(member.code) ? [{ path: ["members", index, "code"], message: "Kode FG sudah dipakai" }] : []);
-    return details.length > 0
-        ? new ValidationError("Kode FG sudah dipakai", details, 400)
-        : new BadRequestError("Kode FG bentrok dengan proses lain. Coba lagi.");
+        isNewMember(member) && taken.has(member.sku) ? [{ path: ["members", index, "sku"], message: SKU_TAKEN_MESSAGE }] : []);
+    return details.length > 0 ? new ValidationError(SKU_TAKEN_MESSAGE, details, 400) : new BadRequestError("SKU bentrok dengan proses lain. Coba lagi.");
 };
 
-/**
- * Runs a save. A taken code is a 400 with the row paths. A slug that a parallel save took first runs the
- * save again with a new slug read, at most 3 attempts (N3). Never retries on a code.
- */
-const saveWithRetry = async <T>(save: () => Promise<T>, members: RequestMember[], attempt = 1): Promise<T> => {
+const runSave = async <T>(save: () => Promise<T>, members: RequestMember[]): Promise<T> => {
     try {
         return await save();
     } catch (error) {
-        if (isPrismaUniqueErrorOn(error, "slug")) {
-            if (attempt >= MAX_SAVE_ATTEMPTS) throw new BadRequestError("Slug FG bentrok dengan proses lain. Coba lagi.");
-            return saveWithRetry(save, members, attempt + 1);
-        }
-        if (isPrismaUniqueErrorOn(error, "code")) throw await codeTakenError(members);
+        if (isPrismaUniqueErrorOn(error, "sku")) throw await skuTakenError(members);
         return mapConflict(error);
-    }
-};
-
-/** Queues the FG sheet sync of each FG after the commit. An enqueue error is logged and never fails the save (BR27). */
-const enqueueSheetSync = (action: "upsert" | "delete", fgIds: string[]): void => {
-    for (const fgId of fgIds) {
-        void enqueueFGSheetSync({ action, fgId }).catch((error: unknown) => {
-            logger.error("Prodev: FG sheet sync enqueue failed", { fgId, action, error: error instanceof Error ? error.message : String(error) });
-        });
     }
 };
 
 // ── Writes ───────────────────────────────────────────────────────────────────
 
-/** Soft deletes FG that Prodev created and clears their group and role, as an FG page ungroup does (BR26, N6). The BOM stays; the FG page can restore. */
-const softDeleteCreatedFgs = async (tx: Db, fgIds: string[], actorEmail: string): Promise<void> => {
-    if (fgIds.length === 0) return;
-    await tx.finishGood.updateMany({ where: { id: { in: fgIds } }, data: { deleted_at: new Date(), updated_by: actorEmail } });
-    await tx.finishGoodForecastParam.updateMany({ where: { fg_id: { in: fgIds } }, data: { forecast_group_id: null, forecast_role: null } });
-};
-
-/** The group mode and the adopted group never change on edit (BR25). */
+/** The group mode and the adopted group never change on edit (old BR25). */
 const assertSameGroup = (locked: LockedProjection, group: RequestProdevProjectionDTO["group"]): void => {
     const sameMode = locked.group_adopted ? group.mode === "ADOPT" : group.mode === "NEW";
     if (!sameMode || (group.mode === "ADOPT" && group.group_id !== locked.forecast_group_id)) {
@@ -510,31 +508,97 @@ const assertSameGroup = (locked: LockedProjection, group: RequestProdevProjectio
     }
 };
 
+const createGroup = async (tx: Db, group: RequestProdevProjectionDTO["group"], actorEmail: string): Promise<GroupTarget> => {
+    // The caller creates a group only for the mode NEW; an adopted group is loaded instead.
+    if (group.mode !== "NEW") throw new BadRequestError("Mode grup tidak valid");
+    const created = await tx.forecastGroup.create({
+        data: { name: group.name, name_key: normalizeForecastGroupName(group.name), created_by: actorEmail, updated_by: actorEmail },
+    });
+    return { id: created.id, name: created.name, gender: group.gender };
+};
+
+type AdoptedGroup = { id: string; name: string; itemIds: string[] };
+
+/**
+ * Locks the group (BR20) and reads the ids of its member items. The group and its members are checked again after the item
+ * locks, in `assertAdoptable`: a writer that changed a status committed first.
+ */
+const lockAdoptedGroup = async (tx: Db, groupId: string): Promise<{ itemIds: string[]; paramCount: number }> => {
+    if (!(await lockGroup(tx, groupId))) throw new NotFoundError("Grup yang dipakai tidak ditemukan");
+    const params = await tx.finishGoodForecastParam.findMany({
+        where: { forecast_group_id: groupId },
+        select: { item_id: true },
+        take: MAX_PRODEV_MEMBERS + 1,
+    });
+    return { itemIds: params.flatMap((param) => (param.item_id === null ? [] : [param.item_id])), paramCount: params.length };
+};
+
+/** BR5 on the locked rows: no Projection uses the group; 1 to 20 members, each live, non-Others, and NEW_LAUNCHING. */
+const assertAdoptable = async (
+    tx: Db,
+    groupId: string,
+    group: { itemIds: string[]; paramCount: number },
+    locked: Map<string, LockedItem>,
+    gender: GENDER,
+): Promise<AdoptedGroup & { gender: GENDER }> => {
+    const row = await tx.forecastGroup.findUniqueOrThrow({ where: { id: groupId }, select: { name: true, prodev_projection: { select: { id: true } } } });
+    if (row.prodev_projection) throw new ConflictError("Grup sudah dipakai Proyeksi lain");
+    const members = group.itemIds.flatMap((id) => (locked.has(id) ? [locked.get(id)!] : []));
+    // A parameter row without an item is an old FG: the group is not adoptable (BR5).
+    if (group.paramCount !== group.itemIds.length || members.length !== group.itemIds.length || !hasAdoptableMembers(members)) {
+        throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching`);
+    }
+    return { id: groupId, name: row.name, itemIds: group.itemIds, gender };
+};
+
+/** The ids of every existing item that one save touches: members, group items, references, and components (BR20). */
+const touchedItemIds = (body: SaveBody, extra: string[]): string[] => [
+    ...extra,
+    ...body.members.filter(isAdoptedMember).map((member) => member.item_id),
+    ...body.members.map((member) => member.reference_item_id),
+    ...body.members.flatMap((member) => member.bom.map((line) => line.component_item_id)),
+];
+
+const memberLabel = (locked: Map<string, LockedItem>, id: string): string => locked.get(id)?.sku ?? id;
+
+/**
+ * Creates a Projection in the given transaction. Lock order (BR20): graph lock, group, every touched item and its
+ * conversions in one pass, then the writes.
+ */
 const createInTransaction = async (tx: Db, data: RequestProdevProjectionDTO, actorEmail: string): Promise<SaveResult> => {
     const { group: groupMode } = data;
-    const requestedSlugs = data.members.filter(isAdoptedMember).map((member) => member.fg_slug);
-    const adopted = groupMode.mode === "ADOPT" ? await loadAdoptedGroup(tx, groupMode.group_id, groupMode.gender) : null;
-    const adoptedIdBySlug = new Map((adopted?.fgs ?? []).map((fg) => [fg.slug, fg.id]));
-    if (!adopted && requestedSlugs.length > 0) throw new BadRequestError("Grup baru hanya boleh berisi FG baru dari kode");
-    for (const slug of requestedSlugs) {
-        if (!adoptedIdBySlug.has(slug)) throw new BadRequestError(`FG ${slug} bukan anggota grup yang dipakai`);
+    await takeDomainLock(tx, PRODUCTION_RECIPE_GRAPH);
+    const adoptedRead = groupMode.mode === "ADOPT" ? await lockAdoptedGroup(tx, groupMode.group_id) : null;
+    const locked = await lockItemsAndConversions(tx, touchedItemIds(data, adoptedRead?.itemIds ?? []));
+    const adopted = groupMode.mode === "ADOPT" && adoptedRead
+        ? await assertAdoptable(tx, groupMode.group_id, adoptedRead, locked, groupMode.gender)
+        : null;
+
+    const requestedIds = data.members.filter(isAdoptedMember).map((member) => member.item_id);
+    if (!adopted && requestedIds.length > 0) throw new BadRequestError("Grup baru hanya boleh berisi item baru dari SKU");
+    for (const id of requestedIds) {
+        if (!adopted?.itemIds.includes(id)) throw new BadRequestError(`Item ${memberLabel(locked, id)} bukan anggota grup yang dipakai`);
     }
-    for (const fg of adopted?.fgs ?? []) {
-        if (!requestedSlugs.includes(fg.slug)) throw new BadRequestError(`FG ${fg.code} adalah anggota grup dan wajib ikut Proyeksi`);
+    for (const id of adopted?.itemIds ?? []) {
+        if (!requestedIds.includes(id)) throw new BadRequestError(`Item ${memberLabel(locked, id)} adalah anggota grup dan wajib ikut Proyeksi`);
     }
 
-    const references = await resolveReferences(tx, data);
-    const newRows = data.members.filter(isNewFgMember).map((member) => {
-        const reference = references.get(member.reference_fg_slug)!;
-        return { member, reference, role: newFgRole(reference) };
+    const references = await resolveReferences(tx, data, locked);
+    const newRows = data.members.filter(isNewMember).map((member) => {
+        const reference = references.get(member.reference_item_id)!;
+        return { member, reference, role: newItemRole(reference) };
     });
-    const rmIdBySlug = await lockMaterials(tx, data.members);
+    await assertSkusFree(tx, data.members);
 
     const group: GroupTarget = adopted ?? await createGroup(tx, groupMode, actorEmail);
-    const createdByCode = await createFgs(tx, newRows, group, actorEmail);
-    const members = data.members.map((member): PreparedMember => isNewFgMember(member)
-        ? createdByCode.get(member.code)!
-        : { fgId: adoptedIdBySlug.get(member.fg_slug)!, referenceFgId: references.get(member.reference_fg_slug)!.id, items: member.bom, created: false });
+    const idBySku = await createItems(tx, newRows, group, actorEmail);
+    const members = data.members.map((member): PreparedMember => ({
+        itemId: isNewMember(member) ? idBySku.get(member.sku)! : member.item_id,
+        referenceItemId: member.reference_item_id,
+        lines: recipeLinesOf(member),
+        created: isNewMember(member),
+    }));
+    refuseComponents(members, locked);
 
     const projection = await tx.prodevProjection.create({
         data: {
@@ -547,44 +611,24 @@ const createInTransaction = async (tx: Db, data: RequestProdevProjectionDTO, act
             created_by: actorEmail,
         },
     });
-    await tx.prodevProjectionMember.createMany({
-        data: members.map((member) => ({
-            projection_id: projection.id, fg_id: member.fgId, reference_fg_id: member.referenceFgId, fg_created: member.created,
-        })),
-    });
-    await replaceBoms(tx, members, rmIdBySlug, actorEmail);
+    await tx.prodevProjectionMember.createMany({ data: memberRows(projection.id, members) });
+    await writeMemberRecipes(tx, members, locked, actorEmail);
     await copySales(tx, projection.id, members, { year: data.launch_year, month: data.launch_month });
-    return { detail: await readDetail(tx, projection.id), createdFgs: refsOf(members, createdByCode), deletedFgs: [] };
+    return {
+        detail: await readDetail(tx, projection.id),
+        createdSkus: newRows.map((row) => row.member.sku),
+        trashedSkus: [],
+    };
 };
 
-/** The id and code of the FG that Prodev created in this save, in request order. */
-const refsOf = (members: PreparedMember[], createdByCode: Map<string, PreparedMember>): FgRef[] => {
-    const idByCode = new Map([...createdByCode].map(([code, member]) => [member.fgId, code]));
-    return members.flatMap((member) => (member.created ? [{ id: member.fgId, code: idByCode.get(member.fgId)! }] : []));
-};
-
-const createGroup = async (
-    tx: Db,
-    group: RequestProdevProjectionDTO["group"],
-    actorEmail: string,
-): Promise<GroupTarget> => {
-    // The caller creates a group only for the mode NEW; an adopted group is loaded instead.
-    if (group.mode !== "NEW") throw new BadRequestError("Mode grup tidak valid");
-    const created = await tx.forecastGroup.create({
-        data: { name: group.name, name_key: normalizeForecastGroupName(group.name), created_by: actorEmail, updated_by: actorEmail },
-    });
-    return { id: created.id, name: created.name, gender: group.gender };
-};
-
-/** Creates a Projection with its group (new or adopted), members, new FG, member BOMs, and copied sales in one transaction. Throws BadRequestError, ConflictError, or ValidationError. */
+/** Creates a Projection with its group (new or adopted), members, new FG items, member recipes, and copied sales in one transaction. Throws BadRequestError, ConflictError, or ValidationError. */
 export const create = async (data: RequestProdevProjectionDTO, actorEmail: string): Promise<ResponseProdevProjectionDTO> => {
     assertDistinctMembers(data.members);
-    const saved = await saveWithRetry(() => prisma.$transaction((tx) => createInTransaction(tx, data, actorEmail), TX_OPTIONS), data.members);
-    enqueueSheetSync("upsert", saved.createdFgs.map((fg) => fg.id));
+    const saved = await runSave(() => prisma.$transaction((tx) => createInTransaction(tx, data, actorEmail), TX_OPTIONS), data.members);
     return saved.detail;
 };
 
-type CurrentMember = { fg_id: string; reference_fg_id: string; fg_created: boolean; fg: { slug: string; code: string } };
+type CurrentMember = { item_id: string; reference_item_id: string; fg_created: boolean };
 
 const updateInTransaction = async (
     tx: Db,
@@ -592,94 +636,100 @@ const updateInTransaction = async (
     data: RequestUpdateProdevProjectionDTO,
     actorEmail: string,
 ): Promise<SaveResult> => {
-    const locked = await lockOpenProjection(tx, id);
-    if (locked.version !== data.version) throw staleProjection();
-    await lockGroup(tx, locked.forecast_group_id);
-    const current: CurrentMember[] = await tx.prodevProjectionMember.findMany({
-        where: { projection_id: id },
-        select: { fg_id: true, reference_fg_id: true, fg_created: true, fg: { select: { slug: true, code: true } } },
+    await takeDomainLock(tx, PRODUCTION_RECIPE_GRAPH);
+    const projection = await lockOpenProjection(tx, id);
+    if (projection.version !== data.version) throw staleProjection();
+    await lockGroup(tx, projection.forecast_group_id);
+    const stored = await tx.prodevProjectionMember.findMany({
+        where: { projection_id: id, ...ITEM_MEMBER },
+        select: { item_id: true, reference_item_id: true, fg_created: true },
     });
-    await lockFgs(tx, [], current.map((member) => member.fg_id));
-    assertSameGroup(locked, data.group);
+    const current: CurrentMember[] = stored.flatMap((member) =>
+        member.item_id === null || member.reference_item_id === null
+            ? []
+            : [{ item_id: member.item_id, reference_item_id: member.reference_item_id, fg_created: member.fg_created }]);
+    assertSameGroup(projection, data.group);
+    const locked = await lockItemsAndConversions(tx, touchedItemIds(data, current.map((member) => member.item_id)));
 
-    // Read after the lock: a writer that changed an FG committed first (AB12).
-    const live = await tx.finishGood.findMany({
-        where: { id: { in: current.map((member) => member.fg_id) } },
-        select: { code: true, status: true, is_others: true, deleted_at: true },
-    });
-    for (const fg of live) {
-        if (fg.deleted_at !== null || fg.is_others || fg.status !== "NEW_LAUNCHING") throw new BadRequestError(`FG ${fg.code} harus berstatus NEW_LAUNCHING`);
-    }
-    const currentIdBySlug = new Map(current.map((member) => [member.fg.slug, member.fg_id]));
-    for (const member of data.members) {
-        if (!isNewFgMember(member) && !currentIdBySlug.has(member.fg_slug)) throw new BadRequestError(`FG ${member.fg_slug} bukan anggota Proyeksi ini`);
-    }
-    // Only an FG that Prodev created can leave (BR25, BR26): an adopted FG stays with its group.
-    const keptSlugs = new Set(data.members.filter(isAdoptedMember).map((member) => member.fg_slug));
+    // Read after the locks: a writer that changed an item committed first (L354).
     for (const member of current) {
-        if (!keptSlugs.has(member.fg.slug) && !member.fg_created) {
-            throw new BadRequestError(`FG ${member.fg.code} adalah anggota grup yang dipakai dan tidak bisa dikeluarkan`);
+        const item = locked.get(member.item_id);
+        if (!item || item.deleted_at !== null || item.is_others || item.status !== "NEW_LAUNCHING") {
+            throw new BadRequestError(`Item ${memberLabel(locked, member.item_id)} harus berstatus NEW_LAUNCHING`);
+        }
+    }
+    const currentIds = new Set(current.map((member) => member.item_id));
+    const keptIds = new Set(data.members.filter(isAdoptedMember).map((member) => member.item_id));
+    for (const itemId of keptIds) {
+        if (!currentIds.has(itemId)) throw new BadRequestError(`Item ${memberLabel(locked, itemId)} bukan anggota Proyeksi ini`);
+    }
+    // Only an item that Prodev created can leave (BR17): an adopted item stays with its group.
+    for (const member of current) {
+        if (!keptIds.has(member.item_id) && !member.fg_created) {
+            throw new BadRequestError(`Item ${memberLabel(locked, member.item_id)} adalah anggota grup yang dipakai dan tidak bisa dikeluarkan`);
         }
     }
 
-    const references = await resolveReferences(tx, data);
-    const newRows = data.members.filter(isNewFgMember).map((member) => {
-        const reference = references.get(member.reference_fg_slug)!;
-        return { member, reference, role: newFgRole(reference) };
+    const references = await resolveReferences(tx, data, locked);
+    const newRows = data.members.filter(isNewMember).map((member) => {
+        const reference = references.get(member.reference_item_id)!;
+        return { member, reference, role: newItemRole(reference) };
     });
-    const rmIdBySlug = await lockMaterials(tx, data.members);
+    await assertSkusFree(tx, data.members);
 
-    const stored = await tx.forecastGroup.findUniqueOrThrow({ where: { id: locked.forecast_group_id }, select: { name: true } });
-    // The body gender applies to the FG this edit adds only; saved FG keep theirs (BR23, N10).
+    const storedGroup = await tx.forecastGroup.findUniqueOrThrow({ where: { id: projection.forecast_group_id }, select: { name: true } });
+    // The body gender applies to the items this edit adds only; saved items keep theirs (old BR23, N10).
     const group: GroupTarget = {
-        id: locked.forecast_group_id,
-        name: data.group.mode === "NEW" ? data.group.name : stored.name,
+        id: projection.forecast_group_id,
+        name: data.group.mode === "NEW" ? data.group.name : storedGroup.name,
         gender: data.group.gender,
     };
-    const createdByCode = await createFgs(tx, newRows, group, actorEmail);
-    const members = data.members.map((member): PreparedMember => isNewFgMember(member)
-        ? createdByCode.get(member.code)!
-        : { fgId: currentIdBySlug.get(member.fg_slug)!, referenceFgId: references.get(member.reference_fg_slug)!.id, items: member.bom, created: false });
+    const idBySku = await createItems(tx, newRows, group, actorEmail);
+    const members = data.members.map((member): PreparedMember => ({
+        itemId: isNewMember(member) ? idBySku.get(member.sku)! : member.item_id,
+        referenceItemId: member.reference_item_id,
+        lines: recipeLinesOf(member),
+        created: isNewMember(member),
+    }));
+    refuseComponents(members, locked);
 
-    const currentByFg = new Map(current.map((member) => [member.fg_id, member]));
-    const requestedIds = new Set(members.map((member) => member.fgId));
-    const removed = current.filter((member) => !requestedIds.has(member.fg_id));
+    const currentById = new Map(current.map((member) => [member.item_id, member]));
+    const requestedIds = new Set(members.map((member) => member.itemId));
+    const removed = current.filter((member) => !requestedIds.has(member.item_id));
     const referenceChanged = members.filter((member) => {
-        const before = currentByFg.get(member.fgId);
-        return before !== undefined && before.reference_fg_id !== member.referenceFgId;
+        const before = currentById.get(member.itemId);
+        return before !== undefined && before.reference_item_id !== member.referenceItemId;
     });
-    const added = members.filter((member) => !currentByFg.has(member.fgId));
-    const launchChanged = locked.launch_month !== data.launch_month || locked.launch_year !== data.launch_year;
-    const horizonChanged = locked.horizon !== data.horizon;
+    const added = members.filter((member) => !currentById.has(member.itemId));
+    const launchChanged = projection.launch_month !== data.launch_month || projection.launch_year !== data.launch_year;
+    const horizonChanged = projection.horizon !== data.horizon;
 
     // Deleting a member row cascades to its copy and forecast rows.
-    const dropped = [...removed.map((member) => member.fg_id), ...referenceChanged.map((member) => member.fgId)];
-    // Forecast row versions must not repeat after a delete (ABA, BR22): the new Projection version passes the highest one.
+    const dropped = [...removed.map((member) => member.item_id), ...referenceChanged.map((member) => member.itemId)];
+    // Forecast row versions must not repeat after a delete (ABA, old BR22): the new Projection version passes the highest one.
     // The Projection lock is held, so no run or adjustment writes between this read and the delete.
     const deletesForecast = dropped.length > 0 || launchChanged || horizonChanged;
     const highestRowVersion = deletesForecast
         ? (await tx.prodevForecast.aggregate({ where: { projection_id: id }, _max: { version: true } }))._max.version ?? 0
         : 0;
-    if (dropped.length > 0) await tx.prodevProjectionMember.deleteMany({ where: { fg_id: { in: dropped } } });
-    await softDeleteCreatedFgs(tx, removed.map((member) => member.fg_id), actorEmail);
+    if (dropped.length > 0) await tx.prodevProjectionMember.deleteMany({ where: { item_id: { in: dropped } } });
+    const trashed = removed.map((member): TrashedItem => ({ id: member.item_id, sku: memberLabel(locked, member.item_id) }));
+    await trashCreatedItems(tx, trashed, actorEmail);
     const recreated = [...added, ...referenceChanged];
     if (recreated.length > 0) {
         await tx.prodevProjectionMember.createMany({
-            data: recreated.map((member) => ({
-                projection_id: id,
-                fg_id: member.fgId,
-                reference_fg_id: member.referenceFgId,
-                fg_created: currentByFg.get(member.fgId)?.fg_created ?? member.created,
-            })),
+            data: memberRows(id, recreated.map((member) => ({
+                itemId: member.itemId, referenceItemId: member.referenceItemId, created: currentById.get(member.itemId)?.fg_created ?? member.created,
+            }))),
         });
     }
     if (launchChanged || horizonChanged) await tx.prodevForecast.deleteMany({ where: { projection_id: id } });
 
-    await replaceBoms(tx, members, rmIdBySlug, actorEmail);
+    await writeMemberRecipes(tx, members, locked, actorEmail);
     await copySales(tx, id, launchChanged ? members : recreated, { year: data.launch_year, month: data.launch_month });
 
     await tx.forecastGroup.update({
-        where: { id: locked.forecast_group_id },
+        where: { id: projection.forecast_group_id },
         data: {
             ...(data.group.mode === "NEW" ? { name: data.group.name, name_key: normalizeForecastGroupName(data.group.name) } : {}),
             version: { increment: 1 },
@@ -693,22 +743,18 @@ const updateInTransaction = async (
             launch_month: data.launch_month,
             launch_year: data.launch_year,
             horizon: data.horizon,
-            version: Math.max(locked.version + 1, highestRowVersion + 1),
+            version: Math.max(projection.version + 1, highestRowVersion + 1),
             updated_by: actorEmail,
         },
     });
-    return {
-        detail: await readDetail(tx, id),
-        createdFgs: refsOf(added, createdByCode),
-        deletedFgs: removed.map((member) => ({ id: member.fg_id, code: member.fg.code })),
-    };
+    return { detail: await readDetail(tx, id), createdSkus: newRows.map((row) => row.member.sku), trashedSkus: trashed.map((item) => item.sku) };
 };
 
 /**
- * Edits a Projection. A removed member is an FG that Prodev created: it is soft deleted (BR26) and loses its copy and
- * forecast. A removed adopted FG is a 400. A member with a new reference FG copies again. A new launch month copies every
+ * Edits a Projection. A removed member is an item that Prodev created: it moves to Trash (BR17) and loses its copy and
+ * forecast. A removed adopted item is a 400. A member with a new reference item copies again. A new launch month copies every
  * member again and clears the forecast. A new horizon clears the forecast too: a new run is needed.
- * The group mode and the adopted group never change (BR25).
+ * The group mode and the adopted group never change.
  */
 export const update = async (
     id: string,
@@ -716,47 +762,40 @@ export const update = async (
     actorEmail: string,
 ): Promise<ProjectionChange> => {
     assertDistinctMembers(data.members);
-    const saved = await saveWithRetry(() => prisma.$transaction((tx) => updateInTransaction(tx, id, data, actorEmail), TX_OPTIONS), data.members);
-    enqueueSheetSync("upsert", saved.createdFgs.map((fg) => fg.id));
-    enqueueSheetSync("delete", saved.deletedFgs.map((fg) => fg.id));
-    return {
-        projection: saved.detail,
-        createdFgCodes: saved.createdFgs.map((fg) => fg.code),
-        deletedFgCodes: saved.deletedFgs.map((fg) => fg.code),
-    };
+    const saved = await runSave(() => prisma.$transaction((tx) => updateInTransaction(tx, id, data, actorEmail), TX_OPTIONS), data.members);
+    return { projection: saved.detail, createdSkus: saved.createdSkus, trashedSkus: saved.trashedSkus };
 };
 
 /**
- * Deletes an OPEN Projection without Work Orders, with its copies, forecast, and corrections (BR17). Each FG that
- * Prodev created is soft deleted (BR26). A new group is deleted; an adopted group stays with its FG (BR25).
+ * Deletes an OPEN Projection without Work Orders, with its copies, forecast, and corrections. Each item that Prodev
+ * created moves to Trash (BR17). A new group is deleted; an adopted group stays with its items.
  */
 export const destroy = async (
     id: string,
     actorEmail: string,
-): Promise<ResponseProdevProjectionDeleteDTO & { deletedFgCodes: string[] }> => {
-    const deleted = await prisma.$transaction(async (tx) => {
+): Promise<ResponseProdevProjectionDeleteDTO & { trashedSkus: string[] }> =>
+    prisma.$transaction(async (tx) => {
         const locked = await lockOpenProjection(tx, id);
         await lockGroup(tx, locked.forecast_group_id);
         const members = await tx.prodevProjectionMember.findMany({
-            where: { projection_id: id },
-            select: { fg_id: true, fg_created: true, fg: { select: { code: true } } },
+            where: { projection_id: id, ...ITEM_MEMBER },
+            select: { item_id: true, fg_created: true },
         });
-        await lockFgs(tx, [], members.map((member) => member.fg_id));
+        const memberIds = members.flatMap((member) => (member.item_id === null ? [] : [member.item_id]));
+        const rows = await lockItemsAndConversions(tx, memberIds);
         if (await tx.rMWorkOrder.count({ where: { prodev_projection_id: id } }) > 0) {
             throw new ConflictError("Proyeksi punya Work Order Prodev dan tidak bisa dihapus");
         }
-        const created = members.filter((member) => member.fg_created);
+        const created = members.flatMap((member) =>
+            member.fg_created && member.item_id !== null ? [{ id: member.item_id, sku: memberLabel(rows, member.item_id) }] : []);
         if (!locked.group_adopted) {
             await tx.finishGoodForecastParam.updateMany({
-                where: { forecast_group_id: locked.forecast_group_id, item_id: null },
+                where: { forecast_group_id: locked.forecast_group_id },
                 data: { forecast_group_id: null, forecast_role: null },
             });
         }
-        await softDeleteCreatedFgs(tx, created.map((member) => member.fg_id), actorEmail);
+        await trashCreatedItems(tx, created, actorEmail);
         await tx.prodevProjection.delete({ where: { id } });
         if (!locked.group_adopted) await tx.forecastGroup.delete({ where: { id: locked.forecast_group_id } });
-        return created.map((member) => ({ id: member.fg_id, code: member.fg.code }));
+        return { message: "Proyeksi berhasil dihapus", trashedSkus: created.map((item) => item.sku) };
     }, TX_OPTIONS);
-    enqueueSheetSync("delete", deleted.map((fg) => fg.id));
-    return { message: "Proyeksi berhasil dihapus", deletedFgCodes: deleted.map((fg) => fg.code) };
-};

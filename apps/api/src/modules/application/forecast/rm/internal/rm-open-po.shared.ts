@@ -87,33 +87,38 @@ export const fetchItemOpenPoQuantityMap = async (
 };
 
 /**
- * Prodev part of the General supply per RM (BR8, BR16, note N3). For each PO line `L` of an RM that has a
+ * Prodev part of the General supply per item (S9a BR13, note N3). For each item PO line `L` of an item that has a
  * Prodev allocation: counted(L) = the open quantity the Open PO read counts for L (same status set) + the
- * received quantity of L. Active allocations of L (General and Prodev, `created_at` then `id`) take counted(L)
+ * received quantity of L, in the item unit (the line quantity × the frozen line factor, as the Open PO read; an
+ * allocation is in the item unit). Active allocations of L (General and Prodev, `created_at` then `id`) take counted(L)
  * in order, each up to its active quantity: share(a) = LEAST(active, GREATEST(counted − Σ earlier active, 0)).
  * - RESERVATION: Σ share(a) of Prodev Work Orders of OPEN Projections.
  * - FINISHED, per Work Order period: max(0, approved quantity − Σ share(a)) of APPROVED Work Orders of
  *   FINISHED Projections; the caller keeps the periods up to the horizon end.
- * Each allocation counts once. One statement for all RM ids of a page.
+ * Each allocation counts once. Only Work Orders with `item_id` count: an old `rm_id` row never does (BR1).
+ * One statement for all item ids of a page.
  */
-export const prodevSupplySql = (rmIds: string[]): Prisma.Sql => Prisma.sql`
+export const prodevSupplySql = (itemIds: string[]): Prisma.Sql => Prisma.sql`
     WITH prodev_lines AS (
         SELECT DISTINCT a.po_item_id
         FROM po_work_order_allocations a
         JOIN rm_work_orders wo ON wo.id = a.work_order_id
-        WHERE wo.rm_id = ANY(${rmIds}::text[]) AND wo.prodev_projection_id IS NOT NULL
+        WHERE wo.item_id = ANY(${itemIds}::text[]) AND wo.prodev_projection_id IS NOT NULL
     ),
     scoped_items AS (
-        SELECT poi.id, poi.ordered_qty, poi.cancelled_qty, po.status AS po_status
+        SELECT poi.id, poi.ordered_qty, poi.cancelled_qty, poi.item_unit_ratio_n, poi.item_unit_ratio_d, po.status AS po_status
         FROM purchase_order_items poi
         JOIN purchase_orders po ON po.id = poi.po_id
-        WHERE poi.id IN (SELECT po_item_id FROM prodev_lines)
+        WHERE poi.id IN (SELECT po_item_id FROM prodev_lines) AND poi.item_id IS NOT NULL
     ),
     ${OPEN_PO_COVERAGE},
     counted AS (
         SELECT si.id AS po_item_id,
-            CASE WHEN si.po_status IN ('ORDERED', 'PARTIALLY_RECEIVED') THEN sc.open_qty ELSE 0 END
-                + GREATEST(sc.supplier_received_qty, 0) AS counted_qty
+            ${itemUnitQuantitySql(
+                Prisma.sql`CASE WHEN si.po_status IN ('ORDERED', 'PARTIALLY_RECEIVED') THEN sc.open_qty ELSE 0 END
+                    + GREATEST(sc.supplier_received_qty, 0)`,
+                Prisma.raw("si"),
+            )} AS counted_qty
         FROM scoped_items si
         JOIN supplier_coverage sc ON sc.po_item_id = si.id
     ),
@@ -130,38 +135,38 @@ export const prodevSupplySql = (rmIds: string[]): Prisma.Sql => Prisma.sql`
         SELECT work_order_id, LEAST(active_qty, GREATEST(counted_qty - earlier_qty, 0)) AS share_qty
         FROM line_allocations
     )
-    SELECT wo.rm_id, 'RESERVATION'::text AS kind, 0::int AS year, 0::int AS month, SUM(s.share_qty) AS quantity
+    SELECT wo.item_id, 'RESERVATION'::text AS kind, 0::int AS year, 0::int AS month, SUM(s.share_qty) AS quantity
     FROM shares s
     JOIN rm_work_orders wo ON wo.id = s.work_order_id
     JOIN prodev_projections p ON p.id = wo.prodev_projection_id AND p.status = 'OPEN'
-    WHERE wo.rm_id = ANY(${rmIds}::text[])
-    GROUP BY wo.rm_id
+    WHERE wo.item_id = ANY(${itemIds}::text[])
+    GROUP BY wo.item_id
     UNION ALL
-    SELECT wo.rm_id, 'FINISHED'::text AS kind, wo.year::int AS year, wo.month::int AS month,
+    SELECT wo.item_id, 'FINISHED'::text AS kind, wo.year::int AS year, wo.month::int AS month,
         SUM(GREATEST(wo.quantity - COALESCE(w.shared_qty, 0), 0)) AS quantity
     FROM rm_work_orders wo
     JOIN prodev_projections p ON p.id = wo.prodev_projection_id AND p.status = 'FINISHED'
     LEFT JOIN (SELECT work_order_id, SUM(share_qty) AS shared_qty FROM shares GROUP BY work_order_id) w ON w.work_order_id = wo.id
-    WHERE wo.rm_id = ANY(${rmIds}::text[]) AND wo.status = 'APPROVED'
-    GROUP BY wo.rm_id, wo.year, wo.month`;
+    WHERE wo.item_id = ANY(${itemIds}::text[]) AND wo.status = 'APPROVED'
+    GROUP BY wo.item_id, wo.year, wo.month`;
 
-export type ProdevRmSupply = { reservation: number; finished: Array<{ year: number; month: number; quantity: number }> };
+export type ProdevItemSupply = { reservation: number; finished: Array<{ year: number; month: number; quantity: number }> };
 
-type ProdevSupplyRow = { rm_id: string; kind: "RESERVATION" | "FINISHED"; year: number; month: number; quantity: Prisma.Decimal };
+type ProdevSupplyRow = { item_id: string; kind: "RESERVATION" | "FINISHED"; year: number; month: number; quantity: Prisma.Decimal };
 
-/** Reservation and finished supply per RM for one page (N3). An RM without a Prodev Work Order has no entry. */
+/** Reservation and finished supply per item for one page (N3). An item without a Prodev Work Order has no entry. */
 export const fetchProdevSupplyMap = async (
     db: ForecastRmReadDb,
-    rmIds: string[],
-): Promise<Map<string, ProdevRmSupply>> => {
-    const result = new Map<string, ProdevRmSupply>();
-    if (rmIds.length === 0) return result;
-    const rows = await db.$queryRaw<ProdevSupplyRow[]>(prodevSupplySql(rmIds));
+    itemIds: string[],
+): Promise<Map<string, ProdevItemSupply>> => {
+    const result = new Map<string, ProdevItemSupply>();
+    if (itemIds.length === 0) return result;
+    const rows = await db.$queryRaw<ProdevSupplyRow[]>(prodevSupplySql(itemIds));
     for (const row of rows) {
-        const entry = result.get(row.rm_id) ?? { reservation: 0, finished: [] };
+        const entry = result.get(row.item_id) ?? { reservation: 0, finished: [] };
         if (row.kind === "RESERVATION") entry.reservation = Number(row.quantity);
         else entry.finished.push({ year: row.year, month: row.month, quantity: Number(row.quantity) });
-        result.set(row.rm_id, entry);
+        result.set(row.item_id, entry);
     }
     return result;
 };
@@ -178,7 +183,7 @@ export type ProdevSupplyAdjustment = {
  * first three. Finished supply counts the Work Order periods up to the last month of the horizon that starts at `anchor`.
  */
 export const prodevSupplyAdjustment = (
-    supply: ProdevRmSupply | undefined,
+    supply: ProdevItemSupply | undefined,
     anchor: { month: number; year: number },
     horizon: number,
     base: Prisma.Decimal.Value,

@@ -2,9 +2,10 @@ import { z } from "zod";
 import { zPaginated } from "../lib/paginated.js";
 import { withListWindow } from "../lib/boundary.js";
 import { ForecastRoleEnumSchema, GenderEnumSchema } from "../enums.js";
+import { ResponseProductionRecipeLookupItemSchema } from "../production/recipe/recipe.schema.js";
 import {
-  prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug, prodevGroupAbbreviation, prodevPageFields,
-  prodevRole, prodevSalesMonth, prodevSearch,
+  prodevBomItemResponse, prodevGroupAbbreviation, prodevItemId, prodevItemRef, prodevPageFields,
+  prodevRole, prodevSalesMonth, prodevSearch, prodevSku,
 } from "./prodev.fields.js";
 
 // Step 2 input (BR1, BR24): the reference group and the code abbreviation; `adopt_group_id` adds the adoption of a group (BR25).
@@ -18,33 +19,35 @@ export const QueryProdevFgOptionSchema = withListWindow(z.object({
 export type QueryProdevFgOptionDTO = z.infer<typeof QueryProdevFgOptionSchema>;
 
 export const ResponseProdevFgOptionSchema = z.object({
-  ...prodevFgRef,
+  ...prodevItemRef,
   suggested_role: prodevRole,
 });
 export type ResponseProdevFgOptionDTO = z.infer<typeof ResponseProdevFgOptionSchema>;
 
-// One row of step 2 (BR1). `NEW_FG`: a reference member that offers a new FG; its reference fields are set, `fg` is null,
-// and `suggested_code` holds the code (BR24). `ADOPTED`: an FG of the adopted group; the reference fields are null only
-// when no reference member has its role (BR2, AC29). `is_extra` marks another FG of a role that already has a row.
+// One row of step 2 (BR1). `NEW_FG`: a reference item that offers a new FG item; its reference fields are set, `fg` is
+// null, and `suggested_sku` holds the SKU (S9a BR4). `reference_size` feeds the copied-data preview; optional so the lock
+// stays additive for the API (L212, N2). `ADOPTED`: an FG item of the adopted group; the reference fields are null only
+// when no reference member has its role (BR2). `is_extra` marks another FG item of a role that already has a row.
 export const ResponseProdevFgOptionRowSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("NEW_FG"),
-    reference_fg_slug: z.string(),
-    reference_fg_code: z.string().nullable(),
-    reference_fg_name: z.string(),
+    reference_item_id: z.guid(),
+    reference_sku: z.string(),
+    reference_name: z.string(),
     reference_role: ForecastRoleEnumSchema,
+    reference_size: z.number().int().positive().nullable().optional(),
     fg: z.null(),
-    suggested_code: prodevFgCode,
+    suggested_sku: prodevSku,
     is_extra: z.boolean(),
   }),
   z.object({
     kind: z.literal("ADOPTED"),
-    reference_fg_slug: z.string().nullable(),
-    reference_fg_code: z.string().nullable(),
-    reference_fg_name: z.string().nullable(),
+    reference_item_id: z.guid().nullable(),
+    reference_sku: z.string().nullable(),
+    reference_name: z.string().nullable(),
     reference_role: prodevRole,
     fg: ResponseProdevFgOptionSchema,
-    suggested_code: z.null(),
+    suggested_sku: z.null(),
     is_extra: z.boolean(),
   }),
 ]);
@@ -59,7 +62,7 @@ export const QueryProdevAdoptableGroupSchema = withListWindow(z.object({
 }));
 export type QueryProdevAdoptableGroupDTO = z.infer<typeof QueryProdevAdoptableGroupSchema>;
 
-// `default_abbreviation`: the text after the first `-` in the lowest FG code of the group; null when that code has no `-` (BR24).
+// `default_abbreviation`: the text after the first `-` in the lowest member SKU of the group; null when that SKU has no `-` (BR4).
 export const ResponseProdevAdoptableGroupSchema = z.object({
   id: z.guid(),
   name: z.string(),
@@ -93,12 +96,14 @@ export type ParamProdevReferenceGroupDTO = z.infer<typeof ParamProdevReferenceGr
 export const QueryProdevReferenceMemberSchema = withListWindow(z.object({ ...prodevPageFields }));
 export type QueryProdevReferenceMemberDTO = z.infer<typeof QueryProdevReferenceMemberSchema>;
 
-// Sales of the last `sales_history_months` closed months, for the step-1 preview (BR1). `gender` feeds the default gender (BR24).
+// Item issuance of the last `sales_history_months` closed months, for the step-1 preview (S9a BR6). `gender` feeds the
+// Step 1 default gender (BR3). A reference member is an ACTIVE FG item (BR2, ID1). `size` is optional for the additive lock (N2).
 export const ResponseProdevReferenceMemberSchema = z.object({
-  ...prodevFgRef,
+  ...prodevItemRef,
   role: prodevRole,
-  status: z.enum(["ACTIVE", "FAVOURITE"]),
+  status: z.literal("ACTIVE"),
   gender: GenderEnumSchema,
+  size: z.number().int().positive().nullable().optional(),
   sales: z.array(prodevSalesMonth).max(12),
 });
 export type ResponseProdevReferenceMemberDTO = z.infer<typeof ResponseProdevReferenceMemberSchema>;
@@ -106,30 +111,27 @@ export type ResponseProdevReferenceMemberDTO = z.infer<typeof ResponseProdevRefe
 export const ResponseProdevReferenceMemberListSchema = zPaginated(ResponseProdevReferenceMemberSchema, QueryProdevReferenceMemberSchema);
 export type ResponseProdevReferenceMemberListDTO = z.infer<typeof ResponseProdevReferenceMemberListSchema>;
 
-export const ParamProdevReferenceBomSchema = z.object({ fg_slug: prodevFgSlug });
-export type ParamProdevReferenceBomDTO = z.infer<typeof ParamProdevReferenceBomSchema>;
+// `GET /reference-items/:item_id/recipe` (renamed from `/reference-fg/:fg_slug/bom`).
+export const ParamProdevReferenceRecipeSchema = z.object({ item_id: prodevItemId });
+export type ParamProdevReferenceRecipeDTO = z.infer<typeof ParamProdevReferenceRecipeSchema>;
 
-// A reference BOM over 200 lines is a 400 with the line count; nothing is cut (BR15).
-export const ResponseProdevReferenceBomSchema = z.object({
-  ...prodevFgRef,
+// A reference recipe over 100 lines is a 400 with the line count; nothing is cut (BR7, ID7).
+export const ResponseProdevReferenceRecipeSchema = z.object({
+  ...prodevItemRef,
   items: z.array(prodevBomItemResponse),
   item_count: z.number().int().nonnegative(),
 });
-export type ResponseProdevReferenceBomDTO = z.infer<typeof ResponseProdevReferenceBomSchema>;
+export type ResponseProdevReferenceRecipeDTO = z.infer<typeof ResponseProdevReferenceRecipeSchema>;
 
-export const QueryProdevRmOptionSchema = withListWindow(z.object({
+// `GET /component-options` (renamed from `/rm-options`): the items the item recipe accepts as a component.
+export const QueryProdevComponentOptionSchema = withListWindow(z.object({
   ...prodevPageFields,
   search: prodevSearch.optional(),
 }));
-export type QueryProdevRmOptionDTO = z.infer<typeof QueryProdevRmOptionSchema>;
+export type QueryProdevComponentOptionDTO = z.infer<typeof QueryProdevComponentOptionSchema>;
 
-export const ResponseProdevRmOptionSchema = z.object({
-  slug: z.string(),
-  name: z.string(),
-  barcode: z.string().nullable(),
-  unit: z.string().nullable(),
-});
-export type ResponseProdevRmOptionDTO = z.infer<typeof ResponseProdevRmOptionSchema>;
+export const ResponseProdevComponentOptionSchema = ResponseProductionRecipeLookupItemSchema;
+export type ResponseProdevComponentOptionDTO = z.infer<typeof ResponseProdevComponentOptionSchema>;
 
-export const ResponseProdevRmOptionListSchema = zPaginated(ResponseProdevRmOptionSchema, QueryProdevRmOptionSchema);
-export type ResponseProdevRmOptionListDTO = z.infer<typeof ResponseProdevRmOptionListSchema>;
+export const ResponseProdevComponentOptionListSchema = zPaginated(ResponseProdevComponentOptionSchema, QueryProdevComponentOptionSchema);
+export type ResponseProdevComponentOptionListDTO = z.infer<typeof ResponseProdevComponentOptionListSchema>;

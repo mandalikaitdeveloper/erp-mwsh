@@ -1,12 +1,16 @@
 import { z } from "zod";
 import { zListTake, zQueryNumber } from "../lib/boundary.js";
 import { ForecastRoleEnumSchema } from "../enums.js";
-import { RequestFGRecipeSchema, ResponseFGRecipeSchema } from "../forecast/recipe/recipe.schema.js";
 import { FG_CODE_SCHEMA } from "../inventory/fg/fg.schema.js";
+import { ItemSkuSchema } from "../item/item.schema.js";
+import {
+  PRODUCTION_RECIPE_MAX_LINES, ProductionRecipeLineInputSchema, ResponseProductionRecipeDetailLineSchema,
+} from "../production/recipe/recipe.schema.js";
 
 // Field building blocks shared by the Prodev schemas. Bounds follow the module docs (S06, S22).
 export const MAX_PRODEV_MEMBERS = 20;
-export const MAX_PRODEV_BOM_ITEMS = 200;
+// S9a ID7: a member recipe is an item recipe, so it follows the item recipe line cap (100).
+export const MAX_PRODEV_BOM_ITEMS = PRODUCTION_RECIPE_MAX_LINES;
 export const MAX_PRODEV_ROWS = 100;
 
 export const prodevPageFields = {
@@ -19,23 +23,25 @@ export const prodevListPageFields = {
   take: zListTake,
 };
 export const prodevSearch = z.string().trim().max(100);
-export const prodevFgSlug = z.string().trim().min(1).max(150);
-export const prodevRmSlug = z.string().trim().min(1).max(150);
-// A new FG code and the group abbreviation follow the FG code rule, so a code built from them is valid (BR24, S06).
-export const prodevFgCode = FG_CODE_SCHEMA;
+// S9a (ID4): every item is named by its item id; items have no slug (fg-items ID6).
+export const prodevItemId = z.guid("Item tidak valid");
+// A new FG item SKU follows the item SKU rule (BR4). The group abbreviation keeps the FG code rule (S06).
+export const prodevSku = ItemSkuSchema;
 export const prodevGroupAbbreviation = FG_CODE_SCHEMA;
 export const prodevMonth = z.number().int().min(1).max(12);
 export const prodevYear = z.number().int().min(2000).max(2100);
 export const prodevVersion = z.number().int().positive();
 
-// One BOM line: the Recipe rules, taken by import so Prodev and Recipes cannot drift (BR15).
-export const prodevBomItemRequest = RequestFGRecipeSchema.shape.items.element;
-export const prodevBomItemResponse = ResponseFGRecipeSchema.shape.items.element;
+// One member recipe line: the item recipe line, taken by import so Prodev and the production recipe cannot drift
+// (S9a BR7: unit per line, use_size_calc).
+export const prodevBomItemRequest = ProductionRecipeLineInputSchema;
+export const prodevBomItemResponse = ResponseProductionRecipeDetailLineSchema;
 
-export const prodevFgRef = {
-  fg_slug: z.string(),
-  fg_code: z.string().nullable(),
-  fg_name: z.string(),
+// An item in a Prodev response: id, SKU, and name (BR19).
+export const prodevItemRef = {
+  item_id: z.guid(),
+  sku: z.string(),
+  name: z.string(),
 };
 
 export const prodevSalesMonth = z.object({

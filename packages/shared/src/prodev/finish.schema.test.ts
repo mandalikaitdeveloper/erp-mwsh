@@ -38,7 +38,7 @@ describe("prodev index", () => {
   test("re-exports every endpoint schema", () => {
     for (const name of [
       "RequestProdevProjectionSchema", "RequestUpdateProdevProjectionSchema", "QueryProdevProjectionSchema",
-      "QueryProdevFgOptionSchema", "QueryProdevRmOptionSchema", "RequestProdevRunSchema", "RequestProdevForecastAdjustSchema",
+      "QueryProdevFgOptionSchema", "QueryProdevComponentOptionSchema", "RequestProdevRunSchema", "RequestProdevForecastAdjustSchema",
       "QueryProdevRecommendationSchema", "RequestProdevCorrectionsSchema", "RequestProdevWorkOrderUpsertSchema",
       "RequestProdevWorkOrderDiscardSchema", "ResponseProdevFinishSchema",
     ]) {

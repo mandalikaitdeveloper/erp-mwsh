@@ -4,6 +4,7 @@ import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.sch
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { calculatePlanning } from "./rm-planning.utils.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
+import { prodevSupplyAdjustment, type ProdevItemSupply } from "./rm-open-po.shared.js";
 
 export type PlanningPeriod = { month: number; year: number };
 export type RmPlanningMode = "FG_BOM" | "RM_ENGINE";
@@ -65,12 +66,14 @@ export type ApplyRmPlanningContext = {
     group: RmPlanningGroupDTO | null;
     supplierPriorityValid: boolean;
     purchaseCategory: PurchaseOrderCategoryDTO | null;
+    /** Prodev reservation and finished supply of this item (BR13); absent without a Prodev Work Order. */
+    prodevSupply?: ProdevItemSupply;
 };
 
 /**
  * Attach the planning overlay to an item response and align the top-level planning summary fields with the effective
- * values. Open PO and the Prodev supply adjustment of an item are 0 (BR9), so only the live stock covers the need.
- * The anchor group rounding is gone (BR12): every item uses the regular `calculatePlanning`.
+ * values. The supply of an item = live stock + Open PO − the Prodev reservation + the finished Prodev supply, never below
+ * 0 (S9a BR13). The anchor group rounding is gone (BR12): every item uses the regular `calculatePlanning`.
  */
 export const applyRmPlanning = (
     response: ResponseForecastRmDTO,
@@ -83,7 +86,15 @@ export const applyRmPlanning = (
     const stock = response.current_stock;
     const openPo = response.open_po_quantity;
     const totalSafety = ctx.sourceSafety;
-    const calc = calculatePlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, openPo);
+    // BR13: supply = stock + Open PO − Prodev reservation + finished Prodev supply; `base + adjustment` is never below 0.
+    const prodev = prodevSupplyAdjustment(
+        ctx.prodevSupply,
+        ctx.readMonths[0] ?? ctx.monthsWindow[0] ?? { month: 1, year: 1970 },
+        effectiveHorizon,
+        new Prisma.Decimal(stock).add(openPo),
+    );
+    const covering = new Prisma.Decimal(openPo).add(prodev.adjustment).toNumber();
+    const calc = calculatePlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering);
     const recommendation = calc.recommendation;
 
     response.planning = {
@@ -111,7 +122,9 @@ export const applyRmPlanning = (
     response.total_need = calc.totalNeed;
     response.effective_safety_stock = totalSafety;
     response.net_stock = stock - totalSafety;
-    response.available_stock = new Prisma.Decimal(response.net_stock).add(openPo).toNumber();
+    response.available_stock = new Prisma.Decimal(response.net_stock).add(openPo).add(prodev.adjustment).toNumber();
+    // H06: additive field, present only when an OPEN Projection holds part of the Open PO or the stock.
+    if (prodev.reservation > 0) response.prodev_reservation = prodev.reservation;
     response.recommendation_quantity = recommendation;
     response.total_demand = response.total_forecast + totalSafety;
     if (ctx.mode === "RM_ENGINE") {

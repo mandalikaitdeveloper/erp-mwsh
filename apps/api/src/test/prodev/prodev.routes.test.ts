@@ -4,11 +4,11 @@ import { ResponseProdevFinishSchema } from "@erp/shared/prodev/finish.schema";
 import { ResponseProdevForecastSchema, ResponseProdevRunSchema } from "@erp/shared/prodev/forecast.schema";
 import {
   ResponseProdevAdoptableGroupListSchema,
+  ResponseProdevComponentOptionListSchema,
   ResponseProdevFgOptionListSchema,
   ResponseProdevReferenceGroupListSchema,
   ResponseProdevReferenceMemberListSchema,
-  ResponseProdevRmOptionListSchema,
-  ResponseProdevReferenceBomSchema,
+  ResponseProdevReferenceRecipeSchema,
 } from "@erp/shared/prodev/options.schema";
 import {
   ResponseProdevProjectionListSchema,
@@ -29,7 +29,7 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../setup.js";
-import { ACTOR, PRDV, cleanupProdev, createFg, createGroup, createRm, fgCode, pinSalesHistoryMonths } from "./prodev.fixtures.js";
+import { ACTOR, PRDV, cleanupProdev, createFgItem, createGroup, createRmItem, itemSku, pinSalesHistoryMonths, setItemRecipe } from "./prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "./prodev.seed.js";
 
 const BASE = "/api/app/prodev";
@@ -87,45 +87,58 @@ async function expectLogged(run: () => Promise<Response>, status: number): Promi
 }
 
 async function seed() {
-  const rm = await createRm("rt1");
-  const second = await createRm("rt2");
+  const itemA = await createRmItem("rt1");
+  const itemB = await createRmItem("rt2");
   const { projection, members } = await seedProjection("Rt", [
-    { key: "RT1", bom: [{ rm, quantity: 1 }, { rm: second, quantity: 2 }] },
+    { key: "RT1", bom: [{ component: itemA, quantity: 1 }, { component: itemB, quantity: 2 }] },
   ]);
   await setForecast(projection.id, members[0]!.id, [100, 100, 100], 10);
-  return { rm, second, projection, member: members[0]! };
+  return { itemA, itemB, projection, member: members[0]! };
 }
 
-const NEW_CODE = fgCode("RTCNEW");
+/** An old Projection: its member has `fg_id` only (ADR 0029). Prodev must treat it as unknown (BR1, AC28). */
+async function seedOldProjection() {
+  const group = await createGroup(`${PRDV} Rt Old`);
+  const reference = await createGroup(`${PRDV} Rt Old Ref`);
+  const fg = await prisma.finishGood.create({ data: { code: `RTOLD-${PRDV}`, slug: `rtold-${PRDV}`.toLowerCase(), name: `${PRDV} rt old`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+  return prisma.prodevProjection.create({
+    data: {
+      forecast_group_id: group.id, reference_group_id: reference.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3, created_by: ACTOR,
+      members: { create: { fg_id: fg.id, reference_fg_id: fg.id } },
+    },
+  });
+}
+
+const NEW_SKU = itemSku("RTCNEW");
 
 /**
- * Create bodies over fresh fixtures, for POST /projections. `body` makes a new group with one new FG;
- * `adoptBody` adopts a NEW_LAUNCHING group of one fixture FG.
+ * Create bodies over fresh fixtures, for POST /projections. `body` makes a new group with one new FG item (sku only);
+ * `adoptBody` adopts a NEW_LAUNCHING group of one fixture item.
  */
 async function createWorld(options: { adoptedStatus?: "ACTIVE" } = {}) {
   const referenceGroup = await createGroup(`${PRDV} Rt Create Ref`);
-  const reference = await createFg({ code: fgCode("RTCREF"), name: "PRDV RTC REF", status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
+  const reference = await createFgItem({ sku: itemSku("RTCREF"), name: "PRDV RTC REF", status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
   const adoptedGroup = await createGroup(`${PRDV} Rt Adopt Group`);
-  const fg = await createFg({
-    code: fgCode("RTC"), name: "PRDV RTC", group_id: adoptedGroup.id, role: "SINGLE", ...(options.adoptedStatus ? { status: options.adoptedStatus } : {}),
+  const fg = await createFgItem({
+    sku: itemSku("RTC"), name: "PRDV RTC", group_id: adoptedGroup.id, role: "SINGLE", status: options.adoptedStatus ?? "NEW_LAUNCHING",
   });
-  const rm = await createRm("rtc");
-  const bom = [{ rm_slug: rm.slug, quantity: 1 }];
+  const component = await createRmItem("rtc");
+  const bom = [{ component_item_id: component.id, quantity: 1 }];
   const common = { reference_group_id: referenceGroup.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3 };
   const body = {
     group: { mode: "NEW" as const, name: `${PRDV} Rt Create`, abbreviation: "RTC", gender: "UNISEX" as const },
     ...common,
-    members: [{ code: NEW_CODE, reference_fg_slug: reference.slug, bom }],
+    members: [{ sku: NEW_SKU, reference_item_id: reference.id, bom }],
   };
   const adoptBody = {
     group: { mode: "ADOPT" as const, group_id: adoptedGroup.id, gender: "UNISEX" as const },
     ...common,
-    members: [{ fg_slug: fg.slug, reference_fg_slug: reference.slug, bom }],
+    members: [{ item_id: fg.id, reference_item_id: reference.id, bom }],
   };
-  return { body, adoptBody, fg, reference, rm, referenceGroup, adoptedGroup };
+  return { body, adoptBody, fg, reference, component, referenceGroup, adoptedGroup, bom };
 }
 
-// ── Request matrix (401 and 403 per key, AC10) ───────────────────────────────
+// ── Request matrix (401 and 403 per key, AC27) ───────────────────────────────
 
 const ID = ":id";
 const ROUTES: Array<[string, string, Exclude<Key, "none">]> = [
@@ -144,16 +157,23 @@ const ROUTES: Array<[string, string, Exclude<Key, "none">]> = [
   ["POST", `/projections/${ID}/work-orders`, "manage"],
   ["DELETE", `/projections/${ID}/work-orders`, "manage"],
   ["POST", `/projections/${ID}/finish`, "finish"],
+  ["GET", `/projections/${ID}/sign-off`, "read"],
+  ["POST", `/projections/${ID}/sign-off`, "manage"],
+  ["POST", `/projections/${ID}/sign-off/revoke`, "manage"],
   ["GET", "/fg-options", "manage"],
   ["GET", "/adoptable-groups", "manage"],
   ["GET", "/reference-groups", "manage"],
   ["GET", `/reference-groups/${ID}/members`, "manage"],
-  ["GET", "/reference-fg/some-fg/bom", "manage"],
-  ["GET", "/rm-options", "manage"],
+  ["GET", `/reference-items/${UNKNOWN_ID}/recipe`, "manage"],
+  ["GET", "/component-options", "manage"],
+];
+const APPROVER_ROUTES: Array<[string, string]> = [
+  ["POST", `/projections/${ID}/sign-off/approver`],
+  ["POST", `/projections/${ID}/sign-off/approver/revoke`],
 ];
 const pathOf = (path: string) => path.replace(ID, UNKNOWN_ID);
 
-describe("authentication and permissions", () => {
+describe("AC27: authentication and permissions", () => {
   test.each(ROUTES)("401 without a token: %s %s", async (method, path) => {
     const res = await call(method, pathOf(path), { body: {} });
     expect(res.status).toBe(401);
@@ -164,6 +184,13 @@ describe("authentication and permissions", () => {
     for (const other of others) {
       const res = await call(method, pathOf(path), { token: tokens[other], body: {} });
       expect(res.status).toBe(403);
+    }
+  });
+
+  test.each(APPROVER_ROUTES)("the approver route answers 401 without a token and 403 for every prodev key: %s %s", async (method, path) => {
+    expect((await call(method, pathOf(path), { body: {} })).status).toBe(401);
+    for (const key of Object.keys(tokens) as Key[]) {
+      expect((await call(method, pathOf(path), { token: tokens[key], body: {} })).status).toBe(403);
     }
   });
 });
@@ -193,6 +220,17 @@ describe("reads with prodev:read", () => {
     }
   });
 
+  test("AC25: a Projection response names each member with item_id, sku, and name, and has no slug", async () => {
+    const { projection, member } = await seed();
+
+    const res = await call("GET", `/projections/${projection.id}`, { token: tokens.read });
+
+    const detail = ResponseProdevProjectionSchema.parse(await data(res));
+    expect(detail.members).toHaveLength(1);
+    expect(detail.members![0]).toMatchObject({ item_id: member.id, sku: member.sku, name: member.name });
+    expect(JSON.stringify(await data(await call("GET", `/projections/${projection.id}`, { token: tokens.read })))).not.toMatch(/_slug|"slug"/);
+  });
+
   test("projection list and recommendation take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
     const { projection } = await seed();
     for (const path of ["/projections", `/projections/${projection.id}/recommendation`]) {
@@ -218,18 +256,18 @@ describe("reads with prodev:read", () => {
 });
 
 describe("lookups with prodev:manage", () => {
-  test("fg-options, reference-groups, members, reference BOM, and rm-options return the shared shapes", async () => {
+  test("fg-options, reference-groups, members, reference recipe, and component-options return the shared shapes", async () => {
     const world = await createWorld();
     const manage = tokens.manage;
-    await prisma.fGRecipe.create({ data: { fg_id: world.reference.id, updated_by: ACTOR, items: { create: [{ rm_id: world.rm.id, quantity: 1 }] } } });
+    await setItemRecipe(world.reference.id, [{ component_item_id: world.component.id, quantity: 1 }]);
 
     const cases = [
       [`/fg-options?reference_group_id=${world.referenceGroup.id}&abbreviation=MGB`, ResponseProdevFgOptionListSchema],
       ["/adoptable-groups?search=Rt", ResponseProdevAdoptableGroupListSchema],
       ["/reference-groups?search=Create%20Ref", ResponseProdevReferenceGroupListSchema],
       [`/reference-groups/${world.referenceGroup.id}/members`, ResponseProdevReferenceMemberListSchema],
-      [`/reference-fg/${world.reference.slug}/bom`, ResponseProdevReferenceBomSchema],
-      ["/rm-options?search=rtc", ResponseProdevRmOptionListSchema],
+      [`/reference-items/${world.reference.id}/recipe`, ResponseProdevReferenceRecipeSchema],
+      ["/component-options?search=rtc", ResponseProdevComponentOptionListSchema],
     ] as const;
     for (const [path, schema] of cases) {
       const res = await call("GET", path, { token: manage });
@@ -237,13 +275,18 @@ describe("lookups with prodev:manage", () => {
       expect(schema.safeParse(await data(res)).success).toBe(true);
     }
     expect((await call("GET", `/reference-groups/${UNKNOWN_ID}/members`, { token: manage })).status).toBe(404);
-    expect((await call("GET", "/reference-fg/prdv-missing/bom", { token: manage })).status).toBe(404);
-    expect((await call("GET", "/rm-options?take=101", { token: manage })).status).toBe(422);
+    expect((await call("GET", `/reference-items/${UNKNOWN_ID}/recipe`, { token: manage })).status).toBe(404);
+    expect((await call("GET", "/component-options?take=101", { token: manage })).status).toBe(422);
+  });
+
+  test("the old paths /reference-fg/:slug/bom and /rm-options are gone (404)", async () => {
+    expect((await call("GET", "/reference-fg/some-fg/bom", { token: tokens.manage })).status).toBe(404);
+    expect((await call("GET", "/rm-options", { token: tokens.manage })).status).toBe(404);
   });
 
   test("adoptable-groups lists an eligible group and returns 422 on a bad query", async () => {
     const group = await createGroup(`${PRDV} Rt Adopt`);
-    await createFg({ code: `RTA-MAG-${PRDV}`, name: `${PRDV} Rt Adopt`, group_id: group.id, role: "SINGLE" });
+    await createFgItem({ sku: `RTA-MAG-${PRDV}`, name: `${PRDV} Rt Adopt`, status: "NEW_LAUNCHING", group_id: group.id, role: "SINGLE" });
 
     const res = await call("GET", "/adoptable-groups?search=Rt%20Adopt", { token: tokens.manage });
 
@@ -277,10 +320,10 @@ describe("projection writes with prodev:manage", () => {
     const created = await expectLogged(() => call("POST", "/projections", { token: manage, body: world.body }), 201);
     const projection = ResponseProdevProjectionSchema.parse(await data(created));
     expect(projection.created_by).toBe(EMAILS.manage);
-    // The saved member is sent by slug on edit; a code would add one more new FG.
+    // The saved member is sent by item id on edit; a SKU would add one more new item.
     const editBody = {
       ...world.body,
-      members: projection.members!.map((member) => ({ fg_slug: member.fg_slug, reference_fg_slug: world.reference.slug, bom: world.body.members[0]!.bom })),
+      members: projection.members!.map((member) => ({ item_id: member.item_id, reference_item_id: world.reference.id, bom: world.bom })),
     };
 
     const updated = await expectLogged(
@@ -295,29 +338,57 @@ describe("projection writes with prodev:manage", () => {
     expect(await prisma.prodevProjection.count({ where: { id: projection.id } })).toBe(0);
   });
 
-  test("AB1, AC2: an adopted group with an ACTIVE FG returns 400 and writes nothing", async () => {
+  test("AC3: a reference item that is DISCONTINUE returns 400 and writes nothing", async () => {
+    const world = await createWorld();
+    const discontinued = await createFgItem({ sku: itemSku("RTCDISC"), name: "PRDV RTC DISC", status: "DISCONTINUE", group_id: world.referenceGroup.id, role: "SINGLE" });
+    const body = { ...world.body, members: [{ ...world.body.members[0]!, reference_item_id: discontinued.id }] };
+
+    const res = await call("POST", "/projections", { token: tokens.manage, body });
+
+    expect(res.status).toBe(400);
+    expect(await prisma.prodevProjection.count({ where: { reference_group_id: world.referenceGroup.id } })).toBe(0);
+    expect(await prisma.item.count({ where: { sku: NEW_SKU } })).toBe(0);
+  });
+
+  test("AC8, AB1: an adopted group with an ACTIVE FG item returns 400 and writes nothing", async () => {
     const world = await createWorld({ adoptedStatus: "ACTIVE" });
 
     const res = await call("POST", "/projections", { token: tokens.manage, body: world.adoptBody });
 
     expect(res.status).toBe(400);
     expect((await error(res)).code).toBe("BAD_REQUEST");
-    expect(await prisma.prodevProjection.count()).toBe(0);
+    expect(await prisma.prodevProjection.count({ where: { forecast_group_id: world.adoptedGroup.id } })).toBe(0);
   });
 
-  test("AC27: an actor with prodev:manage and no inventory:fg key creates new FG with 201, and the log names the FG codes (S02)", async () => {
+  test("an actor with prodev:manage and no item key creates new FG items with 201, and the log names the SKUs (S02)", async () => {
     const world = await createWorld();
 
     const res = await call("POST", "/projections", { token: tokens.manage, body: world.body });
 
     expect(res.status).toBe(201);
     const projection = ResponseProdevProjectionSchema.parse(await data(res));
-    expect(projection.members?.map((member) => [member.fg_code, member.fg_created])).toEqual([[NEW_CODE, true]]);
+    expect(projection.members?.map((member) => [member.sku, member.fg_created])).toEqual([[NEW_SKU, true]]);
     const log = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "CREATE" } });
-    expect(log.description).toContain(NEW_CODE);
+    expect(log.description).toContain(NEW_SKU);
   });
 
-  test("AC24: adoption returns 201 with the adopted group id and flag", async () => {
+  test("S26: a control character in a new SKU never reaches the create or Trash log line", async () => {
+    const world = await createWorld();
+    const dirty = itemSku("CTL\tX");
+    const body = { ...world.body, members: [{ ...world.body.members[0]!, sku: dirty }] };
+
+    const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: tokens.manage, body })));
+    const createLog = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "CREATE" }, orderBy: { id: "desc" } });
+    await call("DELETE", `/projections/${created.id}`, { token: tokens.manage });
+    const deleteLog = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "DELETE" }, orderBy: { id: "desc" } });
+
+    expect(createLog.description).toContain(dirty.replace("\t", ""));
+    expect(createLog.description).not.toContain("\t");
+    expect(deleteLog.description).toContain(`moved to Trash: ${dirty.replace("\t", "")}`);
+    expect(deleteLog.description).not.toContain("\t");
+  });
+
+  test("adoption returns 201 with the adopted group id and flag", async () => {
     const world = await createWorld();
 
     const res = await call("POST", "/projections", { token: tokens.manage, body: world.adoptBody });
@@ -326,57 +397,76 @@ describe("projection writes with prodev:manage", () => {
     expect(ResponseProdevProjectionSchema.parse(await data(res))).toMatchObject({ group_id: world.adoptedGroup.id, group_adopted: true });
   });
 
-  test("AC23: a taken code returns 400 VALIDATION_ERROR with the row path and writes nothing", async () => {
+  test("AC7: a SKU of an item in Trash returns 400 VALIDATION_ERROR with the row path and writes nothing", async () => {
     const world = await createWorld();
-    await createFg({ code: NEW_CODE, name: "PRDV TAKEN", deleted: true });
+    await createFgItem({ sku: NEW_SKU, name: "PRDV TAKEN", deleted: true });
 
     const res = await call("POST", "/projections", { token: tokens.manage, body: world.body });
 
     expect(res.status).toBe(400);
     const failure = (await res.json()) as { code: string; details: Array<{ path: unknown[] }> };
     expect(failure.code).toBe("VALIDATION_ERROR");
-    expect(failure.details.map((detail) => detail.path)).toEqual([["members", 0, "code"]]);
-    expect(await prisma.prodevProjection.count()).toBe(0);
+    expect(failure.details.map((detail) => detail.path)).toEqual([["members", 0, "sku"]]);
+    expect(await prisma.prodevProjection.count({ where: { reference_group_id: world.referenceGroup.id } })).toBe(0);
   });
 
-  test("AB5, AB15: a client-sent number or FG attribute returns 422 (strict) and writes nothing", async () => {
+  test("AC5, AB1: a client-sent number or item attribute returns 422 (strict) and writes nothing", async () => {
     const world = await createWorld();
     const manage = tokens.manage;
 
     for (const extra of [{ stock: 5 }, { open_po: 5 }, { recommendation: 5 }]) {
       expect((await call("POST", "/projections", { token: manage, body: { ...world.body, ...extra } })).status).toBe(422);
     }
-    for (const extra of [{ role: "VIAL" }, { status: "ACTIVE" }, { is_others: true }, { size: 100 }, { name: "X" }, { z_value: 2 }, { fg_created: true }]) {
+    for (const extra of [
+      { role: "VIAL" }, { status: "ACTIVE" }, { is_others: true }, { size: 100 }, { category: "EDP" }, { plan_purchase: true },
+      { suppliers: [] }, { name: "X" }, { z_value: 2 }, { fg_created: true },
+    ]) {
       const member = { ...world.body.members[0]!, ...extra };
       expect((await call("POST", "/projections", { token: manage, body: { ...world.body, members: [member] } })).status).toBe(422);
     }
     const group = { ...world.body.group, status: "ACTIVE" };
     expect((await call("POST", "/projections", { token: manage, body: { ...world.body, group } })).status).toBe(422);
-    expect(await prisma.prodevProjection.count()).toBe(0);
-    expect(await prisma.finishGood.count({ where: { code: NEW_CODE } })).toBe(0);
+    expect(await prisma.prodevProjection.count({ where: { reference_group_id: world.referenceGroup.id } })).toBe(0);
+    expect(await prisma.item.count({ where: { sku: NEW_SKU } })).toBe(0);
   });
 
-  test("AC26, S02: an edit and a delete soft delete the created FG, and each log names the FG codes", async () => {
+  test("AC25: a member sent with fg_slug, reference_fg_slug, or rm_slug returns 422 and writes nothing", async () => {
     const world = await createWorld();
     const manage = tokens.manage;
-    const second = fgCode("RTCNEW2");
-    const body = { ...world.body, members: [...world.body.members, { ...world.body.members[0]!, code: second }] };
+    const withSlugs = [
+      { fg_slug: "x", reference_item_id: world.reference.id, bom: world.bom },
+      { sku: NEW_SKU, reference_fg_slug: "x", bom: world.bom },
+      { sku: NEW_SKU, reference_item_id: world.reference.id, bom: [{ rm_slug: "x", quantity: 1 }] },
+    ];
+
+    for (const member of withSlugs) {
+      expect((await call("POST", "/projections", { token: manage, body: { ...world.body, members: [member] } })).status).toBe(422);
+    }
+
+    expect(await prisma.prodevProjection.count({ where: { reference_group_id: world.referenceGroup.id } })).toBe(0);
+  });
+
+  test("an edit and a delete move the created items to Trash, and each log names the SKUs (BR17, S02)", async () => {
+    const world = await createWorld();
+    const manage = tokens.manage;
+    const second = itemSku("RTCNEW2");
+    const body = { ...world.body, members: [...world.body.members, { ...world.body.members[0]!, sku: second }] };
     const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: manage, body })));
-    const rows = created.members!.map((member) => ({ fg_slug: member.fg_slug, reference_fg_slug: world.reference.slug, bom: world.body.members[0]!.bom }));
-    const keep = rows.find((row) => row.fg_slug === (created.members!.find((member) => member.fg_code === NEW_CODE)!.fg_slug))!;
+    const keepItem = created.members!.find((member) => member.sku === NEW_SKU)!;
+    const keep = { item_id: keepItem.item_id, reference_item_id: world.reference.id, bom: world.bom };
 
     await expectLogged(() => call("PUT", `/projections/${created.id}`, { token: manage, body: { ...body, members: [keep], version: created.version } }), 200);
     const editLog = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "UPDATE" }, orderBy: { id: "desc" } });
     await expectLogged(() => call("DELETE", `/projections/${created.id}`, { token: manage }), 200);
     const deleteLog = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "DELETE" }, orderBy: { id: "desc" } });
 
-    expect(editLog.description).toContain(`soft deleted FG: ${second}`);
-    expect(deleteLog.description).toContain(`soft deleted FG: ${NEW_CODE}`);
-    expect((await prisma.finishGood.findUniqueOrThrow({ where: { code: second } })).deleted_at).not.toBeNull();
-    expect((await prisma.finishGood.findUniqueOrThrow({ where: { code: NEW_CODE } })).deleted_at).not.toBeNull();
+    expect(editLog.description).toContain(`moved to Trash: ${second}`);
+    expect(deleteLog.description).toContain(`moved to Trash: ${NEW_SKU}`);
+    expect((await prisma.item.findFirstOrThrow({ where: { sku: second } })).deleted_at).not.toBeNull();
+    expect((await prisma.item.findFirstOrThrow({ where: { sku: NEW_SKU } })).deleted_at).not.toBeNull();
   });
 
-  test("the delete response keeps the shared shape and leaks no FG codes", async () => {
+  test("the delete response keeps the shared shape and leaks no SKU", async () => {
     const world = await createWorld();
     const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: tokens.manage, body: world.body })));
 
@@ -385,48 +475,48 @@ describe("projection writes with prodev:manage", () => {
     expect(await data(res)).toEqual({ message: "Proyeksi berhasil dihapus" });
   });
 
-  test("AB19: an edit that sends fg_created returns 422, and an edit that removes an adopted FG returns 400; no FG is soft deleted", async () => {
+  test("AB19: an edit that sends fg_created returns 422, and an edit that removes an adopted item returns 400; no item moves to Trash", async () => {
     const world = await createWorld();
     const manage = tokens.manage;
     const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: manage, body: world.adoptBody })));
-    const kept = { fg_slug: world.fg.slug, reference_fg_slug: world.reference.slug, bom: world.body.members[0]!.bom };
+    const kept = { item_id: world.fg.id, reference_item_id: world.reference.id, bom: world.bom };
 
     const marked = await call("PUT", `/projections/${created.id}`, {
       token: manage, body: { ...world.adoptBody, members: [{ ...kept, fg_created: true }], version: created.version },
     });
     const removed = await call("PUT", `/projections/${created.id}`, {
-      token: manage, body: { ...world.adoptBody, members: [{ code: NEW_CODE, reference_fg_slug: world.reference.slug, bom: kept.bom }], version: created.version },
+      token: manage, body: { ...world.adoptBody, members: [{ sku: NEW_SKU, reference_item_id: world.reference.id, bom: kept.bom }], version: created.version },
     });
 
     expect(marked.status).toBe(422);
     expect(removed.status).toBe(400);
-    expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: world.fg.id } })).deleted_at).toBeNull();
-    expect(await prisma.finishGood.count({ where: { code: NEW_CODE } })).toBe(0);
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: world.fg.id } })).deleted_at).toBeNull();
+    expect(await prisma.item.count({ where: { sku: NEW_SKU } })).toBe(0);
   });
 
-  test("AC31: a body with 21 members returns 422", async () => {
+  test("a body with 21 members returns 422", async () => {
     const world = await createWorld();
-    const members = Array.from({ length: 21 }, (_, index) => ({ ...world.body.members[0]!, code: fgCode(`RTCMANY${index}`) }));
+    const members = Array.from({ length: 21 }, (_, index) => ({ ...world.body.members[0]!, sku: itemSku(`RTCMANY${index}`) }));
 
     const res = await call("POST", "/projections", { token: tokens.manage, body: { ...world.body, members } });
 
     expect(res.status).toBe(422);
   });
 
-  test("BR24: two equal codes in one body return 422 and write nothing", async () => {
+  test("BR4: two equal SKUs in one body return 422 and write nothing", async () => {
     const world = await createWorld();
     const members = [world.body.members[0]!, world.body.members[0]!];
 
     const res = await call("POST", "/projections", { token: tokens.manage, body: { ...world.body, members } });
 
     expect(res.status).toBe(422);
-    expect(await prisma.prodevProjection.count()).toBe(0);
+    expect(await prisma.prodevProjection.count({ where: { reference_group_id: world.referenceGroup.id } })).toBe(0);
   });
 
   test("AB6: a stale version returns 409 STALE_VERSION", async () => {
     const world = await createWorld();
     const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: tokens.manage, body: world.body })));
-    const members = created.members!.map((member) => ({ fg_slug: member.fg_slug, reference_fg_slug: world.reference.slug, bom: world.body.members[0]!.bom }));
+    const members = created.members!.map((member) => ({ item_id: member.item_id, reference_item_id: world.reference.id, bom: world.bom }));
 
     const res = await call("PUT", `/projections/${created.id}`, { token: tokens.manage, body: { ...world.body, members, version: 9 } });
 
@@ -434,7 +524,7 @@ describe("projection writes with prodev:manage", () => {
     expect((await error(res)).code).toBe("STALE_VERSION");
   });
 
-  test("AB11: a create body over 512 KiB returns 413, and 300 KiB passes the limit to the validator", async () => {
+  test("a create body over 512 KiB returns 413, and 300 KiB passes the limit to the validator", async () => {
     const pad = (bytes: number) => JSON.stringify({ pad: "x".repeat(bytes) });
 
     const tooLarge = await call("POST", "/projections", { token: tokens.manage, raw: pad(513 * 1024) });
@@ -464,7 +554,7 @@ describe("forecast writes with prodev:manage", () => {
     expect(ResponseProdevRunSchema.parse(await data(run)).member_count).toBe(1);
 
     // The seeded rows had version 1; the run replaced them and raised the version to 2.
-    const adjustBody = { fg_slug: member.slug, month: LAUNCH.month, year: LAUNCH.year, final_forecast: 55, version: 2 };
+    const adjustBody = { item_id: member.id, month: LAUNCH.month, year: LAUNCH.year, final_forecast: 55, version: 2 };
     const adjusted = await expectLogged(() => call("PATCH", `/projections/${projection.id}/forecast`, { token: manage, body: adjustBody }), 200);
     expect(ResponseProdevForecastSchema.safeParse(await data(adjusted)).success).toBe(true);
 
@@ -473,15 +563,18 @@ describe("forecast writes with prodev:manage", () => {
     expect((await error(stale)).code).toBe("STALE_VERSION");
   });
 
-  test("422 for an unknown model or field, and 404 for an unknown Projection", async () => {
+  test("422 for an unknown model or field or an fg_slug body, and 404 for an unknown Projection", async () => {
     const { projection, member } = await seed();
     const manage = tokens.manage;
 
     expect((await call("POST", `/projections/${projection.id}/run`, { token: manage, body: { model_used: "BOGUS" } })).status).toBe(422);
     expect((await call("POST", `/projections/${projection.id}/run`, { token: manage, body: { horizon: 5 } })).status).toBe(422);
+    expect((await call("PATCH", `/projections/${projection.id}/forecast`, {
+      token: manage, body: { fg_slug: "x", month: 6, year: 2031, final_forecast: 1, version: 1 },
+    })).status).toBe(422);
     expect((await call("POST", `/projections/${UNKNOWN_ID}/run`, { token: manage })).status).toBe(404);
     expect((await call("PATCH", `/projections/${UNKNOWN_ID}/forecast`, {
-      token: manage, body: { fg_slug: member.slug, month: 6, year: 2031, final_forecast: 1, version: 1 },
+      token: manage, body: { item_id: member.id, month: 6, year: 2031, final_forecast: 1, version: 1 },
     })).status).toBe(404);
   });
 });
@@ -490,33 +583,34 @@ describe("forecast writes with prodev:manage", () => {
 
 describe("corrections with prodev:manage", () => {
   test("200 with the shared shape and the activity log; AB6 a stale version returns 409 STALE_VERSION", async () => {
-    const { projection, rm } = await seed();
+    const { projection, itemA } = await seed();
     const path = `/projections/${projection.id}/recommendation/corrections`;
-    const row = { rm_slug: rm.slug, quantity: 150, version: 0 };
+    const row = { item_id: itemA.id, quantity: 150, version: 0 };
 
     const ok = await expectLogged(() => call("PUT", path, { token: tokens.manage, body: { rows: [row] } }), 200);
-    expect(ResponseProdevCorrectionsSchema.parse(await data(ok)).items[0]).toMatchObject({ rm_slug: rm.slug, quantity: 150, version: 1 });
+    expect(ResponseProdevCorrectionsSchema.parse(await data(ok)).items[0]).toMatchObject({ item_id: itemA.id, quantity: 150, version: 1 });
 
     const stale = await call("PUT", path, { token: tokens.manage, body: { rows: [row] } });
     expect(stale.status).toBe(409);
     expect((await error(stale)).code).toBe("STALE_VERSION");
   });
 
-  test("404 for an unknown RM or Projection", async () => {
-    const { projection, rm } = await seed();
-    const body = (slug: string) => ({ rows: [{ rm_slug: slug, quantity: 1, version: 0 }] });
+  test("404 for an unknown item or Projection", async () => {
+    const { projection, itemA } = await seed();
+    const body = (itemId: string) => ({ rows: [{ item_id: itemId, quantity: 1, version: 0 }] });
 
-    expect((await call("PUT", `/projections/${projection.id}/recommendation/corrections`, { token: tokens.manage, body: body("prdv-missing") })).status).toBe(404);
-    expect((await call("PUT", `/projections/${UNKNOWN_ID}/recommendation/corrections`, { token: tokens.manage, body: body(rm.slug) })).status).toBe(404);
+    expect((await call("PUT", `/projections/${projection.id}/recommendation/corrections`, { token: tokens.manage, body: body(UNKNOWN_ID) })).status).toBe(404);
+    expect((await call("PUT", `/projections/${UNKNOWN_ID}/recommendation/corrections`, { token: tokens.manage, body: body(itemA.id) })).status).toBe(404);
   });
 
-  test("AB5, AB11: a client-sent number returns 422, 101 rows return 422, a body over 256 KiB returns 413", async () => {
-    const { projection, rm } = await seed();
+  test("a client-sent number or rm_slug returns 422, 101 rows return 422, a body over 256 KiB returns 413", async () => {
+    const { projection, itemA } = await seed();
     const path = `/projections/${projection.id}/recommendation/corrections`;
-    const row = { rm_slug: rm.slug, quantity: 1, version: 0 };
+    const row = { item_id: itemA.id, quantity: 1, version: 0 };
 
     expect((await call("PUT", path, { token: tokens.manage, body: { rows: [{ ...row, open_po: 4 }] } })).status).toBe(422);
-    expect((await call("PUT", path, { token: tokens.manage, body: { rows: Array.from({ length: 101 }, (_, index) => ({ ...row, rm_slug: `prdv-x${index}` })) } })).status).toBe(422);
+    expect((await call("PUT", path, { token: tokens.manage, body: { rows: [{ rm_slug: "x", quantity: 1, version: 0 }] } })).status).toBe(422);
+    expect((await call("PUT", path, { token: tokens.manage, body: { rows: Array.from({ length: 101 }, () => ({ ...row, item_id: randomUUID() })) } })).status).toBe(422);
     const tooLarge = await call("PUT", path, { token: tokens.manage, raw: JSON.stringify({ pad: "x".repeat(257 * 1024) }) });
     expect(tooLarge.status).toBe(413);
     expect(await prisma.prodevRecommendationCorrection.count({ where: { projection_id: projection.id } })).toBe(0);
@@ -526,20 +620,20 @@ describe("corrections with prodev:manage", () => {
 // ── Work Orders and finish ───────────────────────────────────────────────────
 
 describe("work orders with prodev:manage", () => {
-  const upsertBody = (rmSlug: string, key: string = randomUUID(), extra: Record<string, unknown> = {}) => ({
+  const upsertBody = (itemId: string, key: string = randomUUID(), extra: Record<string, unknown> = {}) => ({
     idempotency_key: key,
-    rows: [{ rm_slug: rmSlug, month: LAUNCH.month, year: LAUNCH.year, quantity: 30, expected_work_order_id: null, expected_version: null, ...extra }],
+    rows: [{ item_id: itemId, month: LAUNCH.month, year: LAUNCH.year, quantity: 30, expected_work_order_id: null, expected_version: null, ...extra }],
   });
 
-  test("AC15: upsert 200, a replay returns the first result, another payload returns 409 IDEMPOTENCY_CONFLICT", async () => {
-    const { projection, rm } = await seed();
+  test("AB3: upsert 200, a replay returns the first result, another payload returns 409 IDEMPOTENCY_CONFLICT", async () => {
+    const { projection, itemA } = await seed();
     const path = `/projections/${projection.id}/work-orders`;
     const key = randomUUID();
 
-    const first = await expectLogged(() => call("POST", path, { token: tokens.manage, body: upsertBody(rm.slug, key) }), 200);
+    const first = await expectLogged(() => call("POST", path, { token: tokens.manage, body: upsertBody(itemA.id, key) }), 200);
     const firstData = ResponseProdevWorkOrderUpsertSchema.parse(await data(first));
-    const replay = await call("POST", path, { token: tokens.manage, body: upsertBody(rm.slug, key) });
-    const other = await call("POST", path, { token: tokens.manage, body: upsertBody(rm.slug, key, { quantity: 31 }) });
+    const replay = await call("POST", path, { token: tokens.manage, body: upsertBody(itemA.id, key) });
+    const other = await call("POST", path, { token: tokens.manage, body: upsertBody(itemA.id, key, { quantity: 31 }) });
 
     expect(replay.status).toBe(200);
     expect(await data(replay)).toEqual(JSON.parse(JSON.stringify(firstData)));
@@ -548,51 +642,62 @@ describe("work orders with prodev:manage", () => {
     expect(await prisma.rMWorkOrder.count({ where: { prodev_projection_id: projection.id } })).toBe(1);
   });
 
-  test("Fix A: a replay writes no second activity log row", async () => {
-    const { projection, rm } = await seed();
+  test("AC14: the saved Work Order row holds item_id, PRODEV, the Projection id, and no rm_id", async () => {
+    const { projection, itemA } = await seed();
+
+    const res = await call("POST", `/projections/${projection.id}/work-orders`, { token: tokens.manage, body: upsertBody(itemA.id) });
+
+    expect(res.status).toBe(200);
+    const row = await prisma.rMWorkOrder.findFirstOrThrow({ where: { prodev_projection_id: projection.id } });
+    expect(row).toMatchObject({ item_id: itemA.id, rm_id: null, source: "PRODEV", status: "DRAFT", created_by: EMAILS.manage });
+  });
+
+  test("a replay writes no second activity log row", async () => {
+    const { projection, itemA } = await seed();
     const path = `/projections/${projection.id}/work-orders`;
     const key = randomUUID();
-    await call("POST", path, { token: tokens.manage, body: upsertBody(rm.slug, key) });
+    await call("POST", path, { token: tokens.manage, body: upsertBody(itemA.id, key) });
     const afterFirst = await logRows();
 
-    const replay = await call("POST", path, { token: tokens.manage, body: upsertBody(rm.slug, key) });
+    const replay = await call("POST", path, { token: tokens.manage, body: upsertBody(itemA.id, key) });
 
     expect(replay.status).toBe(200);
     expect(await logRows()).toBe(afterFirst);
   });
 
-  test("Fix B: a row for an RM outside the Projection returns 400 and writes nothing", async () => {
+  test("a row for an item outside the Projection returns 400 and writes nothing", async () => {
     const { projection } = await seed();
-    const outsider = await createRm("rt-out");
+    const outsider = await createRmItem("rt-out");
 
-    const res = await call("POST", `/projections/${projection.id}/work-orders`, { token: tokens.manage, body: upsertBody(outsider.slug) });
+    const res = await call("POST", `/projections/${projection.id}/work-orders`, { token: tokens.manage, body: upsertBody(outsider.id) });
 
     expect(res.status).toBe(400);
     expect(await prisma.rMWorkOrder.count({ where: { prodev_projection_id: projection.id } })).toBe(0);
   });
 
   test("AB6: a stale expected version returns 409 STALE_VERSION", async () => {
-    const { projection, rm } = await seed();
+    const { projection, itemA } = await seed();
     const path = `/projections/${projection.id}/work-orders`;
-    const created = ResponseProdevWorkOrderUpsertSchema.parse(await data(await call("POST", path, { token: tokens.manage, body: upsertBody(rm.slug) })));
+    const created = ResponseProdevWorkOrderUpsertSchema.parse(await data(await call("POST", path, { token: tokens.manage, body: upsertBody(itemA.id) })));
 
     const res = await call("POST", path, {
       token: tokens.manage,
-      body: upsertBody(rm.slug, randomUUID(), { quantity: 5, expected_work_order_id: created.results[0]!.work_order_id, expected_version: 7 }),
+      body: upsertBody(itemA.id, randomUUID(), { quantity: 5, expected_work_order_id: created.results[0]!.work_order_id, expected_version: 7 }),
     });
 
     expect(res.status).toBe(409);
     expect((await error(res)).code).toBe("STALE_VERSION");
   });
 
-  test("AB5, AB11: a client-sent field returns 422, 101 rows return 422, a body over 256 KiB returns 413", async () => {
-    const { projection, rm } = await seed();
+  test("a client-sent field or rm_slug returns 422, 101 rows return 422, a body over 256 KiB returns 413", async () => {
+    const { projection, itemA } = await seed();
     const path = `/projections/${projection.id}/work-orders`;
     const manage = tokens.manage;
 
-    expect((await call("POST", path, { token: manage, body: upsertBody(rm.slug, randomUUID(), { stock: 3 }) })).status).toBe(422);
-    expect((await call("POST", path, { token: manage, body: { ...upsertBody(rm.slug), idempotency_key: "not-a-uuid" } })).status).toBe(422);
-    const many = Array.from({ length: 101 }, (_, index) => upsertBody(`prdv-x${index}`).rows[0]!);
+    expect((await call("POST", path, { token: manage, body: upsertBody(itemA.id, randomUUID(), { stock: 3 }) })).status).toBe(422);
+    expect((await call("POST", path, { token: manage, body: { idempotency_key: randomUUID(), rows: [{ rm_slug: "x", month: 6, year: 2031, quantity: 1, expected_work_order_id: null, expected_version: null }] } })).status).toBe(422);
+    expect((await call("POST", path, { token: manage, body: { ...upsertBody(itemA.id), idempotency_key: "not-a-uuid" } })).status).toBe(422);
+    const many = Array.from({ length: 101 }, () => upsertBody(randomUUID()).rows[0]!);
     expect((await call("POST", path, { token: manage, body: { idempotency_key: randomUUID(), rows: many } })).status).toBe(422);
     expect((await call("DELETE", path, { token: manage, body: { rows: Array.from({ length: 101 }, (_, index) => ({ work_order_id: index + 1, expected_version: 1 })) } })).status).toBe(422);
     for (const method of ["POST", "DELETE"]) {
@@ -602,19 +707,19 @@ describe("work orders with prodev:manage", () => {
     expect(await prisma.rMWorkOrder.count({ where: { prodev_projection_id: projection.id } })).toBe(0);
   });
 
-  test("404 for an unknown Projection or RM", async () => {
-    const { projection, rm } = await seed();
+  test("404 for an unknown Projection or item", async () => {
+    const { projection, itemA } = await seed();
 
-    expect((await call("POST", `/projections/${UNKNOWN_ID}/work-orders`, { token: tokens.manage, body: upsertBody(rm.slug) })).status).toBe(404);
-    expect((await call("POST", `/projections/${projection.id}/work-orders`, { token: tokens.manage, body: upsertBody("prdv-missing") })).status).toBe(404);
+    expect((await call("POST", `/projections/${UNKNOWN_ID}/work-orders`, { token: tokens.manage, body: upsertBody(itemA.id) })).status).toBe(404);
+    expect((await call("POST", `/projections/${projection.id}/work-orders`, { token: tokens.manage, body: upsertBody(UNKNOWN_ID) })).status).toBe(404);
     expect((await call("DELETE", `/projections/${UNKNOWN_ID}/work-orders`, { token: tokens.manage, body: { rows: [{ work_order_id: 1, expected_version: 1 }] } })).status).toBe(404);
   });
 
-  test("AC16: discard 200 with the activity log, an APPROVED row returns 409", async () => {
-    const { projection, rm, second } = await seed();
+  test("discard 200 with the activity log, an APPROVED row returns 409", async () => {
+    const { projection, itemA, itemB } = await seed();
     const path = `/projections/${projection.id}/work-orders`;
-    const draft = await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 5 });
-    const approved = await createProdevWorkOrder({ rmId: second.id, projectionId: projection.id, quantity: 5, status: "APPROVED" });
+    const draft = await createProdevWorkOrder({ itemId: itemA.id, projectionId: projection.id, quantity: 5 });
+    const approved = await createProdevWorkOrder({ itemId: itemB.id, projectionId: projection.id, quantity: 5, status: "APPROVED" });
 
     const conflict = await call("DELETE", path, { token: tokens.manage, body: { rows: [{ work_order_id: approved.id, expected_version: 1 }] } });
     expect(conflict.status).toBe(409);
@@ -630,26 +735,70 @@ describe("work orders with prodev:manage", () => {
 });
 
 describe("finish with prodev:finish", () => {
-  test("AC8: 200 with the shared shape and the activity log, a second call returns 409, and a write on the FINISHED Projection returns 409", async () => {
-    const { projection, rm } = await seed();
+  test("AC21: 200 with the shared shape and the activity log, member items ACTIVE, a second call returns 409, and a write on the FINISHED Projection returns 409", async () => {
+    const { projection, itemA, member } = await seed();
     const path = `/projections/${projection.id}/finish`;
 
     const ok = await expectLogged(() => call("POST", path, { token: tokens.finish }), 200);
     expect(ResponseProdevFinishSchema.parse(await data(ok))).toMatchObject({ id: projection.id, status: "FINISHED", finished_by: EMAILS.finish });
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: member.id } })).status).toBe("ACTIVE");
 
     expect((await call("POST", path, { token: tokens.finish })).status).toBe(409);
     expect((await call("POST", `/projections/${projection.id}/run`, { token: tokens.manage })).status).toBe(409);
     expect((await call("DELETE", `/projections/${projection.id}`, { token: tokens.manage })).status).toBe(409);
     expect((await call("PUT", `/projections/${projection.id}/recommendation/corrections`, {
-      token: tokens.manage, body: { rows: [{ rm_slug: rm.slug, quantity: 1, version: 0 }] },
+      token: tokens.manage, body: { rows: [{ item_id: itemA.id, quantity: 1, version: 0 }] },
     })).status).toBe(409);
   });
 
-  test("a DRAFT Prodev Work Order returns 409, and an unknown Projection returns 404", async () => {
-    const { projection, rm } = await seed();
-    await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 5 });
+  test("AC21: a DRAFT Prodev Work Order returns 409, and an unknown Projection returns 404", async () => {
+    const { projection, itemA } = await seed();
+    await createProdevWorkOrder({ itemId: itemA.id, projectionId: projection.id, quantity: 5 });
 
     expect((await call("POST", `/projections/${projection.id}/finish`, { token: tokens.finish })).status).toBe(409);
     expect((await call("POST", `/projections/${UNKNOWN_ID}/finish`, { token: tokens.finish })).status).toBe(404);
+  });
+});
+
+// ── Old Projections (BR1, AC28) ──────────────────────────────────────────────
+
+describe("AC28: an old Projection (members with fg_id only)", () => {
+  test("returns 404 on every Projection route, never shows in the list, and writes nothing", async () => {
+    const old = await seedOldProjection();
+    const { itemA } = await seed();
+    const path = (suffix: string) => `/projections/${old.id}${suffix}`;
+    const { manage, read, finish } = tokens;
+    const cases: Array<[string, string, string, unknown?]> = [
+      ["GET", path(""), read],
+      ["GET", path("/sales"), read],
+      ["GET", path("/bom"), read],
+      ["GET", path("/forecast"), read],
+      ["GET", path("/recommendation"), read],
+      ["GET", path("/sign-off?month=6&year=2031"), read],
+      ["POST", path("/run"), manage, {}],
+      ["PATCH", path("/forecast"), manage, { item_id: itemA.id, month: 6, year: 2031, final_forecast: 1, version: 1 }],
+      ["PUT", path("/recommendation/corrections"), manage, { rows: [{ item_id: itemA.id, quantity: 1, version: 0 }] }],
+      ["POST", path("/work-orders"), manage, { idempotency_key: randomUUID(), rows: [{ item_id: itemA.id, month: 6, year: 2031, quantity: 1, expected_work_order_id: null, expected_version: null }] }],
+      ["DELETE", path("/work-orders"), manage, { rows: [{ work_order_id: 1, expected_version: 1 }] }],
+      ["POST", path("/finish"), finish],
+    ];
+
+    for (const [method, url, key, body] of cases) {
+      const res = await call(method, url, { token: key, ...(body === undefined ? {} : { body }) });
+      expect([method, url, res.status]).toEqual([method, url, 404]);
+    }
+    const list = ResponseProdevProjectionListSchema.parse(await data(await call("GET", "/projections?take=500", { token: read })));
+    expect(list.items.map((item) => item.id)).not.toContain(old.id);
+    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: old.id } })).status).toBe("OPEN");
+    expect(await prisma.rMWorkOrder.count({ where: { prodev_projection_id: old.id } })).toBe(0);
+  });
+
+  test("returns 404 on edit and delete", async () => {
+    const old = await seedOldProjection();
+    const world = await createWorld();
+
+    expect((await call("PUT", `/projections/${old.id}`, { token: tokens.manage, body: { ...world.body, version: 1 } })).status).toBe(404);
+    expect((await call("DELETE", `/projections/${old.id}`, { token: tokens.manage })).status).toBe(404);
+    expect(await prisma.prodevProjection.count({ where: { id: old.id } })).toBe(1);
   });
 });

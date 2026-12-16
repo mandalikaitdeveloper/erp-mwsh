@@ -24,8 +24,8 @@ interface Props {
 type Dialog = "corrections" | "work-order" | null;
 
 /**
- * Rekomendasi RM tab: the Prodev Recommendation per RM, bulk corrections, and draft Work Orders for
- * the chosen period (BR7). Page, take, search, and period live in the route URL (FD04).
+ * Rekomendasi Material tab: the Prodev Recommendation per component item, bulk corrections, and draft Work Orders for
+ * the chosen period (BR10). Page, take, search, and period live in the route URL (FD04).
  */
 export function RecommendationTab({ id, canEdit }: Props) {
     const { search: searchInput, setSearch, queryParams, period, setPeriod, setPage, setPageSize } =
@@ -40,7 +40,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
     const rows = recommendation.data?.items ?? [];
     const total = recommendation.data?.total ?? 0;
     // A selection never outlives its page: only the rows on screen can be edited (S22).
-    const selectedRows = rows.filter((row) => selected.has(row.rm_slug));
+    const selectedRows = rows.filter((row) => selected.has(row.item_id));
     const hasSelection = selectedRows.length > 0;
 
     const reload = () => void recommendation.refetch();
@@ -49,10 +49,10 @@ export function RecommendationTab({ id, canEdit }: Props) {
         setSelected(new Set());
         setPage(next);
     };
-    const toggle = (rmSlug: string) =>
+    const toggle = (itemId: string) =>
         setSelected((prev) => {
             const next = new Set(prev);
-            if (!next.delete(rmSlug)) next.add(rmSlug);
+            if (!next.delete(itemId)) next.add(itemId);
             return next;
         });
 
@@ -65,10 +65,10 @@ export function RecommendationTab({ id, canEdit }: Props) {
                             <Search className="size-4 text-muted-foreground" />
                         </InputGroupAddon>
                         <InputGroupInput
-                            placeholder="Cari RM..."
+                            placeholder="Cari SKU atau nama..."
                             value={searchInput}
                             className="h-9 text-xs font-medium"
-                            aria-label="Cari RM"
+                            aria-label="Cari SKU atau nama"
                             onChange={(event) => {
                                 setSearch(event.target.value);
                                 setSelected(new Set());
@@ -104,7 +104,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                 <TabState isLoading={recommendation.isLoading} isError={recommendation.isError} onRetry={reload}>
                     {rows.length === 0 ? (
                         <p className="py-10 text-center text-sm text-muted-foreground">
-                            {queryParams.search ? "Tidak ada RM yang cocok" : "Belum ada rekomendasi RM"}
+                            {queryParams.search ? "Tidak ada material yang cocok" : "Belum ada rekomendasi material"}
                         </p>
                     ) : (
                         <>

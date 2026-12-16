@@ -1,4 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import { findBatchRecipeLoop, recipeLoopError } from "../../../lib/recipe-write.js";
 import {
     PREFIX,
     WRITE_PERMS,
@@ -58,6 +60,31 @@ describe("AC64, AC66, BR34: a save that closes a loop answers 400 and names the 
         expect(body.code).toBe("RECIPE_LOOP");
         expect(body.message).toBe(`Resep berputar: ${PREFIX}KTB-HOL → ${PREFIX}KEM-GIF → ${PREFIX}KTB-GOR → ${PREFIX}KTB-HOL`);
         expect(await storedLines(ktbHol.id)).toHaveLength(0);
+    });
+
+    test("BR34, N5: A→B and B→A in one batch of two recipes close a loop and answer the same 400 with the chain", async () => {
+        const a = await seedFg(`${PREFIX}KEM-AAA`);
+        const b = await seedFg(`${PREFIX}KEM-BBB`);
+        for (const fg of [a, b]) await setItem(fg.id, { plan_purchase: true });
+
+        const error = await prisma
+            .$transaction(async (tx) => {
+                const chain = await findBatchRecipeLoop(tx, [
+                    { itemId: a.id, items: [{ component_item_id: b.id, quantity: 1 }] },
+                    { itemId: b.id, items: [{ component_item_id: a.id, quantity: 1 }] },
+                ]);
+                if (chain) throw await recipeLoopError(tx, chain);
+            })
+            .catch((caught: unknown) => caught);
+
+        expect(error).toMatchObject({
+            statusCode: 400,
+            code: "RECIPE_LOOP",
+            message: `Resep berputar: ${PREFIX}KEM-AAA → ${PREFIX}KEM-BBB → ${PREFIX}KEM-AAA`,
+            details: { chain: [`${PREFIX}KEM-AAA`, `${PREFIX}KEM-BBB`, `${PREFIX}KEM-AAA`] },
+        });
+        expect(await storedLines(a.id)).toHaveLength(0);
+        expect(await storedLines(b.id)).toHaveLength(0);
     });
 
     test("BR34: a line that does not close a loop saves", async () => {

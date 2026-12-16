@@ -26,29 +26,33 @@ const DEFAULT_LEAD_TIME_DAYS = 30;
 
 const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
 
-/** Reads the Prodev forecast of every member, oldest month first. A member without a run has no model and no months. */
+/**
+ * Reads the Prodev forecast of every item member, oldest month first. A member without a run has no model and no months.
+ * An old Projection (no item member, BR1) is unknown: NotFoundError (AC28).
+ */
 const readForecast = async (db: Db, projectionId: string): Promise<ResponseProdevForecastDTO> => {
-    const row = await db.prodevProjection.findUnique({
-        where: { id: projectionId },
+    const row = await db.prodevProjection.findFirst({
+        where: { id: projectionId, members: { some: { item_id: { not: null } } } },
         select: {
             members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                where: { item_id: { not: null } },
+                orderBy: [{ item: { sku: "asc" } }, { item_id: "asc" }],
                 select: {
-                    fg: { select: { slug: true, code: true, name: true, forecast_param: { select: { forecast_role: true } } } },
-                    forecasts: { orderBy: [{ year: "asc" }, { month: "asc" }] },
+                    item: { select: { id: true, sku: true, name: true, forecast_params: { select: { forecast_role: true }, take: 1 } } },
+                    item_forecasts: { orderBy: [{ year: "asc" }, { month: "asc" }] },
                 },
             },
         },
     });
     if (!row) throw projectionNotFound();
     return {
-        members: row.members.map((member) => ({
-            fg_slug: member.fg.slug,
-            fg_code: member.fg.code,
-            fg_name: member.fg.name,
-            role: member.fg.forecast_param?.forecast_role ?? null,
-            model_used: member.forecasts[0]?.model_used ?? null,
-            months: member.forecasts.map((forecast) => ({
+        members: row.members.flatMap((member) => (member.item === null ? [] : [{ ...member, item: member.item }])).map((member) => ({
+            item_id: member.item.id,
+            sku: member.item.sku,
+            name: member.item.name,
+            role: member.item.forecast_params[0]?.forecast_role ?? null,
+            model_used: member.item_forecasts[0]?.model_used ?? null,
+            months: member.item_forecasts.map((forecast) => ({
                 year: forecast.year,
                 month: forecast.month,
                 base_forecast: Number(forecast.base_forecast),
@@ -81,27 +85,30 @@ export const run = async (projectionId: string, data: RequestProdevRunDTO): Prom
         const mapeThreshold = setting?.auto_mape_threshold == null ? null : Number(setting.auto_mape_threshold);
         const useLeadTime = setting?.use_lead_time ?? false;
 
-        const members = await tx.prodevProjectionMember.findMany({
-            where: { projection_id: projectionId },
-            orderBy: { fg_id: "asc" },
-            select: { fg_id: true, fg: { select: { forecast_param: { select: { z_value: true, lead_time: true } } } } },
-        });
+        // Item rows only (BR1): an old `fg_id` row is never read, replaced, or counted.
+        const members = (await tx.prodevProjectionMember.findMany({
+            where: { projection_id: projectionId, item_id: { not: null } },
+            orderBy: { item_id: "asc" },
+            select: { item_id: true, item: { select: { forecast_params: { select: { z_value: true, lead_time: true }, take: 1 } } } },
+        })).flatMap((member) => (member.item_id === null || member.item === null ? [] : [{ item_id: member.item_id, params: member.item.forecast_params[0] }]));
         const copies = await tx.prodevSalesCopy.findMany({
-            where: { projection_id: projectionId },
-            orderBy: [{ fg_id: "asc" }, { year: "asc" }, { month: "asc" }],
-            select: { fg_id: true, qty: true },
+            where: { projection_id: projectionId, item_id: { not: null } },
+            orderBy: [{ item_id: "asc" }, { year: "asc" }, { month: "asc" }],
+            select: { item_id: true, qty: true },
         });
         const previous = await tx.prodevForecast.findMany({
-            where: { projection_id: projectionId },
-            select: { fg_id: true, year: true, month: true, version: true },
+            where: { projection_id: projectionId, item_id: { not: null } },
+            select: { item_id: true, year: true, month: true, version: true },
         });
-        const previousVersion = new Map(previous.map((row) => [`${row.fg_id}|${periodKey(row)}`, row.version]));
-        const seriesByFg = new Map<string, number[]>();
-        for (const copy of copies) seriesByFg.set(copy.fg_id, [...(seriesByFg.get(copy.fg_id) ?? []), copy.qty]);
+        const previousVersion = new Map(previous.map((row) => [`${row.item_id}|${periodKey(row)}`, row.version]));
+        const seriesByItem = new Map<string, number[]>();
+        for (const copy of copies) {
+            if (copy.item_id !== null) seriesByItem.set(copy.item_id, [...(seriesByItem.get(copy.item_id) ?? []), copy.qty]);
+        }
 
         const months = periodsFrom({ year: projection.launch_year, month: projection.launch_month }, projection.horizon);
         const rows = members.flatMap((member) => {
-            const rawHistory = seriesByFg.get(member.fg_id) ?? [];
+            const rawHistory = seriesByItem.get(member.item_id) ?? [];
             // As the General run: the engine starts at the first month with sales and needs 2 points.
             const firstNonZero = rawHistory.findIndex((qty) => qty > 0);
             const engineHistory = firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
@@ -114,7 +121,7 @@ export const run = async (projectionId: string, data: RequestProdevRunDTO): Prom
             const forecasted = result.forecasted.map(normalizeEngineForecast);
             const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
             const mae = resolveMae(result.mae, forecasted[0] ?? 0, lastActual);
-            const param = member.fg.forecast_param;
+            const param = member.params;
             const safety = finiteOrZero(safetyStockQty(
                 Number(param?.z_value ?? DEFAULT_Z_VALUE),
                 mae,
@@ -124,7 +131,7 @@ export const run = async (projectionId: string, data: RequestProdevRunDTO): Prom
                 const base = finiteOrZero(forecasted[index] ?? 0);
                 return {
                     projection_id: projectionId,
-                    fg_id: member.fg_id,
+                    item_id: member.item_id,
                     year: period.year,
                     month: period.month,
                     model_used: result.modelActuallyUsed,
@@ -133,12 +140,12 @@ export const run = async (projectionId: string, data: RequestProdevRunDTO): Prom
                     safety_quantity: safety,
                     // Never repeats inside a Projection (ABA, BR22): an edit that deletes rows lifts the Projection version above them.
                     // The first run of a new Projection (version 1) gives row version 1.
-                    version: Math.max(previousVersion.get(`${member.fg_id}|${periodKey(period)}`) ?? 0, projection.version - 1) + 1,
+                    version: Math.max(previousVersion.get(`${member.item_id}|${periodKey(period)}`) ?? 0, projection.version - 1) + 1,
                 };
             });
         });
 
-        await tx.prodevForecast.deleteMany({ where: { projection_id: projectionId } });
+        await tx.prodevForecast.deleteMany({ where: { projection_id: projectionId, item_id: { not: null } } });
         await tx.prodevForecast.createMany({ data: rows });
         return { member_count: members.length, row_count: rows.length };
     }, TX_OPTIONS);
@@ -155,7 +162,7 @@ export const adjust = async (
 ): Promise<ResponseProdevForecastDTO> =>
     prisma.$transaction(async (tx) => {
         await lockOpenProjection(tx, projectionId);
-        const target = { projection_id: projectionId, year: data.year, month: data.month, member: { fg: { slug: data.fg_slug } } };
+        const target = { projection_id: projectionId, year: data.year, month: data.month, item_id: data.item_id };
         const updated = await tx.prodevForecast.updateMany({
             where: { ...target, version: data.version },
             data: { final_forecast: data.final_forecast, adjusted_at: new Date(), adjusted_by: actorEmail, version: { increment: 1 } },

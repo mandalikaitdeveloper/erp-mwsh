@@ -1,9 +1,10 @@
 import prisma from "../../../../config/prisma.js";
-import { ACTOR, cleanupProdev, createRm } from "../../../prodev/prodev.fixtures.js";
+import { ACTOR, cleanupProdev, createRmItem } from "../../../prodev/prodev.fixtures.js";
 import { cleanupUnitFixtures, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
 
-// Fixtures of the T15 tests: a Prodev Projection, General and Prodev Work Orders of one RM, and PO lines with allocations.
+// Fixtures of the T14 tests (S9a): a Prodev Projection of FG item members, General, Prodev, and Discontinue item Work
+// Orders of one RM item, and PO lines with allocations. Every row carries "PRDV" or the supplier prefix, so cleanup is scoped.
 export const SUPPLIER_PREFIX = "prdv-t15-";
 export { ACTOR, LAUNCH };
 
@@ -12,10 +13,10 @@ export async function cleanupPurchaseProdev(): Promise<void> {
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } });
-  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "prdv-" } } } });
-  await prisma.supplier.deleteMany({ where: { slug: { startsWith: SUPPLIER_PREFIX } } });
+  await prisma.rMRecommendationCorrection.deleteMany({ where: { item: { sku: { contains: "PRDV" } } } });
+  await prisma.itemSupplier.deleteMany({ where: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } });
   await cleanupProdev();
+  await prisma.supplier.deleteMany({ where: { slug: { startsWith: SUPPLIER_PREFIX } } });
 }
 
 export type PurchaseCategory = "LOCAL" | "IMPORT" | "FRAGRANCE";
@@ -33,18 +34,19 @@ export async function createSupplier(key: string, category: PurchaseCategory) {
   });
 }
 
-/** An RM whose preferred supplier is `supplierId`, so the RM shows in the candidates of that category. */
-export async function createCandidateRm(suffix: string, supplierId: number) {
+/** An RM item whose preferred supplier is `supplierId`, so the item shows in the candidates of that category. */
+export async function createCandidateItem(suffix: string, supplierId: number) {
   const supplier = await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } });
-  const rm = await createRm(suffix, { barcode: `PRDV-${suffix}` });
-  await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: rm.id, unit_price: 10, is_preferred: true } });
-  return rm;
+  const item = await createRmItem(suffix);
+  await prisma.itemSupplier.create({ data: { item_id: item.id, supplier_id: supplierId, currency: supplier.currency, unit_price: 10, lead_time: 7, is_preferred: true } });
+  return item;
 }
 
-export async function createGeneralWorkOrder(options: { rmId: string; quantity: number; status?: "DRAFT" | "APPROVED"; createdBy?: string; month?: number; year?: number }) {
+export async function createGeneralWorkOrder(options: { itemId: string; quantity: number; status?: "DRAFT" | "APPROVED"; createdBy?: string; month?: number; year?: number }) {
   const created = await prisma.rMWorkOrder.create({
     data: {
-      rm_id: options.rmId,
+      item_id: options.itemId,
+      item_type: "RM",
       month: options.month ?? LAUNCH.month,
       year: options.year ?? LAUNCH.year,
       quantity: options.quantity,
@@ -58,16 +60,37 @@ export async function createGeneralWorkOrder(options: { rmId: string; quantity: 
   return created;
 }
 
-/** An OPEN Projection with one member FG and the given BOM RM. */
-export async function createOpenProjection(key: string, rm: { slug: string }) {
-  const seeded = await seedProjection(`T15 ${key}`, [{ key: `T15${key}`, bom: [{ rm, quantity: 1 }] }]);
-  return { projectionId: seeded.projection.id, name: seeded.projection.group_name, fgName: seeded.members[0]!.name };
+/** A Discontinue item Work Order (S9b BR11); one per item and month. */
+export async function createDiscontinueWorkOrder(options: { itemId: string; quantity: number; status?: "DRAFT" | "APPROVED"; createdBy?: string; month?: number; year?: number }) {
+  const created = await prisma.rMWorkOrder.create({
+    data: {
+      item_id: options.itemId,
+      item_type: "RM",
+      source: "DISCONTINUE",
+      month: options.month ?? LAUNCH.month,
+      year: options.year ?? LAUNCH.year,
+      quantity: options.quantity,
+      status: options.status ?? "APPROVED",
+      created_by: options.createdBy ?? ACTOR,
+      updated_by: options.createdBy ?? ACTOR,
+    },
+  });
+  await submitUnitsOf([created.id]);
+  return created;
 }
 
-export async function createProdevWo(options: { rmId: string; projectionId: string; quantity: number; status?: "DRAFT" | "APPROVED"; createdBy?: string; updatedBy?: string; month?: number }) {
+/** An OPEN Projection of item members (one per key) whose BOM holds the RM item. */
+export async function createOpenProjection(key: string, item: { id: string }, memberKeys: string[] = [key]) {
+  const seeded = await seedProjection(`T15 ${key}`, memberKeys.map((memberKey) => ({ key: `T15${memberKey}`, bom: [{ component: item, quantity: 1 }] })));
+  const skus = seeded.members.map((member) => member.sku).sort((left, right) => left.localeCompare(right));
+  return { projectionId: seeded.projection.id, name: seeded.projection.group_name, fgName: skus[0]!, skus };
+}
+
+export async function createProdevWo(options: { itemId: string; projectionId: string; quantity: number; status?: "DRAFT" | "APPROVED"; createdBy?: string; updatedBy?: string; month?: number; year?: number }) {
   const wo = await createProdevWorkOrder({
-    rmId: options.rmId, projectionId: options.projectionId, quantity: options.quantity, status: options.status ?? "APPROVED",
+    itemId: options.itemId, itemType: "RM", projectionId: options.projectionId, quantity: options.quantity, status: options.status ?? "APPROVED",
     ...(options.month !== undefined ? { month: options.month } : {}),
+    ...(options.year !== undefined ? { year: options.year } : {}),
   });
   const updated = await prisma.rMWorkOrder.update({
     where: { id: wo.id },
@@ -77,15 +100,16 @@ export async function createProdevWo(options: { rmId: string; projectionId: stri
   return updated;
 }
 
-/** A DRAFT PO of `supplierId` with one line of `rmId`; each allocation names a Work Order. */
+/** A DRAFT PO of `supplierId` with one item line; each allocation names a Work Order. */
 export async function createPoLine(options: {
   key: string;
   supplierId: number;
   currency: "IDR" | "USD";
-  rmId: string;
+  itemId: string;
   allocations: Array<{ workOrderId: number; qty: number; cancelledQty?: number }>;
 }) {
   const total = options.allocations.reduce((sum, allocation) => sum + allocation.qty, 0);
+  const item = await prisma.item.findUniqueOrThrow({ where: { id: options.itemId }, select: { unit_id: true, type: true } });
   const po = await prisma.purchaseOrder.create({
     data: {
       slug: `${SUPPLIER_PREFIX}po-${options.key}`,
@@ -102,11 +126,15 @@ export async function createPoLine(options: {
       updated_by: ACTOR,
     },
   });
-  const item = await prisma.purchaseOrderItem.create({
+  const line = await prisma.purchaseOrderItem.create({
     data: {
       slug: `${SUPPLIER_PREFIX}line-${options.key}`,
       po_id: po.id,
-      rm_id: options.rmId,
+      item_id: options.itemId,
+      item_type: item.type,
+      unit_id: item.unit_id,
+      item_unit_ratio_n: 1,
+      item_unit_ratio_d: 1,
       rm_name_snapshot: `T15 ${options.key}`,
       ordered_qty: total,
       unit_price: 10,
@@ -115,11 +143,11 @@ export async function createPoLine(options: {
   await prisma.pOWorkOrderAllocation.createMany({
     data: options.allocations.map((allocation) => ({
       work_order_id: allocation.workOrderId,
-      po_item_id: item.id,
+      po_item_id: line.id,
       allocated_qty: allocation.qty,
       cancelled_qty: allocation.cancelledQty ?? 0,
       created_by: ACTOR,
     })),
   });
-  return { po, item };
+  return { po, item: line };
 }

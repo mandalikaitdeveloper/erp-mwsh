@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { findOpenProdevMembers, prodevManagedReason, type OpenProdevMembership } from "../../../../../lib/recipe-write.js";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 import { findOrCreateItemCategories } from "../../category/category.service.js";
 import type { ItemTypeValue } from "../../item.service.js";
@@ -143,6 +144,11 @@ export const bulkUpsertItemBatch = async (
     const locked = await lockedWithConversionBase(tx, lockedRows);
     const lockedBySku = new Map(locked.map((item) => [item.sku, item]));
 
+    // S9a BR14, N9: the locked items that an OPEN Projection manages, read after the item locks in their own statement (FG only).
+    const managed = type === "FG" && locked.length > 0
+        ? await findOpenProdevMembers(tx, locked.map((item) => item.id))
+        : new Map<string, OpenProdevMembership>();
+
     // S2B step 3: the setting and the supplier rows of the locked items. Read only when a row needs them (a SUPPLIER
     // cell, or PLAN PURCHASE `FALSE`), so a file without purchase cells keeps its statement count (D09, N4).
     const needsStored = unique.some((item) => item.record.purchase || item.record.plan_purchase === false);
@@ -178,6 +184,11 @@ export const bulkUpsertItemBatch = async (
         }
         if (mode === "skip" && classified.result !== "create") {
             skipped += 1;
+            continue;
+        }
+        const membership = existing ? managed.get(existing.id) : undefined;
+        if (membership) {
+            errors.push({ row: item.row, sku: item.record.sku, message: prodevManagedReason(membership) });
             continue;
         }
         const code = supplierCodeOf(item.record);

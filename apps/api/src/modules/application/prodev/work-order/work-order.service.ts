@@ -3,10 +3,10 @@ import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
-import { hasKey } from "../../../../lib/utils/has-key.js";
 import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { assertUnitStage, lockUnits } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
+import { PLANNED_COMPONENT_SQL } from "../internal/prodev.component.shared.js";
 import { finishedProjection, lockOpenProjection, lockProjection, staleVersion } from "../internal/prodev.lock.shared.js";
 import {
     ResponseProdevWorkOrderUpsertSchema,
@@ -29,7 +29,8 @@ export type UpsertOutcome = { result: ResponseProdevWorkOrderUpsertDTO; replayed
 
 type LockedOrder = {
     id: number;
-    rm_id: string;
+    item_id: string;
+    item_type: "FG" | "RM";
     month: number;
     year: number;
     status: "DRAFT" | "APPROVED";
@@ -41,7 +42,7 @@ type LockedOrder = {
 const prodevUnits = (projectionId: string, periods: ReadonlyArray<{ month: number; year: number }>): SignOffUnit[] =>
     periods.map((period) => ({ scope: "PRODEV", projectionId, month: period.month, year: period.year }));
 
-const orderKey = (order: { rm_id: string; year: number; month: number }): string => `${order.rm_id}|${order.year}|${order.month}`;
+const orderKey = (order: { item_id: string; year: number; month: number }): string => `${order.item_id}|${order.year}|${order.month}`;
 const snapshot = (order: { quantity: Prisma.Decimal; status: string; version: number }) => ({
     quantity: order.quantity.toNumber(), status: order.status, version: order.version,
 });
@@ -64,10 +65,12 @@ const findReplay = async (
 
 /**
  * Creates or updates DRAFT Prodev Work Orders of one Projection (BR18). The replay check runs first,
- * then the Projection lock and guard, then the RM and Work Order rows lock (N2). A stale or `APPROVED`
- * row refuses the whole batch. Results follow the request order.
- * An RM that is in no member BOM and has no Prodev Work Order of the Projection is refused (nothing is written).
- * Throws NotFoundError, BadRequestError, ConflictError (STALE_VERSION, IDEMPOTENCY_CONFLICT, or a state conflict).
+ * then the Projection lock and guard, then the item and Work Order rows lock (BR20). A stale or `APPROVED`
+ * row refuses the whole batch. Results follow the request order. Every row is an item Work Order (BR11): `item_id` and
+ * `item_type` set, `rm_id` null; an old `rm_id` row is never read or changed (BR1).
+ * An item that is in no member recipe and has no Prodev Work Order of the Projection is refused (nothing is written).
+ * Throws NotFoundError (unknown or old Projection, or an item that is not a planned component), BadRequestError,
+ * ConflictError (STALE_VERSION, IDEMPOTENCY_CONFLICT, or a state conflict).
  */
 export const upsert = async (
     projectionId: string,
@@ -78,7 +81,7 @@ export const upsert = async (
     const requestHash = hashRequest({
         projection_id: projectionId,
         rows: data.rows.map((row) => ({
-            rm_slug: row.rm_slug, month: row.month, year: row.year, quantity: row.quantity,
+            item_id: row.item_id, month: row.month, year: row.year, quantity: row.quantity,
             expected_work_order_id: row.expected_work_order_id, expected_version: row.expected_version,
         })),
     });
@@ -96,38 +99,40 @@ export const upsert = async (
             if (concurrent) return { result: concurrent, replayed: true };
             if (locked.status !== "OPEN") throw finishedProjection();
 
-            const slugs = [...new Set(data.rows.map((row) => row.rm_slug))];
-            const rms = await tx.$queryRaw<Array<{ id: string; slug: string }>>(Prisma.sql`
-                SELECT id, slug FROM "raw_materials"
-                WHERE slug IN (${Prisma.join(slugs)}) AND is_others = false AND deleted_at IS NULL
-                ORDER BY id FOR SHARE`);
-            if (rms.length !== slugs.length) throw new NotFoundError("Satu atau lebih bahan baku tidak ditemukan");
-            const rmIdBySlug = new Map(rms.map((rm) => [rm.slug, rm.id]));
+            // The components in one pass by id, `FOR SHARE` (BR20): the Work Order rows reference them (Restrict). A planned
+            // component is an RM item or a bought FG item (ID5); anything else is unknown here.
+            const itemIds = [...new Set(data.rows.map((row) => row.item_id))];
+            const items = await tx.$queryRaw<Array<{ id: string; type: "FG" | "RM" }>>(Prisma.sql`
+                SELECT i.id, i.type FROM "items" i
+                WHERE i.id IN (${Prisma.join(itemIds)}) AND i.is_others = FALSE AND i.deleted_at IS NULL AND ${PLANNED_COMPONENT_SQL}
+                ORDER BY i.id FOR SHARE OF i`);
+            if (items.length !== itemIds.length) throw new NotFoundError("Satu atau lebih material tidak ditemukan");
+            const typeById = new Map(items.map((item) => [item.id, item.type]));
 
             const existing = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
-                SELECT id, rm_id, month, year, status, version, quantity FROM "rm_work_orders"
-                WHERE prodev_projection_id = ${projectionId} AND item_id IS NULL AND rm_id IN (${Prisma.join(rms.map((rm) => rm.id))})
+                SELECT id, item_id, item_type, month, year, status, version, quantity FROM "rm_work_orders"
+                WHERE prodev_projection_id = ${projectionId} AND item_id IN (${Prisma.join(itemIds)})
                 ORDER BY id FOR UPDATE`);
             const orderByKey = new Map(existing.map((order) => [orderKey(order), order]));
             await assertUnitStage(tx, units, WRITER_GATE);
 
-            // Fix B: the RM must be in a member BOM or already have a Prodev Work Order of this Projection.
-            const known = new Set(existing.map((order) => order.rm_id));
-            if (rms.some((rm) => !known.has(rm.id))) {
-                const inBom = await tx.$queryRaw<Array<{ rm_id: string }>>(Prisma.sql`
-                    SELECT DISTINCT i.rm_id FROM "fg_recipe_items" i
-                    JOIN "prodev_projection_members" m ON m.fg_id = i.fg_id
-                    WHERE m.projection_id = ${projectionId} AND i.rm_id IN (${Prisma.join(rms.map((rm) => rm.id))})`);
-                for (const row of inBom) known.add(row.rm_id);
-                if (rms.some((rm) => !known.has(rm.id))) {
-                    throw new BadRequestError("Bahan baku tidak termasuk dalam BOM anggota Proyeksi ini");
+            // Fix B: the item must be in a member recipe or already have a Prodev Work Order of this Projection.
+            const known = new Set(existing.map((order) => order.item_id));
+            if (itemIds.some((id) => !known.has(id))) {
+                const inRecipe = await tx.$queryRaw<Array<{ component_item_id: string }>>(Prisma.sql`
+                    SELECT DISTINCT l.component_item_id FROM "production_recipe_lines" l
+                    JOIN "prodev_projection_members" m ON m.item_id = l.recipe_item_id
+                    WHERE m.projection_id = ${projectionId} AND l.component_item_id IN (${Prisma.join(itemIds)})`);
+                for (const row of inRecipe) known.add(row.component_item_id);
+                if (itemIds.some((id) => !known.has(id))) {
+                    throw new BadRequestError("Material tidak termasuk dalam BOM anggota Proyeksi ini");
                 }
             }
 
             const creates: typeof data.rows = [];
             const updates: Array<{ row: (typeof data.rows)[number]; order: LockedOrder }> = [];
             for (const row of data.rows) {
-                const order = orderByKey.get(orderKey({ rm_id: rmIdBySlug.get(row.rm_slug)!, year: row.year, month: row.month }));
+                const order = orderByKey.get(orderKey(row));
                 const expectsRow = row.expected_work_order_id !== null;
                 if (!order) {
                     if (expectsRow) throw staleVersion("Work Order sudah berubah. Muat ulang lalu coba lagi.");
@@ -145,7 +150,8 @@ export const upsert = async (
                 ? []
                 : await tx.rMWorkOrder.createManyAndReturn({
                     data: creates.map((row) => ({
-                        rm_id: rmIdBySlug.get(row.rm_slug)!,
+                        item_id: row.item_id,
+                        item_type: typeById.get(row.item_id)!,
                         month: row.month,
                         year: row.year,
                         quantity: row.quantity,
@@ -154,7 +160,7 @@ export const upsert = async (
                         created_by: actor.email,
                         updated_by: actor.email,
                     })),
-                    select: { id: true, rm_id: true, month: true, year: true, quantity: true, status: true, version: true },
+                    select: { id: true, item_id: true, item_type: true, month: true, year: true, quantity: true, status: true, version: true },
                 });
             const updated = updates.length === 0
                 ? []
@@ -167,38 +173,38 @@ export const upsert = async (
                         ${updates.map(({ order }) => order.version)}::int[]
                     ) AS v(id, quantity, version)
                     WHERE w.id = v.id AND w.version = v.version AND w.status = 'DRAFT' AND w.prodev_projection_id = ${projectionId}
-                    RETURNING w.id, w.rm_id, w.month, w.year, w.status, w.version, w.quantity`);
+                    RETURNING w.id, w.item_id, w.item_type, w.month, w.year, w.status, w.version, w.quantity`);
             if (updated.length !== updates.length) throw staleVersion("Work Order sudah berubah. Muat ulang lalu coba lagi.");
 
             const orderBefore = new Map(updates.map(({ order }) => [order.id, order]));
             await tx.rMWorkOrderChange.createMany({
                 data: [
-                    ...created.map((order) => ({
-                        rm_id: order.rm_id, month: order.month, year: order.year, work_order_id: order.id,
+                    ...created.flatMap((order) => (order.item_id === null || order.item_type === null ? [] : [{
+                        item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id,
                         type: "CREATED" as const, before: Prisma.DbNull, after: snapshot(order), created_by: actor.email,
-                    })),
+                    }])),
                     ...updated.map((order) => ({
-                        rm_id: order.rm_id, month: order.month, year: order.year, work_order_id: order.id,
+                        item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id,
                         type: "QUANTITY_UPDATED" as const, before: snapshot(orderBefore.get(order.id)!), after: snapshot(order),
                         created_by: actor.email,
                     })),
                 ],
             });
 
-            const resultByKey = new Map<string, Omit<Result, "rm_slug">>([
-                ...created.filter(hasKey("rm_id")).map((order): [string, Omit<Result, "rm_slug">] => [orderKey(order), {
+            const resultByKey = new Map<string, Omit<Result, "item_id">>([
+                ...created.flatMap((order): Array<[string, Omit<Result, "item_id">]> => (order.item_id === null ? [] : [[orderKey({ ...order, item_id: order.item_id }), {
                     month: order.month, year: order.year, work_order_id: order.id, version: order.version,
                     status: "DRAFT", quantity: order.quantity.toNumber(), action: "CREATED",
-                }]),
-                ...updated.map((order): [string, Omit<Result, "rm_slug">] => [orderKey(order), {
+                }]])),
+                ...updated.map((order): [string, Omit<Result, "item_id">] => [orderKey(order), {
                     month: order.month, year: order.year, work_order_id: order.id, version: order.version,
                     status: "DRAFT", quantity: Number(order.quantity), action: "UPDATED",
                 }]),
             ]);
             const result: ResponseProdevWorkOrderUpsertDTO = {
                 results: data.rows.map((row) => ({
-                    rm_slug: row.rm_slug,
-                    ...resultByKey.get(orderKey({ rm_id: rmIdBySlug.get(row.rm_slug)!, year: row.year, month: row.month }))!,
+                    item_id: row.item_id,
+                    ...resultByKey.get(orderKey(row))!,
                 })),
             };
             await tx.prodevWorkOrderBatch.create({
@@ -237,13 +243,15 @@ export const discard = async (
     prisma.$transaction(async (tx) => {
         const ids = data.rows.map((row) => row.work_order_id);
         // Unit keys come from a read without a lock; the unit locks come before the Projection and row locks.
-        const periods = await tx.rMWorkOrder.findMany({ where: { id: { in: ids }, prodev_projection_id: projectionId }, select: { month: true, year: true } });
+        const periods = await tx.rMWorkOrder.findMany({
+            where: { id: { in: ids }, prodev_projection_id: projectionId, item_id: { not: null } }, select: { month: true, year: true },
+        });
         const units = prodevUnits(projectionId, periods);
         await lockUnits(tx, units, "SHARED");
         await lockOpenProjection(tx, projectionId);
         const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
-            SELECT id, rm_id, month, year, status, version, quantity FROM "rm_work_orders"
-            WHERE id IN (${Prisma.join(ids)}) AND prodev_projection_id = ${projectionId} AND item_id IS NULL
+            SELECT id, item_id, item_type, month, year, status, version, quantity FROM "rm_work_orders"
+            WHERE id IN (${Prisma.join(ids)}) AND prodev_projection_id = ${projectionId} AND item_id IS NOT NULL
             ORDER BY id FOR UPDATE`);
         if (orders.length !== ids.length) throw new NotFoundError("Work Order Prodev tidak ditemukan");
         await assertUnitStage(tx, units, WRITER_GATE);
@@ -258,7 +266,7 @@ export const discard = async (
         }
         await tx.rMWorkOrderChange.createMany({
             data: orders.map((order) => ({
-                rm_id: order.rm_id, month: order.month, year: order.year, work_order_id: order.id,
+                item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id,
                 type: "RESET" as const, before: snapshot(order), after: { deleted: true }, created_by: actorEmail,
             })),
         });

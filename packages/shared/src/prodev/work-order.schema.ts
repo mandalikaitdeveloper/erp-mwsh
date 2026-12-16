@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { Decimal18x2Schema } from "../forecast/rm/rm-forecast.numeric.js";
-import { MAX_PRODEV_ROWS, prodevMonth, prodevRmSlug, prodevVersion, prodevYear } from "./prodev.fields.js";
+import { MAX_PRODEV_ROWS, prodevItemId, prodevMonth, prodevVersion, prodevYear } from "./prodev.fields.js";
 
 const workOrderId = z.number().int().positive();
 
 // Upsert of DRAFT Prodev Work Orders (BR18). A new row sends null for both expected fields;
 // a row that changes a Work Order sends its id and version, so a stale row returns 409.
 const UpsertRowSchema = z.object({
-  rm_slug: prodevRmSlug,
+  item_id: prodevItemId,
   month: prodevMonth,
   year: prodevYear,
   quantity: Decimal18x2Schema.gt(0, "Kuantitas harus lebih dari 0"),
@@ -23,13 +23,13 @@ export const RequestProdevWorkOrderUpsertSchema = z.object({
   // One key per dialog open: a replay returns the first result (S11).
   idempotency_key: z.uuid("Idempotency key harus UUID"),
   rows: z.array(UpsertRowSchema)
-    .min(1, "Pilih minimal 1 RM")
-    .max(MAX_PRODEV_ROWS, "Maksimal 100 RM sekali simpan")
+    .min(1, "Pilih minimal 1 material")
+    .max(MAX_PRODEV_ROWS, "Maksimal 100 material sekali simpan")
     .superRefine((rows, ctx) => {
       const seen = new Set<string>();
       rows.forEach((row, index) => {
-        const key = `${row.rm_slug}|${row.year}|${row.month}`;
-        if (seen.has(key)) ctx.addIssue({ code: "custom", path: [index, "rm_slug"], message: "RM dan periode tidak boleh duplikat" });
+        const key = `${row.item_id}|${row.year}|${row.month}`;
+        if (seen.has(key)) ctx.addIssue({ code: "custom", path: [index, "item_id"], message: "Material dan periode tidak boleh duplikat" });
         seen.add(key);
       });
     }),
@@ -39,7 +39,7 @@ export type RequestProdevWorkOrderUpsertDTO = z.input<typeof RequestProdevWorkOr
 // Results follow the request order.
 export const ResponseProdevWorkOrderUpsertSchema = z.object({
   results: z.array(z.object({
-    rm_slug: z.string(),
+    item_id: z.guid(),
     month: prodevMonth,
     year: prodevYear,
     work_order_id: workOrderId,

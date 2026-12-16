@@ -746,3 +746,12 @@ describe("RequestItemForecastChangeSchema", () => {
     }
   });
 });
+
+describe("S9a FG item detail: Prodev membership (BR14, N2)", () => {
+  test("prodev_projection is optional and nullable", () => {
+    const shape = ResponseItemSchema.shape.prodev_projection;
+    expect(shape.safeParse(undefined).success).toBe(true);
+    expect(shape.safeParse(null).success).toBe(true);
+    expect(shape.safeParse({ id: "00000000-0000-4000-8000-000000000001", name: "MAGNETISM" }).success).toBe(true);
+  });
+});

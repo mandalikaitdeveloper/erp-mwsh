@@ -4,7 +4,7 @@ import prisma from "../../../config/prisma.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { saveWorkOrders } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import { signOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
-import { PERIOD, cleanupDiscontinue, createFg, createRm, setAnchor, setRecipe } from "./discontinue.fixtures.js";
+import { PERIOD, cleanupDiscontinue, createItemFg, createItemRm, setItemAnchor, setItemRecipe } from "./discontinue.fixtures.js";
 
 // BR22, AB8: the Discontinue save refuses a DIAJUKAN or DIRILIS unit with 409 RECOMMENDATION_LOCKED and changes nothing.
 const SAVER = { id: randomUUID(), email: "fdisc.saver@test.local" };
@@ -19,18 +19,18 @@ beforeEach(cleanup);
 afterEach(cleanup);
 
 const body = () => ({ ...PERIOD, idempotency_key: randomUUID() });
-const orders = () => prisma.rMWorkOrder.findMany({ where: { source: "DISCONTINUE", ...PERIOD, rm: { slug: { startsWith: "fdisc-" } } } });
+const orders = () => prisma.rMWorkOrder.findMany({ where: { source: "DISCONTINUE", ...PERIOD, item: { sku: { startsWith: "FDISC-" } } } });
 
 async function seed() {
-  const fg = await createFg("G1");
-  const a = await createRm("ga");
-  await setRecipe(fg.id, [{ rm_id: a.id, quantity: 1 }]);
-  await setAnchor(fg.id, a.id, 10);
+  const fg = await createItemFg("G1");
+  const a = await createItemRm("ga");
+  await setItemRecipe(fg.id, [{ componentId: a.id, quantity: 1 }]);
+  await setItemAnchor(fg, a, 10);
   return { fg, a };
 }
 
 describe("Discontinue save gate (BR22)", () => {
-  test("DRAFT unit: the save creates the Work Order as before", async () => {
+  test("DRAFT unit: the save creates the item Work Order as before", async () => {
     await seed();
 
     expect(await saveWorkOrders(body(), SAVER)).toMatchObject({ created: 1 });
@@ -40,7 +40,7 @@ describe("Discontinue save gate (BR22)", () => {
     const { fg } = await seed();
     await saveWorkOrders(body(), SAVER);
     await signOff(prisma, UNIT, (await loadUnitContent(prisma, UNIT)).fingerprint, MAKER);
-    await prisma.discontinueAnchor.updateMany({ where: { fg_id: fg.id }, data: { quantity: 15 } });
+    await prisma.discontinueAnchor.updateMany({ where: { item_id: fg.id }, data: { quantity: 15 } });
     const before = await orders();
 
     await expect(saveWorkOrders(body(), SAVER)).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LOCKED" });

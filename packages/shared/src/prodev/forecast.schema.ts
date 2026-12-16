@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zDate } from "../lib/boundary.js";
 import { ForecastModelEnumSchema, ForecastRunModelEnumSchema } from "../enums.js";
 import { Decimal18x2Schema } from "../forecast/rm/rm-forecast.numeric.js";
-import { prodevFgRef, prodevFgSlug, prodevMonth, prodevRole, prodevVersion, prodevYear } from "./prodev.fields.js";
+import { prodevItemId, prodevItemRef, prodevMonth, prodevRole, prodevVersion, prodevYear } from "./prodev.fields.js";
 
 // The run uses the MODEL engine only (BR4). Horizon and launch month come from the Projection.
 export const RequestProdevRunSchema = z.object({
@@ -18,7 +18,7 @@ export type ResponseProdevRunDTO = z.infer<typeof ResponseProdevRunSchema>;
 
 // Manual final forecast of one member and month. The server keeps base and safety (BR4, BR22).
 export const RequestProdevForecastAdjustSchema = z.object({
-  fg_slug: prodevFgSlug,
+  item_id: prodevItemId,
   month: prodevMonth,
   year: prodevYear,
   final_forecast: Decimal18x2Schema,
@@ -41,7 +41,7 @@ const ProdevForecastMonthSchema = z.object({
 // A member without a run has no model and no months.
 export const ResponseProdevForecastSchema = z.object({
   members: z.array(z.object({
-    ...prodevFgRef,
+    ...prodevItemRef,
     role: prodevRole,
     model_used: ForecastModelEnumSchema.nullable(),
     months: z.array(ProdevForecastMonthSchema).max(12),

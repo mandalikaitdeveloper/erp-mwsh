@@ -18,10 +18,10 @@ const shape =RequestDiscontinueAnchorSaveSchema.shape;
 // The input holds text so the user can type a decimal comma; the wire body holds a number.
 export const AnchorFormSchema = z
     .object({
-        fg_slug: shape.fg_slug,
+        fg_item_id: shape.fg_item_id,
         month: shape.month,
         year: shape.year,
-        anchor_rm_slug: shape.anchor_rm_slug,
+        anchor_item_id: shape.anchor_item_id,
         quantity: z.string().trim().min(1, "Kuantitas wajib diisi"),
     })
     .superRefine((values, ctx) => {
@@ -36,10 +36,10 @@ export type AnchorFormValues = z.input<typeof AnchorFormSchema>;
 
 export function toAnchorRequest(values: AnchorFormValues): RequestDiscontinueAnchorSaveDTO {
     return {
-        fg_slug: values.fg_slug,
+        fg_item_id: values.fg_item_id,
         month: values.month,
         year: values.year,
-        anchor_rm_slug: values.anchor_rm_slug,
+        anchor_item_id: values.anchor_item_id,
         quantity: parseAnchorQuantity(values.quantity),
     };
 }

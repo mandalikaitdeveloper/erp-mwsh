@@ -1,12 +1,15 @@
 import { Prisma } from "@prisma/client";
+import type { RatioText } from "@erp/shared/lib/unit-ratio";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
-import { bomDecimalToNumber, decimalProduct } from "../../../../lib/planning/recipe-bom.utils.js";
+import { bomDecimalToNumber, itemBomProduct } from "../../../../lib/planning/recipe-bom.utils.js";
+import { conversionIdsOf, optionsOfComponent, readConversionTrees, unitOptionsByComponent } from "../../../../lib/recipe-write.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { hasKey } from "../../../../lib/utils/has-key.js";
 import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { assertUnitStage, lockUnits, unitKeyOf } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
+import { PLANNED_COMPONENT_SQL } from "../internal/prodev.component.shared.js";
 import { lockOpenProjection, projectionNotFound, staleVersion } from "../internal/prodev.lock.shared.js";
 import { periodKey, periodsFrom } from "../internal/prodev.period.utils.js";
 import type {
@@ -19,45 +22,46 @@ import type {
 
 const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 const ZERO = new Prisma.Decimal(0);
+const ITEM_UNIT_RATIO: RatioText = { n: "1", d: "1" };
 
-// ── List (BR5, BR6, BR7) ─────────────────────────────────────────────────────
+// ── List (BR9, BR10) ─────────────────────────────────────────────────────────
 
-/** RM of a Projection: in a member BOM, or with a correction or a Prodev Work Order. */
-const projectionRmIds = (projectionId: string): Prisma.Sql => Prisma.sql`
-    SELECT i.rm_id FROM "fg_recipe_items" i
-        JOIN "prodev_projection_members" m ON m.fg_id = i.fg_id WHERE m.projection_id = ${projectionId}
-    UNION SELECT rm_id FROM "prodev_recommendation_corrections" WHERE projection_id = ${projectionId}
-    UNION SELECT rm_id FROM "rm_work_orders" WHERE prodev_projection_id = ${projectionId} AND item_id IS NULL`;
+/** Component items of a Projection: in an item member recipe, or with a correction or a Prodev item Work Order (BR1: item rows only). */
+const projectionItemIds = (projectionId: string): Prisma.Sql => Prisma.sql`
+    SELECT l.component_item_id FROM "production_recipe_lines" l
+        JOIN "prodev_projection_members" m ON m.item_id = l.recipe_item_id WHERE m.projection_id = ${projectionId}
+    UNION SELECT item_id FROM "prodev_recommendation_corrections" WHERE projection_id = ${projectionId} AND item_id IS NOT NULL
+    UNION SELECT item_id FROM "rm_work_orders" WHERE prodev_projection_id = ${projectionId} AND item_id IS NOT NULL`;
 
 const searchFilter = (search: string | undefined): Prisma.Sql =>
     search
-        ? Prisma.sql`AND (position(lower(${search}) in lower(r.name)) > 0 OR position(lower(${search}) in lower(coalesce(r.barcode, ''))) > 0)`
+        ? Prisma.sql`AND (position(lower(${search}) in lower(i.name)) > 0 OR position(lower(${search}) in lower(i.sku)) > 0)`
         : Prisma.empty;
 
 const roundQuantity = (value: Prisma.Decimal.Value): number => Math.round(Number(value));
 
-const groupByRm = <Row extends { rm_id: string }>(rows: Row[]): Map<string, Row[]> => {
-    const groups = new Map<string, Row[]>();
+const groupBy = <Row, Key extends string>(rows: Row[], keyOf: (row: Row) => Key): Map<Key, Row[]> => {
+    const groups = new Map<Key, Row[]>();
     for (const row of rows) {
-        const group = groups.get(row.rm_id);
+        const group = groups.get(keyOf(row));
         if (group) group.push(row);
-        else groups.set(row.rm_id, [row]);
+        else groups.set(keyOf(row), [row]);
     }
     return groups;
 };
 
 /**
- * Lists the Prodev Recommendation per RM (BR5, BR7). Reads no stock, "Di QC", or Open PO (BR6).
- * Nine queries per page, none per row: the Projection, the page ids, the total, then one batched
- * read each for RM, members, BOM lines, forecast rows, corrections, and Work Orders.
- * Throws NotFoundError for an unknown Projection.
+ * Lists the Prodev Recommendation per component item (BR9, BR10). Reads no stock, "Di QC", or Open PO.
+ * Statements per page, none per row: the Projection, the page ids, the total, one batched read each for the items, members,
+ * recipe lines, forecast rows, corrections, and Work Orders, and one for the unit conversions.
+ * An old Projection (no item member, BR1) throws NotFoundError (AC28).
  */
 export const list = async (
     projectionId: string,
     query: QueryProdevRecommendationDTO,
 ): Promise<ResponseProdevRecommendationListDTO> => {
-    const projection = await prisma.prodevProjection.findUnique({
-        where: { id: projectionId },
+    const projection = await prisma.prodevProjection.findFirst({
+        where: { id: projectionId, members: { some: { item_id: { not: null } } } },
         select: { launch_month: true, launch_year: true, horizon: true },
     });
     if (!projection) throw projectionNotFound();
@@ -66,87 +70,99 @@ export const list = async (
     const filter = searchFilter(query.search);
     const [pageRows, totals] = await Promise.all([
         prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-            SELECT r.id FROM "raw_materials" r
-            WHERE r.id IN (${projectionRmIds(projectionId)}) ${filter}
-            ORDER BY r.name, r.id LIMIT ${take} OFFSET ${skip}`),
+            SELECT i.id FROM "items" i
+            WHERE i.id IN (${projectionItemIds(projectionId)}) AND ${PLANNED_COMPONENT_SQL} ${filter}
+            ORDER BY i.name, i.id LIMIT ${take} OFFSET ${skip}`),
         prisma.$queryRaw<Array<{ total: number }>>(Prisma.sql`
-            SELECT COUNT(*)::int AS total FROM "raw_materials" r
-            WHERE r.id IN (${projectionRmIds(projectionId)}) ${filter}`),
+            SELECT COUNT(*)::int AS total FROM "items" i
+            WHERE i.id IN (${projectionItemIds(projectionId)}) AND ${PLANNED_COMPONENT_SQL} ${filter}`),
     ]);
     const total = totals[0]?.total ?? 0;
-    const rmIds = pageRows.map((row) => row.id);
-    if (rmIds.length === 0) return { items: [], total, page, take, query };
+    const itemIds = pageRows.map((row) => row.id);
+    if (itemIds.length === 0) return { items: [], total, page, take, query };
 
     const launch = { year: projection.launch_year, month: projection.launch_month };
     const months = periodsFrom(launch, projection.horizon);
-    const [rms, members, lines, forecasts, corrections, workOrderRows] = await Promise.all([
-        prisma.rawMaterial.findMany({
-            where: { id: { in: rmIds } },
-            select: { id: true, slug: true, name: true, barcode: true, unit: { select: { name: true } } },
+    const [components, members, lines, forecasts, corrections, workOrderRows] = await Promise.all([
+        prisma.item.findMany({
+            where: { id: { in: itemIds } },
+            select: { id: true, sku: true, name: true, type: true, unit_id: true, unit_conversion_id: true, unit: { select: { name: true } } },
         }),
         prisma.prodevProjectionMember.findMany({
-            where: { projection_id: projectionId },
-            select: { fg_id: true, fg: { select: { size: { select: { size: true } } } } },
+            where: { projection_id: projectionId, item_id: { not: null } },
+            select: { item_id: true, item: { select: { size: { select: { size: true } } } } },
         }),
-        prisma.fGRecipeItem.findMany({
-            where: { rm_id: { in: rmIds }, recipe: { fg: { prodev_member: { projection_id: projectionId } } } },
+        prisma.productionRecipeLine.findMany({
+            where: { component_item_id: { in: itemIds }, recipe: { item: { prodev_members: { some: { projection_id: projectionId } } } } },
             orderBy: { id: "asc" },
-            select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true },
+            select: { recipe_item_id: true, component_item_id: true, quantity: true, use_size_calc: true, unit_id: true },
         }),
         prisma.prodevForecast.findMany({
-            where: { projection_id: projectionId, OR: months.map((period) => ({ year: period.year, month: period.month })) },
-            select: { fg_id: true, year: true, month: true, final_forecast: true, safety_quantity: true },
+            where: { projection_id: projectionId, item_id: { not: null }, OR: months.map((period) => ({ year: period.year, month: period.month })) },
+            select: { item_id: true, year: true, month: true, final_forecast: true, safety_quantity: true },
         }),
-        prisma.prodevRecommendationCorrection.findMany({ where: { projection_id: projectionId, rm_id: { in: rmIds } } }),
+        prisma.prodevRecommendationCorrection.findMany({ where: { projection_id: projectionId, item_id: { in: itemIds } } }),
         prisma.rMWorkOrder.findMany({
-            // Old rows only (BR21, N4): a Prodev Work Order never has an item key.
-            where: { prodev_projection_id: projectionId, rm_id: { in: rmIds }, item_id: null },
+            // Item rows only (BR1, BR11): an old `rm_id` Prodev Work Order is never shown.
+            where: { prodev_projection_id: projectionId, item_id: { in: itemIds } },
             orderBy: [{ year: "asc" }, { month: "asc" }, { id: "asc" }],
-            select: { id: true, rm_id: true, version: true, month: true, year: true, status: true, quantity: true },
+            select: { id: true, item_id: true, version: true, month: true, year: true, status: true, quantity: true },
         }),
     ]);
-    const workOrders = workOrderRows.filter(hasKey("rm_id"));
+    const workOrders = workOrderRows.filter(hasKey("item_id"));
+    const componentById = new Map(components.map((component) => [component.id, component]));
+    const trees = await readConversionTrees(prisma, conversionIdsOf(components));
+    const optionsByItem = unitOptionsByComponent(components.map((component) => ({ ...component })), trees);
+    // The ratio of one recipe line to the component unit: the item unit is 1/1, a conversion unit has its exact ratio (BR9).
+    const ratioOf = (line: { component_item_id: string; unit_id: number | null }): RatioText => {
+        const options = optionsOfComponent(optionsByItem, line.component_item_id);
+        if (line.unit_id === null) return ITEM_UNIT_RATIO;
+        const option = options.find((entry) => entry.unit_id === line.unit_id);
+        if (!option) throw new Error(`Recipe line unit ${line.unit_id} is not a unit of its component`);
+        return option.ratio;
+    };
 
-    const sizeByFg = new Map(members.map((member) => [member.fg_id, member.fg.size?.size ?? null]));
-    const forecastByFg = new Map<string, Map<string, { final: number; safety: number }>>();
+    const sizeByItem = new Map(members.flatMap((member) => (member.item_id === null ? [] : [[member.item_id, member.item?.size?.size ?? null] as const])));
+    const forecastByItem = new Map<string, Map<string, { final: number; safety: number }>>();
     for (const row of forecasts) {
-        const byMonth = forecastByFg.get(row.fg_id) ?? new Map();
+        if (row.item_id === null) continue;
+        const byMonth = forecastByItem.get(row.item_id) ?? new Map();
         byMonth.set(periodKey(row), { final: roundQuantity(row.final_forecast), safety: roundQuantity(row.safety_quantity) });
-        forecastByFg.set(row.fg_id, byMonth);
+        forecastByItem.set(row.item_id, byMonth);
     }
-    const linesByRm = groupByRm(lines);
-    const correctionByRm = new Map(corrections.map((row) => [row.rm_id, row]));
-    const orderByRm = groupByRm(workOrders);
-    const rmById = new Map(rms.map((rm) => [rm.id, rm]));
+    const linesByItem = groupBy(lines, (line) => line.component_item_id);
+    const correctionByItem = new Map(corrections.flatMap((row) => (row.item_id === null ? [] : [[row.item_id, row] as const])));
+    const orderByItem = groupBy(workOrders, (order) => order.item_id);
 
-    const items = rmIds.flatMap((rmId): ResponseProdevRecommendationDTO[] => {
-        const rm = rmById.get(rmId);
-        if (!rm) return [];
+    const items = itemIds.flatMap((itemId): ResponseProdevRecommendationDTO[] => {
+        const component = componentById.get(itemId);
+        if (!component) return [];
         const monthly = new Map(months.map((period) => [periodKey(period), ZERO]));
         let safety = ZERO;
-        for (const line of linesByRm.get(rmId) ?? []) {
-            const size = sizeByFg.get(line.fg_id) ?? null;
-            const byMonth = forecastByFg.get(line.fg_id);
+        for (const line of linesByItem.get(itemId) ?? []) {
+            const size = sizeByItem.get(line.recipe_item_id) ?? null;
+            const byMonth = forecastByItem.get(line.recipe_item_id);
+            const ratio = ratioOf(line);
+            const quantity = line.quantity.toFixed();
             for (const period of months) {
                 const final = byMonth?.get(periodKey(period))?.final ?? 0;
-                monthly.set(periodKey(period), monthly.get(periodKey(period))!.add(
-                    decimalProduct(final, line.quantity.toString(), line.use_size_calc, size).floor(),
-                ));
+                monthly.set(periodKey(period), monthly.get(periodKey(period))!.add(itemBomProduct(final, quantity, ratio, line.use_size_calc, size)));
             }
-            // The safety value repeats on every month row; the launch month holds it once (BR4, BR7).
+            // The safety value repeats on every month row; the launch month holds it once (BR8, BR10).
             const launchSafety = byMonth?.get(periodKey(launch))?.safety ?? 0;
-            safety = safety.add(decimalProduct(launchSafety, line.quantity.toString(), line.use_size_calc, size).floor());
+            safety = safety.add(itemBomProduct(launchSafety, quantity, ratio, line.use_size_calc, size));
         }
         const need = [...monthly.values()].reduce((sum, value) => sum.add(value), ZERO);
-        const correction = correctionByRm.get(rmId) ?? null;
+        const correction = correctionByItem.get(itemId) ?? null;
         const target = correction?.quantity != null ? correction.quantity : need.add(safety);
-        const orders = orderByRm.get(rmId) ?? [];
+        const orders = orderByItem.get(itemId) ?? [];
         const approved = orders.filter((order) => order.status === "APPROVED").reduce((sum, order) => sum.add(order.quantity), ZERO);
         return [{
-            rm_slug: rm.slug,
-            rm_code: rm.barcode,
-            rm_name: rm.name,
-            uom: rm.unit?.name ?? null,
+            item_id: component.id,
+            sku: component.sku,
+            name: component.name,
+            item_type: component.type,
+            uom: component.unit.name,
             monthly_need: months.map((period) => ({ year: period.year, month: period.month, quantity: bomDecimalToNumber(monthly.get(periodKey(period))!) })),
             need_quantity: bomDecimalToNumber(need),
             safety_quantity: bomDecimalToNumber(safety),
@@ -175,12 +191,12 @@ export const list = async (
     return { items, total, page, take, query };
 };
 
-// ── Corrections (BR7, BR22) ──────────────────────────────────────────────────
+// ── Corrections (BR10, BR22) ─────────────────────────────────────────────────
 
 /**
- * Sets or clears the target of RM rows. Each row carries the version the client read; 0 means no row yet.
- * One stale row refuses the whole batch. Throws NotFoundError (unknown Projection or RM),
- * ConflictError (FINISHED Projection) or ConflictError STALE_VERSION.
+ * Sets or clears the target of component item rows. Each row carries the version the client read; 0 means no row yet.
+ * One stale row refuses the whole batch. Throws NotFoundError (unknown or old Projection, or an item that is not a planned
+ * component), ConflictError (FINISHED Projection) or ConflictError STALE_VERSION.
  */
 export const setCorrections = async (
     projectionId: string,
@@ -191,7 +207,7 @@ export const setCorrections = async (
         // A correction has no month: it changes the content of every unit of the Projection (flow.md → Unit content).
         // Unit keys come from a read without a lock; the unit locks come before the Projection lock. DRAFT only (BR22).
         const readUnits = async (): Promise<SignOffUnit[]> => (await tx.rMWorkOrder.findMany({
-            where: { prodev_projection_id: projectionId }, distinct: ["month", "year"], select: { month: true, year: true },
+            where: { prodev_projection_id: projectionId, item_id: { not: null } }, distinct: ["month", "year"], select: { month: true, year: true },
         })).map((period) => ({ scope: "PRODEV", projectionId, month: period.month, year: period.year }));
         const units = await readUnits();
         await lockUnits(tx, units, "SHARED");
@@ -204,23 +220,22 @@ export const setCorrections = async (
             throw staleVersion("Rekomendasi berubah. Muat ulang lalu coba lagi.");
         }
         await assertUnitStage(tx, units, WRITER_GATE);
-        const slugs = data.rows.map((row) => row.rm_slug);
-        const rms = await tx.rawMaterial.findMany({
-            where: { slug: { in: slugs }, deleted_at: null, is_others: false },
-            select: { id: true, slug: true },
-        });
-        if (rms.length !== slugs.length) throw new NotFoundError("Satu atau lebih bahan baku tidak ditemukan");
-        const rmIdBySlug = new Map(rms.map((rm) => [rm.slug, rm.id]));
+        const itemIds = data.rows.map((row) => row.item_id);
+        const items = await tx.$queryRaw<Array<{ id: string; type: "FG" | "RM" }>>(Prisma.sql`
+            SELECT i.id, i.type FROM "items" i
+            WHERE i.id IN (${Prisma.join(itemIds)}) AND i.deleted_at IS NULL AND i.is_others = FALSE AND ${PLANNED_COMPONENT_SQL}`);
+        if (items.length !== itemIds.length) throw new NotFoundError("Satu atau lebih material tidak ditemukan");
+        const typeById = new Map(items.map((item) => [item.id, item.type]));
         const existing = await tx.prodevRecommendationCorrection.findMany({
-            where: { projection_id: projectionId, rm_id: { in: rms.map((rm) => rm.id) } },
-            select: { rm_id: true, version: true },
+            where: { projection_id: projectionId, item_id: { in: itemIds } },
+            select: { item_id: true, version: true },
         });
-        const versionByRm = new Map(existing.map((row) => [row.rm_id, row.version]));
+        const versionByItem = new Map(existing.flatMap((row) => (row.item_id === null ? [] : [[row.item_id, row.version] as const])));
 
         const toCreate: typeof data.rows = [];
         const toUpdate: typeof data.rows = [];
         for (const row of data.rows) {
-            const current = versionByRm.get(rmIdBySlug.get(row.rm_slug)!) ?? 0;
+            const current = versionByItem.get(row.item_id) ?? 0;
             if (current !== row.version) throw staleVersion("Koreksi sudah berubah. Muat ulang lalu coba lagi.");
             (current === 0 ? toCreate : toUpdate).push(row);
         }
@@ -228,7 +243,8 @@ export const setCorrections = async (
             await tx.prodevRecommendationCorrection.createMany({
                 data: toCreate.map((row) => ({
                     projection_id: projectionId,
-                    rm_id: rmIdBySlug.get(row.rm_slug)!,
+                    item_id: row.item_id,
+                    item_type: typeById.get(row.item_id)!,
                     quantity: row.quantity,
                     reason: row.reason ?? null,
                     created_by: actorEmail,
@@ -240,24 +256,24 @@ export const setCorrections = async (
                 UPDATE "prodev_recommendation_corrections" AS c
                 SET quantity = v.quantity, reason = v.reason, version = c.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM unnest(
-                    ${toUpdate.map((row) => rmIdBySlug.get(row.rm_slug)!)}::text[],
+                    ${toUpdate.map((row) => row.item_id)}::text[],
                     ${toUpdate.map((row) => (row.quantity === null ? null : String(row.quantity)))}::numeric[],
                     ${toUpdate.map((row) => row.reason ?? null)}::text[],
                     ${toUpdate.map((row) => row.version)}::int[]
-                ) AS v(rm_id, quantity, reason, version)
-                WHERE c.projection_id = ${projectionId} AND c.rm_id = v.rm_id AND c.version = v.version`);
+                ) AS v(item_id, quantity, reason, version)
+                WHERE c.projection_id = ${projectionId} AND c.item_id = v.item_id AND c.version = v.version`);
             if (updated !== toUpdate.length) throw staleVersion("Koreksi sudah berubah. Muat ulang lalu coba lagi.");
         }
         const saved = await tx.prodevRecommendationCorrection.findMany({
-            where: { projection_id: projectionId, rm_id: { in: rms.map((rm) => rm.id) } },
-            select: { rm_id: true, quantity: true, reason: true, version: true },
+            where: { projection_id: projectionId, item_id: { in: itemIds } },
+            select: { item_id: true, quantity: true, reason: true, version: true },
         });
-        const savedByRm = new Map(saved.map((row) => [row.rm_id, row]));
+        const savedByItem = new Map(saved.flatMap((row) => (row.item_id === null ? [] : [[row.item_id, row] as const])));
         return {
             items: data.rows.map((row) => {
-                const result = savedByRm.get(rmIdBySlug.get(row.rm_slug)!)!;
+                const result = savedByItem.get(row.item_id)!;
                 return {
-                    rm_slug: row.rm_slug,
+                    item_id: row.item_id,
                     quantity: result.quantity === null ? null : result.quantity.toNumber(),
                     reason: result.reason,
                     version: result.version,

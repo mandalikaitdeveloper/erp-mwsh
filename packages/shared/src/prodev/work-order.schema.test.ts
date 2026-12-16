@@ -9,9 +9,9 @@ import {
 const KEY = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
 
 describe("Work Order upsert request (BR18, S11)", () => {
-  const row = { rm_slug: "rm-a", month: 3, year: 2027, quantity: 80, expected_work_order_id: null, expected_version: null };
+  const row = { item_id: "00000000-0000-4000-8000-000000000001", month: 3, year: 2027, quantity: 80, expected_work_order_id: null, expected_version: null };
   const body = { idempotency_key: KEY, rows: [row] };
-  const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ ...row, rm_slug: `rm-${index}` }));
+  const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ ...row, item_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}` }));
   const ok = (value: unknown) => RequestProdevWorkOrderUpsertSchema.safeParse(value).success;
 
   test("accepts a new row (both expected fields null) and a row that updates a Work Order", () => {
@@ -45,13 +45,13 @@ describe("Work Order upsert request (BR18, S11)", () => {
     expect(ok({ ...body, rows: rows(101) })).toBe(false);
   });
 
-  test("rejects a duplicate RM and period, but allows one RM in two months", () => {
+  test("rejects a duplicate item and period, but allows one item in two months", () => {
     expect(ok({ ...body, rows: [row, row] })).toBe(false);
     expect(ok({ ...body, rows: [row, { ...row, month: 4 }] })).toBe(true);
   });
 
   test("quantity is positive with at most 2 decimals; month and year are bounded", () => {
-    for (const patch of [{ quantity: 0 }, { quantity: -1 }, { quantity: 1.005 }, { quantity: "5" }, { month: 0 }, { month: 13 }, { year: 1999 }, { year: 2101 }, { rm_slug: "" }, { rm_slug: "x".repeat(151) }]) {
+    for (const patch of [{ quantity: 0 }, { quantity: -1 }, { quantity: 1.005 }, { quantity: "5" }, { month: 0 }, { month: 13 }, { year: 1999 }, { year: 2101 }, { item_id: "" }, { item_id: "rm-a" }]) {
       expect(ok({ ...body, rows: [{ ...row, ...patch }] })).toBe(false);
     }
     expect(ok({ ...body, rows: [{ ...row, quantity: 0.01 }] })).toBe(true);
@@ -68,7 +68,7 @@ describe("Work Order upsert request (BR18, S11)", () => {
 const GROUP = "0b8c3f0e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 
 describe("Work Order upsert response", () => {
-  const result = { rm_slug: "rm-a", month: 3, year: 2027, work_order_id: 7, version: 2, status: "DRAFT", quantity: 80, action: "CREATED" };
+  const result = { item_id: "00000000-0000-4000-8000-000000000001", month: 3, year: 2027, work_order_id: 7, version: 2, status: "DRAFT", quantity: 80, action: "CREATED" };
 
   test("lists one result per row, in request order", () => {
     expect(ResponseProdevWorkOrderUpsertSchema.parse({ results: [result, { ...result, action: "UPDATED" }] }).results).toHaveLength(2);
@@ -106,5 +106,16 @@ describe("Work Order discard request (BR20)", () => {
   test("response reports the discarded Work Orders", () => {
     expect(ResponseProdevWorkOrderDiscardSchema.parse({ discarded_count: 1, work_order_ids: [7] }).discarded_count).toBe(1);
     expect(ResponseProdevWorkOrderDiscardSchema.safeParse({ discarded_count: -1, work_order_ids: [] }).success).toBe(false);
+  });
+});
+
+describe("S9a work order contract on items (BR11)", () => {
+  const ITEM = "00000000-0000-4000-8000-000000000001";
+  test("rows name the item by id; a repeated item and period fails", () => {
+    const row = { item_id: ITEM, month: 1, year: 2027, quantity: 50, expected_work_order_id: null, expected_version: null };
+    const key = "00000000-0000-4000-8000-0000000000aa";
+    expect(RequestProdevWorkOrderUpsertSchema.safeParse({ idempotency_key: key, rows: [row] }).success).toBe(true);
+    expect(RequestProdevWorkOrderUpsertSchema.safeParse({ idempotency_key: key, rows: [row, row] }).success).toBe(false);
+    expect(ResponseProdevWorkOrderUpsertSchema.safeParse({ results: [{ item_id: ITEM, month: 1, year: 2027, work_order_id: 1, version: 1, status: "DRAFT", quantity: 50, action: "CREATED" }] }).success).toBe(true);
   });
 });

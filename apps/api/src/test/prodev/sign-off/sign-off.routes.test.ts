@@ -7,7 +7,7 @@ import { approve, cleanupSignOff, createSigner, setQuantity, type SignerFixture 
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, dataOf, endActAs, getJson, postJson, tokenFor,
 } from "../../forecast/sign-off/sign-off.route-helpers.js";
-import { cleanupProdev, createRm } from "../prodev.fixtures.js";
+import { ACTOR, PRDV, cleanupProdev, createRmItem } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -41,9 +41,9 @@ const fingerprint = async (projectionId: string) =>
 const activeRows = () => prisma.recommendationSignOff.findMany({ where: { ended_at: null, signer_email: { endsWith: "@wosg.test" } } });
 
 async function seedUnit(suffix = "sg1") {
-  const rm = await createRm(suffix);
-  const { projection } = await seedProjection(suffix.toUpperCase(), [{ key: suffix.toUpperCase(), bom: [{ rm, quantity: 1 }] }]);
-  const wo = await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 100 });
+  const component = await createRmItem(suffix);
+  const { projection } = await seedProjection(suffix.toUpperCase(), [{ key: suffix.toUpperCase(), bom: [{ component, quantity: 1 }] }]);
+  const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
   return { projection, wo };
 }
 
@@ -82,6 +82,30 @@ describe("GET /prodev/projections/:id/sign-off", () => {
     expect((await getJson(`${base(UNKNOWN_ID)}?${QUERY}`, token)).status).toBe(404);
     expect((await getJson(`${base("not-a-guid")}?${QUERY}`, token)).status).toBe(422);
     expect((await getJson(`${base(UNKNOWN_ID)}?month=13&year=2031`, token)).status).toBe(422);
+  });
+});
+
+// AC28, BR1: an old Projection (members with `fg_id` only) is unknown to the Prodev sign-off: 404 on every route.
+describe("AC28: an old Projection", () => {
+  test("returns 404 on view, sign, revoke, and the approver sign and revoke, and stores no sign-off", async () => {
+    const group = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old So`, name_key: `${PRDV} OLD SO`, created_by: ACTOR } });
+    const reference = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old So Ref`, name_key: `${PRDV} OLD SO REF`, created_by: ACTOR } });
+    const fg = await prisma.finishGood.create({ data: { code: `OLDSO-${PRDV}`, slug: `oldso-${PRDV}`.toLowerCase(), name: `${PRDV} old so`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+    const old = await prisma.prodevProjection.create({
+      data: {
+        forecast_group_id: group.id, reference_group_id: reference.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3, created_by: ACTOR,
+        members: { create: { fg_id: fg.id, reference_fg_id: fg.id } },
+      },
+    });
+    const body = { ...PERIOD, fingerprint: "0".repeat(64) };
+    const approver = ["purchase:po:local:candidate-approve"];
+
+    expect((await getJson(`${base(old.id)}?${QUERY}`, await tokenFor(manager, READ))).status).toBe(404);
+    expect((await postJson(base(old.id), body, await tokenFor(manager, MANAGE))).status).toBe(404);
+    expect((await postJson(`${base(old.id)}/revoke`, PERIOD, await tokenFor(manager, MANAGE))).status).toBe(404);
+    expect((await postJson(`${base(old.id)}/approver`, body, await tokenFor(manager, approver))).status).toBe(404);
+    expect((await postJson(`${base(old.id)}/approver/revoke`, PERIOD, await tokenFor(manager, approver))).status).toBe(404);
+    expect(await activeRows()).toHaveLength(0);
   });
 });
 

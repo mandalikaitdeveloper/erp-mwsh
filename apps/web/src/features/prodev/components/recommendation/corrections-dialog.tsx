@@ -26,7 +26,7 @@ interface Props {
     onConflict: () => void;
 }
 
-/** Bulk target per RM. An empty target clears the correction. Each row sends the version it read (BR7, BR22). */
+/** Bulk target per component item. An empty target clears the correction. Each row sends the version it read (BR10). */
 export function CorrectionsDialog({ id, rows, onClose, onConflict }: Props) {
     const setErrorToast = useSetAtom(errorAtom);
     const { saveCorrections } = useActionProdevProjection();
@@ -34,8 +34,9 @@ export function CorrectionsDialog({ id, rows, onClose, onConflict }: Props) {
         resolver: zodResolver(CorrectionsFormSchema),
         defaultValues: {
             rows: rows.map((row) => ({
-                rm_slug: row.rm_slug,
-                rm_name: row.rm_name,
+                item_id: row.item_id,
+                sku: row.sku,
+                name: row.name,
                 quantity: row.correction?.quantity == null ? "" : String(row.correction.quantity),
                 reason: row.correction?.reason ?? "",
                 version: row.correction?.version ?? 0,
@@ -76,7 +77,8 @@ export function CorrectionsDialog({ id, rows, onClose, onConflict }: Props) {
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead>RM</TableHead>
+                                    <TableHead>SKU</TableHead>
+                                    <TableHead>Nama</TableHead>
                                     <TableHead className="w-40">Target</TableHead>
                                     <TableHead>Alasan</TableHead>
                                 </TableRow>
@@ -84,14 +86,15 @@ export function CorrectionsDialog({ id, rows, onClose, onConflict }: Props) {
                             <TableBody>
                                 {fields.map((field, index) => (
                                     <TableRow key={field.id}>
-                                        <TableCell className="align-top text-sm">{field.rm_name}</TableCell>
+                                        <TableCell className="align-top text-sm font-bold">{field.sku}</TableCell>
+                                        <TableCell className="align-top text-sm">{field.name}</TableCell>
                                         <TableCell className="align-top">
                                             <InputForm
                                                 name={`rows.${index}.quantity`}
                                                 control={form.control}
                                                 inputMode="decimal"
                                                 autoComplete="off"
-                                                aria-label={`Target ${field.rm_name}`}
+                                                aria-label={`Target ${field.sku}`}
                                                 error={form.formState.errors.rows?.[index]?.quantity}
                                             />
                                         </TableCell>
@@ -100,7 +103,7 @@ export function CorrectionsDialog({ id, rows, onClose, onConflict }: Props) {
                                                 name={`rows.${index}.reason`}
                                                 control={form.control}
                                                 autoComplete="off"
-                                                aria-label={`Alasan ${field.rm_name}`}
+                                                aria-label={`Alasan ${field.sku}`}
                                                 error={form.formState.errors.rows?.[index]?.reason}
                                             />
                                         </TableCell>

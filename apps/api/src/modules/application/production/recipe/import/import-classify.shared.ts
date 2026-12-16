@@ -1,4 +1,5 @@
 import type { UnitOption } from "@erp/shared/lib/unit-ratio";
+import { prodevManagedReason, type OpenProdevMembership } from "../../../../../lib/recipe-write.js";
 import {
     ProductionRecipeImportRowSchema,
     type ProductionRecipeImportIssueDTO,
@@ -112,10 +113,13 @@ const resolveUnit = (cell: string, component: ImportItem, options: readonly Unit
 };
 
 // BR17, BR18: the FG item must be a live FG item that is not NEW_LAUNCHING (BR5).
-const fgProblem = (sku: string, fg: ImportItem | undefined): string | null => {
+// S9a BR14: a member of an OPEN Projection answers with the Prodev reason, not the NEW_LAUNCHING one (it is both).
+const fgProblem = (sku: string, fg: ImportItem | undefined, managed: ReadonlyMap<string, OpenProdevMembership>): string | null => {
     if (!fg) return `FG dengan SKU '${sku}' tidak ditemukan`;
     if (fg.type !== "FG") return `SKU '${sku}' bukan item FG`;
     if (fg.deleted_at !== null) return `FG '${sku}' ada di Sampah`;
+    const membership = managed.get(fg.id);
+    if (membership) return prodevManagedReason(membership);
     if (fg.status === "NEW_LAUNCHING") return `FG '${sku}' berstatus NEW_LAUNCHING, belum dapat diberi resep`;
     return null;
 };
@@ -182,6 +186,7 @@ export const classifyImportRows = (
     csvRows: readonly ParsedProductionRecipeCsvRow[],
     itemsBySku: ReadonlyMap<string, ImportItem>,
     unitOptions: ReadonlyMap<string, readonly UnitOption[]>,
+    managed: ReadonlyMap<string, OpenProdevMembership> = new Map(),
 ): ImportClassification => {
     const rows: ProductionRecipeImportPreviewRowDTO[] = [];
     const orphanErrors: ProductionRecipeImportIssueDTO[] = [];
@@ -227,7 +232,7 @@ export const classifyImportRows = (
     const groups: ImportGroup[] = [];
     for (const { group, entries } of groupsBySku.values()) {
         const fg = itemsBySku.get(group.fg_sku);
-        const fgIssue = fgProblem(group.fg_sku, fg);
+        const fgIssue = fgProblem(group.fg_sku, fg, managed);
         group.fg_item_id = fg?.type === "FG" ? fg.id : null;
         for (const entry of entries) {
             const decision = decideRow(entry, fg, itemsBySku, unitOptions);

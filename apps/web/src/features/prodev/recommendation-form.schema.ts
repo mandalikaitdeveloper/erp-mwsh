@@ -24,12 +24,13 @@ function addRuleIssues(rule: z.ZodType<number>, text: string, ctx: z.RefinementC
     for (const issue of result.error.issues) ctx.addIssue({ code: "custom", path, message: issue.message });
 }
 
-/* ─── Corrections (bulk target per RM) ─────────────────────────────────────── */
+/* ─── Corrections (bulk target per component item) ─────────────────────────── */
 
 const CorrectionFormRowSchema = z.object({
-    rm_slug: CorrectionRowRule.rm_slug,
-    // Display only; the wire body takes the slug.
-    rm_name: z.string(),
+    item_id: CorrectionRowRule.item_id,
+    // Display only; the wire body takes the item id.
+    sku: z.string(),
+    name: z.string(),
     // An empty text clears the target.
     quantity: z.string(),
     reason: z.string().max(500, "Alasan maksimal 500 karakter"),
@@ -40,8 +41,8 @@ const CorrectionFormRowSchema = z.object({
 export const CorrectionsFormSchema = RequestProdevCorrectionsSchema.extend({
     rows: z
         .array(CorrectionFormRowSchema)
-        .min(1, "Pilih minimal 1 RM")
-        .max(MAX_PRODEV_ROWS, "Maksimal 100 RM sekali koreksi")
+        .min(1, "Pilih minimal 1 material")
+        .max(MAX_PRODEV_ROWS, "Maksimal 100 material sekali koreksi")
         .superRefine((rows, ctx) => {
             rows.forEach((row, index) => {
                 const text = row.quantity.trim();
@@ -62,7 +63,7 @@ export type CorrectionsFormValues = z.input<typeof CorrectionsFormSchema>;
 export function toCorrectionsRequest(values: CorrectionsFormValues): RequestProdevCorrectionsDTO {
     return {
         rows: values.rows.map((row) => ({
-            rm_slug: row.rm_slug,
+            item_id: row.item_id,
             quantity: row.quantity.trim() === "" ? null : toNumber(row.quantity),
             reason: row.reason.trim() || null,
             version: row.version,
@@ -73,10 +74,11 @@ export function toCorrectionsRequest(values: CorrectionsFormValues): RequestProd
 /* ─── Draft Work Orders (bulk upsert) ──────────────────────────────────────── */
 
 const WorkOrderFormRowSchema = z.object({
-    rm_slug: WorkOrderRowRule.rm_slug,
-    rm_name: z.string(),
+    item_id: WorkOrderRowRule.item_id,
+    sku: z.string(),
+    name: z.string(),
     quantity: z.string(),
-    // The DRAFT Work Order of this RM and period that the user read, or null for a new one (BR18).
+    // The DRAFT Work Order of this item and period that the user read, or null for a new one (BR18).
     expected_work_order_id: WorkOrderRowRule.expected_work_order_id,
     expected_version: WorkOrderRowRule.expected_version,
 });
@@ -85,8 +87,8 @@ const WorkOrderFormRowSchema = z.object({
 export const WorkOrderFormSchema = RequestProdevWorkOrderUpsertSchema.omit({ idempotency_key: true }).extend({
     rows: z
         .array(WorkOrderFormRowSchema)
-        .min(1, "Pilih minimal 1 RM")
-        .max(MAX_PRODEV_ROWS, "Maksimal 100 RM sekali simpan")
+        .min(1, "Pilih minimal 1 material")
+        .max(MAX_PRODEV_ROWS, "Maksimal 100 material sekali simpan")
         .superRefine((rows, ctx) => {
             rows.forEach((row, index) => {
                 const path = [index, "quantity"];
@@ -117,7 +119,7 @@ export function toWorkOrderRequest(
 ): Omit<RequestProdevWorkOrderUpsertDTO, "idempotency_key"> {
     return {
         rows: values.rows.map((row) => ({
-            rm_slug: row.rm_slug,
+            item_id: row.item_id,
             month: period.month,
             year: period.year,
             quantity: toNumber(row.quantity),

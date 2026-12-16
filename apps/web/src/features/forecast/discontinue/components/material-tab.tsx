@@ -16,13 +16,15 @@ import { useAuthQuery } from "@/features/auth/use.auth";
 import { toReportColumnIds } from "../discontinue-state";
 import { useDiscontinueSignOff } from "../sign-off/use.sign-off";
 import type { useDiscontinueTableState } from "../use.discontinue";
-import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials } from "../use.discontinue-material";
+import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials, type WorkOrderSaveSlot } from "../use.discontinue-material";
 import { getDiscontinueMaterialColumns } from "./material-columns";
 import { MaterialSignOff } from "./material-sign-off";
 import { WorkOrderSaveDialog } from "./work-order-save-dialog";
 
 interface Props {
     table: ReturnType<typeof useDiscontinueTableState>;
+    /** The Work Order save attempt, owned by the page so it outlives this tab and the dialog (FS12). */
+    saveSlot: WorkOrderSaveSlot;
 }
 
 function Breakdown({ row }: { row: ResponseDiscontinueMaterialDTO }) {
@@ -37,8 +39,8 @@ function Breakdown({ row }: { row: ResponseDiscontinueMaterialDTO }) {
                 </TableHeader>
                 <TableBody>
                     {row.breakdown.map((item) => (
-                        <TableRow key={item.fg_slug}>
-                            <TableCell className="text-sm">{`${item.fg_code} · ${item.fg_name}`}</TableCell>
+                        <TableRow key={item.item_id}>
+                            <TableCell className="text-sm">{`${item.sku} · ${item.name}`}</TableCell>
                             <TableCell className="text-right text-sm tabular-nums">{formatQuantity(item.need, 4)}</TableCell>
                         </TableRow>
                     ))}
@@ -48,8 +50,8 @@ function Breakdown({ row }: { row: ResponseDiscontinueMaterialDTO }) {
     );
 }
 
-/** Material tab: the need of every Discontinue FG summed per RM, the recommendation, and the Work Order save (BR8, BR9). Paged (D5). */
-export function MaterialTab({ table }: Props) {
+/** Material tab: the need of every Discontinue FG item summed per material item, the recommendation, and the Work Order save (BR8, BR9). Paged (D5). */
+export function MaterialTab({ table, saveSlot }: Props) {
     const { user } = useAuthQuery();
     const { materialQuery, period } = table;
     const materials = useDiscontinueMaterials(materialQuery);
@@ -58,6 +60,11 @@ export function MaterialTab({ table }: Props) {
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO save (BR22).
     const locked = isUnitLocked(useDiscontinueSignOff(period).data?.stage);
     const [saveOpen, setSaveOpen] = useState(false);
+    // The dialog is open whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
+    // attempt, never a new command (FS12). The send handlers set `saveOpen` too, so the result stays on screen after a
+    // commit clears the slot. Derived in render, never copied by an effect (FT05).
+    const holdsAttempt = saveSlot.attempt !== null;
+    const dialogOpen = saveOpen || holdsAttempt;
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selection = useTableReportSelection({
         actor: user?.id ?? null,
@@ -74,7 +81,7 @@ export function MaterialTab({ table }: Props) {
 
     const exportCsv = (scope: "ALL" | "SELECTED") => {
         if (!materialQuery) return;
-        void report.exportCsv({ scope, query: materialQuery, columnIds: toReportColumnIds(visibleColumnIds), selectedSlugs: selection.selectedIds });
+        void report.exportCsv({ scope, query: materialQuery, columnIds: toReportColumnIds(visibleColumnIds), selectedIds: selection.selectedIds });
     };
 
     return (
@@ -85,10 +92,10 @@ export function MaterialTab({ table }: Props) {
                         <Search className="size-4 text-muted-foreground" />
                     </InputGroupAddon>
                     <InputGroupInput
-                        placeholder="Cari kode atau nama RM..."
+                        placeholder="Cari SKU atau nama material..."
                         value={table.search}
                         className="h-9 text-xs font-medium"
-                        aria-label="Cari RM Discontinue"
+                        aria-label="Cari material Discontinue"
                         onChange={(event) => table.setSearch(event.target.value)}
                     />
                 </InputGroup>
@@ -130,7 +137,7 @@ export function MaterialTab({ table }: Props) {
                     total={materials.data?.total ?? 0}
                     onPageChange={table.setPage}
                     onPageSizeChange={table.setPageSize}
-                    getRowId={(row: ResponseDiscontinueMaterialDTO) => row.rm_slug}
+                    getRowId={(row: ResponseDiscontinueMaterialDTO) => row.item_id}
                     enableMultiSelect
                     rowSelection={selection.rowSelection}
                     onRowSelectionChange={selection.onRowSelectionChange}
@@ -150,7 +157,7 @@ export function MaterialTab({ table }: Props) {
                 />
             )}
             <MaterialSignOff period={period} />
-            {saveOpen && <WorkOrderSaveDialog period={period} onClose={() => setSaveOpen(false)} />}
+            {dialogOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onSendStart={() => setSaveOpen(true)} onClose={() => setSaveOpen(false)} />}
         </div>
     );
 }

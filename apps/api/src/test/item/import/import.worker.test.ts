@@ -488,8 +488,8 @@ describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (t
         const large = await countQueries(await batchOf(500));
 
         expect(large.calls).toBe(small.calls);
-        // BEGIN, lock, 2 category, 2 unit, [2 size for FG], insert, update, [parameter row insert for FG, S8], COMMIT: the spy must see them all.
-        expect(large.calls).toBe(type === "FG" ? 12 : 9);
+        // BEGIN, lock, [Prodev member read for FG, S9a BR14], 2 category, 2 unit, [2 size for FG], insert, update, [parameter row insert for FG, S8], COMMIT: the spy must see them all.
+        expect(large.calls).toBe(type === "FG" ? 13 : 9);
         expect(small.outcome).toMatchObject({ created: 20, updated: 20, restored: 10, errors: [] });
         expect(large.outcome).toMatchObject({ created: 200, updated: 200, restored: 100, errors: [] });
         expect(await prisma.item.count({ where: { sku: { startsWith: `${PREFIX}${type}500-`, }, deleted_at: null } })).toBe(500);

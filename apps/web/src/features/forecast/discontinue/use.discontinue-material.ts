@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import {
     DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS,
     RequestDiscontinueMaterialReportSchema,
@@ -9,6 +9,9 @@ import {
     type RequestDiscontinueWorkOrderSaveDTO,
     type ResponseDiscontinueWorkOrderSaveDTO,
 } from "@erp/shared/forecast/discontinue/discontinue.schema";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { ApiClientError } from "@/lib/api";
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
@@ -28,51 +31,39 @@ const isReportColumn = (id: string): id is ReportColumnKey => DISCONTINUE_MATERI
 // 1. READ — a null input keeps the query idle (inactive tab)
 export const useDiscontinueMaterials = (params: QueryDiscontinueMaterialDTO | null) => useQuery(discontinueQueries.materialList(params));
 
-const describeSave = (result: ResponseDiscontinueWorkOrderSaveDTO): string => {
+export const describeSave = (result: ResponseDiscontinueWorkOrderSaveDTO): string => {
     const counts = `${result.created} dibuat, ${result.updated} diperbarui, ${result.deleted} dihapus, ${result.skipped.length} dilewati`;
     return result.replayed ? `Permintaan ini sudah tersimpan sebelumnya. ${counts}` : counts;
 };
 
-// 2. ACTION — Work Order save with the idempotency key lifecycle (FS10): one key per dialog open,
-// the same key on a retry of the same payload, a new key when the payload changes or after success.
-export function useActionDiscontinueWorkOrderSave(open: boolean) {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
+export type WorkOrderSaveCommand = Omit<RequestDiscontinueWorkOrderSaveDTO, "idempotency_key">;
+type WorkOrderSave = WorkOrderSaveCommand;
+
+export type WorkOrderSaveSlot = CommandAttemptSlot<WorkOrderSave, string | null, string>;
+
+// 2. ACTION — Work Order save through the outcome layer (FS10, FS12). The component that stays mounted while the dialog
+// opens and closes owns the attempt slot and passes it in, so an unmounted dialog cannot lose a send or an uncertain
+// attempt. A lost answer keeps the key and the payload; only `resend` sends them again. Without a slot the hook
+// keeps its own (tests, one-shot use). The save has no post-replay code list: a rejected resend stays uncertain
+// until the user checks the data.
+export function useActionDiscontinueWorkOrderSave(suppliedSlot?: WorkOrderSaveSlot) {
     const qc = useQueryClient();
-    const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
-    const prevOpenRef = useRef(open);
-    const lastPayloadKeyRef = useRef<string | null>(null);
-
-    const resetIdempotencyKey = useCallback(() => {
-        setIdempotencyKey(crypto.randomUUID());
-        lastPayloadKeyRef.current = null;
-    }, []);
-
-    useEffect(() => {
-        if (open && !prevOpenRef.current) resetIdempotencyKey();
-        prevOpenRef.current = open;
-    }, [open, resetIdempotencyKey]);
-
-    return useMutation<ResponseDiscontinueWorkOrderSaveDTO, ApiClientError, Omit<RequestDiscontinueWorkOrderSaveDTO, "idempotency_key">>({
-        mutationKey: [DISCONTINUE_KEY, "work-order", "save"],
-        mutationFn: (body) => {
-            const payloadKey = JSON.stringify({ month: body.month, year: body.year });
-            let activeKey = idempotencyKey;
-            if (lastPayloadKeyRef.current !== null && lastPayloadKeyRef.current !== payloadKey) {
-                activeKey = crypto.randomUUID();
-                setIdempotencyKey(activeKey);
-            }
-            lastPayloadKeyRef.current = payloadKey;
-            return discontinueService.saveWorkOrders({ ...body, idempotency_key: activeKey });
-        },
-        onSuccess: (result) => {
-            setNotif({ title: "Work Order Discontinue", message: describeSave(result) });
-            resetIdempotencyKey();
+    const store = useStore();
+    useAtomValue(currentUserAtom);
+    const localSlot = useCommandAttemptSlot<WorkOrderSave, string | null, string>();
+    const slot = suppliedSlot ?? localSlot;
+    const readIdentity = useCallback(() => store.get(currentUserAtom)?.id ?? null, [store]);
+    return useCommandOutcome<WorkOrderSave, ResponseDiscontinueWorkOrderSaveDTO, string | null, string>({
+        slot,
+        readIdentity,
+        target: "work-order-save",
+        execute: (body, key, isCurrent) => discontinueService.saveWorkOrders({ ...body, idempotency_key: key }, isCurrent),
+        checkQueryKeys: [[DISCONTINUE_KEY]],
+        onCommit: () => {
             // The saved Work Orders show in the PO Candidate list.
             void qc.invalidateQueries({ queryKey: [DISCONTINUE_KEY], type: "all" });
             void qc.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
         },
-        onError: (error) => setError({ message: error.message || "Gagal menyimpan Work Order Discontinue" }),
     });
 }
 
@@ -81,7 +72,7 @@ type ReportOptions = {
     scope: "ALL" | "SELECTED";
     query: QueryDiscontinueMaterialDTO;
     columnIds: readonly string[];
-    selectedSlugs: readonly string[];
+    selectedIds: readonly string[];
 };
 
 export function buildDiscontinueMaterialReportRequest(options: ReportOptions): RequestDiscontinueMaterialReportDTO {
@@ -92,7 +83,7 @@ export function buildDiscontinueMaterialReportRequest(options: ReportOptions): R
         scope: options.scope,
         query,
         columns,
-        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedSlugs)] } : {}),
+        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
     });
 }
 

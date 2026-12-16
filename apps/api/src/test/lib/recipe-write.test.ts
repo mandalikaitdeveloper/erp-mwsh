@@ -3,17 +3,21 @@ import prisma from "../../config/prisma.js";
 import {
     componentRefusals,
     conversionIdsOf,
+    findBatchRecipeLoop,
     findRecipeLoop,
     lockItemsInOrder,
     normalizeLineUnits,
     readReachableLoopEdges,
     recipeLoopError,
+    recipeTargetRefusals,
     replaceRecipe,
+    replaceRecipes,
     type ConversionTrees,
     type LockedItem,
     type RecipeLineInput,
 } from "../../lib/recipe-write.js";
 import { createItem } from "../../modules/application/item/item.service.js";
+import { countingTx } from "../fixtures/counting-tx.js";
 import { resetDatabase } from "../setup.js";
 
 // T7: the recipe write steps of src/lib/recipe-write.ts (item FG builder, N2). The production recipe suites
@@ -204,6 +208,159 @@ describe("the loop check and the writes against the real database", () => {
         expect(stored.map((row) => row.component_item_id)).toEqual([c.id, c.id]);
         const header = await prisma.productionRecipe.findUniqueOrThrow({ where: { item_id: a.id } });
         expect(header.description).toBe("second");
+    });
+});
+
+describe("replaceRecipes: N5, one batched write for every member (D09)", () => {
+    beforeEach(async () => {
+        await cleanup();
+    });
+
+    afterAll(async () => {
+        await cleanup();
+    });
+
+    const batchLine = (component_item_id: string, unit_id: number | null, use_size_calc: boolean, quantity: number): RecipeLineInput =>
+        ({ component_item_id, quantity, unit_id, use_size_calc });
+
+    test("writes three recipes in 4 statements, whatever the row count, with units and use_size_calc", async () => {
+        const a = await seedFg(`${PREFIX}A`);
+        const b = await seedFg(`${PREFIX}B`);
+        const c = await seedFg(`${PREFIX}C`);
+        const rm1 = await seedFg(`${PREFIX}R1`);
+        const rm2 = await seedFg(`${PREFIX}R2`);
+        const unit = await prisma.unit.findFirstOrThrow({ where: { name: UNIT }, select: { id: true } });
+        let calls = 0;
+
+        await prisma.$transaction((tx) =>
+            replaceRecipes(
+                countingTx(tx, () => { calls += 1; }),
+                [
+                    { itemId: a.id, items: [batchLine(rm1.id, unit.id, true, 2), batchLine(rm2.id, null, false, 3)] },
+                    { itemId: b.id, items: [batchLine(rm1.id, null, false, 1)] },
+                    { itemId: c.id, items: [batchLine(rm2.id, unit.id, true, 4)] },
+                ],
+                ACTOR,
+            ),
+        );
+
+        expect(calls).toBe(4);
+        const lines = await prisma.productionRecipeLine.findMany({ where: { recipe_item_id: { in: [a.id, b.id, c.id] } }, orderBy: { id: "asc" } });
+        expect(lines.map((row) => [row.recipe_item_id, row.component_item_id, Number(row.quantity), row.unit_id, row.use_size_calc])).toEqual([
+            [a.id, rm1.id, 2, unit.id, true],
+            [a.id, rm2.id, 3, null, false],
+            [b.id, rm1.id, 1, null, false],
+            [c.id, rm2.id, 4, unit.id, true],
+        ]);
+        const headers = await prisma.productionRecipe.findMany({ where: { item_id: { in: [a.id, b.id, c.id] } } });
+        expect(headers).toHaveLength(3);
+        expect(headers.every((header) => header.item_type === "FG" && header.updated_by === ACTOR)).toBe(true);
+    });
+
+    test("replaces the stored lines of a member and keeps one header", async () => {
+        const a = await seedFg(`${PREFIX}A`);
+        const rm = await seedFg(`${PREFIX}R1`);
+        const other = await seedFg(`${PREFIX}R2`);
+        await replaceInTx(a.id, [rm.id, rm.id]);
+
+        await prisma.$transaction((tx) => replaceRecipes(tx, [{ itemId: a.id, items: [batchLine(other.id, null, false, 1)] }], ACTOR));
+
+        const stored = await prisma.productionRecipeLine.findMany({ where: { recipe_item_id: a.id } });
+        expect(stored.map((row) => row.component_item_id)).toEqual([other.id]);
+        expect(await prisma.productionRecipe.count({ where: { item_id: a.id } })).toBe(1);
+    });
+
+    test("an empty batch writes nothing", async () => {
+        let calls = 0;
+
+        await prisma.$transaction((tx) => replaceRecipes(countingTx(tx, () => { calls += 1; }), [], ACTOR));
+
+        expect(calls).toBe(0);
+    });
+});
+
+describe("findBatchRecipeLoop: N5, one loop check over every member of a write", () => {
+    beforeEach(async () => {
+        await cleanup();
+    });
+
+    afterAll(async () => {
+        await cleanup();
+    });
+
+    test("refuses A→B and B→A that come in the same batch and names the chain", async () => {
+        const a = await seedFg(`${PREFIX}A`);
+        const b = await seedFg(`${PREFIX}B`);
+
+        const chain = await prisma.$transaction((tx) =>
+            findBatchRecipeLoop(tx, [{ itemId: a.id, items: [line(b.id)] }, { itemId: b.id, items: [line(a.id)] }]),
+        );
+        const error = await prisma.$transaction((tx) => recipeLoopError(tx, chain ?? []));
+
+        expect(chain).toEqual([a.id, b.id, a.id]);
+        expect(error).toMatchObject({ statusCode: 400, code: "RECIPE_LOOP", message: `Resep berputar: ${PREFIX}A → ${PREFIX}B → ${PREFIX}A` });
+    });
+
+    test("closes a loop through a stored recipe of a component outside the batch", async () => {
+        const a = await seedFg(`${PREFIX}A`);
+        const b = await seedFg(`${PREFIX}B`);
+        const c = await seedFg(`${PREFIX}C`);
+        await replaceInTx(c.id, [a.id]);
+
+        const chain = await prisma.$transaction((tx) =>
+            findBatchRecipeLoop(tx, [{ itemId: a.id, items: [line(b.id)] }, { itemId: b.id, items: [line(c.id)] }]),
+        );
+
+        expect(chain).toEqual([a.id, b.id, c.id, a.id]);
+    });
+
+    test("ignores the stored lines of a member that the batch replaces", async () => {
+        const a = await seedFg(`${PREFIX}A`);
+        const b = await seedFg(`${PREFIX}B`);
+        await replaceInTx(b.id, [a.id]);
+
+        const chain = await prisma.$transaction((tx) =>
+            findBatchRecipeLoop(tx, [{ itemId: a.id, items: [line(b.id)] }, { itemId: b.id, items: [] }]),
+        );
+
+        expect(chain).toBeNull();
+    });
+
+    test("returns null for members that share a component", async () => {
+        const a = await seedFg(`${PREFIX}A`);
+        const b = await seedFg(`${PREFIX}B`);
+        const rm = await seedFg(`${PREFIX}R1`);
+
+        const chain = await prisma.$transaction((tx) =>
+            findBatchRecipeLoop(tx, [{ itemId: a.id, items: [line(rm.id)] }, { itemId: b.id, items: [line(rm.id)] }]),
+        );
+
+        expect(chain).toBeNull();
+    });
+});
+
+describe("recipeTargetRefusals: BR5 and the NEW_LAUNCHING option", () => {
+    const fg = (overrides: Partial<LockedItem> & { id: string }) => locked({ type: "FG", ...overrides });
+
+    test("refuses an unknown, RM, trashed, or NEW_LAUNCHING target and keeps the target id", () => {
+        const map = new Map<string, LockedItem>([
+            ["ok", fg({ id: "ok" })],
+            ["disc", fg({ id: "disc", status: "DISCONTINUE" })],
+            ["rm", locked({ id: "rm" })],
+            ["trashed", fg({ id: "trashed", deleted_at: new Date() })],
+            ["new", fg({ id: "new", status: "NEW_LAUNCHING" })],
+        ]);
+
+        expect(recipeTargetRefusals(["ok", "disc", "missing", "rm", "trashed", "new"], map)).toEqual(["missing", "rm", "trashed", "new"]);
+    });
+
+    test("accepts a NEW_LAUNCHING target when the caller allows it, and still refuses the rest", () => {
+        const map = new Map<string, LockedItem>([
+            ["new", fg({ id: "new", status: "NEW_LAUNCHING" })],
+            ["trashed", fg({ id: "trashed", status: "NEW_LAUNCHING", deleted_at: new Date() })],
+        ]);
+
+        expect(recipeTargetRefusals(["new", "trashed"], map, { allowNewLaunching: true })).toEqual(["trashed"]);
     });
 });
 

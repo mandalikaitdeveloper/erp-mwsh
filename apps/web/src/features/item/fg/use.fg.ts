@@ -6,7 +6,7 @@ import { renderItemReport } from "@/features/item/item-print";
 import type { ApiClientError } from "@/lib/api";
 import { cleanTrashResultMessage } from "@/lib/clean-trash-message";
 import {
-  componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, trashActiveWorkText, trashRecipeOutcomeText,
+  componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, prodevManagedText, trashActiveWorkText, trashRecipeOutcomeText,
 } from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
@@ -141,7 +141,7 @@ export function useActionFgItem() {
     },
     onError: (error, { recipe }) => {
       if (recipe && trashRecipeOutcomeText(error) !== undefined) return;
-      setError({ message: trashActiveWorkText(error) ?? "Produk belum dipindah ke Sampah. Coba lagi." });
+      setError({ message: trashActiveWorkText(error) ?? prodevManagedText(error) ?? "Produk belum dipindah ke Sampah. Coba lagi." });
     },
   });
 
@@ -170,7 +170,7 @@ export function useActionFgItem() {
       setNotif({ title: "Ubah Status", message: `Status ${result.count} produk diubah` });
       invalidate();
     },
-    onError: () => setError({ message: "Status produk belum diubah. Coba lagi." }),
+    onError: (error) => setError({ message: prodevManagedText(error) ?? "Status produk belum diubah. Coba lagi." }),
   });
 
   const bulkOthers = useMutation<ResponseBulkOthersItemDTO, ApiClientError, BulkOthersItemDTO>({
@@ -179,7 +179,7 @@ export function useActionFgItem() {
       setNotif({ title: "Ubah Others", message: `Others ${result.count} produk diubah` });
       invalidate();
     },
-    onError: () => setError({ message: "Others produk belum diubah. Coba lagi." }),
+    onError: (error) => setError({ message: prodevManagedText(error) ?? "Others produk belum diubah. Coba lagi." }),
   });
 
   const permanentDelete = useMutation<{ count: number }, ApiClientError, { id: string; sku: string }>({

@@ -8,7 +8,8 @@ import type { QueryPurchaseOrderProdevSourceDTO, ResponsePurchaseOrderProdevSour
 /**
  * The Projections behind each PO line, for the "Termasuk Prodev" label (BR11). Three batched reads for any
  * number of lines (N10): the readable lines, their active Prodev allocations, and the Projection labels.
- * A line of a category the actor cannot read, and an unknown slug, are left out (S01, S22).
+ * A line of a category the actor cannot read, and an unknown slug, are left out (S01, S22). Only item Work Orders count
+ * (S9a BR12): an old `rm_id` Prodev Work Order names no Projection.
  */
 export const listProdevSources = async (
   query: QueryPurchaseOrderProdevSourceDTO,
@@ -31,7 +32,7 @@ export const listProdevSources = async (
     SELECT DISTINCT poi.slug AS po_item_slug, wo.prodev_projection_id AS projection_id
     FROM "purchase_order_items" poi
     JOIN "po_work_order_allocations" a ON a.po_item_id = poi.id AND a.allocated_qty > a.cancelled_qty
-    JOIN "rm_work_orders" wo ON wo.id = a.work_order_id AND wo.prodev_projection_id IS NOT NULL
+    JOIN "rm_work_orders" wo ON wo.id = a.work_order_id AND wo.prodev_projection_id IS NOT NULL AND wo.item_id IS NOT NULL
     WHERE poi.slug IN (${Prisma.join(readableSlugs)})
   `);
   const labels = await loadProdevProjectionLabels(prisma, allocations.map((row) => row.projection_id));

@@ -136,6 +136,15 @@ export function trashActiveWorkText(error: unknown): string | undefined {
 }
 
 /**
+ * The server text of a write refused because the item belongs to an OPEN Projection (409 "Item dikelola Prodev: <Projection>",
+ * S9a BR14). The reply names the Projection, so no retry text follows. Undefined means another error.
+ */
+export function prodevManagedText(error: unknown): string | undefined {
+  if (!(error instanceof ApiClientError) || error.status !== 409 || !error.message.startsWith("Item dikelola Prodev")) return undefined;
+  return error.message;
+}
+
+/**
  * The server text of a refused item edit that drops a unit a recipe line uses (409 UNIT_IN_RECIPE_LINE, BR47). The reply names
  * the unit and the recipes, so no retry text follows. Undefined means another error: the caller shows its own text.
  */

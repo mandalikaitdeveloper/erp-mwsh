@@ -667,25 +667,38 @@ type SalesPeriod = { year: number; month: number };
 
 /**
  * Monthly sales per FG item over the history window, keyed `item_id|year|month` (BR2). The quantity is the item issuance
- * of the month summed over every channel. A month without a row has no entry; the caller reads it as 0. The Prodev
- * sales copy is not read (README ID3, until S9). One statement for any number of items.
+ * of the month summed over every channel, also 0. A month without a row takes the copied sales of a FINISHED Prodev
+ * Projection (S9a BR16), so real sales replace the copy month by month. Only copy rows with `item_id` count (BR1).
+ * Two statements for any number of items.
  */
 export const loadItemSalesHistory = async (
-    db: Pick<ForecastRunDb, "itemIssuance">,
+    db: Pick<ForecastRunDb, "itemIssuance" | "$queryRaw">,
     itemIds: string[],
     periods: SalesPeriod[],
 ): Promise<Map<string, number>> => {
     if (itemIds.length === 0 || periods.length === 0) return new Map();
-    const rows = await db.itemIssuance.groupBy({
-        by: ["item_id", "year", "month"] as ["item_id", "year", "month"],
-        _sum: { qty: true },
-        where: {
-            item_type: "FG",
-            item_id: { in: itemIds },
-            OR: periods.map((p) => ({ year: p.year, month: p.month })),
-        },
-    });
-    return new Map(rows.map((row) => [`${row.item_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0)]));
+    const [issuanceRows, copies] = await Promise.all([
+        db.itemIssuance.groupBy({
+            by: ["item_id", "year", "month"] as ["item_id", "year", "month"],
+            _sum: { qty: true },
+            where: {
+                item_type: "FG",
+                item_id: { in: itemIds },
+                OR: periods.map((p) => ({ year: p.year, month: p.month })),
+            },
+        }),
+        db.$queryRaw<Array<{ item_id: string; year: number; month: number; qty: number }>>`
+            SELECT c.item_id, c.year::int AS year, c.month::int AS month, c.qty::int AS qty
+            FROM prodev_sales_copies c
+            JOIN prodev_projections p ON p.id = c.projection_id AND p.status = 'FINISHED'
+            WHERE c.item_id = ANY(${itemIds}::text[])
+              AND (c.year * 12 + c.month) = ANY(${periods.map((p) => p.year * 12 + p.month)}::int[])
+        `,
+    ]);
+    const sales = new Map<string, number>();
+    for (const copy of copies) sales.set(`${copy.item_id}|${copy.year}|${copy.month}`, copy.qty);
+    for (const row of issuanceRows) sales.set(`${row.item_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
+    return sales;
 };
 
 /** Eligible FG items (BR1): type FG, status ACTIVE, not in Trash, not Others. `itemId` narrows to one item. */

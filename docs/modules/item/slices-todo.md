@@ -464,6 +464,8 @@ Note from item stock (2026-12-02): a forecast that reads item stock uses the liv
 
 ### S9 — Prodev (migrate)
 
+Status 2026-12-16: implemented on `feature/item-s9-prodev` (S9a Prodev and S9b Forecast Discontinue, one PR to `staging`, QA pending): [plan S9a](../../plans/2026-12-16-item-s9a-prodev.md), [plan S9b](../../plans/2026-12-16-item-s9b-discontinue.md), module docs [prodev items](../prodev/items/README.md) and [discontinue items](../forecast/discontinue-items/README.md). The checklist below is history.
+
 In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
 - [ ] `ProdevProjectionMember` (`fg_id`, `reference_fg_id`), `ProdevForecast`, `ProdevSalesCopy`,

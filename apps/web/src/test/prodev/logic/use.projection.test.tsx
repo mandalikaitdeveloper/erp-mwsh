@@ -37,6 +37,8 @@ import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
 const ID = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
+const ITEM_A = "11111111-1111-4111-8111-111111111111";
+const ITEM_KA = "33333333-3333-4333-8333-333333333333";
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIST = { page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" } as const;
 const PAGE = { items: [], total: 0, page: 1, take: 20 };
@@ -179,6 +181,30 @@ describe("useFormProdevProjection", () => {
         expect(store.get(notificationAtom)?.title).toBe("Proyeksi New Launching");
     });
 
+    // QA Q3: after a create, the mounted list screen must refetch the list and must not show an error.
+    it("create refetches the mounted list without an error (QA Q3)", async () => {
+        const { wrapper } = makeWrapper();
+        // The default list screen params (take 25, created_at desc) equal the idle key of an inactive `useProdevProjection()`.
+        const SCREEN = { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" } as const;
+        service.list.mockResolvedValue({ ...PAGE, query: SCREEN } as Awaited<ReturnType<typeof projectionService.list>>);
+        service.create.mockResolvedValueOnce({ id: ID } as Awaited<ReturnType<typeof projectionService.create>>);
+
+        // The create modal mounts `useProdevProjection(undefined, undefined)` beside the list screen.
+        const { result } = renderHook(
+            () => ({ list: useProdevProjection(SCREEN), modal: useProdevProjection(undefined, undefined), form: useFormProdevProjection() }),
+            { wrapper },
+        );
+        await waitFor(() => expect(result.current.list.projections).toBeDefined());
+        expect(service.list).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            await result.current.form.create.mutateAsync(body);
+        });
+
+        await waitFor(() => expect(service.list).toHaveBeenCalledTimes(2));
+        expect(result.current.list.isError).toBe(false);
+    });
+
     it("update sends the id and body and invalidates the caches", async () => {
         const { wrapper, qc } = makeWrapper();
         seedProjectionCaches(qc);
@@ -200,13 +226,13 @@ describe("useActionProdevProjection", () => {
         [
             "adjustForecast",
             (a: ReturnType<typeof useActionProdevProjection>) =>
-                a.adjustForecast.mutate({ id: ID, body: { fg_slug: "fg-a", month: 2, year: 2027, final_forecast: 5, version: 1 } }),
+                a.adjustForecast.mutate({ id: ID, body: { item_id: ITEM_A, month: 2, year: 2027, final_forecast: 5, version: 1 } }),
             service.adjustForecast,
         ],
         [
             "saveCorrections",
             (a: ReturnType<typeof useActionProdevProjection>) =>
-                a.saveCorrections.mutate({ id: ID, body: { rows: [{ rm_slug: "rm-a", quantity: 1, version: 0 }] } }),
+                a.saveCorrections.mutate({ id: ID, body: { rows: [{ item_id: ITEM_KA, quantity: 1, version: 0 }] } }),
             service.saveCorrections,
         ],
         [
@@ -242,7 +268,7 @@ describe("useActionProdevProjection", () => {
 });
 
 describe("useFormProdevWorkOrder idempotency key", () => {
-    const rows = [{ rm_slug: "rm-a", month: 3, year: 2027, quantity: 5, expected_work_order_id: null, expected_version: null }];
+    const rows = [{ item_id: ITEM_KA, month: 3, year: 2027, quantity: 5, expected_work_order_id: null, expected_version: null }];
 
     function renderWorkOrder(initialOpen: boolean) {
         const { wrapper, qc } = makeWrapper();

@@ -33,7 +33,7 @@ describe("prodev labels", () => {
             "Penjualan",
             "BOM",
             "Forecast FG",
-            "Rekomendasi RM",
+            "Rekomendasi Material",
         ]);
     });
 
