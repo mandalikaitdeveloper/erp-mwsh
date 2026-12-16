@@ -9,7 +9,7 @@ PO Delivery got the count result of each shipment (BR32). After QC saved a count
 
 ## Cause
 
-The task added the new field to the read and to the table. The write lives in the QC module, and its list of query keys had no key of PO Tracking. The hook test compared the list with itself, so it passed.
+The task added the new field to the read and to the table. The write lives in the QC module, and its list of query keys had no key of PO Tracking. The hook test expected the same short list, so it passed.
 
 ## Rule
 
