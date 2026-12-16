@@ -59,6 +59,8 @@ Hand-off order: SA → ARC → BE / FE → ARC (records, in S9a) → QA (in S9a)
 Proofs of this slice in S9a tasks: BR11 and AC13 (PO Candidate) in S9a T14; BR13 and AC15 (sign-off content) in S9a T11;
 BR10 `approveItemWorkOrder` in S9a T13; the `HAS_FORECAST_SQL` anchor columns in S9a T12; the migration in S9a T4 and T7.
 
+Erratum (records, S9a T22): the T13 cell names the evidence file `-fe-security.md`; the file is `docs/reviews/2026-12-16-item-s9b-fe-discontinue-security.md`, as the Ownership row writes. The approved row stays as it is.
+
 Notes (only decisions a skill template cannot show):
 - N1: `lockFinalizedItemPeriods` present at `purchase/po/candidates/candidates.bulk-approve.shared.ts:9-22`, unreachable
   from `forecast` (A02). T7 adds the same function to `forecast/rm/internal/rm-work-order.shared.ts` (this track owns

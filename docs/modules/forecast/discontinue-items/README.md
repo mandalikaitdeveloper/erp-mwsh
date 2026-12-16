@@ -1,6 +1,6 @@
 # Forecast Discontinue on items (item slice S9b)
 
-Status: ready (discovery 2026-12-16)
+Status: implemented on `feature/item-s9-prodev` ([plan](../../../plans/2026-12-16-item-s9b-discontinue.md)); QA pending
 Owner modules: backend `apps/api/src/modules/application/forecast/discontinue/` (with `material/`, `sign-off/`), the Discontinue parts of `forecast/internal/sign-off/` and `purchase/po/candidates/`; contract `packages/shared/src/forecast/discontinue/`; frontend `apps/web/src/features/forecast/discontinue/`
 Base path: `/api/app/forecast/discontinue`
 Branch: `feature/item-s9-prodev` (from `staging` 67fd2b8bd), plan S9b beside S9a Prodev ([prodev items](../../prodev/items/README.md)); one PR, one joint QA (user, 2026-12-16)
@@ -96,12 +96,12 @@ routes, and menu change in place on `staging`. `discontinue_anchors` keeps its r
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| PPIC | Read the FG, loss, and material views; export CSV; view the sign-off | `forecast:rm:read` | all | planned (unchanged key) |
-| PPIC | Save and reset an anchor | `forecast:rm:adjust` | all | planned (unchanged key) |
-| PPIC | Save Discontinue Work Orders | `forecast:rm:workorder-write` | all | planned (unchanged key) |
-| PPIC | Edit a material note; read its history | `forecast:rm:adjust` (edit), `forecast:rm:read` (history) (`forecast/rm/note/note.route.ts:17,24`) | all | planned (unchanged keys) |
-| PPIC lead | Sign and revoke the month | `forecast:rm:finalize` | all | planned (unchanged key) |
-| Purchase approver | Approve a Discontinue item Work Order in the PO Candidate; sign and revoke "Diketahui" on the month (`POST /sign-off/approver[/revoke]`) | `purchase:po:{fragrance,local,import}:candidate-approve` (any of them) | RM bucket of the category | planned |
+| PPIC | Read the FG, loss, and material views; export CSV; view the sign-off | `forecast:rm:read` | all | implemented (unchanged key) |
+| PPIC | Save and reset an anchor | `forecast:rm:adjust` | all | implemented (unchanged key) |
+| PPIC | Save Discontinue Work Orders | `forecast:rm:workorder-write` | all | implemented (unchanged key) |
+| PPIC | Edit a material note; read its history | `forecast:rm:adjust` (edit), `forecast:rm:read` (history) (`forecast/rm/note/note.route.ts:17,24`) | all | implemented (unchanged keys) |
+| PPIC lead | Sign and revoke the month | `forecast:rm:finalize` | all | implemented (unchanged key) |
+| Purchase approver | Approve a Discontinue item Work Order in the PO Candidate; sign and revoke "Diketahui" on the month (`POST /sign-off/approver[/revoke]`) | `purchase:po:{fragrance,local,import}:candidate-approve` (any of them) | RM bucket of the category | implemented |
 
 No new permission key.
 
@@ -109,20 +109,20 @@ No new permission key.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A Discontinue FG item = an FG item with status `DISCONTINUE`, not in Trash, whose item recipe has one counted line or more (BR2) | Old BR1; user Q4 | service | planned |
-| BR2 | A recipe line is counted when its component item is not in Trash, not Others, and its SKU is not in `EXCLUDED_FORECAST_SKUS` (ID5) | Old BR3 | service | planned |
-| BR3 | Effective quantity of a line = the line quantity × (the FG item size when `use_size_calc` is on), converted from the line unit to the component stock unit by the component's unit conversion, in exact ratios before any rounding; lines of one component in one FG item are summed. The recipe write keeps every line unit inside its component's conversion (recipe BR46, BR47), so every line converts | User Q4 and design r1 (2026-12-16); rm-items ID6; old BR2 | service | planned |
-| BR4 | An anchor = one FG item, one counted component item of it with effective quantity > 0, and a quantity in the anchor item's stock unit, > 0 and ≤ 999,999,999 with at most 6 decimals; one per FG item and month (upsert). Old anchors (`fg_id`) never show or count | User Q6, 2026-12-16; old BR4; ADR 0029 | contract, service | planned |
-| BR5 | Equivalent FG = anchor quantity ÷ effective quantity of the anchor component. Need per component = equivalent FG × its effective quantity; round only the final need to 8 decimals. An anchor whose component is no longer counted is invalid: every need of that FG item is 0 and the row shows "Anchor tidak valid" | Old BR5 | calc utils | planned |
-| BR6 | Loss row per component: stock = max(0, live GOOD total of every live Warehouse, QC included); Open PO = max(0, item Open PO); need to buy = max(0, need − stock − Open PO); remaining = max(0, stock − need); values = quantity × unit price | Old BR6; ID2, ID3 | service | planned |
-| BR7 | Unit price = the item's preferred supplier price, converted to IDR by the latest valid exchange-rate snapshot for a foreign currency; no preferred supplier or no valid rate → null values and the row counts in `missing_prices` | Old BR7; ID4 | service | planned |
-| BR8 | Material row per component = Σ need of every valid anchor of the month; recommendation = max(0, total need − stock − Open PO), rounded half-up to 2 decimals; each row lists the FG item breakdown and the Discontinue Work Order of the month | Old BR8 | service | planned |
-| BR9 | Save writes Discontinue Work Orders with `item_id`, source DISCONTINUE, as DRAFT, by old BR9 (skip APPROVED, skip a PO allocation, skip a finalized item period with code `ITEM_PERIOD_FINALIZED`, delete a DRAFT with 0, idempotency batch). The body stays `{ month, year, idempotency_key }`; the server computes the rows. The source CHECK no longer limits `item_id` | Old BR9; S9a data | migration, service | planned |
-| BR10 | A Discontinue item Work Order never appears as General in RM Recommendation (old BR10) | Old BR10 | forecast RM service | planned |
-| BR11 | The item PO Candidate lists Discontinue item Work Orders of a submitted or released unit with the label "Discontinue", no correction, General approval rules (old BR11): list, approvers, bulk approve, and add-to-draft accept them. Old `rm_id` Discontinue Work Orders stay non-candidates | Old BR11; po-qc-items BR4 | purchase service, web | planned |
-| BR12 | Notes on a material row are the item RM notes with their rules (rm-notes BR1–BR9): edit and history return. Replaces rm-items BR21 (read-only until S9) | rm-items BR21 | web, service | planned |
-| BR13 | The Discontinue sign-off content reads item Work Orders only (`wo.item_id IS NOT NULL`) and hashes `item_id` (rm-items BR14 pattern). The migration ends no sign-off | rm-items BR14 | sign-off content | planned |
-| BR14 | The wire identifies FG items and components by item id and carries SKU and name; no slug (ID6). The CSV and the print view of the material tab (`apps/web/src/features/forecast/discontinue/discontinue-print.ts`) show "SKU" and "Nama" and no "Di QC" | fg-items ID6; old BR12 | contract, report, web | planned |
+| BR1 | A Discontinue FG item = an FG item with status `DISCONTINUE`, not in Trash, whose item recipe has one counted line or more (BR2) | Old BR1; user Q4 | service | implemented |
+| BR2 | A recipe line is counted when its component item is not in Trash, not Others, and its SKU is not in `EXCLUDED_FORECAST_SKUS` (ID5) | Old BR3 | service | implemented |
+| BR3 | Effective quantity of a line = the line quantity × (the FG item size when `use_size_calc` is on), converted from the line unit to the component stock unit by the component's unit conversion, in exact ratios before any rounding; lines of one component in one FG item are summed. The recipe write keeps every line unit inside its component's conversion (recipe BR46, BR47), so every line converts | User Q4 and design r1 (2026-12-16); rm-items ID6; old BR2 | service | implemented |
+| BR4 | An anchor = one FG item, one counted component item of it with effective quantity > 0, and a quantity in the anchor item's stock unit, > 0 and ≤ 999,999,999 with at most 6 decimals; one per FG item and month (upsert). Old anchors (`fg_id`) never show or count | User Q6, 2026-12-16; old BR4; ADR 0029 | contract, service | implemented |
+| BR5 | Equivalent FG = anchor quantity ÷ effective quantity of the anchor component. Need per component = equivalent FG × its effective quantity; round only the final need to 8 decimals. An anchor whose component is no longer counted is invalid: every need of that FG item is 0 and the row shows "Anchor tidak valid" | Old BR5 | calc utils | implemented |
+| BR6 | Loss row per component: stock = max(0, live GOOD total of every live Warehouse, QC included); Open PO = max(0, item Open PO); need to buy = max(0, need − stock − Open PO); remaining = max(0, stock − need); values = quantity × unit price | Old BR6; ID2, ID3 | service | implemented |
+| BR7 | Unit price = the item's preferred supplier price, converted to IDR by the latest valid exchange-rate snapshot for a foreign currency; no preferred supplier or no valid rate → null values and the row counts in `missing_prices` | Old BR7; ID4 | service | implemented |
+| BR8 | Material row per component = Σ need of every valid anchor of the month; recommendation = max(0, total need − stock − Open PO), rounded half-up to 2 decimals; each row lists the FG item breakdown and the Discontinue Work Order of the month | Old BR8 | service | implemented |
+| BR9 | Save writes Discontinue Work Orders with `item_id`, source DISCONTINUE, as DRAFT, by old BR9 (skip APPROVED, skip a PO allocation, skip a finalized item period with code `ITEM_PERIOD_FINALIZED`, delete a DRAFT with 0, idempotency batch). The body stays `{ month, year, idempotency_key }`; the server computes the rows. The source CHECK no longer limits `item_id` | Old BR9; S9a data | migration, service | implemented |
+| BR10 | A Discontinue item Work Order never appears as General in RM Recommendation (old BR10) | Old BR10 | forecast RM service | implemented |
+| BR11 | The item PO Candidate lists Discontinue item Work Orders of a submitted or released unit with the label "Discontinue", no correction, General approval rules (old BR11): list, approvers, bulk approve, and add-to-draft accept them. Old `rm_id` Discontinue Work Orders stay non-candidates | Old BR11; po-qc-items BR4 | purchase service, web | implemented |
+| BR12 | Notes on a material row are the item RM notes with their rules (rm-notes BR1–BR9): edit and history return. Replaces rm-items BR21 (read-only until S9) | rm-items BR21 | web, service | implemented |
+| BR13 | The Discontinue sign-off content reads item Work Orders only (`wo.item_id IS NOT NULL`) and hashes `item_id` (rm-items BR14 pattern). The migration ends no sign-off | rm-items BR14 | sign-off content | implemented |
+| BR14 | The wire identifies FG items and components by item id and carries SKU and name; no slug (ID6). The CSV and the print view of the material tab (`apps/web/src/features/forecast/discontinue/discontinue-print.ts`) show "SKU" and "Nama" and no "Di QC" | fg-items ID6; old BR12 | contract, report, web | implemented |
 
 ## Acceptance criteria
 
@@ -152,10 +152,21 @@ QA scope: report needed (joint with S9a): black box AC1–AC17 (AC4 removed), wh
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Anchor on a foreign item | The body names a component outside the FG item's recipe; or `fg_item_id` names an unknown or RM item | 400 for the foreign component; 404 for the unknown or non-FG item (`discontinue.service.ts:108-109`); nothing written | BR4, H02 | route test | planned |
-| AB2 | Double save | The same Work Order save sent twice or in parallel | One effect; the replay returns the first result | BR9, S11 | service test | planned |
-| AB3 | Old-row leak | Old anchors and `rm_id` Discontinue Work Orders exist | Not shown, not counted, not candidates, not in the sign-off fingerprint | ADR 0029 | service test | planned |
-| AB4 | Export size | An export of every row | the existing table-report cap applies | S18 | existing report test | planned |
+| AB1 | Anchor on a foreign item | The body names a component outside the FG item's recipe; or `fg_item_id` names an unknown or RM item | 400 for the foreign component; 404 for the unknown or non-FG item (`discontinue.service.ts:108-109`); nothing written | BR4, H02 | route test | implemented |
+| AB2 | Double save | The same Work Order save sent twice or in parallel | One effect; the replay returns the first result | BR9, S11 | service test | implemented |
+| AB3 | Old-row leak | Old anchors and `rm_id` Discontinue Work Orders exist | Not shown, not counted, not candidates, not in the sign-off fingerprint | ADR 0029 | service test | implemented |
+| AB4 | Export size | An export of every row | the existing table-report cap applies | S18 | existing report test | implemented |
+
+## Implementation notes (build 2026-12-16)
+
+Records of the build ([plan](../../../plans/2026-12-16-item-s9b-discontinue.md), CODE review [record](../../../reviews/2026-12-16-item-s9-code-be-discontinue.md), [web record](../../../reviews/2026-12-16-item-s9-code-fe-discontinue.md)). The rules above did not change.
+
+- The anchor reset checks the FG item first, as the save does: an RM item, an FG item that is not `DISCONTINUE`, an item in Trash, or an unknown id answers 404 and deletes nothing (CODE review r1, AB1).
+- The skip code of a finalized period is `ITEM_PERIOD_FINALIZED`, label "Periode material sudah difinalisasi"; `lockFinalizedItemPeriods` lives in `forecast/rm/internal/rm-work-order.shared.ts` and Purchase reaches it through edge E3.
+- The CSV export checks its bound before any read: anchors + Work Orders that the read loads (the same filter), against the 50,000-row cap; the report transaction waits at most 55 s (below the 60 s request timeout). A SELECTED export renders only the selected ids, so it cannot pass the cap (AB4, security T9, CODE review r1–r2).
+- Activity log descriptions strip control characters from SKUs (S26).
+- Web: the Work Order save uses the outcome layer (`@/hooks/use-command-outcome`). The page owns the attempt slot, so an uncertain save keeps its key and payload across a tab switch; the dialog is read-only while uncertain and resends the same pair; a confirmed close discards the attempt. The loss dialog keeps the period of the row it opened with.
+- Route tests of this module import the whole app; they ran only after the merge with the S9a track (42 pass).
 
 ## SOP decisions
 

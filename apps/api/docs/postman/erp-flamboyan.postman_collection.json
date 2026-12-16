@@ -287,6 +287,22 @@
     {
       "key": "qc_release_slug",
       "value": ""
+    },
+    {
+      "key": "prodev_item_id",
+      "value": ""
+    },
+    {
+      "key": "reference_item_id",
+      "value": ""
+    },
+    {
+      "key": "component_item_id",
+      "value": ""
+    },
+    {
+      "key": "anchor_item_id",
+      "value": ""
     }
   ],
   "item": [
@@ -15272,7 +15288,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/discontinue/fg?month=11&year=2026&page=1&take=25&search=&sortBy=code&order=asc",
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/fg?month=11&year=2026&page=1&take=25&search=&sortBy=sku&order=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -15306,7 +15322,7 @@
                     },
                     {
                       "key": "sortBy",
-                      "value": "code"
+                      "value": "sku"
                     },
                     {
                       "key": "order",
@@ -15328,7 +15344,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/discontinue/fg/{{fg_slug}}/loss?month=11&year=2026",
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/fg/{{fg_item_id}}/loss?month=11&year=2026",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -15338,7 +15354,7 @@
                     "forecast",
                     "discontinue",
                     "fg",
-                    "{{fg_slug}}",
+                    "{{fg_item_id}}",
                     "loss"
                   ],
                   "query": [
@@ -15385,7 +15401,7 @@
                 "description": "Permission forecast:rm:adjust. Upsert per FG and month; quantity > 0, <= 999999999, at most 6 decimals (BR4, N10).",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 11,\n  \"year\": 2026,\n  \"anchor_rm_slug\": \"{{rm_slug}}\",\n  \"quantity\": 125.5\n}",
+                  "raw": "{\n  \"fg_item_id\": \"{{fg_item_id}}\",\n  \"month\": 11,\n  \"year\": 2026,\n  \"anchor_item_id\": \"{{anchor_item_id}}\",\n  \"quantity\": 125.5\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -15405,7 +15421,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/discontinue/anchors/{{fg_slug}}?month=11&year=2026",
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/anchors/{{fg_item_id}}?month=11&year=2026",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -15415,7 +15431,7 @@
                     "forecast",
                     "discontinue",
                     "anchors",
-                    "{{fg_slug}}"
+                    "{{fg_item_id}}"
                   ],
                   "query": [
                     {
@@ -15559,7 +15575,7 @@
                 "description": "Permission forecast:rm:read. CSV of the material view, cap 50,000 rows (BR12, S18).",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"month\": 11,\n    \"year\": 2026,\n    \"search\": \"\",\n    \"sortBy\": \"recommendation\",\n    \"order\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"uom\",\n    \"stock\",\n    \"open_po\",\n    \"total_need\",\n    \"recommendation\",\n    \"work_order_status\",\n    \"work_order_quantity\"\n  ]\n}",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"month\": 11,\n    \"year\": 2026,\n    \"search\": \"\",\n    \"sortBy\": \"recommendation\",\n    \"order\": \"desc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"uom\",\n    \"stock\",\n    \"open_po\",\n    \"total_need\",\n    \"recommendation\",\n    \"work_order_status\",\n    \"work_order_quantity\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -22834,7 +22850,7 @@
               "response": []
             },
             {
-              "name": "Reference FG BOM",
+              "name": "Reference Item Recipe",
               "request": {
                 "method": "GET",
                 "header": [
@@ -22845,7 +22861,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/prodev/reference-fg/{{reference_fg_slug}}/bom",
+                  "raw": "{{base_url}}/api/app/prodev/reference-items/{{reference_item_id}}/recipe",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -22853,9 +22869,9 @@
                     "api",
                     "app",
                     "prodev",
-                    "reference-fg",
-                    "{{reference_fg_slug}}",
-                    "bom"
+                    "reference-items",
+                    "{{reference_item_id}}",
+                    "recipe"
                   ]
                 },
                 "description": "prodev:manage. BOM lines of one reference FG (BR15). 400 when it has more than 200 lines."
@@ -22863,7 +22879,7 @@
               "response": []
             },
             {
-              "name": "RM Options",
+              "name": "Component Options",
               "request": {
                 "method": "GET",
                 "header": [
@@ -22874,7 +22890,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/prodev/rm-options?page=1&take=20&search=",
+                  "raw": "{{base_url}}/api/app/prodev/component-options?page=1&take=20&search=",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -22882,7 +22898,7 @@
                     "api",
                     "app",
                     "prodev",
-                    "rm-options"
+                    "component-options"
                   ],
                   "query": [
                     {
@@ -23015,7 +23031,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"group\": {\n    \"mode\": \"NEW\",\n    \"name\": \"MAGNETISM BARU\",\n    \"abbreviation\": \"MGB\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"code\": \"PW110E-MGB\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ]\n}",
+                  "raw": "{\n  \"group\": {\n    \"mode\": \"NEW\",\n    \"name\": \"MAGNETISM BARU\",\n    \"abbreviation\": \"MGB\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"sku\": \"PW110E-MGB\",\n      \"reference_item_id\": \"{{reference_item_id}}\",\n      \"bom\": [\n        {\n          \"component_item_id\": \"{{component_item_id}}\",\n          \"quantity\": 1.5,\n          \"unit_id\": null,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23056,7 +23072,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"group\": {\n    \"mode\": \"ADOPT\",\n    \"group_id\": \"{{adopt_group_id}}\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"fg_slug\": \"{{prodev_fg_slug}}\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    },\n    {\n      \"code\": \"V2E-MAG\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ]\n}",
+                  "raw": "{\n  \"group\": {\n    \"mode\": \"ADOPT\",\n    \"group_id\": \"{{adopt_group_id}}\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"item_id\": \"{{prodev_item_id}}\",\n      \"reference_item_id\": \"{{reference_item_id}}\",\n      \"bom\": [\n        {\n          \"component_item_id\": \"{{component_item_id}}\",\n          \"quantity\": 1.5,\n          \"unit_id\": null,\n          \"use_size_calc\": false\n        }\n      ]\n    },\n    {\n      \"sku\": \"V2E-MAG\",\n      \"reference_item_id\": \"{{reference_item_id}}\",\n      \"bom\": [\n        {\n          \"component_item_id\": \"{{component_item_id}}\",\n          \"quantity\": 1.5,\n          \"unit_id\": null,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23098,7 +23114,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"group\": {\n    \"mode\": \"NEW\",\n    \"name\": \"MAGNETISM BARU\",\n    \"abbreviation\": \"MGB\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"fg_slug\": \"{{prodev_fg_slug}}\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ],\n  \"version\": 1\n}",
+                  "raw": "{\n  \"group\": {\n    \"mode\": \"NEW\",\n    \"name\": \"MAGNETISM BARU\",\n    \"abbreviation\": \"MGB\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"item_id\": \"{{prodev_item_id}}\",\n      \"reference_item_id\": \"{{reference_item_id}}\",\n      \"bom\": [\n        {\n          \"component_item_id\": \"{{component_item_id}}\",\n          \"quantity\": 1.5,\n          \"unit_id\": null,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ],\n  \"version\": 1\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23333,7 +23349,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg_slug\": \"{{prodev_fg_slug}}\",\n  \"month\": 1,\n  \"year\": 2027,\n  \"final_forecast\": 120,\n  \"version\": 1\n}",
+                  "raw": "{\n  \"item_id\": \"{{prodev_item_id}}\",\n  \"month\": 1,\n  \"year\": 2027,\n  \"final_forecast\": 120,\n  \"version\": 1\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23425,7 +23441,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"rows\": [\n    {\n      \"rm_slug\": \"{{rm_slug}}\",\n      \"quantity\": 250,\n      \"reason\": \"Target launch\",\n      \"version\": 0\n    }\n  ]\n}",
+                  "raw": "{\n  \"rows\": [\n    {\n      \"item_id\": \"{{component_item_id}}\",\n      \"quantity\": 250,\n      \"reason\": \"Target launch\",\n      \"version\": 0\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23473,7 +23489,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"rows\": [\n    {\n      \"rm_slug\": \"{{rm_slug}}\",\n      \"month\": 1,\n      \"year\": 2027,\n      \"quantity\": 250,\n      \"expected_work_order_id\": null,\n      \"expected_version\": null\n    }\n  ]\n}",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"rows\": [\n    {\n      \"item_id\": \"{{component_item_id}}\",\n      \"month\": 1,\n      \"year\": 2027,\n      \"quantity\": 250,\n      \"expected_work_order_id\": null,\n      \"expected_version\": null\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"

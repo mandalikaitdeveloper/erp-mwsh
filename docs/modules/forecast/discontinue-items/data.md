@@ -8,8 +8,8 @@ No row is inserted, updated, or deleted.
 
 | Prisma model (table) | Kind | Change | Item FK on delete | Status |
 |---|---|---|---|---|
-| `DiscontinueAnchor` (`discontinue_anchors`) | history | `fg_id` and `anchor_rm_id` nullable; new `item_id`, `item_type`, `anchor_item_id`, `anchor_item_type`; composite FKs `(item_id, item_type)` and `(anchor_item_id, anchor_item_type)` → `items(id, type)` `ON DELETE RESTRICT ON UPDATE RESTRICT`; unique `(item_id, month, year)`; index `anchor_item_id`; CHECKs below | Restrict (both) | planned |
-| `RMWorkOrder` (`rm_work_orders`) | history | New partial unique `rm_work_orders_discontinue_item_period_key` on `(item_id, month, year) WHERE source = 'DISCONTINUE' AND item_id IS NOT NULL`; the `item_source_check` drop is in S9a data | Restrict (S3b) | planned |
+| `DiscontinueAnchor` (`discontinue_anchors`) | history | `fg_id` and `anchor_rm_id` nullable; new `item_id`, `item_type`, `anchor_item_id`, `anchor_item_type`; composite FKs `(item_id, item_type)` and `(anchor_item_id, anchor_item_type)` → `items(id, type)` `ON DELETE RESTRICT ON UPDATE RESTRICT`; unique `(item_id, month, year)`; index `anchor_item_id`; CHECKs below | Restrict (both) | implemented |
+| `RMWorkOrder` (`rm_work_orders`) | history | New partial unique `rm_work_orders_discontinue_item_period_key` on `(item_id, month, year) WHERE source = 'DISCONTINUE' AND item_id IS NOT NULL`; the `item_source_check` drop is in S9a data | Restrict (S3b) | implemented |
 | `DiscontinueWorkOrderBatch`, `RecommendationSignOff`, `RmPlanningNote` | – | none (no item key needed, or the item key exists) | – | unchanged |
 
 CHECKs on `discontinue_anchors` (composite FKs are `MATCH SIMPLE`, so each pair needs a CHECK):

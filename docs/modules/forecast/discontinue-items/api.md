@@ -25,25 +25,25 @@ of these routes (`discontinue.route.ts:21-35`, `material.route.ts:23-25`), the e
 
 | Method | Path | Change | Permission | Status |
 |---|---|---|---|---|
-| GET | `/fg` | DISCONTINUE FG items with a counted item recipe line (BR1, BR2); sort `sku`, `name` | `forecast:rm:read` | planned |
-| GET | `/fg/:fg_item_id/loss` | renamed from `/fg/:fg_slug/loss`; loss per material item (BR6, BR7); 404 for an unknown or non-FG item | `forecast:rm:read` | planned |
-| PUT | `/anchors` | body `fg_item_id`, `anchor_item_id`, quantity, month, year (BR4) | `forecast:rm:adjust` | planned |
-| DELETE | `/anchors/:fg_item_id` | renamed | `forecast:rm:adjust` | planned |
-| GET | `/materials` | rows per material item (BR8) | `forecast:rm:read` | planned |
-| POST | `/materials/work-orders` | item Work Orders source DISCONTINUE (BR9) | `forecast:rm:workorder-write` | planned |
-| POST | `/materials/report/csv` | columns and `selected_ids` per Contract rule | `forecast:rm:read` | planned |
-| GET, POST | `/sign-off`, `/sign-off/revoke` | unchanged routes; content over item Work Orders (BR13) | `forecast:rm:read`, `forecast:rm:finalize` | planned |
-| POST | `/sign-off/approver`, `/sign-off/approver/revoke` | unchanged routes | any `purchase:po:{fragrance,local,import}:candidate-approve` | planned |
+| GET | `/fg` | DISCONTINUE FG items with a counted item recipe line (BR1, BR2); sort `sku`, `name` | `forecast:rm:read` | implemented |
+| GET | `/fg/:fg_item_id/loss` | renamed from `/fg/:fg_slug/loss`; loss per material item (BR6, BR7); 404 for an unknown or non-FG item | `forecast:rm:read` | implemented |
+| PUT | `/anchors` | body `fg_item_id`, `anchor_item_id`, quantity, month, year (BR4) | `forecast:rm:adjust` | implemented |
+| DELETE | `/anchors/:fg_item_id` | renamed | `forecast:rm:adjust` | implemented |
+| GET | `/materials` | rows per material item (BR8) | `forecast:rm:read` | implemented |
+| POST | `/materials/work-orders` | item Work Orders source DISCONTINUE (BR9) | `forecast:rm:workorder-write` | implemented |
+| POST | `/materials/report/csv` | columns and `selected_ids` per Contract rule | `forecast:rm:read` | implemented |
+| GET, POST | `/sign-off`, `/sign-off/revoke` | unchanged routes; content over item Work Orders (BR13) | `forecast:rm:read`, `forecast:rm:finalize` | implemented |
+| POST | `/sign-off/approver`, `/sign-off/approver/revoke` | unchanged routes | any `purchase:po:{fragrance,local,import}:candidate-approve` | implemented |
 
 ## Changes in other modules
 
 | Endpoint or reader | Change | Breaking (H06) | Status |
 |---|---|---|---|
-| Purchase candidates: `candidates.open-work-orders.shared.ts:20` (list, approvers), `candidates.service.ts:175,201` (bulk approve), `:401-402` (`work_order_source` per row, no correction on DISCONTINUE), `:540` (add-to-draft scope) | open to DISCONTINUE item Work Orders with the label "Discontinue" (BR11) | no (values) | planned |
-| Forecast RM General readers and `approveItemWorkOrder` (`forecast/rm/rm-forecast.service.ts:441-454`) | read and approve GENERAL item Work Orders only (BR10; S9a data → Reference check) | no | planned |
-| Item RM notes `PUT /api/app/forecast/rm/notes/:item_id`, `GET …/history` | no change; the Discontinue screen calls them (BR12) | no | planned |
-| Sign-off content (`forecast/internal/sign-off/sign-off-content.shared.ts`, DISCONTINUE part) | item Work Orders only, `wo.item_id IS NOT NULL` (BR13) | no | planned |
-| Item permanent delete `HAS_FORECAST_SQL` (`item/item-trash.service.ts:188`) | counts `discontinue_anchors.item_id` and `.anchor_item_id` | no | planned |
+| Purchase candidates: `candidates.open-work-orders.shared.ts:20` (list, approvers), `candidates.service.ts:175,201` (bulk approve), `:401-402` (`work_order_source` per row, no correction on DISCONTINUE), `:540` (add-to-draft scope) | open to DISCONTINUE item Work Orders with the label "Discontinue" (BR11) | no (values) | implemented |
+| Forecast RM General readers and `approveItemWorkOrder` (`forecast/rm/rm-forecast.service.ts:441-454`) | read and approve GENERAL item Work Orders only (BR10; S9a data → Reference check) | no | implemented |
+| Item RM notes `PUT /api/app/forecast/rm/notes/:item_id`, `GET …/history` | no change; the Discontinue screen calls them (BR12) | no | implemented |
+| Sign-off content (`forecast/internal/sign-off/sign-off-content.shared.ts`, DISCONTINUE part) | item Work Orders only, `wo.item_id IS NOT NULL` (BR13) | no | implemented |
+| Item permanent delete `HAS_FORECAST_SQL` (`item/item-trash.service.ts:188`) | counts `discontinue_anchors.item_id` and `.anchor_item_id` | no | implemented |
 
 ## Records
 

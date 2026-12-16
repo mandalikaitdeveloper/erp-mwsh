@@ -23,16 +23,16 @@ erDiagram
 
 | Prisma model (table) | Kind | Change | Item FK on delete | Status |
 |---|---|---|---|---|
-| `ProdevProjectionMember` (`prodev_projection_members`) | history | New `id SERIAL` PK (S8 step 1 pattern; ADR 0029 item 5); `fg_id` becomes nullable and unique; `reference_fg_id` nullable; new `item_id`, `item_type`, `reference_item_id`, `reference_item_type`; composite FKs `(item_id, item_type)` and `(reference_item_id, reference_item_type)` → `items(id, type)` `ON DELETE RESTRICT ON UPDATE RESTRICT`; unique `item_id`; index `reference_item_id`; CHECKs below | Restrict (both) | planned |
-| `ProdevSalesCopy` (`prodev_sales_copies`) | history | `fg_id` nullable; new `item_id` with FK → `prodev_projection_members(item_id)` Cascade (as the old FK to the member); unique `(item_id, year, month)` | Cascade via the member | planned |
-| `ProdevForecast` (`prodev_forecasts`) | history | same as the sales copy; unique `(item_id, year, month)` | Cascade via the member | planned |
-| `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | history | `rm_id` nullable; new `item_id`, `item_type` (FG or RM), composite FK → `items(id, type)` `ON DELETE RESTRICT ON UPDATE RESTRICT`; unique `(projection_id, item_id)`; index `item_id` | Restrict | planned |
-| `RMWorkOrder` (`rm_work_orders`) | history | Drop CHECK `rm_work_orders_item_source_check` (`item_id IS NULL OR source = 'GENERAL'`): every source may hold an item. New partial unique `rm_work_orders_prodev_item_period_key` on `(item_id, month, year, prodev_projection_id) WHERE source = 'PRODEV' AND item_id IS NOT NULL` | Restrict (S3b) | planned |
+| `ProdevProjectionMember` (`prodev_projection_members`) | history | New `id SERIAL` PK (S8 step 1 pattern; ADR 0029 item 5); `fg_id` becomes nullable and unique; `reference_fg_id` nullable; new `item_id`, `item_type`, `reference_item_id`, `reference_item_type`; composite FKs `(item_id, item_type)` and `(reference_item_id, reference_item_type)` → `items(id, type)` `ON DELETE RESTRICT ON UPDATE RESTRICT`; unique `item_id`; index `reference_item_id`; CHECKs below | Restrict (both) | implemented |
+| `ProdevSalesCopy` (`prodev_sales_copies`) | history | `fg_id` nullable; new `item_id` with FK → `prodev_projection_members(item_id)` Cascade (as the old FK to the member); unique `(item_id, year, month)` | Cascade via the member | implemented |
+| `ProdevForecast` (`prodev_forecasts`) | history | same as the sales copy; unique `(item_id, year, month)` | Cascade via the member | implemented |
+| `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | history | `rm_id` nullable; new `item_id`, `item_type` (FG or RM), composite FK → `items(id, type)` `ON DELETE RESTRICT ON UPDATE RESTRICT`; unique `(projection_id, item_id)`; index `item_id` | Restrict | implemented |
+| `RMWorkOrder` (`rm_work_orders`) | history | Drop CHECK `rm_work_orders_item_source_check` (`item_id IS NULL OR source = 'GENERAL'`): every source may hold an item. New partial unique `rm_work_orders_prodev_item_period_key` on `(item_id, month, year, prodev_projection_id) WHERE source = 'PRODEV' AND item_id IS NOT NULL` | Restrict (S3b) | implemented |
 | `RMWorkOrderChange` | history | none (item key exists) | – | unchanged |
 | `ProdevProjection`, `ProdevWorkOrderBatch` | – | none | – | unchanged |
 | `ProductionRecipe`, `ProductionRecipeLine` | – | none; Prodev writes member recipes through `src/lib/recipe-write.ts` (flow.md) | – | unchanged |
 | `FinishGoodForecastParam` | – | none; Prodev writes item rows (`item_id`, S8) | – | unchanged |
-| `Item` (`items`) | – | back-relations only; `@@unique([id, type])` exists | – | planned |
+| `Item` (`items`) | – | back-relations only; `@@unique([id, type])` exists | – | implemented |
 
 CHECKs (PostgreSQL composite FKs are `MATCH SIMPLE`: a NULL type skips the FK, so every pair needs a CHECK):
 
