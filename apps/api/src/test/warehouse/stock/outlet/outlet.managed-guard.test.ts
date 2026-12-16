@@ -98,6 +98,33 @@ describe("AC22: the adjust at a managed outlet", () => {
     });
 });
 
+describe("S2-F1: a managed outlet answers 409 before any shortage check", () => {
+    test("adjust at a managed outlet with GOOD 0 answers 409, not 400", async () => {
+        const outlet = await newOutlet(P, `short-adj-${randomUUID().slice(0, 6)}`);
+        await assignIntegrationClient(P, outlet.id);
+
+        await expect(adjust(adjustBody(outlet.slug, { qty: -1 }), ACTOR)).rejects.toMatchObject(MANAGED);
+    });
+
+    test("a condition move of 1 at a managed outlet with GOOD 0 answers 409, not 400 STOCK_INSUFFICIENT", async () => {
+        const outlet = await newOutlet(P, `short-mv-${randomUUID().slice(0, 6)}`);
+        await assignIntegrationClient(P, outlet.id);
+
+        await expect(createCondition(moveBody(outlet.slug, { qty: 1 }), ACTOR)).rejects.toMatchObject(MANAGED);
+        expect(await documents(outlet.id)).toBe(0);
+    });
+
+    test("a reversal at a managed outlet with RETURN 0 answers 409, not 400 STOCK_INSUFFICIENT", async () => {
+        const outlet = await outletWith("short-rev");
+        const moved = await createCondition(moveBody(outlet.slug), ACTOR);
+        await assignIntegrationClient(P, outlet.id);
+        await prisma.itemStockBalance.updateMany({ where: { item_id: gor30, outlet_id: outlet.id, stock_condition: "RETURN" }, data: { qty: 0 } });
+
+        await expect(reverseCondition(moved.document.slug, reverseBody(moved.document.version), ACTOR)).rejects.toMatchObject(MANAGED);
+        expect(await documents(outlet.id)).toBe(1);
+    });
+});
+
 describe("AC22: the condition move and its reversal at a managed outlet", () => {
     test("the move answers 409 and writes no document; a free outlet moves", async () => {
         const managed = await outletWith("cnd-m");

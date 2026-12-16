@@ -68,7 +68,14 @@ import type {
 // table, and the item table only (BR21, BR87): the old outlet stock never joins in. An outlet that an integration client manages is listed
 // here, but its adjust and condition writes are refused (S11 BR16; it replaces BR84).
 
-const decimalOf = (text: string | undefined): Prisma.Decimal => new Prisma.Decimal(text ?? 0);
+// The advice read of the managed-outlet guard (BR16): no lock, so it only orders the refusal before the shortage check. The writers
+// repeat the check on the row that lockItemStockOutlets returns.
+async function assertOutletNotManaged(tx: Prisma.TransactionClient, outletId: string): Promise<void> {
+    const active = await tx.integrationStockLocation.findFirst({ where: { outlet_id: outletId, removed_at: null }, select: { id: true } });
+    if (active) throw integrationManagedLocationError();
+}
+
+const decimalOf =(text: string | undefined): Prisma.Decimal => new Prisma.Decimal(text ?? 0);
 
 // One row of the list. `return_available_qty` is RETURN minus its Dipesan, never below 0 (BR78). Total is GOOD plus RETURN.
 const listItemOf = (row: OutletStockRow): ResponseItemStockOutletItemDTO => {
@@ -361,6 +368,8 @@ export async function createCondition(body: RequestItemStockOutletConditionDTO, 
         const outlet = await tx.outlet.findUnique({ where: { slug: body.outlet_slug }, select: { id: true, deleted_at: true } });
         if (!outlet) throw outletNotFound();
         if (outlet.deleted_at) throw outletInvalid();
+        // BR16 first: a managed outlet answers 409, never a shortage 400 (advice read; the locked check below decides).
+        await assertOutletNotManaged(tx, outlet.id);
         await assertItemStockCovers(tx, [{ item_id: body.item_id, item_type: "FG", outlet_id: outlet.id, stock_condition: "GOOD", delta: -body.qty }]);
         return null;
     }, READ_TX);
@@ -471,6 +480,8 @@ export async function reverseCondition(slug: string, body: RequestItemStockOutle
         assertOutletReversible(target, body.expected_version);
         if (target.outlet.deleted_at) throw outletInvalid();
         if (target.item.deleted_at) throw itemNotFound();
+        // BR16 first: a managed outlet answers 409, never a shortage 400 (advice read; the locked check below decides).
+        await assertOutletNotManaged(tx, target.outlet_id);
         await assertItemStockCovers(tx, [{
             item_id: target.item_id,
             item_type: "FG",
