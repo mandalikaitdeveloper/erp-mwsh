@@ -4,7 +4,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. The HOLD, the BA files, and the samples are in
 [lot-inspection](../lot-inspection/api.md).
 
-Status of every item in this file: planned ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)).
+Status of every item in this file: implemented ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)).
 
 ## Permission keys
 
@@ -40,7 +40,8 @@ of the physical boxes of the last count (BR11). The SPK, the Laporan Kualitas, a
 
 ## Requests
 
-- The lot list takes `search`, `status` (`HOLD` or `RELEASE`), `page`, and `take`. The document list takes `search`, `status`
+- The lot list takes `search`, `status` (`HOLD` or `RELEASE`), `lots`, `page`, and `take`. `lots` holds 1–50 lot slugs with commas, for
+  one fresh read of the lots of a hand over. The document list takes `search`, `status`
   (`RECEIVED` or `REVERSED`), `page`, and `take`. The order is fixed: newest first.
 - A hand over has 1–50 lines. Each line holds the lot, its version, and the quantity. A lot is in one line only.
 - The body is strict. A warehouse, a date, or a net quantity in it answers 422 (AB1, AB5). The date is the server date in Jakarta.

@@ -54,6 +54,13 @@ describe("list queries", () => {
     expect(QueryQCPenyerahanLotSchema.safeParse({ status: "REJECT" }).success).toBe(false);
   });
 
+  test("the lots of one hand over are read by their slugs, at most 50 and each once", () => {
+    expect(QueryQCPenyerahanLotSchema.parse({ lots: "lot-a,lot-b" }).lots).toBe("lot-a,lot-b");
+    const many = (count: number) => Array.from({ length: count }, (_, index) => `lot-${index}`).join(",");
+    expect(QueryQCPenyerahanLotSchema.safeParse({ lots: many(QC_PENYERAHAN_MAX_LINES) }).success).toBe(true);
+    for (const lots of ["", "lot-a,", "lot-a,lot-a", many(QC_PENYERAHAN_MAX_LINES + 1)]) expect(QueryQCPenyerahanLotSchema.safeParse({ lots }).success).toBe(false);
+  });
+
   test("the documents filter by RECEIVED or REVERSED, not by a status of the old handover", () => {
     expect(QueryQCPenyerahanSchema.parse({ status: "REVERSED" }).status).toBe("REVERSED");
     expect(QueryQCPenyerahanSchema.safeParse({ status: "PENDING_QC_APPROVAL" }).success).toBe(false);

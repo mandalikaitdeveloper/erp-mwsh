@@ -57,6 +57,18 @@ describe("Siap Diserahkan", () => {
         expect(await codesOf({ status: "RELEASE" })).toEqual([released.code]);
     });
 
+    test("BR15: the lots of one hand over come in one read; a lot that left the list and a lot of another category are absent", async () => {
+        const first = await seedWaitingLot({ qty: 10, good: 10 });
+        const second = await seedHeldLot({ qty: 20 });
+        const gone = await seedWaitingLot({ qty: 30, reject: 30 });
+        await seedWaitingLot({ qty: 40, good: 40 });
+        const slugs = (await prisma.qCLot.findMany({ where: { id: { in: [first.lotId, second.lotId, gone.lotId] } }, select: { slug: true } })).map((lot) => lot.slug).join(",");
+
+        const { items, total } = await lotsOf({ lots: slugs });
+        expect({ total, codes: items.map((row) => row.lot_code).sort() }).toEqual({ total: 2, codes: [first.code, second.code].sort() });
+        expect(await codesOf({ lots: slugs }, NO_CATEGORY)).toEqual([]);
+    });
+
     test("AB10: GOOD that a draft of the old handover still reserves is not Dapat diserahkan", async () => {
         const partly = await seedWaitingLot({ qty: 10, good: 10 });
         const wholly = await seedWaitingLot({ qty: 20, good: 20 });

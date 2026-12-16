@@ -160,6 +160,7 @@ function waitingLots(query: QueryQCPenyerahanLotDTO, actor: QCActor): Prisma.Sql
         // GOOD that a draft of the old handover reserves never leaves, so a lot with only that has nothing to hand over.
         Prisma.sql`(lot.quality_status = 'HOLD' OR lot.good_qty > lot.allocated_good_qty)`,
         ...(query.status ? [Prisma.sql`lot.quality_status = ${query.status}::"QCLotQualityStatus"`] : []),
+        ...(query.lots ? [Prisma.sql`lot.slug IN (${Prisma.join(query.lots.split(","))})`] : []),
         ...(category ? [category] : []),
         ...(pattern === null ? [] : [Prisma.sql`(
             lot.lot_code ILIKE ${pattern} ESCAPE '\\' OR po.po_number ILIKE ${pattern} ESCAPE '\\'

@@ -71,8 +71,16 @@ export type QCPenyerahanLotStatusDTO = z.infer<typeof QCPenyerahanLotStatusSchem
 export const QCPenyerahanStatusSchema = QCHandoverStatusEnumSchema.extract(["RECEIVED", "REVERSED"], { error: "Status penyerahan harus RECEIVED atau REVERSED" });
 export type QCPenyerahanStatusDTO = z.infer<typeof QCPenyerahanStatusSchema>;
 
+// The lots of one hand over as they are now: their slugs, as one comma-separated string.
+const penyerahanLotSlugs = z.array(StockSlugSchema).min(1).max(QC_PENYERAHAN_MAX_LINES).refine((slugs) => new Set(slugs).size === slugs.length);
+const QCPenyerahanLotSlugsQuerySchema = z.string().refine((value) => penyerahanLotSlugs.safeParse(value.split(",")).success, "Pilihan lot tidak valid");
+
 // The order of both lists is fixed: newest first.
-export const QueryQCPenyerahanLotSchema = withListWindow(z.object({ ...penyerahanListFields, status: QCPenyerahanLotStatusSchema.optional() }));
+export const QueryQCPenyerahanLotSchema = withListWindow(z.object({
+  ...penyerahanListFields,
+  status: QCPenyerahanLotStatusSchema.optional(),
+  lots: QCPenyerahanLotSlugsQuerySchema.optional(),
+}));
 export type QueryQCPenyerahanLotDTO = z.infer<typeof QueryQCPenyerahanLotSchema>;
 
 export const QueryQCPenyerahanSchema = withListWindow(z.object({ ...penyerahanListFields, status: QCPenyerahanStatusSchema.optional() }));
