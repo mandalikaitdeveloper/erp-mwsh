@@ -193,27 +193,35 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
     });
 });
 
+/** Every key of a count (ui.md → Permission matrix). */
+const countKeys = () => [PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "read"), poPermission(incoming.po.category, "receive")];
+const grantCount = (without?: string) => countKeys().filter((key) => key !== without).forEach((key) => heldPermissions.add(key));
+
 describe("IncomingDetailPage count and decision actions", () => {
-    it("hides Hitung Kuantitas when every lot is counted", () => {
-        incoming = withLot(true);
-        heldPermissions.add(PERMISSIONS.qc.incomingCount);
-        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+    it.each([0, 1, 2])("hides Hitung Kuantitas without count key %i", (missing) => {
+        incoming = withLot(false);
+        grantCount(countKeys()[missing]);
         renderDetail();
         expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
     });
 
-    it("shows Hitung Kuantitas with an uncounted lot and count plus receive keys", () => {
+    it("hides Hitung Kuantitas when every lot is counted", () => {
+        incoming = withLot(true);
+        grantCount();
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+    });
+
+    it("shows Hitung Kuantitas with an uncounted lot and all three count keys", () => {
         incoming = withLot(false);
-        heldPermissions.add(PERMISSIONS.qc.incomingCount);
-        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        grantCount();
         renderDetail();
         expect(screen.getByRole("button", { name: "Hitung Kuantitas" })).toBeDefined();
     });
 
     it("hides Hitung Kuantitas when the only uncounted lot has a RECEIVE correction", () => {
         incoming = withLot(false, true);
-        heldPermissions.add(PERMISSIONS.qc.incomingCount);
-        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        grantCount();
         renderDetail();
         expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
     });
@@ -239,15 +247,11 @@ describe("IncomingDetailPage correction dialogs", () => {
         heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
         heldPermissions.add(poPermission(incoming.po.category, "reverse"));
     };
-    const grantCountCorrection = () => {
-        heldPermissions.add(PERMISSIONS.qc.incomingCount);
-        heldPermissions.add(poPermission(incoming.po.category, "receive"));
-    };
 
     // The form itself: incoming-count-correction-dialog.test.tsx.
     it("opens Koreksi Hitung for the chosen count", () => {
         incoming = withLot(true);
-        grantCountCorrection();
+        grantCount();
         renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
@@ -257,22 +261,21 @@ describe("IncomingDetailPage correction dialogs", () => {
         expect(dialog.getByRole("textbox", { name: /^Alasan Koreksi/ })).toBeDefined();
     });
 
-    it("shows Koreksi Hitung with count and PO category receive permissions, without QC correct", () => {
+    it("shows Koreksi Hitung with the keys of a count, without QC correct", () => {
         incoming = withLot(true);
-        grantCountCorrection();
+        grantCount();
         renderDetail("Riwayat");
 
         const button = screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ });
         const gate = JSON.parse(button.closest("[data-can]")?.getAttribute("data-can") ?? "null") as { allOf?: string[] } | null;
-        expect(gate?.allOf).toEqual([PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "receive")]);
+        expect(gate?.allOf).toEqual(countKeys());
         expect(heldPermissions.has(PERMISSIONS.qc.incomingCorrect)).toBe(false);
     });
 
-    it.each(["count permission", "PO receive permission"] as const)("hides Koreksi Hitung without %s", (missing) => {
+    it.each([0, 1, 2])("hides Koreksi Hitung without count key %i", (missing) => {
         incoming = withLot(true);
         heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
-        if (missing === "count permission") heldPermissions.add(poPermission(incoming.po.category, "receive"));
-        else heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        grantCount(countKeys()[missing]);
         renderDetail("Riwayat");
         expect(screen.queryByRole("button", { name: /^Koreksi hitung lot LOT-001/ })).toBeNull();
     });
@@ -377,6 +380,7 @@ describe("Incoming detail navigation", () => {
         const waiting = { ...first, slug: "waiting", lot_code: "LOT-002", counted_at: null, counts: [], hold_qty: 10 };
         const loan = { ...first, slug: "loan", lot_code: "LOT-003", hold_qty: 0, outstanding_loan_qty: 9 };
         item.lots = [first, waiting, loan];
+        // The reference of an old count can be the SJ quantity. The table compares with the received quantity (BR11).
         first.counts[0]!.expected_qty = 12;
         heldPermissions.add(PERMISSIONS.qc.incomingCount);
         heldPermissions.add(PERMISSIONS.qc.incomingDecide);
@@ -384,10 +388,10 @@ describe("Incoming detail navigation", () => {
         heldPermissions.add(poPermission(incoming.po.category, "read"));
         renderDetail();
         const recorded = within(screen.getByRole("row", { name: /LOT-001/ }));
-        expect(recorded.getByText("12 KG")).toBeDefined();
+        expect(recorded.getByText("10 KG")).toBeDefined();
+        expect(recorded.queryByText("12 KG")).toBeNull();
         expect(recorded.getByText("9 KG")).toBeDefined();
-        expect(recorded.getByText("-3 KG")).toBeDefined();
-        expect(recorded.getByText("Acuan tersimpan")).toBeDefined();
+        expect(recorded.getByText("−1 KG")).toBeDefined();
         expect(screen.getByText("Belum dihitung")).toBeDefined();
         expect(screen.getByText("Menunggu pinjaman")).toBeDefined();
         expect(screen.getByRole("button", { name: "Hitung Kuantitas" })).toBeDefined();

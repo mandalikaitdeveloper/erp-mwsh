@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { RequestQCIncomingCountCorrectionDTO, RequestQCIncomingCountDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { CountFormValues } from "./incoming-count-form.schema";
+import { countLots } from "./incoming-count-forms";
 import * as incomingCountService from "./incoming-count.service";
 import { INCOMING_PURCHASE_KEYS } from "./use.incoming";
 import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
@@ -51,6 +53,7 @@ export type CountTarget = { kind: "COUNT" } | { kind: "CORRECTION"; sourceSlug: 
 export function useIncomingCountPart(slug: string) {
   const recovery = useIncomingCountCommand(slug);
   const [target, setTarget] = useState<CountTarget | null>(null);
+  const [finished, setFinished] = useState<string | null>(null);
   const attempt = recovery.command.attempt;
   const kept = attempt?.payload;
   return {
@@ -60,8 +63,30 @@ export function useIncomingCountPart(slug: string) {
     open: (chosen: CountTarget) => setTarget(!kept ? chosen : "correction_kind" in kept.body
       ? { kind: "CORRECTION", sourceSlug: kept.body.source_event_slug, lotSlug: kept.lot.slug } : { kind: "COUNT" }),
     close: () => setTarget(null),
+    /** Closes the dialog after a saved count of this lot. A correction only closes it. */
+    finish: (lotSlug: string) => {
+      setTarget(null);
+      setFinished(lotSlug);
+    },
+    finished,
+    clearFinished: () => setFinished(null),
     /** The result of a save is not known: the page offers no other write of the Incoming until it is. */
     uncertain: attempt?.replay ?? false,
   };
 }
 export type IncomingCountPart = ReturnType<typeof useIncomingCountPart>;
+
+/**
+ * After the count of the last lot the user goes on with the decision (BR35). It waits for the fresh Incoming, because the
+ * decision takes its lots from it. A failed read ends the wait: the page then shows "Muat Ulang" and the normal buttons.
+ */
+export function useAfterLastCount({ finished, clearFinished, recovery }: IncomingCountPart, incoming: ResponseQCIncomingDTO, next: () => void) {
+  const lots = countLots(incoming);
+  const failed = recovery.saved === "failed";
+  const fresh = recovery.saved === null && lots.some((lot) => lot.slug === finished && !lot.countable);
+  useEffect(() => {
+    if (finished === null || !(failed || fresh)) return;
+    clearFinished();
+    if (fresh && !lots.some((lot) => lot.countable)) next();
+  });
+}

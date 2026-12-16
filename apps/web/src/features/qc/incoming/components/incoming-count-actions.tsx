@@ -25,7 +25,12 @@ export function IncomingCountNotice({ count, allowed, reload }: { count: Incomin
   const resend = () => {
     // The dialog shows the entries of the attempt while the answer is awaited, and its errors after a refusal.
     count.open({ kind: "COUNT" });
-    command.resend().then((result) => { if (result.sent) count.close(); }).catch(() => undefined);
+    const sent = command.attempt?.payload;
+    command.resend().then((result) => {
+      if (!result.sent) return;
+      if (sent && !("correction_kind" in sent.body)) count.finish(sent.lot.slug);
+      else count.close();
+    }).catch(() => undefined);
   };
   return (
     <div className="flex flex-col gap-2">
@@ -39,5 +44,5 @@ export function IncomingCountNotice({ count, allowed, reload }: { count: Incomin
 export function IncomingCountDialogs({ incoming, count, reload }: { incoming: ResponseQCIncomingDTO; count: IncomingCountPart; reload: () => Promise<boolean> }) {
   const shared = { incoming, recovery: count.recovery, reload, onClose: count.close };
   if (count.target === null) return null;
-  return count.target.kind === "COUNT" ? <IncomingCountDialog {...shared} /> : <IncomingCountCorrectionDialog {...shared} target={count.target} />;
+  return count.target.kind === "COUNT" ? <IncomingCountDialog {...shared} onFinish={count.finish} /> : <IncomingCountCorrectionDialog {...shared} target={count.target} />;
 }

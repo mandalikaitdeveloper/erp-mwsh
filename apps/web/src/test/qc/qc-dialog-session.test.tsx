@@ -2,14 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { ApiClientError } from "@/lib/api";
 import { getDefaultStore } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { testUser } from "../purchase/tracking/render-with-store";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@tanstack/react-router")>();
-    return { ...actual, Link: ({ children }: { children: ReactNode }) => <span>{children}</span>, useNavigate: () => vi.fn() };
+    return { ...actual, Link: ({ children }: { children: ReactNode }) => <span>{children}</span>, useNavigate: () => vi.fn(),
+        useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }) };
 });
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }) }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "aaaaaaaa-0000-4000-8000-000000000009", email: "kepala.qc@example.com" } }) }));
@@ -96,7 +96,9 @@ describe("IncomingDetailPage dialog session", () => {
         attachments: [],
     });
 
-    it("keeps Keputusan Kualitas open when a count from a closed Hitung Kuantitas completes", async () => {
+    // A lot dialog cannot close during its save, so a late count never meets another dialog. After a conflict:
+    // incoming/incoming-count-dialog.test.tsx.
+    it("keeps Hitung Kuantitas open while its save runs", async () => {
         vi.mocked(incomingService.detail).mockResolvedValue(incoming);
         const count = pending<ResponseQCIncomingDTO>();
         vi.mocked(incomingCountService.count).mockReturnValueOnce(count.promise);
@@ -104,52 +106,21 @@ describe("IncomingDetailPage dialog session", () => {
         render(<IncomingDetailPage slug="inc-1" />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: "Hitung Kuantitas" }));
-        fireEvent.click(within(openDialog()).getByRole("radio", { name: "Sesuai SJ" }));
-        fireEvent.click(within(openDialog()).getByRole("button", { name: "Simpan Hitung" }));
+        const dialog = within(openDialog());
+        // 5 box @ 10 KG with 4 weighed boxes: exactly the received 50.
+        fireEvent.change(dialog.getByRole("textbox", { name: /^Isi per Box/ }), { target: { value: "10" } });
+        fireEvent.change(dialog.getByRole("textbox", { name: /^Jumlah Box Fisik/ }), { target: { value: "5" } });
+        fireEvent.change(dialog.getByRole("textbox", { name: /^Jumlah Box Dibuka/ }), { target: { value: "4" } });
+        dialog.getAllByRole("textbox", { name: /^Berat Bersih Box/ }).forEach((weight) => fireEvent.change(weight, { target: { value: "10" } }));
+        fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
         await waitFor(() => expect(incomingCountService.count).toHaveBeenCalledTimes(1));
 
-        fireEvent.click(within(openDialog()).getByRole("button", { name: "Batal" }));
-        fireEvent.click(screen.getByRole("button", { name: "Keputusan Kualitas" }));
-        expect(dialogTitle()).toBe("Keputusan Kualitas");
+        expect(dialog.getByRole("button", { name: "Batal" })).toHaveProperty("disabled", true);
+        fireEvent.keyDown(openDialog(), { key: "Escape" });
+        expect(screen.getByRole("dialog", { name: "Hitung Kuantitas" })).toBeDefined();
 
         await act(async () => count.resolve(incoming));
-        expect(dialogTitle()).toBe("Keputusan Kualitas");
-    });
-
-    it("reloads after a recount conflict and sends only the lot that remains uncounted on retry", async () => {
-        const first = ResponseQCIncomingSchema.parse({
-            ...wireIncoming,
-            items: [wireItem("item-1", wireLot("lot-1", false)), wireItem("item-2", wireLot("lot-2", false))],
-            timeline: [], attachments: [],
-        });
-        const refreshed = ResponseQCIncomingSchema.parse({
-            ...wireIncoming,
-            items: [wireItem("item-1", wireLot("lot-1", true)), wireItem("item-2", wireLot("lot-2", false))],
-            timeline: [], attachments: [],
-        });
-        vi.mocked(incomingService.detail).mockResolvedValueOnce(first).mockResolvedValueOnce(refreshed);
-        vi.mocked(incomingCountService.count)
-            .mockRejectedValueOnce(new ApiClientError(409, "Lot ini sudah dihitung. Gunakan Koreksi pada riwayat lot."))
-            .mockResolvedValueOnce(refreshed);
-        const { wrapper } = setupQueryClient();
-        render(<IncomingDetailPage slug="inc-1" />, { wrapper });
-
-        fireEvent.click(await screen.findByRole("button", { name: "Hitung Kuantitas" }));
-        const dialog = within(openDialog());
-        const initialChoices = dialog.getAllByRole("radio", { name: "Sesuai SJ" });
-        fireEvent.click(initialChoices[0]!);
-        fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
-        await waitFor(() => expect(incomingCountService.count).toHaveBeenCalledTimes(1));
-        expect(await dialog.findByText("Lot ini sudah dihitung. Gunakan Koreksi pada riwayat lot.")).toBeDefined();
-        await waitFor(() => expect(dialog.queryByRole("group", { name: /LOT-1/ })).toBeNull());
-
-        const remaining = dialog.getByRole("radio", { name: "Sesuai SJ" });
-        fireEvent.click(remaining);
-        fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
-        await waitFor(() => expect(incomingCountService.count).toHaveBeenCalledTimes(2));
-        expect(vi.mocked(incomingCountService.count).mock.calls[1]?.[1].count_items).toEqual([
-            { lot_slug: "lot-2", expected_lot_version: 2, matches_sj: true },
-        ]);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 });
 

@@ -22,30 +22,7 @@ const item = (overrides: Record<string, unknown> = {}) => ({
 
 const history = (value: Item) => render(<IncomingLotHistory items={[value]} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />);
 
-describe("IncomingLots count history", () => {
-    it("labels a no-difference count as sesuai diterima", () => {
-        const lot = {
-            slug: "lot-1", lot_code: "LOT-1", version: 2, supplier_batch: null, receipt_item_slug: "receipt-1",
-            received_qty: 30, accepted_qty: 30, counted_at: new Date("2026-11-23T03:00:00.000Z"),
-            good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
-            permanent_issue_qty: 0, outstanding_loan_qty: 0,
-            counts: [{
-                slug: "count-1", matches_sj: false, expected_qty: 30, previous_qty: 30, actual_qty: 30,
-                delta_qty: 0, reason: null, occurred_on: "2026-11-23", created_by: "qc@example.com",
-                created_at: new Date("2026-11-23T03:00:00.000Z"), reversed: false,
-            }],
-            decisions: [], corrections: [],
-        };
-
-        history(item({ lots: [lot] }));
-
-        const countHistory = screen.getAllByRole("listitem").find((row) => row.textContent?.includes("aktual 30 KG"));
-        if (!countHistory) throw new Error("count history row not found");
-        expect(countHistory.textContent).toContain("aktual 30 KG · delta 0 KG");
-        expect(countHistory.textContent).toContain("sesuai diterima");
-        expect(countHistory.textContent).not.toContain("selisih");
-    });
-
+describe("IncomingLots correction history", () => {
     it("labels every correction kind in Indonesian", () => {
         const corrections = (["RECEIVE", "COUNT", "DECISION"] as const).map((kind) => ({
             slug: `correction-${kind}`,
@@ -73,6 +50,38 @@ describe("IncomingLots count history", () => {
         expect(events).not.toContain("Koreksi RECEIVE");
         expect(events).not.toContain("Koreksi COUNT");
         expect(events).not.toContain("Koreksi DECISION");
+    });
+});
+
+describe("IncomingLots lot table", () => {
+    const lot = (overrides: Record<string, unknown>) => ({
+        slug: "lot-1", lot_code: "LOT-1", counted_at: new Date(), received_qty: 9000, accepted_qty: 8999,
+        hold_qty: 8999, counts: [], corrections: [], decisions: [], ...overrides,
+    });
+    const count = (actual_qty: number, reversed = false) => ({ slug: `count-${actual_qty}`, expected_qty: 777, actual_qty, reversed });
+    const cells = (value: Record<string, unknown>) => {
+        render(<IncomingLots items={[item({ sj_qty: 777, rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "PCS" }, lots: [lot(value)] })]} />);
+        const table = within(screen.getByRole("table"));
+        const row = within(table.getByRole("row", { name: /LOT-1/ })).getAllByRole("cell").slice(1, 4);
+        return row.map((cell) => [...cell.childNodes].slice(1).map((node) => node.textContent).join(""));
+    };
+
+    it("names the received quantity, the counted quantity, and the difference", () => {
+        render(<IncomingLots items={[item({ lots: [lot({})] })]} />);
+        expect(screen.getAllByRole("columnheader").map((head) => head.textContent)).toEqual(
+            ["Lot / batch", "Jumlah diterima", "Hasil hitung", "Selisih", "Rencana Sampling", "Pekerjaan lot"]);
+    });
+
+    it("compares the last active count with the received quantity, never with the SJ", () => {
+        expect(cells({ counts: [count(8000, true), count(8999)] })).toEqual(["9.000 PCS", "8.999 PCS", "−1 PCS"]);
+    });
+
+    it("shows a surplus with its sign", () => {
+        expect(cells({ accepted_qty: 9060, counts: [count(9060)] })).toEqual(["9.000 PCS", "9.060 PCS", "+60 PCS"]);
+    });
+
+    it("shows a dash for a lot without a count", () => {
+        expect(cells({ counted_at: null, accepted_qty: 9000, hold_qty: 0, counts: [count(8999, true)] })).toEqual(["9.000 PCS", "—", "—"]);
     });
 });
 

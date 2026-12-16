@@ -8,11 +8,13 @@ import { CountDoneDialog } from "./count-done-dialog";
 import { CountLotDialog } from "./count-lot-dialog";
 
 /** "Hitung Kuantitas": the uncounted lots, one per view, each with its own save (D2, BR15). Mount it while it is open. */
-export function IncomingCountDialog({ incoming, recovery, reload, onClose }: {
+export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFinish }: {
   incoming: ResponseQCIncomingDTO;
   recovery: CountRecovery;
   reload: () => Promise<boolean>;
   onClose: () => void;
+  /** A saved count closes the dialog. */
+  onFinish: (lotSlug: string) => void;
 }) {
   const all = countLots(incoming);
   const attempt = recovery.command.attempt;
@@ -46,7 +48,7 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose }: {
       notice={<QCFormError message={takenLot ? `Lot ${takenLot} sudah dihitung oleh pengguna lain. Isian lot itu tidak disimpan.` : undefined} />}
       bodyOf={(item) => ({ expected_version: incoming.version, expected_po_version: incoming.po.version, count_items: [item] })}
       onSaved={(after) => {
-        if (after === "close" || !next) return onClose();
+        if (after === "close" || !next) return onFinish(shown.slug);
         setTakenLot(null);
         setSavedSlug(shown.slug);
         setSlug(next.slug);

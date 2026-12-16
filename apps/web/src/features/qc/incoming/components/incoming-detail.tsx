@@ -17,7 +17,7 @@ import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
-import { useIncomingCountPart, type IncomingCountPart } from "../use.incoming-count";
+import { useAfterLastCount, useIncomingCountPart, type IncomingCountPart } from "../use.incoming-count";
 import { incomingStatusView } from "../incoming-status";
 import { IncomingShipmentHint } from "./incoming-shipment-hint";
 import { useIncomingDecisionRecovery } from "../use.incoming-decision-recovery";
@@ -72,7 +72,9 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
   const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
-  const countAllowed = has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+  // The count and its correction show the PO, so the server also asks for the category read key (ui.md → Permission matrix).
+  const countKeys = [PERMISSIONS.qc.incomingCount, poPermission(category, "read"), poPermission(category, "receive")];
+  const countAllowed = countKeys.every(has);
   // One unknown save at a time: the other writes of this Incoming wait for its result (ui.md → Uncertain save).
   const decisionUncertain = decision.recovery.command.attempt?.replay ?? false;
   const canCount = received && uncounted > 0 && countAllowed;
@@ -88,7 +90,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   };
   const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): PermissionKey[] =>
     kind === "COUNT"
-      ? [PERMISSIONS.qc.incomingCount, poPermission(category, "receive")]
+      ? countKeys
       : kind === "DECISION"
         ? [PERMISSIONS.qc.incomingCorrect]
         : [PERMISSIONS.qc.incomingCorrect, poPermission(category, "reverse")];
@@ -103,6 +105,8 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   else if (canReceive) inspectionTitle = "Terima barang sesuai surat jalan";
   else if (received && uncounted > 0) inspectionTitle = "Menunggu penghitungan fisik";
   else if (received && ready > 0) inspectionTitle = "Menunggu keputusan kualitas";
+
+  useAfterLastCount(count, incoming, () => { if (canDecide && dialog === null && correction === null) decision.show(true); });
 
   const openCorrection = (target: IncomingCorrectionTarget) => {
     if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });

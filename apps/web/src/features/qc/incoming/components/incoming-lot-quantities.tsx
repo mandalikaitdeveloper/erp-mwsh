@@ -1,14 +1,14 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCQty, QCStatusBadge, qty } from "../../components/qc-ui";
+import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
-import { canMatchSJ, countReference } from "../incoming-count-forms";
+import { signedQty } from "../incoming-count-forms";
 import { IncomingLotStatus } from "./incoming-lot-status";
 import { IncomingSamplingPlan } from "./incoming-sampling-plan";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 
-/** The quantities of each lot of one item: the reference, the count, and their difference. */
+/** The quantities of each lot of one item: what arrived, what QC counted, and the difference. */
 export function IncomingLotQuantities({ item, direct }: { item: Item; direct: boolean }) {
   const uom = item.rm.uom;
   return (
@@ -16,8 +16,8 @@ export function IncomingLotQuantities({ item, direct }: { item: Item; direct: bo
       <TableHeader className="max-md:sr-only">
         <TableRow>
           <TableHead>Lot / batch</TableHead>
-          <TableHead className="text-right">Acuan hitung</TableHead>
-          <TableHead className="text-right">Hasil fisik</TableHead>
+          <TableHead className="text-right">Jumlah diterima</TableHead>
+          <TableHead className="text-right">Hasil hitung</TableHead>
           <TableHead className="text-right">Selisih</TableHead>
           <TableHead className="text-right">Rencana Sampling</TableHead>
           <TableHead>Pekerjaan lot</TableHead>
@@ -25,15 +25,10 @@ export function IncomingLotQuantities({ item, direct }: { item: Item; direct: bo
       </TableHeader>
       <TableBody className="max-md:block">
         {item.lots.map((lot) => {
-          // Counts arrive oldest first. Keep the recorded reference for historical counts and corrections.
-          const activeCount = lot.counted_at === null ? undefined : lot.counts.filter((count) => !count.reversed).at(-1);
-          const currentReference = countReference(item, lot);
-          const reference = activeCount?.expected_qty ?? currentReference;
-          const referenceLabel = activeCount?.matches_sj ? "Surat jalan"
-            : reference !== currentReference ? "Acuan tersimpan"
-            : canMatchSJ(item) ? "Surat jalan" : "Terima fisik";
-          const actual = lot.counted_at === null ? null : activeCount?.actual_qty ?? lot.accepted_qty;
-          const difference = actual === null ? null : round2(actual - reference);
+          // Counts arrive oldest first. The last one that no correction reversed is the present count.
+          const count = lot.counted_at === null ? undefined : lot.counts.filter((entry) => !entry.reversed).at(-1);
+          const counted = lot.counted_at === null ? null : count?.actual_qty ?? lot.accepted_qty;
+          const difference = counted === null ? null : round2(counted - lot.received_qty);
           return (
             <TableRow key={lot.slug} className="max-md:grid max-md:grid-cols-2 max-md:py-2">
               <TableCell className="whitespace-normal break-words max-md:col-span-2">
@@ -47,17 +42,16 @@ export function IncomingLotQuantities({ item, direct }: { item: Item; direct: bo
                 )}
               </TableCell>
               <TableCell className="md:text-right">
-                <span className="block text-xs text-muted-foreground md:hidden">Acuan hitung</span>
-                <QCQty value={reference} uom={uom} />
-                <span className="block text-xs text-muted-foreground">{referenceLabel}</span>
+                <span className="block text-xs text-muted-foreground md:hidden">Jumlah diterima</span>
+                <QCQty value={lot.received_qty} uom={uom} />
               </TableCell>
               <TableCell className="md:text-right">
-                <span className="block text-xs text-muted-foreground md:hidden">Hasil fisik</span>
-                {actual === null ? "—" : <QCQty value={actual} uom={uom} />}
+                <span className="block text-xs text-muted-foreground md:hidden">Hasil hitung</span>
+                {counted === null ? "—" : <QCQty value={counted} uom={uom} />}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>
-                {difference === null ? "—" : <span className={difference !== 0 ? "font-semibold text-warning" : undefined}>{difference > 0 ? "+" : ""}{qty(difference, uom)}</span>}
+                {difference === null ? "—" : <span className={difference !== 0 ? "font-semibold tabular-nums text-warning" : "tabular-nums"}>{signedQty(difference, uom)}</span>}
               </TableCell>
               <TableCell className="whitespace-normal text-right max-md:col-span-2">
                 <span className="block text-left text-xs text-muted-foreground md:hidden">Rencana Sampling</span>
