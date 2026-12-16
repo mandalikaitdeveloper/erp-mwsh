@@ -31,12 +31,60 @@ export async function deleteObject(key: string): Promise<void> {
     }
 }
 
+/**
+ * Bun 1.4.5 `S3File.presign()` throws "Failed to retrieve S3 content. Are the credentials correct?"
+ * when the query-encoded Content-Disposition is more than 512 characters. Bun keeps only
+ * A-Z a-z 0-9 - _ . ~ raw; every other byte (including % ' ( ) * ; = space) counts as 3 characters.
+ * The key length has no effect. Keep every header within this limit.
+ */
+export const CONTENT_DISPOSITION_QUERY_LIMIT = 512;
+
+const MAX_EXTENSION_LENGTH = 16;
+
+// Length of a header after Bun encodes it for the presigned query string.
+const queryEncodedLength = (header: string): number =>
+    Array.from(new TextEncoder().encode(header)).reduce(
+        (sum, byte) => sum + (/[A-Za-z0-9\-_.~]/.test(String.fromCharCode(byte)) ? 1 : 3),
+        0,
+    );
+
+// encodeURIComponent keeps ' ( ) * raw; RFC 5987 attr-char excludes them, so encode these four too.
+const encodeRfc5987 = (value: string): string =>
+    encodeURIComponent(value).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/**
+ * Builds a Content-Disposition header with an RFC 5987 `filename*`. The encoding keeps quotes, CR/LF,
+ * and other control characters in the file name out of the header. When the header is too long for
+ * Bun to sign, characters leave the end of the base name (by code point); the extension stays.
+ */
+export function buildContentDisposition(
+    disposition: "inline" | "attachment",
+    fileName: string,
+    fallbackName: string,
+): string {
+    const prefix = `${disposition}; filename*=UTF-8''`;
+    const fits = (name: string) => queryEncodedLength(prefix + encodeRfc5987(name)) <= CONTENT_DISPOSITION_QUERY_LIMIT;
+    const name = fileName || fallbackName;
+    if (fits(name)) return prefix + encodeRfc5987(name);
+
+    const dot = name.lastIndexOf(".");
+    const hasExtension = dot > 0 && name.length - dot <= MAX_EXTENSION_LENGTH;
+    const extension = hasExtension ? name.slice(dot) : "";
+    const base = Array.from(hasExtension ? name.slice(0, dot) : name);
+    while (base.length > 1 && !fits(base.join("") + extension)) base.pop();
+    return prefix + encodeRfc5987(base.join("") + extension);
+}
+
 export function presignUrl(
     key: string,
     expiresIn: number = env.S3_PRESIGNED_TTL_SEC,
     options: { contentDisposition?: string } = {},
 ): string {
-    return client.file(key).presign({ method: "GET", expiresIn, ...options });
+    try {
+        return client.file(key).presign({ method: "GET", expiresIn, ...options });
+    } catch {
+        throw new StorageError("Gagal membuat tautan file. Coba lagi.", "S3_PRESIGN_ERROR");
+    }
 }
 
 export function presignPutUrl(
@@ -44,7 +92,11 @@ export function presignPutUrl(
     contentType: string,
     expiresIn: number = env.S3_PRESIGNED_TTL_SEC,
 ): string {
-    return client.file(key).presign({ method: "PUT", type: contentType, expiresIn });
+    try {
+        return client.file(key).presign({ method: "PUT", type: contentType, expiresIn });
+    } catch {
+        throw new StorageError("Gagal membuat tautan file. Coba lagi.", "S3_PRESIGN_ERROR");
+    }
 }
 
 export function keyFromUrl(url: string): string {
