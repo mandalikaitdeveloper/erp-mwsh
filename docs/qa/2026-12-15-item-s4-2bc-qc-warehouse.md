@@ -172,12 +172,12 @@ Rows from the BR rows and the changed functions (`docs/qa/README.md` → White b
 
 | Track | Evidence file | High/medium open | Result |
 |---|---|---|---|
-| be (plan b) | `docs/reviews/2026-12-15-item-s4-2b-qc-warehouse-be-security.md` | to confirm in the QA run | pending QA read |
-| fe (plan b) | `docs/reviews/2026-12-15-item-s4-2b-qc-warehouse-fe-security.md` | to confirm in the QA run | pending QA read |
-| be (plan c) | `docs/reviews/2026-12-15-item-s4-2c-qc-warehouse-reject-be-security.md` | to confirm in the QA run | pending QA read |
-| fe (plan c) | `docs/reviews/2026-12-15-item-s4-2c-qc-warehouse-reject-fe-security.md` | to confirm in the QA run | pending QA read |
+| be (plan b) | `docs/reviews/2026-12-15-item-s4-2b-qc-warehouse-be-security.md` | None (findings: none) | PASS (read by QA 2026-12-16); `Status: PASS` |
+| fe (plan b) | `docs/reviews/2026-12-15-item-s4-2b-qc-warehouse-fe-security.md` | None (findings: none open) | PASS (read by QA 2026-12-16); `Status: PASS` |
+| be (plan c) | `docs/reviews/2026-12-15-item-s4-2c-qc-warehouse-reject-be-security.md` | None (findings: none) | PASS (read by QA 2026-12-16); `Status: PASS` |
+| fe (plan c) | `docs/reviews/2026-12-15-item-s4-2c-qc-warehouse-reject-fe-security.md` | None (findings: none open) | PASS (read by QA 2026-12-16); `Status: PASS` |
 
-The plan ledgers record PASS for all four evidence files. QA reads each file and fills the "High/medium open" column and the Result column before sign-off.
+The plan ledgers record PASS for all four evidence files. QA read each file on 2026-12-16 and quoted its Status line. QA final review and QA sign-off stay pending until the final review approves (docs/qa/README.md order).
 
 CODE review (another model family) per track:
 
