@@ -16,7 +16,7 @@ const signOff: ResponseSignOffDTO = {
     approver_sign_off: { signer_name: "Nama C", signature_url: null, signed_at: new Date("2026-12-01T03:00:00.000Z") },
 };
 const row = (patch: Partial<ResponseProdevRecommendationDTO> = {}): ResponseProdevRecommendationDTO => ({
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Botol 100", uom: "pcs", monthly_need: [],
+    item_id: "33333333-3333-4333-8333-333333333333", sku: "RM-A", name: "Botol 100", item_type: "RM", uom: "pcs", monthly_need: [],
     need_quantity: 100, safety_quantity: 10, target_quantity: 110, correction: null,
     approved_quantity: 30, recommendation_quantity: 80, work_orders: [], ...patch,
 });
@@ -36,8 +36,8 @@ describe("Prodev Recommendation print (AC34)", () => {
         expect(html).toContain("Nama C");
     });
 
-    it("escapes an RM name", () => {
-        const html = renderProdevRecommendationPrintHtml([row({ rm_name: "<script>alert(1)</script>" })], period, signOff);
+    it("escapes a material name", () => {
+        const html = renderProdevRecommendationPrintHtml([row({ name: "<script>alert(1)</script>" })], period, signOff);
 
         expect(html).not.toContain("<script>alert(1)");
         expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");

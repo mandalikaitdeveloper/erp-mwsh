@@ -29,7 +29,7 @@ const view: ResponseSignOffDTO = {
     signed_at: new Date("2026-12-02T03:15:00.000Z"), approvers: [], ...WORKFLOW_FIELDS,
 };
 const page = { items: [{
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Botol 100", uom: "pcs", monthly_need: [], need_quantity: 100, safety_quantity: 10,
+    item_id: "33333333-3333-4333-8333-333333333333", sku: "RM-A", name: "Botol 100", item_type: "RM", uom: "pcs", monthly_need: [], need_quantity: 100, safety_quantity: 10,
     target_quantity: 110, correction: null, approved_quantity: 30, recommendation_quantity: 80, work_orders: [],
 }], total: 1, page: 2, take: 20, query: params };
 

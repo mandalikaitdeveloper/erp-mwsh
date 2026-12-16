@@ -8,9 +8,13 @@ import {
     type WorkOrderFormValues,
 } from "@/features/prodev/recommendation-form.schema";
 
+const ITEM_A = "33333333-3333-4333-8333-333333333333";
+const ITEM_B = "44444444-4444-4444-8444-444444444444";
+
 const correctionRow = (overrides: Partial<CorrectionsFormValues["rows"][number]> = {}) => ({
-    rm_slug: "rm-a",
-    rm_name: "Botol 100",
+    item_id: ITEM_A,
+    sku: "BTL-100",
+    name: "Botol 100",
     quantity: "150",
     reason: "",
     version: 0,
@@ -18,8 +22,9 @@ const correctionRow = (overrides: Partial<CorrectionsFormValues["rows"][number]>
 });
 
 const workOrderRow = (overrides: Partial<WorkOrderFormValues["rows"][number]> = {}) => ({
-    rm_slug: "rm-a",
-    rm_name: "Botol 100",
+    item_id: ITEM_A,
+    sku: "BTL-100",
+    name: "Botol 100",
     quantity: "80",
     expected_work_order_id: null,
     expected_version: null,
@@ -51,7 +56,7 @@ describe("CorrectionsFormSchema", () => {
     });
 
     it("rejects an empty list and a reason over 500 characters", () => {
-        expect(issues(CorrectionsFormSchema.safeParse(corrections()))).toEqual(["rows: Pilih minimal 1 RM"]);
+        expect(issues(CorrectionsFormSchema.safeParse(corrections()))).toEqual(["rows: Pilih minimal 1 material"]);
         expect(
             issues(CorrectionsFormSchema.safeParse(corrections(correctionRow({ reason: "x".repeat(501) })))).length,
         ).toBeGreaterThan(0);
@@ -63,14 +68,14 @@ describe("toCorrectionsRequest", () => {
         const body = toCorrectionsRequest(
             corrections(
                 correctionRow({ quantity: "150,5", reason: " promo ", version: 3 }),
-                correctionRow({ rm_slug: "rm-b", quantity: "  ", version: 0 }),
+                correctionRow({ item_id: ITEM_B, quantity: "  ", version: 0 }),
             ),
         );
 
         expect(body).toEqual({
             rows: [
-                { rm_slug: "rm-a", quantity: 150.5, reason: "promo", version: 3 },
-                { rm_slug: "rm-b", quantity: null, reason: null, version: 0 },
+                { item_id: ITEM_A, quantity: 150.5, reason: "promo", version: 3 },
+                { item_id: ITEM_B, quantity: null, reason: null, version: 0 },
             ],
         });
     });
@@ -94,7 +99,7 @@ describe("WorkOrderFormSchema", () => {
     });
 
     it("rejects an empty list", () => {
-        expect(issues(WorkOrderFormSchema.safeParse(workOrders()))).toEqual(["rows: Pilih minimal 1 RM"]);
+        expect(issues(WorkOrderFormSchema.safeParse(workOrders()))).toEqual(["rows: Pilih minimal 1 material"]);
     });
 });
 
@@ -103,15 +108,15 @@ describe("toWorkOrderRequest", () => {
         const body = toWorkOrderRequest(
             workOrders(
                 workOrderRow({ quantity: "80,5" }),
-                workOrderRow({ rm_slug: "rm-b", quantity: "20", expected_work_order_id: 7, expected_version: 2 }),
+                workOrderRow({ item_id: ITEM_B, quantity: "20", expected_work_order_id: 7, expected_version: 2 }),
             ),
             { month: 3, year: 2027 },
         );
 
         expect(body).toEqual({
             rows: [
-                { rm_slug: "rm-a", month: 3, year: 2027, quantity: 80.5, expected_work_order_id: null, expected_version: null },
-                { rm_slug: "rm-b", month: 3, year: 2027, quantity: 20, expected_work_order_id: 7, expected_version: 2 },
+                { item_id: ITEM_A, month: 3, year: 2027, quantity: 80.5, expected_work_order_id: null, expected_version: null },
+                { item_id: ITEM_B, month: 3, year: 2027, quantity: 20, expected_work_order_id: 7, expected_version: 2 },
             ],
         });
     });

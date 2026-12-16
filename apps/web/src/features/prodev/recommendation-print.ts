@@ -30,8 +30,8 @@ export function renderProdevRecommendationPrintHtml(
             { label: "WO Prodev" },
         ],
         rows: rows.map((row) => [
-            row.rm_code ?? "—",
-            row.rm_name,
+            row.sku,
+            row.name,
             row.uom ?? "—",
             formatQuantity(row.need_quantity),
             formatQuantity(row.safety_quantity),
