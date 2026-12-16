@@ -67,8 +67,8 @@ Notes (only decisions a skill template cannot show):
 - N2: Lock and gate order of the save (flow.md → Lock order): `lockUnits(DISCONTINUE, SHARED)` → `lockDiscontinuePeriod`
   → items `FOR UPDATE` by id → item `rm_forecasts` `FOR SHARE` → DISCONTINUE item Work Orders `FOR UPDATE` by id →
   `assertUnitStage(WRITER_GATE)`. Held-lock tests prove the waits (rule 11).
-- N3: `forecast/internal/sign-off/sign-off-content.shared.ts` has one owner (S9a be). This track changes only the
-  Discontinue sign-off service and routes; AC15 is proved in S9a T11. S9b AC12 (the General list shows only the General
+- N3: `forecast/internal/sign-off/sign-off-content.shared.ts` has one owner (S9a be). For the shared sign-off, this track
+  changes only the Discontinue sign-off service and routes; AC15 is proved in S9a T11. S9b AC12 (the General list shows only the General
   row) is proved in S9a T13 (`work-order-source.test.ts`, PLAN r1).
 
 ## Ownership
