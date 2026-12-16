@@ -3,12 +3,12 @@ import { Prisma, type QCIncomingStatus } from "@prisma/client";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
-import { env } from "../../../../config/env.js";
 import { assertDocumentFile, DOCUMENT_FILE_MAX_BYTES } from "../../../../lib/document-file.js";
 import { AppError, BadRequestError, PayloadTooLargeError, ValidationError } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
-import { deleteObject, presignUrl, putObject } from "../../../../lib/s3.js";
+import { presignedFileLink } from "../../../../lib/file-link.js";
+import { deleteObject, putObject } from "../../../../lib/s3.js";
 import {
     assertPermission,
     assertPurchaseCategory,
@@ -285,14 +285,8 @@ export const download = async (
         select: { file_key: true, original_name: true },
     });
     if (!attachment) throw qcNotFound("Lampiran tidak ditemukan");
-    const ttl = env.S3_PRESIGNED_TTL_SEC;
-    // Only the validated enum value reaches the header (AB5). RFC 5987 encoding keeps quotes, CR/LF and other
-    // control characters in original_name out of it.
-    // encodeURIComponent keeps ' ( ) * raw; RFC 5987 attr-char excludes them, so encode these four too.
-    const encodedName = encodeURIComponent(attachment.original_name || "lampiran")
-        .replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-    const contentDisposition = `${disposition}; filename*=UTF-8''${encodedName}`;
-    return { url: presignUrl(attachment.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
+    // Only the validated enum value reaches the header (AB5).
+    return presignedFileLink(attachment, disposition);
 };
 
 export const remove = async (

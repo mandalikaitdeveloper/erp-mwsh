@@ -1,9 +1,10 @@
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { entryRecommendation, needsDeviationReason, sumDefects, type DecisionLot } from "@erp/shared/qc/incoming/decision-calculation";
-import type { RequestQCIncomingDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import type { ParamQCDefectPhotoDTO, RequestQCIncomingDecisionSchema, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
+import { presignedFileLink } from "../../../../lib/file-link.js";
 import { createRejectFollowups } from "../../purchase/internal/reject-followup.shared.js";
 import { destinationKind } from "../internal/goods-issue.shared.js";
 import { effectiveLotUnit } from "../internal/lot-unit.shared.js";
@@ -41,6 +42,7 @@ import {
 } from "./internal/incoming-decision-photos.shared.js";
 import { applyDecidedQuantity, postDecidedStock, postDecisionSamples } from "./internal/incoming-decision-posting.shared.js";
 import { assertDecisionRules, assertHoldDecidable, loadDecisionHistory, planDecision } from "./internal/incoming-decision-rules.shared.js";
+import { sampledQuantity } from "./internal/incoming-decision-view.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -75,9 +77,16 @@ const samplingPlanLotsSelect = {
             uom_snapshot: true,
             po_item: { select: { rm: { select: { unit: { select: { name: true } } } } } },
             lots: {
-                where: { receive_corrections: { none: {} }, counted_at: { not: null }, hold_qty: { gt: 0 } },
+                where: {
+                    receive_corrections: { none: {} }, counted_at: { not: null }, hold_qty: { gt: 0 },
+                    // BR44: a later decision keeps the plan of the first one, so its lot has no version choice.
+                    decisions: { none: { corrections: { none: {} }, defect_qty: { not: null } } },
+                },
                 orderBy: { lot_code: "asc" },
-                select: { slug: true, accepted_qty: true },
+                select: {
+                    slug: true, accepted_qty: true, hold_qty: true,
+                    decisions: { where: { corrections: { none: {} } }, select: { defect_qty: true, sample_decision_id: true } },
+                },
             },
         },
     },
@@ -103,10 +112,24 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
             const unit = effectiveLotUnit(item);
             return item.lots.map((lot) => ({
                 lot_slug: lot.slug,
-                sampling_plan: computeSamplingPlan({ unit, quantity: lot.accepted_qty.toFixed(2), is_counted: true }, standard),
+                sampling_plan: computeSamplingPlan({ unit, quantity: sampledQuantity(lot, lot.decisions).toFixed(2), is_counted: true }, standard),
             }));
         }),
     };
+};
+
+// ─── Photo of a baris cacat (lot-inspection api.md, AB12) ────────────────────
+/** A short-lived link of one photo. 404 for a photo of another Incoming, 403 without the PO category read key. */
+export const defectPhotoLink = async ({ slug, photoSlug }: ParamQCDefectPhotoDTO, actor: QCActor): Promise<ResponseQCDefectPhotoLinkDTO> => {
+    const incoming = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po: { select: { supplier: { select: { source: true, is_fragrance: true } } } } } });
+    if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
+    assertPurchaseCategory(actor, incoming.po.supplier, "read");
+    const photo = await prisma.qCDecisionDefectPhoto.findFirst({
+        where: { slug: photoSlug, defect: { decision: { incoming_id: incoming.id } } },
+        select: { file_key: true, original_name: true },
+    });
+    if (!photo) throw qcNotFound("Foto tidak ditemukan");
+    return presignedFileLink(photo);
 };
 
 // ─── Quality decision of a lot (lot-inspection api.md → Decision request) ─────

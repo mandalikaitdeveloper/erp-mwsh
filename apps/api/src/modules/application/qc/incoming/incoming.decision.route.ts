@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { ParamQCDefectPhotoSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
@@ -7,7 +8,7 @@ import {
     ParamQCIncomingSchema,
     QueryQCIncomingSamplingPlansSchema,
 } from "./incoming.schema.js";
-import { decisionHandler, samplingPlansHandler } from "./incoming.decision.controller.js";
+import { decisionHandler, defectPhotoHandler, samplingPlansHandler } from "./incoming.decision.controller.js";
 import { multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
 
 // The decision part of an Incoming, mounted at the root of incoming.route.ts.
@@ -21,6 +22,13 @@ incomingDecisionRoute.get(
     validate("param", ParamQCIncomingSchema),
     validate("query", QueryQCIncomingSamplingPlansSchema),
     samplingPlansHandler,
+);
+// The service checks the PO category read key and that the photo is of this Incoming (S05, AB12).
+incomingDecisionRoute.get(
+    "/:slug/defect-photos/:photoSlug",
+    requirePerm(PERMISSIONS.qc.incomingRead),
+    validate("param", ParamQCDefectPhotoSchema),
+    defectPhotoHandler,
 );
 // S06, S22: the photo total of 100 MiB plus the multipart overhead, checked before the body is parsed.
 incomingDecisionRoute.post(
