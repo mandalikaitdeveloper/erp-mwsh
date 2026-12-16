@@ -12,7 +12,7 @@ export const FE_ALLOWLIST: readonly string[] = [
   "features/purchase/docs", // static Purchase guide UI; no API module
   "(application)/outlet/sales", // Sales JSON upload page backed by shared BE module application/outlet/upload
   "(application)/outlet/bardat", // BARDAT JSON upload page backed by shared BE module application/outlet/upload
-  "(application)/outlet/item-stock", // S7f "Stok Item Outlet" in the Outlet menu (design Q1, user 2026-12-06) backed by BE module application/warehouse/stock (features/warehouse/stock)
+  "(application)/outlet/stock", // S7f "Stok Item Outlet" in the Outlet menu (design Q1, user 2026-12-06) backed by BE module application/warehouse/stock (features/warehouse/stock); S10 moved the route from /outlet/item-stock (BR10, Decision 2026-12-08 item 4)
   "features/dashboard", // Dashboard KPI page moved out of (application)/index.tsx (FA01, plan 2026-12-08-stock-module-refactor T27); reads FG and RM stock modules, no BE module
 ];
 
