@@ -92,7 +92,7 @@ const storedSjIncoming = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDe
 });
 
 const dialog = () => within(screen.getByRole("dialog"));
-const submit = () => fireEvent.click(dialog().getByRole("button", { name: /^Terima ke (HOLD|gudang tujuan)$/ }));
+const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
 const chooseFile = (name: string) => {
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error("file input not rendered");
@@ -390,21 +390,21 @@ describe("BRB-F1: a destination rejection of a resend", () => {
 
     expect(await dialog().findByText(message)).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
-    expect((dialog().getByRole("button", { name: "Terima ke HOLD" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
-// The DIRECT-to-destination wording retires with BR14: every receive posts at Gudang QC and submits as Terima ke HOLD.
+// The DIRECT-to-destination wording retires with BR14: every receive posts at Gudang QC and submits as Terima ke Gudang QC.
 describe("BR14: the receive submit wording", () => {
-  it("every receive submits as Terima ke HOLD, DIRECT or not", async () => {
+  it("every receive submits as Terima ke Gudang QC, DIRECT or not", async () => {
     const { wrapper } = setupQueryClient();
     const { unmount } = render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
     await destinationSelect("Tujuan Bahan A");
-    expect(dialog().getByRole("button", { name: "Terima ke HOLD" })).toBeTruthy();
+    expect(dialog().getByRole("button", { name: "Terima ke Gudang QC" })).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Terima ke gudang tujuan" })).toBeNull();
     unmount();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
-    expect(dialog().getByRole("button", { name: "Terima ke HOLD" })).toBeTruthy();
+    expect(dialog().getByRole("button", { name: "Terima ke Gudang QC" })).toBeTruthy();
   });
 });

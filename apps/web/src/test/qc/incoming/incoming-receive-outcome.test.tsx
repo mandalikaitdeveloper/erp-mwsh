@@ -91,7 +91,7 @@ function page() {
 }
 
 const dialog = () => within(screen.getByRole("dialog"));
-const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
 const resendButton = () => dialog().getByRole("button", { name: "Kirim Ulang" });
 const openReceive = async () => fireEvent.click(await screen.findByRole("button", { name: "Terima Fisik" }));
 const sjNumberInput = () => dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement;
@@ -171,7 +171,7 @@ describe("FS12-1: receive outcome on the incoming detail page", () => {
     await waitFor(() => expect(isReadOnly()).toBe(false));
     expect(dialog().queryByText(uncertainTitle)).toBeNull();
     expect(sjNumberInput().value).toBe("SJ-001");
-    expect((dialog().getByRole("button", { name: "Terima ke HOLD" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("FS12-1: a lost answer keeps the receive read-only, and Kirim Ulang resends the same key, body, and files", async () => {
@@ -184,7 +184,7 @@ describe("FS12-1: receive outcome on the incoming detail page", () => {
 
     expect(await dialog().findByText(uncertainTitle)).toBeDefined();
     expect(isReadOnly()).toBe(true);
-    expect(dialog().queryByRole("button", { name: "Terima ke HOLD" })).toBeNull();
+    expect(dialog().queryByRole("button", { name: "Terima ke Gudang QC" })).toBeNull();
 
     fireEvent.click(resendButton());
 

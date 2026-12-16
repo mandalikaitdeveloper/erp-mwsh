@@ -85,7 +85,7 @@ describe("Terima Fisik at the QC Warehouse (AC40, AC41, AC47, AC16)", () => {
     it("AC47: a refused receive shows the server message in the dialog and keeps it open", async () => {
         receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Gudang QC berada di Sampah", { code: "STOCK_LOCATION_INVALID" }));
         render(<Host incoming={arrival()} />, { wrapper: setupQueryClient().wrapper });
-        fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+        fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
         expect((await screen.findByRole("alert")).textContent).toBe("Gudang QC berada di Sampah");
         expect(screen.getByRole("dialog")).toBeDefined();
     });
@@ -99,7 +99,7 @@ describe("Terima Fisik at the QC Warehouse (AC40, AC41, AC47, AC16)", () => {
             details: [{ path: ["items", 1, "destination_warehouse_slug"], message: REFUSAL }],
         }));
         render(<Host incoming={arrival()} />, { wrapper: setupQueryClient().wrapper });
-        fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+        fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
         await waitFor(() => expect(dialog().getAllByText(REFUSAL)).toHaveLength(1));
         // The path names the FG line (index 1): one field shows it, and the dialog root does not repeat it.
         expect(dialog().queryByRole("alert")).toBeNull();
@@ -108,7 +108,7 @@ describe("Terima Fisik at the QC Warehouse (AC40, AC41, AC47, AC16)", () => {
     it("BR13: a 422 QC_DESTINATION_NOT_ALLOWED without a path shows the server message on every Tujuan field", async () => {
         receiveMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, { code: "QC_DESTINATION_NOT_ALLOWED" }));
         render(<Host incoming={arrival()} />, { wrapper: setupQueryClient().wrapper });
-        fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+        fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
         await waitFor(() => expect(dialog().getAllByText(REFUSAL)).toHaveLength(2));
         expect(screen.getByRole("dialog")).toBeDefined();
     });
@@ -119,7 +119,7 @@ describe("Terima Fisik at the QC Warehouse (AC40, AC41, AC47, AC16)", () => {
         expect(quantities[1]?.getAttribute("step")).toBe("1");
         expect(quantities[0]?.getAttribute("step")).toBe("0.01");
         fireEvent.change(quantities[1]!, { target: { value: "10.5" } });
-        fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+        fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
         expect(await screen.findByText("Jumlah harus bilangan bulat dalam PCS")).toBeDefined();
         expect(receiveMock).not.toHaveBeenCalled();
     });

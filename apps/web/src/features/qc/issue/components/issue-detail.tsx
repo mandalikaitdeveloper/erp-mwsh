@@ -109,7 +109,7 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <QCStat label="Keluar" value={issue.summary.issued_qty} />
-        <QCStat label="Kembali (HOLD)" value={issue.summary.returned_qty} />
+        <QCStat label="Kembali (REJECT)" value={issue.summary.returned_qty} />
         <QCStat label="Diselesaikan" value={issue.summary.settled_qty} />
         <QCStat label="Outstanding" value={issue.summary.outstanding_qty} tone={issue.summary.outstanding_qty > 0 ? "text-warning" : "text-foreground"} />
       </div>

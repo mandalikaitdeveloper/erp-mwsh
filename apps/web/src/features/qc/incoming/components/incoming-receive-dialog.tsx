@@ -365,7 +365,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                 )
                 : (
                   <Button type="submit" size="sm" variant="success" disabled={busy}>
-                    {busy ? "Menyimpan..." : "Terima ke HOLD"}
+                    {busy ? "Menyimpan..." : "Terima ke Gudang QC"}
                   </Button>
                 )}
             </div>
