@@ -2,7 +2,7 @@
 
 Date: 2026-12-17
 Branch: chore/back-merge-s3-presign-long-filename
-Diff: `git diff origin/staging...HEAD -- apps/api` (merge a36969406, port bebeb7958)
+Diff: `git diff origin/staging...HEAD -- apps/api` (merge a36969406, port efad40117)
 Position: BE
 Checkpoint: T2 of docs/plans/2026-12-17-back-merge-s3-presign-long-filename.md
 
