@@ -53,3 +53,7 @@ row below changes them. Base path `/api/app/prodev`.
 | Forecast RM list, detail, reports | `prodev_reservation` and the finished supply on item rows (BR13), quantities in the item unit | no (values) | planned |
 | `POST /api/app/forecast/rm/workorder/:item_id/approve` | stays GENERAL only (`approveItemWorkOrder`, `forecast/rm/rm-forecast.service.ts:441-454`) | no | planned |
 | Purchase candidates (list, approvers, bulk approve, add-to-draft), `po/prodev-sources` | Prodev item Work Orders are candidates; `work_order_source` per row; no correction on a Prodev row; the label holds member SKUs in `fg_names` (BR12, BR19) | no (values) | planned |
+
+## Records
+
+The path and field renames above update the Postman collection (`module-documentation` → ERP records) in the records task of the plan.

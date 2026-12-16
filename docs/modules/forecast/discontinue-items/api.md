@@ -44,3 +44,7 @@ of these routes (`discontinue.route.ts:21-35`, `material.route.ts:23-25`), the e
 | Item RM notes `PUT /api/app/forecast/rm/notes/:item_id`, `GET …/history` | no change; the Discontinue screen calls them (BR12) | no | planned |
 | Sign-off content (`forecast/internal/sign-off/sign-off-content.shared.ts`, DISCONTINUE part) | item Work Orders only, `wo.item_id IS NOT NULL` (BR13) | no | planned |
 | Item permanent delete `HAS_FORECAST_SQL` (`item/item-trash.service.ts:188`) | counts `discontinue_anchors.item_id` and `.anchor_item_id` | no | planned |
+
+## Records
+
+The path and field renames above update the Postman collection (`module-documentation` → ERP records) in the records task of the plan.

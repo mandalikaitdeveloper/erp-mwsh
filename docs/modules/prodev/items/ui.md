@@ -12,7 +12,7 @@ Feature code: `apps/web/src/features/prodev/`.
 | Projection modal, 4 steps | Create or edit a Projection | wizard in a dialog (unchanged) | dialog (unchanged) | "Simpan" on step 4 (unchanged) | Identity of every FG and component row = SKU + name (DS-G02); the SKU replaces "Kode" and the slug. Step 1 keeps the gender select (one gender for all new FG items). Step 3 keeps "Hitung per ukuran" and adds the line unit picker of the item recipe (F1); at most 100 lines |
 | `/prodev/$id` (detail) | Review and plan a Projection | object page with tabs (unchanged) | – | per tab (unchanged) | Tab "Rekomendasi RM" becomes "Rekomendasi Material"; its rows are component items (RM items and FG items with "Rencanakan Pembelian") |
 | PO Candidate bucket | Approve a Prodev Work Order | existing | existing | existing | Label "Prodev · <group> · <member SKUs>" (BR19) |
-| `/item/fg` (item screens) | Edit an item | existing | existing | existing | A member of an `OPEN` Projection shows a note "Dikelola Prodev: <Projection>"; the Projection name links to `/prodev/$id` only for `prodev:read`, else plain text. The server refuses status, Others, Trash, Forecast Group, role, and recipe changes (BR14) |
+| `/item/fg/builder` (FG Builder, edit mode; `apps/web/src/features/item/fg/builder/`) | Edit an item | existing | existing | existing | A member of an `OPEN` Projection shows a note "Dikelola Prodev: <Projection>"; the Projection name links to `/prodev/$id` only for `prodev:read`, else plain text. The server refuses status, Others, Trash, Forecast Group, role, and recipe changes (BR14) |
 
 Wording rule of this slice (one term for one meaning, `docs/product-context.md`): "SKU" for the item code, "FG"
 stays for an FG item, "Material" for a recipe component (an RM item or an FG item). "RM" stays only in names that
@@ -24,7 +24,7 @@ Unchanged ([Prodev ui](../ui.md) → Screens). One new connection:
 
 ```mermaid
 flowchart LR
-  item["/item/fg — FG item detail"] -->|note "Dikelola Prodev"| detail["/prodev/$id"]
+  item["/item/fg/builder — FG Builder (edit)"] -->|note "Dikelola Prodev"| detail["/prodev/$id"]
 ```
 
 ## Elements (changed rows only)
@@ -60,7 +60,7 @@ flowchart LR
 
 | Element | Data shown | Endpoint | Permission | AC |
 |---|---|---|---|---|
-| FG item detail note "Dikelola Prodev: <Projection>" | `prodev_projection` (id, name) of an `OPEN` membership; link only with `prodev:read` | item detail response (additive field) | `item:fg:read` | AC20 |
+| FG Builder (edit) note "Dikelola Prodev: <Projection>" | `prodev_projection` (id, name) of an `OPEN` membership; link only with `prodev:read` | item detail response (additive field) | `item:fg:read` | AC20 |
 | PO Candidate Prodev bucket | Projection name and member SKUs (`fg_names`) | existing candidate endpoints (item Work Orders) | existing | AC17, AC29 |
 | Forecast RM column "Cadangan Prodev" | `prodev_reservation` of an item row | `GET /api/app/forecast/rm` | `forecast:rm:read` | AC18 |
 
