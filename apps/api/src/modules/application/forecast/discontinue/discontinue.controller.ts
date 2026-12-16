@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
+import { withoutControlChars } from "../../../../lib/log-text.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type {
@@ -17,23 +18,26 @@ export const listFgHandler = async (c: Context) => {
 };
 
 export const lossHandler = async (c: Context) => {
-    const { fg_slug } = getValidated<ParamDiscontinueFgDTO>(c, "param");
+    const { fg_item_id } = getValidated<ParamDiscontinueFgDTO>(c, "param");
     const period = getValidated<QueryDiscontinuePeriodDTO>(c, "query");
-    return sendSuccess(c, await discontinueService.getLoss(fg_slug, period), 200);
+    return sendSuccess(c, await discontinueService.getLoss(fg_item_id, period), 200);
 };
 
 export const saveAnchorHandler = async (c: Context) => {
     const body = getValidated<RequestDiscontinueAnchorSaveDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await discontinueService.saveAnchor(body, actorEmail);
-    await logActivity(c, "UPDATE", `Anchor Discontinue ${result.fg_code} ${body.month}/${body.year}: ${result.anchor?.rm_name ?? "-"} ${body.quantity}`);
+    // S26, L139: both SKUs are user text; every log line of this controller keeps none of their control characters.
+    const fgSku = withoutControlChars(result.sku);
+    const anchorSku = withoutControlChars(result.anchor?.sku ?? "-");
+    await logActivity(c, "UPDATE", `Anchor Discontinue ${fgSku} ${body.month}/${body.year}: ${anchorSku} ${body.quantity}`);
     return sendSuccess(c, result, 200);
 };
 
 export const resetAnchorHandler = async (c: Context) => {
-    const { fg_slug } = getValidated<ParamDiscontinueFgDTO>(c, "param");
+    const { fg_item_id } = getValidated<ParamDiscontinueFgDTO>(c, "param");
     const period = getValidated<QueryDiscontinuePeriodDTO>(c, "query");
-    const result = await discontinueService.resetAnchor(fg_slug, period);
-    await logActivity(c, "DELETE", `Anchor Discontinue ${fg_slug} ${period.month}/${period.year} direset`);
+    const result = await discontinueService.resetAnchor(fg_item_id, period);
+    await logActivity(c, "DELETE", `Anchor Discontinue ${withoutControlChars(fg_item_id)} ${period.month}/${period.year} direset`);
     return sendSuccess(c, result, 200);
 };

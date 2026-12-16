@@ -1,19 +1,19 @@
 import { prodevGroupAbbreviation } from "@erp/shared/prodev/prodev.fields";
 
-/** The reference code up to its first `-`; a code without `-` stays whole (BR24). */
-const codePrefix = (code: string): string => {
-    const dash = code.indexOf("-");
-    return dash < 0 ? code : code.slice(0, dash);
+/** The reference SKU up to its first `-`; a SKU without `-` stays whole (S9a BR4). */
+const skuPrefix = (sku: string): string => {
+    const dash = sku.indexOf("-");
+    return dash < 0 ? sku : sku.slice(0, dash);
 };
 
-/** The suggested code of a new FG: `<reference prefix>-<abbreviation>`, as PW110E-HOL + MAG → PW110E-MAG (BR24). */
-export const suggestFgCode = (referenceCode: string, abbreviation: string): string =>
-    `${codePrefix(referenceCode)}-${abbreviation}`;
+/** The suggested SKU of a new FG item: `<reference prefix>-<abbreviation>`, as PW110E-HOL + MAG → PW110E-MAG (S9a BR4, AC6). */
+export const suggestSku = (referenceSku: string, abbreviation: string): string =>
+    `${skuPrefix(referenceSku)}-${abbreviation}`;
 
-/** The text after the first `-` of a code; null when there is none or it is not a valid abbreviation (BR24). */
-export const abbreviationOf = (code: string): string | null => {
-    const dash = code.indexOf("-");
+/** The text after the first `-` of a SKU; null when there is none or it is not a valid abbreviation (S9a BR4). */
+export const abbreviationOf = (sku: string): string | null => {
+    const dash = sku.indexOf("-");
     if (dash < 0) return null;
-    const parsed = prodevGroupAbbreviation.safeParse(code.slice(dash + 1));
+    const parsed = prodevGroupAbbreviation.safeParse(sku.slice(dash + 1));
     return parsed.success ? parsed.data : null;
 };

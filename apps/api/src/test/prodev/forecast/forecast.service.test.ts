@@ -5,7 +5,7 @@ import * as projectionService from "../../../modules/application/prodev/projecti
 import { ResponseProdevForecastSchema, ResponseProdevRunSchema } from "../../../modules/application/prodev/forecast/forecast.schema.js";
 import { runForecastEngine, type ForecastModelKey } from "../../../lib/planning/forecast.engine.js";
 import { normalizeEngineForecast } from "../../../lib/planning/forecast.formula.utils.js";
-import { ACTOR, PRDV, addIssuance, cleanupProdev, createChannel, createFg, createGroup, createRm, fgCode, pinForecastSetting } from "../prodev.fixtures.js";
+import { ACTOR, PRDV, addItemIssuance, cleanupProdev, createChannel, createFgItem, createGroup, createRmItem, itemSku, pinForecastSetting } from "../prodev.fixtures.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -25,23 +25,24 @@ const HISTORY = [{ year: 2030, month: 12 }, ...[1, 2, 3, 4, 5].map((month) => ({
 const HORIZON = 3;
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 
+/** An OPEN Projection of two NEW_LAUNCHING member items with a sales copy of the reference item issuance (BR6). */
 async function seedProjection(options: { leadTime?: number } = {}) {
   const channel = await createChannel();
   const referenceGroup = await createGroup("PRDV Fc Ref");
-  const refMain = await createFg({ code: fgCode("FCREFMAIN"), name: "PRDV FC REF 100", status: "ACTIVE", group_id: referenceGroup.id, role: "MAIN_BOTTLE" });
-  const refVial = await createFg({ code: fgCode("FCREFVIAL"), name: "PRDV FC REF 2", status: "ACTIVE", group_id: referenceGroup.id, role: "VIAL" });
+  const refMain = await createFgItem({ sku: itemSku("FCREFMAIN"), name: "PRDV FC REF 100", status: "ACTIVE", group_id: referenceGroup.id, role: "MAIN_BOTTLE" });
+  const refVial = await createFgItem({ sku: itemSku("FCREFVIAL"), name: "PRDV FC REF 2", status: "ACTIVE", group_id: referenceGroup.id, role: "VIAL" });
   for (const [index, period] of HISTORY.entries()) {
-    await addIssuance(refMain.id, channel.id, period, MAIN_SERIES[index]!);
-    await addIssuance(refVial.id, channel.id, period, VIAL_SERIES[index]!);
+    await addItemIssuance(refMain.id, channel.id, period, MAIN_SERIES[index]!);
+    await addItemIssuance(refVial.id, channel.id, period, VIAL_SERIES[index]!);
   }
-  const rm = await createRm("fc1");
-  // The new FG sit in a NEW_LAUNCHING group that the Projection adopts (plan N7).
+  const component = await createRmItem("fc1");
+  // The new items sit in a NEW_LAUNCHING group that the Projection adopts (plan N7).
   const adoptedGroup = await createGroup("PRDV Fc");
-  const newMain = await createFg({
-    code: `PP100E-${PRDV}`, name: "PRDV FC 100", size: 100, category_slug: "edp", group_id: adoptedGroup.id, role: "MAIN_BOTTLE",
-    ...(options.leadTime ? { lead_time: options.leadTime } : {}),
+  const newMain = await createFgItem({
+    sku: `PP100E-${PRDV}`, name: "PRDV FC 100", size: 100, category_slug: "edp", group_id: adoptedGroup.id, role: "MAIN_BOTTLE", status: "NEW_LAUNCHING",
+    ...(options.leadTime ? { params: { lead_time: options.leadTime } } : {}),
   });
-  const newVial = await createFg({ code: `V2E-${PRDV}`, name: "PRDV FC 2", size: 2, category_slug: "edp", group_id: adoptedGroup.id, role: "VIAL" });
+  const newVial = await createFgItem({ sku: `V2E-${PRDV}`, name: "PRDV FC 2", size: 2, category_slug: "edp", group_id: adoptedGroup.id, role: "VIAL", status: "NEW_LAUNCHING" });
   const request = {
     group: { mode: "ADOPT" as const, group_id: adoptedGroup.id, gender: "UNISEX" as const },
     reference_group_id: referenceGroup.id,
@@ -49,8 +50,8 @@ async function seedProjection(options: { leadTime?: number } = {}) {
     launch_year: 2031,
     horizon: HORIZON,
     members: [
-      { fg_slug: newMain.slug, reference_fg_slug: refMain.slug, bom: [{ rm_slug: rm.slug, quantity: 1 }] },
-      { fg_slug: newVial.slug, reference_fg_slug: refVial.slug, bom: [{ rm_slug: rm.slug, quantity: 1 }] },
+      { item_id: newMain.id, reference_item_id: refMain.id, bom: [{ component_item_id: component.id, quantity: 1 }] },
+      { item_id: newVial.id, reference_item_id: refVial.id, bom: [{ component_item_id: component.id, quantity: 1 }] },
     ],
   };
   const projection = await projectionService.create(request, ACTOR);
@@ -71,10 +72,10 @@ const expectedRun = (series: number[], model: ForecastModelKey, options: { useLe
   return { forecasted, safety: (options.z ?? 1.65) * mae * factor, model: result.modelActuallyUsed };
 };
 
-const rowsOf = (fgId: string) => prisma.prodevForecast.findMany({ where: { fg_id: fgId }, orderBy: [{ year: "asc" }, { month: "asc" }] });
+const rowsOf = (itemId: string) => prisma.prodevForecast.findMany({ where: { item_id: itemId }, orderBy: [{ year: "asc" }, { month: "asc" }] });
 
 describe("run", () => {
-  test("stores the engine forecast and the safety per member and month, and leaves `forecasts` alone (AC3, BR4, N5)", async () => {
+  test("stores the engine forecast and the safety per member and month, and leaves `forecasts` alone (AC3, BR8, N5)", async () => {
     const { projection, newMain, newVial } = await seedProjection();
 
     const result = await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
@@ -92,10 +93,11 @@ describe("run", () => {
       expect(row.model_used).toBe("LINEAR_REGRESSION");
       expect(row.version).toBe(1);
       expect(row.adjusted_at).toBeNull();
+      expect(row.fg_id).toBeNull();
     }
     const vialRows = await rowsOf(newVial.id);
     expect(vialRows.map((row) => Number(row.final_forecast))).toEqual([5, 5, 5]);
-    expect(await prisma.forecast.count({ where: { fg_id: { in: [newMain.id, newVial.id] } } })).toBe(0);
+    expect(await prisma.forecast.count({ where: { item_id: { in: [newMain.id, newVial.id] } } })).toBe(0);
   });
 
   test("defaults to AUTO and stores the concrete model the engine chose", async () => {
@@ -110,7 +112,7 @@ describe("run", () => {
     expect(rows.map((row) => Number(row.base_forecast))).toEqual(expected.forecasted.map((value) => Number(value.toFixed(2))));
   });
 
-  test("scales the safety with the lead-time factor when the setting is on (BR4)", async () => {
+  test("scales the safety with the lead-time factor of the item params when the setting is on (BR8)", async () => {
     const { projection, newMain } = await seedProjection({ leadTime: 120 });
     const restore = await pinForecastSetting({ use_lead_time: true });
     try {
@@ -128,7 +130,7 @@ describe("run", () => {
   test("a new run replaces the rows, drops the adjustments, and raises the row version", async () => {
     const { projection, newMain } = await seedProjection();
     await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
-    await forecastService.adjust(projection.id, { fg_slug: newMain.slug, year: 2031, month: 7, final_forecast: 999, version: 1 }, ACTOR);
+    await forecastService.adjust(projection.id, { item_id: newMain.id, year: 2031, month: 7, final_forecast: 999, version: 1 }, ACTOR);
 
     await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
 
@@ -137,7 +139,7 @@ describe("run", () => {
     expect(rows.map((row) => Number(row.final_forecast))).toEqual([70, 80, 90]);
     expect(rows.map((row) => row.version)).toEqual([2, 3, 2]);
     expect(rows.every((row) => row.adjusted_at === null && row.adjusted_by === null)).toBe(true);
-    expect(await prisma.prodevForecast.count()).toBe(6);
+    expect(await prisma.prodevForecast.count({ where: { projection_id: projection.id } })).toBe(6);
   });
 
   test("two runs in parallel finish one after the other and leave one row per member and month", async () => {
@@ -149,7 +151,7 @@ describe("run", () => {
     ]);
 
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
-    expect(await prisma.prodevForecast.count()).toBe(6);
+    expect(await prisma.prodevForecast.count({ where: { projection_id: projection.id } })).toBe(6);
   });
 
   test("never repeats a row version after an edit deletes the rows, so a stale PATCH gets 409 (D12, BR22, T07)", async () => {
@@ -163,10 +165,10 @@ describe("run", () => {
     const rows = await rowsOf(newMain.id);
     expect(rows).toHaveLength(4);
     expect(rows.every((row) => row.version > staleVersion)).toBe(true);
-    await expect(forecastService.adjust(projection.id, { fg_slug: newMain.slug, year: 2031, month: 7, final_forecast: 5, version: staleVersion }, ACTOR))
+    await expect(forecastService.adjust(projection.id, { item_id: newMain.id, year: 2031, month: 7, final_forecast: 5, version: staleVersion }, ACTOR))
       .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
     const current = rows[1]!.version;
-    await forecastService.adjust(projection.id, { fg_slug: newMain.slug, year: 2031, month: 7, final_forecast: 5, version: current }, ACTOR);
+    await forecastService.adjust(projection.id, { item_id: newMain.id, year: 2031, month: 7, final_forecast: 5, version: current }, ACTOR);
     expect(Number((await rowsOf(newMain.id))[1]!.final_forecast)).toBe(5);
   });
 
@@ -176,23 +178,23 @@ describe("run", () => {
 
     await expect(forecastService.run(projection.id, {})).rejects.toMatchObject({ statusCode: 409 });
     await expect(forecastService.run(UNKNOWN_ID, {})).rejects.toMatchObject({ statusCode: 404 });
-    expect(await prisma.prodevForecast.count()).toBe(0);
+    expect(await prisma.prodevForecast.count({ where: { projection_id: projection.id } })).toBe(0);
   });
 });
 
 describe("adjust", () => {
-  const adjustMain = (projectionId: string, slug: string, overrides: Partial<Parameters<typeof forecastService.adjust>[1]> = {}) =>
-    forecastService.adjust(projectionId, { fg_slug: slug, year: 2031, month: 7, final_forecast: 123.45, version: 1, ...overrides }, ACTOR);
+  const adjustMain = (projectionId: string, itemId: string, overrides: Partial<Parameters<typeof forecastService.adjust>[1]> = {}) =>
+    forecastService.adjust(projectionId, { item_id: itemId, year: 2031, month: 7, final_forecast: 123.45, version: 1, ...overrides }, ACTOR);
 
-  test("replaces final_forecast, keeps base and safety, and records who adjusted (BR4, BR22)", async () => {
+  test("replaces final_forecast, keeps base and safety, and records who adjusted (BR8, BR22)", async () => {
     const { projection, newMain } = await seedProjection();
     await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
     const before = (await rowsOf(newMain.id))[1]!;
 
-    const result = await adjustMain(projection.id, newMain.slug);
+    const result = await adjustMain(projection.id, newMain.id);
 
     expect(ResponseProdevForecastSchema.safeParse(result).success).toBe(true);
-    const month = result.members.find((member) => member.fg_slug === newMain.slug)!.months.find((entry) => entry.month === 7)!;
+    const month = result.members.find((member) => member.item_id === newMain.id)!.months.find((entry) => entry.month === 7)!;
     expect(month).toMatchObject({ final_forecast: 123.45, base_forecast: 80, version: 2, is_adjusted: true, adjusted_by: ACTOR });
     expect(month.adjusted_at).not.toBeNull();
     expect(month.safety_quantity).toBeCloseTo(Number(before.safety_quantity), 6);
@@ -204,9 +206,9 @@ describe("adjust", () => {
   test("refuses a stale version with 409 and writes nothing (BR22, AB6)", async () => {
     const { projection, newMain } = await seedProjection();
     await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
-    await adjustMain(projection.id, newMain.slug);
+    await adjustMain(projection.id, newMain.id);
 
-    await expect(adjustMain(projection.id, newMain.slug, { final_forecast: 5, version: 1 })).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+    await expect(adjustMain(projection.id, newMain.id, { final_forecast: 5, version: 1 })).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
 
     expect(Number((await rowsOf(newMain.id))[1]!.final_forecast)).toBe(123.45);
   });
@@ -216,8 +218,8 @@ describe("adjust", () => {
     await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
 
     const results = await Promise.allSettled([
-      adjustMain(projection.id, newMain.slug, { final_forecast: 11 }),
-      adjustMain(projection.id, newMain.slug, { final_forecast: 22 }),
+      adjustMain(projection.id, newMain.id, { final_forecast: 11 }),
+      adjustMain(projection.id, newMain.id, { final_forecast: 22 }),
     ]);
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
@@ -228,12 +230,12 @@ describe("adjust", () => {
 
   test("returns 404 for a member or month without a forecast row, and before any run", async () => {
     const { projection, newMain } = await seedProjection();
-    await expect(adjustMain(projection.id, newMain.slug)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(adjustMain(projection.id, newMain.id)).rejects.toMatchObject({ statusCode: 404 });
     await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
 
-    await expect(adjustMain(projection.id, "prdv-unknown-fg")).rejects.toMatchObject({ statusCode: 404 });
-    await expect(adjustMain(projection.id, newMain.slug, { month: 12 })).rejects.toMatchObject({ statusCode: 404 });
-    await expect(adjustMain(UNKNOWN_ID, newMain.slug)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(adjustMain(projection.id, UNKNOWN_ID)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(adjustMain(projection.id, newMain.id, { month: 12 })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(adjustMain(UNKNOWN_ID, newMain.id)).rejects.toMatchObject({ statusCode: 404 });
   });
 
   test("refuses a FINISHED Projection with 409", async () => {
@@ -241,23 +243,24 @@ describe("adjust", () => {
     await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
     await prisma.prodevProjection.update({ where: { id: projection.id }, data: { status: "FINISHED" } });
 
-    await expect(adjustMain(projection.id, newMain.slug)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(adjustMain(projection.id, newMain.id)).rejects.toMatchObject({ statusCode: 409 });
 
     expect(Number((await rowsOf(newMain.id))[1]!.final_forecast)).toBe(80);
   });
 });
 
 describe("read", () => {
-  test("returns members without a run with no model and no months", async () => {
+  test("returns members without a run with no model and no months, with item id, SKU, and name (BR19)", async () => {
     const { projection, newMain, newVial } = await seedProjection();
 
     const result = await forecastService.read(projection.id);
 
     expect(ResponseProdevForecastSchema.safeParse(result).success).toBe(true);
-    expect(result.members.map((member) => [member.fg_code, member.role, member.model_used, member.months])).toEqual([
-      [newMain.code, "MAIN_BOTTLE", null, []],
-      [newVial.code, "VIAL", null, []],
-    ]);
+    expect(result.members.map((member) => [member.item_id, member.sku, member.name, member.role, member.model_used, member.months])).toEqual([
+      [newMain.id, newMain.sku, newMain.name, "MAIN_BOTTLE", null, []],
+      [newVial.id, newVial.sku, newVial.name, "VIAL", null, []],
+    ].sort((left, right) => String(left[1]).localeCompare(String(right[1]))));
+    expect(Object.keys(result.members[0]!)).not.toContain("fg_slug");
   });
 
   test("returns the months in order with model, base, final, and safety", async () => {
@@ -266,11 +269,42 @@ describe("read", () => {
 
     const result = await forecastService.read(projection.id);
 
-    const main = result.members.find((member) => member.fg_slug === newMain.slug)!;
+    const main = result.members.find((member) => member.item_id === newMain.id)!;
     expect(main.model_used).toBe("LINEAR_REGRESSION");
     expect(main.months.map((month) => [month.year, month.month, month.final_forecast, month.is_adjusted])).toEqual([
       [2031, 6, 70, false], [2031, 7, 80, false], [2031, 8, 90, false],
     ]);
     await expect(forecastService.read(UNKNOWN_ID)).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+// BR1, AC28, AB5: an old Projection (members with `fg_id` only) never shows, runs, or changes in Prodev.
+describe("AC28: an old Projection", () => {
+  async function seedOld() {
+    const group = await createGroup("PRDV Old Fc");
+    const reference = await createGroup("PRDV Old Fc Ref");
+    const fg = await prisma.finishGood.create({ data: { code: `OLDFC-${PRDV}`, slug: `oldfc-${PRDV}`.toLowerCase(), name: `${PRDV} old fc`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+    const projection = await prisma.prodevProjection.create({
+      data: {
+        forecast_group_id: group.id, reference_group_id: reference.id, launch_month: 6, launch_year: 2031, horizon: HORIZON, created_by: ACTOR,
+        members: { create: { fg_id: fg.id, reference_fg_id: fg.id } },
+      },
+    });
+    await prisma.prodevForecast.create({
+      data: { projection_id: projection.id, fg_id: fg.id, year: 2031, month: 6, model_used: "LINEAR_REGRESSION", base_forecast: 5, final_forecast: 5 },
+    });
+    return { projection, fg };
+  }
+
+  test("returns 404 on read, run, and adjust and writes nothing", async () => {
+    const { projection } = await seedOld();
+
+    await expect(forecastService.read(projection.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(forecastService.run(projection.id, {})).rejects.toMatchObject({ statusCode: 404 });
+    await expect(forecastService.adjust(projection.id, { item_id: UNKNOWN_ID, year: 2031, month: 6, final_forecast: 9, version: 1 }, ACTOR))
+      .rejects.toMatchObject({ statusCode: 404 });
+
+    const rows = await prisma.prodevForecast.findMany({ where: { projection_id: projection.id } });
+    expect(rows.map((row) => Number(row.final_forecast))).toEqual([5]);
   });
 });

@@ -2,32 +2,34 @@ import type { ForecastRole } from "@prisma/client";
 import { suggestForecastGroups } from "../../../../lib/planning/settings.bootstrap.engine.js";
 
 export type RoleCandidate = {
-    slug: string;
-    code: string | null;
+    id: string;
+    sku: string;
     name: string;
-    category: { slug: string; name: string } | null;
+    is_others: boolean;
+    category: { slug: string; name: string };
     size: { size: number } | null;
 };
 
 export const ROLE_CANDIDATE_SELECT = {
-    slug: true, code: true, name: true,
+    id: true, sku: true, name: true, is_others: true,
     category: { select: { slug: true, name: true } },
     size: { select: { size: true } },
 } as const;
 
 /**
- * Role per FG slug, from the same suggestion the Forecast group bootstrap uses (`resolveRole`).
- * FG with the same normalized name are group mates for the anchor rules.
+ * Role per FG item id, from the same suggestion the Forecast group bootstrap uses (`resolveRole`).
+ * Items with the same normalized name are group mates for the anchor rules. The engine row key is the item id
+ * and `is_others` is the item flag, as the FG item bootstrap of Forecast Settings (S8 BR10).
  */
 export const suggestRoles = (candidates: RoleCandidate[]): Map<string, ForecastRole | null> => {
-    // Prodev keeps its old FG until S9: the engine rows are keyed by the FG slug (no `is_others`, so the category decides).
-    const suggestion = suggestForecastGroups(candidates.map((fg) => ({
-        key: fg.slug,
-        code: fg.code,
-        name: fg.name,
-        category_slug: fg.category?.slug ?? null,
-        category_name: fg.category?.name ?? "",
-        size: fg.size?.size ?? 0,
+    const suggestion = suggestForecastGroups(candidates.map((item) => ({
+        key: item.id,
+        code: item.sku,
+        name: item.name,
+        is_others: item.is_others,
+        category_slug: item.category.slug,
+        category_name: item.category.name,
+        size: item.size?.size ?? 0,
         distribution_percentage: 0,
         reference_distribution_percentage: null,
         safety_percentage: 0,

@@ -25,8 +25,8 @@ import * as poService from "../po.service.js";
 import { assertPurchaseOrderPermission, derivePurchaseOrderCategory, purchaseOrderCategoriesForAction, RESERVING_PO_STATUSES, supplierCategoryFilter, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { addToPoDefaultDate } from "@erp/shared/purchase/po/po-date-rule";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
-import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockWritableItem, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
-import { lockFinalizedItemPeriods } from "./candidates.bulk-approve.shared.js";
+import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedItemPeriods, lockWritableItem, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
+import { loadProdevProjectionLabels, workOrderSourceOf } from "../../internal/prodev-projection.shared.js";
 
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
 import { lockUnitsOfItemPeriod, lockUnitsOfWorkOrderId } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
@@ -156,7 +156,8 @@ type ApprovedWorkOrderRow = LockedWorkOrderRow & { approved_by: string | null; a
 
 /**
  * Bulk WO approval (BR2, flow.md → Bulk WO approval): one transaction, set-based, the single-row
- * lock order (item, period, WO). It takes item Work Orders only (BR4); an old RM Work Order id fails as NOT_FOUND.
+ * lock order (item, period, WO). It takes item Work Orders only (BR4), General, Prodev, and Discontinue; an old RM Work
+ * Order id fails as NOT_FOUND.
  * A failed row is not written and does not stop the others.
  */
 export const approveWorkOrdersBulk = async (
@@ -171,8 +172,8 @@ export const approveWorkOrdersBulk = async (
   return prisma.$transaction(async (tx) => {
     // 0. BR18: the candidate category cannot change before commit; shared, so bulk calls run together.
     await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
-    // 1. Every sent id → its item and period (plain read). Item Work Orders of the General source only (BR4).
-    const found = (await tx.rMWorkOrder.findMany({ where: { id: { in: ids }, item_id: { not: null }, source: "GENERAL" }, select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true } })).filter(hasKey("item_id"));
+    // 1. Every sent id → its item and period (plain read). Item Work Orders of any source (BR4; S9a BR12, S9b BR11).
+    const found = (await tx.rMWorkOrder.findMany({ where: { id: { in: ids }, item_id: { not: null } }, select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true } })).filter(hasKey("item_id"));
     // Unit locks SHARED (ascending key) before the item row locks (flow.md → Concurrency).
     const lockedUnits = await unitsOfWorkOrders(tx, found);
     await lockUnits(tx, lockedUnits, "SHARED");
@@ -198,7 +199,7 @@ export const approveWorkOrdersBulk = async (
     const scopedIds = scoped.map((row) => row.id).sort((a, b) => a - b);
     const locked = scopedIds.length === 0 ? [] : await tx.$queryRaw<LockedWorkOrderRow[]>(Prisma.sql`
       SELECT id, item_id, item_type, month, year, version, quantity, status, prodev_projection_id, created_by, updated_by FROM "rm_work_orders"
-      WHERE id IN (${Prisma.join(scopedIds)}) AND item_id IS NOT NULL AND source = 'GENERAL' ORDER BY id FOR UPDATE
+      WHERE id IN (${Prisma.join(scopedIds)}) AND item_id IS NOT NULL ORDER BY id FOR UPDATE
     `);
     const lockedById = new Map(locked.map((row) => [row.id, row]));
     // BR25, BR30: only a DIAJUKAN unit approves; a legacy WO passes. The stage is read after the row locks.
@@ -330,7 +331,7 @@ const listCandidatesForSupplierWhere = async (
   const rowsRead = visibleIds.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
       id: { in: visibleIds },
-      // BR4: item Work Orders only; an old RM Work Order (Prodev, Discontinue) is not a candidate until S9.
+      // BR4: item Work Orders only; an old RM Work Order (Prodev, Discontinue) is never a candidate (S9a BR1).
       item_id: { not: null },
       item: {
         deleted_at: null,
@@ -369,10 +370,13 @@ const listCandidatesForSupplierWhere = async (
   // month (BR4), so show which active PO of that same month holds the item; the rest goes into that PO.
   const activePoByItem = await findActivePoByItem(open.map((row) => row.item_id), addToPoDefaultDate(workOrderMonthKey(month, year), now));
 
-  // BR21: a correction belongs to the General recommendation; the item Work Orders of this list are General only.
-  const corrections = open.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
-    where: { month, year, item_id: { in: open.map((row) => row.item_id) } },
+  // BR21: a correction belongs to the General recommendation; a Prodev or Discontinue row shows none (S9b BR11).
+  const generalOpen = open.filter((row) => row.source === "GENERAL");
+  const corrections = generalOpen.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
+    where: { month, year, item_id: { in: generalOpen.map((row) => row.item_id) } },
   });
+  // BR12, BR19: the Prodev bucket names its Projection and member SKUs; one batched read for every row.
+  const labels = await loadProdevProjectionLabels(prisma, open.flatMap((row) => (row.prodev_projection_id === null ? [] : [row.prodev_projection_id])));
   const correctionByItem = new Map(corrections.filter(hasKey("item_id")).map((correction) => [correction.item_id, {
     quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
     version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
@@ -398,8 +402,8 @@ const listCandidatesForSupplierWhere = async (
       work_order_released: releasedIds.has(row.id),
       remaining_qty: remainingOf(row).toNumber(),
       active_po: visibleActivePo(activePoByItem.get(row.item_id), actor),
-      work_order_source: { kind: "GENERAL" as const },
-      correction: correctionByItem.get(row.item_id) ?? null,
+      work_order_source: workOrderSourceOf(row, labels),
+      correction: row.source === "GENERAL" ? correctionByItem.get(row.item_id) ?? null : null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
@@ -534,10 +538,11 @@ const assertCandidateSupplierScope = async (
     select: { id: true },
   });
   if (!selected) throw new ForbiddenError(forbiddenMessage);
-  // BR4: the Work Order is an item Work Order of the General source.
+  // BR4: the Work Order is an item Work Order of this item; its source is General, Prodev, or Discontinue (S9a BR12, S9b BR11).
+  // An old `rm_id` Work Order has no `item_id`, so it never matches (S9a BR1, AC26).
   const workOrders = await tx.$queryRaw<Array<{ id: number; version: number; status: "DRAFT" | "APPROVED"; item_id: string; month: number; year: number }>>(Prisma.sql`
     SELECT id, version, status, item_id, month, year FROM "rm_work_orders"
-    WHERE id = ${workOrderId} AND item_id = ${itemId} AND source = 'GENERAL' AND month = ${month} AND year = ${year} FOR UPDATE
+    WHERE id = ${workOrderId} AND item_id = ${itemId} AND month = ${month} AND year = ${year} FOR UPDATE
   `);
   const workOrder = workOrders[0];
   if (!workOrder || workOrder.status !== "APPROVED") throw new ForbiddenError(forbiddenMessage);

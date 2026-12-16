@@ -26,6 +26,6 @@ export const adjustHandler = async (c: ProdevContext) => {
     const { id } = getValidated<ParamProdevProjectionDTO>(c, "param");
     const body = getValidated<RequestProdevForecastAdjustDTO>(c, "json");
     const result = await forecastService.adjust(id, body, c.get("user").email);
-    await logActivity(c, "UPDATE", `Adjusted Prodev forecast of Projection ${id}: ${body.fg_slug} ${body.year}-${body.month} = ${body.final_forecast}`);
+    await logActivity(c, "UPDATE", `Adjusted Prodev forecast of Projection ${id}: item ${body.item_id} ${body.year}-${body.month} = ${body.final_forecast}`);
     return sendSuccess(c, result, 200);
 };

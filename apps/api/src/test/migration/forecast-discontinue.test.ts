@@ -211,10 +211,13 @@ describe("20261111080000_forecast_discontinue: Work Order source uniques and CHE
        ORDER BY indexname`,
     );
     expect(indexes.rows.map((row) => row.indexname)).toEqual([
+      // S9 (ADR 0029): the item key adds one partial unique for DISCONTINUE and one for PRODEV item rows.
+      "rm_work_orders_discontinue_item_period_key",
       "rm_work_orders_discontinue_period_key",
       // S3b-1 (ADR 0029): the item key adds one partial unique for GENERAL item rows; the legacy three stay.
       "rm_work_orders_general_item_period_key",
       "rm_work_orders_general_period_key",
+      "rm_work_orders_prodev_item_period_key",
       "rm_work_orders_prodev_period_key",
     ]);
     const definition = (name: string) => indexes.rows.find((row) => row.indexname === name)?.indexdef ?? "";

@@ -1,7 +1,7 @@
 import type { Prisma, ProductionRecipe } from "@prisma/client";
 import type { RequestSaveProductionRecipeDTO } from "@erp/shared/production/recipe/recipe.schema";
 import { unitOptionsFor, type ConversionTreeInput, type UnitOption } from "@erp/shared/lib/unit-ratio";
-import { ValidationError } from "./errors.js";
+import { ConflictError, ValidationError } from "./errors.js";
 
 // The recipe write steps shared by the production recipe feature and the item feature (item FG builder, N2).
 // The steps keep the lock order of flow.md → Save: graph lock, item rows, conversions, then the checks and the writes (D14).
@@ -43,6 +43,41 @@ export async function lockItemsInOrder(tx: Prisma.TransactionClient, ids: string
         ORDER BY i.id
         FOR UPDATE OF i`;
     return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** S9a BR14: the 409 text of a write outside Prodev that hits a member item of an `OPEN` Projection (api.md). */
+export const PRODEV_MANAGED_MESSAGE = "Item dikelola Prodev";
+
+/** The OPEN Projection that manages an item: its id and its name (the name of its Forecast Group). */
+export type OpenProdevMembership = { id: string; name: string };
+
+/** The reason of an import row error for a managed item: "Item dikelola Prodev: <Projection>" (BR14, N9). */
+export const prodevManagedReason = (membership: OpenProdevMembership): string => `${PRODEV_MANAGED_MESSAGE}: ${membership.name}`;
+
+/**
+ * Item ids of `itemIds` that are members of an `OPEN` Projection, with that Projection, in one query (D09). A member row of
+ * an old Projection has no `item_id` and never matches (BR1). The caller holds the item row locks (`FOR UPDATE`) first and
+ * calls this in a later statement: a Prodev write commits its membership while it holds the same row lock, so this read
+ * never misses a committed membership (BR20, N7).
+ */
+export async function findOpenProdevMembers(
+    db: Pick<Prisma.TransactionClient, "$queryRaw">,
+    itemIds: readonly string[],
+): Promise<Map<string, OpenProdevMembership>> {
+    if (itemIds.length === 0) return new Map();
+    const ids = [...new Set(itemIds)];
+    const rows = await db.$queryRaw<Array<{ item_id: string; projection_id: string; projection_name: string }>>`
+        SELECT m.item_id, p.id AS projection_id, g.name AS projection_name
+        FROM prodev_projection_members m
+        JOIN prodev_projections p ON p.id = m.projection_id
+        JOIN forecast_groups g ON g.id = p.forecast_group_id
+        WHERE m.item_id = ANY(${ids}::text[]) AND p.status = 'OPEN'`;
+    return new Map(rows.map((row) => [row.item_id, { id: row.projection_id, name: row.projection_name }]));
+}
+
+/** Throws 409 when the item is a member of an `OPEN` Projection. Call it after the item row lock (BR14). */
+export async function assertNotOpenProdevMember(db: Pick<Prisma.TransactionClient, "$queryRaw">, itemId: string): Promise<void> {
+    if ((await findOpenProdevMembers(db, [itemId])).size > 0) throw new ConflictError(PRODEV_MANAGED_MESSAGE);
 }
 
 // F1 (flow.md → F1 delta → Save, N4): the conversions of the locked components are read `FOR SHARE` in id order, after the item
@@ -201,6 +236,51 @@ export async function replaceRecipe(
     return header;
 }
 
+/** One FG item and the lines that replace its recipe, in a batched write (N5). The lines are already normalized. */
+export type RecipeWriteRow = { itemId: string; items: RecipeLineInput[] };
+
+/**
+ * Replaces the header and every line of many FG items in 4 statements, whatever the row count (D09, N5): header `createMany`
+ * with `skipDuplicates`, header `updateMany`, line `deleteMany`, line `createMany`. The header description is not written:
+ * a batch keeps the stored description. The caller holds the graph lock and the item locks (D14).
+ */
+export async function replaceRecipes(tx: Prisma.TransactionClient, rows: RecipeWriteRow[], actorEmail: string): Promise<void> {
+    if (rows.length === 0) return;
+    const itemIds = rows.map((row) => row.itemId);
+    await tx.productionRecipe.createMany({
+        data: itemIds.map((item_id) => ({ item_id, item_type: "FG" as const, created_by: actorEmail, updated_by: actorEmail })),
+        skipDuplicates: true,
+    });
+    await tx.productionRecipe.updateMany({ where: { item_id: { in: itemIds } }, data: { updated_by: actorEmail } });
+    await tx.productionRecipeLine.deleteMany({ where: { recipe_item_id: { in: itemIds } } });
+    await tx.productionRecipeLine.createMany({
+        data: rows.flatMap((row) =>
+            row.items.map((line) => ({
+                recipe_item_id: row.itemId,
+                component_item_id: line.component_item_id,
+                quantity: line.quantity,
+                unit_id: line.unit_id ?? null,
+                use_size_calc: line.use_size_calc ?? false,
+            }))),
+    });
+}
+
+/**
+ * BR5: the targets that a recipe write refuses, in the order given: unknown, not FG, in Trash, or `NEW_LAUNCHING`.
+ * A caller that owns the item (Prodev, for a member of an `OPEN` Projection, BR7) passes `allowNewLaunching`.
+ */
+export function recipeTargetRefusals(
+    itemIds: string[],
+    locked: Map<string, LockedItem>,
+    options: { allowNewLaunching?: boolean } = {},
+): string[] {
+    return itemIds.filter((id) => {
+        const item = locked.get(id);
+        if (!item || item.type !== "FG" || item.deleted_at !== null) return true;
+        return item.status === "NEW_LAUNCHING" && !options.allowNewLaunching;
+    });
+}
+
 // Most steps one chain walks. The stored graph is acyclic, so the bound only guards corrupt data.
 const CHAIN_DEPTH_LIMIT = 100;
 
@@ -251,6 +331,51 @@ export async function readReachableLoopEdges(tx: Prisma.TransactionClient, seedI
         FROM reach r
         JOIN items fi ON fi.id = r.recipe_item_id
         JOIN items ci ON ci.id = r.component_item_id`;
+}
+
+const appendEdge = (graph: Map<string, string[]>, from: string, to: string): void => {
+    const next = graph.get(from);
+    if (next) next.push(to);
+    else graph.set(from, [to]);
+};
+
+// The chain from `start` back to `start` over `graph`, or null. Depth-first; a node is expanded once per start.
+const chainBackTo = (graph: Map<string, string[]>, start: string): string[] | null => {
+    const seen = new Set<string>();
+    const walk = (node: string, path: string[]): string[] | null => {
+        for (const next of graph.get(node) ?? []) {
+            if (next === start) return [...path, next];
+            if (seen.has(next)) continue;
+            seen.add(next);
+            const found = walk(next, [...path, next]);
+            if (found) return found;
+        }
+        return null;
+    };
+    return walk(start, [start]);
+};
+
+/**
+ * BR34, BR20 (N5): the loop check over every member of one write. One `readReachableLoopEdges` query reads the stored lines;
+ * the stored lines of each member are dropped, because the write replaces them; the new lines join; the walk runs in memory.
+ * Returns the first chain that returns to its member (ids, ends with the start), or null. Run under the graph lock.
+ */
+export async function findBatchRecipeLoop(tx: Prisma.TransactionClient, writes: RecipeWriteRow[]): Promise<string[] | null> {
+    const members = new Set(writes.map((write) => write.itemId));
+    const componentIds = writes.flatMap((write) => write.items.map((line) => line.component_item_id));
+    const stored = await readReachableLoopEdges(tx, [...new Set([...members, ...componentIds])]);
+    const graph = new Map<string, string[]>();
+    for (const edge of stored) {
+        if (!members.has(edge.from_id)) appendEdge(graph, edge.from_id, edge.to_id);
+    }
+    for (const write of writes) {
+        for (const line of write.items) appendEdge(graph, write.itemId, line.component_item_id);
+    }
+    for (const write of writes) {
+        const chain = chainBackTo(graph, write.itemId);
+        if (chain) return chain;
+    }
+    return null;
 }
 
 /** The 400 of a loop, with the SKUs of the chain (api.md: `details.chain[]`). */

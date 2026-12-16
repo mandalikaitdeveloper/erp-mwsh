@@ -18,8 +18,10 @@ import { getOrCreateSize, getOrCreateUnit } from "../../../lib/get-or-create.js"
 import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../lib/locks.js";
 import { isPrismaCheckViolationOn, isPrismaForeignKeyError, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
 import {
+    assertNotOpenProdevMember,
     componentRefusals,
     conversionIdsOf,
+    findOpenProdevMembers,
     findRecipeLoop,
     invalidComponentError,
     lockConversionsInOrder,
@@ -45,6 +47,7 @@ import {
     writeForecastScalars,
     type PreparedForecastChange,
 } from "./item-forecast.service.js";
+import { itemCreateData } from "./item-create.shared.js";
 import { assertNotUsedInRecipe } from "./item-recipe-usage.service.js";
 import {
     assertFragranceSupplierChange,
@@ -140,6 +143,8 @@ type LockedItemRow = {
     type: ItemTypeValue;
     deleted_at: Date | null;
     version: number;
+    status: "ACTIVE" | "DISCONTINUE" | "NEW_LAUNCHING";
+    is_others: boolean;
     plan_purchase: boolean;
     unit_conversion_id: number | null;
 };
@@ -355,6 +360,11 @@ export const getItem = async (
     });
     if (!row) throw itemNotFound();
     const [item] = await withRecipeLineCounts(type, [mapItemDetail(row, access)], readRecipe);
+    // S9a BR14, AC20: the FG item detail names the OPEN Projection that manages the item, null for a non-member (N2).
+    if (type === "FG") {
+        const membership = (await findOpenProdevMembers(prisma, [id])).get(id);
+        return { ...item!, prodev_projection: membership ?? null };
+    }
     return item!;
 };
 
@@ -563,19 +573,22 @@ export const createItemWithOutcome = async (
             const unitConversionId = await assertConversionMatchesUnit(tx, unit.id, data.unit_conversion_id, null);
             const columns = await typeColumns(tx, input);
             const created = await tx.item.create({
-                data: {
-                    sku: data.sku,
-                    type: input.type,
-                    name: data.name,
-                    category_id: category.id,
-                    unit_id: unit.id,
-                    unit_conversion_id: unitConversionId,
-                    status: data.status ?? "ACTIVE",
-                    description: data.description ?? null,
-                    plan_purchase: planPurchase,
-                    ...columns,
-                    updated_by: actorEmail,
-                },
+                // N6: the column mapping is shared with the batched FG create of Prodev (`item-create.shared.ts`).
+                data: itemCreateData(
+                    {
+                        sku: data.sku,
+                        type: input.type,
+                        name: data.name,
+                        category_id: category.id,
+                        unit_id: unit.id,
+                        unit_conversion_id: unitConversionId,
+                        status: data.status,
+                        description: data.description,
+                        plan_purchase: planPurchase,
+                        ...columns,
+                    },
+                    actorEmail,
+                ),
                 select: { id: true },
             });
             if (resolved) await replaceItemSuppliers(tx, created.id, resolved);
@@ -618,9 +631,16 @@ const lockEditRows = async (
         return { locked: rows.get(id), rows };
     }
     const [locked] = await tx.$queryRaw<LockedItemRow[]>`
-        SELECT id, sku, type, deleted_at, version, plan_purchase, unit_conversion_id FROM items WHERE id = ${id} FOR UPDATE`;
+        SELECT id, sku, type, deleted_at, version, status, is_others, plan_purchase, unit_conversion_id FROM items WHERE id = ${id} FOR UPDATE`;
     return { locked, rows: new Map() };
 };
+
+// BR14: the fields that a Prodev member keeps while its Projection is OPEN. A name or category edit stays allowed.
+const changesProdevOwnedField = (data: RequestUpdateFgItemDTO, stored: Pick<LockedItemRow, "status" | "is_others">): boolean =>
+    (data.status !== undefined && data.status !== stored.status)
+    || (data.is_others ?? false) !== stored.is_others
+    || data.forecast_change !== undefined
+    || data.recipe !== undefined;
 
 export const updateItemWithOutcome = async (
     input: UpdateItemInput,
@@ -647,6 +667,10 @@ export const updateItemWithOutcome = async (
             // Step 2: lock the item row, then check live, the path type, and the version.
             const { locked, rows } = await lockEditRows(tx, id, recipe);
             if (!locked || locked.type !== input.type || locked.deleted_at !== null) throw itemNotFound();
+            // S9a BR14, D14: after the item row lock, a member of an OPEN Projection refuses a change of its status, Others
+            // flag, Forecast Group, role, or recipe. The read runs in its own statement, so it sees a committed membership.
+            // The edit writes `is_others` from the body and resets it to false when the body omits it (`typeColumns`).
+            if (input.type === "FG" && changesProdevOwnedField(input.data, locked)) await assertNotOpenProdevMember(tx, id);
             if (locked.version !== data.version) throw staleVersion();
             // Step 3: BR8 after the lock, so a fragrance row that just committed is seen.
             if (resolved) await assertFragranceSupplierChange(tx, access, resolved.incomingFragranceIds, id);

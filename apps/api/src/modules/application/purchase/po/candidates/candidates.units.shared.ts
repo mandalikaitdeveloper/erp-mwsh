@@ -52,7 +52,8 @@ export const classifyOpenWorkOrders = async (
   actor: RequestUser,
 ): Promise<OpenWorkOrderUnits> => {
   if (openIds.length === 0) return { visibleIds: [], releasedIds: new Set(), units: [] };
-  // Item Work Orders only (BR4): an old RM Work Order (`rm_id`) is not a candidate and cannot be allocated until S9.
+  // Item Work Orders only (BR4): an old RM Work Order (`rm_id`) is not a candidate and cannot be allocated (S9a BR1).
+  // General, Prodev, and Discontinue item rows each resolve to their own unit.
   const refs = await db.rMWorkOrder.findMany({
     where: { id: { in: [...openIds] }, item_id: { not: null } },
     select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },

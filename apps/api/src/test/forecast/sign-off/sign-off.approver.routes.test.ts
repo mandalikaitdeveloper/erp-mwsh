@@ -3,10 +3,10 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
-import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
+import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, submitUnitsOf, type SignerFixture,
+  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, submitUnitsOf, type SignerFixture,
 } from "./sign-off.fixtures.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, dataOf, endActAs, postJson, tokenFor,
@@ -200,8 +200,8 @@ describe("POST /forecast/rm/sign-off/approver/revoke (AC45)", () => {
 describe("Discontinue approver routes (A6)", () => {
   const DISC_UNIT: SignOffUnit = { scope: "DISCONTINUE", ...PERIOD };
   async function seedSubmittedDiscontinue() {
-    const rm = await createRm("AD1", "FFO");
-    const wo = await approve((await createWorkOrder(rm.id, 40, { source: "DISCONTINUE" })).id, planner);
+    const item = await createItemRm("AD1", "FFO");
+    const wo = await approve((await createWorkOrder(item.id, 40, { source: "DISCONTINUE" })).id, planner);
     await submitUnitsOf([wo.id]);
   }
 
@@ -236,9 +236,9 @@ describe("Discontinue approver routes (A6)", () => {
 describe("Prodev approver routes (A6)", () => {
   const PRODEV_PERIOD = { month: LAUNCH.month, year: LAUNCH.year };
   async function seedSubmittedProdev() {
-    const rm = await createProdevRm("ap1");
-    const { projection } = await seedProjection("AP1", [{ key: "AP1", bom: [{ rm, quantity: 1 }] }]);
-    const wo = await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 100 });
+    const component = await createRmItem("ap1");
+    const { projection } = await seedProjection("AP1", [{ key: "AP1", bom: [{ component, quantity: 1 }] }]);
+    const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
     await approve(wo.id, planner);
     await submitUnitsOf([wo.id]);
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, ...PRODEV_PERIOD };

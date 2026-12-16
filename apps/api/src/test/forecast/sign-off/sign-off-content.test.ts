@@ -9,9 +9,8 @@ import {
   type SignOffUnit,
 } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
-import { cleanupProdev } from "../../prodev/prodev.fixtures.js";
+import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
 import {
   ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createExcludedItem, createItemRm, createRm, deleteRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,
 } from "./sign-off.fixtures.js";
@@ -282,13 +281,14 @@ describe("RM_GROUP content covers item Work Orders only (BR3, BR14)", () => {
 
 describe("DISCONTINUE content", () => {
   test("counts the Discontinue WOs of the month only, with no corrections", async () => {
-    const rm = await createRm("DSC1", "FFO");
-    const discontinue = await createWorkOrder(rm.id, 10, { source: "DISCONTINUE" });
-    await createWorkOrder(rm.id, 20);
-    await createWorkOrder(rm.id, 30, { source: "DISCONTINUE", period: OTHER_MONTH });
+    // S9b BR13 (N8): item Work Orders only.
+    const item = await createItemRm("DSC1", "FFO");
+    const discontinue = await createWorkOrder(item.id, 10, { source: "DISCONTINUE" });
+    await createWorkOrder(item.id, 20);
+    await createWorkOrder(item.id, 30, { source: "DISCONTINUE", period: OTHER_MONTH });
     const before = await fingerprint(DISCONTINUE);
 
-    await setCorrection(rm.id, 5, "x");
+    await setCorrection(item.id, 5, "x");
 
     expect((await loadUnitContent(prisma, DISCONTINUE)).workOrderIds).toEqual([discontinue.id]);
     expect(await fingerprint(DISCONTINUE)).toBe(before);
@@ -296,20 +296,22 @@ describe("DISCONTINUE content", () => {
 });
 
 describe("PRODEV content", () => {
-  test("counts the Projection WOs of the month and the corrections of the Projection for those RMs", async () => {
-    const rm = await createProdevRm("sg1");
-    const rmOther = await createProdevRm("sg2");
-    const { projection: p1 } = await seedProjection("Sg1", [{ key: "SG1", bom: [{ rm, quantity: 1 }] }]);
-    const { projection: p2 } = await seedProjection("Sg2", [{ key: "SG2", bom: [{ rm: rmOther, quantity: 1 }] }]);
-    const wo1 = await createProdevWorkOrder({ rmId: rm.id, projectionId: p1.id, quantity: 100 });
-    await createProdevWorkOrder({ rmId: rmOther.id, projectionId: p2.id, quantity: 50 });
-    await createProdevWorkOrder({ rmId: rm.id, projectionId: p1.id, quantity: 7, month: LAUNCH.month + 1 });
+  test("counts the Projection WOs of the month and the corrections of the Projection for those items", async () => {
+    const component = await createRmItem("sg1");
+    const componentOther = await createRmItem("sg2");
+    const { projection: p1 } = await seedProjection("Sg1", [{ key: "SG1", bom: [{ component, quantity: 1 }] }]);
+    const { projection: p2 } = await seedProjection("Sg2", [{ key: "SG2", bom: [{ component: componentOther, quantity: 1 }] }]);
+    const wo1 = await createProdevWorkOrder({ itemId: component.id, projectionId: p1.id, quantity: 100 });
+    await createProdevWorkOrder({ itemId: componentOther.id, projectionId: p2.id, quantity: 50 });
+    await createProdevWorkOrder({ itemId: component.id, projectionId: p1.id, quantity: 7, month: LAUNCH.month + 1 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: p1.id, month: LAUNCH.month, year: LAUNCH.year };
     const unit2: SignOffUnit = { scope: "PRODEV", projectionId: p2.id, month: LAUNCH.month, year: LAUNCH.year };
     const before = await fingerprint(unit);
     const before2 = await fingerprint(unit2);
 
-    await prisma.prodevRecommendationCorrection.create({ data: { projection_id: p1.id, rm_id: rm.id, quantity: new Prisma.Decimal(9), reason: "r", created_by: ACTOR } });
+    await prisma.prodevRecommendationCorrection.create({
+      data: { projection_id: p1.id, item_id: component.id, item_type: "RM", quantity: new Prisma.Decimal(9), reason: "r", created_by: ACTOR },
+    });
     const withCorrection = await fingerprint(unit);
     await prisma.rMWorkOrder.update({ where: { id: wo1.id }, data: { quantity: new Prisma.Decimal(101) } });
 
@@ -319,15 +321,17 @@ describe("PRODEV content", () => {
     expect(await fingerprint(unit2)).toBe(before2);
   });
 
-  test("be1 F1: a correction of an RM with no WO of the Projection does not change the fingerprint", async () => {
-    const rm = await createProdevRm("sg3");
-    const rmNoWo = await createProdevRm("sg4");
-    const { projection } = await seedProjection("Sg3", [{ key: "SG3", bom: [{ rm, quantity: 1 }, { rm: rmNoWo, quantity: 1 }] }]);
-    await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 100 });
+  test("be1 F1: a correction of an item with no WO of the Projection does not change the fingerprint", async () => {
+    const component = await createRmItem("sg3");
+    const componentNoWo = await createRmItem("sg4");
+    const { projection } = await seedProjection("Sg3", [{ key: "SG3", bom: [{ component, quantity: 1 }, { component: componentNoWo, quantity: 1 }] }]);
+    await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
     const before = await fingerprint(unit);
 
-    await prisma.prodevRecommendationCorrection.create({ data: { projection_id: projection.id, rm_id: rmNoWo.id, quantity: new Prisma.Decimal(9), reason: "r", created_by: ACTOR } });
+    await prisma.prodevRecommendationCorrection.create({
+      data: { projection_id: projection.id, item_id: componentNoWo.id, item_type: "RM", quantity: new Prisma.Decimal(9), reason: "r", created_by: ACTOR },
+    });
 
     expect(await fingerprint(unit)).toBe(before);
   });

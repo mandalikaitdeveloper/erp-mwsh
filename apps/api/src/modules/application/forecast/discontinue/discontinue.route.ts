@@ -20,7 +20,7 @@ discontinueRoute.route("/sign-off", signOffRoute);
 // D4: read with forecast:rm:read; anchor save and reset with forecast:rm:adjust.
 discontinueRoute.get("/fg", requirePerm("forecast:rm:read"), validate("query", QueryDiscontinueFgSchema, 400), listFgHandler);
 discontinueRoute.get(
-    "/fg/:fg_slug/loss",
+    "/fg/:fg_item_id/loss",
     requirePerm("forecast:rm:read"),
     validate("param", ParamDiscontinueFgSchema, 400),
     validate("query", QueryDiscontinuePeriodSchema, 400),
@@ -28,7 +28,7 @@ discontinueRoute.get(
 );
 discontinueRoute.put("/anchors", requirePerm("forecast:rm:adjust"), validate("json", RequestDiscontinueAnchorSaveSchema, 400), saveAnchorHandler);
 discontinueRoute.delete(
-    "/anchors/:fg_slug",
+    "/anchors/:fg_item_id",
     requirePerm("forecast:rm:adjust"),
     validate("param", ParamDiscontinueFgSchema, 400),
     validate("query", QueryDiscontinuePeriodSchema, 400),

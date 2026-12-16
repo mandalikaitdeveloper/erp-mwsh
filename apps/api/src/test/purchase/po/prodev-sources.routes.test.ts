@@ -5,11 +5,14 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { ResponsePurchaseOrderProdevSourceSchema } from "@erp/shared/purchase/po/po-prodev-source.schema";
 import { z } from "zod";
+import { createProdevWorkOrder } from "../../prodev/prodev.seed.js";
+import { createRm } from "../../prodev/prodev.fixtures.js";
 import {
-  ACTOR, cleanupPurchaseProdev, createCandidateRm, createGeneralWorkOrder, createOpenProjection, createPoLine, createProdevWo, createSupplier,
+  ACTOR, cleanupPurchaseProdev, createCandidateItem, createGeneralWorkOrder, createOpenProjection, createPoLine, createProdevWo, createSupplier,
 } from "./candidates/prodev-source.fixture.js";
 
-// T15: GET /api/app/purchase/po/prodev-sources (BR11, S01, S22).
+// T15 and S9a T14: GET /api/app/purchase/po/prodev-sources (BR11, BR12, S01, S22). The lines and Work Orders are item rows;
+// an old `rm_id` Prodev Work Order is never named (BR1, AC26).
 
 const envelope = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderProdevSourceSchema });
 const get = (token: string | null, slugs: string) => app.request(`/api/app/purchase/po/prodev-sources?po_item_slugs=${encodeURIComponent(slugs)}`, {
@@ -23,20 +26,20 @@ afterEach(cleanupPurchaseProdev);
 
 async function seedLine(key: string, category: "LOCAL" | "IMPORT" | "FRAGRANCE", options: { finished?: boolean; cancelled?: boolean; prodev?: boolean } = {}) {
   const supplier = await createSupplier(key, category);
-  const rm = await createCandidateRm(`t15-${key}`, supplier.id);
-  const general = await createGeneralWorkOrder({ rmId: rm.id, quantity: 100 });
+  const rm = await createCandidateItem(`t15-${key}`, supplier.id);
+  const general = await createGeneralWorkOrder({ itemId: rm.id, quantity: 100 });
   const allocations = [{ workOrderId: general.id, qty: 60 }];
   let projection: { projectionId: string; name: string } | null = null;
   if (options.prodev !== false) {
     projection = await createOpenProjection(key, rm);
-    const prodev = await createProdevWo({ rmId: rm.id, projectionId: projection.projectionId, quantity: 40 });
+    const prodev = await createProdevWo({ itemId: rm.id, projectionId: projection.projectionId, quantity: 40 });
     allocations.push({ workOrderId: prodev.id, qty: 40, ...(options.cancelled ? { cancelledQty: 40 } : {}) } as { workOrderId: number; qty: number });
     if (options.finished) await prisma.prodevProjection.update({ where: { id: projection.projectionId }, data: { status: "FINISHED" } });
   }
   await createPoLine({
-    key, supplierId: supplier.id, currency: category === "IMPORT" ? "USD" : "IDR", rmId: rm.id, allocations,
+    key, supplierId: supplier.id, currency: category === "IMPORT" ? "USD" : "IDR", itemId: rm.id, allocations,
   });
-  return { projection };
+  return { projection, rm };
 }
 
 describe("GET /purchase/po/prodev-sources", () => {
@@ -78,6 +81,21 @@ describe("GET /purchase/po/prodev-sources", () => {
     const response = await get(await token(["purchase:po:local:read"]), lineSlug("can"));
 
     expect(envelope.parse(await response.json()).data.items).toEqual([{ po_item_slug: lineSlug("can"), projections: [] }]);
+  });
+
+  // S9a BR1, BR12, AC26: the label reads item-member Projections only. An allocation to an old `rm_id` Prodev Work Order
+  // is not named, even when it still holds quantity.
+  test("does not name the Projection of an allocation to an old rm_id Prodev Work Order", async () => {
+    const { rm } = await seedLine("old", "LOCAL", { prodev: false });
+    const oldRm = await createRm("t15-old-rm");
+    const seeded = await createOpenProjection("oldwo", rm);
+    const oldWo = await createProdevWorkOrder({ rmId: oldRm.id, projectionId: seeded.projectionId, quantity: 5, status: "APPROVED" });
+    const line = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { slug: lineSlug("old") } });
+    await prisma.pOWorkOrderAllocation.create({ data: { work_order_id: oldWo.id, po_item_id: line.id, allocated_qty: 5, created_by: ACTOR } });
+
+    const response = await get(await token(["purchase:po:local:read"]), lineSlug("old"));
+
+    expect(envelope.parse(await response.json()).data.items).toEqual([{ po_item_slug: lineSlug("old"), projections: [] }]);
   });
 
   test("leaves out the lines of a category the actor cannot read, and unknown slugs", async () => {

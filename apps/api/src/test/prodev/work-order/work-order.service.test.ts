@@ -1,13 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
+import { hashRequest } from "../../../lib/idempotency.js";
 import * as workOrderService from "../../../modules/application/prodev/work-order/work-order.service.js";
 import {
   ResponseProdevWorkOrderDiscardSchema,
   ResponseProdevWorkOrderUpsertSchema,
 } from "../../../modules/application/prodev/work-order/work-order.schema.js";
-import { ACTOR, cleanupProdev, createRm, pinSalesHistoryMonths } from "../prodev.fixtures.js";
-import { LAUNCH, UNKNOWN_ID, createItemWorkOrder, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
+import { ACTOR, PRDV, cleanupProdev, createFgItem, createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
+import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -20,102 +21,100 @@ afterAll(async () => {
 beforeEach(cleanupProdev);
 afterEach(cleanupProdev);
 
+const WAIT_MS = 300;
+
 // Most tests read the result only; the replay flag has its own tests below.
 const upsert = async (...args: Parameters<typeof workOrderService.upsert>) => (await workOrderService.upsert(...args)).result;
 
 const actor = () => ({ id: randomUUID(), email: ACTOR });
 
-type Row = { rm_slug: string; quantity: number; month?: number; year?: number; expected_work_order_id?: number | null; expected_version?: number | null };
-const upsertBody = (rows: Row[], key: string = randomUUID()) => ({
-  idempotency_key: key,
-  rows: rows.map((row) => ({
-    rm_slug: row.rm_slug,
-    month: row.month ?? LAUNCH.month,
-    year: row.year ?? LAUNCH.year,
-    quantity: row.quantity,
-    expected_work_order_id: row.expected_work_order_id ?? null,
-    expected_version: row.expected_version ?? null,
-  })),
-});
+type Row = { item_id: string; quantity: number; month?: number; year?: number; expected_work_order_id?: number | null; expected_version?: number | null };
+const rowsOf = (rows: Row[]) => rows.map((row) => ({
+  item_id: row.item_id,
+  month: row.month ?? LAUNCH.month,
+  year: row.year ?? LAUNCH.year,
+  quantity: row.quantity,
+  expected_work_order_id: row.expected_work_order_id ?? null,
+  expected_version: row.expected_version ?? null,
+}));
+const upsertBody = (rows: Row[], key: string = randomUUID()) => ({ idempotency_key: key, rows: rowsOf(rows) });
 
 async function seed() {
-  const rmA = await createRm("wo1");
-  const rmB = await createRm("wo2");
-  const { projection } = await seedProjection("Wo", [{ key: "WO1", bom: [{ rm: rmA, quantity: 1 }, { rm: rmB, quantity: 1 }] }]);
-  return { rmA, rmB, projection };
+  const itemA = await createRmItem("wo1");
+  const itemB = await createRmItem("wo2");
+  const { projection } = await seedProjection("Wo", [{ key: "WO1", bom: [{ component: itemA, quantity: 1 }, { component: itemB, quantity: 1 }] }]);
+  return { itemA, itemB, projection };
 }
 
 const ordersOf = (projectionId: string) =>
-  prisma.rMWorkOrder.findMany({ where: { prodev_projection_id: projectionId }, orderBy: [{ rm_id: "asc" }, { year: "asc" }, { month: "asc" }] });
+  prisma.rMWorkOrder.findMany({ where: { prodev_projection_id: projectionId }, orderBy: [{ item_id: "asc" }, { year: "asc" }, { month: "asc" }] });
 
 describe("upsert", () => {
-  test("AC8 data: creates DRAFT Prodev Work Orders in request order with a CREATED history row each", async () => {
-    const { rmA, rmB, projection } = await seed();
+  test("AC14: creates a DRAFT Prodev Work Order with item_id, PRODEV, the Projection id, and no rm_id, with a CREATED history row each", async () => {
+    const { itemA, itemB, projection } = await seed();
 
     const result = ResponseProdevWorkOrderUpsertSchema.parse(await upsert(projection.id, upsertBody([
-      { rm_slug: rmB.slug, quantity: 20 },
-      { rm_slug: rmA.slug, quantity: 10.5, month: 7 },
+      { item_id: itemB.id, quantity: 20 },
+      { item_id: itemA.id, quantity: 10.5, month: 7 },
     ]), actor()));
 
-    expect(result.results.map((row) => [row.rm_slug, row.month, row.quantity, row.version, row.status, row.action])).toEqual([
-      [rmB.slug, 6, 20, 1, "DRAFT", "CREATED"],
-      [rmA.slug, 7, 10.5, 1, "DRAFT", "CREATED"],
+    expect(result.results.map((row) => [row.item_id, row.month, row.quantity, row.version, row.status, row.action])).toEqual([
+      [itemB.id, 6, 20, 1, "DRAFT", "CREATED"],
+      [itemA.id, 7, 10.5, 1, "DRAFT", "CREATED"],
     ]);
     const orders = await ordersOf(projection.id);
     expect(orders).toHaveLength(2);
-    expect(orders.every((order) => order.prodev_projection_id === projection.id && order.status === "DRAFT" && order.created_by === ACTOR)).toBe(true);
+    expect(orders.every((order) => order.source === "PRODEV" && order.prodev_projection_id === projection.id && order.rm_id === null)).toBe(true);
+    expect(orders.every((order) => order.status === "DRAFT" && order.created_by === ACTOR && order.item_type === "RM")).toBe(true);
     const history = await prisma.rMWorkOrderChange.findMany({ where: { work_order_id: { in: orders.map((order) => order.id) } } });
     expect(history.map((row) => row.type)).toEqual(["CREATED", "CREATED"]);
+    expect(history.every((row) => row.rm_id === null && row.item_id !== null && row.item_type === "RM")).toBe(true);
   });
 
-  test("a Prodev Work Order lives next to the General one of the same RM and month (BR9)", async () => {
-    const { rmA, projection } = await seed();
+  test("a Prodev Work Order lives next to the General one of the same item and month (BR11)", async () => {
+    const { itemA, projection } = await seed();
     const general = await prisma.rMWorkOrder.create({
-      data: { rm_id: rmA.id, month: LAUNCH.month, year: LAUNCH.year, quantity: 5, created_by: ACTOR },
+      data: { item_id: itemA.id, item_type: "RM", month: LAUNCH.month, year: LAUNCH.year, quantity: 5, created_by: ACTOR },
     });
 
-    await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor());
+    await upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }]), actor());
 
-    expect(await prisma.rMWorkOrder.count({ where: { rm_id: rmA.id } })).toBe(2);
+    expect(await prisma.rMWorkOrder.count({ where: { item_id: itemA.id } })).toBe(2);
     expect(Number((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: general.id } })).quantity)).toBe(5);
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: general.id } })).toMatchObject({ source: "GENERAL", version: 1 });
   });
 
-  test("BR21: an item Work Order of the same month is not read or locked; the Prodev Work Order saves as before", async () => {
-    const { rmA, projection } = await seed();
-    const { order: itemOrder } = await createItemWorkOrder("upsert", 9);
-    const [created] = (await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
+  test("the Prodev Work Order of an FG component that is bought saves with item_type FG", async () => {
+    const bought = await createFgItem({ sku: `BOUGHT-${PRDV}`, name: `${PRDV} bought`, plan_purchase: true });
+    const { projection } = await seedProjection("Wo-fg", [{ key: "WOFG", bom: [{ component: bought, quantity: 1 }] }]);
 
-    const result = await upsert(projection.id, upsertBody([
-      { rm_slug: rmA.slug, quantity: 40, expected_work_order_id: created!.work_order_id, expected_version: created!.version },
-    ]), actor());
+    await upsert(projection.id, upsertBody([{ item_id: bought.id, quantity: 4 }]), actor());
 
-    expect(result.results[0]).toMatchObject({ action: "UPDATED", version: 2, quantity: 40 });
-    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemOrder.id } })).toMatchObject({ rm_id: null, version: 1 });
-    expect(Number((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemOrder.id } })).quantity)).toBe(9);
-    expect(await ordersOf(projection.id)).toHaveLength(1);
+    expect((await ordersOf(projection.id))[0]).toMatchObject({ item_id: bought.id, item_type: "FG" });
   });
 
   test("updates a DRAFT with its id and version: version +1 and a QUANTITY_UPDATED row with the before values", async () => {
-    const { rmA, projection } = await seed();
-    const [created] = (await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
+    const { itemA, projection } = await seed();
+    const [created] = (await upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }]), actor())).results;
 
     const result = await upsert(projection.id, upsertBody([
-      { rm_slug: rmA.slug, quantity: 40, expected_work_order_id: created!.work_order_id, expected_version: created!.version },
+      { item_id: itemA.id, quantity: 40, expected_work_order_id: created!.work_order_id, expected_version: created!.version },
     ]), actor());
 
     expect(result.results[0]).toMatchObject({ work_order_id: created!.work_order_id, version: 2, quantity: 40, action: "UPDATED" });
     const change = await prisma.rMWorkOrderChange.findFirstOrThrow({ where: { work_order_id: created!.work_order_id, type: "QUANTITY_UPDATED" } });
     expect(change.before).toMatchObject({ quantity: 10, version: 1 });
     expect(change.after).toMatchObject({ quantity: 40, version: 2 });
+    expect(change).toMatchObject({ item_id: itemA.id, rm_id: null });
   });
 
   test("D12: a stale row returns STALE_VERSION and the whole batch writes nothing", async () => {
-    const { rmA, rmB, projection } = await seed();
-    const [created] = (await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
+    const { itemA, itemB, projection } = await seed();
+    const [created] = (await upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }]), actor())).results;
 
     await expect(upsert(projection.id, upsertBody([
-      { rm_slug: rmB.slug, quantity: 7 },
-      { rm_slug: rmA.slug, quantity: 40, expected_work_order_id: created!.work_order_id, expected_version: 9 },
+      { item_id: itemB.id, quantity: 7 },
+      { item_id: itemA.id, quantity: 40, expected_work_order_id: created!.work_order_id, expected_version: 9 },
     ]), actor())).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
 
     expect(await ordersOf(projection.id)).toHaveLength(1);
@@ -123,106 +122,124 @@ describe("upsert", () => {
   });
 
   test("a new row that meets an existing Work Order, or an expected row that is gone, returns STALE_VERSION", async () => {
-    const { rmA, projection } = await seed();
-    const [created] = (await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
+    const { itemA, projection } = await seed();
+    const [created] = (await upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }]), actor())).results;
 
-    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 11 }]), actor()))
+    await expect(upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 11 }]), actor()))
       .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
     await expect(upsert(projection.id, upsertBody([
-      { rm_slug: rmA.slug, quantity: 11, month: 9, expected_work_order_id: created!.work_order_id, expected_version: 1 },
+      { item_id: itemA.id, quantity: 11, month: 9, expected_work_order_id: created!.work_order_id, expected_version: 1 },
     ]), actor())).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
   });
 
-  test("BR18: an APPROVED row returns 409 CONFLICT and keeps its quantity", async () => {
-    const { rmA, projection } = await seed();
-    const approved = await createProdevWorkOrder({ rmId: rmA.id, projectionId: projection.id, quantity: 10, status: "APPROVED" });
+  test("BR11: an APPROVED row returns 409 CONFLICT and keeps its quantity", async () => {
+    const { itemA, projection } = await seed();
+    const approved = await createProdevWorkOrder({ itemId: itemA.id, projectionId: projection.id, quantity: 10, status: "APPROVED" });
 
     await expect(upsert(projection.id, upsertBody([
-      { rm_slug: rmA.slug, quantity: 99, expected_work_order_id: approved.id, expected_version: approved.version },
+      { item_id: itemA.id, quantity: 99, expected_work_order_id: approved.id, expected_version: approved.version },
     ]), actor())).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
 
     expect(Number((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: approved.id } })).quantity)).toBe(10);
   });
 
   test("a Work Order of another Projection is never changed", async () => {
-    const { rmA, projection } = await seed();
-    const other = await seedProjection("Wo-other", [{ key: "WO9", bom: [{ rm: rmA, quantity: 1 }] }]);
-    const foreign = await createProdevWorkOrder({ rmId: rmA.id, projectionId: other.projection.id, quantity: 3 });
+    const { itemA, projection } = await seed();
+    const other = await seedProjection("Wo-other", [{ key: "WO9", bom: [{ component: itemA, quantity: 1 }] }]);
+    const foreign = await createProdevWorkOrder({ itemId: itemA.id, projectionId: other.projection.id, quantity: 3 });
 
     await expect(upsert(projection.id, upsertBody([
-      { rm_slug: rmA.slug, quantity: 99, expected_work_order_id: foreign.id, expected_version: foreign.version },
+      { item_id: itemA.id, quantity: 99, expected_work_order_id: foreign.id, expected_version: foreign.version },
     ]), actor())).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
 
     expect(Number((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: foreign.id } })).quantity)).toBe(3);
   });
 
-  test("returns 404 for an unknown RM or Projection, and 409 for a FINISHED Projection (BR16)", async () => {
-    const { rmA, projection } = await seed();
+  test("returns 404 for an unknown item or Projection, and 409 for a FINISHED Projection (BR15)", async () => {
+    const { itemA, projection } = await seed();
 
-    await expect(upsert(projection.id, upsertBody([{ rm_slug: "prdv-missing", quantity: 1 }]), actor()))
+    await expect(upsert(projection.id, upsertBody([{ item_id: UNKNOWN_ID, quantity: 1 }]), actor()))
       .rejects.toMatchObject({ statusCode: 404 });
-    await expect(upsert(UNKNOWN_ID, upsertBody([{ rm_slug: rmA.slug, quantity: 1 }]), actor()))
+    await expect(upsert(UNKNOWN_ID, upsertBody([{ item_id: itemA.id, quantity: 1 }]), actor()))
       .rejects.toMatchObject({ statusCode: 404 });
     await prisma.prodevProjection.update({ where: { id: projection.id }, data: { status: "FINISHED" } });
-    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 1 }]), actor()))
+    await expect(upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 1 }]), actor()))
       .rejects.toMatchObject({ statusCode: 409 });
     expect(await ordersOf(projection.id)).toHaveLength(0);
   });
+
+  test("AC28: an old Projection (fg_id members only) returns 404 and writes nothing", async () => {
+    const { itemA } = await seed();
+    const group = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old Wo`, name_key: `${PRDV} OLD WO`, created_by: ACTOR } });
+    const reference = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old Wo Ref`, name_key: `${PRDV} OLD WO REF`, created_by: ACTOR } });
+    const fg = await prisma.finishGood.create({ data: { code: `OLDWO-${PRDV}`, slug: `oldwo-${PRDV}`.toLowerCase(), name: `${PRDV} old wo`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+    const old = await prisma.prodevProjection.create({
+      data: {
+        forecast_group_id: group.id, reference_group_id: reference.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3, created_by: ACTOR,
+        members: { create: { fg_id: fg.id, reference_fg_id: fg.id } },
+      },
+    });
+
+    await expect(upsert(old.id, upsertBody([{ item_id: itemA.id, quantity: 1 }]), actor())).rejects.toMatchObject({ statusCode: 404 });
+    await expect(workOrderService.discard(old.id, { rows: [{ work_order_id: 1, expected_version: 1 }] }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+
+    expect(await ordersOf(old.id)).toHaveLength(0);
+  });
 });
 
-describe("idempotency (AC15, S11, BR18)", () => {
+describe("idempotency (AB3, S11, BR11)", () => {
   test("a replay with the same key and payload returns the first result and writes nothing again", async () => {
-    const { rmA, projection } = await seed();
+    const { itemA, projection } = await seed();
     const who = actor();
-    const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
+    const body = upsertBody([{ item_id: itemA.id, quantity: 10 }]);
 
     const first = await upsert(projection.id, body, who);
     const replay = await upsert(projection.id, body, who);
 
     expect(replay).toEqual(first);
     expect(await ordersOf(projection.id)).toHaveLength(1);
-    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rmA.id } })).toBe(1);
+    expect(await prisma.rMWorkOrderChange.count({ where: { item_id: itemA.id } })).toBe(1);
     const batch = await prisma.prodevWorkOrderBatch.findFirstOrThrow({ where: { projection_id: projection.id } });
     expect(batch.idempotency_scope).toBe(`PRODEV_WORK_ORDER_UPSERT:${who.id}`);
   });
 
   test("the replay runs before the Projection guard: it still returns the first result after the finish", async () => {
-    const { rmA, projection } = await seed();
+    const { itemA, projection } = await seed();
     const who = actor();
-    const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
+    const body = upsertBody([{ item_id: itemA.id, quantity: 10 }]);
     const first = await upsert(projection.id, body, who);
     await prisma.prodevProjection.update({ where: { id: projection.id }, data: { status: "FINISHED" } });
 
     expect(await upsert(projection.id, body, who)).toEqual(first);
-    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), who))
+    await expect(upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }]), who))
       .rejects.toMatchObject({ statusCode: 409 });
   });
 
   test("the same key with another payload returns 409 IDEMPOTENCY_CONFLICT", async () => {
-    const { rmA, projection } = await seed();
+    const { itemA, projection } = await seed();
     const who = actor();
     const key = randomUUID();
-    await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }], key), who);
+    await upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }], key), who);
 
-    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 11 }], key), who))
+    await expect(upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 11 }], key), who))
       .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
   });
 
   test("another actor with the same key gets its own effect", async () => {
-    const { rmA, rmB, projection } = await seed();
+    const { itemA, itemB, projection } = await seed();
     const key = randomUUID();
-    await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }], key), actor());
+    await upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }], key), actor());
 
-    const second = await upsert(projection.id, upsertBody([{ rm_slug: rmB.slug, quantity: 5 }], key), actor());
+    const second = await upsert(projection.id, upsertBody([{ item_id: itemB.id, quantity: 5 }], key), actor());
 
-    expect(second.results[0]).toMatchObject({ rm_slug: rmB.slug, action: "CREATED" });
+    expect(second.results[0]).toMatchObject({ item_id: itemB.id, action: "CREATED" });
     expect(await ordersOf(projection.id)).toHaveLength(2);
   });
 
   test("two identical parallel requests make one effect and return the same result (T08)", async () => {
-    const { rmA, projection } = await seed();
+    const { itemA, projection } = await seed();
     const who = actor();
-    const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
+    const body = upsertBody([{ item_id: itemA.id, quantity: 10 }]);
 
     const [one, two] = await Promise.all([
       upsert(projection.id, body, who),
@@ -233,13 +250,56 @@ describe("idempotency (AC15, S11, BR18)", () => {
     expect(await ordersOf(projection.id)).toHaveLength(1);
     expect(await prisma.prodevWorkOrderBatch.count({ where: { projection_id: projection.id } })).toBe(1);
   });
+
+  // N7 (rule 11): the first request holds the idempotency key (its batch row is written, not committed). The same request waits on
+  // that unique key, then returns the stored first result and writes no second Work Order.
+  test("N7: a request whose key is held by an uncommitted identical request waits, then replays the first result", async () => {
+    const { itemA, projection } = await seed();
+    const who = actor();
+    const key = randomUUID();
+    const body = upsertBody([{ item_id: itemA.id, quantity: 10 }], key);
+    const stored = {
+      results: [{ item_id: itemA.id, month: LAUNCH.month, year: LAUNCH.year, work_order_id: 123456, version: 1, status: "DRAFT" as const, quantity: 10, action: "CREATED" as const }],
+    };
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let held!: () => void;
+    const heldSignal = new Promise<void>((resolve) => { held = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.prodevWorkOrderBatch.create({
+        data: {
+          projection_id: projection.id,
+          idempotency_scope: `PRODEV_WORK_ORDER_UPSERT:${who.id}`,
+          idempotency_key: key,
+          request_hash: hashRequest({ projection_id: projection.id, rows: rowsOf([{ item_id: itemA.id, quantity: 10 }]) }),
+          result: stored,
+          created_by: ACTOR,
+        },
+      });
+      held();
+      await released;
+    }, { maxWait: 10_000, timeout: 30_000 });
+    await heldSignal;
+
+    const outcome = workOrderService.upsert(projection.id, body, who).then((value) => value, (error: { statusCode?: number }) => `failed:${error.statusCode ?? "?"}`);
+    try {
+      expect(await Promise.race([outcome, Bun.sleep(WAIT_MS).then(() => "blocked")])).toBe("blocked");
+    } finally {
+      release();
+      await holder;
+    }
+
+    expect(await outcome).toEqual({ result: stored, replayed: true });
+    expect(await ordersOf(projection.id)).toHaveLength(0);
+    expect(await prisma.prodevWorkOrderBatch.count({ where: { projection_id: projection.id } })).toBe(1);
+  });
 });
 
 describe("replayed flag (Fix A)", () => {
   test("is false for the first call and true for a replay and a replay after the finish", async () => {
-    const { rmA, projection } = await seed();
+    const { itemA, projection } = await seed();
     const who = actor();
-    const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
+    const body = upsertBody([{ item_id: itemA.id, quantity: 10 }]);
 
     const first = await workOrderService.upsert(projection.id, body, who);
     const replay = await workOrderService.upsert(projection.id, body, who);
@@ -252,9 +312,9 @@ describe("replayed flag (Fix A)", () => {
   });
 
   test("two identical parallel requests: exactly one is not a replay", async () => {
-    const { rmA, projection } = await seed();
+    const { itemA, projection } = await seed();
     const who = actor();
-    const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
+    const body = upsertBody([{ item_id: itemA.id, quantity: 10 }]);
 
     const outcomes = await Promise.all([workOrderService.upsert(projection.id, body, who), workOrderService.upsert(projection.id, body, who)]);
 
@@ -262,46 +322,58 @@ describe("replayed flag (Fix A)", () => {
   });
 });
 
-describe("RM outside the Projection (Fix B)", () => {
-  test("a row for an RM in no member BOM and with no Prodev Work Order returns 400 and writes nothing", async () => {
-    const { rmA, projection } = await seed();
-    const outsider = await createRm("wo-out");
+describe("item outside the Projection (Fix B)", () => {
+  test("a row for an item in no member recipe and with no Prodev Work Order returns 400 and writes nothing", async () => {
+    const { itemA, projection } = await seed();
+    const outsider = await createRmItem("wo-out");
 
-    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }, { rm_slug: outsider.slug, quantity: 5 }]), actor()))
+    await expect(upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }, { item_id: outsider.id, quantity: 5 }]), actor()))
       .rejects.toMatchObject({ statusCode: 400 });
 
     expect(await ordersOf(projection.id)).toHaveLength(0);
     expect(await prisma.prodevWorkOrderBatch.count({ where: { projection_id: projection.id } })).toBe(0);
-    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: { in: [rmA.id, outsider.id] } } })).toBe(0);
+    expect(await prisma.rMWorkOrderChange.count({ where: { item_id: { in: [itemA.id, outsider.id] } } })).toBe(0);
   });
 
-  test("an RM that left the BOM but still has a Prodev Work Order of the Projection is accepted", async () => {
-    const { rmA, projection } = await seed();
-    const created = await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor());
-    await prisma.fGRecipeItem.deleteMany({ where: { rm_id: rmA.id } });
+  test("an item that left the recipe but still has a Prodev Work Order of the Projection is accepted", async () => {
+    const { itemA, projection } = await seed();
+    const created = await upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }]), actor());
+    await prisma.productionRecipeLine.deleteMany({ where: { component_item_id: itemA.id } });
 
     const result = await upsert(projection.id, upsertBody([{
-      rm_slug: rmA.slug, quantity: 12, expected_work_order_id: created.results[0]!.work_order_id, expected_version: created.results[0]!.version,
+      item_id: itemA.id, quantity: 12, expected_work_order_id: created.results[0]!.work_order_id, expected_version: created.results[0]!.version,
     }]), actor());
 
     expect(result.results[0]).toMatchObject({ action: "UPDATED", quantity: 12 });
   });
 
-  test("a Prodev Work Order of another Projection does not open the RM", async () => {
+  test("a Prodev Work Order of another Projection does not open the item", async () => {
     const { projection } = await seed();
-    const outsider = await createRm("wo-out2");
-    const { projection: other } = await seedProjection("Wo2", [{ key: "WO2", bom: [{ rm: outsider, quantity: 1 }] }]);
-    await upsert(other.id, upsertBody([{ rm_slug: outsider.slug, quantity: 1 }]), actor());
+    const outsider = await createRmItem("wo-out2");
+    const { projection: other } = await seedProjection("Wo2", [{ key: "WO2", bom: [{ component: outsider, quantity: 1 }] }]);
+    await upsert(other.id, upsertBody([{ item_id: outsider.id, quantity: 1 }]), actor());
 
-    await expect(upsert(projection.id, upsertBody([{ rm_slug: outsider.slug, quantity: 5 }]), actor()))
+    await expect(upsert(projection.id, upsertBody([{ item_id: outsider.id, quantity: 5 }]), actor()))
       .rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  test("an old rm_id Work Order of the Projection does not open or hide an item, and an FG component that is not bought is refused", async () => {
+    const { itemA, projection } = await seed();
+    const oldRm = await prisma.rawMaterial.create({ data: { name: `${PRDV} old rm`, slug: "prdv-old-wo", is_others: false } });
+    await createProdevWorkOrder({ rmId: oldRm.id, projectionId: projection.id, quantity: 9 });
+    const notBought = await createFgItem({ sku: `NOTBUY-${PRDV}`, name: `${PRDV} not bought`, plan_purchase: false });
+
+    await expect(upsert(projection.id, upsertBody([{ item_id: notBought.id, quantity: 1 }]), actor())).rejects.toMatchObject({ statusCode: 404 });
+    const created = await upsert(projection.id, upsertBody([{ item_id: itemA.id, quantity: 10 }]), actor());
+
+    expect(created.results[0]).toMatchObject({ item_id: itemA.id, action: "CREATED" });
   });
 });
 
 describe("discard", () => {
-  test("AC16: deletes a DRAFT, writes a RESET history row with the before values, and reports the ids", async () => {
-    const { rmA, projection } = await seed();
-    const draft = await createProdevWorkOrder({ rmId: rmA.id, projectionId: projection.id, quantity: 12 });
+  test("AC14: deletes a DRAFT, writes a RESET history row with the before values and the item key, and reports the ids", async () => {
+    const { itemA, projection } = await seed();
+    const draft = await createProdevWorkOrder({ itemId: itemA.id, projectionId: projection.id, quantity: 12 });
 
     const result = ResponseProdevWorkOrderDiscardSchema.parse(await workOrderService.discard(
       projection.id, { rows: [{ work_order_id: draft.id, expected_version: draft.version }] }, ACTOR,
@@ -310,26 +382,26 @@ describe("discard", () => {
     expect(result).toEqual({ discarded_count: 1, work_order_ids: [draft.id] });
     expect(await prisma.rMWorkOrder.count({ where: { id: draft.id } })).toBe(0);
     const change = await prisma.rMWorkOrderChange.findFirstOrThrow({ where: { work_order_id: draft.id } });
-    expect(change).toMatchObject({ type: "RESET", rm_id: rmA.id, month: LAUNCH.month, year: LAUNCH.year, created_by: ACTOR });
+    expect(change).toMatchObject({ type: "RESET", item_id: itemA.id, item_type: "RM", rm_id: null, month: LAUNCH.month, year: LAUNCH.year, created_by: ACTOR });
     expect(change.before).toMatchObject({ quantity: 12, status: "DRAFT", version: 1 });
   });
 
-  test("AC16: an APPROVED row returns 409 and nothing is deleted", async () => {
-    const { rmA, rmB, projection } = await seed();
-    const draft = await createProdevWorkOrder({ rmId: rmA.id, projectionId: projection.id, quantity: 12 });
-    const approved = await createProdevWorkOrder({ rmId: rmB.id, projectionId: projection.id, quantity: 5, status: "APPROVED" });
+  test("an APPROVED row returns 409 and nothing is deleted", async () => {
+    const { itemA, itemB, projection } = await seed();
+    const draft = await createProdevWorkOrder({ itemId: itemA.id, projectionId: projection.id, quantity: 12 });
+    const approved = await createProdevWorkOrder({ itemId: itemB.id, projectionId: projection.id, quantity: 5, status: "APPROVED" });
 
     await expect(workOrderService.discard(projection.id, {
       rows: [{ work_order_id: draft.id, expected_version: 1 }, { work_order_id: approved.id, expected_version: 1 }],
     }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
 
     expect(await ordersOf(projection.id)).toHaveLength(2);
-    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rmA.id } })).toBe(0);
+    expect(await prisma.rMWorkOrderChange.count({ where: { item_id: itemA.id } })).toBe(0);
   });
 
   test("a stale version returns STALE_VERSION", async () => {
-    const { rmA, projection } = await seed();
-    const draft = await createProdevWorkOrder({ rmId: rmA.id, projectionId: projection.id, quantity: 12 });
+    const { itemA, projection } = await seed();
+    const draft = await createProdevWorkOrder({ itemId: itemA.id, projectionId: projection.id, quantity: 12 });
 
     await expect(workOrderService.discard(projection.id, { rows: [{ work_order_id: draft.id, expected_version: 4 }] }, ACTOR))
       .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
@@ -337,29 +409,29 @@ describe("discard", () => {
     expect(await ordersOf(projection.id)).toHaveLength(1);
   });
 
-  test("returns 404 for an unknown id, a General Work Order, or another Projection's Work Order", async () => {
-    const { rmA, projection } = await seed();
+  test("returns 404 for an unknown id, a General Work Order, another Projection's Work Order, or an old rm_id Work Order", async () => {
+    const { itemA, projection } = await seed();
     const general = await prisma.rMWorkOrder.create({
-      data: { rm_id: rmA.id, month: LAUNCH.month, year: LAUNCH.year, quantity: 5, created_by: ACTOR },
+      data: { item_id: itemA.id, item_type: "RM", month: LAUNCH.month, year: LAUNCH.year, quantity: 5, created_by: ACTOR },
     });
-    const other = await seedProjection("Wo-other2", [{ key: "WO8", bom: [{ rm: rmA, quantity: 1 }] }]);
-    const foreign = await createProdevWorkOrder({ rmId: rmA.id, projectionId: other.projection.id, quantity: 3 });
+    const other = await seedProjection("Wo-other2", [{ key: "WO8", bom: [{ component: itemA, quantity: 1 }] }]);
+    const foreign = await createProdevWorkOrder({ itemId: itemA.id, projectionId: other.projection.id, quantity: 3 });
+    const oldRm = await prisma.rawMaterial.create({ data: { name: `${PRDV} old rm`, slug: "prdv-old-wo2", is_others: false } });
+    const old = await createProdevWorkOrder({ rmId: oldRm.id, projectionId: projection.id, quantity: 4 });
 
-    const { order: itemOrder } = await createItemWorkOrder("discard", 4);
-
-    for (const id of [general.id, foreign.id, itemOrder.id, 987654321]) {
+    for (const id of [general.id, foreign.id, old.id, 987654321]) {
       await expect(workOrderService.discard(projection.id, { rows: [{ work_order_id: id, expected_version: 1 }] }, ACTOR))
         .rejects.toMatchObject({ statusCode: 404 });
     }
     await expect(workOrderService.discard(UNKNOWN_ID, { rows: [{ work_order_id: general.id, expected_version: 1 }] }, ACTOR))
       .rejects.toMatchObject({ statusCode: 404 });
 
-    expect(await prisma.rMWorkOrder.count({ where: { id: { in: [general.id, foreign.id, itemOrder.id] } } })).toBe(3);
+    expect(await prisma.rMWorkOrder.count({ where: { id: { in: [general.id, foreign.id, old.id] } } })).toBe(3);
   });
 
-  test("BR16: refuses a FINISHED Projection with 409", async () => {
-    const { rmA, projection } = await seed();
-    const draft = await createProdevWorkOrder({ rmId: rmA.id, projectionId: projection.id, quantity: 12 });
+  test("BR15: refuses a FINISHED Projection with 409", async () => {
+    const { itemA, projection } = await seed();
+    const draft = await createProdevWorkOrder({ itemId: itemA.id, projectionId: projection.id, quantity: 12 });
     await prisma.prodevProjection.update({ where: { id: projection.id }, data: { status: "FINISHED" } });
 
     await expect(workOrderService.discard(projection.id, { rows: [{ work_order_id: draft.id, expected_version: 1 }] }, ACTOR))

@@ -4,16 +4,16 @@ import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
-    adoptableGroupsHandler, fgOptionsHandler, referenceBomHandler, referenceGroupsHandler, referenceMembersHandler, rmOptionsHandler,
+    adoptableGroupsHandler, componentOptionsHandler, fgOptionsHandler, referenceGroupsHandler, referenceMembersHandler, referenceRecipeHandler,
 } from "./options.controller.js";
 import {
-    ParamProdevReferenceBomSchema,
     ParamProdevReferenceGroupSchema,
+    ParamProdevReferenceRecipeSchema,
     QueryProdevAdoptableGroupSchema,
+    QueryProdevComponentOptionSchema,
     QueryProdevFgOptionSchema,
     QueryProdevReferenceGroupSchema,
     QueryProdevReferenceMemberSchema,
-    QueryProdevRmOptionSchema,
 } from "./options.schema.js";
 
 // Lookups for the Projection modal (step 1 to 3). Mounted at the module root in prodev.route.ts.
@@ -30,11 +30,11 @@ optionsRoute.get(
     referenceMembersHandler,
 );
 optionsRoute.get(
-    "/reference-fg/:fg_slug/bom",
+    "/reference-items/:item_id/recipe",
     requirePerm(PERMISSIONS.prodev.manage),
-    validate("param", ParamProdevReferenceBomSchema),
-    referenceBomHandler,
+    validate("param", ParamProdevReferenceRecipeSchema),
+    referenceRecipeHandler,
 );
-optionsRoute.get("/rm-options", requirePerm(PERMISSIONS.prodev.manage), validate("query", QueryProdevRmOptionSchema), rmOptionsHandler);
+optionsRoute.get("/component-options", requirePerm(PERMISSIONS.prodev.manage), validate("query", QueryProdevComponentOptionSchema), componentOptionsHandler);
 
 export default optionsRoute;

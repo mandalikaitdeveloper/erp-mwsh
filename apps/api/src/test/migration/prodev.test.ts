@@ -168,6 +168,22 @@ describe("prodev_new_launching_tables migration", () => {
     );
   });
 
+  test("keys the member table by id and keeps fg_id and item_id unique (S9 D01)", async () => {
+    const pk = await client.query<{ attname: string }>(
+      `SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+       WHERE i.indrelid = 'prodev_projection_members'::regclass AND i.indisprimary`,
+    );
+    expect(pk.rows.map((row) => row.attname)).toEqual(["id"]);
+    const uniques = await client.query<{ indexname: string }>(
+      `SELECT indexname FROM pg_indexes
+       WHERE schemaname = 'public' AND tablename = 'prodev_projection_members' AND indexname LIKE '%\\_key' ORDER BY indexname`,
+    );
+    expect(uniques.rows.map((row) => row.indexname)).toEqual([
+      "prodev_projection_members_fg_id_key",
+      "prodev_projection_members_item_id_key",
+    ]);
+  });
+
   test("refuses a Prodev Work Order with quantity 0 or -1, on insert and on update", async () => {
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-prodev-q");

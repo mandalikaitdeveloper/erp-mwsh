@@ -4,7 +4,7 @@ import * as s3Lib from "../../../../lib/s3.js";
 import { ResponseApproversSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { signOff } from "../../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
-import { cleanupProdev, createRm as createProdevRm } from "../../../prodev/prodev.fixtures.js";
+import { cleanupProdev, createRm as createProdevRm, createRmItem } from "../../../prodev/prodev.fixtures.js";
 import { createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
 import {
   OTHER_MONTH, PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, deleteSignature, releaseUnitsOf, cleanupUnitFixtures, setQuantity, type PreferredKind, type SignerFixture,
@@ -231,7 +231,7 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
     await createWorkOrder(dsc.id, 10, { source: "DISCONTINUE" });
     const prodevRm = await createProdevRm("sgapp");
     await prisma.supplierMaterial.create({ data: { supplier_id: (await prisma.supplier.findFirstOrThrow({ where: { code: { startsWith: "WOSG-" } } })).id, currency: "IDR", raw_material_id: prodevRm.id, unit_price: 1, is_preferred: true } });
-    const { projection } = await seedProjection("SgApp", [{ key: "SGAPP", bom: [{ rm: prodevRm, quantity: 1 }] }]);
+    const { projection } = await seedProjection("SgApp", [{ key: "SGAPP", bom: [{ component: await createRmItem("sgapp"), quantity: 1 }] }]);
     await createProdevWorkOrder({ rmId: prodevRm.id, projectionId: projection.id, quantity: 7, month: PERIOD.month, year: PERIOD.year });
 
     expect(await signOffOf(LOCAL)).toEqual(before);
