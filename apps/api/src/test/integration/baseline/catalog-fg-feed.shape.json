@@ -19,7 +19,6 @@
     "is_others": "boolean",
     "name": "string",
     "size": "null|number",
-    "slug": "string",
     "status": "string",
     "unit": "null|string",
     "updated_at": "string"

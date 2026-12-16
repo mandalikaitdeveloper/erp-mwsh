@@ -71,8 +71,8 @@ Endpoint (scope `integration:catalog:read`):
 
 ### Identitas record
 
-- `slug` adalah ID yang stabil. Nilai `slug` tidak berubah bila nama berubah.
-- `code` finished goods adalah kode SKU. ERP tidak mengubah `code` finished goods.
+- `code` finished goods adalah kode SKU item. Pakai `code` sebagai kunci upsert finished goods. Baris finished goods tidak punya `slug`. ERP tidak mengubah `code` finished goods.
+- `slug` outlet adalah ID yang stabil. Nilai `slug` tidak berubah bila nama berubah.
 - `code` outlet adalah kunci outlet di dokumen stok. Selama outlet diatur untuk client integrasi, ERP mengunci `code` itu. Di luar itu admin ERP dapat mengubahnya.
 - Untuk sync katalog, `slug` outlet tetap kunci upsert yang stabil.
 - ERP tidak menyimpan harga jual finished goods. Aplikasi Anda memiliki harga jual.
@@ -93,22 +93,25 @@ Kedua mode mengirim `{ items, next_cursor, server_time }`.
 Ulangi request dengan `&cursor=<next_cursor>` dari mode yang sama.
 Berhenti bila `next_cursor` bernilai `null`.
 
+Cursor finished goods memakai `code` (SKU) sebagai kunci. Cursor outlet memakai `slug`. Dua cursor ini tidak dapat saling dipakai.
+Cursor finished goods yang ERP buat sebelum S11 mendapat 422 `VALIDATION_ERROR` dengan pesan "Cursor tidak valid". Buang cursor tersimpan, lalu jalankan satu full sync.
+
 ### Full sync
 
 - Request: `?take=500`, tanpa `updated_since`.
-- ERP mengirim record aktif saja (belum dihapus), urut `slug`.
+- ERP mengirim record aktif saja (belum dihapus), urut `code` untuk finished goods dan urut `slug` untuk outlet.
 - Bila record berubah atau dihapus selama run, halaman berikutnya tidak bergeser.
 
 ### Incremental sync
 
 - Request: `?updated_since=<ISO>&take=500`.
-- ERP mengirim perubahan sejak waktu itu, urut `updated_at` lalu `slug`.
+- ERP mengirim perubahan sejak waktu itu, urut `updated_at` lalu `code` untuk finished goods (`slug` untuk outlet).
 - URL-encode nilai `updated_since`. Tanda `+` yang tidak di-encode menjadi spasi, dan ERP menolak nilai itu dengan 422. Pakai `Z` atau `%2B07:00`.
 
 ### Protokol watermark (wajib)
 
 1. Saat run dimulai (full atau incremental), simpan `server_time` dari **halaman pertama** sebagai calon watermark `W`.
-2. Ambil semua halaman sampai `next_cursor` bernilai `null`. Upsert setiap record per `slug`.
+2. Ambil semua halaman sampai `next_cursor` bernilai `null`. Upsert setiap record per kunci record: `code` untuk finished goods, `slug` untuk outlet.
 3. Simpan `W` sebagai watermark hanya bila run selesai. Run kosong juga memajukan watermark ke `W`.
 4. Bila run gagal di tengah, pertahankan watermark lama. Ulangi run dari awal.
 5. Untuk run incremental berikutnya, pakai `updated_since = watermark − 5 menit`. Waktu 5 menit ini menangkap transaksi yang commit terlambat.
@@ -146,23 +149,23 @@ Query `page`:
 | `page` | Bilangan bulat mulai dari 1. Default 1. Nilai `page × take` maksimal 10000. Nilai di atasnya mendapat 422 `VALIDATION_ERROR` pada `page`. |
 | `take` | 1–500. Default 25. |
 | `search` | Teks maksimal 100 karakter. Cari di code atau nama. Huruf besar dan kecil dianggap sama. `%` dan `_` berfungsi sebagai wildcard. |
-| `category_slug` | `slug` dari `filter-options`. Slug yang tidak ada memberi hasil kosong. |
+| `category_slug` | `slug` kategori item dari `filter-options`. Slug yang tidak ada memberi hasil kosong. |
 | `size` | Ukuran dalam angka dari `filter-options`. Bilangan bulat positif. |
-| `status` | `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`, atau `NEW_LAUNCHING`. Tanpa nilai ini ERP mengirim semua status. |
+| `status` | `ACTIVE`, `NEW_LAUNCHING`, atau `DISCONTINUE`. Nilai lain mendapat 422 `VALIDATION_ERROR`. Tanpa nilai ini ERP mengirim semua status. |
 | `gender` | `WOMEN`, `MEN`, atau `UNISEX`. |
 
 - Semua filter berlaku bersamaan (AND).
 - Endpoint ini menolak `cursor`, `updated_since`, `codes`, `trash`, dan query param lain yang tidak dikenal dengan 422 `VALIDATION_ERROR`.
 - Response `data` berisi `{ items, total, page, take }`.
 - ERP hanya mengirim record aktif. Record yang dihapus tidak ada di `items` dan tidak masuk `total`. Tidak ada tombstone.
-- Urutan: `updated_at` terbaru lebih dulu, lalu `slug`.
-- Setiap item berisi `slug`, `code`, `name`, `size`, `unit`, `gender`, `is_others`, `status`, `category`, dan `deleted_at` (selalu `null`). Item tidak berisi deskripsi.
+- Urutan: `updated_at` terbaru lebih dulu, lalu `code`.
+- Setiap item berisi `code`, `name`, `size`, `unit`, `gender`, `is_others`, `status`, `category`, dan `deleted_at` (selalu `null`). Item tidak berisi deskripsi.
 - ERP menghitung `total` dan membaca baris dalam satu snapshot. Halaman di luar data memberi `items` kosong dan `total` yang sama.
 - Satu response maksimal 2 MiB dengan 500 item.
 
 Response `filter-options`: `{ categories: [{ slug, name }], sizes: [number] }`.
 
-- Data berasal dari master ERP, bukan dari pemakaian. Kategori atau ukuran tanpa produk tetap muncul.
+- Data berasal dari master ERP, bukan dari pemakaian. Kategori item atau ukuran tanpa produk tetap muncul.
 - Kategori urut `name` lalu `slug`. Ukuran urut angka naik.
 - Maksimal 500 kategori dan 500 ukuran. Satu response maksimal 1 MiB.
 - Endpoint ini tidak punya query param.
@@ -200,8 +203,8 @@ Jangan kirim `take` atau `cursor` bersama `fg_codes`. ERP menolak kombinasi ini 
 
 ### Response
 
-- Tanpa `fg_codes`: ERP mengirim finished goods dengan `qty` selain 0 (termasuk negatif), urut `fg_slug`.
-- Dengan `fg_codes`: ERP mengirim semua finished goods yang diminta dalam satu response, urut `fg_slug`.
+- Tanpa `fg_codes`: ERP mengirim finished goods dengan `qty` selain 0 (termasuk negatif), urut `fg_code`.
+- Dengan `fg_codes`: ERP mengirim semua finished goods yang diminta dalam satu response, urut `fg_code`.
 - `qty` hanya menghitung stok layak jual (kondisi GOOD). Stok reject tidak dihitung.
 - `qty` 0 atau kurang berarti stok tidak tersedia. `qty` negatif berasal dari dokumen stok.
 - `updated_at` null berarti ERP tidak punya data stok finished goods itu di outlet itu.
@@ -458,3 +461,15 @@ Perintah ini sudah diuji dengan `oapi-codegen v2.8.0` dan Go 1.26. Hasil `go bui
 ## Catatan operasional
 
 `last_used_ip` di halaman admin berisi IP yang server ERP lihat. Di belakang reverse proxy, nilai ini dapat berupa IP proxy.
+
+## Rollout (item integration, S11)
+
+- **Release.** S11 reaches production only with the final `staging` → `main` release (D5), together with S12.
+- **Ecommerce (catalog).** Read `code` instead of `slug`. Drop every stored cursor and run one full sync; an old cursor
+  answers 422. Map the status values to ACTIVE, NEW_LAUNCHING, DISCONTINUE; a `status` filter with PENDING or FAVOURITE
+  answers 422. `category` and `category_slug` now name item categories: read the new slugs from `/filter-options`.
+- **POS and Ecommerce (outlet stock).** Read `fg_code` instead of `fg_slug`. `qty` now includes RETURN stock.
+- **POS (stock documents).** Send documents in posting order. Handle 400 `STOCK_INSUFFICIENT` as "retry later" (the
+  document is not stored). Send `fg_code` as the item SKU. A `refund` goes to RETURN stock. Do not send `receipt` or
+  `transfer_in` for goods that an ERP item transfer delivered (BR17).
+- **ERP users.** At an outlet set on an integration client, the outlet adjust, condition move, and sales import are refused.

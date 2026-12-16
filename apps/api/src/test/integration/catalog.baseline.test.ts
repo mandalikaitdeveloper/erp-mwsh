@@ -40,12 +40,21 @@ function unionShape(rows: unknown[]): Shape {
     }));
 }
 
-type FeedBaseline = { status: number; body_with_cursor: Shape; body_last_page: Shape; item: Shape };
+// ID4: an item cannot hold the null size, category, or unit that the old FG fixture held. The saved baseline keeps
+// "null|X" (the wire type, api.md); the live shape of these three keys is the non-null "X".
+const NON_NULL_ON_ITEMS = ["size", "category", "unit"];
+const itemShape = (shape: Shape): Shape =>
+    typeof shape === "string" ? shape : Object.fromEntries(Object.entries(shape).map(([key, inner]) => [
+        key, NON_NULL_ON_ITEMS.includes(key) && typeof inner === "string" ? inner.replace(/^null\|/, "") : inner,
+    ]));
+
+type FeedBaseline ={ status: number; body_with_cursor: Shape; body_last_page: Shape; item: Shape };
 type PageBaseline = { status: number; body: Shape; item: Shape };
 type OptionsBaseline = { status: number; body: Shape; category: Shape; size: string };
 type OutletsBaseline = FeedBaseline;
 
 const FG_PREFIX = "blfg-";
+const SKU_PREFIX = "BLFG-"; // S11: the FG catalog reads items, keyed by SKU
 const OUTLET_PREFIX = "blout-";
 const CAT = `${FG_PREFIX}cat`;
 const UNIT = `${FG_PREFIX}unit`;
@@ -64,8 +73,8 @@ const get = async (url: string) => {
 };
 
 const cleanup = async () => {
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: FG_PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: FG_PREFIX } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: SKU_PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: FG_PREFIX } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: SIZE } });
     await prisma.unit.deleteMany({ where: { slug: UNIT } });
     await prisma.outlet.deleteMany({ where: { slug: { startsWith: OUTLET_PREFIX } } });
@@ -78,16 +87,19 @@ beforeAll(async () => {
     auth = (await createIntegrationClientWithKey({ code: "catbaseline" })).authHeader;
 
     const [category, size, unit] = await Promise.all([
-        prisma.finishGoodCategory.create({ data: { slug: CAT, name: "BL Cat" } }),
+        prisma.itemCategory.create({ data: { slug: CAT, name: "BL Cat" } }),
         prisma.finishGoodSize.create({ data: { size: SIZE } }),
         prisma.unit.create({ data: { slug: UNIT, name: "BL PCS" } }),
     ]);
     // A full row, a row with every nullable field empty, and a deleted row (tombstone in the incremental feed).
-    await prisma.finishGood.create({
-        data: { code: "BLFG-1", slug: `${FG_PREFIX}1`, name: "BL FG 1", gender: "WOMEN", status: "ACTIVE", description: "BL description", unit_id: unit.id, category_id: category.id, size_id: size.id, updated_at: at(1) },
+    // An FG item always has a category, a unit, a size, and a gender (NOT NULL and items_type_fields_check): only
+    // description and deleted_at stay nullable, so the row with empty fields differs from the old FG fixture (ID4).
+    const base = { type: "FG" as const, category_id: category.id, unit_id: unit.id, size_id: size.id, gender: "WOMEN" as const };
+    await prisma.item.create({
+        data: { ...base, sku: "BLFG-1", name: "BL FG 1", status: "ACTIVE", description: "BL description", updated_at: at(1) },
     });
-    await prisma.finishGood.create({ data: { code: "BLFG-2", slug: `${FG_PREFIX}2`, name: "BL FG 2", updated_at: at(2) } });
-    await prisma.finishGood.create({ data: { code: "BLFG-DEL", slug: `${FG_PREFIX}del`, name: "BL FG deleted", deleted_at: at(3), updated_at: at(3) } });
+    await prisma.item.create({ data: { ...base, sku: "BLFG-2", name: "BL FG 2", updated_at: at(2) } });
+    await prisma.item.create({ data: { ...base, sku: "BLFG-DEL", name: "BL FG deleted", deleted_at: at(3), updated_at: at(3) } });
     await prisma.outlet.create({
         data: { code: "BLOUT-1", slug: `${OUTLET_PREFIX}1`, name: "BL Outlet 1", type: "RETAIL", phone: "021555", address: "Jl. Baseline 1", latitude: -6.2, longitude: 106.8, updated_at: at(1) },
     });
@@ -115,11 +127,11 @@ describe("catalog wire baseline (S11 BR19)", () => {
         // Incremental mode returns the deleted row too: deleted_at is a string there.
         const incremental = await get(`${FG_BASE}?updated_since=${SINCE}&take=500`);
         expect(incremental.status).toBe(expected.status);
-        const rows = incremental.body.data.items.filter((row) => String(row.slug).startsWith(FG_PREFIX));
+        const rows = incremental.body.data.items.filter((row) => String(row.code).startsWith(SKU_PREFIX));
         expect(rows).toHaveLength(3);
         expect(rows.some((row) => row.deleted_at === null)).toBe(true);
         expect(rows.some((row) => row.deleted_at !== null)).toBe(true);
-        expect(unionShape([...rows, ...first.body.data.items])).toEqual(expected.item);
+        expect(unionShape([...rows, ...first.body.data.items])).toEqual(itemShape(expected.item));
     });
 
     test("GET /catalog/finished-goods/page keeps its page envelope and row shape", async () => {
@@ -129,7 +141,7 @@ describe("catalog wire baseline (S11 BR19)", () => {
         expect(status).toBe(expected.status);
         expect(shapeOf(body)).toEqual(expected.body);
         expect(body.data.items).toHaveLength(2);
-        expect(unionShape(body.data.items)).toEqual(expected.item);
+        expect(unionShape(body.data.items)).toEqual(itemShape(expected.item));
     });
 
     test("GET /catalog/finished-goods/filter-options keeps its shape", async () => {

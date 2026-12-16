@@ -38,7 +38,7 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "description": "Isi dengan next_cursor dari halaman sebelumnya. Pakai mode sync yang sama (full atau incremental).",
+            "description": "Isi dengan next_cursor dari halaman sebelumnya. Pakai mode sync yang sama (full atau incremental). Cursor finished goods memakai code sebagai kunci dan cursor outlet memakai slug; keduanya tidak saling cocok. Cursor yang tidak cocok, termasuk cursor finished goods dari sebelum S11 → 422 VALIDATION_ERROR (Cursor tidak valid).",
             "schema": {
               "type": "string"
             }
@@ -101,7 +101,7 @@
                         "next_cursor",
                         "server_time"
                       ],
-                      "description": "Satu halaman data. Full sync (tanpa updated_since) mengirim record aktif, urut slug. Incremental sync (dengan updated_since) mengirim semua perubahan, urut updated_at lalu slug. Incremental sync juga mengirim record yang dihapus (deleted_at terisi).",
+                      "description": "Satu halaman data. Full sync (tanpa updated_since) mengirim record aktif, urut code. Incremental sync (dengan updated_since) mengirim semua perubahan, urut updated_at lalu code. Incremental sync juga mengirim record yang dihapus (deleted_at terisi).",
                       "properties": {
                         "items": {
                           "type": "array",
@@ -236,7 +236,7 @@
             "name": "category_slug",
             "in": "query",
             "required": false,
-            "description": "Slug kategori dari filter-options. Slug yang tidak ada memberi hasil kosong.",
+            "description": "Slug kategori item dari filter-options. Slug yang tidak ada memberi hasil kosong.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -258,15 +258,13 @@
             "name": "status",
             "in": "query",
             "required": false,
-            "description": "Status produk. Tanpa nilai ini ERP mengirim semua status.",
+            "description": "Status item. Tanpa nilai ini ERP mengirim semua status. Nilai lain → 422 VALIDATION_ERROR.",
             "schema": {
               "type": "string",
               "enum": [
-                "PENDING",
                 "ACTIVE",
-                "FAVOURITE",
-                "DISCONTINUE",
-                "NEW_LAUNCHING"
+                "NEW_LAUNCHING",
+                "DISCONTINUE"
               ]
             }
           },
@@ -310,7 +308,7 @@
                         "page",
                         "take"
                       ],
-                      "description": "Satu halaman finished goods aktif, urut updated_at terbaru lebih dulu, lalu slug. Record yang dihapus tidak ada di daftar ini dan tidak masuk total.",
+                      "description": "Satu halaman finished goods aktif, urut updated_at terbaru lebih dulu, lalu code. Record yang dihapus tidak ada di daftar ini dan tidak masuk total.",
                       "properties": {
                         "items": {
                           "type": "array",
@@ -509,7 +507,7 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "description": "Isi dengan next_cursor dari halaman sebelumnya. Pakai mode sync yang sama (full atau incremental).",
+            "description": "Isi dengan next_cursor dari halaman sebelumnya. Pakai mode sync yang sama (full atau incremental). Cursor finished goods memakai code sebagai kunci dan cursor outlet memakai slug; keduanya tidak saling cocok. Cursor yang tidak cocok, termasuk cursor finished goods dari sebelum S11 → 422 VALIDATION_ERROR (Cursor tidak valid).",
             "schema": {
               "type": "string"
             }
@@ -1241,7 +1239,7 @@
                         "next_cursor",
                         "server_time"
                       ],
-                      "description": "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0 (termasuk negatif), urut fg_slug. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
+                      "description": "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0 (termasuk negatif), urut fg_code. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
                       "properties": {
                         "outlet": {
                           "$ref": "#/components/schemas/IntegrationOutletStockOutlet",
@@ -1252,7 +1250,7 @@
                           "items": {
                             "$ref": "#/components/schemas/IntegrationOutletStockItem"
                           },
-                          "description": "Stok per finished goods, urut fg_slug."
+                          "description": "Stok per finished goods, urut fg_code."
                         },
                         "last_updated_at": {
                           "type": [
@@ -1851,14 +1849,6 @@
       "IntegrationFG": {
         "type": "object",
         "properties": {
-          "slug": {
-            "type": "string",
-            "description": "ID stabil dari record. Pakai sebagai kunci upsert. Nilai tidak berubah bila nama berubah."
-          },
-          "code": {
-            "type": "string",
-            "description": "Kode SKU finished goods. Nilai tidak berubah."
-          },
           "name": {
             "type": "string",
             "description": "Nama record."
@@ -1871,17 +1861,6 @@
               "UNISEX"
             ],
             "description": "Target gender produk."
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "ACTIVE",
-              "FAVOURITE",
-              "DISCONTINUE",
-              "NEW_LAUNCHING"
-            ],
-            "description": "Status produk. ERP tetap mengirim produk DISCONTINUE."
           },
           "size": {
             "anyOf": [
@@ -1900,7 +1879,7 @@
               "string",
               "null"
             ],
-            "description": "Nama kategori. Null bila kategori tidak ada."
+            "description": "Nama kategori item. Null bila kategori tidak ada."
           },
           "unit": {
             "type": [
@@ -1941,14 +1920,26 @@
               }
             ],
             "description": "Waktu ERP menghapus record. Bila terisi, hapus atau sembunyikan record di sisi Anda."
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Kode SKU item finished goods. Pakai sebagai kunci upsert. Nilai tidak berubah. Baris ini tidak punya slug."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "NEW_LAUNCHING",
+              "DISCONTINUE"
+            ],
+            "description": "Status item: ACTIVE, NEW_LAUNCHING, atau DISCONTINUE. ERP tetap mengirim produk DISCONTINUE."
           }
         },
         "required": [
-          "slug",
-          "code",
           "name",
           "gender",
-          "status",
           "size",
           "category",
           "unit",
@@ -1956,20 +1947,20 @@
           "is_others",
           "created_at",
           "updated_at",
-          "deleted_at"
+          "deleted_at",
+          "code",
+          "status"
         ],
         "additionalProperties": false
       },
       "IntegrationFGPageRow": {
         "type": "object",
         "properties": {
-          "slug": {
-            "type": "string",
-            "description": "ID stabil dari record. Pakai sebagai kunci upsert. Nilai tidak berubah bila nama berubah."
-          },
           "code": {
             "type": "string",
-            "description": "Kode SKU finished goods. Nilai tidak berubah."
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Kode SKU item finished goods. Nilai tidak berubah. Baris ini tidak punya slug."
           },
           "name": {
             "type": "string",
@@ -2010,20 +2001,18 @@
           "status": {
             "type": "string",
             "enum": [
-              "PENDING",
               "ACTIVE",
-              "FAVOURITE",
-              "DISCONTINUE",
-              "NEW_LAUNCHING"
+              "NEW_LAUNCHING",
+              "DISCONTINUE"
             ],
-            "description": "Status produk. Daftar halaman mengirim semua status, termasuk DISCONTINUE."
+            "description": "Status item: ACTIVE, NEW_LAUNCHING, atau DISCONTINUE. Daftar halaman mengirim semua status, termasuk DISCONTINUE."
           },
           "category": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Nama kategori. Null bila kategori tidak ada."
+            "description": "Nama kategori item. Null bila kategori tidak ada."
           },
           "deleted_at": {
             "type": "null",
@@ -2031,7 +2020,6 @@
           }
         },
         "required": [
-          "slug",
           "code",
           "name",
           "size",
@@ -2070,7 +2058,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Kategori finished goods dari master ERP, urut name lalu slug. Maksimal 500. Pakai slug sebagai nilai category_slug."
+            "description": "Kategori item dari master ERP, urut name lalu slug. Maksimal 500. Pakai slug sebagai nilai category_slug."
           },
           "sizes": {
             "maxItems": 500,
@@ -2402,13 +2390,9 @@
       "IntegrationOutletStockItem": {
         "type": "object",
         "properties": {
-          "fg_slug": {
-            "type": "string",
-            "description": "ID stabil finished goods. Nilai sama dengan slug di katalog finished goods."
-          },
           "fg_code": {
             "type": "string",
-            "description": "Kode SKU finished goods. Nilai tidak berubah."
+            "description": "Kode SKU item finished goods. Nilai sama dengan code di katalog finished goods. Nilai tidak berubah."
           },
           "fg_name": {
             "type": "string",
@@ -2434,7 +2418,6 @@
           }
         },
         "required": [
-          "fg_slug",
           "fg_code",
           "fg_name",
           "qty",
