@@ -4,8 +4,8 @@ Reviewed commit: `179b912d6b50b9e3ba691d8b468e0919a629f650`. Author: Claude Code
 a new session. Target: the five files of `docs/modules/qc/lot-inspection/`.
 
 Verdict: REVISE (12 findings: 1 high, 8 medium, 3 low). The author checked every finding against the docs, and F3, F4, F5, F6, and
-F9 also against the code. All 12 are accepted. No fix is written yet: the open request of 2026-12-16 (README → Open questions)
-can change the base branch and the decision rules. The fixes go in one batch with that change, before round 2.
+F9 also against the code. All 12 are accepted. The fixes of F1–F11 are written on 2026-12-16, after this review. F6 is the assumption
+A15, which waits for the user. F12 moves to the plan when `feature-plan` writes it. Round 2 checks them.
 
 | ID | Severity | Finding | Disposition |
 |---|---|---|---|

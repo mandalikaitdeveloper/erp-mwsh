@@ -9,16 +9,19 @@ Base contracts: [count-decision-ux](../count-decision-ux/api.md),
 
 Status of every item in this file: planned (no plan yet). No permission key is added.
 
+> Pending (2026-12-16): the endpoints and errors of HOLD, the BA, and the samples (BR39, BR49–BR57) are not here yet.
+> Their design follows after the new `Ready` ([README](README.md#ready)).
+
 ## Endpoints
 
 QC. The consumers are the screens of [ui.md](ui.md).
 
 | Method | Path | Purpose | Permission | Success | Errors |
 |---|---|---|---|---|---|
-| GET | `/api/app/qc/incoming/:slug` | Detail with count lines, baris cacat, recommendation, and the PO remainder per lot | `qc:incoming:read` | 200 | 401, 403, 404 |
-| POST | `/api/app/qc/incoming/:slug/receive` | Compares each item with its own shipment (BR26) | `qc:incoming:receive` + PO category `receive` key | 201, 200 on a replay | as today |
-| POST | `/api/app/qc/incoming/:slug/counts` | Counts one lot from its boxes (BR1–BR25) | `qc:incoming:count` + PO category `receive` key | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
-| POST | `/api/app/qc/incoming/:slug/corrections` | A `COUNT` correction carries the new box entry (BR14) | `qc:incoming:count` + PO category `receive` key; other kinds as today | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
+| GET | `/api/app/qc/incoming/:slug` | Detail with count lines, baris cacat, recommendation, and the PO remainder per lot | `qc:incoming:read` + PO category `read` key | 200 | 401, 403, 404 |
+| POST | `/api/app/qc/incoming/:slug/receive` | Compares each item with its own shipment (BR26) | `qc:incoming:receive` + PO category `read` and `receive` keys | 201, 200 on a replay | as today |
+| POST | `/api/app/qc/incoming/:slug/counts` | Counts one lot from its boxes (BR1–BR25) | `qc:incoming:count` + PO category `read` and `receive` keys | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
+| POST | `/api/app/qc/incoming/:slug/corrections` | A `COUNT` correction carries the new box entry (BR14) | `qc:incoming:count` + PO category `read` and `receive` keys; other kinds as today | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
 | POST | `/api/app/qc/incoming/:slug/decisions` | Decides one lot with its baris cacat and photos (BR36–BR47) | `qc:incoming:decide` + PO category `read` key | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
 | GET | `/api/app/qc/incoming/:slug/defect-photos/:photoSlug` | New. Short-lived link of one photo. Consumer: Foto cacat dialog on the Incoming | `qc:incoming:read` + PO category `read` key | 200 | 401, 403, 404 |
 
@@ -34,6 +37,7 @@ Purchasing and the bell:
 | GET | `/api/app/purchase/po/:slug` | "Tindak Lanjut REJECT" with the baris cacat (BR48) | as today | 200 | as today |
 | GET | `/api/app/purchase/po/:slug/reject-followups/photos/:photoSlug` | New. Short-lived link of one photo. Consumer: Foto cacat dialog on the PO detail | any PO category `read` key (route), then the key of this PO (service) | 200 | 401, 403, 404 |
 | GET | `/api/app/me/notifications` | Rows of both events (BR34) | as today | 200 | as today |
+| GET, POST | `/api/app/me/notifications/unread-count`, `/api/app/me/notifications/:slug/read` | The number on the bell, and the read mark after a click (BR34). No change | as today | as today | as today |
 
 No list query gets a new filter or sort key.
 
@@ -69,7 +73,7 @@ The request changes from JSON to multipart, as `Terima Fisik` does. `decision_it
 | Part | Content | Limit |
 |---|---|---|
 | `payload` | One JSON text with the versions, the idempotency key, and the item | 256 KiB |
-| `photos` | Zero or more photos, in the order that the payload names | 30 files; 10 MiB per file; 100 MiB in total |
+| `photos` | Zero or more photos, in the order that the payload names | at most 30 files; 10 MiB per file; 100 MiB in total |
 
 `bodyLimit` is 101 MiB and runs before the body is parsed (S06, S22).
 
@@ -77,7 +81,8 @@ The request changes from JSON to multipart, as `Terima Fisik` does. `decision_it
   "Tidak ada cacat", the baris cacat, and the typed reason against the recommendation. The typed reject reason leaves it.
 - A decision has at most 50 baris cacat. Each one has its source (`SAMPLE` or `SORTING`), number, reason, and 1–5 photos.
 - A baris cacat names each photo in one of two ways: the position of a new file in `photos`, or the slug of an
-  earlier photo. Each new file is used exactly once.
+  earlier photo. Each new file and each earlier photo is named exactly once. New and earlier photos together are at most
+  30 per decision.
 - An earlier photo must belong to a corrected decision of the same lot. Another photo answers 422, and nothing is
   saved (AB11).
 - The server checks the file content, not the name or the sent type (S19). A PDF is refused.
@@ -86,7 +91,8 @@ The request changes from JSON to multipart, as `Terima Fisik` does. `decision_it
 First and later decisions of a lot (BR44):
 
 - The first decision is the one without an active decision that has a Jumlah cacat. It needs cacat sampel or the
-  tick, also when a decision from before the release exists.
+  tick, also when a decision from before the release exists. In that case the undecided quantity is the lot quantity of
+  the plan. When n unit is not below it, QC checks all of it (A15).
 - A later decision sends no cacat sampel, no tick, no plan key, and no version choice. The server uses the plan, Jumlah
   cacat, and recommendation of the first decision. It stores a copy of that plan with the new decision.
 
@@ -131,7 +137,7 @@ New or changed cases only.
 |---|---|---|
 | 422 | `VALIDATION_ERROR` | A typed or computed value in the body (AB1, AB5), a box rule (BR3–BR5, BR8, BR10, BR16), a missing reason (BR24, BR40), or a defect rule (BR36, BR44, BR45, BR47). `details` names the field of the line |
 | 422 | `QC_COUNT_CONFIRMATION_REQUIRED` | A counted quantity above 110% without the confirmation (BR25). `details` holds both quantities |
-| 422 | `QC_DEFECT_PHOTO_INVALID` | An earlier photo that is not from a corrected decision of this lot (AB11) |
+| 422 | `QC_DEFECT_PHOTO_INVALID` | An earlier photo that is not from a corrected decision of this lot (AB11), a photo named twice, or more than 30 photos |
 | 400 | `QC_QUANTITY_MISMATCH` | As today for `Terima Fisik`, with the new reference: above the own shipment without a reason, or above 110% of it (BR26) |
 | 400 | `VALIDATION_ERROR` | A decision that is not multipart, or without a readable `payload` |
 | 400 | `DOCUMENT_FILE_INVALID` | A photo that is not JPEG, PNG, or WebP (AB10). `details` names the part and the position |

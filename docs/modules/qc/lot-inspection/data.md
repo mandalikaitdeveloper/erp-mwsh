@@ -5,6 +5,9 @@ change. The CHECK constraints and triggers live only in the migration SQL (L261)
 
 Status of every item in this file: planned (no plan yet).
 
+> Pending (2026-12-16): HOLD, the BA, and the samples (BR39, BR49–BR57) have no table here yet. `REJECT_LOT` becomes `HOLD`.
+> Their design follows after the new `Ready` ([README](README.md#ready)).
+
 ## Model
 
 ```mermaid
@@ -86,16 +89,17 @@ reads call the same functions. They calculate with exact decimals, never with fl
 | Result | Rule |
 |---|---|
 | Contents of the box sisa | Remainder of Jumlah diterima ÷ Isi per box. The client sends only yes or no |
-| Normal boxes of a baris isi | Boxes − finding boxes − box sisa. Below 0 is refused (BR4, BR8) |
-| Counted quantity | Σ normal boxes × contents + box sisa + Σ finding boxes × contents (BR6) |
+| Normal boxes of a baris isi | Boxes − finding boxes − one box sisa when it exists. The weighed row with the mark "box sisa" is that box sisa, so it does not count as a finding box. Below 0 is refused (BR4, BR8, AC57) |
+| Counted quantity | Σ normal boxes × contents + box sisa + Σ finding boxes × contents (BR6). A weighed box sisa counts with the result of "Weighed box", not with its computed contents |
 | Reference of a weighed box | Isi per box, or the contents of the box sisa when QC marks the box as box sisa (A11) |
 | Weighed box | Difference within T: the reference counts. Otherwise the measured weight counts (BR18, BR19) |
 | Average warning | Average of the weights of the normal boxes of a baris isi below Isi per box. A marked box sisa is left out (BR21) |
 | Note, one baris isi | "n box kurang" or "n box lebih" against the full boxes that Jumlah diterima needs. Then "box sisa tidak ada", then each finding, each with its effect |
 | Note, two or more baris isi | One effect for all boxes together: the sum of the lines without findings − Jumlah diterima. Then each finding |
-| PO remainder for a surplus (BR24) | `max(net ordered − received − waiting Incoming − received but not counted + own Selisih, 0)`. "Own Selisih" removes the result of the lot's present count |
+| PO remainder for a surplus (BR24) | `max(net ordered − received − settled missing of the old flow − waiting Incoming − received but not counted + own Selisih, 0)`. "Own Selisih" removes the result of the lot's present count |
 | Sum of the baris cacat of a lot | All lines of its active decisions. The REJECT of an active decision from before the release counts as covered |
-| REJECT limit (BR47) | Total REJECT of the lot ≤ sum of the baris cacat, except when one decision rejects the whole lot |
+| REJECT limit (BR47) | Total REJECT of the lot ≤ sum of the baris cacat. Exception: after the save, the active decisions together reject the whole lot (AC56) |
+| Start values of a decision (BR38) | REJECT = sum of the baris cacat − REJECT of the active decisions, from 0 up to the undecided quantity. GOOD = undecided quantity − REJECT (AC49) |
 | Against "Terima" (BR40) | Total GOOD > lot quantity − sum of the baris cacat, or the whole lot is rejected |
 | Against "Tolak seluruh lot" (BR40) | Total GOOD > 0 |
 
@@ -145,5 +149,5 @@ Indexes: each foreign key of the four tables is the first column of its unique k
 get an index on their new link.
 
 Test data (L144, L290): `apps/api/src/test/setup.ts`, `apps/api/src/test/qc/qc.fixture.ts`, and
-`apps/api/src/test/purchase/tracking/tracking.fixture.ts` delete counts and decisions. They must first truncate the four
-tables and delete the notifications of the counts.
+`apps/api/src/test/purchase/tracking/tracking.fixture.ts` delete counts and decisions. Only the global reset in `setup.ts` truncates the four tables. A
+fixture that owns single POs (`tracking.fixture.ts:42-47`) removes only the rows and notifications of its own counts.
