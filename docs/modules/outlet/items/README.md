@@ -67,6 +67,9 @@ its URL (Decision 2026-12-08 items 4 and 6). Production gets the change only at 
 
 ## Codebase findings
 
+These findings describe the code before S10 (discovery, 2026-12-16, base `5eaa57f82`). The implemented behavior is in
+`## Business rules` (status `implemented`) and in `api.md`, `data.md`, and `flow.md`.
+
 - Upload preview and save check `product_code` against live `finish_goods.code`; an unknown code is an invalid row
   with the reason "Produk '<code>' tidak ditemukan"; a master change between preview and save is a 409
   (`outlet/upload/upload.service.ts:80-100, 167-178`). Both kinds (SALES, BARDAT) use the same service
