@@ -4,7 +4,7 @@ import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import prisma from "../../../../../config/prisma.js";
 import { CsvRecordLimitError, DecodeCsv, DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
-import { lockItemStockItems, lockItemStockOutlets, postItemStockEntries, readItemStockBalances } from "../../../../../lib/item-stock-ledger.js";
+import { integrationManagedLocationError, lockItemStockItems, lockItemStockOutlets, postItemStockEntries, readItemStockBalances } from "../../../../../lib/item-stock-ledger.js";
 import { logger } from "../../../../../lib/logger.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { escapeCell } from "../../../../../lib/table-report.js";
@@ -133,7 +133,8 @@ const readRows = (buffer: Buffer): RawRow[] => {
     return rows;
 };
 
-type OutletRow = { id: string; slug: string; code: string; name: string; deleted_at: Date | null };
+// `managed` (S11, BR16): the outlet has an active integration client. A preview writes nothing, so it reads the assignment without a lock.
+type OutletRow = { id: string; slug: string; code: string; name: string; deleted_at: Date | null; managed: boolean };
 type ItemRow = { id: string; sku: string; type: ItemType; deleted_at: Date | null };
 
 const dateText = (date: Date): string => date.toISOString().slice(0, 10);
@@ -162,6 +163,7 @@ const classifyBase = (
 
     if (!outlet) return refused(ITEM_STOCK_SALES_IMPORT_ROW_TEXT.OUTLET_UNKNOWN(base.outlet_code));
     if (outlet.deleted_at !== null) return refused(ITEM_STOCK_SALES_IMPORT_ROW_TEXT.OUTLET_IN_TRASH(base.outlet_code));
+    if (outlet.managed) return refused(ITEM_STOCK_SALES_IMPORT_ROW_TEXT.OUTLET_MANAGED);
     if (sku === null || !item) return refused(ITEM_STOCK_SALES_IMPORT_ROW_TEXT.SKU_UNKNOWN(base.sku));
     if (item.type !== "FG") return refused(ITEM_STOCK_SALES_IMPORT_ROW_TEXT.SKU_NOT_FG(base.sku));
     if (item.deleted_at !== null) return refused(ITEM_STOCK_SALES_IMPORT_ROW_TEXT.ITEM_IN_TRASH(base.sku));
@@ -216,10 +218,18 @@ export const preview = async (
     // One query for the outlets of every code and one for the items of every SKU, Trash included, so each row gets its own reason.
     const outletCodes = [...new Set(rows.map((row) => row.outletCell).filter((code) => code !== ""))];
     const skus = [...new Set(skuOf.filter((sku): sku is string => sku !== null))];
-    const [outlets, items]: [OutletRow[], ItemRow[]] = await Promise.all([
+    const [outletRows, items]: [Array<Omit<OutletRow, "managed">>, ItemRow[]] = await Promise.all([
         outletCodes.length === 0 ? [] : prisma.outlet.findMany({ where: { code: { in: outletCodes } }, select: { id: true, slug: true, code: true, name: true, deleted_at: true } }),
         skus.length === 0 ? [] : prisma.item.findMany({ where: { sku: { in: skus } }, select: { id: true, sku: true, type: true, deleted_at: true } }),
     ]);
+    // One more query for the outlets of the file that an integration client writes (BR16). The worker decides again under the lock.
+    const managedIds = new Set(outletRows.length === 0
+        ? []
+        : (await prisma.integrationStockLocation.findMany({
+            where: { outlet_id: { in: outletRows.map((outlet) => outlet.id) }, removed_at: null },
+            select: { outlet_id: true },
+        })).map((row) => row.outlet_id));
+    const outlets: OutletRow[] = outletRows.map((outlet) => ({ ...outlet, managed: managedIds.has(outlet.id) }));
     const outletByCode = new Map(outlets.map((outlet) => [outlet.code, outlet]));
     const itemBySku = new Map(items.map((item) => [item.sku, item]));
 
@@ -425,7 +435,9 @@ export const cancel = async (slug: string, body: RequestCancelItemStockSalesImpo
                 select: { outlet_id: true, item_id: true, qty: true },
                 orderBy: { id: "asc" },
             });
-            await lockItemStockOutlets(tx, rows.map((row) => row.outlet_id));
+            const lockedOutlets = await lockItemStockOutlets(tx, rows.map((row) => row.outlet_id));
+            // BR16: a cancel posts at the outlets, so an outlet of an integration client refuses it. Read after the share lock (L381).
+            if (lockedOutlets.some((outlet) => outlet.integration_client_id !== null)) throw integrationManagedLocationError();
             await lockItemStockItems(tx, rows.map((row) => row.item_id));
 
             // The reverse of a line is the line qty itself: a SALE (qty > 0) puts GOOD back, a CUSTOMER_RETURN (qty < 0) takes RETURN out.

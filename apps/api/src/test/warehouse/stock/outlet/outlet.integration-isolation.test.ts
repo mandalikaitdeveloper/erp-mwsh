@@ -95,20 +95,30 @@ describe("AC163: an integration stock document changes only the old fg_stocks ro
 });
 
 describe("BR21, BR87: an outlet adjust leaves the old outlet stock alone", () => {
-    test("an item stock adjust at the outlet writes no old fg_stocks row and no old stock movement", async () => {
-        const oldRows = () => prisma.fGStock.count({ where: { location_id: fx.outletId } });
-        const oldMovements = () => prisma.stockMovement.count({ where: { location_id: fx.outletId } });
+    // S11 (BR16): the fixture outlet is set on a client, so the ERP adjust is refused there. The adjust runs at a free outlet that has
+    // the same item stock; T13 reworks this file for the item ledger of the document.
+    test("an item stock adjust at a free outlet writes no old fg_stocks row and no old stock movement", async () => {
+        const free = await prisma.outlet.create({ data: { slug: "isd-outlet-free", code: "ISD-OUT-F", name: "ISD Outlet Free" } });
+        await postOutletStock(free.id, [{ itemId, delta: 5 }]);
+        const oldRows = () => prisma.fGStock.count({ where: { location_id: free.id } });
+        const oldMovements = () => prisma.stockMovement.count({ where: { location_id: free.id } });
         const rowsBefore = await oldRows();
         const movementsBefore = await oldMovements();
 
         const { data } = await adjust(
-            { item_id: itemId, outlet_slug: "isd-outlet", qty: -2, reason: "Penjualan uji", idempotency_key: randomUUID() },
+            { item_id: itemId, outlet_slug: "isd-outlet-free", qty: -2, reason: "Penjualan uji", idempotency_key: randomUUID() },
             ACTOR,
         );
 
         expect(data.movement).toMatchObject({ qty: 2, movement_type: "OUT" });
         expect(await oldRows()).toBe(rowsBefore);
         expect(await oldMovements()).toBe(movementsBefore);
-        expect(await goodQty(fx.fgIds.get(FG1)!, fx.outletId, "2026-11")).toBeNull();
+        expect(await goodQty(fx.fgIds.get(FG1)!, free.id, "2026-11")).toBeNull();
+    });
+
+    test("S11 BR16: the same adjust at the outlet of the client answers 409", async () => {
+        await expect(
+            adjust({ item_id: itemId, outlet_slug: "isd-outlet", qty: -2, reason: "Penjualan uji", idempotency_key: randomUUID() }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 409, code: "STOCK_LOCATION_INTEGRATION_MANAGED" });
     });
 });

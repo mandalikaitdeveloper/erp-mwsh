@@ -4,7 +4,13 @@ import { addPeriodMonths } from "@erp/shared/lib/period-month";
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
-import { assertItemStockCovers, lockItemStockItems, lockItemStockOutlets, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
+import {
+    assertItemStockCovers,
+    integrationManagedLocationError,
+    lockItemStockItems,
+    lockItemStockOutlets,
+    postItemStockEntries,
+} from "../../../../../lib/item-stock-ledger.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { escapeLike } from "../../../../../lib/sql-like.js";
@@ -64,8 +70,8 @@ import type {
 
 // Outlet item stock (docs/modules/warehouse/item-stock/api.md → S7f delta; flow.md → S7f; README BR76, BR81, BR82, BR84; ADR 0028).
 // An outlet is the second location kind of item stock: FG items, GOOD and RETURN only. The reads use the item stock tables, the outlet
-// table, and the item table only (BR21, BR87): the old outlet stock and the integration link never join in. An outlet that an
-// integration client manages is listed and writable here (BR84).
+// table, and the item table only (BR21, BR87): the old outlet stock never joins in. An outlet that an integration client manages is listed
+// here, but its adjust and condition writes are refused (S11 BR16; it replaces BR84).
 
 const decimalOf = (text: string | undefined): Prisma.Decimal => new Prisma.Decimal(text ?? 0);
 
@@ -240,6 +246,8 @@ export async function adjust(body: RequestItemStockOutletAdjustDTO, actor: Outle
             if (!outlet) throw outletNotFound();
             // Only a live outlet takes item stock (BR76).
             if (outlet.deleted_at) throw outletInvalid();
+            // BR16: an outlet that an integration client writes takes no ERP adjust. Read after the share lock (L381).
+            if (outlet.integration_client_id !== null) throw integrationManagedLocationError();
             assertFgItem(item);
             const { sku } = await tx.item.findUniqueOrThrow({ where: { id: body.item_id }, select: { sku: true } });
 
@@ -377,6 +385,8 @@ export async function createCondition(body: RequestItemStockOutletConditionDTO, 
 
             if (!outlet) throw outletNotFound();
             if (outlet.deleted_at) throw outletInvalid();
+            // BR16: refused at a managed outlet, read after the share lock (L381).
+            if (outlet.integration_client_id !== null) throw integrationManagedLocationError();
             assertFgItem(item);
 
             // The server sets the actor, the status, and the version. The conditions are fixed by the route (BR80).
@@ -502,6 +512,8 @@ export async function reverseCondition(slug: string, body: RequestItemStockOutle
             });
             assertOutletReversible(original, body.expected_version);
             if (!outlet || outlet.deleted_at) throw outletInvalid();
+            // BR16: the reversal of a move made before the assignment is refused too (AC22), read after the share lock (L381).
+            if (outlet.integration_client_id !== null) throw integrationManagedLocationError();
             if (!item || item.deleted_at) throw itemNotFound();
 
             const reversal = await tx.itemStockConditionDocument.create({
