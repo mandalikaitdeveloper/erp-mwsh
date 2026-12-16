@@ -34,3 +34,7 @@ Reviewed commit: `279c10df1`. Same reviewer, a new session. Verdict: **REVISE**.
 Reviewed commit: `b93bc09ea` (code head `d3c138d9a`). Same reviewer, a new session. The round also holds the CODE review of the fix.
 Verdict: **APPROVED**, no finding. qa2-1 is closed.
 After the reviewed commit, `7cf984412` shortened two sentences of lesson L545 to pass the lessons check. No rule, code, or report changed.
+
+## Round 4
+
+Reviewed commit: `fd5c5ddb0`, docs only since round 3. Verdict: **APPROVED**, no finding.
