@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { countBoxText, countBreakdown, isCountableLot, signedQty } from "@/features/qc/incoming/incoming-count-forms";
+import { countBoxText, countBreakdown, isCountableLot } from "@/features/qc/incoming/incoming-count-forms";
+import { formatSignedQuantity } from "@/lib/utils";
 
 describe("isCountableLot", () => {
   const lot = {
@@ -50,9 +51,9 @@ describe("countBreakdown", () => {
   });
 });
 
-describe("signedQty", () => {
+describe("formatSignedQuantity", () => {
   test.each([[60, "+60 PCS"], [-2, "−2 PCS"], [0, "0 PCS"]])("%s reads %s", (value, expected) => {
-    expect(signedQty(value, "PCS")).toBe(expected);
+    expect(formatSignedQuantity(value, "PCS")).toBe(expected);
   });
 });
 

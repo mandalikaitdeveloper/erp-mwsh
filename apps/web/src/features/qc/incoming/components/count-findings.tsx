@@ -4,9 +4,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
+import { formatSignedQuantity } from "@/lib/utils";
 import { QC_COUNT_MAX_FINDINGS } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { QCFormError, qty } from "../../components/qc-ui";
-import { signedQty } from "../incoming-count-forms";
 import type { CountFormReading, CountFormValues } from "../incoming-count-form.schema";
 import { COUNT_FIELD_CLASS } from "./count-box-lines";
 
@@ -40,7 +40,7 @@ export function CountFindings({ form, reading, unit }: { form: UseFormReturn<Cou
               className={COUNT_FIELD_CLASS} error={error?.box_count} />
             <InputForm name={`findings.${index}.content_qty`} control={form.control} label="Isi Sebenarnya" inputMode="decimal" autoComplete="off" required
               suffix={unit && <span className="text-xs text-muted-foreground">{unit}</span>} className={COUNT_FIELD_CLASS} error={error?.content_qty} />
-            <p className="self-center text-sm font-semibold tabular-nums text-foreground sm:pt-5">{effect === undefined ? "—" : signedQty(effect, unit)}</p>
+            <p className="self-center text-sm font-semibold tabular-nums text-foreground sm:pt-5">{effect === undefined ? "—" : formatSignedQuantity(effect, unit)}</p>
             <Button type="button" variant="ghost" size="icon" className="justify-self-end max-sm:size-11 sm:mt-5" aria-label={`Hapus temuan ${index + 1}`}
               onClick={() => {
                 remove(index);

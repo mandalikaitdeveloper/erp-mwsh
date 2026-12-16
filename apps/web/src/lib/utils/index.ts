@@ -71,6 +71,10 @@ export function formatQuantity(value?: number | null, decimals = 2) {
     }).format(value);
 }
 
+/** A difference with its sign: "+60", "−2", or "0", with the unit. */
+export const formatSignedQuantity = (value: number, unit?: string | null): string =>
+    `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatQuantity(Math.abs(value))}${unit ? ` ${unit}` : ""}`;
+
 export function formatPercent(value?: number | null, decimals = 2) {
     if (value === null || value === undefined || Number.isNaN(value)) {
         return "–";

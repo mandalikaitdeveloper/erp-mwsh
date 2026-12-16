@@ -12,10 +12,6 @@ export const countLots = (incoming: ResponseQCIncomingDTO): CountLot[] =>
     lot_code: lot.lot_code, label: `${item.rm.name} · ${lot.lot_code}`, countable: isCountableLot(lot),
   })));
 
-/** "+60", "−2", or "0", with the unit. */
-export const signedQty = (value: number, unit?: string | null): string =>
-  `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatQuantity(Math.abs(value))}${unit ? ` ${unit}` : ""}`;
-
 type BreakdownLine = {
   box_content_qty: number;
   normal_box_count: number;

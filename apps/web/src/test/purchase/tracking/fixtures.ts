@@ -212,3 +212,22 @@ export const deliveryList = (items: Record<string, unknown>[] = [delivery()], ov
     take: 50,
     ...overrides,
 });
+
+/** One item of a shipment with the result of `Terima Fisik` and the count (lot-inspection BR32). `result` null = not received. */
+export const countedItem = (quantity: number, result: { received: number; counted: number | null; lots?: Array<Record<string, unknown>> } | null, overrides: Record<string, unknown> = {}) => ({
+    po_item_slug: "item-a",
+    rm_code: "RM-A",
+    rm_name: "KARTU GARANSI",
+    unit: "Pcs",
+    quantity,
+    count_result: result && {
+        received_qty: result.received,
+        counted_qty: result.counted,
+        difference_qty: result.counted === null ? null : result.counted - quantity,
+        lots: result.lots ?? [],
+    },
+    ...overrides,
+});
+
+/** One counted lot of `countedItem`. */
+export const countedLot = (overrides: Record<string, unknown> = {}) => ({ lot_code: "LOT-0012", note: null, opened_box_reason: null, over_receipt_reason: null, ...overrides });

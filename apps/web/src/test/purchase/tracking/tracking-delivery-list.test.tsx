@@ -191,7 +191,7 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
 
     test("shows the columns of ui.md, the PO number first", () => {
         renderList();
-        expect(headers()).toEqual(["Nomor PO", "Supplier", "Metode", "Referensi", "Tanggal Kirim", "Lama Kirim", "ETA", "ATA", "Ketepatan", "Status"]);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "Metode", "Referensi", "Tanggal Kirim", "Lama Kirim", "ETA", "ATA", "Ketepatan", "Status", "Hasil QC"]);
     });
 
     test("AC33: shows a row with ship date, transit days, ETA, no ATA, and the status", () => {
@@ -207,6 +207,7 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
         expect(cells[7]?.textContent).toBe("-");
         expect(cells[8]?.textContent).toBe("-");
         expect(cells[9]?.textContent).toBe("Dalam Perjalanan");
+        expect(cells[10]?.textContent).toBe("-");
     });
 
     test("AC33: two shipments of one PO show as two rows with their ETA, ATA, and late days", () => {
@@ -351,5 +352,19 @@ describe("PO Delivery: page", () => {
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO Delivery");
         expect(document.title).toBe(`${brand.name} — PO Delivery`);
         expect(screen.queryByRole("button", { name: /Tambah|Buat/ })).toBeNull();
+    });
+});
+
+describe("PO Delivery: column Hasil QC (lot-inspection BR31)", () => {
+    test.each([
+        ["AC31, AC35, AC55: a surplus", ["SURPLUS"], "Ada kelebihan"],
+        ["AC32: a surplus above 10%", ["SURPLUS_OVER_TOLERANCE"], "Kelebihan lebih dari 10%"],
+        ["AC33: a shortage", ["SHORTAGE"], "Ada kekurangan"],
+        ["two items with different flags", ["SURPLUS", "SHORTAGE"], "Ada kelebihanAda kekurangan"],
+        ["AC34, AC36: no flag", [], "-"],
+    ])("%s", (_name, quantity_flags, text) => {
+        feed = feedOf(parseList([delivery({ quantity_flags })]));
+        renderList({ tab: "all" });
+        expect(cellsOfRow(1)[10]?.textContent).toBe(text);
     });
 });

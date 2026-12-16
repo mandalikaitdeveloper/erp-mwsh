@@ -7,13 +7,13 @@ import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import { formatQuantity } from "@/lib/utils";
+import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import type { QCCountItemInputDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
 import { showQCApiError } from "../../qc-form";
 import { QCFormError, qty } from "../../components/qc-ui";
 import { blankCountValues, countFormPath, countFormSchema, growWeights, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
-import { countBreakdown, signedQty, type CountLot } from "../incoming-count-forms";
+import { countBreakdown, type CountLot } from "../incoming-count-forms";
 import { terminalIncomingError } from "../incoming-errors";
 import type { CountCommand, CountRecovery } from "../use.incoming-count";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
@@ -159,7 +159,7 @@ export function CountLotDialog({ title, description, saveLabel, lots, lot, onLot
           {notice}
           <QCFormError message={errors.root?.message} />
         </div>}
-        summary={waiting ? null : <>Hasil hitung {qty(summary?.counted_qty, summary ? lot.unit : null)} · Selisih {summary ? signedQty(summary.difference_qty, lot.unit) : "—"}</>}
+        summary={waiting ? null : <>Hasil hitung {qty(summary?.counted_qty, summary ? lot.unit : null)} · Selisih {summary ? formatSignedQuantity(summary.difference_qty, lot.unit) : "—"}</>}
         actions={<LotSaveActions saveLabel={saveLabel} onSaveStay={hasNext ? () => void save("close")() : undefined} busy={busy} waiting={waiting}
           uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} />}
       >

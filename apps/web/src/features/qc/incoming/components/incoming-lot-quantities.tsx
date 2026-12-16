@@ -1,8 +1,8 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatSignedQuantity } from "@/lib/utils";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
-import { signedQty } from "../incoming-count-forms";
 import { IncomingLotStatus } from "./incoming-lot-status";
 import { IncomingSamplingPlan } from "./incoming-sampling-plan";
 
@@ -51,7 +51,7 @@ export function IncomingLotQuantities({ item, direct }: { item: Item; direct: bo
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>
-                {difference === null ? "—" : <span className={difference !== 0 ? "font-semibold tabular-nums text-warning" : "tabular-nums"}>{signedQty(difference, uom)}</span>}
+                {difference === null ? "—" : <span className={difference !== 0 ? "font-semibold tabular-nums text-warning" : "tabular-nums"}>{formatSignedQuantity(difference, uom)}</span>}
               </TableCell>
               <TableCell className="whitespace-normal text-right max-md:col-span-2">
                 <span className="block text-left text-xs text-muted-foreground md:hidden">Rencana Sampling</span>

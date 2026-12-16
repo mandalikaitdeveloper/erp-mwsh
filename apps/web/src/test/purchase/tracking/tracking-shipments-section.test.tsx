@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ResponsePurchaseTrackingShipmentSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { formatTrackingDate } from "@/features/purchase/tracking/tracking-format";
-import { shipment } from "./fixtures";
+import { countedItem, countedLot, shipment } from "./fixtures";
 import { WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 let shipmentsData: unknown;
@@ -171,5 +171,71 @@ describe("shipment card steps and ATA (AC2, AC21)", () => {
         expect(screen.getByText("Terlambat 4 hari").className).toContain("bg-warning/10");
         expect(screen.getByText("ETA belum diisi").className).toContain("bg-muted");
         expect(screen.getByText("Belum dikirim").className).toContain("bg-muted");
+    });
+});
+
+describe("shipment item table: received and counted (lot-inspection BR32, BR33)", () => {
+    const show = (...shipments: Record<string, unknown>[]) => {
+        shipmentsData = { items: shipments.map(parse), total: shipments.length, page: 1, take: 10 };
+        view(WITH_QC);
+    };
+    /** The values of the item row by column, without the labels of the narrow view. */
+    const valuesOf = (reference: string, index = 1): Record<string, string> => {
+        const table = within(within(screen.getByRole("article", { name: `Pengiriman ${reference}` })).getByRole("table"));
+        const cells = within(table.getAllByRole("row")[index] as HTMLElement).getAllByRole("cell");
+        return Object.fromEntries(table.getAllByRole("columnheader").map((header, position) => {
+            const label = header.textContent ?? "";
+            const text = cells[position]?.textContent ?? "";
+            return [label, text.startsWith(label) && label !== "Item" ? text.slice(label.length) : text];
+        }));
+    };
+    const arrived = { arrived_on: "2026-12-15T00:00:00.000Z", is_received: true };
+
+    test("AC37: Udara shows Dikirim, Diterima, Hasil hitung, Selisih, the note, and the typed reason", () => {
+        show({
+            slug: "ship-air", reference: "Udara", ...arrived,
+            items: [countedItem(1800, { received: 1800, counted: 1860, lots: [countedLot({ note: "2 box lebih (+60)", over_receipt_reason: "Supplier kirim 2 box tambahan" })] })],
+        });
+        expect(valuesOf("Udara")).toEqual({
+            Item: "KARTU GARANSI",
+            Dikirim: "1.800 Pcs",
+            Diterima: "1.800 Pcs",
+            "Hasil hitung": "1.860 Pcs",
+            Selisih: "+60 Pcs",
+            Catatan: "2 box lebih (+60)Alasan jumlah melebihi sisa PO: Supplier kirim 2 box tambahan",
+        });
+    });
+
+    test("AC38: Laut on the way shows Belum dihitung, and no Diterima, Selisih, or Ada kekurangan", () => {
+        show({ slug: "ship-sea", reference: "Laut", items: [countedItem(7200, null)] });
+        expect(valuesOf("Laut")).toEqual({ Item: "KARTU GARANSI", Dikirim: "7.200 Pcs", Diterima: "–", "Hasil hitung": "Belum dihitung", Selisih: "–", Catatan: "–" });
+        expect(screen.queryByText(/kekurangan/i)).toBeNull();
+    });
+
+    test("BR33: a received shipment that QC did not count shows Diterima and Belum dihitung", () => {
+        show({ slug: "ship-sea", reference: "Laut", ...arrived, items: [countedItem(7200, { received: 7100, counted: null })] });
+        expect(valuesOf("Laut")).toMatchObject({ Diterima: "7.100 Pcs", "Hasil hitung": "Belum dihitung", Selisih: "–" });
+    });
+
+    test("AC34: a closed shortage still shows −40", () => {
+        show({ slug: "ship-air", reference: "Udara", ...arrived, items: [countedItem(1800, { received: 1800, counted: 1760 })] });
+        expect(valuesOf("Udara").Selisih).toBe("−40 Pcs");
+    });
+
+    test("AC35: each shipment shows its own difference, +60 and −30", () => {
+        show(
+            { slug: "ship-air", reference: "Udara", ...arrived, items: [countedItem(1800, { received: 1800, counted: 1860 })] },
+            { slug: "ship-sea", reference: "Laut", ...arrived, items: [countedItem(7200, { received: 7200, counted: 7170 })] },
+        );
+        expect(valuesOf("Udara").Selisih).toBe("+60 Pcs");
+        expect(valuesOf("Laut").Selisih).toBe("−30 Pcs");
+    });
+
+    test("an exact count shows 0, and two lots name their lot code", () => {
+        show({
+            slug: "ship-air", reference: "Udara", ...arrived,
+            items: [countedItem(1800, { received: 1800, counted: 1800, lots: [countedLot({ note: "1 box kurang 5" }), countedLot({ lot_code: "LOT-0013", opened_box_reason: "Gudang penuh" })] })],
+        });
+        expect(valuesOf("Udara")).toMatchObject({ Selisih: "0 Pcs", Catatan: "LOT-00121 box kurang 5LOT-0013Alasan box dibuka kurang dari minimal: Gudang penuh" });
     });
 });

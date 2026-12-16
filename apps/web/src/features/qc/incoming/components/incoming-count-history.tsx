@@ -1,9 +1,9 @@
 import { AlertTriangle } from "lucide-react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatQuantity } from "@/lib/utils";
+import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
-import { countBoxText, signedQty } from "../incoming-count-forms";
+import { countBoxText } from "../incoming-count-forms";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
@@ -41,7 +41,7 @@ function CountLine({ count, uom }: { count: Count; uom: string | null }) {
     <span className="flex flex-col gap-0.5">
       <span>
         Hitung {formatBusinessDate(count.occurred_on)}: <strong>{qty(count.actual_qty, uom)}</strong>
-        {counted && <>, selisih <span className={difference === 0 ? undefined : "font-semibold text-warning"}>{signedQty(difference, uom)}</span></>} · {count.created_by}
+        {counted && <>, selisih <span className={difference === 0 ? undefined : "font-semibold text-warning"}>{formatSignedQuantity(difference, uom)}</span></>} · {count.created_by}
       </span>
       <CountBoxes count={count} uom={uom} />
       {count.note && <span className="block break-words">Catatan: {count.note}</span>}
