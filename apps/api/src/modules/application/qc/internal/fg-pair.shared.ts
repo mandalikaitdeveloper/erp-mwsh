@@ -19,6 +19,7 @@ export async function resolvePairedFgs(tx: QCClient, rmIds: readonly string[]): 
     return byRm;
 }
 
+export const LOT_FG_DELETED_MESSAGE = "FG lot Kertas Tester sudah dihapus; pulihkan FG itu dulu";
 const fgSourceUnclear = () => new ConflictError(
     "FG asal lot Kertas Tester tidak dapat dipastikan karena pasangannya berubah. Selisihnya diselesaikan lewat stok opname gudang tujuan", "FG_PAIR_INVALID",
 );
@@ -79,7 +80,7 @@ export async function resolveLotFgs(tx: QCClient, lots: readonly FgLot[], source
     const fgs = sourceGroupId ? await postedFgs(tx, lots, sourceGroupId) : await receiptFgs(tx, lots);
     const ids = [...new Set(lots.map((lot) => fgs.get(lot.id)!))];
     if (await tx.finishGood.count({ where: { id: { in: ids }, deleted_at: null } }) !== ids.length) {
-        throw new ConflictError("FG lot Kertas Tester sudah dihapus; pulihkan FG itu dulu", "FG_PAIR_INVALID");
+        throw new ConflictError(LOT_FG_DELETED_MESSAGE, "FG_PAIR_INVALID");
     }
     return fgs;
 }
