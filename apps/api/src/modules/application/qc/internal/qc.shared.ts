@@ -283,7 +283,11 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
     await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
     return tx.qCLot.findMany({
         where: { id: { in: unique } },
-        include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true, coverage_rule: true } } },
+        include: {
+            receive_corrections: { select: { id: true } },
+            incoming: { select: { destination_kind: true, coverage_rule: true } },
+            incoming_item: { select: { destination_kind: true } },
+        },
         orderBy: { id: "asc" },
     });
 }
