@@ -9,7 +9,7 @@ import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/fore
 import { discard, upsert } from "../../../modules/application/prodev/work-order/work-order.service.js";
 import { setCorrections } from "../../../modules/application/prodev/recommendation/recommendation.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
+import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
 
@@ -121,24 +121,25 @@ describe("RM save and reset (BR22)", () => {
 
 describe("Prodev upsert, discard, and corrections (BR22)", () => {
   async function seedProdev() {
-    const rm = await createProdevRm("gate1");
-    const { projection } = await seedProjection("Gate1", [{ key: "GT1", bom: [{ rm, quantity: 1 }] }]);
-    const wo = await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 10 });
+    // S9a: the Work Orders and corrections of a Projection are keyed by the component item.
+    const rm = await createRmItem("gate1");
+    const { projection } = await seedProjection("Gate1", [{ key: "GT1", bom: [{ component: rm, quantity: 1 }] }]);
+    const wo = await createProdevWorkOrder({ itemId: rm.id, projectionId: projection.id, quantity: 10 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
     const maker = await createSigner("MakerA");
     return { rm, projection, wo, unit, maker };
   }
-  const upsertBody = (rmSlug: string, quantity: number, wo: { id: number; version: number } | null) => ({
+  const upsertBody = (itemId: string, quantity: number, wo: { id: number; version: number } | null) => ({
     idempotency_key: randomUUID(),
-    rows: [{ rm_slug: rmSlug, month: LAUNCH.month, year: LAUNCH.year, quantity, expected_work_order_id: wo?.id ?? null, expected_version: wo?.version ?? 0 }],
+    rows: [{ item_id: itemId, month: LAUNCH.month, year: LAUNCH.year, quantity, expected_work_order_id: wo?.id ?? null, expected_version: wo?.version ?? null }],
   });
 
   test("DRAFT unit: upsert, correction, and discard work as before", async () => {
     const { rm, projection, wo } = await seedProdev();
 
-    const result = await upsert(projection.id, upsertBody(rm.slug, 30, wo), { id: "a", email: FERNANDO });
+    const result = await upsert(projection.id, upsertBody(rm.id, 30, wo), { id: "a", email: FERNANDO });
     expect(result.result.results[0]).toMatchObject({ action: "UPDATED", quantity: 30 });
-    await setCorrections(projection.id, { rows: [{ rm_slug: rm.slug, quantity: 40, reason: "x", version: 0 }] }, FERNANDO);
+    await setCorrections(projection.id, { rows: [{ item_id: rm.id, quantity: 40, reason: "x", version: 0 }] }, FERNANDO);
     await discard(projection.id, { rows: [{ work_order_id: wo.id, expected_version: result.result.results[0]!.version }] }, FERNANDO);
 
     expect(await current(wo.id)).toBeNull();
@@ -148,9 +149,9 @@ describe("Prodev upsert, discard, and corrections (BR22)", () => {
     const { rm, projection, wo, unit, maker } = await seedProdev();
     await makerSign(unit, maker);
 
-    await expect(upsert(projection.id, upsertBody(rm.slug, 30, wo), { id: "a", email: FERNANDO })).rejects.toMatchObject(LOCKED);
+    await expect(upsert(projection.id, upsertBody(rm.id, 30, wo), { id: "a", email: FERNANDO })).rejects.toMatchObject(LOCKED);
     await expect(discard(projection.id, { rows: [{ work_order_id: wo.id, expected_version: wo.version }] }, FERNANDO)).rejects.toMatchObject(LOCKED);
-    await expect(setCorrections(projection.id, { rows: [{ rm_slug: rm.slug, quantity: 40, reason: "x", version: 0 }] }, FERNANDO)).rejects.toMatchObject(LOCKED);
+    await expect(setCorrections(projection.id, { rows: [{ item_id: rm.id, quantity: 40, reason: "x", version: 0 }] }, FERNANDO)).rejects.toMatchObject(LOCKED);
 
     expect(Number((await current(wo.id))?.quantity)).toBe(10);
     expect(await prisma.prodevRecommendationCorrection.count({ where: { projection_id: projection.id } })).toBe(0);
@@ -164,8 +165,8 @@ describe("Prodev upsert, discard, and corrections (BR22)", () => {
     await makerSign(unit, maker);
     await approverSign(unit, approver);
 
-    await expect(upsert(projection.id, upsertBody(rm.slug, 30, (await current(wo.id))!), { id: "a", email: FERNANDO })).rejects.toMatchObject(LOCKED);
-    await expect(setCorrections(projection.id, { rows: [{ rm_slug: rm.slug, quantity: 40, reason: "x", version: 0 }] }, FERNANDO)).rejects.toMatchObject(LOCKED);
+    await expect(upsert(projection.id, upsertBody(rm.id, 30, (await current(wo.id))!), { id: "a", email: FERNANDO })).rejects.toMatchObject(LOCKED);
+    await expect(setCorrections(projection.id, { rows: [{ item_id: rm.id, quantity: 40, reason: "x", version: 0 }] }, FERNANDO)).rejects.toMatchObject(LOCKED);
   });
 
   test("a stale maker sign-off is DRAFT again: the writers work (A8)", async () => {
@@ -173,7 +174,7 @@ describe("Prodev upsert, discard, and corrections (BR22)", () => {
     await makerSign(unit, maker);
     await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { quantity: 11, version: { increment: 1 } } });
 
-    const result = await upsert(projection.id, upsertBody(rm.slug, 30, (await current(wo.id))!), { id: "a", email: FERNANDO });
+    const result = await upsert(projection.id, upsertBody(rm.id, 30, (await current(wo.id))!), { id: "a", email: FERNANDO });
 
     expect(result.result.results[0]?.quantity).toBe(30);
   });

@@ -71,6 +71,6 @@ export const deleteHandler = async (c: ProdevContext) => {
 export const finishHandler = async (c: ProdevContext) => {
     const { id } = getValidated<ParamProdevProjectionDTO>(c, "param");
     const result = await finishService.finish(id, actorEmail(c));
-    await logActivity(c, "UPDATE", `Finished Prodev Projection ${id}: ${result.member_count} FG are now ACTIVE`);
+    await logActivity(c, "UPDATE", `Finished Prodev Projection ${id}: ${result.member_count} FG items are now ACTIVE`);
     return sendSuccess(c, result, 200);
 };

@@ -10,7 +10,7 @@ export type MemberSpec = {
   /** Unique per test file; becomes part of the member SKU. */
   key: string;
   size?: number;
-  bom: Array<{ component: { id: string }; quantity: number; use_size_calc?: boolean }>;
+  bom: Array<{ component: { id: string }; quantity: number; use_size_calc?: boolean; unit_id?: number | null }>;
 };
 
 /**
@@ -40,7 +40,10 @@ export async function seedProjection(group: string, specs: MemberSpec[], horizon
     members: members.map(({ spec, reference, item }) => ({
       item_id: item.id,
       reference_item_id: reference.id,
-      bom: spec.bom.map((line) => ({ component_item_id: line.component.id, quantity: line.quantity, use_size_calc: line.use_size_calc ?? false })),
+      bom: spec.bom.map((line) => ({
+        component_item_id: line.component.id, quantity: line.quantity, use_size_calc: line.use_size_calc ?? false,
+        ...(line.unit_id === undefined ? {} : { unit_id: line.unit_id }),
+      })),
     })),
   }, ACTOR);
   return { projection, members: members.map((member) => member.item) };

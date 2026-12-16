@@ -3,9 +3,9 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadUnitContent, loadUnitContents, unitKeyOf, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { computeUnitStage, computeUnitStages } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
-import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
+import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { ACTOR, OTHER_MONTH, PERIOD, cleanupSignOff, createRm, createWorkOrder, releaseUnitsOf, setCorrection, submitUnitsOf } from "./sign-off.fixtures.js";
+import { ACTOR, OTHER_MONTH, PERIOD, cleanupSignOff, createItemRm, createRm, createWorkOrder, releaseUnitsOf, setCorrection, submitUnitsOf } from "./sign-off.fixtures.js";
 
 // BR9, BR27: the batch readers give the same content, fingerprint, and stage as a read of each unit alone.
 async function cleanup() {
@@ -22,12 +22,14 @@ describe("batched unit content and stage", () => {
     await createWorkOrder(ffo.id, 10);
     await createWorkOrder(ffo.id, 11, { period: OTHER_MONTH });
     await createWorkOrder(local.id, 20);
-    await createWorkOrder(local.id, 30, { source: "DISCONTINUE" });
+    await createWorkOrder((await createItemRm("BAT2D", "FP_LOCAL")).id, 30, { source: "DISCONTINUE" });
     await setCorrection(ffo.id, 5, "tidak dihitung");
-    const rm = await createProdevRm("bat3");
-    const { projection } = await seedProjection("Bat3", [{ key: "BAT3", bom: [{ rm, quantity: 1 }] }]);
-    await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 100 });
-    await prisma.prodevRecommendationCorrection.create({ data: { projection_id: projection.id, rm_id: rm.id, quantity: new Prisma.Decimal(9), reason: "r", created_by: ACTOR } });
+    const component = await createRmItem("bat3");
+    const { projection } = await seedProjection("Bat3", [{ key: "BAT3", bom: [{ component, quantity: 1 }] }]);
+    await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
+    await prisma.prodevRecommendationCorrection.create({
+      data: { projection_id: projection.id, item_id: component.id, item_type: "RM", quantity: new Prisma.Decimal(9), reason: "r", created_by: ACTOR },
+    });
     const units: SignOffUnit[] = [
       { scope: "RM_GROUP", group: "FFO", ...PERIOD },
       { scope: "RM_GROUP", group: "FFO", ...OTHER_MONTH },

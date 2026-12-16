@@ -19,6 +19,6 @@ export const correctionsHandler = async (c: ProdevContext) => {
     const { id } = getValidated<ParamProdevProjectionDTO>(c, "param");
     const body = getValidated<RequestProdevCorrectionsDTO>(c, "json");
     const result = await recommendationService.setCorrections(id, body, c.get("user").email);
-    await logActivity(c, "UPDATE", `Set Prodev recommendation corrections of Projection ${id}: ${result.items.length} RM`);
+    await logActivity(c, "UPDATE", `Set Prodev recommendation corrections of Projection ${id}: ${result.items.length} items`);
     return sendSuccess(c, result, 200);
 };

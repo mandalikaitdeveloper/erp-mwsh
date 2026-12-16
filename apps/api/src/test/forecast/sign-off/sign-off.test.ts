@@ -5,11 +5,11 @@ import * as s3Lib from "../../../lib/s3.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { loadApprovers, revokeSignOff, signOff, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
+import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { holdLock } from "../../fixtures/race.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createExcludedRm, createItemRm, createRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
+  PERIOD, approve, cleanupSignOff, createExcludedRm, createItemRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
 } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -88,12 +88,12 @@ describe("sign (BR1, BR4)", () => {
 
   test("AC4: a Prodev sign-off of one Projection leaves the other Projection unsigned", async () => {
     const manager = await createSigner("Manager", { signature: true });
-    const rm1 = await createProdevRm("sg1");
-    const rm2 = await createProdevRm("sg2");
-    const { projection: p1 } = await seedProjection("Sg1", [{ key: "SG1", bom: [{ rm: rm1, quantity: 1 }] }]);
-    const { projection: p2 } = await seedProjection("Sg2", [{ key: "SG2", bom: [{ rm: rm2, quantity: 1 }] }]);
-    await createProdevWorkOrder({ rmId: rm1.id, projectionId: p1.id, quantity: 10 });
-    await createProdevWorkOrder({ rmId: rm2.id, projectionId: p2.id, quantity: 10 });
+    const component1 = await createRmItem("sg1");
+    const component2 = await createRmItem("sg2");
+    const { projection: p1 } = await seedProjection("Sg1", [{ key: "SG1", bom: [{ component: component1, quantity: 1 }] }]);
+    const { projection: p2 } = await seedProjection("Sg2", [{ key: "SG2", bom: [{ component: component2, quantity: 1 }] }]);
+    await createProdevWorkOrder({ itemId: component1.id, projectionId: p1.id, quantity: 10 });
+    await createProdevWorkOrder({ itemId: component2.id, projectionId: p2.id, quantity: 10 });
     const unit1: SignOffUnit = { scope: "PRODEV", projectionId: p1.id, month: LAUNCH.month, year: LAUNCH.year };
     const unit2: SignOffUnit = { scope: "PRODEV", projectionId: p2.id, month: LAUNCH.month, year: LAUNCH.year };
 
@@ -106,8 +106,8 @@ describe("sign (BR1, BR4)", () => {
 
   test("a Discontinue unit signs with neither a group nor a Projection", async () => {
     const a = await createSigner("PlannerA");
-    const rm = await createRm("D0", "FFO");
-    await createWorkOrder(rm.id, 5, { source: "DISCONTINUE" });
+    const item = await createItemRm("D0", "FFO");
+    await createWorkOrder(item.id, 5, { source: "DISCONTINUE" });
 
     await sign(DISCONTINUE, a);
 

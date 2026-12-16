@@ -55,19 +55,6 @@ export const lockGroup = async (tx: Db, groupId: string): Promise<boolean> => {
 };
 
 /**
- * TRANSITIONAL (S9a T10): only `projection/finish.service.ts` (T11) still imports this old-FG lock. T11 moves it to
- * `lockItemsAndConversions` and deletes it.
- * @deprecated Locks `finish_goods` rows in id order. Matches by slug or by id.
- */
-export const lockFgs = async (tx: Db, slugs: string[], ids: string[]): Promise<void> => {
-    const conditions: Prisma.Sql[] = [];
-    if (slugs.length > 0) conditions.push(Prisma.sql`slug IN (${Prisma.join(slugs)})`);
-    if (ids.length > 0) conditions.push(Prisma.sql`id IN (${Prisma.join(ids)})`);
-    if (conditions.length === 0) return;
-    await tx.$queryRaw(Prisma.sql`SELECT id FROM "finish_goods" WHERE ${Prisma.join(conditions, " OR ")} ORDER BY id FOR UPDATE`);
-};
-
-/**
  * Locks the given items (members and components together) in one statement by id, then the unit conversions of those
  * items `FOR SHARE` by id (BR20, D14). Returns the locked rows; the caller reads `deleted_at`, `status`, and the other
  * flags from them only, never from an earlier read (L354). Unknown ids are absent from the map.

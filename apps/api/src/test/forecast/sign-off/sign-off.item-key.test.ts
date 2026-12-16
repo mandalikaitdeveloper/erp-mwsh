@@ -2,14 +2,14 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { computeUnitStage } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
-import { fingerprintOf, loadUnitContent, workOrderTuple, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { correctionTuple, fingerprintOf, loadUnitContent, workOrderTuple, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { signOff, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
-import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
+import { cleanupProdev, createRm as createProdevRm, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { PERIOD, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
 
 // S3b-1 (BR3, BR14): the fingerprint of an RM_GROUP unit hashes item Work Orders only. Old RM Work Orders, and the sign-offs
-// that were stored over them, no longer lock anything. Prodev and Discontinue units keep their old key until S9.
+// that were stored over them, no longer lock anything. S9a does the same for the Prodev and Discontinue units (BR18).
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
 
 async function cleanup() {
@@ -72,19 +72,66 @@ describe("AC18: a sign-off stored before the migration reads STALE", () => {
   });
 });
 
-describe("AC19: a Prodev sign-off keeps rm_id and stays VALID", () => {
-  test("an item Work Order in the same month does not move the Prodev fingerprint", async () => {
+// S9a BR18, AC24: the Prodev and Discontinue units hash item Work Orders only. An old `rm_id` row never enters the fingerprint,
+// and the migration ends no sign-off.
+describe("AC24: a Prodev sign-off hashes item Work Orders (BR18)", () => {
+  test("the fingerprint holds the item Work Order, and a General item Work Order of the month does not move it", async () => {
     const maker = await createSigner("MakerP", { signature: true });
-    const rm = await createProdevRm("ik4");
-    const { projection } = await seedProjection("Ik4", [{ key: "IK4", bom: [{ rm, quantity: 1 }] }]);
-    const wo = await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 100 });
+    const component = await createRmItem("ik4");
+    const { projection } = await seedProjection("Ik4", [{ key: "IK4", bom: [{ component, quantity: 1 }] }]);
+    const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
     await signOff(prisma, unit, (await loadUnitContent(prisma, unit)).fingerprint, maker.actor);
 
     await createWorkOrder((await createItemRm("IK4", "FP_LOCAL")).id, 5, { period: { month: LAUNCH.month, year: LAUNCH.year } });
 
-    expect((await loadUnitContent(prisma, unit)).fingerprint).toBe(fingerprintOf([workOrderTuple(wo.id, rm.id, 100)]));
+    expect((await loadUnitContent(prisma, unit)).fingerprint).toBe(fingerprintOf([workOrderTuple(wo.id, component.id, 100)]));
     expect(await viewSignOff(prisma, unit)).toMatchObject({ status: "VALID" });
     expect((await computeUnitStage(prisma, unit)).stage).toBe("DIAJUKAN");
+  });
+
+  test("a quantity change of the item Work Order turns the sign-off STALE and the stage DRAFT", async () => {
+    const maker = await createSigner("MakerQ", { signature: true });
+    const component = await createRmItem("ik5");
+    const { projection } = await seedProjection("Ik5", [{ key: "IK5", bom: [{ component, quantity: 1 }] }]);
+    const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
+    const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
+    await signOff(prisma, unit, (await loadUnitContent(prisma, unit)).fingerprint, maker.actor);
+
+    await setQuantity(wo.id, 110);
+
+    expect(await viewSignOff(prisma, unit)).toMatchObject({ status: "STALE" });
+    expect((await computeUnitStage(prisma, unit)).stage).toBe("DRAFT");
+  });
+
+  test("an old Work Order with rm_id is not hashed, and a correction counts by item id", async () => {
+    const component = await createRmItem("ik6");
+    const oldRm = await createProdevRm("ik6o");
+    const { projection } = await seedProjection("Ik6", [{ key: "IK6", bom: [{ component, quantity: 1 }] }]);
+    const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
+    await createProdevWorkOrder({ rmId: oldRm.id, projectionId: projection.id, quantity: 7 });
+    await prisma.prodevRecommendationCorrection.create({
+      data: { projection_id: projection.id, item_id: component.id, item_type: "RM", quantity: 150, reason: "x", created_by: "ik@test.local" },
+    });
+    const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
+
+    expect((await loadUnitContent(prisma, unit)).fingerprint).toBe(
+      fingerprintOf([workOrderTuple(wo.id, component.id, 100), correctionTuple(component.id, 150, "x")]),
+    );
+  });
+
+  test("a DISCONTINUE unit hashes item Work Orders only; an old rm_id row does not move the fingerprint", async () => {
+    const unit: SignOffUnit = { scope: "DISCONTINUE", month: 4, year: 2038 };
+    const component = await createRmItem("ik7");
+    const oldRm = await createProdevRm("ik7o");
+    const itemWo = await prisma.rMWorkOrder.create({
+      data: { item_id: component.id, item_type: "RM", source: "DISCONTINUE", month: 4, year: 2038, quantity: 12, created_by: "ik@test.local" },
+    });
+    const before = (await loadUnitContent(prisma, unit)).fingerprint;
+
+    await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, source: "DISCONTINUE", month: 4, year: 2038, quantity: 9, created_by: "ik@test.local" } });
+
+    expect((await loadUnitContent(prisma, unit)).fingerprint).toBe(before);
+    expect(before).toBe(fingerprintOf([workOrderTuple(itemWo.id, component.id, 12)]));
   });
 });
