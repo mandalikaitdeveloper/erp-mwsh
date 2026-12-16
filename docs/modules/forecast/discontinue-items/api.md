@@ -2,7 +2,7 @@
 
 Base path `/api/app/forecast/discontinue`. Source of truth after the contract lock: `@erp/shared`
 (`packages/shared/src/forecast/discontinue/`) and the route files. Permissions, body limits, the 400 validation status
-of these routes (`discontinue.route.ts:21-35`, `material.route.ts:23-25`), the export limiter, and the sign-off routes stay.
+of these routes (`discontinue.route.ts:21-35`, `material.route.ts:23-25`; the sign-off routes keep the 422 default of `validate`, `sign-off/sign-off.route.ts:13-20`), the export limiter, and the sign-off routes stay.
 
 ## Contract rule
 

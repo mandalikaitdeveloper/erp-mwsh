@@ -1451,7 +1451,8 @@ model ProdevWorkOrderBatch {
 // CHECK discontinue_anchors_quantity_check is added by SQL: quantity > 0 AND quantity <= 999999999 AND quantity = round(quantity, 6) (N10).
 // S9b (ADR 0029): an old anchor keeps fg_id and anchor_rm_id; an item anchor has item_id (FG) and anchor_item_id.
 // CHECKs are added by SQL: discontinue_anchors_owner_check, _anchor_owner_check, _item_pair_check,
-// _anchor_item_pair_check, _item_type_check; discontinue_anchors_quantity_check stays.
+// _anchor_item_pair_check, _item_type_check (item_type FG); anchor_item_type has no type CHECK: an anchor may be
+// an RM item or an FG item with Rencanakan Pembelian (a recipe component). discontinue_anchors_quantity_check stays.
 model DiscontinueAnchor {
   id               String    @id @default(uuid())
   fg_id            String?   @db.VarChar(36)

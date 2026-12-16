@@ -15368,7 +15368,7 @@
                     }
                   ]
                 },
-                "description": "Permission forecast:rm:read. Stock, Open PO, need, need to buy, remaining, remaining value, purchase value per recipe RM (BR6, BR7)."
+                "description": "Permission forecast:rm:read. Stock (live GOOD), Open PO (item), need, need to buy, remaining, remaining value, purchase value per material item of the FG item recipe (S9b BR6, BR7)."
               }
             },
             {
@@ -15500,7 +15500,7 @@
                     }
                   ]
                 },
-                "description": "Permission forecast:rm:read. Needs of all Discontinue FG per RM; recommendation = max(0, total need - stock - Open PO) (BR8)."
+                "description": "Permission forecast:rm:read. Needs of all Discontinue FG items per material item; recommendation = max(0, total need - stock - Open PO) (S9b BR8)."
               }
             },
             {
@@ -22683,7 +22683,7 @@
                     }
                   ]
                 },
-                "description": "prodev:manage. Step-2 rows for a new group (BR1, N8): reference_group_id and abbreviation are required. One NEW_FG row per reference member with its code, name, role, and suggested_code (reference prefix + abbreviation, BR24)."
+                "description": "prodev:manage. Step-2 rows for a new group: reference_group_id and abbreviation are required. One NEW_FG row per reference FG item with its sku, name, role, reference_size, and suggested_sku (reference SKU prefix + abbreviation, S9a BR4)."
               },
               "response": []
             },
@@ -22724,7 +22724,7 @@
                     }
                   ]
                 },
-                "description": "prodev:manage. Step-2 rows for an adopted group (BR1, BR25, N8): reference_group_id, abbreviation, and adopt_group_id. The group FG fill the rows of their role (ADOPTED); an FG whose role the reference lacks gets a row with null reference fields; the other rows are NEW_FG with suggested_code."
+                "description": "prodev:manage. Step-2 rows for an adopted group (S9a BR5): reference_group_id, abbreviation, and adopt_group_id. The group FG items fill the rows of their role (ADOPTED); an item whose role the reference lacks gets a row with null reference fields; the other rows are NEW_FG with suggested_sku."
               },
               "response": []
             },
@@ -22765,7 +22765,7 @@
                     }
                   ]
                 },
-                "description": "prodev:manage. Groups that a Projection can adopt (BR25): 1 to 20 members, all NEW_LAUNCHING, non-Others, non-deleted, and no Projection. Each item has member_count and default_abbreviation (text after the first '-' of the lowest member code, or null)."
+                "description": "prodev:manage. Groups that a Projection can adopt (S9a BR5): 1 to 20 FG item members, all NEW_LAUNCHING, not Others, not in Trash, and no Projection. Each row has member_count and default_abbreviation (text after the first '-' of the lowest member SKU, or null)."
               },
               "response": []
             },
@@ -22915,7 +22915,7 @@
                     }
                   ]
                 },
-                "description": "prodev:manage. RM for the BOM combobox."
+                "description": "prodev:manage. Material items for the recipe combobox (RM items and FG items with Rencanakan Pembelian), with uom and unit options."
               },
               "response": []
             }
@@ -23404,7 +23404,7 @@
                     }
                   ]
                 },
-                "description": "prodev:read. Prodev Forecast RM and Recommendation per RM (BR5, BR7). No stock or Open PO field (BR6)."
+                "description": "prodev:read. Prodev need and Recommendation per material item (S9a BR9, BR10). No stock or Open PO field."
               },
               "response": []
             },
