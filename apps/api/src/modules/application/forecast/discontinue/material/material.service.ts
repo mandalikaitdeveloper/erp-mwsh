@@ -2,7 +2,7 @@ import { Prisma, type ItemType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { REPORT_MAX_ROWS } from "@erp/shared/report/report.schema";
-import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, assertReportSize, assertSelectedMembership } from "../../../../../lib/table-report.js";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, assertSelectedMembership } from "../../../../../lib/table-report.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
@@ -383,17 +383,46 @@ export const countMaterialCandidates = async (db: DiscontinueDb, period: Period)
 };
 
 /**
+ * S18, S22: the raw row counts that `loadMaterialRows` bounds with `take`: the anchors of Discontinue FG items (BR1) and
+ * the Discontinue item Work Orders of the month. One set query; its larger count is what the reads compare with the cap.
+ */
+export const countMaterialReadRows = async (db: DiscontinueDb, period: Period): Promise<number> => {
+    const [row] = await db.$queryRaw<Array<{ anchors: bigint; work_orders: bigint }>>(Prisma.sql`
+        SELECT
+            (SELECT COUNT(*) FROM discontinue_anchors a
+             JOIN items fg ON fg.id = a.item_id
+             WHERE a.month = ${period.month} AND a.year = ${period.year}
+               AND fg.type = 'FG' AND fg.status = 'DISCONTINUE' AND fg.deleted_at IS NULL
+               AND EXISTS (
+                   SELECT 1 FROM production_recipe_lines l JOIN items c ON c.id = l.component_item_id
+                   WHERE l.recipe_item_id = fg.id AND ${COUNTED_ITEM_SQL}
+               )) AS anchors,
+            (SELECT COUNT(*) FROM rm_work_orders w
+             WHERE w.source = 'DISCONTINUE' AND w.item_id IS NOT NULL AND w.month = ${period.month} AND w.year = ${period.year}) AS work_orders
+    `);
+    return Math.max(Number(row?.anchors ?? 0), Number(row?.work_orders ?? 0));
+};
+
+/**
  * BR14: the material CSV of one month (BOM, CRLF). ALL exports every filtered row up to the cap;
  * SELECTED exports the chosen item ids and refuses an id that is no longer a material row (409).
+ * Both checks run before any row read: the candidate rows (ALL) or the selected ids (SELECTED), and the raw anchor and
+ * Work Order counts that the reads bound, so a month over the cap is refused here and never by a read (S18, S22).
+ * @param maxRows the cap; the report cap, lowered only by a test.
  * @throws BadRequestError over the cap or without a period.
  * @throws ConflictError when a selected item is no longer a material row.
  */
-export const buildMaterialReportCsv = async (db: DiscontinueDb, request: RequestDiscontinueMaterialReportDTO): Promise<Buffer> => {
+export const buildMaterialReportCsv = async (
+    db: DiscontinueDb,
+    request: RequestDiscontinueMaterialReportDTO,
+    maxRows: number = REPORT_MAX_ROWS,
+): Promise<Buffer> => {
     const query = request.query;
     if (!query) throw new BadRequestError("Periode wajib diisi");
     const period = { month: query.month, year: query.year };
-    assertReportSize(request.scope === "ALL" ? await countMaterialCandidates(db, period) : request.selected_ids.length);
-    let rows = filterAndSortMaterials(await loadMaterialRows(db, period), request.scope === "ALL" ? query : { sortBy: query.sortBy, order: query.order });
+    assertWithinMaxRows(request.scope === "ALL" ? await countMaterialCandidates(db, period) : request.selected_ids.length, maxRows);
+    assertWithinMaxRows(await countMaterialReadRows(db, period), maxRows);
+    let rows = filterAndSortMaterials(await loadMaterialRows(db, period, maxRows), request.scope === "ALL" ? query : { sortBy: query.sortBy, order: query.order });
     if (request.scope === "SELECTED") {
         const selected = new Set(request.selected_ids);
         rows = rows.filter((row) => selected.has(row.item_id));

@@ -129,13 +129,16 @@ export const saveAnchor = async (body: RequestDiscontinueAnchorSaveDTO, actorEma
     });
 
 /**
- * Hard-deletes the anchor of one FG item and month under the month lock (N3, D2).
- * @throws NotFoundError when the FG item or its anchor of the month does not exist.
+ * Hard-deletes the anchor of one Discontinue FG item and month under the month lock (N3, D2). The item is checked first
+ * like in `saveAnchor`, so an RM item, an ACTIVE FG item, or a Trash item id never reaches the delete (S05).
+ * @throws NotFoundError when the item is not a Discontinue FG item, or its anchor of the month does not exist.
  */
 export const resetAnchor = async (fgItemId: string, period: QueryDiscontinuePeriodDTO): Promise<ResponseDiscontinueAnchorResetDTO> =>
     prisma.$transaction(async (tx) => {
         await lockDiscontinuePeriod(tx, period.month, period.year);
-        const deleted = await tx.discontinueAnchor.deleteMany({ where: { item_id: fgItemId, month: period.month, year: period.year } });
+        const fg = await tx.item.findFirst({ where: { id: fgItemId, ...DISCONTINUE_FG_WHERE }, select: { id: true } });
+        if (!fg) throw fgNotFound();
+        const deleted = await tx.discontinueAnchor.deleteMany({ where: { item_id: fg.id, month: period.month, year: period.year } });
         if (deleted.count === 0) throw new NotFoundError("Anchor tidak ditemukan");
         return { reset: true as const };
     });

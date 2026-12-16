@@ -347,6 +347,24 @@ describe("anchor reset", () => {
   test("an unknown FG item is 404", async () => {
     await expect(resetAnchor(crypto.randomUUID(), PERIOD)).rejects.toMatchObject({ statusCode: 404 });
   });
+
+  test("S05: an RM item id, an ACTIVE FG item id, and a Trash FG item id are 404 and delete nothing", async () => {
+    // Anchor rows are written straight to the table: the guard must hold even for a row that the save path would never write.
+    const { fg, anchor } = await seedFg("S05");
+    const active = await createItemFg("S05-ACT", { status: "ACTIVE" });
+    const trashed = await createItemFg("S05-TRASH", { deleted: true });
+    await setItemAnchor(fg, anchor, 10);
+    await setItemAnchor(active, anchor, 10);
+    await setItemAnchor(trashed, anchor, 10);
+    // A CHECK constraint keeps the anchor of an RM item out of the table, so the RM id has no row to lose; the guard still answers 404.
+
+    await expect(resetAnchor(anchor.id, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(resetAnchor(active.id, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(resetAnchor(trashed.id, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(resetAnchor(crypto.randomUUID(), PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+
+    expect(await prisma.discontinueAnchor.count({ where: { item_id: { in: [fg.id, active.id, trashed.id] }, ...PERIOD } })).toBe(3);
+  });
 });
 
 describe("N3 month lock", () => {

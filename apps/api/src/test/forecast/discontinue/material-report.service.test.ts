@@ -137,6 +137,28 @@ describe("AC16 material CSV on items", () => {
     expect(takes).toEqual({ discontinueAnchor: REPORT_MAX_ROWS + 1, rMWorkOrder: REPORT_MAX_ROWS + 1 });
   });
 
+  test("S18, S22: an ALL export whose month has more anchors than the cap fails before any read, even when the candidate count is within it", async () => {
+    // Two anchored FG items share one component: 1 candidate item, 2 anchor rows. A lowered cap of 1 isolates the anchor bound.
+    const first = await createItemFg("B1");
+    const second = await createItemFg("B2");
+    const shared = await createItemRm("shared");
+    await setItemRecipe(first.id, [{ componentId: shared.id, quantity: 1 }]);
+    await setItemRecipe(second.id, [{ componentId: shared.id, quantity: 1 }]);
+    await setItemAnchor(first, shared, 1);
+    await setItemAnchor(second, shared, 1);
+
+    const counter = createPrismaCallCounter(prisma);
+    const refused = buildMaterialReportCsv(counter.db, { scope: "ALL", query: { ...PERIOD } }, 1);
+    await expect(refused).rejects.toBeInstanceOf(BadRequestError);
+    await expect(refused).rejects.toThrow("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+    // The candidate count and the read-bound count are the only calls: no row read starts.
+    expect(counter.prismaCallCount()).toBe(2);
+
+    // Within the cap the same month exports.
+    const ok = await buildMaterialReportCsv(prisma, { scope: "ALL", query: { ...PERIOD } }, 2);
+    expect(ok.toString("utf8").slice(1).split("\r\n")).toHaveLength(3);
+  });
+
   test("Y2, S22: the report transaction ends before the 60 s request timeout", async () => {
     // reportCsv passes this object to prisma.$transaction. 10 s wait + 45 s run = 55 s, below the 60 s Hono timeout.
     expect(MATERIAL_REPORT_TX_OPTIONS.timeout).toBe(REPORT_TX_TIMEOUT_MS);

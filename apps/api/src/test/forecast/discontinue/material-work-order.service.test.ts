@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import pg from "pg";
 import prisma from "../../../config/prisma.js";
 import { ResponseDiscontinueWorkOrderSaveSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { saveAnchor } from "../../../modules/application/forecast/discontinue/discontinue.service.js";
@@ -281,5 +282,38 @@ describe("S11, T08 idempotency", () => {
 
     expect(other).toMatchObject({ replayed: false, updated: 2 });
     expect(Number((await orderOf(s.id))?.quantity)).toBe(24);
+  });
+});
+
+describe("T09 the save sends a fixed number of statements", () => {
+  /** One FG item of its own month with `count` counted components; anchor on the first one, so every component is a new DRAFT. */
+  async function seedMonth(key: string, count: number, month: number) {
+    const fg = await createItemFg(key);
+    const components = [];
+    for (let index = 0; index < count; index += 1) components.push(await createItemRm(`${key}-${index}`));
+    await setItemRecipe(fg.id, components.map((component) => ({ componentId: component.id, quantity: 1 })));
+    await setItemAnchor(fg, components[0]!, 10, { month, year: PERIOD.year });
+  }
+
+  const countSaveStatements = async (month: number) => {
+    const spy = spyOn(pg.Client.prototype, "query");
+    spy.mockClear();
+    const result = await saveWorkOrders(body({ month }), SAVER);
+    const calls = spy.mock.calls.length;
+    spy.mockRestore();
+    return { calls, result };
+  };
+
+  test("a month of 1 material row and a month of 25 material rows send the same number of statements", async () => {
+    await seedMonth("T1", 1, PERIOD.month);
+    await seedMonth("T2", 25, PERIOD.month + 1);
+
+    const small = await countSaveStatements(PERIOD.month);
+    const large = await countSaveStatements(PERIOD.month + 1);
+
+    expect(small.result).toMatchObject({ created: 1, updated: 0, deleted: 0 });
+    expect(large.result).toMatchObject({ created: 25, updated: 0, deleted: 0 });
+    expect(small.calls).toBeGreaterThan(0);
+    expect(large.calls).toBe(small.calls);
   });
 });
