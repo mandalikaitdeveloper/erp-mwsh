@@ -124,9 +124,9 @@ rows; they do not edit the ledger.
 - Team mode: `team`
 - Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
 - QA report: `docs/qa/2026-12-17-item-s11-integration.md`
-- Contract SHA: PENDING
-- Fork SHA (track worktrees start here): PENDING
-- Base commit: PENDING
+- Contract SHA: `020a9b384`
+- Fork SHA (track worktrees start here): `020a9b384` (+ docs hand-off commit)
+- Base commit: `29dd74b3f` (approval commit; PR base `origin/staging` 85a78d43e)
 - Environment per track: PENDING (`feature-execute` §2; Redis 6382 private as in S10; never `REDIS_DB` 2)
 
 ## GitHub
@@ -150,3 +150,4 @@ rows; they do not edit the ledger.
 | self-review ARC | – | claude:claude-opus-5-5 | `85e10a23d` | plan checklist; `plan-checks.md` greps (N1, N3); `bun run check:workflow`; board render | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; ownership rows disjoint (PB confirmed); BR1–BR21 and AC1–AC26 mapped (BR17 Rollout only, BR21 evidence in T20); `check:workflow` 0 error |
 | start bundle | – | user | `2973c4d1f` | AskUserQuestion | – | Module docs and plan approved, mode 1, contract executor `claude:sonnet`; base `origin/staging` 85a78d43e unchanged; track issues #984–#989 |
 | T7 | T7 | claude:sonnet (Orca `ctx_616f3e114cd7`) | `29dd74b3f` → `138d4d3cc` | 4 baseline tests; API typecheck | 0 | 12 shape JSON + 4 tests, 16 pass (orchestrator rerun 16 pass); each group forced to fail once (L107). Process gap: worker used heredoc and `sed` for 8 JSON files (L532 exists, not followed); content checked by the orchestrator |
+| T5 | T5 | claude:sonnet (Orca `ctx_95cc0b995e5f`) | `94a8c5b1f` → `020a9b384` | shared tests; shared gate; turbo typecheck (8 GB) | 0 / 0 / 1 (N1 only) | RED 10 fail + 2 import errors → GREEN 63 pass (orchestrator rerun 63 pass); shared gate 3303 pass. N1 errors: API `fg.service.ts:28,37` → T8; `outlet-stock.service.ts:51,103` → T12; web 0. `integration-openapi.ts` raised no error (T9 still updates its texts). Worker kept `size` nullable (baseline null rule); api.md corrected in the hand-off commit |

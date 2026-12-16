@@ -11,8 +11,8 @@ the 422 status of `validate` (`lib/validator.ts`), the response envelope, and ev
   type, and null rule. The Rollout section of the README is the client notice.
 - FG catalog row (`ResponseIntegrationFGSchema`, `fg.schema.ts`): `slug` removed. `code` holds the item SKU (1–100
   characters, the `items.sku` width). `status` uses `ITEM_STATUS` (`ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`) in place of
-  `FG_STATUS`. `category` holds the item category name. `gender` and `size` stay non-null: the item CHECK requires them
-  on FG items. Same for the page row (`ResponseIntegrationFGPageRowSchema`).
+  `FG_STATUS`. `category` holds the item category name. `gender` stays non-null. `size` keeps its wire type `number | null`
+  (baseline `catalog-fg-feed.shape.json`), although the item CHECK fills it on every FG item (H06: same null rule; T5). Same for the page row (`ResponseIntegrationFGPageRowSchema`).
 - FG catalog page query (`QueryIntegrationFGPageSchema`, `/catalog/finished-goods/page` only; the feed has no `status`
   filter): `status` uses `ITEM_STATUS`; another value answers 422 "Status tidak valid" (BR5). `category_slug` keeps its
   form and matches `item_categories.slug`. The feed query keeps `codes` and `search` in their form.
