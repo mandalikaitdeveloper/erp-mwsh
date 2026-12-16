@@ -102,6 +102,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:opus-5.5 | c8b1622b6 → cf0d13db7 | status rows edited by exact-text replace | 0 | PRD row "Item slice S4" `implemented` (#930, #951, three QA reports); BR47–BR49 `implemented` |
+| execute | T2 | claude:opus-5.5 + 12 read-only/apply subagents (claude:opus-5.5) | cf0d13db7 → 7b4f74833 | `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; `bun run check:workflow`; `bun run check:plan-gate` | 0 / 0 / 0 | 172 rows folded, every owner cites its id; `lessons: ok (2 active, 554 folded, 7 retired)`. Incident: the table cells used `<br>` as a line break and the replace script wrote it literally into 10 lines; fixed before the commit (one-step slip, no lesson) |
 
 ## Record
 
