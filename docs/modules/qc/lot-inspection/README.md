@@ -498,11 +498,11 @@ Request of 2026-12-16 about the quality check:
 
 ## Ready
 
-Ready: not yet. The Ready stop waits for the user (`feature-discovery` step 7).
+Ready: 2026-12-16, Kujangga (SA), with 48 rules, 54 examples, and no open assumption
 
 ### Continue in another session
 
-State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; no design, plan, or code exists. The branch is
+State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; the design is in progress; no plan or code exists. The branch is
 `feature/qc-lot-inspection`. This README holds every decision; the chat history is not needed.
 
 | Step | Action |
@@ -510,8 +510,8 @@ State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14�
 | 1 | `git fetch origin`, then `git switch feature/qc-lot-inspection` |
 | 2 | Set `git config user.email` to a registered address (`docs/team.md`), then run `bun run team:whoami` |
 | 3 | Start a new agent session in the repo and send the prompt below |
-| 4 | Ask the Ready question |
-| 5 | After a yes: write the date above, set the PRD row to `ready`, commit, and write the `ui.md` requirements (`feature-design` step 6 part A) |
+| 4 | Done: the user answered "Ya, Ready" on 2026-12-16 |
+| 5 | Finish `ui.md` (`feature-design` step 6 part A), then `api.md`, `data.md`, and `flow.md` |
 | 6 | Design of both slices, plan, Codex review, start bundle, contract lock; then the two devices below |
 
 Prompt:
@@ -520,10 +520,10 @@ Prompt:
 Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
 Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
 Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
-Dasar branch adalah main. Mulai dari step 4: tanya Ready ke saya.
+Dasar branch adalah main. Ready sudah disetujui. Mulai dari step 5: lanjutkan desain.
 ```
 
-- Only the Ready question and the open questions below are undecided.
+- Only the open questions below are undecided.
 - The user approved the push of this draft on 2026-12-16. A later push needs a new approval.
 - The commit `c9700f829` and the IQC app repo exist only on the first device. The work does not need them.
 
