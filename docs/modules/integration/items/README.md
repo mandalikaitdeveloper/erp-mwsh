@@ -1,6 +1,7 @@
 # Integration API on items (item slice S11)
 
-Status: ready (discovery 2026-12-17); Next: ARC
+Status: designed (2026-12-17); Next: ARC (plan)
+Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
 Owner modules: backend `apps/api/src/modules/integration/` (catalog/fg, outlet-stock, stock-document), the item stock
 outlet writers `apps/api/src/modules/application/warehouse/stock/` (outlet, outlet-sales); contract
 `packages/shared/src/integration/`; OpenAPI `apps/api/src/lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`;
@@ -145,17 +146,17 @@ Out: see Non-goals.
 | BR8 | Without `fg_codes`: rows of live FG items with `qty <> 0`, order SKU asc, cursor by SKU, default take unchanged. With `fg_codes`: one row per requested code in SKU order, qty 0 and `updated_at` null without a balance; each code must be the SKU of a live FG item, else 422 naming the codes in input order | `outlet-stock.service.ts:21-62` | service | decided |
 | BR9 | `last_updated_at` is the latest `updated_at` of the GOOD and RETURN balances of live FG items at the outlet, null without a balance | `outlet-stock.service.ts:82-90` | service | decided |
 | BR10 | A stock document line `fg_code` must be the SKU of an FG item not in Trash. An unknown, RM, or trashed SKU answers 422 on `lines.<n>.fg_code`; nothing is written | weak point 4; item-stock BR89 | service | decided |
-| BR11 | Each nonzero line posts one item stock movement at the outlet: `refund` posts RETURN; every other kind posts GOOD. The delta is posted as sent, at the posting time of the server. The actor is `integration:<client code>`; the reason is the kind; one posting group per document. The header keeps `occurred_at` and its period as information | user Q9; ADR 0023 decision 3; old BR15 | service | decided |
+| BR11 | Each nonzero line posts one item stock movement at the outlet: `refund` posts RETURN; every other kind posts GOOD. The delta is posted as sent, at the posting time of the server. The actor is `integration:<client code>`; the reason is the kind; one posting group per line (user Q11). The header keeps `occurred_at` and its period as information | user Q9; ADR 0023 decision 3; old BR15 | service | decided |
 | BR12 | A line that makes its balance negative refuses the whole document: 400 `STOCK_INSUFFICIENT` with one detail per refused line, and nothing is written (no header). A later post of the same `document_id` is a new attempt, not a replay | user Q4; `item-stock-ledger.ts:141-145` | service | decided |
 | BR13 | The sign check per kind, the time window of `occurred_at`, the line limit, the body limit, the scope, and the outlet-per-client check stay as old BR1, BR4, BR9, BR12, BR16 | old stock-document README | service | decided |
 | BR14 | A nonzero `movement_id` is unique per client across the old `stock_movements` and the new `item_stock_movements`. Reuse answers 422 | old BR8 | service | decided |
 | BR15 | Replay by `(client, document_id)` and the request hash stay as old BR2 and BR3, also for a document applied before S11 (its movements stay in the old ledger) | old BR2, BR3 | service | decided |
-| BR16 | At an outlet set on an integration client, the item outlet adjust, the condition move and its reversal, and the outlet sales import answer 409 `STOCK_LOCATION_INTEGRATION_MANAGED`; the sales import refuses the whole file. Item transfers between a Warehouse and that outlet stay allowed | user Q5; old BR6 | service | decided |
+| BR16 | At an outlet set on an integration client, the item outlet adjust, the condition move and its reversal, and the outlet sales import (preview error row, post, and cancel) answer 409 `STOCK_LOCATION_INTEGRATION_MANAGED`; the sales import refuses the whole file. Item transfers between a Warehouse and that outlet stay allowed | user Q5; old BR6 | service | decided |
 | BR17 | Operating rule for POS (Rollout): POS sends no `receipt` or `transfer_in` for goods that an ERP item transfer delivered; ERP posts them at receive | user Q5 | runbook | decided |
 | BR18 | After S11 the Integration API reads and writes no `finish_goods`, `finish_good_categories`, `fg_stocks`, or `stock_movements` row, except the BR14 and BR15 lookups. Old rows stay until S12 | ADR 0029; user Q7 | service | decided |
 | BR19 | Before a task changes an endpoint, its wire baseline (one shape JSON per endpoint, S8 pattern) is saved from `staging` behavior. After the change, the baseline differs only by ID1–ID11 | slices-todo S0.1 | test | decided |
 | BR20 | OpenAPI (`openapi.v1.json`), Postman, the web docs panel, and `docs/integration/README.md` describe the item fields; the drift test passes | slices-todo S11 | docs, web | decided |
-| BR21 | `docs/modules/integration/purchase-order/README.md` gets the status "Removed in S4 (#930)" with a link to po-qc-items BR19; the other files stay as history | user Q10 | docs | decided |
+| BR21 | `docs/modules/integration/purchase-order/README.md` carries the status "Removed" with a link to po-qc-items; the other files stay as history | user Q10; already done in S4-1 (`purchase-order/README.md:3`) | docs | implemented |
 
 ## Acceptance criteria
 
@@ -217,7 +218,7 @@ Out: see Non-goals.
 | C4 | Rules and examples | Clear | BR1–BR21, AC1–AC24 |
 | C5 | Data, lifecycle, delete strategy | Clear | no new table; old rows kept (BR18, user Q7) |
 | C6 | States and transitions | Clear | item status read only; document status `applied` or `replayed` unchanged |
-| C7 | UX flow and list mode | N/A | No new screen; the guard of BR16 uses the existing error toast of the outlet screens |
+| C7 | UX flow and list mode | Clear | No new screen; [ui.md](ui.md) names the message of the BR16 guard on the existing outlet screens |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB6; AC5, AC18–AC21 |
 | C9 | Integrations and background work | Clear | POS and Ecommerce impact in Rollout; the sales import worker refuses at a managed outlet (BR16) |
 | C10 | Non-functional, privacy, compliance | Clear | limits unchanged (BR13); nonnegative stock invariant kept (BR12) |
@@ -240,7 +241,15 @@ Out: see Non-goals.
 - Q7: old rows hidden before S12, empty integration data on `staging`? → A: accepted. Applied: BR18, weak point 5.
 - Q8: outlet stock `fg_slug`? → A: remove it. Applied: BR7, ID5.
 - Q9: condition of `refund`? → A: RETURN. Applied: BR11, ID10.
-- Q10: leftover purchase-order docs? → A: mark them removed. Applied: BR21.
+- Q10: leftover purchase-order docs? → A: mark them removed. Applied: BR21. Design check: S4-1 already added the
+  "Removed" banner (`purchase-order/README.md:3`), so no edit is left.
+
+### Session 2026-12-17 (design)
+
+- Q11: a document with two lines of the same SKU (the item ledger unique `(posting_group_id, item_id, outlet_id,
+  stock_condition)`)? → A: accept; one posting group per line. Applied: BR11, data.md → Movement of a stock document line.
+- Design reading (ARC, no question): BR16 "sales import" covers its preview, its post, and its cancel; all three write
+  or prepare a write at the outlet. Item transfers stay allowed (user Q5).
 
 ## Rollout
 
