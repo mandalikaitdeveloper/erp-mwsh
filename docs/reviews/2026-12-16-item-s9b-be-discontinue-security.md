@@ -1,0 +1,69 @@
+# Backend security review — item S9b Discontinue (be-discontinue track)
+
+Scope: apps/api/src/modules/application/forecast/discontinue/, apps/api/src/modules/application/forecast/rm/internal/rm-work-order.shared.ts, apps/api/src/test/forecast/discontinue/ (diff `fb1918047..16cdcd793`, tasks T6–T8)
+Skill: backend-security-review
+Findings: 2, both 🟡 and both pre-existing (the changed lines did not add them). (1) `material.service.ts:57-66` (`loadMaterialRows`): the anchor `findMany` and the Work Order `findMany` have no `take` (S22, D10, L203). The bound is one anchor per FG item and month (unique `item_id_month_year`), so it is an argued bound. The old code had the same two reads. (2) `material.service.ts:407` (`reportCsv`): the read-only transaction `timeout` is 120 s and the Hono request timeout is 60 s (S22). The old code had the same value; `forecast.service.ts:126` and `:290` use it too.
+Remediation: proposed, not applied (this launch fixes nothing). (1) Add `take: REPORT_MAX_ROWS + 1` to both reads and throw a 400 above the cap, or cap with `count()` before the read as `countMaterialCandidates` does. (2) Lower the report transaction `timeout` to 55 000 ms, below the request timeout. Disposition left to the orchestrator: reject as pre-existing and out of the T6–T8 diff, or accept and fix in the continuation launch. No finding of 🔴 class.
+Re-review: added-line grep over `fb1918047..HEAD` for `$queryRawUnsafe`, `$executeRawUnsafe`, `Prisma.raw(`, `c.req.json(`, `z.coerce`, `as any`, `console.` in the scope paths: no hit (hand-read of every file in scope; `bun run check:security` runs in the orchestrator, O7). `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 2, 300 `error TS`, none in the scope paths (the expected S9a N3 caller errors). `bun run --cwd apps/api test src/test/forecast/discontinue` 92 pass, 3 fail: the 3 route test files `discontinue.routes.test.ts`, `material.routes.test.ts`, `sign-off/sign-off.routes.test.ts` cannot load (`SyntaxError: export 'ParamProdevReferenceBomSchema' not found in '@erp/shared/prodev/options.schema'`, app.js links S9a); DEFERRED to the orchestrator rerun after the S9a merge.
+Status: PASS
+
+## Routes reviewed: 12
+
+| Route | Key | Other middleware |
+|---|---|---|
+| GET `/fg` | `forecast:rm:read` | `validate("query")` |
+| GET `/fg/:fg_item_id/loss` | `forecast:rm:read` | `validate("param")`, `validate("query")` |
+| PUT `/anchors` | `forecast:rm:adjust` | strict body, `logActivity` |
+| DELETE `/anchors/:fg_item_id` | `forecast:rm:adjust` | param and query, `logActivity` |
+| GET `/materials` | `forecast:rm:read` | query, `take` ≤ 500 |
+| POST `/materials/work-orders` | `forecast:rm:workorder-write` | strict body with `idempotency_key`, `logActivity` only when not replayed |
+| POST `/materials/report/csv` | `forecast:rm:read` | rate limit 30/min, `bodyLimit` 16 MiB, `logActivity` |
+| GET `/sign-off` | `forecast:rm:read` | unchanged in this track |
+| POST `/sign-off`, `/sign-off/revoke` | `forecast:rm:finalize` | `forbidActAs`; unchanged in this track |
+| POST `/sign-off/approver`, `/approver/revoke` | any candidate-approve key | `forbidActAs`; unchanged in this track |
+
+## Checklist
+
+| Area | Result |
+|---|---|
+| Business rules (§0) | BR1–BR9, BR14 and AC1–AC11, AC16, AC17 have tests in `src/test/forecast/discontinue/`; the 3 route files are deferred (above) |
+| Authorization (S01, S05) | Every route registers its key first (BSEC001). Actor from `c.get("user")` (S10). Route tests cover 401, 403 per key, 400, 404, 409, 413 (deferred, not yet run) |
+| SQL (D04, D05, D09) | Raw SQL is tagged `Prisma.sql` only; `Prisma.join` for ids; sort from the `z.enum` whitelist; search bound; reads batched (6 reads per material view, N5). Finding 1 for the missing `take` |
+| Input (H02, H03, S06) | Bodies strict; ids `z.guid`; `quantity` > 0, ≤ 999 999 999, 6 decimals; `search` ≤ 100; `take` ≤ 500 with `withListWindow`; report `selected_ids` ≤ `REPORT_MAX_ROWS` |
+| Data exposure (H04, E04) | Mapped DTOs; `recommendationExact` is stripped by `toResponse`; no credential field |
+| Integrity (S10–S14, D12–D14) | The save recomputes the rows on the server; the client sends the period and the key only. Idempotency: scope `operation:actor` + key + `request_hash` on `discontinue_work_order_batches`, stored in the same transaction, replay returns the first result, other payload 409, P2002 resolves to the winner. Lock order: unit SHARED, month advisory lock, items `FOR UPDATE`, item periods `FOR SHARE`, Work Orders `FOR UPDATE`. Updates are guarded by `version`, `status = DRAFT`, `source`; delete is guarded; stale → 409 `STALE_VERSION`. APPROVED, allocated, and finalized rows are skipped, never changed (S13). Anchor save and reset run under the month lock; the anchor write has no period guard by design (README Non-goals, old BR4) |
+| Exports (S18) | Cap before the read (`countMaterialCandidates`, `assertReportSize`); formula guard `^[=+\-@\t\r]`; BOM and CRLF; rate limit; activity log |
+| Third party (S23) | No outbound call; exchange-rate snapshot read from the database (`VALID_SNAPSHOT_WHERE`) |
+| Logs (S26) | Activity descriptions carry the month, the year, counts, and database SKUs; the path id is a validated GUID |
+| Organization scope (S09) | No new boundary |
+| Dependencies | No new package; `check:audit` n/a |
+
+## Coverage (owasp.md)
+
+- Idempotency: found, ok. The Work Order save has `idempotency_key` with scope, key, and `request_hash` stored in its transaction; replay, conflict, and parallel tests exist (`material-work-order.service.test.ts`, `material-work-order.lock.test.ts`). Anchor upsert and reset need no key: the upsert is idempotent on the unique key, and a second reset is 404.
+- Race conditions: not found. Checked the month lock, the item and Work Order row locks, and the guarded writes; held-lock tests exist.
+- N+1: not found. Checked `listFg`, `getLoss`, `loadMaterialRows`, `applySave`: batched reads, one `createManyAndReturn`, one set-based UPDATE, one `deleteMany`.
+- A01 Access control / API1 / API5 / API7: not found. 12 routes gated; no scoped row (global forecast data); no outbound URL. Tenant: n/a (S09).
+- A02 Misconfiguration / API8: not found. `bodyLimit` on the report; CORS and headers unchanged.
+- A03 Supply chain: n/a, no dependency change.
+- A04 Cryptography: n/a, no secret or credential handling in the diff.
+- A05 Injection: not found. Tagged SQL; sort whitelist; CSV formula guard.
+- A06 Insecure design / API6: not found. Abuse-case walk below; the report is rate limited.
+- A07 Authentication / API2: n/a, the diff changes no auth code; sign-off routes keep `forbidActAs`.
+- A08 Data integrity: not found. Activity log on each mutation; the replay writes none; posted Work Orders are never changed.
+- A09 Logging and alerting: not found. No secret in a log; alerting has no rule.
+- A10 Exceptional conditions: not found. `AppError` subclasses only (`NotFoundError`, `BadRequestError`, `ConflictError`, `PayloadTooLargeError`).
+- API3 Object properties: not found. Strict bodies; the server computes the equivalent FG, needs, status, and actor.
+- API4 Resource consumption: found, 🟡 findings 1 and 2 (pre-existing). `take` ≤ 500, report cap, 16 MiB body, and rate limit hold.
+- API9 Inventory: not found. No new public route; no integration route.
+- API10 Third-party APIs: n/a, no third-party call.
+
+## Abuse-case walk
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| PUT /anchors | ok (anchor item must be a recipe component; AB1) | ok (upsert) | ok (403) | n/a | ok (>0, ≤ max, 6 decimals) | n/a | n/a |
+| DELETE /anchors/:fg_item_id | ok | ok (second call 404) | ok (403) | n/a | n/a | n/a | n/a |
+| POST /materials/work-orders | ok (body is period and key only) | ok (S11, AB2) | ok (403) | n/a | ok (server computes) | ok (APPROVED, allocated, finalized skipped) | n/a |
+| POST /materials/report/csv | ok | n/a | ok (403) | n/a | n/a | n/a | ok (formula guard, cap, AB4) |
+| GET routes | n/a | n/a | ok (403) | n/a | n/a | n/a | n/a |
