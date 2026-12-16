@@ -147,7 +147,8 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 - The navigation guard asks "Tinggalkan halaman tanpa menyimpan?" with `[Batal] [Tinggalkan]`,
   as in the `frontend-forms` recipe.
 - The page "Batal" action on a changed form asks "Buang perubahan?" with `[Batal] [Buang]`.
-- A dialog form has no guard. It closes without a warning.
+- A dialog form has no guard. It closes without a warning. Exception: a QC dialog with line items
+  asks "Buang perubahan?" with `[Batal] [Buang]` (DS-O05).
 - **ERP:** no screen has a guard yet. Build it with the `useBlocker` recipe in
   `frontend-forms` → `references/server-errors-and-dialogs.md` §7. Ask the user before you add
   the first one.

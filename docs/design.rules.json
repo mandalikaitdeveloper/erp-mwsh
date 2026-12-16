@@ -433,7 +433,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "A long page form in edit or create mode warns before Batal or in-app navigation drops unsaved changes. Skip the warning when nothing changed. A dialog form has no guard. Use the useBlocker recipe of frontend-forms; ask the user before the first guard is added."
+      "message": "A long page form in edit or create mode warns before Batal or in-app navigation drops unsaved changes. Skip the warning when nothing changed. A dialog form has no guard, except a QC dialog with line items: it asks \"Buang perubahan?\" before it drops unsaved entries (docs/modules/qc/lot-inspection/ui.md, D5). Use the useBlocker recipe of frontend-forms for a page; ask the user before another screen gets its first guard."
     },
     {
       "id": "DS-O06",
