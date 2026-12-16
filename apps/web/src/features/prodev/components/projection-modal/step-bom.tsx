@@ -63,10 +63,10 @@ interface StepBomProps {
 }
 
 /**
- * Step 3: a BOM tab per member that takes part, a new FG and an adopted FG alike (BR15, AC32). The tab
- * shows the FG code, since every FG that Prodev creates has the group name. The form dialog loads the
- * reference BOM when the user enters the step (`useBomCopy`); this component only shows the state and
- * asks for a re-copy (AC18).
+ * Step 3: a BOM tab per member that takes part, a new FG item and an adopted FG item alike (BR7). The tab
+ * shows the SKU, since every FG item that Prodev creates has the group name. The form dialog loads the
+ * reference recipe when the user enters the step (`useBomCopy`); this component only shows the state and
+ * asks for a re-copy (AC10).
  */
 export function StepBom({ copying, copyErrors, onCopy }: StepBomProps) {
     const { control } = useFormContext<ProjectionFormValues>();
@@ -74,7 +74,7 @@ export function StepBom({ copying, copyErrors, onCopy }: StepBomProps) {
     const [activeSlug, setActiveSlug] = useState("");
 
     const tabs = members.flatMap((member, index) =>
-        member.included ? [{ index, slug: memberKey(member), label: member.fg_code || member.fg_name }] : [],
+        member.included ? [{ index, slug: memberKey(member), label: member.sku || member.name }] : [],
     );
     const current = tabs.find((tab) => tab.slug === activeSlug) ?? tabs[0];
 

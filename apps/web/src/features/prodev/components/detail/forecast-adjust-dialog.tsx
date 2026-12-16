@@ -18,8 +18,8 @@ import { formatLaunchPeriod } from "@/features/prodev/prodev.labels";
 import { useActionProdevProjection } from "@/features/prodev/use.projection";
 
 export interface AdjustTarget {
-    fgSlug: string;
-    fgName: string;
+    itemId: string;
+    sku: string;
     month: number;
     year: number;
     baseForecast: number;
@@ -36,14 +36,14 @@ interface Props {
     onConflict: () => void;
 }
 
-/** Manual final forecast of one member and month. The server keeps the base and the safety (BR4, BR22). */
+/** Manual final forecast of one member item and month. The server keeps the base and the safety (BR8). */
 export function ForecastAdjustDialog({ id, target, onClose, onConflict }: Props) {
     const setErrorToast = useSetAtom(errorAtom);
     const { adjustForecast } = useActionProdevProjection();
     const form = useForm<ForecastAdjustFormValues>({
         resolver: zodResolver(ForecastAdjustFormSchema),
         defaultValues: {
-            fg_slug: target.fgSlug,
+            item_id: target.itemId,
             month: target.month,
             year: target.year,
             version: target.version,
@@ -76,7 +76,7 @@ export function ForecastAdjustDialog({ id, target, onClose, onConflict }: Props)
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>Ubah forecast</DialogTitle>
-                    <DialogDescription>{`${target.fgName} · ${period} · base ${target.baseForecast}`}</DialogDescription>
+                    <DialogDescription>{`${target.sku} · ${period} · base ${target.baseForecast}`}</DialogDescription>
                 </DialogHeader>
                 <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
                     <InputForm

@@ -36,6 +36,19 @@ describe("Prodev Recommendation print (AC34)", () => {
         expect(html).toContain("Nama C");
     });
 
+    // Elements row: Print "Rekomendasi Material" — the SKU first, "Nama Material" replaces "Nama RM" (AC13).
+    it("titles the print 'Rekomendasi Material' and heads the first columns SKU and Nama Material", () => {
+        const html = renderProdevRecommendationPrintHtml([row()], period, signOff);
+
+        expect(html).toContain("Rekomendasi Material");
+        const headers = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]);
+        // The print table adds its own "#" column first.
+        expect(headers.slice(0, 4)).toEqual(["#", "SKU", "Nama Material", "Satuan"]);
+        expect(html).not.toContain("Kode RM");
+        expect(html).not.toContain("Nama RM");
+        expect(html).toContain("RM-A");
+    });
+
     it("escapes a material name", () => {
         const html = renderProdevRecommendationPrintHtml([row({ name: "<script>alert(1)</script>" })], period, signOff);
 
@@ -53,7 +66,7 @@ describe("Prodev Recommendation print (AC34)", () => {
     it("prints the empty text for no rows and keeps the boxes", () => {
         const html = renderProdevRecommendationPrintHtml([], period, signOff);
 
-        expect(html).toContain("Belum ada rekomendasi RM.");
+        expect(html).toContain("Belum ada rekomendasi material.");
         expect(html).toContain("Nama P");
     });
 

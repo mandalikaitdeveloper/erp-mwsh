@@ -14,7 +14,7 @@ interface Props {
 }
 
 /**
- * "Selesai Proyeksi" (BR13). Shows for `prodev:finish` on an `OPEN` Projection. UX only: the server
+ * "Selesai Proyeksi" (BR15). Shows for `prodev:finish` on an `OPEN` Projection. UX only: the server
  * refuses a finish with a `DRAFT` Work Order or a second finish with 409 (FS01).
  */
 export function FinishAction({ projection }: Props) {
@@ -43,7 +43,7 @@ export function FinishAction({ projection }: Props) {
                 </Button>
             }
             title="Selesai Proyeksi?"
-            description="FG akan berstatus ACTIVE dan masuk forecast reguler."
+            description="FG item akan berstatus ACTIVE dan masuk forecast reguler."
             confirmLabel="Ya, Selesaikan"
             isPending={finish.isPending}
             onConfirm={confirm}

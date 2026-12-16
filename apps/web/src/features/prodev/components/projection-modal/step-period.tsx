@@ -59,7 +59,7 @@ export function StepPeriod({ referenceGroupName }: Props) {
                     <dd className="font-medium tabular-nums">{taking.length}</dd>
                     {taking.map((member) => (
                         <div key={memberKey(member)} className="contents">
-                            <dt className="text-muted-foreground">{member.fg_code || member.fg_name}</dt>
+                            <dt className="text-muted-foreground">{member.sku || member.name}</dt>
                             <dd className="tabular-nums">{`${member.bom.length} baris BOM`}</dd>
                         </div>
                     ))}

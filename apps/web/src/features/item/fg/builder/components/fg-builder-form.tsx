@@ -39,6 +39,7 @@ import {
   toFgBuilderUpdateRequest, type FgBuilderStep,
 } from "../builder.utils";
 import { FgBuilderPanelShell } from "./fg-builder-panel-shell";
+import { FgBuilderProdevNote } from "./fg-builder-prodev-note";
 import { FgBuilderStepDetail } from "./fg-builder-step-detail";
 import { FgBuilderStepForecast } from "./fg-builder-step-forecast";
 import { FgBuilderStepIdentitas } from "./fg-builder-step-identitas";
@@ -383,6 +384,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
                 <Button type="button" variant="outline" size="sm" onClick={() => void reloadItem()}>Muat Ulang</Button>
               </div>
             )}
+            <FgBuilderProdevNote projection={loadedItem?.prodev_projection} />
             <Stepper
               steps={stepItems}
               current={stepIndex}

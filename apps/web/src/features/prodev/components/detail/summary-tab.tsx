@@ -10,7 +10,7 @@ interface Props {
     projection: ResponseProdevProjectionDTO;
 }
 
-/** Ringkasan tab: the saved settings and the members with their reference FG. */
+/** Ringkasan tab: the saved settings and the members with their SKU and reference FG item (DS-G02). */
 export function SummaryTab({ projection }: Props) {
     const members = projection.members ?? [];
     return (
@@ -42,7 +42,8 @@ export function SummaryTab({ projection }: Props) {
             <Table>
                 <TableHeader>
                     <TableRow>
-                        <TableHead>FG baru</TableHead>
+                        <TableHead>SKU</TableHead>
+                        <TableHead>Nama</TableHead>
                         <TableHead>Role</TableHead>
                         <TableHead>FG referensi</TableHead>
                     </TableRow>
@@ -50,24 +51,25 @@ export function SummaryTab({ projection }: Props) {
                 <TableBody>
                     {members.length === 0 ? (
                         <TableRow>
-                            <TableCell colSpan={3} className="py-6 text-center text-sm text-muted-foreground">
+                            <TableCell colSpan={4} className="py-6 text-center text-sm text-muted-foreground">
                                 Proyeksi belum punya FG.
                             </TableCell>
                         </TableRow>
                     ) : (
                         members.map((member) => (
-                            <TableRow key={member.fg_slug}>
+                            <TableRow key={member.item_id}>
                                 <TableCell>
-                                    <span className="block text-sm font-medium">{member.fg_name}</span>
-                                    {member.fg_code && (
-                                        <span className="block text-xs text-muted-foreground">{member.fg_code}</span>
-                                    )}
+                                    <span className="block text-sm font-bold">{member.sku}</span>
                                     {member.fg_created && (
                                         <StatusPill className={`mt-1 ${PRODEV_CREATED_FG_BADGE.className}`}>{PRODEV_CREATED_FG_BADGE.label}</StatusPill>
                                     )}
                                 </TableCell>
+                                <TableCell className="text-sm">{member.name}</TableCell>
                                 <TableCell className="text-sm">{member.role ? FORECAST_ROLE_LABEL[member.role] : "—"}</TableCell>
-                                <TableCell className="text-sm">{member.reference_fg_name}</TableCell>
+                                <TableCell>
+                                    <span className="block text-sm">{member.reference_name}</span>
+                                    <span className="block text-xs text-muted-foreground">{member.reference_sku}</span>
+                                </TableCell>
                             </TableRow>
                         ))
                     )}

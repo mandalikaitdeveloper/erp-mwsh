@@ -35,7 +35,7 @@ export function useBomCopy(form: UseFormReturn<ProjectionFormValues>) {
             form.setValue(`members.${index}.bom`, recipeLinesToFormLines(reference.items), DIRTY);
             form.setValue(`members.${index}.bom_copied_from`, referenceName, DIRTY);
         } catch (error) {
-            const message = toastMessage(error, "Resep referensi gagal dimuat");
+            const message = toastMessage(error, "BOM referensi gagal dimuat");
             setCopyErrors((previous) => ({ ...previous, [key]: message }));
         } finally {
             setCopying((previous) => {

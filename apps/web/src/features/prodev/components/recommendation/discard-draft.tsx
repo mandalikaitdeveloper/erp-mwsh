@@ -17,7 +17,7 @@ interface Props {
     onConflict: () => void;
 }
 
-/** Discards the `DRAFT` Prodev Work Orders of one RM, each with the version the user read (BR20). */
+/** Discards the `DRAFT` Prodev Work Orders of one component item, each with the version the user read (BR11). */
 export function DiscardDraft({ id, row, locked, onConflict }: Props) {
     const setErrorToast = useSetAtom(errorAtom);
     const { discardWorkOrders } = useActionProdevProjection();
@@ -47,7 +47,7 @@ export function DiscardDraft({ id, row, locked, onConflict }: Props) {
                     variant="ghost"
                     className="text-destructive"
                     disabled={locked}
-                    aria-label={`Buang draft ${row.rm_name}`}
+                    aria-label={`Buang draft ${row.sku}`}
                 >
                     <Trash2 className="size-4" aria-hidden="true" />
                 </Button>

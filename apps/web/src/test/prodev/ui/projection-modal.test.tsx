@@ -20,50 +20,72 @@ const OTHER_GROUP = "7d3a9b21-4c5e-4f60-8b1d-9e0f1a2b3c4d";
 const sales = Array.from({ length: 6 }, (_, i) => ({ year: 2026, month: i + 1, qty: 10 }));
 
 const fixtures = vi.hoisted(() => {
-    const fg = (slug: string, code: string, name: string, role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE") => ({
-        fg_slug: slug,
-        fg_code: code,
-        fg_name: name,
+    const gid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    // Item ids of the fixtures: reference FG items, adopted FG items, saved members, and component items.
+    const ids = {
+        ref100: gid(100),
+        ref2: gid(2),
+        refAtomizer: gid(3),
+        ref30: gid(30),
+        pu120e: gid(120),
+        a10m: gid(10),
+        aurora100: gid(1001),
+        aurora2: gid(1002),
+        botol: gid(901),
+        parfum: gid(902),
+        saved: gid(903),
+    };
+    // Unit lists of a component: the item unit first with 1/1 (BR37).
+    const unitOptions = (unit: string, other: { unit_id: number; name: string; d: string }) => [
+        { unit_id: 1, name: unit, ratio: { n: "1", d: "1" } },
+        { unit_id: other.unit_id, name: other.name, ratio: { n: "1", d: other.d } },
+    ];
+    const fg = (id: string, sku: string, name: string, role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE") => ({
+        item_id: id,
+        sku,
+        name,
         suggested_role: role,
     });
-    const newFg = (slug: string, code: string, name: string, role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE", abbreviation: string) => ({
+    const newFg = (id: string, sku: string, name: string, role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE", abbreviation: string, size: number) => ({
         kind: "NEW_FG" as const,
-        reference_fg_slug: slug,
-        reference_fg_code: `${code}-HOL`,
-        reference_fg_name: name,
+        reference_item_id: id,
+        reference_sku: `${sku}-HOL`,
+        reference_name: name,
         reference_role: role,
+        reference_size: size,
         fg: null,
-        suggested_code: `${code}-${abbreviation}`,
+        suggested_sku: `${sku}-${abbreviation}`,
         is_extra: false,
     });
     return {
+        ids,
         referenceGroups: [
             { id: "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10", name: "SERENITY", member_count: 4 },
             { id: "7d3a9b21-4c5e-4f60-8b1d-9e0f1a2b3c4d", name: "AQUA", member_count: 4 },
         ],
-        // Most members are WOMEN, so the default gender is "Wanita" (BR24).
+        // Most members are WOMEN, so the default gender is "Wanita" (BR3). A reference member is an ACTIVE FG item (BR2).
         referenceMembers: [
-            { fg_slug: "ref-100", fg_code: "R100", fg_name: "SERENITY 100", role: "MAIN_BOTTLE", status: "ACTIVE", gender: "WOMEN" },
-            { fg_slug: "ref-2", fg_code: "R2", fg_name: "SERENITY 2", role: "VIAL", status: "ACTIVE", gender: "WOMEN" },
-            { fg_slug: "ref-atomizer", fg_code: "RA", fg_name: "SERENITY ATOMIZER", role: "ATOMIZER", status: "FAVOURITE", gender: "MEN" },
-            { fg_slug: "ref-30", fg_code: "R30", fg_name: "SERENITY 30", role: "SINGLE", status: "ACTIVE", gender: "UNISEX" },
+            { item_id: ids.ref100, sku: "R100", name: "SERENITY 100", role: "MAIN_BOTTLE", status: "ACTIVE", gender: "WOMEN", size: 100 },
+            { item_id: ids.ref2, sku: "R2", name: "SERENITY 2", role: "VIAL", status: "ACTIVE", gender: "WOMEN", size: 2 },
+            { item_id: ids.refAtomizer, sku: "RA", name: "SERENITY ATOMIZER", role: "ATOMIZER", status: "ACTIVE", gender: "MEN", size: 10 },
+            { item_id: ids.ref30, sku: "R30", name: "SERENITY 30", role: "SINGLE", status: "ACTIVE", gender: "UNISEX", size: 30 },
         ],
-        rmOptions: [
-            { slug: "rm-a", name: "Botol 100", barcode: null, unit: "pcs" },
-            { slug: "rm-b", name: "Parfum", barcode: "8991", unit: "ml" },
+        componentOptions: [
+            { item_id: ids.botol, sku: "BTL-100", name: "Botol 100", unit: "PCS", type: "RM" as const, unit_options: unitOptions("PCS", { unit_id: 4, name: "KTP", d: "12" }) },
+            { item_id: ids.parfum, sku: "PRF-1", name: "Parfum", unit: "ML", type: "RM" as const, unit_options: unitOptions("ML", { unit_id: 5, name: "L", d: "1000" }) },
         ],
-        // A new group "Aurora" with abbreviation AUR: every reference member offers a new FG (AC22).
+        // A new group "Aurora" with abbreviation AUR: every reference member offers a new FG item (AC22).
         fgRows: [
-            newFg("ref-100", "R100", "SERENITY 100", "MAIN_BOTTLE", "AUR"),
-            newFg("ref-2", "R2", "SERENITY 2", "VIAL", "AUR"),
-            newFg("ref-atomizer", "RA", "SERENITY ATOMIZER", "ATOMIZER", "AUR"),
-            newFg("ref-30", "R30", "SERENITY 30", "SINGLE", "AUR"),
+            newFg(ids.ref100, "R100", "SERENITY 100", "MAIN_BOTTLE", "AUR", 100),
+            newFg(ids.ref2, "R2", "SERENITY 2", "VIAL", "AUR", 2),
+            newFg(ids.refAtomizer, "RA", "SERENITY ATOMIZER", "ATOMIZER", "AUR", 10),
+            newFg(ids.ref30, "R30", "SERENITY 30", "SINGLE", "AUR", 30),
         ],
-        // The adoption of MAGNETISM: an FG per matched role, a new FG for the rest, and an FG whose role the reference lacks (AC24, AC29).
+        // The adoption of MAGNETISM: an FG item per matched role, a new FG item for the rest, and an FG item whose role the reference lacks (AC8).
         adoptRows: [
-            { kind: "ADOPTED" as const, reference_fg_slug: "ref-100", reference_fg_code: "R100-HOL", reference_fg_name: "SERENITY 100", reference_role: "MAIN_BOTTLE" as const, fg: fg("pu120e-mag", "PU120E-MAG", "MAGNETISM", "MAIN_BOTTLE"), suggested_code: null, is_extra: false },
-            newFg("ref-2", "R2", "SERENITY 2", "VIAL", "MAG"),
-            { kind: "ADOPTED" as const, reference_fg_slug: null, reference_fg_code: null, reference_fg_name: null, reference_role: null, fg: fg("a10m-mag", "A10M-MAG", "MAGNETISM", "ATOMIZER"), suggested_code: null, is_extra: false },
+            { kind: "ADOPTED" as const, reference_item_id: ids.ref100, reference_sku: "R100-HOL", reference_name: "SERENITY 100", reference_role: "MAIN_BOTTLE" as const, fg: fg(ids.pu120e, "PU120E-MAG", "MAGNETISM", "MAIN_BOTTLE"), suggested_sku: null, is_extra: false },
+            newFg(ids.ref2, "R2", "SERENITY 2", "VIAL", "MAG", 2),
+            { kind: "ADOPTED" as const, reference_item_id: null, reference_sku: null, reference_name: null, reference_role: null, fg: fg(ids.a10m, "A10M-MAG", "MAGNETISM", "ATOMIZER"), suggested_sku: null, is_extra: false },
         ],
         adoptableGroups: [] as { id: string; name: string; member_count: number; default_abbreviation: string | null }[],
         create: vi.fn(),
@@ -94,17 +116,21 @@ vi.mock("@/features/prodev/use.option", () => ({
         refetch: vi.fn(),
     }),
     useProdevAdoptableGroups: () => ({ data: { items: fixtures.adoptableGroups }, isLoading: false, isError: false, refetch: vi.fn() }),
-    useProdevRmOptions: () => ({ data: { items: fixtures.rmOptions }, isLoading: false }),
+    useProdevComponentOptions: () => ({ data: { items: fixtures.componentOptions }, isLoading: false }),
     useProdevReferenceMembersLoader: () => fixtures.loadReferenceMembers,
     useProdevFgOptionRowsLoader: () => fixtures.loadRows,
-    useProdevReferenceBomLoader: () => fixtures.loadBom,
+    useProdevReferenceRecipeLoader: () => fixtures.loadBom,
 }));
 
 import { ProjectionModal } from "@/features/prodev/components/projection-modal";
 
+const { ids } = fixtures;
+const [BOTOL, PARFUM] = fixtures.componentOptions;
+
+// The reference recipe: a line in the item unit, and a line in another unit of its conversion with "Hitung per ukuran" (AC10).
 const COPIED_ITEMS = [
-    { rm_slug: "rm-a", rm_name: "Botol 100", rm_barcode: null, rm_unit: "pcs", quantity: 1, use_size_calc: false },
-    { rm_slug: "rm-b", rm_name: "Parfum", rm_barcode: "8991", rm_unit: "ml", quantity: 30, use_size_calc: true },
+    { component_item_id: ids.botol, component_sku: "BTL-100", component_name: "Botol 100", component_unit: "PCS", component_type: "RM" as const, quantity: 1, use_size_calc: false, valid: true, invalid_reason: null, unit_options: BOTOL?.unit_options },
+    { component_item_id: ids.parfum, component_sku: "PRF-1", component_name: "Parfum", component_unit: "ML", component_type: "RM" as const, quantity: 30, unit_id: 5, unit: "L", use_size_calc: true, valid: true, invalid_reason: null, unit_options: PARFUM?.unit_options },
 ];
 
 function renderModal(props: Partial<ComponentProps<typeof ProjectionModal>> = {}) {
@@ -144,13 +170,13 @@ async function goToStep2Adopting() {
     await screen.findByTestId("member-row-0");
 }
 
-const codeInput = (row: number) => screen.getByRole("textbox", { name: `Kode FG baru baris ${row}` }) as HTMLInputElement;
+const skuInput = (row: number) => screen.getByRole("textbox", { name: `SKU FG baru baris ${row}` }) as HTMLInputElement;
 const isDisabled = (element: HTMLElement) => element.hasAttribute("disabled") || element.getAttribute("data-disabled") !== null;
 
-/** "+ Tambah FG baru": types the code, picks the reference FG, and adds the row. */
-async function addNewFg(code: string, reference: RegExp) {
+/** "+ Tambah FG baru": types the SKU, picks the reference FG item, and adds the row. */
+async function addNewFg(sku: string, reference: RegExp) {
     const rows = screen.getAllByTestId(/member-row-/).length;
-    fireEvent.change(screen.getByRole("textbox", { name: "Kode FG baru tambahan" }), { target: { value: code } });
+    fireEvent.change(screen.getByRole("textbox", { name: "SKU FG baru tambahan" }), { target: { value: sku } });
     await pick("FG referensi untuk FG baru tambahan", reference);
     fireEvent.click(button("Tambah FG baru"));
     await screen.findByTestId(`member-row-${rows}`);
@@ -192,7 +218,7 @@ function savedProjection(overrides: Partial<ResponseProdevProjectionDTO> = {}): 
         default_abbreviation: "AURORA",
         gender: "MEN",
         members: [
-            { fg_slug: "aurora-100", fg_code: "PP100E-AURORA", fg_name: "AURORA 100", role: "MAIN_BOTTLE", reference_fg_slug: "ref-100", reference_fg_code: "R100", reference_fg_name: "SERENITY 100", fg_created: true },
+            { item_id: ids.aurora100, sku: "PP100E-AURORA", name: "AURORA 100", role: "MAIN_BOTTLE", reference_item_id: ids.ref100, reference_sku: "R100", reference_name: "SERENITY 100", fg_created: true },
         ],
         ...overrides,
     };
@@ -201,15 +227,15 @@ function savedProjection(overrides: Partial<ResponseProdevProjectionDTO> = {}): 
 const savedBom: ResponseProdevBomDTO = {
     members: [
         {
-            fg_slug: "aurora-100",
-            fg_code: "PP100E-AURORA",
-            fg_name: "AURORA 100",
-            items: [{ rm_slug: "rm-saved", rm_name: "RM Tersimpan", rm_barcode: null, rm_unit: "g", quantity: 7, use_size_calc: false }],
+            item_id: ids.aurora100,
+            sku: "PP100E-AURORA",
+            name: "AURORA 100",
+            items: [{ component_item_id: ids.saved, component_sku: "SAVED-1", component_name: "RM Tersimpan", component_unit: "G", component_type: "RM", quantity: 7, use_size_calc: false, valid: true, invalid_reason: null }],
         },
     ],
 };
 
-/** An adopted group whose lowest code has no `-`, so the detail has no default abbreviation (BR24). */
+/** An adopted group whose lowest SKU has no `-`, so the detail has no default abbreviation (BR4). */
 function adoptedProjection(): ResponseProdevProjectionDTO {
     return savedProjection({
         group_id: ADOPT,
@@ -218,13 +244,13 @@ function adoptedProjection(): ResponseProdevProjectionDTO {
         default_abbreviation: null,
         gender: "WOMEN",
         members: [
-            { fg_slug: "pu120e", fg_code: "PU120E", fg_name: "MAGNETISM", role: "MAIN_BOTTLE", reference_fg_slug: "ref-100", reference_fg_code: "R100", reference_fg_name: "SERENITY 100", fg_created: false },
+            { item_id: ids.pu120e, sku: "PU120E", name: "MAGNETISM", role: "MAIN_BOTTLE", reference_item_id: ids.ref100, reference_sku: "R100", reference_name: "SERENITY 100", fg_created: false },
         ],
     });
 }
 
 const adoptedBom: ResponseProdevBomDTO = {
-    members: [{ fg_slug: "pu120e", fg_code: "PU120E", fg_name: "MAGNETISM", items: savedBom.members[0]?.items ?? [] }],
+    members: [{ item_id: ids.pu120e, sku: "PU120E", name: "MAGNETISM", items: savedBom.members[0]?.items ?? [] }],
 };
 
 function openEdit(step = 2, projection = savedProjection(), bom = savedBom) {
@@ -242,10 +268,10 @@ beforeEach(() => {
     fixtures.adoptableGroups = [{ id: ADOPT, name: "MAGNETISM", member_count: 3, default_abbreviation: "MAG" }];
     fixtures.loadRows.mockResolvedValue(fixtures.fgRows);
     fixtures.loadReferenceMembers.mockResolvedValue(fixtures.referenceMembers.map((member) => ({ ...member, sales })));
-    fixtures.loadBom.mockImplementation(async (slug: string) => ({
-        fg_slug: slug,
-        fg_code: null,
-        fg_name: slug,
+    fixtures.loadBom.mockImplementation(async (itemId: string) => ({
+        item_id: itemId,
+        sku: itemId,
+        name: itemId,
         items: COPIED_ITEMS,
         item_count: COPIED_ITEMS.length,
     }));
@@ -366,9 +392,36 @@ describe("projection modal, step 1 (BR1, BR25)", () => {
         expect(within(preview).getAllByRole("row")).toHaveLength(5);
         const row = within(preview).getByRole("row", { name: /SERENITY ATOMIZER/ });
         expect(within(row).getByText("Atomizer")).toBeDefined();
-        expect(within(row).getByText("FAVOURITE")).toBeDefined();
+        expect(within(row).getByText("ACTIVE")).toBeDefined();
         expect(within(row).getByText("60")).toBeDefined();
         expect((button("Lanjut") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    // Elements row: Step 1 preview table shows sku, name, role, status, sales (AC2, AC9).
+    it("S9a Step 1 preview table: SKU first, then name, role, status, and the sales of the window", async () => {
+        renderModal();
+        await pick(/Grup referensi/, /SERENITY/);
+
+        const preview = screen.getByRole("region", { name: "FG di grup referensi" });
+        expect(within(preview).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+            "SKU",
+            "FG referensi",
+            "Role",
+            "Status",
+            "Penjualan 6 bln",
+        ]);
+        const row = within(preview).getByRole("row", { name: /SERENITY 100/ });
+        expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["R100", "SERENITY 100", "Main Bottle", "ACTIVE", "60"]);
+    });
+
+    // Elements row: Step 1 "Grup referensi" combobox lists the groups that the server sends, ACTIVE members only (AC2).
+    it("S9a Step 1 reference-group combobox lists each group with its FG count", async () => {
+        renderModal();
+
+        fireEvent.click(screen.getByRole("combobox", { name: /Grup referensi/ }));
+
+        expect(await screen.findByRole("option", { name: /SERENITY/ })).toBeDefined();
+        expect(screen.getByRole("option", { name: /AQUA/ })).toBeDefined();
     });
 });
 
@@ -382,25 +435,33 @@ describe("projection modal, form validation (DS-N02)", () => {
     });
 });
 
-describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
-    it("shows a new FG row per reference member with its code and name, the suggested code, and the count (AC22, AC28)", async () => {
+describe("projection modal, step 2 (BR2–BR5)", () => {
+    it("shows a new FG row per reference item with its SKU and name, the suggested SKU, the copied-data preview, and the count (AC4, AC6)", async () => {
         renderModal();
         await goToStep2();
 
         expect(fixtures.loadRows.mock.calls).toEqual([[{ referenceGroupId: GROUP, abbreviation: "AUR", adoptGroupId: undefined }]]);
         expect(screen.getAllByTestId(/member-row-/)).toHaveLength(4);
+        expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+            "FG referensi",
+            "Role",
+            "SKU FG baru",
+            "Ikut",
+            "Aksi",
+        ]);
         const first = screen.getByTestId("member-row-0");
         expect(within(first).getByText("R100-HOL")).toBeDefined();
         expect(within(first).getByText("SERENITY 100")).toBeDefined();
-        expect(within(first).getByText("Baru · Aurora")).toBeDefined();
-        expect(codeInput(1).value).toBe("R100-AUR");
-        expect(codeInput(4).value).toBe("R30-AUR");
+        // Copied data preview (read-only): the group name and the size of the reference item.
+        expect(within(first).getByText("Baru · Aurora · 100 ml")).toBeDefined();
+        expect(skuInput(1).value).toBe("R100-AUR");
+        expect(skuInput(4).value).toBe("R30-AUR");
         expect(checkbox("Ikut baris 1").getAttribute("aria-checked")).toBe("true");
         expect(screen.getByText("4/20 FG")).toBeDefined();
         expect(currentStepText()).toContain("FG Baru");
     });
 
-    it("shows an adopted FG read-only with 'Grup lama' and Ikut on and locked, next to new FG rows (AC24)", async () => {
+    it("shows an adopted FG item read-only with 'Grup lama' and Ikut on and locked, next to new FG rows (AC8)", async () => {
         fixtures.loadRows.mockResolvedValue(fixtures.adoptRows);
         renderModal();
         await goToStep2Adopting();
@@ -412,11 +473,28 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
         expect(within(adopted).queryByRole("textbox")).toBeNull();
         expect(checkbox("Ikut baris 1").getAttribute("aria-checked")).toBe("true");
         expect(isDisabled(checkbox("Ikut baris 1"))).toBe(true);
-        expect(codeInput(2).value).toBe("R2-MAG");
-        expect(within(screen.getByTestId("member-row-1")).getByText("Baru · MAGNETISM")).toBeDefined();
+        expect(skuInput(2).value).toBe("R2-MAG");
+        expect(within(screen.getByTestId("member-row-1")).getByText("Baru · MAGNETISM · 2 ml")).toBeDefined();
     });
 
-    it("needs a reference FG for an adopted FG whose role the reference lacks (AC29)", async () => {
+    // Elements row: Step 2 "SKU FG baru" input sends `sku` (BR4); the suggestion is a SKU, not a code.
+    it("S9a Step 2 suggested SKU input keeps what the user types and shows no preview size without a reference size", async () => {
+        fixtures.loadRows.mockResolvedValue(
+            fixtures.fgRows.map((row) => {
+                const { reference_size: _size, ...withoutSize } = row; // reason: the additive field may be absent
+                return withoutSize;
+            }),
+        );
+        renderModal();
+        await goToStep2();
+
+        fireEvent.change(skuInput(1), { target: { value: "R100-OWN" } });
+
+        expect(skuInput(1).value).toBe("R100-OWN");
+        expect(within(screen.getByTestId("member-row-0")).getByText("Baru · Aurora")).toBeDefined();
+    });
+
+    it("needs a reference FG for an adopted FG item whose role the reference lacks", async () => {
         fixtures.loadRows.mockResolvedValue(fixtures.adoptRows);
         renderModal();
         await goToStep2Adopting();
@@ -432,7 +510,7 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
     it("turns new FG rows on while slots remain and keeps an off row off at 20 FG (AC31)", async () => {
         const group = Array.from({ length: 18 }, (_, i) => ({
             ...fixtures.adoptRows[0],
-            fg: { ...fixtures.adoptRows[0].fg, fg_slug: `fg-${i}`, fg_code: `FG${i}-MAG` },
+            fg: { ...fixtures.adoptRows[0].fg, item_id: `00000000-0000-4000-8000-${String(500 + i).padStart(12, "0")}`, sku: `FG${i}-MAG` },
         }));
         fixtures.loadRows.mockResolvedValue([...fixtures.fgRows, ...group]);
         renderModal();
@@ -450,28 +528,28 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
         expect(screen.getByText("Maksimal 20 FG per Proyeksi.")).toBeDefined();
     });
 
-    it("keeps an edited code when the abbreviation changes and suggests the others again (BR24)", async () => {
+    it("keeps an edited SKU when the abbreviation changes and suggests the others again (BR4)", async () => {
         renderModal();
         await goToStep2();
-        fireEvent.change(codeInput(1), { target: { value: "R100-SPECIAL" } });
+        fireEvent.change(skuInput(1), { target: { value: "R100-SPECIAL" } });
         fireEvent.click(button("Kembali"));
         fireEvent.change(screen.getByLabelText(/Singkatan kode/), { target: { value: "BOR" } });
 
         fireEvent.click(button("Lanjut"));
 
         await screen.findByTestId("member-row-0");
-        expect(codeInput(1).value).toBe("R100-SPECIAL");
-        expect(codeInput(2).value).toBe("R2-BOR");
+        expect(skuInput(1).value).toBe("R100-SPECIAL");
+        expect(skuInput(2).value).toBe("R2-BOR");
         expect(fixtures.loadRows).toHaveBeenCalledTimes(1);
     });
 
-    it("blocks Lanjut on a code that another row has (BR24)", async () => {
+    it("blocks Lanjut on a SKU that another row has (BR4)", async () => {
         renderModal();
         await goToStep2();
 
-        fireEvent.change(codeInput(2), { target: { value: "R100-AUR" } });
+        fireEvent.change(skuInput(2), { target: { value: "R100-AUR" } });
 
-        expect(await screen.findByText("Kode FG sama dengan baris lain")).toBeDefined();
+        expect(await screen.findByText("SKU sama dengan baris lain")).toBeDefined();
         expect((button("Lanjut") as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -485,11 +563,11 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
         expect((button("Lanjut") as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("adds a new FG with a typed code and a manual reference FG", async () => {
+    it("adds a new FG item with a typed SKU and a manual reference FG item", async () => {
         renderModal();
         await goToStep2();
 
-        fireEvent.change(screen.getByRole("textbox", { name: "Kode FG baru tambahan" }), { target: { value: "R30-EXTRA" } });
+        fireEvent.change(screen.getByRole("textbox", { name: "SKU FG baru tambahan" }), { target: { value: "R30-EXTRA" } });
         expect(isDisabled(button("Tambah FG baru"))).toBe(true);
         await pick("FG referensi untuk FG baru tambahan", /SERENITY 30/);
         fireEvent.click(button("Tambah FG baru"));
@@ -497,14 +575,15 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
         const row = await screen.findByTestId("member-row-4");
         expect(within(row).getByText("Manual")).toBeDefined();
         expect(within(row).getByRole("combobox", { name: "FG referensi baris 5" }).textContent).toContain("SERENITY 30");
-        expect(codeInput(5).value).toBe("R30-EXTRA");
+        expect(skuInput(5).value).toBe("R30-EXTRA");
+        expect(within(row).getByText("Baru · Aurora · 30 ml")).toBeDefined();
         expect(checkbox("Ikut baris 5").getAttribute("aria-checked")).toBe("true");
         expect(screen.getByText("5/20 FG")).toBeDefined();
     });
 
-    it("shows a 400 code error from the server on its row (AC23)", async () => {
+    it("shows a 400 SKU error from the server on its row (AC7)", async () => {
         fixtures.create.mockRejectedValueOnce(
-            new ApiClientError(400, "Kode FG sudah dipakai", { details: [{ path: ["members", 1, "code"], message: "Kode R2-AUR sudah dipakai" }] }),
+            new ApiClientError(400, "SKU sudah dipakai", { details: [{ path: ["members", 1, "sku"], message: "SKU R2-AUR sudah dipakai" }] }),
         );
         renderModal();
         await goToStep2();
@@ -512,12 +591,12 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
 
         fireEvent.click(button("Simpan"));
 
-        expect(await screen.findByText("Kode R2-AUR sudah dipakai")).toBeDefined();
+        expect(await screen.findByText("SKU R2-AUR sudah dipakai")).toBeDefined();
         expect(currentStepText()).toContain("FG Baru");
-        expect(within(screen.getByTestId("member-row-1")).getByText("Kode R2-AUR sudah dipakai")).toBeDefined();
+        expect(within(screen.getByTestId("member-row-1")).getByText("SKU R2-AUR sudah dipakai")).toBeDefined();
     });
 
-    it("keeps the code of a saved member read-only (BR26)", async () => {
+    it("keeps the SKU of a saved member read-only (BR17)", async () => {
         openEdit(1);
 
         const row = await screen.findByTestId("member-row-0");
@@ -527,8 +606,8 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
     });
 });
 
-describe("projection modal, step 3 and save (AC18)", () => {
-    it("copies the reference BOM for each member with an empty BOM, then saves once with the wire body", async () => {
+describe("projection modal, step 3 and save (AC10)", () => {
+    it("copies the reference recipe for each member with an empty BOM, then saves once with the wire body", async () => {
         const { onOpenChange } = renderModal();
         await goToStep2();
         fireEvent.click(checkbox("Ikut baris 3"));
@@ -539,9 +618,9 @@ describe("projection modal, step 3 and save (AC18)", () => {
         expect(await screen.findByRole("tab", { name: "R100-AUR" })).toBeDefined();
         expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["R100-AUR", "R2-AUR", "R30-AUR", "R30-EXTRA"]);
         await waitFor(() => expect(button("Lanjut") as HTMLButtonElement).toHaveProperty("disabled", false));
-        expect(fixtures.loadBom.mock.calls).toEqual([["ref-100"], ["ref-2"], ["ref-30"], ["ref-30"]]);
+        expect(fixtures.loadBom.mock.calls).toEqual([[ids.ref100], [ids.ref2], [ids.ref30], [ids.ref30]]);
         expect(screen.getByText("BOM disalin dari SERENITY 100. Periksa dan ubah bila berbeda.")).toBeDefined();
-        expect(screen.getByRole("combobox", { name: "RM baris 2" }).textContent).toContain("Parfum");
+        expect(screen.getByRole("combobox", { name: "Material baris 2" }).textContent).toContain("PRF-1");
         expect((checkbox("Hitung per ukuran baris 2")).getAttribute("aria-checked")).toBe("true");
 
         fireEvent.change(screen.getByRole("spinbutton", { name: "Qty baris 1" }), { target: { value: "2.5" } });
@@ -552,9 +631,10 @@ describe("projection modal, step 3 and save (AC18)", () => {
 
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
         const launch = emptyProjectionFormValues();
+        // The item unit goes as `unit_id: null`; the line in another unit keeps its unit id (F1, BR37).
         const bom = (quantity: number) => [
-            { rm_slug: "rm-a", quantity, use_size_calc: false },
-            { rm_slug: "rm-b", quantity: 30, use_size_calc: true },
+            { component_item_id: ids.botol, quantity, unit_id: null, use_size_calc: false },
+            { component_item_id: ids.parfum, quantity: 30, unit_id: 5, use_size_calc: true },
         ];
         expect(fixtures.create.mock.calls).toEqual([
             [
@@ -565,10 +645,10 @@ describe("projection modal, step 3 and save (AC18)", () => {
                     launch_year: launch.launch_year,
                     horizon: 3,
                     members: [
-                        { code: "R100-AUR", reference_fg_slug: "ref-100", bom: bom(2.5) },
-                        { code: "R2-AUR", reference_fg_slug: "ref-2", bom: bom(1) },
-                        { code: "R30-AUR", reference_fg_slug: "ref-30", bom: bom(1) },
-                        { code: "R30-EXTRA", reference_fg_slug: "ref-30", bom: bom(1) },
+                        { sku: "R100-AUR", reference_item_id: ids.ref100, bom: bom(2.5) },
+                        { sku: "R2-AUR", reference_item_id: ids.ref2, bom: bom(1) },
+                        { sku: "R30-AUR", reference_item_id: ids.ref30, bom: bom(1) },
+                        { sku: "R30-EXTRA", reference_item_id: ids.ref30, bom: bom(1) },
                     ],
                 },
             ],
@@ -581,16 +661,68 @@ describe("projection modal, step 3 and save (AC18)", () => {
             member_count: 2,
             members: [
                 ...(savedProjection().members ?? []),
-                { fg_slug: "aurora-2", fg_code: "V2E-AURORA", fg_name: "AURORA 2", role: "VIAL", reference_fg_slug: "ref-2", reference_fg_code: "R2", reference_fg_name: "SERENITY 2", fg_created: true },
+                { item_id: ids.aurora2, sku: "V2E-AURORA", name: "AURORA 2", role: "VIAL", reference_item_id: ids.ref2, reference_sku: "R2", reference_name: "SERENITY 2", fg_created: true },
             ],
         });
         openEdit(2, projection);
 
         expect(await screen.findByRole("tab", { name: "PP100E-AURORA" })).toBeDefined();
         expect(currentStepText()).toContain("BOM");
-        expect(screen.getByRole("combobox", { name: "RM baris 1" }).textContent).toContain("RM Tersimpan");
-        await waitFor(() => expect(fixtures.loadBom.mock.calls).toEqual([["ref-2"]]));
+        expect(screen.getByRole("combobox", { name: "Material baris 1" }).textContent).toContain("RM Tersimpan");
+        await waitFor(() => expect(fixtures.loadBom.mock.calls).toEqual([[ids.ref2]]));
         expect(screen.queryByText(/BOM disalin dari/)).toBeNull();
+    });
+
+    // Elements row: Step 3 "Material" combobox shows sku + name + unit of each component (AC10).
+    it("S9a Step 3 material combobox lists the component SKU, name, and item unit, and a pick sets the unit list", async () => {
+        openEdit();
+        await screen.findByRole("tab", { name: "PP100E-AURORA" });
+        fireEvent.click(button("Tambah material"));
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Material baris 2" }));
+        expect(await screen.findByRole("option", { name: "BTL-100 · Botol 100 (PCS)" })).toBeDefined();
+        expect(screen.getByRole("option", { name: "PRF-1 · Parfum (ML)" })).toBeDefined();
+        fireEvent.click(screen.getByRole("option", { name: "PRF-1 · Parfum (ML)" }));
+
+        expect(screen.getByRole("combobox", { name: "Material baris 2" }).textContent).toContain("PRF-1");
+        fireEvent.click(screen.getByRole("combobox", { name: "Satuan baris 2" }));
+        expect(await screen.findByRole("option", { name: "ML" })).toBeDefined();
+        expect(screen.getByRole("option", { name: "L" })).toBeDefined();
+    });
+
+    // Elements row: Step 3 "Satuan" select, from the conversion of the component; the item unit is the default (F1).
+    it("S9a Step 3 unit select shows the unit of the line and sends the picked unit id; the item unit sends null", async () => {
+        const { onOpenChange } = renderModal();
+        await goToStep2();
+        fireEvent.click(checkbox("Ikut baris 2"));
+        fireEvent.click(checkbox("Ikut baris 3"));
+        fireEvent.click(checkbox("Ikut baris 4"));
+        fireEvent.click(button("Lanjut"));
+        await waitFor(() => expect((button("Lanjut") as HTMLButtonElement).disabled).toBe(false));
+
+        expect(screen.getByRole("combobox", { name: "Satuan baris 1" }).textContent).toContain("PCS");
+        expect(screen.getByRole("combobox", { name: "Satuan baris 2" }).textContent).toContain("L");
+        await pick("Satuan baris 1", "KTP");
+        fireEvent.click(button("Lanjut"));
+        await screen.findByText(/^Rencana:/);
+        fireEvent.click(button("Simpan"));
+
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(fixtures.create.mock.calls[0]?.[0].members[0].bom).toEqual([
+            { component_item_id: ids.botol, quantity: 1, unit_id: 4, use_size_calc: false },
+            { component_item_id: ids.parfum, quantity: 30, unit_id: 5, use_size_calc: true },
+        ]);
+    });
+
+    // Elements row: Step 3 "Hitung per ukuran" keeps its checkbox (BR7).
+    it("S9a Step 3 'Hitung per ukuran' checkbox toggles use_size_calc of the line", async () => {
+        openEdit();
+        await screen.findByRole("tab", { name: "PP100E-AURORA" });
+
+        expect(checkbox("Hitung per ukuran baris 1").getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(checkbox("Hitung per ukuran baris 1"));
+
+        expect(checkbox("Hitung per ukuran baris 1").getAttribute("aria-checked")).toBe("true");
     });
 
     it("asks before a re-copy replaces lines, and does not ask for an empty BOM", async () => {
@@ -608,12 +740,12 @@ describe("projection modal, step 3 and save (AC18)", () => {
         fireEvent.click(button("Salin ulang dari referensi"));
         fireEvent.click(await screen.findByRole("button", { name: "Salin ulang" }));
 
-        await waitFor(() => expect(fixtures.loadBom.mock.calls).toEqual([["ref-100"]]));
+        await waitFor(() => expect(fixtures.loadBom.mock.calls).toEqual([[ids.ref100]]));
         expect(await screen.findByText("BOM disalin dari SERENITY 100. Periksa dan ubah bila berbeda.")).toBeDefined();
-        expect(screen.getByRole("combobox", { name: "RM baris 1" }).textContent).toContain("Botol 100");
+        expect(screen.getByRole("combobox", { name: "Material baris 1" }).textContent).toContain("BTL-100");
 
-        fireEvent.click(button("Hapus baris RM 2"));
-        fireEvent.click(button("Hapus baris RM 1"));
+        fireEvent.click(button("Hapus baris material 2"));
+        fireEvent.click(button("Hapus baris material 1"));
         fireEvent.click(button("Salin ulang dari referensi"));
 
         await waitFor(() => expect(fixtures.loadBom).toHaveBeenCalledTimes(2));
@@ -644,7 +776,7 @@ describe("projection modal, step 3 and save (AC18)", () => {
             expect(screen.getByRole("combobox", { name: "FG referensi baris 5" }).textContent).toContain("SERENITY 2"),
         );
         fireEvent.click(button("Lanjut"));
-        await waitFor(() => expect(fixtures.loadBom).toHaveBeenLastCalledWith("ref-2"));
+        await waitFor(() => expect(fixtures.loadBom).toHaveBeenLastCalledWith(ids.ref2));
         expect(fixtures.loadBom).toHaveBeenCalledTimes(6);
     });
 
@@ -688,7 +820,7 @@ describe("projection modal, edit", () => {
                         launch_year: 2027,
                         horizon: 3,
                         members: [
-                            { fg_slug: "aurora-100", reference_fg_slug: "ref-100", bom: [{ rm_slug: "rm-saved", quantity: 7, use_size_calc: false }] },
+                            { item_id: ids.aurora100, reference_item_id: ids.ref100, bom: [{ component_item_id: ids.saved, quantity: 7, unit_id: null, use_size_calc: false }] },
                         ],
                         version: 3,
                     },
@@ -825,6 +957,16 @@ describe("projection modal, server errors", () => {
 
         expect(await screen.findByText("FG AURORA 100 bukan NEW_LAUNCHING")).toBeDefined();
         expect(currentStepText()).toContain("FG Baru");
+    });
+
+    it("opens the BOM step for a 400 that names a recipe over 100 lines and shows the message (ID7)", async () => {
+        failWith(new ApiClientError(400, "Resep referensi punya 120 bahan, maksimal 100"));
+        openEdit(3);
+        await screen.findByText(/^Rencana:/);
+
+        fireEvent.click(button("Simpan"));
+
+        expect(await screen.findByText("Resep referensi punya 120 bahan, maksimal 100")).toBeDefined();
     });
 
     // A raw error can name internals. The toast and the inline message show only an ApiClientError message (security F4).

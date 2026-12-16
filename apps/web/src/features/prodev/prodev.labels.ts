@@ -41,7 +41,7 @@ export const PRODEV_DETAIL_TABS = [
     { value: "penjualan", label: "Penjualan" },
     { value: "bom", label: "BOM" },
     { value: "forecast", label: "Forecast FG" },
-    { value: "rekomendasi", label: "Rekomendasi RM" },
+    { value: "rekomendasi", label: "Rekomendasi Material" },
 ] as const;
 
 export type ProdevDetailTab = (typeof PRODEV_DETAIL_TABS)[number]["value"];

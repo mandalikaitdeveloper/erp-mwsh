@@ -15,12 +15,12 @@ export function renderProdevRecommendationPrintHtml(
     partial = false,
 ): string {
     return renderSignedTablePrintHtml({
-        title: "Rekomendasi Prodev",
-        subtitle: "Rekomendasi RM Proyeksi New Launching",
+        title: "Rekomendasi Material",
+        subtitle: "Rekomendasi Material Proyeksi New Launching",
         period: formatSignOffPeriod(period.month, period.year),
         columns: [
-            { label: "Kode RM" },
-            { label: "Nama RM" },
+            { label: "SKU" },
+            { label: "Nama Material" },
             { label: "Satuan" },
             { label: "Kebutuhan Proyeksi", align: "right" },
             { label: "Safety", align: "right" },
@@ -40,7 +40,7 @@ export function renderProdevRecommendationPrintHtml(
             formatQuantity(row.recommendation_quantity),
             workOrderText(row),
         ]),
-        emptyText: "Belum ada rekomendasi RM.",
+        emptyText: "Belum ada rekomendasi material.",
         signOff,
         partial,
     });

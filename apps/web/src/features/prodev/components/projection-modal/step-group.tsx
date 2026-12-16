@@ -55,7 +55,7 @@ function ReferenceMembersPreview({ groupId }: { groupId: string }) {
         <Table>
             <TableHeader>
                 <TableRow>
-                    <TableHead>Kode</TableHead>
+                    <TableHead>SKU</TableHead>
                     <TableHead>FG referensi</TableHead>
                     <TableHead>Role</TableHead>
                     <TableHead>Status</TableHead>
@@ -64,9 +64,9 @@ function ReferenceMembersPreview({ groupId }: { groupId: string }) {
             </TableHeader>
             <TableBody>
                 {members.map((member) => (
-                    <TableRow key={member.fg_slug}>
-                        <TableCell className="text-xs tabular-nums text-muted-foreground">{member.fg_code ?? "—"}</TableCell>
-                        <TableCell className="text-sm font-medium">{member.fg_name}</TableCell>
+                    <TableRow key={member.item_id}>
+                        <TableCell className="text-sm font-bold tabular-nums">{member.sku}</TableCell>
+                        <TableCell className="text-sm">{member.name}</TableCell>
                         <TableCell className="text-xs text-muted-foreground">{member.role ? FORECAST_ROLE_LABEL[member.role] : "—"}</TableCell>
                         <TableCell>
                             <StatusPill className="border-border bg-muted text-muted-foreground">{member.status}</StatusPill>
@@ -163,7 +163,7 @@ function AdoptGroupFields({ disabled }: { disabled: boolean }) {
     );
 }
 
-/** Step 1: the group mode, the group fields, the reference group, and a read-only preview of its members (BR1, BR25). */
+/** Step 1: the group mode, the group fields, the reference group, and a read-only preview of its ACTIVE FG items (BR2, BR5). */
 export function StepGroup({ referenceGroupName, onReferenceGroupName, editing }: Props) {
     const { control, formState, getValues, setValue } = useFormContext<ProjectionFormValues>();
     const [search, setSearch] = useState("");
