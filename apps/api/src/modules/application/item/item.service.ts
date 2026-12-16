@@ -45,6 +45,7 @@ import {
     writeForecastScalars,
     type PreparedForecastChange,
 } from "./item-forecast.service.js";
+import { itemCreateData } from "./item-create.shared.js";
 import { assertNotUsedInRecipe } from "./item-recipe-usage.service.js";
 import {
     assertFragranceSupplierChange,
@@ -563,19 +564,22 @@ export const createItemWithOutcome = async (
             const unitConversionId = await assertConversionMatchesUnit(tx, unit.id, data.unit_conversion_id, null);
             const columns = await typeColumns(tx, input);
             const created = await tx.item.create({
-                data: {
-                    sku: data.sku,
-                    type: input.type,
-                    name: data.name,
-                    category_id: category.id,
-                    unit_id: unit.id,
-                    unit_conversion_id: unitConversionId,
-                    status: data.status ?? "ACTIVE",
-                    description: data.description ?? null,
-                    plan_purchase: planPurchase,
-                    ...columns,
-                    updated_by: actorEmail,
-                },
+                // N6: the column mapping is shared with the batched FG create of Prodev (`item-create.shared.ts`).
+                data: itemCreateData(
+                    {
+                        sku: data.sku,
+                        type: input.type,
+                        name: data.name,
+                        category_id: category.id,
+                        unit_id: unit.id,
+                        unit_conversion_id: unitConversionId,
+                        status: data.status,
+                        description: data.description,
+                        plan_purchase: planPurchase,
+                        ...columns,
+                    },
+                    actorEmail,
+                ),
                 select: { id: true },
             });
             if (resolved) await replaceItemSuppliers(tx, created.id, resolved);
