@@ -3,6 +3,8 @@ import { attachSjFile } from "./qc.fixture.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import type { ResponseQCIncomingDTO } from "../../modules/application/qc/incoming/incoming.schema.js";
 import { createArrivalWithFile, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming/incoming.fixture.js";
+import { countBody, countItem, MATCHES_SJ } from "./incoming/incoming.count-body.fixture.js";
+import { decisionBody, decisionItem } from "./incoming/incoming.decision-body.fixture.js";
 
 // End-to-end QC fixture through the real services: arrival, receive, count, and optional decision.
 export type CountedLot = { ctx: QcContext; incoming: ResponseQCIncomingDTO; lotSlug: string; lotId: string };
@@ -30,18 +32,14 @@ export const receiveAndCount = async (
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty }],
     }, SYSTEM_ACTOR)).incoming;
     const lot = current.items![0]!.lots[0]!;
-    current = (await incomingService.recordCounts(incoming.slug, {
-        expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
-        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: true }],
-    }, SYSTEM_ACTOR)).incoming;
+    current = (await incomingService.recordCounts(incoming.slug, countBody(current, [countItem(lot, MATCHES_SJ)]), SYSTEM_ACTOR)).incoming;
     const good = decision.good ?? 0;
     const reject = decision.reject ?? 0;
     if (good + reject > 0) {
         const counted = current.items![0]!.lots[0]!;
-        current = (await incomingService.recordDecisions(incoming.slug, {
-            expected_version: current.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: counted.slug, expected_lot_version: counted.version, good_qty: good, reject_qty: reject, ...(reject > 0 && { reason: "Reject fixture" }) }],
-        }, SYSTEM_ACTOR)).incoming;
+        current = (await incomingService.recordDecisions(incoming.slug, decisionBody(current, [
+            decisionItem(counted, { good, reject, ...(reject > 0 && { reason: "Reject fixture" }) }),
+        ]), SYSTEM_ACTOR)).incoming;
     }
     const row = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { id: true } });
     return { incoming: current, lotSlug: lot.slug, lotId: row.id };

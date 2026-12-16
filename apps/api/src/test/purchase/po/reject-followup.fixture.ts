@@ -13,6 +13,8 @@ import {
     seedCountPo,
     seedCoverageWarehouse,
 } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { countedAs } from "../../qc/incoming/incoming.count-body.fixture.js";
+import { decisionBody, decisionItem } from "../../qc/incoming/incoming.decision-body.fixture.js";
 import type { TrackingPoFixture } from "../tracking/tracking.fixture.js";
 
 // Receipt flow T6 support: one COUNT incoming of a 1000-unit PO item, 600 arrived and received, 580 counted, then a
@@ -40,12 +42,8 @@ export type RejectScenario = {
 
 export const decideLot = async (incomingSlug: string, input: { good: number; reject: number }, actor: RequestUser = DECIDER) => {
     const current = await incomingOf(incomingSlug);
-    const lot = current.items![0]!.lots[0]!;
-    return (await incomingService.recordDecisions(incomingSlug, {
-        expected_version: current.version,
-        idempotency_key: crypto.randomUUID(),
-        decision_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, good_qty: input.good, reject_qty: input.reject, reason: "Kemasan rusak" }],
-    }, actor)).incoming;
+    const item = decisionItem(current.items![0]!.lots[0]!, { ...input, reason: "Kemasan rusak" });
+    return (await incomingService.recordDecisions(incomingSlug, decisionBody(current, [item]), actor)).incoming;
 };
 
 export const seedRejectScenario = async (): Promise<RejectScenario> => {
@@ -53,7 +51,7 @@ export const seedRejectScenario = async (): Promise<RejectScenario> => {
     const warehouse = await seedCoverageWarehouse();
     const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
     await receivePhysical(po, incomingSlug, 600);
-    await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20 saat hitung" });
+    await countLot(incomingSlug, countedAs(580, "Kurang 20 saat hitung"));
     await decideLot(incomingSlug, { good: 550, reject: 30 });
     const followup = await prisma.purchaseRejectFollowup.findFirstOrThrow({ where: { po_id: po.po_id }, select: { slug: true } });
     return { po, incomingSlug, followupSlug: followup.slug };

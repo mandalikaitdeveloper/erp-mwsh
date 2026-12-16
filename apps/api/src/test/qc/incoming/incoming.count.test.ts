@@ -10,10 +10,13 @@ import {
     createInput,
     jakartaDate,
     jakartaPeriod,
+    seedKtContext,
     seedQcContext,
     SYSTEM_ACTOR,
     type QcContext,
 } from "./incoming.fixture.js";
+import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
+import { openQtyOf, receiveRequest, seedDirectScenario } from "./incoming.direct.fixture.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(async () => {
@@ -37,16 +40,10 @@ const receivedLot = async (ctx: QcContext, sjQty: number, receivedQty: number, r
 
 const lotOf = (incoming: Received) => incoming.items![0]!.lots[0]!;
 
-const countInput = (incoming: Received, item: { matches_sj: boolean; actual_qty?: number; reason?: string; over_receipt_reason?: string }, overrides: Partial<{ expected_version: number; expected_po_version: number; expected_lot_version: number; idempotency_key: string }> = {}) => ({
-    expected_version: overrides.expected_version ?? incoming.version,
-    expected_po_version: overrides.expected_po_version ?? incoming.po.version,
-    idempotency_key: overrides.idempotency_key ?? crypto.randomUUID(),
-    count_items: [{
-        lot_slug: lotOf(incoming).slug,
-        expected_lot_version: overrides.expected_lot_version ?? lotOf(incoming).version,
-        ...item,
-    }],
-});
+const countInput = (incoming: Received, row: CountRow, overrides: Partial<{ expected_version: number; expected_po_version: number; expected_lot_version: number; idempotency_key: string }> = {}) => {
+    const { expected_lot_version = lotOf(incoming).version, ...body } = overrides;
+    return { ...countBody(incoming, [countItem({ slug: lotOf(incoming).slug, version: expected_lot_version }, row)]), ...body };
+};
 
 const snapshot = async (ctx: QcContext, incoming: Received) => {
     const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lotOf(incoming).slug } });
@@ -289,11 +286,8 @@ describe("QC corrections on a lot that a RECEIVE correction cancelled (Q12R code
             items: [{ po_item_slug: slugA, received_qty: 100 }, { po_item_slug: slugB, received_qty: 100 }],
         }, SYSTEM_ACTOR)).incoming;
         const lotA = () => current.items!.find((item) => item.po_item_slug === slugA)!.lots[0]!;
-        const count = async (item: { matches_sj: boolean; actual_qty?: number; reason?: string }) => {
-            current = (await incomingService.recordCounts(created.slug, {
-                expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
-                count_items: [{ lot_slug: lotA().slug, expected_lot_version: lotA().version, ...item }],
-            }, SYSTEM_ACTOR)).incoming;
+        const count = async (row: CountRow) => {
+            current = (await incomingService.recordCounts(created.slug, countBody(current, [countItem(lotA(), row)]), SYSTEM_ACTOR)).incoming;
         };
         // One count only: a second count on a counted lot gets 409 QC_LOT_ALREADY_COUNTED (BR7).
         // The count keeps accepted equal to received, so the RECEIVE correction below passes its own guard.
@@ -429,13 +423,8 @@ describe("matches_sj uses the SJ quantity of the Incoming item (code-be r1 F1)",
         }, SYSTEM_ACTOR)).incoming;
         const lots = received.items![0]!.lots;
         expect(lots).toHaveLength(2);
-        const input = (matches: boolean) => ({
-            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: lots.map((lot) => ({
-                lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: matches,
-                ...(!matches && { actual_qty: lot.received_qty, reason: "Hitung per batch" }),
-            })),
-        });
+        const input = (matches: boolean) =>
+            countBody(received, lots.map((lot) => countItem(lot, matches ? MATCHES_SJ : countedAs(lot.received_qty, "Hitung per batch"))));
         await expect(incomingService.recordCounts(received.slug, input(true), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
         expect(await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } })).toBe(0);
@@ -499,10 +488,7 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
         }, SYSTEM_ACTOR)).incoming;
         const [first] = received.items![0]!.lots;
 
-        const { incoming } = await incomingService.recordCounts(received.slug, {
-            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: [{ lot_slug: first!.slug, expected_lot_version: first!.version, matches_sj: false, actual_qty: 30 }],
-        }, SYSTEM_ACTOR);
+        const { incoming } = await incomingService.recordCounts(received.slug, countBody(received, [countItem(first!, countedAs(30))]), SYSTEM_ACTOR);
 
         expect(incoming.items![0]!.lots.find((lot) => lot.slug === first!.slug)!.counts[0]).toMatchObject({ expected_qty: 30, actual_qty: 30, delta_qty: 0, reason: null });
     });
@@ -547,19 +533,14 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
             ],
         }, SYSTEM_ACTOR)).incoming;
         const [one, two] = received.items![0]!.lots;
-        const counted = (await incomingService.recordCounts(received.slug, {
-            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: [{ lot_slug: one!.slug, expected_lot_version: one!.version, matches_sj: false, actual_qty: 40 }],
-        }, SYSTEM_ACTOR)).incoming;
+        const counted = (await incomingService.recordCounts(received.slug, countBody(received, [countItem(one!, countedAs(40))]), SYSTEM_ACTOR)).incoming;
         // The uncounted lot comes first: the refusal must not depend on the row order.
         const lots = [...counted.items![0]!.lots].sort((left) => (left.slug === two!.slug ? -1 : 1));
         expect(lots[0]!.slug).toBe(two!.slug);
         const countsBefore = await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } });
 
-        await expect(incomingService.recordCounts(counted.slug, {
-            expected_version: counted.version, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: lot.received_qty })),
-        }, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "QC_LOT_ALREADY_COUNTED" });
+        const again = countBody(counted, lots.map((lot) => countItem(lot, countedAs(lot.received_qty))));
+        await expect(incomingService.recordCounts(counted.slug, again, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "QC_LOT_ALREADY_COUNTED" });
         const second = await prisma.qCLot.findUniqueOrThrow({ where: { slug: two!.slug }, select: { counted_at: true } });
         expect(second.counted_at).toBeNull();
         expect(await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } })).toBe(countsBefore);
@@ -581,10 +562,8 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
         const lots = received.items![0]!.lots;
         const countsBefore = await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } });
 
-        const failure = await incomingService.recordCounts(received.slug, {
-            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: lot.received_qty - 1 })),
-        }, SYSTEM_ACTOR).catch((error: unknown) => error);
+        const short = countBody(received, lots.map((lot) => countItem(lot, countedAs(lot.received_qty - 1))));
+        const failure = await incomingService.recordCounts(received.slug, short, SYSTEM_ACTOR).catch((error: unknown) => error);
 
         expect(failure).toMatchObject({
             statusCode: 422,
@@ -632,5 +611,36 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
         expect(lotOf(incoming)).toMatchObject({ accepted_qty: 99, hold_qty: 99 });
         expect(lotOf(incoming).counts.at(-1)).toMatchObject({ actual_qty: 99, reversed: false });
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(99);
+    });
+});
+
+describe("QC whole quantities for the count of an FG lot (README BR6, AB7)", () => {
+    test("AC5: a count with matches_sj on a fractional SJ answers 422 and keeps the HOLD", async () => {
+        const ctx = await seedKtContext({ ordered: [100] });
+        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10.5 }] }), SYSTEM_ACTOR);
+        await attachSjFile(incoming.slug);
+        const { incoming: received } = await incomingService.receive(incoming.slug, {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 10 }],
+        }, SYSTEM_ACTOR);
+
+        await expect(incomingService.recordCounts(received.slug, countInput(received, MATCHES_SJ), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(10);
+    });
+});
+
+describe("AC34: the QC count of a DIRECT lot moves GOOD of the destination and PO Open (BR17)", () => {
+    test("AC34: counting RM-1 as 58 kg leaves GOOD 58 at Gudang RM A and PO-B Open RM-1 42 kg", async () => {
+        const s = await seedDirectScenario();
+        await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]), SYSTEM_ACTOR);
+        const received = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
+        const lot = received.items!.find((item) => item.po_item_slug === s.po.po_item_slugs[0])!.lots[0]!;
+
+        const { incoming } = await incomingService.recordCounts(s.incoming.slug, countBody(received, [countItem(lot, countedAs(58, "Selisih timbang"))]), SYSTEM_ACTOR);
+
+        expect(incoming.status).toBe("QUANTITY_CHECK");
+        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(58);
+        expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBeNull();
+        expect(await openQtyOf(s, 0)).toBe(42);
     });
 });

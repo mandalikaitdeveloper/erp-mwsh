@@ -13,6 +13,9 @@ import {
     type QcContext,
 } from "./incoming.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
+import { countBody, countedAs, countItem, type CountRow } from "./incoming.count-body.fixture.js";
+import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { openQtyOf, receiveRequest, seedDirectScenario } from "./incoming.direct.fixture.js";
 
 // Change 2 (BR12-BR14): a COUNT correction carries one replacement count and runs as one transaction.
 beforeEach(cleanupQcIncoming);
@@ -22,7 +25,6 @@ afterEach(async () => {
 });
 
 type Incoming = Awaited<ReturnType<typeof incomingService.receive>>["incoming"];
-type CountRow = { matches_sj: boolean; actual_qty?: number; reason?: string; over_receipt_reason?: string };
 
 const receivedLot = async (ctx: QcContext, sjQty: number, receivedQty: number): Promise<Incoming> => {
     const { incoming } = await incomingService.create(createInput(ctx, {
@@ -37,10 +39,8 @@ const receivedLot = async (ctx: QcContext, sjQty: number, receivedQty: number): 
 
 const lotOf = (incoming: Incoming) => incoming.items![0]!.lots[0]!;
 
-const countOf = (incoming: Incoming, row: CountRow) => incomingService.recordCounts(incoming.slug, {
-    expected_version: incoming.version, expected_po_version: incoming.po.version, idempotency_key: crypto.randomUUID(),
-    count_items: [{ lot_slug: lotOf(incoming).slug, expected_lot_version: lotOf(incoming).version, ...row }],
-}, SYSTEM_ACTOR).then((result) => result.incoming);
+const countOf = (incoming: Incoming, row: CountRow) =>
+    incomingService.recordCounts(incoming.slug, countBody(incoming, [countItem(lotOf(incoming), row)]), SYSTEM_ACTOR).then((result) => result.incoming);
 
 /** A Koreksi Hitung of the last count of the first lot, with one replacement count. */
 const correctionOf = (counted: Incoming, replacement: CountRow | null, overrides: { lot_slug?: string; expected_lot_version?: number; idempotency_key?: string } = {}) => ({
@@ -51,11 +51,7 @@ const correctionOf = (counted: Incoming, replacement: CountRow | null, overrides
     source_event_slug: lotOf(counted).counts.at(-1)!.slug,
     reason: "Salah hitung",
     ...(replacement && {
-        count_items: [{
-            lot_slug: overrides.lot_slug ?? lotOf(counted).slug,
-            expected_lot_version: overrides.expected_lot_version ?? lotOf(counted).version,
-            ...replacement,
-        }],
+        count_items: [countItem({ slug: overrides.lot_slug ?? lotOf(counted).slug, version: overrides.expected_lot_version ?? lotOf(counted).version }, replacement)],
     }),
 });
 
@@ -135,10 +131,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
             ],
         }, SYSTEM_ACTOR)).incoming;
         const [first, second] = received.items![0]!.lots;
-        const counted = (await incomingService.recordCounts(received.slug, {
-            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: [{ lot_slug: first!.slug, expected_lot_version: first!.version, matches_sj: false, actual_qty: 40 }],
-        }, SYSTEM_ACTOR)).incoming;
+        const counted = (await incomingService.recordCounts(received.slug, countBody(received, [countItem(first!, countedAs(40))]), SYSTEM_ACTOR)).incoming;
         const before = await snapshot(ctx, counted);
 
         const failure = await incomingService.correct(counted.slug, correctionOf(counted, { matches_sj: false, actual_qty: 60 }, { lot_slug: second!.slug, expected_lot_version: second!.version }), SYSTEM_ACTOR).catch((error: unknown) => error);
@@ -162,10 +155,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 30, 30);
         const counted = await countOf(received, { matches_sj: false, actual_qty: 27, reason: "Kurang 3" });
-        const { incoming: decided } = await incomingService.recordDecisions(counted.slug, {
-            expected_version: counted.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: lotOf(counted).slug, expected_lot_version: lotOf(counted).version, good_qty: 27, reject_qty: 0 }],
-        }, SYSTEM_ACTOR);
+        const { incoming: decided } = await incomingService.recordDecisions(counted.slug, decisionBody(counted, [decisionItem(lotOf(counted), { good: 27, reject: 0 })]), SYSTEM_ACTOR);
         const before = await snapshot(ctx, decided);
 
         await expect(incomingService.correct(decided.slug, correctionOf(decided, { matches_sj: false, actual_qty: 28, reason: "Salah hitung" }), SYSTEM_ACTOR))
@@ -227,5 +217,28 @@ describe("Over-receipt reason at the field (BR14)", () => {
                 code: "VALIDATION_ERROR",
                 details: [{ path: ["count_items", 0, "over_receipt_reason"], message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
             });
+    });
+});
+
+describe("BR17: a COUNT correction of a DIRECT lot moves the destination GOOD back (D12–D14)", () => {
+    test("BR17: a COUNT correction reverses the 2 kg count move, GOOD returns to 60 and PO Open to 40", async () => {
+        const s = await seedDirectScenario();
+        await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]), SYSTEM_ACTOR);
+        const received = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
+        const lot = received.items!.find((item) => item.po_item_slug === s.po.po_item_slugs[0])!.lots[0]!;
+        const { incoming } = await incomingService.recordCounts(s.incoming.slug, countBody(received, [countItem(lot, countedAs(58, "Selisih timbang"))]), SYSTEM_ACTOR);
+        const count = await prisma.qCCount.findFirstOrThrow({ where: { lot: { slug: lot.slug } }, select: { slug: true } });
+
+        await incomingService.correct(s.incoming.slug, {
+            expected_version: incoming.version,
+            expected_po_version: incoming.po.version,
+            idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT",
+            source_event_slug: count.slug,
+            reason: "Salah hitung",
+        }, SYSTEM_ACTOR);
+
+        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(60);
+        expect(await openQtyOf(s, 0)).toBe(40);
     });
 });

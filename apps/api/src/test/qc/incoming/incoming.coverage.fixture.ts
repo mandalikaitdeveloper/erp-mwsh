@@ -5,6 +5,7 @@ import { loadSupplierCoverage } from "../../../modules/application/purchase/inte
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { countBody, countItem, type CountRow } from "./incoming.count-body.fixture.js";
 
 // Receipt flow T5 support: COUNT incomings are created through the Tracking arrival (the only create path after the
 // release), then received and counted through the QC service. One PO item per PO keeps the quantities readable.
@@ -86,19 +87,11 @@ export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: strin
     }, SYSTEM_ACTOR)).incoming;
 };
 
-export const countInputOf = (current: IncomingView, item: { matches_sj: boolean; actual_qty?: number; reason?: string }) => {
-    const lot = current.items![0]!.lots[0]!;
-    return {
-        expected_version: current.version,
-        expected_po_version: current.po.version,
-        idempotency_key: crypto.randomUUID(),
-        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, ...item }],
-    };
-};
+export const countInputOf = (current: IncomingView, row: CountRow) => countBody(current, [countItem(current.items![0]!.lots[0]!, row)]);
 
-export const countLot = async (incomingSlug: string, item: { matches_sj: boolean; actual_qty?: number; reason?: string }): Promise<IncomingView> => {
+export const countLot = async (incomingSlug: string, row: CountRow): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
-    return (await incomingService.recordCounts(incomingSlug, countInputOf(current, item), SYSTEM_ACTOR)).incoming;
+    return (await incomingService.recordCounts(incomingSlug, countInputOf(current, row), SYSTEM_ACTOR)).incoming;
 };
 
 /** Supplier coverage of the PO item, read through the one coverage source. */

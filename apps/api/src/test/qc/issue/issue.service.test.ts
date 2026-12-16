@@ -8,6 +8,7 @@ import * as warehouseService from "../../../modules/application/warehouse/wareho
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedLotInCategory } from "../qc-category.fixture.js";
 import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
+import { decisionBody, decisionItem } from "../incoming/incoming.decision-body.fixture.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
 beforeEach(cleanupQcIncoming);
@@ -154,10 +155,7 @@ describe("Goods Issue LOAN, returns, and settlements (QC-11, QC-12, QC-13)", () 
         const loan = (await issueService.create(issueInput(lot, { type: "LOAN", qty: 2 }), SYSTEM_ACTOR)).issue;
         const detail = await incomingService.detail(lot.incoming.slug, SYSTEM_ACTOR);
         const counted = detail.items![0]!.lots[0]!;
-        const decided = (await incomingService.recordDecisions(lot.incoming.slug, {
-            expected_version: detail.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: counted.slug, expected_lot_version: counted.version, good_qty: 8, reject_qty: 0 }],
-        }, SYSTEM_ACTOR)).incoming;
+        const decided = (await incomingService.recordDecisions(lot.incoming.slug, decisionBody(detail, [decisionItem(counted, { good: 8, reject: 0 })]), SYSTEM_ACTOR)).incoming;
         expect(decided.status).toBe("QUALITY_CHECK");
         await issueService.recordSettlements(loan.slug, {
             expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Tidak kembali",
@@ -221,10 +219,7 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
         // The returned HOLD is decided GOOD, so it is not free any more.
         const detail = await incomingService.detail(lot.incoming.slug, SYSTEM_ACTOR);
         const counted = detail.items![0]!.lots[0]!;
-        await incomingService.recordDecisions(lot.incoming.slug, {
-            expected_version: detail.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: counted.slug, expected_lot_version: counted.version, good_qty: 5, reject_qty: 0 }],
-        }, SYSTEM_ACTOR);
+        await incomingService.recordDecisions(lot.incoming.slug, decisionBody(detail, [decisionItem(counted, { good: 5, reject: 0 })]), SYSTEM_ACTOR);
         await expect(issueService.reverseReturn(loan.slug, returned.items![0]!.returns[0]!.slug, { expected_version: returned.version, idempotency_key: crypto.randomUUID(), reason: "Salah" }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
 

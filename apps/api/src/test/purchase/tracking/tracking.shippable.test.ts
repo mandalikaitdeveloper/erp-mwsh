@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { lockPurchaseOrder } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { arriveShipmentOf, cleanupCoverage, countLot, lockWaiters, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { countedAs, MATCHES_SJ } from "../../qc/incoming/incoming.count-body.fixture.js";
 import { syncShipmentIncoming } from "../../../modules/application/qc/incoming/internal/incoming-arrival.shared.js";
 import { TRACKING_WRITER, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, createShipmentDoc, finishProduction, updateShipmentDoc } from "./tracking.shipping.fixture.js";
@@ -67,7 +68,7 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
     try {
       const { incomingSlug } = await arriveShipmentOf(po, 100, await seedCoverageWarehouse());
       await receivePhysical(po, incomingSlug, 100);
-      await countLot(incomingSlug, { matches_sj: true });
+      await countLot(incomingSlug, MATCHES_SJ);
       const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { status: true } });
       expect(poRow.status).toBe("PARTIALLY_RECEIVED");
       const before = await shipmentCount(po);
@@ -122,7 +123,7 @@ describe("AC45: a QC count shortage makes a follow-up shipment fit again", () =>
     const po = await seedCountPo(100);
     const { incomingSlug } = await arriveShipmentOf(po, 100, await seedCoverageWarehouse());
     await receivePhysical(po, incomingSlug, 100);
-    await countLot(incomingSlug, { matches_sj: false, actual_qty: 98, reason: "Kurang 2 saat hitung" });
+    await countLot(incomingSlug, countedAs(98, "Kurang 2 saat hitung"));
     expect(await shippableOf(po)).toBe(2);
 
     await expect(create(po, 3)).rejects.toMatchObject(refusal("items.0.quantity", 2));

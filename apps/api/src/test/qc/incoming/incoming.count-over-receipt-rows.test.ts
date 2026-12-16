@@ -13,6 +13,7 @@ import {
     seedCoverageWarehouse,
     type IncomingView,
 } from "./incoming.coverage.fixture.js";
+import { countBody, countItem, type CountRow } from "./incoming.count-body.fixture.js";
 
 // BR16 (QA Q5): the over-receipt reason is required only on the excess rows of a PO item in the request,
 // or on the last row of that item when no row is in excess. The 422 names only those rows.
@@ -24,7 +25,6 @@ const detailAt = (...rows: number[]) => rows.map((row) => ({ path: ["count_items
 
 type Po = Awaited<ReturnType<typeof seedCountPo>>;
 type BatchRow = { batch: string; qty: number; over_receipt_reason?: string };
-type CountRow = { matches_sj: boolean; actual_qty?: number; reason?: string; over_receipt_reason?: string };
 
 /** Receives one shipment as several batches (one lot per batch) of the single PO item. */
 const receiveBatches = async (po: Po, incomingSlug: string, rows: BatchRow[]): Promise<IncomingView> => {
@@ -47,15 +47,8 @@ const receiveBatches = async (po: Po, incomingSlug: string, rows: BatchRow[]): P
 const countBatches = async (incomingSlug: string, rows: Array<CountRow & { batch: string }>) => {
     const current = await incomingOf(incomingSlug);
     const lots = current.items![0]!.lots;
-    return incomingService.recordCounts(incomingSlug, {
-        expected_version: current.version,
-        expected_po_version: current.po.version,
-        idempotency_key: crypto.randomUUID(),
-        count_items: rows.map(({ batch, ...row }) => {
-            const lot = lots.find((candidate) => candidate.supplier_batch === batch)!;
-            return { lot_slug: lot.slug, expected_lot_version: lot.version, ...row };
-        }),
-    }, SYSTEM_ACTOR);
+    const items = rows.map(({ batch, ...row }) => countItem(lots.find((candidate) => candidate.supplier_batch === batch)!, row));
+    return incomingService.recordCounts(incomingSlug, countBody(current, items), SYSTEM_ACTOR);
 };
 
 const reasonsOf = async (poId: string) =>
@@ -168,7 +161,7 @@ describe("BR16: Koreksi Hitung uses previous_qty", () => {
             correction_kind: "COUNT" as const,
             source_event_slug: lot.counts.at(-1)!.slug,
             reason: "Salah hitung",
-            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, ...replacement }],
+            count_items: [countItem(lot, replacement)],
         }, SYSTEM_ACTOR);
     };
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { arriveShipmentOf, cleanupCoverage, countLot, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { countedAs } from "../../qc/incoming/incoming.count-body.fixture.js";
 import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import { seedShipment, TRACKING_SYSTEM } from "./tracking.fixture.js";
 
@@ -19,7 +20,7 @@ describe("AC20: the four quantities are equal on the three reads", () => {
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
         await receivePhysical(po, incomingSlug, 600);
-        await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20 saat hitung" });
+        await countLot(incomingSlug, countedAs(580, "Kurang 20 saat hitung"));
         const itemSlug = po.po_item_slugs[0]!;
 
         const poDetail = await poService.detail(po.po_slug, SYSTEM_ACTOR);

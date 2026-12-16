@@ -20,6 +20,8 @@ import {
     type StandardRow,
 } from "../sampling-standard/sampling-standard.fixture.js";
 import { arriveShipmentOf, countLot, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
+import { MATCHES_SJ } from "./incoming.count-body.fixture.js";
+import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
 import { cleanupQcIncoming, jakartaDate, jakartaPeriod, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // Builders of the sampling plan cases of the Incoming detail and the decision write (plan 2026-12-04-qc-sampling-standard,
@@ -388,24 +390,19 @@ export const decisionRequestOf = async (
 ): Promise<DecideIncomingInput> => {
     const view = await incomingService.detail(seeded.slug, SYSTEM_ACTOR);
     const lots = (view.items ?? []).flatMap((item) => item.lots);
-    return {
-        expected_version: view.version,
-        idempotency_key: idempotencyKey,
-        decision_items: rows.map((row) => {
-            const lot = lots.find((candidate) => candidate.slug === seeded.lot_slugs[row.lot]);
-            if (!lot) throw new Error(`the detail has no lot ${row.lot}`);
-            return {
-                lot_slug: lot.slug,
-                expected_lot_version: lot.version,
-                good_qty: row.good,
-                reject_qty: row.reject ?? 0,
-                ...(row.reject !== undefined && row.reject > 0 && { reason: "Kemasan rusak" }),
-                ...(row.sampling_plan_key !== undefined && { sampling_plan_key: row.sampling_plan_key }),
-                ...(row.sampling_standard_slug !== undefined && { sampling_standard_slug: row.sampling_standard_slug }),
-                ...(row.sampling_reason !== undefined && { sampling_reason: row.sampling_reason }),
-            };
-        }),
-    };
+    const items = rows.map((row) => {
+        const lot = lots.find((candidate) => candidate.slug === seeded.lot_slugs[row.lot]);
+        if (!lot) throw new Error(`the detail has no lot ${row.lot}`);
+        return decisionItem(lot, {
+            good: row.good,
+            reject: row.reject ?? 0,
+            ...(row.reject !== undefined && row.reject > 0 && { reason: "Kemasan rusak" }),
+            ...(row.sampling_plan_key !== undefined && { sampling_plan_key: row.sampling_plan_key }),
+            ...(row.sampling_standard_slug !== undefined && { sampling_standard_slug: row.sampling_standard_slug }),
+            ...(row.sampling_reason !== undefined && { sampling_reason: row.sampling_reason }),
+        });
+    });
+    return { ...decisionBody(view, items), idempotency_key: idempotencyKey };
 };
 
 /**
@@ -488,6 +485,6 @@ export const seedTrackingDecisionLot = async (): Promise<{ po: TrackingPoFixture
     const warehouse = await seedCoverageWarehouse();
     const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
     await receivePhysical(po, incomingSlug, 600);
-    await countLot(incomingSlug, { matches_sj: true });
+    await countLot(incomingSlug, MATCHES_SJ);
     return { po, incomingSlug };
 };

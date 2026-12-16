@@ -17,6 +17,7 @@ import {
     seedCountPo,
     seedCoverageWarehouse,
 } from "./incoming.coverage.fixture.js";
+import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
 import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
 import { arrivalRoomQty, toItemQuantities } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
@@ -203,10 +204,7 @@ describe("AC17: a LEGACY incoming keeps today's postings (BR12)", () => {
             expect(received.summary.supplier_open_qty).toBe(700);
             expect(received.po.status).toBe("PARTIALLY_RECEIVED");
             const lot = received.items![0]!.lots[0]!;
-            const counted = (await incomingService.recordCounts(incoming.slug, {
-                expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-                count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 290, reason: "Kurang 10" }],
-            }, SYSTEM_ACTOR)).incoming;
+            const counted = (await incomingService.recordCounts(incoming.slug, countBody(received, [countItem(lot, countedAs(290, "Kurang 10"))]), SYSTEM_ACTOR)).incoming;
             expect(counted.summary.supplier_open_qty).toBe(710);
             const corrections = await prisma.purchaseReceiptQuantityCorrection.findMany({ where: { po_id: ctx.po.po_id } });
             expect(corrections.map((row) => Number(row.delta_qty))).toEqual([-10]);

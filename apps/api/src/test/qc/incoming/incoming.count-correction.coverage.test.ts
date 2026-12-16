@@ -14,6 +14,7 @@ import {
     seedCoverageWarehouse,
     type IncomingView,
 } from "./incoming.coverage.fixture.js";
+import { countItem, type CountRow } from "./incoming.count-body.fixture.js";
 
 // Change 2 (BR12, BR14) on a COUNT incoming: the receipt flow of production. A COUNT lot earns its supplier coverage
 // at the count, so the reversal gives the whole counted quantity back and the replacement posts the new quantity.
@@ -23,7 +24,7 @@ afterEach(cleanupCoverage);
 const num = (value: { toNumber: () => number }) => value.toNumber();
 const overReceiptDetail = [{ path: ["count_items", 0, "over_receipt_reason"], message: "Alasan kelebihan terhadap sisa PO wajib diisi" }];
 
-const correctionWith = (counted: IncomingView, replacement: { matches_sj: boolean; actual_qty?: number; reason?: string; over_receipt_reason?: string }) => {
+const correctionWith = (counted: IncomingView, replacement: CountRow) => {
     const lot = counted.items![0]!.lots[0]!;
     return {
         expected_version: counted.version,
@@ -32,7 +33,7 @@ const correctionWith = (counted: IncomingView, replacement: { matches_sj: boolea
         correction_kind: "COUNT" as const,
         source_event_slug: lot.counts.at(-1)!.slug,
         reason: "Salah hitung",
-        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, ...replacement }],
+        count_items: [countItem(lot, replacement)],
     };
 };
 

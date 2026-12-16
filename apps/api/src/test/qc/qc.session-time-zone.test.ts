@@ -9,6 +9,7 @@ import * as issueService from "../../modules/application/qc/issue/issue.service.
 import { TEST_STAFF_ID } from "../setup.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "./qc-flow.fixture.js";
+import { decisionBody, decisionItem } from "./incoming/incoming.decision-body.fixture.js";
 import { attachSjFile } from "./qc.fixture.js";
 
 // UIT D1: every QC raw write must store UTC in the timestamp columns that Prisma reads as UTC, whatever the session time zone is.
@@ -77,10 +78,7 @@ describe("QC raw writes in a non-UTC session time zone (UIT D1)", () => {
     test("a decision stores UTC in qc_lots.updated_at", async () => {
         const lot = await seedCountedLot({ qty: 10 });
         const startedAt = Date.now();
-        await incomingService.recordDecisions(lot.incoming.slug, {
-            expected_version: lot.incoming.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, good_qty: 5, reject_qty: 0 }],
-        }, SYSTEM_ACTOR);
+        await incomingService.recordDecisions(lot.incoming.slug, decisionBody(lot.incoming, [decisionItem({ slug: lot.lotSlug, version: 2 }, { good: 5, reject: 0 })]), SYSTEM_ACTOR);
         expectUtcSince((await lotTimes(lot.lotSlug)).updated_at, startedAt);
     });
 

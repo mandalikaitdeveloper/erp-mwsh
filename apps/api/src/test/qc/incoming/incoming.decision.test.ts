@@ -14,6 +14,8 @@ import {
     type QcContext,
 } from "./incoming.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
+import { countBody, countedAs, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
+import { decisionBody, decisionItem, type DecisionRow } from "./incoming.decision-body.fixture.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -32,13 +34,8 @@ const countedIncoming = async (ctx: QcContext, batches: number[], countBatches =
     const lots = lotsOf(current);
     const toCount = countBatches.map((index) => lots.find((lot) => lot.supplier_batch === `B-${index + 1}`)!);
     if (toCount.length > 0) {
-        current = (await incomingService.recordCounts(incoming.slug, {
-            expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: toCount.map((lot) => ({
-                lot_slug: lot.slug, expected_lot_version: lot.version,
-                ...(batches.length === 1 ? { matches_sj: true } : { matches_sj: false, actual_qty: lot.received_qty, reason: "Hitung per batch" }),
-            })),
-        }, SYSTEM_ACTOR)).incoming;
+        const items = toCount.map((lot) => countItem(lot, batches.length === 1 ? MATCHES_SJ : countedAs(lot.received_qty, "Hitung per batch")));
+        current = (await incomingService.recordCounts(incoming.slug, countBody(current, items), SYSTEM_ACTOR)).incoming;
     }
     return current;
 };
@@ -46,17 +43,10 @@ const countedIncoming = async (ctx: QcContext, batches: number[], countBatches =
 const lotsOf = (incoming: Incoming) => incoming.items![0]!.lots;
 const lotByBatch = (incoming: Incoming, batch: string) => lotsOf(incoming).find((lot) => lot.supplier_batch === batch)!;
 
-const decide = (incoming: Incoming, rows: Array<{ batch: string; good: number; reject: number; reason?: string }>, key = crypto.randomUUID()) =>
+const decide = (incoming: Incoming, rows: Array<DecisionRow & { batch: string }>, key: string = crypto.randomUUID()) =>
     incomingService.recordDecisions(incoming.slug, {
-        expected_version: incoming.version,
+        ...decisionBody(incoming, rows.map(({ batch, ...row }) => decisionItem(lotByBatch(incoming, batch), row))),
         idempotency_key: key,
-        decision_items: rows.map((row) => {
-            const lot = lotByBatch(incoming, row.batch);
-            return {
-                lot_slug: lot.slug, expected_lot_version: lot.version, good_qty: row.good, reject_qty: row.reject,
-                ...(row.reason !== undefined && { reason: row.reason }),
-            };
-        }),
     }, SYSTEM_ACTOR);
 
 describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {

@@ -4,6 +4,8 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { fgBalance, receiveRequest, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
+import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
+import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
 import { giveRmUnit, PLAN_UNIT_PREFIX, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
 
 // Merge of PR #879 into sampling-standard-simplify (plan addendum T28): a DIRECT lot (arrival-document BR17, BR18) takes
@@ -36,13 +38,7 @@ const countedDirectLot = async (): Promise<Scenario> => {
     await prisma.qCIncomingItem.updateMany({ where: { incoming_id: await incomingIdOf(s), rm_id: s.po.rm_ids[0]! }, data: { uom_snapshot: "PCS" } });
     await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }]), SYSTEM_ACTOR);
     const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
-    const lot = await lotOf(s);
-    await incomingService.recordCounts(s.incoming.slug, {
-        expected_version: incoming.version,
-        expected_po_version: incoming.po.version,
-        idempotency_key: crypto.randomUUID(),
-        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 58, reason: "Selisih hitung" }],
-    }, SYSTEM_ACTOR);
+    await incomingService.recordCounts(s.incoming.slug, countBody(incoming, [countItem(await lotOf(s), countedAs(58, "Selisih hitung"))]), SYSTEM_ACTOR);
     return s;
 };
 
@@ -67,14 +63,9 @@ describe("T28: the sampling plan of a DIRECT lot (simplify BR11–BR13, arrival-
         if (chosen?.state !== "APPLICABLE") return;
         const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
 
-        await incomingService.recordDecisions(s.incoming.slug, {
-            expected_version: incoming.version,
-            idempotency_key: crypto.randomUUID(),
-            decision_items: [{
-                lot_slug: lot.slug, expected_lot_version: lot.version, good_qty: 55, reject_qty: 3, reason: "Cacat",
-                sampling_plan_key: chosen.plan_key, sampling_standard_slug: kritis.slug, sampling_reason: REASON,
-            }],
-        }, SYSTEM_ACTOR);
+        await incomingService.recordDecisions(s.incoming.slug, decisionBody(incoming, [decisionItem(lot, {
+            good: 55, reject: 3, reason: "Cacat", sampling_plan_key: chosen.plan_key, sampling_standard_slug: kritis.slug, sampling_reason: REASON,
+        })]), SYSTEM_ACTOR);
 
         expect(await storedPlanOf(s)).toEqual({
             standard_id: kritis.id, sample_size: chosen.sample_size, ac: chosen.ac, was_default: false, chosen_reason: REASON,
@@ -94,11 +85,7 @@ describe("T28: the sampling plan of a DIRECT lot (simplify BR11–BR13, arrival-
         expect(live).toMatchObject({ state: "APPLICABLE" });
         if (live?.state !== "APPLICABLE") return;
 
-        await incomingService.recordDecisions(s.incoming.slug, {
-            expected_version: incoming.version,
-            idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, good_qty: 58, reject_qty: 0, sampling_plan_key: live.plan_key }],
-        }, SYSTEM_ACTOR);
+        await incomingService.recordDecisions(s.incoming.slug, decisionBody(incoming, [decisionItem(lot, { good: 58, reject: 0, sampling_plan_key: live.plan_key })]), SYSTEM_ACTOR);
 
         expect(await storedPlanOf(s)).toEqual({ standard_id: umum.id, sample_size: live.sample_size, ac: live.ac, was_default: true, chosen_reason: null });
     });

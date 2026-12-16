@@ -5,9 +5,12 @@ import * as issueService from "../../../modules/application/qc/issue/issue.servi
 import { postStockEntries } from "../../../lib/stock-ledger.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { fgBalance, openQtyOf, receiveRequest, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
+import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
+import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
 
-// Part B QC on a DIRECT incoming (BR17–BR19, BR20, D12–D14, A4): the QC count, decision, and goods issue move GOOD of
+// Part B QC on a DIRECT incoming (BR17–BR19, BR20, D12–D14, A4): the decision and the goods issue move GOOD of
 // the lot destination. Numbers come from the README rows AC33–AC40 and AB9 (the arrival-document README of the QC module docs).
+// The count cases (AC34 and the COUNT correction of BR17) are in incoming.count.test.ts and incoming.count-correction.test.ts.
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -57,32 +60,17 @@ const lotOf = (s: Scenario, rmIndex: number) => prisma.qCLot.findFirstOrThrow({
     select: { id: true, slug: true, version: true },
 });
 
-type CountRow = { rmIndex: number; matches_sj?: boolean; actual_qty?: number; reason?: string };
-/** A count request for the current versions of the incoming and its lots. */
-const countRequest = async (s: Scenario, rows: CountRow[]) => {
+/** Counts the lot of one RM with the current versions of the incoming and the lot. */
+const countLotOf = async (s: Scenario, rmIndex: number, row: CountRow): Promise<void> => {
     const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
-    const count_items = await Promise.all(rows.map(async (row) => {
-        const lot = await lotOf(s, row.rmIndex);
-        return {
-            lot_slug: lot.slug,
-            expected_lot_version: lot.version,
-            matches_sj: row.matches_sj ?? false,
-            actual_qty: row.actual_qty,
-            reason: row.reason,
-        };
-    }));
-    return { expected_version: incoming.version, expected_po_version: incoming.po.version, idempotency_key: crypto.randomUUID(), count_items };
+    await incomingService.recordCounts(s.incoming.slug, countBody(incoming, [countItem(await lotOf(s, rmIndex), row)]), SYSTEM_ACTOR);
 };
 
-type DecisionRow = { rmIndex: number; good: number; reject: number };
 /** A decision request for the current versions of the incoming and its lots. */
-const decisionRequest = async (s: Scenario, rows: DecisionRow[]) => {
+const decisionRequest = async (s: Scenario, rows: Array<{ rmIndex: number; good: number; reject: number }>) => {
     const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
-    const decision_items = await Promise.all(rows.map(async (row) => {
-        const lot = await lotOf(s, row.rmIndex);
-        return { lot_slug: lot.slug, expected_lot_version: lot.version, good_qty: row.good, reject_qty: row.reject, reason: row.reject > 0 ? "Cacat" : undefined };
-    }));
-    return { expected_version: incoming.version, idempotency_key: crypto.randomUUID(), decision_items };
+    return decisionBody(incoming, await Promise.all(rows.map(async ({ rmIndex, good, reject }) =>
+        decisionItem(await lotOf(s, rmIndex), { good, reject, ...(reject > 0 && { reason: "Cacat" }) }))));
 };
 
 /** A CONSUMPTION goods issue of one lot; the condition defaults to GOOD. */
@@ -104,25 +92,11 @@ const receiveBoth = async (s: Scenario) => {
     await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]), SYSTEM_ACTOR);
 };
 
-describe("AC34: the QC count moves GOOD of the destination and PO Open (BR17)", () => {
-    test("AC34: counting RM-1 as 58 kg leaves GOOD 58 at Gudang RM A and PO-B Open RM-1 42 kg", async () => {
-        const s = await seedDirectScenario();
-        await receiveBoth(s);
-
-        const { incoming } = await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 0, actual_qty: 58, reason: "Selisih timbang" }]), SYSTEM_ACTOR);
-
-        expect(incoming.status).toBe("QUANTITY_CHECK");
-        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(58);
-        expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBeNull();
-        expect(await openQtyOf(s, 0)).toBe(42);
-    });
-});
-
 describe("AC35: a QC REJECT moves GOOD to REJECT and waits for Purchasing (BR18)", () => {
     test("AC35: rejecting 5 kg of RM-1 leaves GOOD 53 and REJECT 5 and one PENDING follow-up", async () => {
         const s = await seedDirectScenario();
         await receiveBoth(s);
-        await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 0, actual_qty: 58, reason: "Selisih timbang" }]), SYSTEM_ACTOR);
+        await countLotOf(s, 0, countedAs(58, "Selisih timbang"));
 
         await incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 0, good: 53, reject: 5 }]), SYSTEM_ACTOR);
 
@@ -140,7 +114,7 @@ describe("AC36: a non-QC stock movement out of the destination makes a REJECT re
     test("AC36: after 53 kg of RM-1 left Gudang RM A by another movement (GOOD 5 left), rejecting 10 kg is refused with the stock opname message and GOOD stays 5", async () => {
         const s = await seedDirectScenario();
         await receiveBoth(s);
-        await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 0, actual_qty: 58, reason: "Selisih timbang" }]), SYSTEM_ACTOR);
+        await countLotOf(s, 0, countedAs(58, "Selisih timbang"));
         await moveOutGood(s.po.rm_ids[0]!, s.gudangRmA.id, 53);
         expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(5);
 
@@ -160,7 +134,7 @@ describe("AC37: an incoming received before the release keeps the old flow (BR20
         await receiveBoth(s);
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(60);
 
-        await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 0, matches_sj: true }]), SYSTEM_ACTOR);
+        await countLotOf(s, 0, MATCHES_SJ);
         await incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 0, good: 60, reject: 0 }]), SYSTEM_ACTOR);
 
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(0);
@@ -173,7 +147,7 @@ describe("AC40: a Kertas Tester lot posts on the paired FG of its destination (B
     test("AC40: counting KT-1 as 48 pcs and rejecting 3 leaves FG-1 GOOD 45 and REJECT 3 at Gudang FG A, Open KT-1 2, and a goods issue of 50 pcs is refused", async () => {
         const s = await seedDirectScenario();
         await receiveBoth(s);
-        await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 1, actual_qty: 48, reason: "Selisih timbang" }]), SYSTEM_ACTOR);
+        await countLotOf(s, 1, countedAs(48, "Selisih timbang"));
         await incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 1, good: 45, reject: 3 }]), SYSTEM_ACTOR);
 
         expect(await fgBalance(s.ktFgId, s.gudangFgA.id, "GOOD")).toBe(45);
@@ -200,7 +174,7 @@ describe("A4: a goods issue of a DIRECT lot takes GOOD of its destination, never
     test("A4: a goods issue of HOLD from a DIRECT lot is refused with QC_ISSUE_CONDITION_INVALID", async () => {
         const s = await seedDirectScenario();
         await receiveBoth(s);
-        await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 0, matches_sj: true }]), SYSTEM_ACTOR);
+        await countLotOf(s, 0, MATCHES_SJ);
 
         await expect(issueService.create(await issueRequest(s, 0, 10, "HOLD"), SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "QC_ISSUE_CONDITION_INVALID" });
@@ -213,7 +187,7 @@ describe("AB9: a REJECT and a non-QC movement on the last GOOD never make stock 
         const s = await seedDirectScenario();
         const rmId = s.po.rm_ids[0]!;
         await receiveBoth(s);
-        await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 0, actual_qty: 58, reason: "Selisih timbang" }]), SYSTEM_ACTOR);
+        await countLotOf(s, 0, countedAs(58, "Selisih timbang"));
         await moveOutGood(rmId, s.gudangRmA.id, 53);
         expect(await balanceOf(rmId, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(5);
 
@@ -248,7 +222,7 @@ describe("BR17, BR18: corrections of a DIRECT lot move the destination GOOD back
     test("BR18: a DECISION correction returns the 5 kg REJECT to GOOD at Gudang RM A and voids the follow-up", async () => {
         const s = await seedDirectScenario();
         await receiveBoth(s);
-        await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 0, actual_qty: 58, reason: "Selisih timbang" }]), SYSTEM_ACTOR);
+        await countLotOf(s, 0, countedAs(58, "Selisih timbang"));
         await incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 0, good: 53, reject: 5 }]), SYSTEM_ACTOR);
         const lot = await lotOf(s, 0);
         const decision = await prisma.qCDecision.findFirstOrThrow({ where: { lot_id: lot.id }, select: { slug: true } });
@@ -266,27 +240,6 @@ describe("BR17, BR18: corrections of a DIRECT lot move the destination GOOD back
         expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "REJECT", jakartaPeriod())).toBe(0);
         const followups = await prisma.purchaseRejectFollowup.findMany({ where: { qc_lot_id: lot.id }, select: { status: true } });
         expect(followups.map((row) => row.status)).toEqual(["VOIDED"]);
-    });
-
-    test("BR17: a COUNT correction reverses the 2 kg count move, GOOD returns to 60 and PO Open to 40", async () => {
-        const s = await seedDirectScenario();
-        await receiveBoth(s);
-        await incomingService.recordCounts(s.incoming.slug, await countRequest(s, [{ rmIndex: 0, actual_qty: 58, reason: "Selisih timbang" }]), SYSTEM_ACTOR);
-        const lot = await lotOf(s, 0);
-        const count = await prisma.qCCount.findFirstOrThrow({ where: { lot_id: lot.id }, select: { slug: true } });
-        const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
-
-        await incomingService.correct(s.incoming.slug, {
-            expected_version: incoming.version,
-            expected_po_version: incoming.po.version,
-            idempotency_key: crypto.randomUUID(),
-            correction_kind: "COUNT",
-            source_event_slug: count.slug,
-            reason: "Salah hitung",
-        }, SYSTEM_ACTOR);
-
-        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(60);
-        expect(await openQtyOf(s, 0)).toBe(40);
     });
 
     test("BR17: a RECEIVE correction removes the 60 kg GOOD of Gudang RM A and PO Open returns to 100", async () => {
