@@ -59,8 +59,12 @@ export function MaterialTab({ table, saveSlot }: Props) {
     const print = useActionDiscontinueMaterialPrint();
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO save (BR22).
     const locked = isUnitLocked(useDiscontinueSignOff(period).data?.stage);
-    // A held save attempt reopens the dialog: the next open shows the same attempt, never a new command (FS12).
-    const [saveOpen, setSaveOpen] = useState(() => saveSlot.attempt !== null);
+    const [saveOpen, setSaveOpen] = useState(false);
+    // The dialog opens whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
+    // attempt, never a new command (FS12). The state then outlives the attempt, so the result stays on screen after a commit.
+    if (saveSlot.attempt !== null && !saveOpen) setSaveOpen(true);
+    // The dialog opens whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
+    // attempt, never a new command (FS12). The state then outlives the attempt, so the result stays on screen after a commit.
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selection = useTableReportSelection({
         actor: user?.id ?? null,

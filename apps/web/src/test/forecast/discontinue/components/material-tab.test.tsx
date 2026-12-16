@@ -91,6 +91,17 @@ describe("MaterialTab", () => {
         expect(await screen.findByText("Simpan Work Order Discontinue?")).toBeTruthy();
     });
 
+    it("FS12: a slot that gets an attempt after the tab mounted opens the save dialog", async () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+        const table = makeTable({ tab: "material", fgQuery: null, materialQuery: MATERIAL_QUERY });
+
+        const view = render(withUser(WRITE, <MaterialTab table={table} saveSlot={EMPTY_SLOT} />));
+        expect(screen.queryByText("Simpan Work Order Discontinue?")).toBeNull();
+        view.rerender(withUser(WRITE, <MaterialTab table={table} saveSlot={{ attempt: { key: "k1" } } as unknown as WorkOrderSaveSlot} />));
+
+        expect(await screen.findByText("Simpan Work Order Discontinue?")).toBeTruthy();
+    });
+
     it.each(["DIAJUKAN", "DIRILIS"] as const)("disables the Work Order save in a %s unit and shows the hint (AC40)", (stage) => {
         mocks.stage = stage;
         mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
