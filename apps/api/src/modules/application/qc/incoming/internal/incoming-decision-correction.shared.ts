@@ -14,6 +14,11 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     const [lot] = await lockLots(tx, [decision.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
     if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
+    // BR55: the samples of this decision came out of its GOOD. The balance check below does not see them when another decision gave GOOD.
+    const samples = await tx.qCIssue.findMany({ where: { decision_id: decision.id, status: { not: "REVERSED" } }, orderBy: { issue_number: "asc" }, select: { issue_number: true } });
+    if (samples.length > 0) {
+        throw downstreamExists(`Keputusan ini punya permintaan sampel ${samples.map((issue) => issue.issue_number).join(", ")}. Balik Goods Issue itu dulu`);
+    }
     // GOOD that is allocated or consumed downstream blocks an unsafe reversal.
     if (lot.good_qty.minus(lot.allocated_good_qty).lt(decision.good_qty) || lot.reject_qty.lt(decision.reject_qty)) {
         throw downstreamExists("Saldo keputusan sudah dialokasikan atau dipakai dokumen lain; selesaikan dokumen terkait");

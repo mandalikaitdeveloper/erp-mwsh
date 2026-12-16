@@ -39,7 +39,7 @@ import {
     type DecisionPhoto,
     type StoredDecisionPhoto,
 } from "./internal/incoming-decision-photos.shared.js";
-import { applyDecidedQuantity, postDecidedStock } from "./internal/incoming-decision-posting.shared.js";
+import { applyDecidedQuantity, postDecidedStock, postDecisionSamples } from "./internal/incoming-decision-posting.shared.js";
 import { assertDecisionRules, assertHoldDecidable, loadDecisionHistory, planDecision } from "./internal/incoming-decision-rules.shared.js";
 import {
     TX_OPTIONS,
@@ -138,6 +138,8 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
     checkDecisionPhotos(defects, data.photos ?? []);
     // BR12, AB1: an item that names its version needs the choose key. The key check runs before any read or write.
     if (item.sampling_standard_slug !== undefined) assertPermission(actor, PERMISSIONS.qc.incomingSamplingChoose);
+    // BR55: each sample is a Goods Issue, so it needs the key of the Goods Issue screen too.
+    if ((item.samples ?? []).length > 0) assertPermission(actor, PERMISSIONS.qc.issueWrite);
     const identity = await findIncomingIdentity(prisma, slug);
     await assertDecisionCategory(identity.po_id, actor);
     const photos = await readDecisionPhotos(data.photos ?? []);
@@ -180,10 +182,10 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
     if (incoming.version !== data.expected_version) throw staleVersion();
     const lot = (await lockIncomingLots(tx, incoming.id, [item])).get(item.lot_slug)!;
     if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
-    if ((item.samples ?? []).length > 0) throw stateInvalid("Permintaan sampel belum tersedia");
     const good = new Prisma.Decimal(item.good_qty ?? 0);
     const reject = new Prisma.Decimal(item.reject_qty ?? 0);
-    assertFgWholeQuantities(destinationKind(lot), [good, reject]);
+    const samples = item.samples ?? [];
+    assertFgWholeQuantities(destinationKind(lot), [good, reject, ...samples.map((sample) => sample.qty)]);
     if (good.plus(reject).gt(lot.hold_qty)) throw insufficientBalance(`Keputusan lot ${lot.lot_code} melebihi jumlah yang belum diputuskan`);
 
     const history = await loadDecisionHistory(tx, lot.id);
@@ -197,6 +199,7 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
     const occurredOn = serverBusinessDate();
     // BR39, BR51: a HOLD moves no stock. It keeps the undecided quantity that its Berita Acara names.
     const hold = item.result === "HOLD" ? { held_qty: lot.hold_qty, ba_number: (await nextQcNumbers(tx, "BAH"))[0]! } : null;
+    const sampleNumbers = samples.length > 0 ? await nextQcNumbers(tx, "QCG", samples.length) : [];
     const postingGroupId = hold ? null : crypto.randomUUID();
     if (postingGroupId) {
         await postDecidedStock(tx, lot, { good, reject }, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision" });
@@ -227,7 +230,8 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
     if (reject.gt(0) && incoming.coverage_rule !== "LEGACY") {
         await createRejectFollowups(tx, [{ po_id: po.id, po_item_id: lot.po_item_id, qc_lot_id: lot.id, qc_decision_id: decision.id, reject_qty: reject }]);
     }
-    await applyDecidedQuantity(tx, lot, { good, reject });
+    const decidedLot = await applyDecidedQuantity(tx, lot, { good, reject });
+    await postDecisionSamples(tx, decidedLot, samples, { numbers: sampleNumbers, decision_id: decision.id, occurredOn, actor });
     await refreshIncomingStatuses(tx, [incoming.id]);
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_DECIDED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,

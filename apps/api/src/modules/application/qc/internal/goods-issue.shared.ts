@@ -115,6 +115,8 @@ export type GoodsIssueDocument = {
     due_date: Date | null;
     reason: string | null;
     notes: string | null;
+    /** The decision that made this sample (lot-inspection BR55). */
+    decision_id?: string;
 };
 export type GoodsIssueLine = { lot: LockedLot; expected_version: number; source_condition: StockCondition; qty: Prisma.Decimal };
 

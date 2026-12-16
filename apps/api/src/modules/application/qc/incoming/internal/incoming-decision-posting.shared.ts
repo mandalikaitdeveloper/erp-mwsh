@@ -1,9 +1,9 @@
-import type { Prisma, QCLotQualityStatus } from "@prisma/client";
+import { Prisma, type QCIssuePurpose, type QCLotQualityStatus } from "@prisma/client";
 import { lotQualityStatus, type LotDecision } from "@erp/shared/qc/incoming/decision-calculation";
 import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
 import { postDirectStock } from "../../internal/direct-stock.shared.js";
-import { destinationTargets, ledgerEntry } from "../../internal/goods-issue.shared.js";
-import { toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
+import { destinationTargets, ledgerEntry, postGoodsIssue } from "../../internal/goods-issue.shared.js";
+import { toQty, type BusinessDate, type LockedLot, type QCActor, type QCClient } from "../../internal/qc.shared.js";
 import { invalidQcWarehouse } from "./incoming-arrival.shared.js";
 import { loadDecisionHistory } from "./incoming-decision-rules.shared.js";
 
@@ -46,17 +46,40 @@ function statusOf(lot: LotQuantities, decisions: readonly LotDecision[]): QCLotQ
     return status;
 }
 
-/** Writes the quantities and the quality status of a lot after a decision or a correction row is stored (BR50). */
-export async function applyDecidedQuantity(tx: QCClient, lot: LockedLot, { good, reject }: DecidedQuantity): Promise<void> {
+/** Writes the quantities and the quality status of a lot after a decision or a correction row is stored (BR50). Returns the new lot. */
+export async function applyDecidedQuantity(tx: QCClient, lot: LockedLot, { good, reject }: DecidedQuantity): Promise<LockedLot> {
     const { decisions } = await loadDecisionHistory(tx, lot.id);
     const hold_qty = lot.hold_qty.minus(good).minus(reject);
     const reject_qty = lot.reject_qty.plus(reject);
-    await tx.qCLot.update({
-        where: { id: lot.id },
-        data: {
-            hold_qty, good_qty: lot.good_qty.plus(good), reject_qty,
-            quality_status: statusOf({ accepted_qty: lot.accepted_qty, hold_qty, reject_qty }, decisions),
-            version: { increment: 1 },
-        },
-    });
+    const values = {
+        hold_qty, good_qty: lot.good_qty.plus(good), reject_qty,
+        quality_status: statusOf({ accepted_qty: lot.accepted_qty, hold_qty, reject_qty }, decisions),
+        version: lot.version + 1,
+    };
+    await tx.qCLot.update({ where: { id: lot.id }, data: values });
+    return { ...lot, ...values };
+}
+
+export type DecisionSample = { purpose: QCIssuePurpose; recipient_name: string; qty: number; purpose_detail: string };
+
+/**
+ * One permanent Goods Issue per sample of "Permintaan Sampel" (BR54, BR55), in the transaction of the decision. `lot` is the lot
+ * after the decision. The caller took the numbers before its first posting (N6). The samples are at most 10, and each one is its
+ * own document with its own posting group, so the writer runs once per sample.
+ */
+export async function postDecisionSamples(
+    tx: QCClient, lot: LockedLot, samples: readonly DecisionSample[],
+    { numbers, decision_id, occurredOn, actor }: { numbers: readonly string[]; decision_id: string; occurredOn: BusinessDate; actor: QCActor },
+): Promise<void> {
+    let current = lot;
+    for (const [index, sample] of samples.entries()) {
+        const qty = new Prisma.Decimal(sample.qty);
+        await postGoodsIssue(tx, {
+            issue_number: numbers[index]!, decision_id, type: "CONSUMPTION", purpose: sample.purpose, purpose_detail: sample.purpose_detail,
+            occurred_on: occurredOn.date, recipient_name: sample.recipient_name, custodian_location: null, due_date: null,
+            reason: `Permintaan sampel dari keputusan lot ${lot.lot_code}`, notes: null,
+        }, [{ lot: current, expected_version: current.version, source_condition: "GOOD", qty }], { period: occurredOn.period, actor });
+        // The writer moved the GOOD of this locked lot and raised its version.
+        current = { ...current, good_qty: current.good_qty.minus(qty), version: current.version + 1 };
+    }
 }
