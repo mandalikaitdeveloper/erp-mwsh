@@ -21,8 +21,10 @@ No table, column, index, or constraint changes. One data-only migration. Rules: 
 | Grid names | `type = 'FG'`, `sku IN (codes)`; Trash included | BR3 |
 | Safety Stock | `type = 'FG'`, `sku IN (codes)`, `deleted_at IS NULL`; selects `name`, `status`, `category.slug`, `is_others` | BR4–BR7 |
 
-Each reader keeps its existing batch of at most 1000 codes per query (`safety-stock.service.ts:16,24-35`,
-`view.service.ts:19-27`; D09, no N+1). `items.sku` has a unique index, so `sku IN (...)` uses it.
+Each reader keeps its existing batch of at most 1000 codes per query
+(`apps/api/src/modules/application/outlet/safety-stock/safety-stock.service.ts:16,24-35`,
+`apps/api/src/modules/application/outlet/view/view.service.ts:19-27`; D09, no N+1). The upload reads all codes of one file in
+one query, as today (`apps/api/src/modules/application/outlet/upload/upload.service.ts:80-83,170-173`). `items.sku` has a unique index, so `sku IN (...)` uses it.
 
 ## Old outlet stock rows
 

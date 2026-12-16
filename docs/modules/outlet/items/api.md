@@ -38,7 +38,7 @@ upload preview and execute flow, and the grid stay.
 | `PUT /api/app/rbac/role/:id/permissions` | refuses `outlet:stock:read` as an unknown key with 422 after the registry change (`role.service.ts:54-64`); no code change (BR12, AC17) | no | planned |
 | Outlet item stock `warehouse/stock/outlet` endpoints | no change; the web screens call them from the new URLs (BR10) | no | planned |
 | FG Forecast Outlet Safety Stock (`forecast/internal/forecast.outlet-safety-stock.shared.ts`) | no change (BR13) | no | planned |
-| Integration `outlet-stock`, stock documents | no change (S11, BR13) | no | planned |
+| Integration `outlet-stock` (`apps/api/src/modules/integration/outlet-stock/`, mounted in `integration.routes.ts:11`, its own base path and API keys), stock documents | no change (S11, BR13); it does not use `/api/app/outlet/stock` or `outlet:stock:read` | no | planned |
 
 ## Records
 

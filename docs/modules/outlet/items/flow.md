@@ -18,9 +18,13 @@ flowchart LR
   filt --> calc["unchanged SS calculation"]
 ```
 
-The upload execute repeats the lookup inside its existing flow before the atomic file write; a difference from the
-preview stops the save with 409 and leaves the active file as it was (BR2, `upload.service.ts:167-178`). No lock is added:
-the check and the write are the same as today, with `items` in place of `finish_goods`.
+The upload execute keeps its locks: the Redis preview-session lease, the period lease, and the file mutex
+(`apps/api/src/modules/application/outlet/upload/upload.service.ts:207-230`, lease helpers in `upload.shared.ts:173-230`, mutex in `lib/atomic-json-file.ts`). Under them it checks the file revision, repeats the master
+lookup, and replaces the file atomically. A difference from the preview stops the save with 409 and leaves the active file
+as it was (BR2, `upload.service.ts:167-178`). No new lock is added, and no lock is taken on `items`: an item that goes
+to Trash after the check and before the write is the same race as today with `finish_goods`. Its effect is bounded:
+the file holds codes only, so the row stays in the file, the grid still shows its name (BR3), and Safety Stock excludes
+it (BR4). No data is lost or wrong.
 
 ## Removal of the old outlet stock (BR9–BR12)
 
@@ -32,6 +36,9 @@ the check and the write are the same as today, with `items` in place of `finish_
 | 4 | After both tracks | Remove `packages/shared/src/outlet/stock/` and `PERMISSIONS.outlet.stockRead` when no importer is left (`git grep` shows none). This order keeps each commit compiling |
 
 ## Cross-module edits
+
+The rows below are the edits outside the outlet folders. The full file inventory with every grep hit is the plan's N3
+([plan](../../../plans/2026-12-16-item-s10-outlet.md)).
 
 | Caller | Edit | Reason |
 |---|---|---|

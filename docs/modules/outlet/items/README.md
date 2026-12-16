@@ -25,7 +25,8 @@ its URL (Decision 2026-12-08 items 4 and 6). Production gets the change only at 
   side by side: the old FG outlet stock (`fg_stocks`) and the item outlet stock of S7f (item stock README weak point 2).
 - **Who has it.** Outlet and sales staff who upload and read sales (`outlet:sales:*`, `outlet:bardat:*`), planners
   who read "Safety Stock Sales", and outlet stock readers (`outlet:stock:read`, `outlet:item-stock:*`).
-- **Outcome.** Upload, grids, and Safety Stock match the product code to the SKU of an FG item. The Safety Stock
+- **Outcome.** Upload, grids, and Safety Stock match the product code to the SKU of an FG item. Upload and Safety Stock
+  use items that are not in Trash; the grid names include items in Trash, as today (BR1, BR3, BR4). The Safety Stock
   filters use item status, item category, and `Item.is_others`. One outlet stock screen exists at `/outlet/stock`: the
   item outlet stock. The old key `outlet:stock:read` is gone.
 - **Success signal.** On a production clone after the S12 migration script (FG code = SKU), the `staging` build shows
@@ -59,8 +60,9 @@ its URL (Decision 2026-12-08 items 4 and 6). Production gets the change only at 
 4. **The outlet detail page uses the old stock.** `/outlet/$slug` loads the old FG stock card and accepts
    `outlet:stock:read` in its guard (`app/(application)/outlet/$slug/index.tsx:18-30`, `features/outlet/components/detail.tsx:32-176`).
    The removal of the old stock changes this page too (BR10). [Certain]
-5. **The URL move touches about 30 web files.** `/outlet/item-stock` appears in 8 route files, the sidebar, 17
-   component and state files, and 3 test files (`git grep -c '/outlet/item-stock' -- apps/web/src`). The old
+5. **The URL move touches 41 web files.** `/outlet/item-stock` appears in 8 route files, 19 feature and layout files,
+   and 14 test files, plus the generated `routeTree.gen.ts`
+   (`git grep -l '/outlet/item-stock' -- apps/web/src ':!apps/web/src/routeTree.gen.ts'`, 2026-12-16). The old
    `/outlet/stock/index.tsx` route must go before the item screens take the path. One task must do both. [Certain]
 
 ## Codebase findings
