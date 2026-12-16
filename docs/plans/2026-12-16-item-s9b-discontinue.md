@@ -82,7 +82,7 @@ The contract, docs, and qa rows are in S9a → Ownership.
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle, one answer for both plans)
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-16, one answer for both plans)
 - Transport: `orca` for workers; reviewers on the `cli` row (S9a → Execution Context)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5 (SA and ARC, this session)
@@ -90,7 +90,7 @@ The contract, docs, and qa rows are in S9a → Ownership.
 - Main executor (contract): none in this plan; S9a T4 (ARC, this session)
 - Parallel executors: `be-discontinue = mikaeladityan.99@gmail.com (claude:sonnet); fe-discontinue = mikaeladityan.99@gmail.com (claude:sonnet)`; one large `be` task per worker launch (L215)
 - Per-position fields: `SA executor = claude:claude-opus-5-5 (this session); Contract executor = n/a (S9a T4); be run shape = Orca worker per task; fe run shape = Orca worker per task; Code reviewer (branch) = codex:gpt-6-luna; QA final reviewer = codex:gpt-6-luna`
-- Code reviewer: codex:gpt-6-luna, effort medium (roster); the start bundle asks whether to raise it to high (L557). Fallback: agy:gemini-4-neon-high
+- Code reviewer: codex:gpt-6-luna, effort `low` (user, start bundle 2026-12-16; see S9a Execution Context). Fallback: agy:gemini-4-neon-high
 - Review cap: 5 per stage
 - Finish: push + draft PR to `staging` + CI check (one PR with S9a)
 - GitHub tracking: `yes`
@@ -106,9 +106,10 @@ The contract, docs, and qa rows are in S9a → Ownership.
 
 Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval (one milestone with S9a).
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #82 (`item-s9-prodev`, shared with S9a)
+- Phase issues: see S9a (SA #953, ARC #954, BE #955, FE #956, QA #957)
+- Issues: be-discontinue #963, fe-discontinue #964, docs #965
+- Branch cleanup: ask after merge (see S9a)
 
 ## Ledger
 

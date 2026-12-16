@@ -150,7 +150,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle)
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-16)
 - Transport: `orca` for workers (`orca orchestration worker-start`, claude); reviewers on the `cli` row (`codex exec -s read-only -o`, or AGY `--mode plan --sandbox` with a no-shell spec), because Orca cuts a `gpt-6-luna` `worker_done` body (L526)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5 (SA and ARC, this session)
@@ -158,7 +158,7 @@ Notes (only decisions a skill template cannot show):
 - Main executor (contract): ARC = mikaeladityan.99@gmail.com (claude:claude-opus-5-5, this session)
 - Parallel executors: `be = mikaeladityan.99@gmail.com (claude:sonnet); fe = mikaeladityan.99@gmail.com (claude:sonnet)`; one large `be` task per worker launch (L215)
 - Per-position fields: `SA executor = claude:claude-opus-5-5 (this session); Contract executor = this session; be run shape = Orca worker per task; fe run shape = Orca worker per task; Code reviewer (branch) = codex:gpt-6-luna; QA final reviewer = codex:gpt-6-luna`
-- Code reviewer: codex:gpt-6-luna, effort medium (roster), parallel slices; the start bundle asks whether to raise it to high (L557, `review-loop.md`). Fallback: agy:gemini-4-neon-high (probe 2026-12-16: write refused; shell not blocked by the runtime, L565)
+- Code reviewer: codex:gpt-6-luna, effort `low` (user, start bundle 2026-12-16, after the L557 warning; a slice that answers without opening its files is rerun, L343), parallel slices. Fallback: agy:gemini-4-neon-high (probe 2026-12-16: write refused; shell not blocked by the runtime, L565)
 - Review cap: 5 per stage
 - Finish: push + draft PR to `staging` + CI check
 - GitHub tracking: `yes`
@@ -174,9 +174,10 @@ Notes (only decisions a skill template cannot show):
 
 Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #82 (`item-s9-prodev`)
+- Phase issues: SA #953, ARC #954, BE #955, FE #956, QA #957
+- Issues: contract #958, be #959, fe #960, docs #961, qa #962 (S9b: be-discontinue #963, fe-discontinue #964, docs #965)
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`)
 
 ## Ledger
 
