@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
-import { dateOnly, toQty, type QCClient } from "../../internal/qc.shared.js";
+import { decisionDefectSelect, toDecisionDefects } from "../../internal/decision-defect.shared.js";
+import { lotPlace } from "../../internal/lot-place.shared.js";
+import { dateOnly, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../../internal/sampling-plan.calc.utils.js";
 import { readDefaultSamplingStandard, readStoredSamplingPlans, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
 import type { QCSamplingPlanDTO, QCSamplingPlanStoredDTO, ResponseQCIncomingDTO } from "../incoming.schema.js";
@@ -8,27 +10,58 @@ import type { QCSamplingPlanDTO, QCSamplingPlanStoredDTO, ResponseQCIncomingDTO 
 // count part is in incoming-count-view.shared.ts. incoming-read.shared.ts joins the two parts.
 
 export const decisionLotInclude = {
-    decisions: { orderBy: [{ created_at: "asc" }, { id: "asc" }], include: { corrections: { select: { id: true } } } },
+    incoming: { select: { coverage_rule: true } },
+    decisions: {
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        include: {
+            corrections: { select: { id: true } },
+            sample_decision: { select: { slug: true } },
+            defects: { orderBy: { position: "asc" }, select: decisionDefectSelect },
+            attachments: { where: { deleted_at: null }, orderBy: [{ created_at: "asc" }, { id: "asc" }] },
+            issues: {
+                orderBy: { issue_number: "asc" },
+                select: { slug: true, issue_number: true, purpose: true, recipient_name: true, purpose_detail: true, status: true, items: { select: { issued_qty: true } } },
+            },
+        },
+    },
 } satisfies Prisma.QCLotInclude;
 
 type DecisionLotRow = Prisma.QCLotGetPayload<{ include: typeof decisionLotInclude }>;
-type DecisionPart = Pick<NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number], "decisions" | "sampling_plan">;
+type DecisionPart = Pick<
+    NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number],
+    "decisions" | "sampling_plan" | "quality_status" | "stock_place" | "available_qty" | "handed_over_qty" | "total_box_count"
+>;
 
-/** The sources of the sampling plans of one detail: the default version, read once, and the stored plans of its decisions. */
-export type SamplingPlanSource = { standard: SamplingPlanStandard | null; stored: ReadonlyMap<string, QCSamplingPlanStoredDTO> };
+// ─── Sampling plan ───────────────────────────────────────────────────────────
+type SampleSource = { defect_qty: Prisma.Decimal | null; sample_decision_id: string | null };
+
+/**
+ * The quantity that the cacat sampel of a first decision represent. After a decision from before the release it is the
+ * undecided quantity (A15), otherwise the counted quantity. `active` holds the decisions without a correction, and none of them
+ * has an own Jumlah cacat. The detail, the plans of a chosen version, and the save all ask this function, so their keys match.
+ */
+export const sampledQuantity = (lot: { accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal }, active: readonly SampleSource[]): Prisma.Decimal =>
+    active.some((decision) => decision.defect_qty === null && decision.sample_decision_id === null) ? lot.hold_qty : lot.accepted_qty;
+
+/**
+ * What the decision part of one detail reads next to its lots: the default version, read once, the stored plans of its decisions,
+ * and the boxes of the last count per lot (lot-release BR11).
+ */
+export type SamplingPlanSource = { standard: SamplingPlanStandard | null; stored: ReadonlyMap<string, QCSamplingPlanStoredDTO>; boxes: ReadonlyMap<string, number> };
 
 /**
  * The plan of one lot (api.md → state table). A lot without HOLD quantity shows the stored plan of its latest decision
- * that is not corrected, or none (row 1). A lot with HOLD gets the live plan with its key (rows 2 to 6): from
- * `accepted_qty` after the count, else from `received_qty`, marked provisional (BR8).
+ * that is not corrected, or none (row 1). An undecided rest after a first decision shows the stored plan of that decision
+ * without a key, because the next decision copies it (lot-inspection BR44). Another undecided lot gets the live plan with its
+ * key (rows 2 to 6): from the sampled quantity after the count, else from `received_qty`, marked provisional (BR8).
  */
 function lotSamplingPlan(lot: DecisionLotRow, unit: string | null, source: SamplingPlanSource): QCSamplingPlanDTO | undefined {
-    if (!lot.hold_qty.gt(0)) {
-        const latest = lot.decisions.filter((decision) => decision.corrections.length === 0).at(-1);
-        return latest ? source.stored.get(latest.id) : undefined;
-    }
+    const active = lot.decisions.filter((decision) => decision.corrections.length === 0);
+    const shown = lot.hold_qty.gt(0) ? active.find((decision) => decision.defect_qty !== null) : active.at(-1);
+    if (shown) return source.stored.get(shown.id);
+    if (!lot.hold_qty.gt(0)) return undefined;
     const counted = lot.counted_at !== null;
-    return computeSamplingPlan({ unit, quantity: (counted ? lot.accepted_qty : lot.received_qty).toFixed(2), is_counted: counted }, source.standard);
+    return computeSamplingPlan({ unit, quantity: (counted ? sampledQuantity(lot, active) : lot.received_qty).toFixed(2), is_counted: counted }, source.standard);
 }
 
 /** The optional `sampling_plan` field of a lot or a decision: absent when there is no plan (api.md → state table). */
@@ -49,6 +82,24 @@ async function readDefaultStandard(client: QCClient): Promise<ActiveStandard> {
 /** The default version that the request already read in its transaction; the answer build then reads it no second time (T15.17). */
 export type KnownActiveStandard = { active: ActiveStandard };
 
+/** All physical boxes of the last count of each lot that is not corrected, in one statement. A count without boxes has no entry. */
+async function readBoxTotals(client: QCClient, lotIds: readonly string[]): Promise<Map<string, number>> {
+    if (lotIds.length === 0) return new Map();
+    const rows = await client.$queryRaw<Array<{ lot_id: string; boxes: number }>>`
+        SELECT latest.lot_id::text AS lot_id, SUM(line.box_count)::int AS boxes
+        FROM (
+            SELECT DISTINCT ON (c.lot_id) c.id, c.lot_id
+            FROM qc_counts c
+            WHERE c.lot_id = ANY(${[...lotIds]}::uuid[])
+              AND NOT EXISTS (SELECT 1 FROM qc_incoming_corrections x WHERE x.count_id = c.id)
+            ORDER BY c.lot_id, c.created_at DESC, c.id DESC
+        ) latest
+        JOIN qc_count_box_lines line ON line.count_id = latest.id
+        GROUP BY latest.lot_id
+    `;
+    return new Map(rows.map((row) => [row.lot_id, row.boxes]));
+}
+
 /**
  * The plan sources of one loaded Incoming (flow.md → Main flow — plan of a lot, D09). Without `known`, the default
  * version is read once, and only when a lot has HOLD quantity; the stored plans of all decisions come in one statement.
@@ -56,7 +107,8 @@ export type KnownActiveStandard = { active: ActiveStandard };
 export async function samplingPlanSourceFor(client: QCClient, lots: readonly DecisionLotRow[], known?: KnownActiveStandard): Promise<SamplingPlanSource> {
     const active = known ? known.active : lots.some((lot) => lot.hold_qty.gt(0)) ? await readDefaultStandard(client) : null;
     const stored = await readStoredSamplingPlans(client, lots.flatMap((lot) => lot.decisions.map((decision) => decision.id)));
-    return { standard: active?.standard ?? null, stored };
+    const boxes = await readBoxTotals(client, lots.map((lot) => lot.id));
+    return { standard: active?.standard ?? null, stored, boxes };
 }
 
 /** The decision fields of one lot in the detail, with its sampling plan. `unit` is the unit of the plan. */
@@ -73,7 +125,26 @@ export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans:
             created_at: decision.created_at,
             reversed: decision.corrections.length > 0,
             ...samplingPlanField(plans.stored.get(decision.id)),
+            result: decision.result,
+            defects: toDecisionDefects(decision.defects),
+            sample_defect_qty: decision.defect_qty === null ? null : toQty(decision.defect_qty),
+            recommendation: decision.recommendation,
+            deviation_reason: decision.deviation_reason,
+            sample_decision_slug: decision.sample_decision?.slug ?? null,
+            ba_number: decision.ba_number,
+            held_qty: decision.held_qty === null ? null : toQty(decision.held_qty),
+            ba_files: decision.attachments.map((file) => toQcAttachment(file)),
+            samples: decision.issues.map((issue) => ({
+                issue_slug: issue.slug, issue_number: issue.issue_number, purpose: issue.purpose, recipient_name: issue.recipient_name,
+                purpose_detail: issue.purpose_detail, qty: toQty(sumDecimal(issue.items, (item) => item.issued_qty)), reversed: issue.status === "REVERSED",
+            })),
         })),
         ...samplingPlanField(lotSamplingPlan(lot, unit, plans)),
+        quality_status: lot.quality_status,
+        stock_place: lotPlace(lot),
+        // lot-release BR12, BR14: only GOOD in Gudang QC can go to a warehouse, and an open HOLD stops it.
+        available_qty: lotPlace(lot) === "QC_WAREHOUSE" && lot.quality_status === "RELEASE" ? toQty(lot.good_qty.minus(lot.allocated_good_qty)) : 0,
+        handed_over_qty: toQty(lot.handed_over_qty),
+        total_box_count: plans.boxes.get(lot.id) ?? null,
     };
 }

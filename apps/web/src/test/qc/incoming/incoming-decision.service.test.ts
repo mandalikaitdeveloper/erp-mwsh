@@ -14,22 +14,24 @@ afterEach(() => {
     apiFetchMock.mockReset();
 });
 
-const decideBody: Parameters<typeof incomingDecisionService.decide>[1] = {
+type Payload = Parameters<typeof incomingDecisionService.decide>[1];
+const photos = [new File(["a"], "tutup.jpg", { type: "image/jpeg" }), new File(["b"], "cetakan.jpg", { type: "image/jpeg" })];
+const decideBody: Payload = {
     expected_version: 3,
     idempotency_key: KEY_1,
-    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 90, reject_qty: 8, reason: "Kemasan rusak", sampling_plan_key: "a".repeat(64) }],
+    decision_items: [{
+        lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", good_qty: 90, reject_qty: 8, sampling_plan_key: "a".repeat(64),
+        defects: [{ source: "SAMPLE", defect_qty: 8, reason: "Kemasan rusak", photos: [{ file_position: 1 }, { file_position: 2 }] }],
+    }],
 };
 // sampling-standard-simplify BR12, BR13: a lot with a chosen version carries its slug and the reason.
-const chosenDecideBody: Parameters<typeof incomingDecisionService.decide>[1] = {
+const chosenDecideBody: Payload = {
     expected_version: 3,
     idempotency_key: KEY_1,
-    decision_items: [
-        {
-            lot_slug: "lot-1", expected_lot_version: 2, good_qty: 80, reject_qty: 0, sampling_plan_key: "b".repeat(64),
-            sampling_standard_slug: "kritis-aql-1", sampling_reason: "Bahan kritis untuk produk ekspor",
-        },
-        { lot_slug: "lot-2", expected_lot_version: 1, good_qty: 50, reject_qty: 0, sampling_plan_key: "c".repeat(64) },
-    ],
+    decision_items: [{
+        lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", good_qty: 80, reject_qty: 0, no_defects: true, sampling_plan_key: "b".repeat(64),
+        sampling_standard_slug: "kritis-aql-1", sampling_reason: "Bahan kritis untuk produk ekspor",
+    }],
 };
 const plan = {
     state: "APPLICABLE", level: "II", lot_min: 501, lot_max: 1200, lot_qty: 1000, is_provisional: false,
@@ -55,6 +57,21 @@ describe("incomingDecisionService reads", () => {
         expect(res).toEqual(samplingPlans);
     });
 
+    it("AB12 the link of a photo is read with the guard, and an unsafe address is refused", async () => {
+        vi.stubGlobal("window", { location: { protocol: "https:" } });
+        const isCurrent = () => true;
+        apiFetchMock.mockResolvedValueOnce({ url: "https://files.example.com/a?sig=1", expires_at: "2026-12-16T03:00:00.000Z" });
+        const link = await incomingDecisionService.defectPhotoLink("inc/1", "photo/1", isCurrent);
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc%2F1/defect-photos/photo%2F1", { isCurrent }]]);
+        expect(link.url).toBe("https://files.example.com/a?sig=1");
+
+        for (const url of ["javascript:alert(1)", "http://files.example.com/a"]) {
+            apiFetchMock.mockResolvedValueOnce({ url, expires_at: "2026-12-16T03:00:00.000Z" });
+            await expect(incomingDecisionService.defectPhotoLink("inc-1", "photo-1", isCurrent)).rejects.toMatchObject({ status: 502 });
+        }
+        vi.unstubAllGlobals();
+    });
+
     it("T16 sampling-plans refuses an answer outside the contract", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...samplingPlans, lots: [{ lot_slug: "lot-1", sampling_plan: { ...plan, plan_key: undefined } }] });
 
@@ -65,17 +82,20 @@ describe("incomingDecisionService reads", () => {
 describe("incomingDecisionService mutations", () => {
     const isCurrent = () => true;
     const cases = [
-        { name: "T24.1 decide", call: () => incomingDecisionService.decide("inc-1", decideBody, isCurrent), path: "/qc/incoming/inc-1/decisions", method: "POST", body: decideBody },
-        { name: "T16 decide with a chosen version", call: () => incomingDecisionService.decide("inc-1", chosenDecideBody, isCurrent), path: "/qc/incoming/inc-1/decisions", method: "POST", body: chosenDecideBody },
+        { name: "T24.1 decide", call: () => incomingDecisionService.decide("inc-1", decideBody, photos, isCurrent), body: decideBody, files: photos },
+        { name: "T16 decide with a chosen version", call: () => incomingDecisionService.decide("inc-1", chosenDecideBody, [], isCurrent), body: chosenDecideBody, files: [] },
     ];
 
-    it.each(cases)("$name sends $method $path with the contract body and parses the response", async ({ call, path, method, body }) => {
+    it.each(cases)("$name sends the payload text and the photos in their order, and parses the response", async ({ call, body, files }) => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
 
         const res = await call();
 
-        expect(apiFetchMock).toHaveBeenCalledTimes(1);
-        expect(apiFetchMock.mock.calls).toEqual([[path, { method, json: body, isCurrent, throwOnUnknownOutcome: true }]]);
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc-1/decisions", { method: "POST", formData: expect.any(FormData), isCurrent, throwOnUnknownOutcome: true }]]);
+        const formData = apiFetchMock.mock.calls[0]![1]!.formData!;
+        expect([...new Set(formData.keys())]).toEqual(files.length > 0 ? ["payload", "photos"] : ["payload"]);
+        expect(JSON.parse(String(formData.get("payload")))).toEqual(body);
+        expect(formData.getAll("photos").map((file) => (file as File).name)).toEqual(files.map((file) => file.name));
         expect(res.created_at).toBeInstanceOf(Date);
     });
 

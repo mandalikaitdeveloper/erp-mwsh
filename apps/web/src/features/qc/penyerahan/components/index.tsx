@@ -1,0 +1,59 @@
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import type { ResponseQCPenyerahanLotDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
+import { Button } from "@/components/ui/button";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { QCPageHeader } from "../../components/qc-ui";
+import { startLines } from "../penyerahan-form.schema";
+import { parsePenyerahanSearch, type PenyerahanSearch } from "../penyerahan-search";
+import { usePenyerahanCreate } from "../use.penyerahan";
+import { HandOverDialog, type HandOverDraft } from "./hand-over-dialog";
+import { HandOverNotice } from "./hand-over-notice";
+import { HistoryTab } from "./history-tab";
+import { ReadyTab } from "./ready-tab";
+
+export { PenyerahanDetailPage } from "./penyerahan-detail";
+
+export function PenyerahanPage({ search, onSearch }: { search: PenyerahanSearch; onSearch: (search: PenyerahanSearch) => void }) {
+  usePageTitle("Penyerahan");
+  const navigate = useNavigate();
+  const create = usePenyerahanCreate();
+  const { has } = usePermissions();
+  const [dialog, setDialog] = useState<HandOverDraft | null>(null);
+  // The lines of the last send. They show again, read-only, while its answer is unknown (DS-M07).
+  const [sent, setSent] = useState<HandOverDraft | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const unsure = create.command.attempt?.replay === true && sent !== null;
+  const handOver = useCallback((rows: ResponseQCPenyerahanLotDTO[]) => setDialog(unsure ? sent : { rows, lines: startLines(rows) }), [unsure, sent]);
+  // After the commit that closes the dialog: its unsaved-changes guard is gone by then (D5).
+  useEffect(() => {
+    if (saved) void navigate({ to: "/qc/penyerahan/$slug", params: { slug: saved } });
+  }, [saved, navigate]);
+  return (
+    <div className="flex w-full flex-col gap-5">
+      <QCPageHeader title="Penyerahan" subtitle="Serahkan lot RELEASE dari Gudang QC ke gudang tujuannya. Lot HOLD menunggu Berita Acara." />
+      {unsure && !dialog && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <HandOverNotice create={create} />
+          <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" onClick={() => setDialog(sent)}>Lihat Penyerahan</Button>
+        </div>
+      )}
+      {/* Another tab starts without the filter of this one. */}
+      <Tabs value={search.tab} onValueChange={(tab) => onSearch(parsePenyerahanSearch({ tab, take: search.take }))} className="gap-5">
+        <TabsList>
+          <TabsTrigger value="ready">Siap Diserahkan</TabsTrigger>
+          <TabsTrigger value="history">Riwayat</TabsTrigger>
+        </TabsList>
+        <TabsContent value={search.tab} className="flex flex-col gap-5">
+          {search.tab === "ready" ? <ReadyTab search={search} onChange={onSearch} onHandOver={handOver} /> : <HistoryTab search={search} onChange={onSearch} />}
+        </TabsContent>
+      </Tabs>
+      {dialog && has(PERMISSIONS.qc.penyerahanSubmit) && (
+        <HandOverDialog draft={dialog} create={create} onSent={setSent} onClose={() => setDialog(null)} onSaved={({ slug }) => { setDialog(null); setSaved(slug); }} />
+      )}
+    </div>
+  );
+}

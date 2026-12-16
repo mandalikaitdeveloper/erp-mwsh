@@ -67,7 +67,7 @@ describe("From Hitung Kuantitas to Keputusan Kualitas (AC41, BR35)", () => {
     click("Simpan Hitung");
 
     const dialog = await screen.findByRole("dialog", { name: "Keputusan Kualitas" });
-    expect(within(dialog).getByText(/A\b/, { selector: "legend, legend *, strong, span" })).toBeDefined();
+    expect(within(dialog).getByText(/^Belum diputuskan 60/)).toBeDefined();
     expect(count).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog", { name: "Hitung Kuantitas" })).toBeNull();
   });
@@ -105,8 +105,8 @@ describe("From Hitung Kuantitas to Keputusan Kualitas (AC41, BR35)", () => {
     await screen.findByRole("dialog", { name: "Keputusan Kualitas" });
 
     decide.mockRejectedValueOnce(new ApiClientError(409, "Status lot berubah", { code: "QC_STATE_INVALID" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Putuskan lot ini" }));
-    click("Simpan");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tidak ada cacat" }));
+    click("Simpan Keputusan");
 
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(dialogText()).toContain("Status lot berubah"));

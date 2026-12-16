@@ -3105,6 +3105,36 @@ enum QCIncomingCoverageRule {
   DIRECT
 }
 
+// Where the undecided, GOOD, and REJECT stock of a lot is (lot-release BR1-BR3, BR5).
+enum QCLotStockPlace {
+  QC_WAREHOUSE
+  DESTINATION
+}
+
+// Status of a lot from its active decisions (lot-release BR6). A lot without one has no value.
+enum QCLotQualityStatus {
+  HOLD
+  RELEASE
+  REJECT
+}
+
+// DECIDED moves quantity to GOOD or REJECT. HOLD moves nothing and has a Berita Acara (lot-inspection BR39, BR51).
+enum QCDecisionResult {
+  DECIDED
+  HOLD
+}
+
+enum QCDecisionRecommendation {
+  ACCEPT
+  HOLD
+}
+
+// Cacat sampel count for the recommendation. Cacat sortir only raise the REJECT limit (lot-inspection BR47).
+enum QCDefectSource {
+  SAMPLE
+  SORTING
+}
+
 enum PurchaseRejectFollowupStatus {
   PENDING
   DONE
@@ -3131,6 +3161,7 @@ enum QCIssuePurpose {
   SAMPLING
   CUSTOMS
   OTHER
+  PRODEV
 }
 
 enum QCIssueStatus {
@@ -3179,12 +3210,14 @@ enum QCAttachmentOwnerType {
   INCOMING
   ISSUE
   HANDOVER
+  DECISION
 }
 
 enum QCAttachmentDocumentType {
   SURAT_JALAN
   PACKING_LIST
   OTHER
+  BERITA_ACARA
 }
 
 enum QCAuditEventType {
@@ -3212,6 +3245,7 @@ enum QCAuditEventType {
   HANDOVER_REVERSED
   ATTACHMENT_ADDED
   ATTACHMENT_DELETED
+  LOT_PLACE_DECIDED
 }
 
 // QC sampling standard (docs/modules/qc/sampling-standard/data.md).
@@ -3365,6 +3399,11 @@ model QCLot {
   loan_outstanding_qty     Decimal   @default(0) @db.Decimal(18, 2)
   handed_over_qty          Decimal   @default(0) @db.Decimal(18, 2)
   counted_at               DateTime?
+  // Written by each decision and each correction under the lot lock (lot-inspection BR50).
+  // SQL only (migration): the CHECKs qc_lots_quality_status_check and qc_lots_stock_place_check.
+  quality_status           QCLotQualityStatus?
+  // Null only until every writer names the place (lot-release data.md -> Migrations): then coverage_rule of the incoming tells it.
+  stock_place              QCLotStockPlace?
   version                  Int       @default(1)
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
@@ -3389,6 +3428,8 @@ model QCLot {
   @@index([po_item_id])
   @@index([supplier_batch])
   @@index([qc_warehouse_id, rm_id])
+  // The Penyerahan list: lots on HOLD and RELEASE lots with GOOD left in Gudang QC (lot-release BR13).
+  @@index([quality_status], where: raw("stock_place = 'QC_WAREHOUSE' AND (quality_status = 'HOLD' OR (quality_status = 'RELEASE' AND good_qty > 0))"), map: "qc_lots_handover_list_idx")
   @@map("qc_lots")
 }
 
@@ -3476,11 +3517,25 @@ model QCDecision {
   reject_qty       Decimal  @db.Decimal(18, 2)
   reason           String?  @db.VarChar(500)
   notes            String?  @db.VarChar(2000)
-  posting_group_id String   @db.Uuid
+  // Null on a HOLD: it posts no stock movement.
+  posting_group_id String?  @db.Uuid
   occurred_on      DateTime @db.Date
   created_by       String   @db.VarChar(100)
   created_by_id    String   @db.VarChar(36)
   created_at       DateTime @default(now())
+  // Every decision from before lot-inspection is DECIDED, with the other values empty.
+  // SQL only (migration): the CHECKs qc_decisions_quantity_check, _reason_check, _defects_check, and _deviation_reason_check.
+  result             QCDecisionResult          @default(DECIDED)
+  // Jumlah cacat of the cacat sampel (BR36). 0 says "Tidak ada cacat"; null says that the decision has no own sample.
+  defect_qty         Decimal?                  @db.Decimal(18, 2)
+  recommendation     QCDecisionRecommendation?
+  // Typed reason against the recommendation (BR40), or for a HOLD without it (BR49).
+  deviation_reason   String?                   @db.VarChar(500)
+  // The decision of the same lot whose cacat sampel this later decision uses (BR44).
+  sample_decision_id String?                   @db.Uuid
+  // HOLD only: the undecided quantity that the signed BA names, and the BA number (BR39, BR51).
+  held_qty           Decimal?                  @db.Decimal(18, 2)
+  ba_number          String?                   @unique @db.VarChar(30)
 
   lot         QCLot                  @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_decisions_lot_incoming_id_fkey")
   corrections QCIncomingCorrection[]
@@ -3489,12 +3544,20 @@ model QCDecision {
   reject_followup PurchaseRejectFollowup?
   // The sampling plan that applied to this decision; none when no plan applied (BR12, BR13).
   sampling_plan   QCDecisionSamplingPlan?
+  defects         QCDecisionDefect[]
+  // Signed BA files of a HOLD (BR52), and the Goods Issues of "Permintaan Sampel" (BR55).
+  attachments     QCAttachment[]
+  issues          QCIssue[]
+
+  sample_decision QCDecision?  @relation("QCDecisionSample", fields: [sample_decision_id, lot_id], references: [id, lot_id], onDelete: Restrict, map: "qc_decisions_sample_decision_lot_fkey")
+  later_decisions QCDecision[] @relation("QCDecisionSample")
 
   @@unique([id, incoming_id])
   // Target of the follow-up key: the follow-up and its decision stay on one lot.
   @@unique([id, lot_id])
   @@index([lot_id, created_at])
   @@index([incoming_id, created_at])
+  @@index([sample_decision_id])
   @@map("qc_decisions")
 }
 
@@ -3628,10 +3691,13 @@ model QCIssue {
   reverse_reason     String?        @db.VarChar(500)
   created_by         String         @db.VarChar(100)
   created_by_id      String         @db.VarChar(36)
+  // The decision that made this sample (lot-inspection BR55); null for an issue from the Goods Issue screen.
+  decision_id        String?        @db.Uuid
   created_at         DateTime       @default(now())
   updated_at         DateTime       @updatedAt
 
   qc_warehouse Warehouse           @relation(fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
+  decision     QCDecision?         @relation(fields: [decision_id], references: [id], onDelete: Restrict)
   items        QCIssueItem[]
   corrections  QCIssueCorrection[]
   attachments  QCAttachment[]
@@ -3645,6 +3711,7 @@ model QCIssue {
   @@index([due_date])
   @@index([occurred_on])
   @@index([created_at])
+  @@index([decision_id])
   @@index([issue_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_issues_issue_number_trgm_idx")
   @@map("qc_issues")
 }
@@ -3848,6 +3915,8 @@ model QCAttachment {
   incoming_id            String?                  @db.Uuid
   issue_id               String?                  @db.Uuid
   handover_id            String?                  @db.Uuid
+  // The HOLD of a signed BA (lot-inspection BR52).
+  decision_id            String?                  @db.Uuid
   document_type          QCAttachmentDocumentType @default(OTHER)
   title                  String                   @db.VarChar(120)
   file_key               String                   @unique @db.VarChar(255)
@@ -3867,12 +3936,14 @@ model QCAttachment {
   incoming QCIncoming? @relation(fields: [incoming_id], references: [id], onDelete: Restrict)
   issue    QCIssue?    @relation(fields: [issue_id], references: [id], onDelete: Restrict)
   handover QCHandover? @relation(fields: [handover_id], references: [id], onDelete: Restrict)
+  decision QCDecision? @relation(fields: [decision_id], references: [id], onDelete: Restrict)
 
   @@unique([owner_type, idempotency_key])
   @@unique([owner_type, delete_idempotency_key])
   @@index([incoming_id, deleted_at])
   @@index([issue_id, deleted_at])
   @@index([handover_id, deleted_at])
+  @@index([decision_id, deleted_at])
   @@map("qc_attachments")
 }
 
@@ -4006,6 +4077,41 @@ model QCDecisionSamplingPlan {
 
   @@index([standard_id], map: "qc_decision_sampling_plans_standard_id_idx")
   @@map("qc_decision_sampling_plans")
+}
+
+// One baris cacat of a decision (lot-inspection BR45). Rows never change (trigger in the migration).
+model QCDecisionDefect {
+  id          String         @id @default(uuid()) @db.Uuid
+  decision_id String         @db.Uuid
+  position    Int
+  source      QCDefectSource
+  defect_qty  Decimal        @db.Decimal(18, 2)
+  reason      String         @db.VarChar(500)
+
+  decision QCDecision              @relation(fields: [decision_id], references: [id], onDelete: Restrict)
+  photos   QCDecisionDefectPhoto[]
+
+  @@unique([decision_id, position])
+  @@map("qc_decision_defects")
+}
+
+// One photo of a baris cacat. A photo that a later decision uses again is a new row with the same file_key, so the key is
+// not unique. Rows never change (trigger in the migration), and no path deletes the object.
+model QCDecisionDefectPhoto {
+  id            String @id @default(uuid()) @db.Uuid
+  slug          String @unique @db.VarChar(255)
+  defect_id     String @db.Uuid
+  position      Int
+  file_key      String @db.VarChar(255)
+  original_name String @db.VarChar(255)
+  mime_type     String @db.VarChar(100)
+  size_bytes    Int
+  sha256        String @db.VarChar(64)
+
+  defect QCDecisionDefect @relation(fields: [defect_id], references: [id], onDelete: Restrict)
+
+  @@unique([defect_id, position])
+  @@map("qc_decision_defect_photos")
 }
 
 // Append-only audit (S14) and replay (S11) record of each accepted standard write. No FK: a deleted draft's events stay.

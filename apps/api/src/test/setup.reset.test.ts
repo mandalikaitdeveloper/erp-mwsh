@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
 import { seedDecisionFixture } from "./qc/sampling-standard/sampling-standard.fixture.js";
-import { seedCountBoxes, seedCountNotification } from "./qc/qc.fixture.js";
+import { cleanupQcRows, seedCountBoxes, seedCountNotification } from "./qc/qc.fixture.js";
+import { seedBaFiles, seedDefect, seedHold, seedLaterDecision } from "./qc/incoming/incoming.decision-place.fixture.js";
 import { resetDatabase, TEST_STAFF_ID } from "./setup.js";
 
 describe("resetDatabase", () => {
@@ -147,6 +148,26 @@ describe("resetDatabase", () => {
         expect(await prisma.qCCount.count()).toBe(0);
         expect(await prisma.purchaseOrder.count()).toBe(0);
     });
+
+    // Plan N14: the baris cacat and the photos refuse a row delete, and a later decision restricts the first one.
+    test.each([["resetDatabase", resetDatabase], ["cleanupQcRows", cleanupQcRows]] as const)(
+        "%s removes a HOLD with its baris cacat, its photo, its BA file, and a later decision",
+        async (_name, reset) => {
+            const fixture = await seedDecisionFixture();
+            const hold = await seedHold(fixture.lot_id);
+            await seedDefect(hold.id);
+            await seedBaFiles(hold);
+            await seedLaterDecision(fixture.lot_id, hold, { good: 1, reject: 9 });
+
+            await reset();
+
+            expect(await prisma.qCDecisionDefectPhoto.count()).toBe(0);
+            expect(await prisma.qCDecisionDefect.count()).toBe(0);
+            expect(await prisma.qCDecision.count()).toBe(0);
+            expect(await prisma.qCLot.count()).toBe(0);
+            await resetDatabase();
+        },
+    );
 
     test("puts the singleton forecast settings back to the schema defaults", async () => {
         // 27 test files write this singleton row and it outlives a per-file reset. A leftover

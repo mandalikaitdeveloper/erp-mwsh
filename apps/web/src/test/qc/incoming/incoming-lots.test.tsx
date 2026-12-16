@@ -150,16 +150,11 @@ describe("QA-B: DIRECT wording of the lot hold", () => {
         hold_qty: 10, good_qty: 0, reject_qty: 0, counts: [], corrections: [], decisions: [],
     };
 
-    it("QA-B: a DIRECT lot shows its hold as Menunggu keputusan QC and never as HOLD", () => {
-        render(<IncomingLots items={[item({ lots: [heldLot] })]} direct />);
-        expect(screen.getByText(/Menunggu keputusan QC/)).toBeTruthy();
+    // lot-inspection BR50 replaces the two wordings of QA-B: only a lot with an open HOLD says HOLD.
+    it.each([true, false])("BR50: an undecided lot says Belum diputuskan and never HOLD (direct %s)", (direct) => {
+        render(<IncomingLots items={[item({ lots: [heldLot] })]} direct={direct} />);
+        expect(screen.getByText(/^Belum diputuskan 10/)).toBeTruthy();
         expect(screen.queryByText(/HOLD/)).toBeNull();
-    });
-
-    it("QA-B: a COUNT lot keeps the HOLD wording", () => {
-        render(<IncomingLots items={[item({ lots: [heldLot] })]} />);
-        expect(screen.getByText(/HOLD/)).toBeTruthy();
-        expect(screen.queryByText(/Menunggu keputusan QC/)).toBeNull();
     });
 
     it("QA-B: the balances of a DIRECT lot label its hold as Menunggu keputusan QC", () => {

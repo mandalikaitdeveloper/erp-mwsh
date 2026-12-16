@@ -1,19 +1,98 @@
+import { useState, type ReactNode } from "react";
+import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
+import { Button } from "@/components/ui/button";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
+import { formatNumber } from "@/lib/utils";
+import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
+import { QCStatusBadge, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
+import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
+import { DefectPhotoButtons } from "./decision-defect-lines";
+import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
 import { SamplingDecisionSummary } from "./incoming-sampling-plan";
 
-type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
+type Decision = IncomingLot["decisions"][number];
+type Open = { photo: ShownDefectPhoto } | { file: ResponseQCAttachmentDTO; decision: string };
 
-/** The decisions of one lot, as rows of its history. */
-export function IncomingDecisionHistory({ lot, uom, ...actions }: IncomingHistoryActions & { lot: Lot; uom: string | null }) {
-  return lot.decisions.map((decision) => (
-    <IncomingHistoryRow key={decision.slug} {...actions} corrected={decision.reversed}
-      target={{ kind: "DECISION", sourceSlug: decision.slug, label: `keputusan lot ${lot.lot_code} ${formatAuditTime(decision.created_at)}` }}>
-      Keputusan {formatBusinessDate(decision.occurred_on)}: GOOD {qty(decision.good_qty, uom)} · REJECT {qty(decision.reject_qty, uom)}
-      {decision.reason && <> · {decision.reason}</>}
+const Line = ({ children }: { children: ReactNode }) => <span className="mt-1 flex flex-wrap items-center gap-1.5">{children}</span>;
+
+type DecisionHistoryProps = IncomingHistoryActions & {
+  lot: IncomingLot;
+  uom: string | null;
+  /** The Incoming of the lot: its photos and BA files open through it. T36 passes it; without it their names are text. */
+  incoming?: ResponseQCIncomingDTO;
+};
+
+/** The decisions of one lot, as rows of its history. Each row shows what was stored with the decision (BR41). */
+export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: DecisionHistoryProps) {
+  const { has } = usePermissions();
+  const [open, setOpen] = useState<Open | null>(null);
+  const canOpen = incoming !== undefined && has(poPermission(incoming.po.category, "read"));
+  return (
+    <>
+      {lot.decisions.map((decision) => (
+        <IncomingHistoryRow key={decision.slug} {...actions} corrected={decision.reversed}
+          target={{ kind: "DECISION", sourceSlug: decision.slug, label: `keputusan lot ${lot.lot_code} ${formatAuditTime(decision.created_at)}` }}>
+          <DecisionFacts decision={decision} uom={uom} />
+          <DecisionDefects decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
+          <BaFiles decision={decision} onOpen={canOpen ? (file) => setOpen({ file, decision: decision.slug }) : undefined} />
+          {(decision.samples ?? []).map((sample) => (
+            <Line key={sample.issue_slug}>
+              Sampel {sample.purpose === "PRODEV" ? "Prodev" : "QC"} {qty(sample.qty, uom)} · {sample.issue_number} · {sample.recipient_name}
+              {sample.purpose_detail && <> · {sample.purpose_detail}</>}{sample.reversed && " (dibalik)"}
+            </Line>
+          ))}
+        </IncomingHistoryRow>
+      ))}
+      {open && "photo" in open && incoming && <IncomingDefectPhotoDialog {...open.photo} incomingSlug={incoming.slug} onClose={() => setOpen(null)} />}
+      {open && "file" in open && <AttachmentPreviewDialog open attachment={open.file} ownerType="DECISION" ownerSlug={open.decision} onOpenChange={(value) => { if (!value) setOpen(null); }} />}
+    </>
+  );
+}
+
+function DecisionFacts({ decision, uom }: { decision: Decision; uom: string | null }) {
+  const { sampling_plan: plan, recommendation, deviation_reason: typed } = decision;
+  const defects = decision.sample_defect_qty ?? null;
+  return (
+    <>
+      {decision.result === "HOLD" ? (
+        <>
+          HOLD {formatBusinessDate(decision.occurred_on)}: {qty(decision.held_qty, uom)} · {decision.ba_number}
+          {decision.reversed && <> <QCStatusBadge label="Dibatalkan" tone="destructive" /></>}
+        </>
+      ) : <>Keputusan {formatBusinessDate(decision.occurred_on)}: GOOD {qty(decision.good_qty, uom)} · REJECT {qty(decision.reject_qty, uom)}</>}
+      {defects !== null && <> · {plan ? `${formatNumber(defects)} cacat dari ${formatNumber(plan.sample_size)} unit` : `${qty(defects, uom)} cacat`}</>}
+      {recommendation && <> · Rekomendasi {recommendation === "HOLD" ? "HOLD" : "Terima"}</>}
+      {typed && <> · Alasan: {typed}</>}
+      {decision.reason && decision.reason !== typed && <> · {decision.reason}</>}
       {decision.notes && <> · {decision.notes}</>} · {decision.created_by}
-      {decision.sampling_plan && <SamplingDecisionSummary plan={decision.sampling_plan} />}
-    </IncomingHistoryRow>
+      {plan && <SamplingDecisionSummary plan={plan} />}
+    </>
+  );
+}
+
+function DecisionDefects({ decision, uom, onOpen }: { decision: Decision; uom: string | null; onOpen?: (photo: ShownDefectPhoto) => void }) {
+  return (decision.defects ?? []).map((defect) => (
+    <Line key={defect.position}>
+      {defect.source === "SORTING" ? "Cacat sortir" : decision.sampling_plan ? "Cacat sampel" : "Cacat"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}
+      {onOpen ? <DefectPhotoButtons photos={defect.photos} reason={defect.reason} onOpen={onOpen} /> : <> · {defect.photos.length} foto</>}
+    </Line>
   ));
+}
+
+function BaFiles({ decision, onOpen }: { decision: Decision; onOpen?: (file: ResponseQCAttachmentDTO) => void }) {
+  const files = activeBaFiles(decision);
+  if (files.length === 0) return null;
+  return (
+    <Line>
+      BA bertanda tangan:
+      {files.map((file) => onOpen ? (
+        <Button key={file.slug} type="button" variant="link" size="sm" className="h-auto max-w-40 px-0 text-xs max-sm:h-11" aria-label={`Lihat ${file.original_name}`} onClick={() => onOpen(file)}>
+          <span className="truncate">{file.original_name}</span>
+        </Button>
+      ) : <span key={file.slug}>{file.original_name}</span>)}
+    </Line>
+  );
 }

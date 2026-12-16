@@ -30,7 +30,6 @@ import {
     netQuantityOf,
     recomputeItemSummary,
     shippableByBatches,
-    summarizeBatches,
 } from "./internal/production-batch.shared.js";
 import { lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {

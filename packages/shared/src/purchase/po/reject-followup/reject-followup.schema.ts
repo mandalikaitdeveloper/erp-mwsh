@@ -4,6 +4,7 @@ import {
   PurchaseRejectFollowupOutcomeEnumSchema,
   PurchaseRejectFollowupStatusEnumSchema,
 } from "../../../enums.js";
+import { ResponseQCDecisionDefectSchema } from "../../../qc/incoming/decision-defect.schema.js";
 
 // Reject follow-up wire contract (docs/modules/purchase/receipt-flow/api.md).
 // POST /api/app/purchase/po/:slug/reject-followups/:followupSlug records the outcome of one REJECT decision.
@@ -30,7 +31,10 @@ export const ResponsePurchaseRejectFollowupSchema = z.object({
   lot_code: z.string(),
   qc_incoming_code: z.string(),
   reject_qty: z.number().positive(),
+  // The server joins the baris cacat of a new decision; a decision from before lot-inspection keeps its typed text.
   qc_reason: z.string().nullable(),
+  // Additive (lot-inspection BR48): the baris cacat of the decision; empty for an older decision.
+  defects: z.array(ResponseQCDecisionDefectSchema).optional(),
   status: PurchaseRejectFollowupStatusEnumSchema,
   outcome: PurchaseRejectFollowupOutcomeEnumSchema.nullable(),
   reason: z.string().nullable(),

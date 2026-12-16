@@ -13,7 +13,7 @@ import { QueryQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issu
 import { useIssueDetail, useIssueReverse, useIssueReverseReturn, useIssueReverseSettlement } from "../use.issue";
 import { loanOverdue } from "../issue-forms";
 import { AttachmentList, AttachmentUploadDialog } from "../../attachment/components";
-import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
+import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
 import { QCReasonDialog } from "../../components/qc-reason-dialog";
 import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
 import { todayInJakarta } from "../../qc-form";
@@ -103,7 +103,7 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <QCStat label="Keluar" value={issue.summary.issued_qty} />
-        <QCStat label="Kembali (HOLD)" value={issue.summary.returned_qty} />
+        <QCStat label="Kembali" value={issue.summary.returned_qty} />
         <QCStat label="Diselesaikan" value={issue.summary.settled_qty} />
         <QCStat label="Outstanding" value={issue.summary.outstanding_qty} tone={issue.summary.outstanding_qty > 0 ? "text-warning" : "text-foreground"} />
       </div>
@@ -140,7 +140,7 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
                       )}
                       <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · SJ {item.lot.sj_number}</span>
                     </TableCell>
-                    <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.source_condition}</TableCell>
+                    <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{CONDITION_LABEL[item.source_condition]}</TableCell>
                     <TableCell className={num}>{qty(item.issued_qty, item.lot.rm.uom)}</TableCell>
                     <TableCell className={num}>{qty(item.returned_qty)}</TableCell>
                     <TableCell className={num}>{qty(item.settled_qty)}</TableCell>

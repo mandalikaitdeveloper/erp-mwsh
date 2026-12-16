@@ -1,48 +1,34 @@
-import { useEffect } from "react";
 import { skipToken, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
-import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
-import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
-import { useCommandOutcome } from "@/hooks/use-command-outcome";
-import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
+import { qcIssueKeys } from "../issue/issue.queries";
+import type { DecisionCommand } from "./incoming-decision-forms";
 import * as incomingDecisionService from "./incoming-decision.service";
-import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
+import { incomingQueries } from "./incoming.queries";
+import { useLotCommandRecovery } from "./use.lot-command-recovery";
 
-// HOLD to GOOD/REJECT changes stock conditions only; the PO coverage stays the same.
-export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolean) => void, onCommit?: () => void) {
-  type Payload = Omit<Parameters<typeof incomingDecisionService.decide>[1], "idempotency_key">;
-  const slot = useCommandAttemptSlot<Payload, QCSession, string>();
-  const client = useQueryClient();
-  const store = useStore();
-  const session = useQCSession();
-  const outcome = useCommandOutcome<Payload, ResponseQCIncomingDTO, QCSession, string>({
-    slot,
-    target: slug,
-    readIdentity: () => store.get(qcSessionAtom),
-    execute: (payload, idempotency_key, isCurrent, target) =>
-      incomingDecisionService.decide(target, { ...payload, idempotency_key }, isCurrent),
-    postReplayCodes: ["SAMPLING_PLAN_CHANGED"],
+// Refusals that the server gives only after its replay check, under the locks: the first send did not commit either.
+const POST_REPLAY_CODES = ["STALE_VERSION", "SAMPLING_PLAN_CHANGED", "QC_HOLD_REQUIRED", "QC_HOLD_BA_REQUIRED"];
+
+/**
+ * The decision of one lot that the Incoming page owns (FS10, FS12, L472). It changes stock conditions, and a Permintaan Sampel
+ * makes a Goods Issue; the PO coverage stays the same.
+ */
+export function useIncomingDecide(slug: string) {
+  return useLotCommandRecovery<DecisionCommand>({
+    slug,
+    // lot_code names the lot in the toast; the contract is strict and does not know it.
+    send: (target, { lot_code: _lotCode, photos, ...payload }, idempotency_key, isCurrent) =>
+      incomingDecisionService.decide(target, { ...payload, idempotency_key }, photos.map(({ file }) => file), isCurrent),
+    postReplayCodes: POST_REPLAY_CODES,
     releaseCodes: ["IDEMPOTENCY_CONFLICT", "SAMPLING_PLAN_CHANGED"],
-    refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, session.scope)],
-    onCommit: () => {
-      if (store.get(qcSessionAtom) !== session) return;
-      onCommit?.();
-      void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
-      void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
+    savedTitle: ({ lot_code }) => `Keputusan ${lot_code} tersimpan`,
+    onCommit: (client) => {
       void invalidateAllRMStockCaches(client);
-    },
-    onRefreshResult: fresh => {
-      if (store.get(qcSessionAtom) === session) onRefreshResult?.(fresh);
+      void client.invalidateQueries({ queryKey: qcIssueKeys.lists() });
     },
   });
-  // A new Incoming or session mounts a new page. A queued write cannot leave the retired slot.
-  useEffect(() => () => {
-    const attempt = slot.get();
-    if (attempt) slot.release(attempt.key);
-  }, [slot.get, slot.release]);
-  return outcome;
 }
 
 // The plans of the chosen versions for "Keputusan Kualitas" (BR12, BR14), one read per version. No request without a

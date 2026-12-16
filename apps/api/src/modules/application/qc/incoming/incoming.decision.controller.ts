@@ -1,10 +1,18 @@
 import type { Context } from "hono";
+import {
+    QC_DECISION_MAX_PAYLOAD_BYTES,
+    QC_DECISION_PAYLOAD_FIELD,
+    QC_DECISION_PHOTOS_FIELD,
+    RequestQCIncomingDecisionSchema,
+    type ParamQCDefectPhotoDTO,
+} from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { ParamQCIncomingDTO, QueryQCIncomingSamplingPlansDTO } from "./incoming.schema.js";
 import * as incomingDecisionService from "./incoming.decision.service.js";
+import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
 
@@ -15,11 +23,23 @@ export const samplingPlansHandler = async (c: QCContext) => {
     return sendSuccess(c, await incomingDecisionService.samplingPlans(slug, query, c.get("user")), 200);
 };
 
+/** lot-inspection api.md: the link of one photo of a baris cacat. */
+export const defectPhotoHandler = async (c: QCContext) =>
+    sendSuccess(c, await incomingDecisionService.defectPhotoLink(getValidated<ParamQCDefectPhotoDTO>(c, "param"), c.get("user")), 200);
+
+// The decision is multipart (lot-inspection api.md → Decision request): the part `payload` holds the JSON, `photos` the new files.
 export const decisionHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const body = getValidated<incomingDecisionService.DecideIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingDecisionService.recordDecisions(slug, body, c.get("user"));
+    const { payload, parts } = await readMultipartPayload(c, {
+        payloadField: QC_DECISION_PAYLOAD_FIELD,
+        knownParts: [QC_DECISION_PHOTOS_FIELD],
+        schema: RequestQCIncomingDecisionSchema,
+        invalidMessage: "Data keputusan tidak valid",
+        payloadMaxBytes: QC_DECISION_MAX_PAYLOAD_BYTES,
+    });
+    const photos = filesOf(parts[QC_DECISION_PHOTOS_FIELD], QC_DECISION_PHOTOS_FIELD);
+    const { incoming, replayed } = await incomingDecisionService.recordDecisions(slug, { ...payload, photos }, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
-    await logActivity(c, "CREATE", `Decided QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.decision_items.length} lot`);
+    await logActivity(c, "CREATE", `Decided QC Incoming ${incoming.incoming_number} (${incoming.slug}): lot ${payload.decision_items[0]!.lot_slug}`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };

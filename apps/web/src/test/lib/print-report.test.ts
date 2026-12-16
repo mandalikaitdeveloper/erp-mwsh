@@ -170,4 +170,14 @@ describe("renderDocumentPrintHtml (document print: metadata, items, watermark, s
         expect(before).toContain("( Direktur / CSCO )");
         expect(before).not.toContain('class="doc-meta"');
     });
+
+    test("a document with sections prints one titled table per section, and one table without them", () => {
+        const count = (html: string) => html.match(/<table>/g)?.length;
+        expect(count(renderDocumentPrintHtml(base))).toBe(1);
+        const html = renderDocumentPrintHtml({ ...base, tableTitle: "Barang", sections: [{ title: "Cacat <b>", columns: base.columns, rows: [{ rm: "Tutup", qty: 3 }] }] });
+        expect(count(html)).toBe(2);
+        expect(html).toContain('<h2 class="table-title">Barang</h2>');
+        expect(html).toContain('<h2 class="table-title">Cacat &lt;b&gt;</h2>');
+        expect(html.indexOf("Tutup")).toBeLessThan(html.indexOf('class="signature-area"'));
+    });
 });

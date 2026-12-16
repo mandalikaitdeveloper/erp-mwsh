@@ -76,7 +76,7 @@ export function IssueEventRows<T extends FieldValues & { rows: EventRow[] }>({ i
   );
 }
 
-// A return can be partial; returned goods go back to HOLD for a new decision (spec A6).
+// A return can be partial; goods of an older lot come back undecided for a new decision (spec A6), and goods of a new lot come back as GOOD (lot-release BR12).
 export function IssueReturnDialog({ open, onOpenChange, issue }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -124,7 +124,7 @@ export function IssueReturnDialog({ open, onOpenChange, issue }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <QCDialogHeader icon={Undo2} title="Catat Pengembalian Pinjaman" description="Barang yang kembali masuk HOLD dan perlu keputusan kualitas lagi." />
+        <QCDialogHeader icon={Undo2} title="Catat Pengembalian Pinjaman" description="Barang kembali ke stok lot. Jika masuk sebagai Belum diputuskan, putuskan kualitasnya lagi." />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           <IssueEventRows items={items} control={form.control} errors={errors} />
           <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />

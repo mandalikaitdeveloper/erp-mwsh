@@ -1,0 +1,118 @@
+import { useMemo, useState } from "react";
+import { PackageCheck } from "lucide-react";
+import { QCPenyerahanLotStatusSchema, type ResponseQCPenyerahanLotDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
+import { Button } from "@/components/ui/button";
+import { SelectFilter } from "@/components/ui/form/select";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { QCFilterBar } from "../../components/qc-filter-bar";
+import { LOT_QUALITY_STATUS } from "../../components/qc-labels";
+import { QCQty, QCStatusBadge, qty } from "../../components/qc-ui";
+import { checkSelection } from "../penyerahan-form.schema";
+import type { ReadySearch } from "../penyerahan-search";
+import { usePenyerahanLots } from "../use.penyerahan";
+import { HoldBaActions } from "./hold-ba-actions";
+import { ListPanel } from "./list-panel";
+import { LotCode, PenyerahanList, type RowField, type RowSelection } from "./penyerahan-fields";
+
+type Row = ResponseQCPenyerahanLotDTO;
+const NO_ROWS: Row[] = [];
+
+const amount = (value: number, uom: string | null) => <QCQty value={value} uom={uom} className="text-sm" />;
+// A HOLD has no result yet. A quantity of an earlier decision still shows.
+const result = (row: Row, value: number) => (row.quality_status === "HOLD" && value === 0 ? "–" : amount(value, row.rm.uom));
+
+const FIELDS: RowField<Row>[] = [
+  {
+    id: "lot",
+    header: "Lot / Item",
+    cell: (row) => (
+      <div className="flex min-w-0 flex-col">
+        <LotCode code={row.lot_code} incomingSlug={row.incoming.slug} />
+        <span className="text-xs text-foreground">{row.rm.name}</span>
+      </div>
+    ),
+  },
+  {
+    id: "po",
+    header: "PO / Supplier",
+    cell: (row) => (
+      <div className="flex min-w-0 flex-col">
+        <span className="font-mono text-sm">{row.po.po_number ?? "—"}</span>
+        <span className="text-xs text-muted-foreground">{row.supplier.name}</span>
+      </div>
+    ),
+  },
+  {
+    id: "status",
+    header: "Status",
+    cell: (row) => (
+      <div className="flex flex-col gap-1">
+        <QCStatusBadge {...LOT_QUALITY_STATUS[row.quality_status]} />
+        {row.hold && <span className="text-xs text-muted-foreground">{row.hold.ba_number} · {qty(row.hold.held_qty, row.rm.uom)}</span>}
+      </div>
+    ),
+  },
+  { id: "warehouse", header: "Gudang tujuan", cell: (row) => <span className="text-sm">{row.destination_warehouse?.name ?? "Belum ada"}</span> },
+  { id: "accepted", header: "Hasil hitung", numeric: true, cell: (row) => amount(row.accepted_qty, row.rm.uom) },
+  { id: "reject", header: "Reject", numeric: true, cell: (row) => result(row, row.reject_qty) },
+  { id: "issued", header: "Sampel & pengeluaran", numeric: true, cell: (row) => result(row, row.issued_qty) },
+  { id: "handed_over", header: "Sudah diserahkan", numeric: true, cell: (row) => result(row, row.handed_over_qty) },
+  {
+    id: "available",
+    header: "Dapat diserahkan",
+    numeric: true,
+    cell: (row) => (row.quality_status === "HOLD" ? "–" : <QCQty value={row.available_qty} uom={row.rm.uom} className="text-sm font-bold text-success" />),
+  },
+];
+
+/** Tab "Siap Diserahkan": HOLD and RELEASE lots in one list, the newest decision first (D3). */
+export function ReadyTab({ search, onChange, onHandOver }: { search: ReadySearch; onChange: (search: ReadySearch) => void; onHandOver: (lots: Row[]) => void }) {
+  const { tab: _tab, ...query } = search;
+  const lots = usePenyerahanLots(query);
+  const { has } = usePermissions();
+  const canSubmit = has(PERMISSIONS.qc.penyerahanSubmit);
+  const rows = lots.data?.items ?? NO_ROWS;
+  // The selection stays through a search and a page change, so QC can collect lots. A lot on this page shows its fresh values.
+  const [picked, setPicked] = useState<Row[]>([]);
+  const selected = picked.map((row) => rows.find(({ slug }) => slug === row.slug) ?? row);
+  const { lots: ready, message } = checkSelection(selected);
+  const fields = useMemo<RowField<Row>[]>(() => [...FIELDS, {
+    id: "actions",
+    header: "Aksi",
+    cell: (row) => (row.quality_status === "HOLD" ? <HoldBaActions row={row} /> : canSubmit && row.destination_warehouse && (
+      <Button type="button" variant="outline" size="sm" className="max-sm:h-11" aria-label={`Serahkan ${row.lot_code}`} onClick={() => onHandOver([row])}>Serahkan</Button>
+    )),
+  }], [canSubmit, onHandOver]);
+  const selection = useMemo<RowSelection<Row> | undefined>(() => (canSubmit ? {
+    isSelected: (row) => picked.some(({ slug }) => slug === row.slug),
+    toggle: (changed, on) => setPicked((before) => [...before.filter(({ slug }) => !changed.some((row) => row.slug === slug)), ...(on ? changed : [])]),
+    nameOf: (row) => row.lot_code,
+  } : undefined), [canSubmit, picked]);
+  const filtered = Boolean(search.search || search.status);
+  return (
+    <>
+      <QCFilterBar search={search.search ?? ""} searchLabel="Cari item, lot, atau PO" active={filtered}
+        onSearch={(value) => onChange({ ...search, search: value, page: 1 })} onReset={() => onChange({ ...search, search: undefined, status: undefined, page: 1 })}>
+        <SelectFilter aria-label="Filter status" value={search.status ?? null} placeholder="Semua status" className="h-9 w-full bg-card text-xs md:w-44"
+          options={QCPenyerahanLotStatusSchema.options.map((value) => ({ value, label: LOT_QUALITY_STATUS[value].label }))}
+          onChange={(value) => onChange({ ...search, status: QCPenyerahanLotStatusSchema.safeParse(value).data, page: 1 })} onReset={() => onChange({ ...search, status: undefined, page: 1 })} />
+      </QCFilterBar>
+      <ListPanel noun="lot" selection={canSubmit ? {
+        count: selected.length,
+        message,
+        actions: (
+          <>
+            {selected.length > 0 && <Button type="button" variant="ghost" size="sm" className="max-sm:h-11" onClick={() => setPicked([])}>Batalkan Pilihan</Button>}
+            <Button type="button" size="sm" className="max-sm:h-11" disabled={ready.length === 0} onClick={() => onHandOver(ready)}><PackageCheck className="size-3.5" aria-hidden /> Serahkan</Button>
+          </>
+        ),
+      } : undefined}
+        query={lots} failed="Gagal memuat daftar lot." onFirstPage={() => onChange({ ...search, page: 1 })}
+        empty={filtered ? { title: "Tidak ada lot yang cocok.", hint: "Ubah filter." } : { title: "Belum ada lot untuk diserahkan.", hint: "Lot muncul di sini setelah Keputusan Kualitas disimpan." }}>
+        <PenyerahanList tableId="qc-penyerahan-lots" label="Lot" fields={fields} selection={selection} rows={rows} getRowId={(row) => row.slug} page={search.page} take={search.take}
+          total={lots.data?.total ?? 0} onPage={(page) => onChange({ ...search, page })} onTake={(take) => onChange({ ...search, take, page: 1 })} />
+      </ListPanel>
+    </>
+  );
+}

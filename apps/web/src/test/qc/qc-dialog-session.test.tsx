@@ -49,7 +49,7 @@ function pending<T>() {
 
 // A destructive dialog has the alertdialog role.
 const openDialog = () => screen.queryByRole("dialog") ?? screen.getByRole("alertdialog");
-const dialogTitle = () => within(openDialog()).getByRole("heading").textContent;
+const dialogTitle = () => within(openDialog()).getByRole("heading", { level: 2 }).textContent;
 
 const wireLot = (slug: string, counted: boolean) => ({
     slug,

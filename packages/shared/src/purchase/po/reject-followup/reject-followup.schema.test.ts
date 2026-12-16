@@ -72,6 +72,14 @@ describe("reject follow-up responses", () => {
     expect(parsed.outcome).toBeNull();
   });
 
+  test("a row of a new decision carries its baris cacat with the photo slugs, and no file key (lot-inspection BR48)", () => {
+    const defect = { position: 1, source: "SORTING" as const, defect_qty: 4, reason: "Tutup bocor", photos: [{ slug: "qdp-a", position: 1, original_name: "a.jpg" }] };
+    const parsed = ResponsePurchaseRejectFollowupSchema.parse({
+      ...pending, defects: [{ ...defect, photos: [{ ...defect.photos[0], file_key: "qc/defects/a.jpg" }] }],
+    });
+    expect(parsed.defects).toEqual([defect]);
+  });
+
   test("viewer_can_follow_up is a required boolean", () => {
     expect(ResponsePurchaseRejectFollowupSchema.parse({ ...pending, viewer_can_follow_up: false }).viewer_can_follow_up).toBe(false);
     expect(ResponsePurchaseRejectFollowupSchema.safeParse({ ...pending, viewer_can_follow_up: undefined }).success).toBe(false);

@@ -1,0 +1,48 @@
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+
+/** "Foto 1: Tutup bocor": the photo and the reason, for the buttons and the title (ui.md → Accessibility). */
+export const defectPhotoTitle = (index: number, reason: string): string =>
+  `Foto ${index + 1}${reason.trim() ? `: ${reason.trim()}` : ""}`;
+
+type DefectPhotoDialogProps = {
+  /** For example "Foto 1: Tutup bocor". */
+  title: string;
+  fileName: string;
+  /** The address of the picture. Null while it loads or after it failed. */
+  url: string | null;
+  failed?: boolean;
+  onRetry?: () => void;
+  onClose: () => void;
+};
+
+/**
+ * One photo of a baris cacat (lot-inspection ui.md → Foto cacat dialog). The owner reads the link, because the Incoming and the
+ * PO detail use their own endpoint. Mount it while the photo is open.
+ */
+export function DefectPhotoDialog({ title, fileName, url, failed = false, onRetry, onClose }: DefectPhotoDialogProps) {
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader className="text-left">
+          <DialogTitle className="break-words text-base font-bold">{title}</DialogTitle>
+          <DialogDescription className="break-all text-xs">{fileName}</DialogDescription>
+        </DialogHeader>
+        {failed ? (
+          <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              <span>Foto gagal dimuat. Coba lagi.</span>
+              {onRetry && <Button type="button" variant="outline" size="sm" onClick={onRetry}>Coba Lagi</Button>}
+            </AlertDescription>
+          </Alert>
+        ) : url ? <img src={url} alt={title} className="mx-auto max-h-[60vh] max-w-full rounded-md object-contain" />
+          : <Skeleton className="h-[40vh] w-full" aria-label="Memuat foto" />}
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>Tutup</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

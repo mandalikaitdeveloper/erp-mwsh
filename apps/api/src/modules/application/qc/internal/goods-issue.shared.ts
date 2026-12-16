@@ -1,0 +1,194 @@
+import { Prisma, type QCIssuePurpose, type QCIssueType, type StockCondition } from "@prisma/client";
+import { BadRequestError } from "../../../../lib/errors.js";
+import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
+import { DIRECT_STOCK_SHORT_MESSAGE, directEntry, directTargets, postDirectStock, type DirectTarget } from "./direct-stock.shared.js";
+import { lotPlace } from "./lot-place.shared.js";
+import {
+    assertFgWholeQuantities,
+    insufficientBalance,
+    staleVersion,
+    stateInvalid,
+    writeAuditEvents,
+    ZERO,
+    type LockedLot,
+    type QCActor,
+    type QCClient,
+    type QCIdempotency,
+} from "./qc.shared.js";
+
+// Goods Issue posting, shared by `qc/issue` and by the samples of a quality decision (lot-inspection BR55). The caller holds
+// the locks of the Incoming documents and the lots, and it gives the document number.
+
+export const conditionChange = (condition: StockCondition, delta: Prisma.Decimal) =>
+    condition === "GOOD" ? { good: delta } : condition === "HOLD" ? { hold: delta } : { reject: delta };
+
+/**
+ * The condition that a loan gives back. A lot of a DIRECT incoming issues GOOD only, so its loan returns as GOOD, also in Gudang
+ * QC (lot-release BR12). The loan of an older lot returns as HOLD, so that its release is an explicit decision (spec A6).
+ */
+export const returnCondition = (lot: LockedLot): "GOOD" | "HOLD" => (isDirect(lot) ? "GOOD" : "HOLD");
+
+const isDirect = (lot: LockedLot): boolean => lot.incoming.coverage_rule === "DIRECT";
+
+/** The destination of each lot whose stock is there. A lot in Gudang QC has no entry (lot-release BR1, BR5). */
+export const destinationTargets = (tx: QCClient, lots: Iterable<LockedLot>): Promise<Map<string, DirectTarget>> =>
+    directTargets(tx, [...new Map([...lots].map((lot) => [lot.id, lot])).values()].filter((lot) => lotPlace(lot) === "DESTINATION"));
+
+/** A DIRECT lot has the destination kind of its item (BR15), an older lot the one of its Incoming. */
+export const destinationKind = (lot: LockedLot) => (isDirect(lot) ? lot.incoming_item.destination_kind : lot.incoming.destination_kind);
+
+/** Free quantity of one condition: GOOD that is allocated (reserved) is not free (QC-14). */
+export const freeOf = (lot: LockedLot, condition: StockCondition): Prisma.Decimal =>
+    condition === "GOOD" ? lot.good_qty.minus(lot.allocated_good_qty) : condition === "HOLD" ? lot.hold_qty : lot.reject_qty;
+
+/** A lot on HOLD keeps an undecided quantity (lot-inspection I13), so its last undecided units stay in Gudang QC. */
+export function assertHoldRemains(lot: LockedLot, taken: Prisma.Decimal): void {
+    if (lot.quality_status === "HOLD" && lot.hold_qty.lte(taken)) {
+        throw stateInvalid(`Lot ${lot.lot_code} berstatus HOLD. Putuskan HOLD itu dulu sebelum mengeluarkan seluruh sisanya`);
+    }
+}
+
+/** One ledger entry of a lot: the QC warehouse, or the destination of a lot found in `targets`. */
+export const ledgerEntry = (
+    lot: LockedLot,
+    condition: StockCondition,
+    period: Date,
+    delta: Prisma.Decimal,
+    targets: ReadonlyMap<string, DirectTarget>,
+): StockPostingEntry => {
+    const target = targets.get(lot.id);
+    if (target) return directEntry(target, condition, period, delta);
+    return { entity_type: "RM", entity_id: lot.rm_id, location_id: lot.qc_warehouse_id, stock_condition: condition, period_month: period, delta };
+};
+
+export async function assertQcWarehouse(tx: QCClient, warehouseId: string): Promise<void> {
+    if ((await lockStockWarehouse(tx, warehouseId)) !== "QC_INCOMING") {
+        throw new BadRequestError("Gudang Goods Issue wajib gudang QC_INCOMING", "WAREHOUSE_STOCK_ROLE_INVALID");
+    }
+}
+
+const LOT_COLUMNS = ["good", "hold", "reject", "issued", "loan", "handed_over"] as const;
+export type LotChange = { lotId: string } & Partial<Record<(typeof LOT_COLUMNS)[number], Prisma.Decimal>>;
+
+/**
+ * Updates lot balances with one statement: signed changes per column, version + 1. Changes are summed per lot
+ * first, because UPDATE … FROM applies only one source row to a target row (one issue can hold GOOD and HOLD of a lot).
+ * The loan of an older lot returns as HOLD. A RELEASE lot with nothing but undecided and REJECT units loses that status
+ * (lot-inspection I13), and it gets the status back when the return is reversed.
+ */
+export async function applyLotChanges(tx: QCClient, changes: readonly LotChange[]): Promise<void> {
+    const totals = new Map<string, Record<(typeof LOT_COLUMNS)[number], Prisma.Decimal>>();
+    for (const change of changes) {
+        const total = totals.get(change.lotId) ?? { good: ZERO, hold: ZERO, reject: ZERO, issued: ZERO, loan: ZERO, handed_over: ZERO };
+        for (const column of LOT_COLUMNS) total[column] = total[column].plus(change[column] ?? ZERO);
+        totals.set(change.lotId, total);
+    }
+    const rows = [...totals].map(([lotId, total]) => Prisma.sql`(${lotId}::uuid, ${total.good.toFixed(2)}::numeric,
+        ${total.hold.toFixed(2)}::numeric, ${total.reject.toFixed(2)}::numeric,
+        ${total.issued.toFixed(2)}::numeric, ${total.loan.toFixed(2)}::numeric, ${total.handed_over.toFixed(2)}::numeric)`);
+    await tx.$executeRaw`
+        UPDATE qc_lots AS lot
+        SET good_qty = lot.good_qty + change.good, hold_qty = lot.hold_qty + change.hold, reject_qty = lot.reject_qty + change.reject,
+            issued_permanent_qty = lot.issued_permanent_qty + change.issued, loan_outstanding_qty = lot.loan_outstanding_qty + change.loan,
+            handed_over_qty = lot.handed_over_qty + change.handed_over,
+            quality_status = CASE
+                WHEN lot.quality_status IN ('HOLD', 'REJECT') THEN lot.quality_status
+                WHEN lot.accepted_qty > lot.hold_qty + change.hold + lot.reject_qty + change.reject AND EXISTS (
+                    SELECT 1 FROM qc_decisions AS decision
+                    WHERE decision.lot_id = lot.id AND decision.good_qty > 0
+                      AND NOT EXISTS (SELECT 1 FROM qc_incoming_corrections AS correction WHERE correction.decision_id = decision.id)
+                ) THEN 'RELEASE'::"QCLotQualityStatus"
+            END,
+            version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(rows)}) AS change(id, good, hold, reject, issued, loan, handed_over)
+        WHERE lot.id = change.id
+    `;
+}
+
+export type GoodsIssueDocument = {
+    issue_number: string;
+    type: QCIssueType;
+    purpose: QCIssuePurpose;
+    purpose_detail: string | null;
+    occurred_on: Date;
+    recipient_name: string;
+    custodian_location: string | null;
+    due_date: Date | null;
+    reason: string | null;
+    notes: string | null;
+    /** The decision that made this sample (lot-inspection BR55). */
+    decision_id?: string;
+};
+export type GoodsIssueLine = { lot: LockedLot; expected_version: number; source_condition: StockCondition; qty: Prisma.Decimal };
+
+/**
+ * Checks the lines, posts their stock, and writes the Goods Issue with its items, the lot balances, and its audit event.
+ * The caller refreshes the status of the Incoming documents.
+ */
+export async function postGoodsIssue(
+    tx: QCClient,
+    document: GoodsIssueDocument,
+    lines: readonly GoodsIssueLine[],
+    context: { period: Date; actor: QCActor; idempotency?: QCIdempotency },
+): Promise<{ id: string }> {
+    const { actor, period } = context;
+    const targets = await destinationTargets(tx, lines.map(({ lot }) => lot));
+    for (const { lot, expected_version, source_condition, qty } of lines) {
+        const target = targets.get(lot.id);
+        // A4: a DIRECT lot issues GOOD only; its undecided quantity waits for the QC decision.
+        if (isDirect(lot) && source_condition !== "GOOD") {
+            throw new BadRequestError(target ? "Lot gudang tujuan hanya dikeluarkan dari stok GOOD" : `Lot ${lot.lot_code} hanya dikeluarkan dari stok GOOD`, "QC_ISSUE_CONDITION_INVALID");
+        }
+        if (lot.receive_corrections.length > 0) throw stateInvalid(`Lot ${lot.lot_code} sudah dikoreksi penerimaannya`);
+        // Spec A3: Goods Issue starts after the quantity count, so a sample never looks like a supplier shortage.
+        if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
+        if (lot.version !== expected_version) throw staleVersion();
+        // Kertas Tester (FG lot) rule: an FG lot moves in whole units only.
+        assertFgWholeQuantities(destinationKind(lot), [qty]);
+        if (qty.gt(freeOf(lot, source_condition))) {
+            throw insufficientBalance(target ? DIRECT_STOCK_SHORT_MESSAGE : `Saldo ${source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);
+        }
+        if (source_condition === "HOLD") assertHoldRemains(lot, qty);
+    }
+    if (targets.size > 0) {
+        // A Goods Issue at a destination takes GOOD from one warehouse; the header keeps the QC warehouse of its first lot.
+        if (lines.some((line) => !targets.has(line.lot.id))) throw stateInvalid("Goods Issue tidak boleh mencampur lot gudang tujuan dan lot lama");
+        if (new Set([...targets.values()].map((target) => target.location_id)).size !== 1) throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang tujuan");
+    } else if (new Set(lines.map((line) => line.lot.qc_warehouse_id)).size !== 1) {
+        throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang QC");
+    }
+    const qcWarehouseId = lines[0]!.lot.qc_warehouse_id;
+
+    if (targets.size === 0) await assertQcWarehouse(tx, qcWarehouseId);
+    const postingGroupId = crypto.randomUUID();
+    const entries = lines.map(({ lot, source_condition, qty }) => ledgerEntry(lot, source_condition, period, qty.negated(), targets));
+    const ledgerContext = { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Goods Issue ${document.issue_number}` };
+    if (targets.size > 0) await postDirectStock(tx, entries, ledgerContext);
+    else await postStockEntries(tx, entries, ledgerContext);
+    const issue = await tx.qCIssue.create({
+        data: {
+            ...document,
+            slug: `qcg-${crypto.randomUUID()}`,
+            qc_warehouse_id: qcWarehouseId,
+            created_by: actor.email,
+            created_by_id: actor.id,
+        },
+        select: { id: true },
+    });
+    await tx.qCIssueItem.createMany({
+        data: lines.map(({ lot, source_condition, qty }) => ({
+            slug: `qcgi-${crypto.randomUUID()}`, issue_id: issue.id, lot_id: lot.id, qc_warehouse_id: qcWarehouseId,
+            source_condition, issued_qty: qty,
+        })),
+    });
+    await applyLotChanges(tx, lines.map(({ lot, source_condition, qty }) => ({
+        lotId: lot.id,
+        ...conditionChange(source_condition, qty.negated()),
+        ...(document.type === "LOAN" ? { loan: qty } : { issued: qty }),
+    })));
+    await writeAuditEvents(tx, [{
+        event_type: "ISSUE_POSTED", owner: { issue_id: issue.id }, actor, ...(context.idempotency && { idempotency: context.idempotency }), posting_group_id: postingGroupId,
+        payload: { type: document.type, purpose: document.purpose, items: lines.map(({ lot, source_condition, qty }) => ({ lot: lot.lot_code, condition: source_condition, qty: qty.toFixed(2) })) },
+    }]);
+    return issue;
+}

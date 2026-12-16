@@ -1,8 +1,7 @@
-import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
 import { voidRejectFollowupForDecision } from "../../../purchase/internal/reject-followup.shared.js";
-import { downstreamExists, lockLots, qcNotFound, refreshIncomingStatuses, stateInvalid, writeAuditEvents } from "../../internal/qc.shared.js";
-import { directEntry, directTargets, postDirectStock } from "../../internal/direct-stock.shared.js";
-import { invalidQcWarehouse } from "./incoming-arrival.shared.js";
+import { assertNotHandedOver, downstreamExists, lockLots, qcNotFound, refreshIncomingStatuses, stateInvalid, writeAuditEvents } from "../../internal/qc.shared.js";
+import { applyDecidedQuantity, postDecidedStock, reversed } from "./incoming-decision-posting.shared.js";
+import { loadDecisionHistory } from "./incoming-decision-rules.shared.js";
 import type { CorrectionContext } from "./incoming-lock.shared.js";
 
 /** Reverses one quality decision. Runs in the transaction of `correct`, which holds the PO and Incoming locks. */
@@ -15,28 +14,29 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     const [lot] = await lockLots(tx, [decision.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
     if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
+    await assertNotHandedOver(tx, lot);
+    // BR55: the samples of this decision came out of its GOOD. The balance check below does not see them when another decision gave GOOD.
+    const samples = await tx.qCIssue.findMany({ where: { decision_id: decision.id, status: { not: "REVERSED" } }, orderBy: { issue_number: "asc" }, select: { issue_number: true } });
+    if (samples.length > 0) {
+        throw downstreamExists(`Keputusan ini punya permintaan sampel ${samples.map((issue) => issue.issue_number).join(", ")}. Balik Goods Issue itu dulu`);
+    }
     // GOOD that is allocated or consumed downstream blocks an unsafe reversal.
     if (lot.good_qty.minus(lot.allocated_good_qty).lt(decision.good_qty) || lot.reject_qty.lt(decision.reject_qty)) {
         throw downstreamExists("Saldo keputusan sudah dialokasikan atau dipakai dokumen lain; selesaikan dokumen terkait");
     }
-    const postingGroupId = crypto.randomUUID();
-    const total = decision.good_qty.plus(decision.reject_qty);
-    if (incoming.coverage_rule === "DIRECT") {
-        // Part B (BR18): the good part never moved, so only the rejected part returns from REJECT to GOOD.
-        if (decision.reject_qty.gt(0)) {
-            const target = (await directTargets(tx, [lot])).get(lot.id)!;
-            await postDirectStock(tx, [
-                directEntry(target, "GOOD", occurredOn.period, decision.reject_qty),
-                directEntry(target, "REJECT", occurredOn.period, decision.reject_qty.negated()),
-            ], { posting_group_id: postingGroupId, actor: actor.email, reason: "QC decision correction" });
-        }
-    } else {
-        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-        await postStockEntries(tx, [
-            { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const, period_month: occurredOn.period, delta: total },
-            ...(decision.good_qty.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "GOOD" as const, period_month: occurredOn.period, delta: decision.good_qty.negated() }] : []),
-            ...(decision.reject_qty.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "REJECT" as const, period_month: occurredOn.period, delta: decision.reject_qty.negated() }] : []),
-        ], { posting_group_id: postingGroupId, actor: actor.email, reason: "QC decision correction" });
+    const { decisions } = await loadDecisionHistory(tx, lot.id);
+    const later = decisions.slice(decisions.findIndex(({ row }) => row.id === decision.id) + 1);
+    if (decision.result === "HOLD" && later.length > 0) {
+        throw downstreamExists(`HOLD lot ${lot.lot_code} sudah dilanjutkan dengan keputusan lain. Koreksi keputusan itu dulu`);
+    }
+    // BR39: a HOLD holds the whole undecided quantity, and its signed BA names it. So no older decision gives a quantity back under it.
+    const laterHold = later.find(({ result }) => result === "HOLD");
+    if (laterHold) throw downstreamExists(`Lot ${lot.lot_code} punya HOLD ${laterHold.row.ba_number} sesudah keputusan ini. Koreksi HOLD itu dulu`);
+    const returned = reversed({ good: decision.good_qty, reject: decision.reject_qty });
+    // A HOLD moved no stock, so its correction moves none (BR57).
+    const postingGroupId = decision.result === "HOLD" ? null : crypto.randomUUID();
+    if (postingGroupId) {
+        await postDecidedStock(tx, lot, returned, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC decision correction" });
     }
     const correctionId = crypto.randomUUID();
     await tx.qCIncomingCorrection.create({
@@ -53,15 +53,7 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
             created_by_id: actor.id,
         },
     });
-    await tx.qCLot.update({
-        where: { id: lot.id },
-        data: {
-            hold_qty: { increment: total },
-            good_qty: { decrement: decision.good_qty },
-            reject_qty: { decrement: decision.reject_qty },
-            version: { increment: 1 },
-        },
-    });
+    await applyDecidedQuantity(tx, lot, returned);
     // The follow-up of the decision is voided; a REPLACE one also reverses its coverage and moves the PO version.
     await voidRejectFollowupForDecision(tx, {
         qc_decision_id: decision.id, correction_id: correctionId, receipt_item_id: lot.receipt_item_id,

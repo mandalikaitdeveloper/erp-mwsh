@@ -1,0 +1,27 @@
+import { useRef, useState } from "react";
+import { useSetAtom } from "jotai";
+import { ApiClientError } from "@/lib/api";
+import { printHtmlInHost } from "@/lib/utils/print-host";
+import { errorAtom } from "@/shared/store";
+
+/** Prints one document of a lot in the print tab. Call `print` in the click, so the browser lets the tab open. */
+export function useActionLotPrint() {
+  const setError = useSetAtom(errorAtom);
+  const busy = useRef(false);
+  const [isPending, setPending] = useState(false);
+
+  async function print(render: () => string | Promise<string>): Promise<void> {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    try {
+      await printHtmlInHost(async () => render());
+    } catch (error) {
+      setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyiapkan cetak. Coba lagi." });
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+  return { print, isPending };
+}

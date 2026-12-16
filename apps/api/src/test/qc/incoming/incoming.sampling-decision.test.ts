@@ -21,6 +21,7 @@ import {
     type StandardRow,
 } from "../sampling-standard/sampling-standard.fixture.js";
 import { cleanupCoverage, incomingOf } from "./incoming.coverage.fixture.js";
+import { decisionForm, sendDecision } from "./incoming.decision-body.fixture.js";
 import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
     cleanupPlanIncoming,
@@ -37,7 +38,6 @@ import {
     renameRmUnit,
     seedPlanIncoming,
     seedTrackingDecisionLot,
-    storeDecisionReplay,
     versionTwoRanges,
     wireOf,
     type DecisionRow,
@@ -242,16 +242,13 @@ describe("T15.4 bounds", () => {
 // ─── T15.5–T15.9: the plan check ──────────────────────────────────────────────
 
 describe("T15.5 changed version (AC35, AB13 key two)", () => {
-    /** Two items: lot 150 (range 91–150) and lot 10.000 (range 3201–10000, which version 2 changes), one with a REJECT. */
-    const twoLots = (keys: readonly string[]): DecisionRow[] => [
-        { lot: 0, good: 150, sampling_plan_key: keys[0]! },
-        { lot: 1, good: 9_000, reject: 1_000, sampling_plan_key: keys[1]! },
-    ];
+    /** Lot 10.000 (range 3201–10000, which version 2 changes) with a REJECT that stays below Re of both versions. */
+    const withReject = (key: string): DecisionRow[] => [{ lot: 0, good: 9_990, reject: 10, sampling_plan_key: key }];
 
-    test("T15.5 the keys of version 1 after version 2 is active answer 409 SAMPLING_PLAN_CHANGED; nothing is stored for any item", async () => {
+    test("T15.5 the keys of version 1 after version 2 is active answer 409 SAMPLING_PLAN_CHANGED; nothing is stored", async () => {
         await publishVersion(1);
-        const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
-        const request = await requestOf(seeded, twoLots(await planKeysOf(seeded)));
+        const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
+        const request = await requestOf(seeded, withReject((await planKeysOf(seeded))[0]!));
         await publishVersion(2, { ranges: versionTwoRanges(), as_default: true });
         const before = await decisionStateOf(seeded);
 
@@ -260,24 +257,20 @@ describe("T15.5 changed version (AC35, AB13 key two)", () => {
         expect(await decisionStateOf(seeded)).toEqual(before);
     });
 
-    test("T15.5 the next request with the new keys stores the plans of version 2", async () => {
+    test("T15.5 the next request with the new keys stores the plan of version 2", async () => {
         await publishVersion(1);
-        const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
+        const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
         const oldKeys = await planKeysOf(seeded);
         const v2 = await publishVersion(2, { ranges: versionTwoRanges(), as_default: true });
-        await expect(decide(seeded, await requestOf(seeded, twoLots(oldKeys)))).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED" });
+        await expect(decide(seeded, await requestOf(seeded, withReject(oldKeys[0]!)))).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED" });
         const newKeys = await planKeysOf(seeded);
-        expect(newKeys.map((key, index) => key === oldKeys[index])).toEqual([false, false]);
+        expect(newKeys.map((key, index) => key === oldKeys[index])).toEqual([false]);
 
-        const { replayed } = await decide(seeded, await requestOf(seeded, twoLots(newKeys)));
+        const { replayed } = await decide(seeded, await requestOf(seeded, withReject(newKeys[0]!)));
 
         expect(replayed).toBe(false);
         const plans = await planRowsOf(seeded);
         expect(plans.get(seeded.lot_slugs[0]!)).toEqual({
-            standard_id: v2.id, level: "III", lot_min: 91, lot_max: 150, lot_qty: "150.00",
-            cell_sample_size: 32, cell_ac: 3, sample_size: 32, ac: 3, full_inspection_reason: null,
-        });
-        expect(plans.get(seeded.lot_slugs[1]!)).toEqual({
             standard_id: v2.id, level: "III", lot_min: 3201, lot_max: 10000, lot_qty: "10000.00",
             cell_sample_size: 200, cell_ac: 14, sample_size: 200, ac: 14, full_inspection_reason: null,
         });
@@ -337,25 +330,6 @@ describe("T15.7 invented key (AB13 key two)", () => {
     });
 });
 
-describe("T15.8 one stale item of two", () => {
-    test("T15.8 one item of two has a stale key: 409 SAMPLING_PLAN_CHANGED, and nothing is stored for the other item either", async () => {
-        await publishVersion(1);
-        const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
-        const keys = await planKeysOf(seeded);
-        await renameRmUnit(seeded.rm_ids[1]!, "ROLL");
-        // The key of item one is still the key of its plan; only the key of item two is stale.
-        expect((await planKeysOf(seeded, [0]))[0]).toBe(keys[0]!);
-        const before = await decisionStateOf(seeded);
-
-        await expect(decide(seeded, await requestOf(seeded, [
-            { lot: 0, good: 150, sampling_plan_key: keys[0]! },
-            { lot: 1, good: 10000, sampling_plan_key: keys[1]! },
-        ]))).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
-
-        expect(await decisionStateOf(seeded)).toEqual(before);
-    });
-});
-
 describe("T15.9 item without the field (H06)", () => {
     test("T15.9 an item without sampling_plan_key skips the check; the decision stores the server plan of the version active at the write", async () => {
         await publishVersion(1);
@@ -374,7 +348,7 @@ describe("T15.9 item without the field (H06)", () => {
     });
 });
 
-// ─── T15.10, T15.13, T15.14: replay and key reuse ─────────────────────────────
+// ─── T15.10, T15.13: replay and key reuse ─────────────────────────────
 
 describe("T15.10 replay (AC34 server side)", () => {
     test("T15.10 a resend of the same key returns the first result; one decision and one plan row exist", async () => {
@@ -428,43 +402,6 @@ describe("T15.13 key reuse (AB15)", () => {
     });
 });
 
-/**
- * T15.14 (AB15, L464): the request hash of an old decision retry, recorded from the code at the fork SHA a0b848780 with
- * /tmp/qc-sampling-standard/be/t15-old-hash.ts. That script imports `qcRequestHash` and `dec` of qc.shared.ts (unchanged
- * since the fork) and copies `decisionItemsHash` of incoming.service.ts:1471-1479 at the fork. The request is `OLD_REQUEST`.
- */
-const OLD_DECISION_HASH = "76699d4eceb0d94de96d87b03184c152376a14566f34240f831dc6c4305c5e5c";
-const OLD_REQUEST = {
-    tag: "t15old",
-    slug: "qcsp-in-t15old",
-    body: { expected_version: 1, decision_items: [{ lot_slug: "qcsp-lot-t15old-0", expected_lot_version: 1, good_qty: 100, reject_qty: 0 }] },
-};
-
-describe("T15.14 old retry (AB15, L464)", () => {
-    test("T15.14 a resend without the field of a decision that the code before T15 stored answers 200 with the stored result", async () => {
-        const seeded = await seedPlanIncoming([pcsItem({ received: "100", counted: "100", decisions: [{}] })], { tag: OLD_REQUEST.tag });
-        expect([seeded.slug, seeded.lot_slugs[0]]).toEqual([OLD_REQUEST.slug, OLD_REQUEST.body.decision_items[0]!.lot_slug]);
-        const idempotencyKey = crypto.randomUUID();
-        const actor = { id: TEST_STAFF_ID, email: "staff@test.local" };
-        const stored = await storeDecisionReplay(seeded, { actor, idempotency_key: idempotencyKey, request_hash: OLD_DECISION_HASH, decision_index: 0 });
-        const before = await decisionStateOf(seeded);
-        const token = await encryptAccess({
-            sub: actor.id, role: "staff", perms: [PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead], is_system: false, email: actor.email,
-        });
-
-        const res = await app.request(`/api/app/qc/incoming/${OLD_REQUEST.slug}/decisions`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-            body: JSON.stringify({ ...OLD_REQUEST.body, idempotency_key: idempotencyKey }),
-        });
-
-        expect(res.status).toBe(200);
-        // The controller adds the replay mark to the stored result (incoming.controller.ts → decisionHandler).
-        expect(((await res.json()) as { data: unknown }).data).toEqual({ ...stored, replayed: true });
-        expect(await decisionStateOf(seeded)).toEqual(before);
-    });
-});
-
 // ─── T15.17: no N+1 (N11, D09, T09) ───────────────────────────────────────────
 
 /** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473; as T14.11). */
@@ -507,12 +444,12 @@ type DecisionTrace = { result: incomingService.IncomingResult; statements: strin
 type OpenLot = { slug: string; plan_key: string };
 
 /**
- * Traces the first send and the resend of a small and a large decision (N11). Small: one item with an empty uom_snapshot,
- * one PCS lot to decide, a version with one range. Large: five items of five RMs, each with an empty uom_snapshot and one
- * PCS lot to decide; three more lots with stored plans, one decision correction, and two decided lots without a plan; the
- * template version with 15 ranges. Every decided lot of a request is in row 6, so each request inserts its plan rows. Both
- * inputs have one more counted PCS lot that the request does not decide (F2): it keeps HOLD quantity, so the answer build
- * needs the active version that the request passes.
+ * Traces the first send and the resend of one decision of a small and a large Incoming (N11). One save decides one lot
+ * (lot-inspection api.md). Small: one item with an empty uom_snapshot, the PCS lot to decide, a version with one range. Large:
+ * five items of five RMs, each with an empty uom_snapshot and one undecided PCS lot; three more lots with stored plans, one
+ * decision correction, and two decided lots without a plan; the template version with 15 ranges. Both inputs have one more
+ * counted PCS lot that the request does not decide (F2): it keeps HOLD quantity, so the answer build needs the active version
+ * that the request passes.
  */
 const traceSmallAndLarge = async (): Promise<{
     small: DecisionTrace; smallReplay: DecisionTrace; large: DecisionTrace; largeReplay: DecisionTrace; plans: number[];
@@ -537,31 +474,30 @@ const traceSmallAndLarge = async (): Promise<{
         pcsItem(countedLot("600000"), { received: "90", counted: "90", decisions: [{}] }),
         pcsItem(countedLot("2"), { received: "60", counted: "60", decisions: [{}] }, countedLot("500")),
     ]);
-    // The lots to decide: the first lot of each item (input indexes 0, 2, 4, 6, 8). Lot 10 stays in HOLD.
-    const holdLots = [[0, 150], [2, 280], [4, 10_000], [6, 600_000], [8, 2]] as const;
-    const largeKeys = await planKeysOf(largeSeed, [...holdLots.map(([lot]) => lot), 10]);
-    const largeRequest = await requestOf(largeSeed, holdLots.map(([lot, good], index) => ({ lot, good, sampling_plan_key: largeKeys[index]! })));
+    // Lot 4 is decided. The first lots of the other items and lot 10 stay in HOLD.
+    const largeKeys = await planKeysOf(largeSeed, [4, 10]);
+    const largeRequest = await requestOf(largeSeed, [{ lot: 4, good: 10_000, sampling_plan_key: largeKeys[0]! }]);
     const large = await traceStatements(() => decide(largeSeed, largeRequest));
     const largeReplay = await traceStatements(() => decide(largeSeed, largeRequest));
     const largePlans = await prisma.qCDecisionSamplingPlan.count({ where: { decision: { incoming_id: largeSeed.id } } });
-    const largeOpen = { slug: largeSeed.lot_slugs[10]!, plan_key: largeKeys[holdLots.length]! };
+    const largeOpen = { slug: largeSeed.lot_slugs[10]!, plan_key: largeKeys[1]! };
     return { small, smallReplay, large, largeReplay, plans: [smallPlans, largePlans], open: { small: smallOpen, large: largeOpen } };
 };
 
 describe("T15.17 no N+1 (N11)", () => {
-    test("T15.17 first send: an equal statement count for one lot and for five lots of five RMs; one read of the units of the locked lots and one read of the version, the answer build included", async () => {
+    test("T15.17 first send: an equal statement count for an Incoming of two lots and one of eleven lots of five RMs; one read of the unit of the locked lot and one read of the version, the answer build included", async () => {
         const { small, large, plans, open } = await traceSmallAndLarge();
 
         expect([small.result.replayed, large.result.replayed]).toEqual([false, false]);
-        // Small: one new plan row. Large: five new plan rows plus the three stored by the fixture.
-        expect(plans).toEqual([1, 8]);
+        // Small: one new plan row. Large: one new plan row plus the three stored by the fixture.
+        expect(plans).toEqual([1, 4]);
         // The lot that each request leaves in HOLD shows its live plan with its key: the answer build used the passed version (F2).
         expect(lotOf(small.result.incoming, open.small.slug).sampling_plan).toMatchObject({ state: "APPLICABLE", plan_key: open.small.plan_key });
         expect(lotOf(large.result.incoming, open.large.slug).sampling_plan).toMatchObject({ state: "APPLICABLE", plan_key: open.large.plan_key });
         expect(small.statements.length).toBeGreaterThan(0);
         expect(large.statements.length).toBe(small.statements.length);
         for (const trace of [small, large]) {
-            // The unit sources of all locked lots: one raw statement (lot-unit.shared.ts → readLotUnits).
+            // The unit sources of the locked lot: one raw statement (lot-unit.shared.ts → readLotUnits).
             expect(lotUnitReadsOf(trace.statements)).toBe(1);
             // The one read of the active version (flow.md): one statement for each of its three tables, the answer build included.
             expect(["qc_sampling_standards", "qc_sampling_ranges", "qc_sampling_cells"].map((table) => readsOf(trace.statements, table))).toEqual([1, 1, 1]);
@@ -569,14 +505,14 @@ describe("T15.17 no N+1 (N11)", () => {
             // stored plans of the answer, which join the labels of their versions.
             expect(mentionsOf(trace.statements, "qc_sampling_standards")).toBe(3);
             expect(trace.statements.filter((text) => /LOCK TABLE\s+"?qc_sampling_standards"?\s+IN SHARE MODE/.test(text))).toHaveLength(1);
-            // The plan rows of all decisions: one insert.
+            // The plan row of the decision: one insert.
             expect(insertsInto(trace.statements, "qc_decision_sampling_plans")).toBe(1);
             // The RM units of the answer build: one statement.
             expect(readsOf(trace.statements, "units")).toBe(1);
         }
     });
 
-    test("T15.17 replay: the resend of the five-lot request sends an equal statement count as the resend of the one-lot request, and no write", async () => {
+    test("T15.17 replay: the resend for the large Incoming sends an equal statement count as the resend for the small one, and no write", async () => {
         const { smallReplay, largeReplay } = await traceSmallAndLarge();
 
         expect([smallReplay.result.replayed, largeReplay.result.replayed]).toEqual([true, true]);
@@ -713,11 +649,7 @@ const STAFF = { id: TEST_STAFF_ID, email: "staff@test.local" };
 /** A direct POST of the decision request through the app (route, then service) by a staff user with `perms`. */
 const postDecision = async (seeded: SeededPlanIncoming, request: DecideIncomingInput, perms: readonly string[]): Promise<Response> => {
     const token = await encryptAccess({ sub: STAFF.id, role: "staff", perms: [...perms], is_system: false, email: STAFF.email });
-    return app.request(`/api/app/qc/incoming/${seeded.slug}/decisions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify(request),
-    });
+    return sendDecision(token, `/api/app/qc/incoming/${seeded.slug}/decisions`, request);
 };
 const codeOf = async (res: Response): Promise<string> => ((await res.json()) as { code: string }).code;
 
@@ -917,12 +849,9 @@ describe("T13 a lot without a plan (AC29)", () => {
         const seeded = await seedLotsAAndB();
         const chosen = await chosenPlanOf(seeded, kritis);
         const [, keyOfB] = await planKeysOf(seeded);
-        const request = await requestOf(seeded, [
-            { lot: 0, good: 1000, sampling_standard_slug: kritis.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key},
-            { lot: 1, good: 150, sampling_plan_key: keyOfB! },
-        ]);
 
-        const { incoming } = await decide(seeded, request);
+        await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: kritis.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key }]));
+        const { incoming } = await decide(seeded, await requestOf(seeded, [{ lot: 1, good: 150, sampling_plan_key: keyOfB! }]));
 
         const plans = await markedPlansOf(seeded);
         expect([...plans.keys()]).toEqual([seeded.lot_slugs[0]!]);
@@ -931,13 +860,10 @@ describe("T13 a lot without a plan (AC29)", () => {
         expect(lotOf(incoming, seeded.lot_slugs[1]!).decisions[0]).not.toHaveProperty("sampling_plan");
     });
 
-    test("T13 a direct request that sends a version for lot B: 409 SAMPLING_PLAN_CHANGED; nothing stored for A or B", async () => {
+    test("T13 a direct request that sends a version for lot B: 409 SAMPLING_PLAN_CHANGED; nothing stored", async () => {
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedLotsAAndB();
-        const request = await requestOf(seeded, [
-            { lot: 0, good: 1000 },
-            { lot: 1, good: 150, sampling_standard_slug: kritis.slug, sampling_reason: REASON },
-        ]);
+        const request = await requestOf(seeded, [{ lot: 1, good: 150, sampling_standard_slug: kritis.slug, sampling_reason: REASON }]);
         const before = await decisionStateOf(seeded);
 
         await expect(decide(seeded, request)).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
@@ -989,39 +915,6 @@ describe("T13 idempotency of a chosen version (S11, T08)", () => {
     });
 });
 
-/**
- * T13 (L464, api.md → Decision item): the request hash of a decision retry with `sampling_plan_key` and without the two
- * new fields, recorded from the code at 151e268c0 (before T13) with /tmp/qcss-be/t13-old-hash.ts. That script imports
- * `qcRequestHash` and `dec` of qc.shared.ts and copies `decisionItemsHash` of incoming.service.ts:1593-1605 at
- * 151e268c0. The request is `PRE_T13_REQUEST`.
- */
-const PRE_T13_DECISION_HASH = "95105f9a587a574045f7f7edc59cbcf850e9aa93e39358c2c065560ea5dfa8de";
-const PRE_T13_REQUEST = {
-    tag: "t13old",
-    slug: "qcsp-in-t13old",
-    body: {
-        expected_version: 1,
-        decision_items: [{ lot_slug: "qcsp-lot-t13old-0", expected_lot_version: 1, good_qty: 100, reject_qty: 0, sampling_plan_key: "ab".repeat(32) }],
-    },
-};
-
-describe("T13 old retry (L464)", () => {
-    test("T13 a resend of a decision stored before T13, with sampling_plan_key and without the new fields, answers 200 with the stored result", async () => {
-        const seeded = await seedPlanIncoming([pcsItem({ received: "100", counted: "100", decisions: [{}] })], { tag: PRE_T13_REQUEST.tag });
-        expect([seeded.slug, seeded.lot_slugs[0]]).toEqual([PRE_T13_REQUEST.slug, PRE_T13_REQUEST.body.decision_items[0]!.lot_slug]);
-        const idempotencyKey = crypto.randomUUID();
-        const stored = await storeDecisionReplay(seeded, { actor: STAFF, idempotency_key: idempotencyKey, request_hash: PRE_T13_DECISION_HASH, decision_index: 0 });
-        const before = await decisionStateOf(seeded);
-
-        const res = await postDecision(seeded, { ...PRE_T13_REQUEST.body, idempotency_key: idempotencyKey }, DECIDER);
-
-        expect(res.status).toBe(200);
-        // The controller adds the replay mark to the stored result (incoming.controller.ts → decisionHandler).
-        expect(((await res.json()) as { data: unknown }).data).toEqual({ ...stored, replayed: true });
-        expect(await decisionStateOf(seeded)).toEqual(before);
-    });
-});
-
 // ─── CODE be r1 F3: the request log of the decision route (S03, BR13) ────────
 // "Alasan memakai standar ini" is free text that the key filter of the logger does not mask. The request log keeps the
 // metadata of a decision request without its body, accepted or refused; the activity log keeps its line.
@@ -1032,11 +925,14 @@ const decisionPathOf = (seeded: SeededPlanIncoming): string => `/api/app/qc/inco
 /** A POST of the decision request with an explicit Content-Length, so the raw-body re-read path of a refusal is reachable. */
 const postDecisionWithLength = async (seeded: SeededPlanIncoming, request: DecideIncomingInput, perms: readonly string[]): Promise<Response> => {
     const token = await encryptAccess({ sub: STAFF.id, role: "staff", perms: [...perms], is_system: false, email: STAFF.email });
-    const text = JSON.stringify(request);
+    const form = new Response(decisionForm(request));
+    // Bun fills this header on the first read, and only while the body is not used.
+    const contentType = form.headers.get("content-type")!;
+    const body = await form.arrayBuffer();
     return app.request(decisionPathOf(seeded), {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(text)) },
-        body: text,
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType, "Content-Length": String(body.byteLength) },
+        body,
     });
 };
 

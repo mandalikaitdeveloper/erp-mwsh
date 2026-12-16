@@ -24,10 +24,10 @@ describe("validateQCAttachmentFile", () => {
 
 describe("QC_DOCUMENT_TYPE labels", () => {
     it("labels every document type in Indonesian, in the order of the contract enum", () => {
-        expect(QCAttachmentDocumentType.map((type) => QC_DOCUMENT_TYPE[type])).toEqual(["Surat Jalan", "Packing List", "Lainnya"]);
+        expect(QCAttachmentDocumentType.map((type) => QC_DOCUMENT_TYPE[type])).toEqual(["Surat Jalan", "Packing List", "Lainnya", "Berita Acara"]);
     });
 
-    it("offers the three types as select options", () => {
+    it("offers the types of an Incoming, without the Berita Acara of a HOLD (lot-inspection BR52)", () => {
         expect(QC_INCOMING_DOCUMENT_TYPE_OPTIONS).toEqual([
             { value: "SURAT_JALAN", label: "Surat Jalan" },
             { value: "PACKING_LIST", label: "Packing List" },

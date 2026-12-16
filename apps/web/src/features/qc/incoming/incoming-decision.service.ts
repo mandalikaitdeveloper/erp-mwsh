@@ -1,11 +1,17 @@
-import { apiFetch } from "@/lib/api";
+import { ApiClientError, apiFetch } from "@/lib/api";
+import { isSafeFileUrl } from "@/lib/file-url";
 import {
   ResponseQCIncomingSamplingPlansSchema,
-  type QCIncomingDecisionItemInputDTO,
-  type RequestQCIncomingDTO,
   type ResponseQCIncomingDTO,
   type ResponseQCIncomingSamplingPlansDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import {
+  QC_DECISION_PAYLOAD_FIELD,
+  QC_DECISION_PHOTOS_FIELD,
+  ResponseQCDefectPhotoLinkSchema,
+  type RequestQCIncomingDecisionDTO,
+  type ResponseQCDefectPhotoLinkDTO,
+} from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-request";
 import { parseQCResponse } from "./qc-response";
 
@@ -17,14 +23,30 @@ export const samplingPlans = async (slug: string, standard: string, isCurrent: (
     INCOMING_INVALID,
   );
 
-// The request body follows the field picks of apps/api qc/incoming/incoming.decision.route.ts.
+// One multipart request (lot-inspection api.md → Decision request): the part `payload` holds the JSON text, and `photos` holds
+// the new files in the order that the baris cacat name by `file_position`.
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const decide = async (
   slug: string,
-  body: Pick<RequestQCIncomingDTO, "idempotency_key">
-    & Required<Pick<RequestQCIncomingDTO, "expected_version">>
-    & { decision_items: QCIncomingDecisionItemInputDTO[] },
+  payload: RequestQCIncomingDecisionDTO,
+  photos: readonly File[],
   isCurrent: () => boolean,
-): Promise<ResponseQCIncomingDTO> => parseIncoming(await apiFetch<unknown>(incomingPath(slug, "decisions"), {
-  method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true,
-}));
+): Promise<ResponseQCIncomingDTO> => {
+  const formData = new FormData();
+  formData.append(QC_DECISION_PAYLOAD_FIELD, JSON.stringify(payload));
+  for (const photo of photos) formData.append(QC_DECISION_PHOTOS_FIELD, photo);
+  return parseIncoming(await apiFetch<unknown>(incomingPath(slug, "decisions"), {
+    method: "POST", formData, isCurrent, throwOnUnknownOutcome: true,
+  }));
+};
+
+/** The short-lived link of one photo of a baris cacat (AB12). An unsafe address is refused before a component shows it. */
+export const defectPhotoLink = async (slug: string, photoSlug: string, isCurrent: () => boolean): Promise<ResponseQCDefectPhotoLinkDTO> => {
+  const link = parseQCResponse(
+    ResponseQCDefectPhotoLinkSchema,
+    await apiFetch<unknown>(incomingPath(slug, `defect-photos/${encodeURIComponent(photoSlug)}`), { isCurrent }),
+    INCOMING_INVALID,
+  );
+  if (!isSafeFileUrl(link.url)) throw new ApiClientError(502, "Tautan foto tidak aman.");
+  return link;
+};

@@ -180,7 +180,7 @@ export function getPlanningColumns({
           Di QC
           <FormulaHint
             title="Di QC"
-            formula="Di QC = HOLD + GOOD di gudang QC (bulan ini)"
+            formula="Di QC = HOLD + GOOD di gudang QC (saldo terakhir sampai bulan ini)"
             description="Sudah diterima tetapi belum diserahkan dari QC; REJECT tidak dihitung. Mengurangi rekomendasi, bukan Stok fisik."
           />
         </span>

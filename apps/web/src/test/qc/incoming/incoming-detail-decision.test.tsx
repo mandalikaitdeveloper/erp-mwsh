@@ -20,7 +20,7 @@ import { signInWith, testUser } from "../../purchase/tracking/render-with-store"
 import { wireIncoming } from "../qc.fixtures";
 
 vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
-  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(),
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(), useBlocker: () => ({ status: "idle" }),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 let observed: ReturnType<typeof useIncomingDecide>;
@@ -66,9 +66,9 @@ function page(store = signInWith(grants), frame = () => {}, data = detail()) {
 }
 async function decide() {
   fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Putuskan lot ini" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Tidak ada cacat" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Catatan (opsional)" }), { target: { value: "payload-private" } });
-  click("Simpan");
+  click("Simpan Keputusan");
 }
 async function lost(p: ReturnType<typeof page>) {
   p.write.mockRejectedValueOnce(new TypeError("Lost"));
@@ -105,10 +105,10 @@ describe("T24.16 temporary read failure after a 409", () => {
   });
   it("shows the failure of the refresh and holds Simpan", () => {
     expect(within(screen.getByRole("dialog")).getByText("Rencana sampling terbaru gagal dimuat.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Simpan Keputusan" })).toHaveProperty("disabled", true);
     expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
   });
-  it("acknowledges the 409 and releases the slot", () => { expect(observed.attempt).toBeNull(); });
+  it("acknowledges the 409 and releases the slot", () => { expect(observed.command.attempt).toBeNull(); });
   it("keeps the dialog with its confirmed line and warning", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText(planWarning)).toBeTruthy();
@@ -116,8 +116,8 @@ describe("T24.16 temporary read failure after a 409", () => {
   });
   it("keeps Simpan blocked after acknowledge", async () => {
     // FE-fix-r3 F1: a failed refresh disables Simpan, so the click sends nothing.
-    expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
-    click("Simpan");
+    expect(screen.getByRole("button", { name: "Simpan Keputusan" })).toHaveProperty("disabled", true);
+    click("Simpan Keputusan");
     await act(async () => undefined);
     expect(p.write).toHaveBeenCalledTimes(1);
   });
@@ -146,16 +146,16 @@ describe("FE-fix-r4 F1 BR14 a 409 STALE_VERSION, then a temporary detail read fa
     expect(await dialog.findByRole("button", { name: "Coba Lagi" })).toBeTruthy();
     expect(dialog.getByText("Rencana sampling terbaru gagal dimuat.")).toBeTruthy();
     expect(dialog.getByDisplayValue("payload-private")).toBeTruthy();
-    expect(dialog.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
-    expect(dialog.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
-    expect(observed.attempt).toBeNull();
+    expect(dialog.getByRole("textbox", { name: "GOOD" })).toHaveProperty("value", "150");
+    expect(dialog.getByRole("button", { name: "Simpan Keputusan" })).toHaveProperty("disabled", true);
+    expect(observed.command.attempt).toBeNull();
   });
   it("Coba Lagi reads the latest detail and sends the kept values with its version", async () => {
     const retry = await screen.findByRole("button", { name: "Coba Lagi" });
     p.read.mockResolvedValue({ ...detail(), version: 4 });
     fireEvent.click(retry);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", false));
-    click("Simpan");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Simpan Keputusan" })).toHaveProperty("disabled", false));
+    click("Simpan Keputusan");
     await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
     expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4,
       decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: key, good_qty: 150, reject_qty: 0, notes: "payload-private" }] });
@@ -169,6 +169,8 @@ describe("FE-fix-r4 F1 BR14 a 409 STALE_VERSION, then a temporary detail read fa
   });
   it("Batal ends the recovery, and the page shows only its read error", async () => {
     fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Batal" }));
+    // D5: the entries are not saved, so the close asks first.
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("Gagal memuat Incoming.")).toBeTruthy();
     expect(privateValuesHidden()).toBe(true);
@@ -194,15 +196,15 @@ describe.each(["T24.17 exhausted HOLD", "T24.18 temporary failure"])("%s", varia
   it("reopens the original attempt", () => {
     click("Keputusan Kualitas");
     expect(screen.getByDisplayValue("payload-private")).toBeTruthy();
-    expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
+    expect(screen.getByRole("textbox", { name: "GOOD" })).toHaveProperty("value", "150");
   });
   it("resends the whole first payload and key exactly once", async () => {
     click("Keputusan Kualitas");
     click("Kirim Ulang");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const first = { idempotency_key: expect.stringMatching(/^[a-f0-9-]{36}$/), expected_version: 3,
-      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 150, reject_qty: 0, notes: "payload-private", sampling_plan_key: key }] };
-    expect(p.write.mock.calls).toEqual(Array(2).fill(["inc-1", first, expect.any(Function)]));
+      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", no_defects: true, good_qty: 150, reject_qty: 0, notes: "payload-private", sampling_plan_key: key }] };
+    expect(p.write.mock.calls).toEqual(Array(2).fill(["inc-1", first, [], expect.any(Function)]));
     expect(p.write.mock.calls[1]![1]).toEqual(p.write.mock.calls[0]![1]);
   });
 });
@@ -228,7 +230,7 @@ describe("T24.19 confirmed whole HOLD with a failed refresh", () => {
     expect(screen.getByText("LOT-PRIVATE")).toBeTruthy();
   });
   it("shows the success toast without an error toast", () => {
-    expect(p.store.get(notificationAtom).title).toBe("Keputusan tersimpan");
+    expect(p.store.get(notificationAtom).title).toBe("Keputusan LOT-PRIVATE tersimpan");
     expect(p.store.get(errorAtom).message).toBeFalsy();
   });
   it("shows the saved warning with Muat Ulang", () => {
@@ -252,17 +254,17 @@ it.each([["decide", [grants[0]!, grants[2]!], false], ["category read", grants.s
 });
 describe.each([403, 404])("T24.21 terminal %i", status => {
   let p: ReturnType<typeof page>;
-  let held: NonNullable<typeof observed.attempt>;
+  let held: NonNullable<typeof observed.command.attempt>;
   beforeEach(async () => {
     p = page();
     await lost(p);
-    held = observed.attempt!;
+    held = observed.command.attempt!;
     p.read.mockRejectedValue(refused(status));
     click("Periksa Data");
     await screen.findByRole("button", { name: "Periksa Akses" });
   });
   it("hides detail, lots, plan, entry, dialog and private payload", () => { expect(privateValuesHidden()).toBe(true); });
-  it("retains the original key and payload in the slot", () => { expect(observed.attempt).toMatchObject({ key: held.key, payload: held.payload }); });
+  it("retains the original key and payload in the slot", () => { expect(observed.command.attempt).toMatchObject({ key: held.key, payload: held.payload }); });
   it("offers only Periksa Akses and never sends another decision", async () => {
     expect(screen.getByText(uncertain)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
@@ -286,7 +288,7 @@ it.each(["plan changed", "saved refresh"])("T24.21 terminal 403 clears %s mark",
   await waitFor(() => expect(privateValuesHidden()).toBe(true));
   expect(screen.queryByText(planWarning)).toBeNull();
   expect(screen.queryByText(saved)).toBeNull();
-  expect(observed.attempt).toBeNull();
+  expect(observed.command.attempt).toBeNull();
   click("Coba lagi");
   await screen.findByText("LOT-PRIVATE");
   expect(screen.queryByText(planWarning)).toBeNull();
@@ -297,7 +299,7 @@ it.each(["account", "act-as", "grants", "returning grants", "batched returning g
   const store = signInWith(grants);
   let recording = false;
   const frames: boolean[] = [];
-  const p = page(store, () => { if (recording) frames.push(privateValuesHidden() && observed.attempt === null); });
+  const p = page(store, () => { if (recording) frames.push(privateValuesHidden() && observed.command.attempt === null); });
   await lost(p);
   const user = store.get(currentUserAtom)!;
   const held = Promise.withResolvers<ReturnType<typeof detail>>();
@@ -312,7 +314,7 @@ it.each(["account", "act-as", "grants", "returning grants", "batched returning g
   expect(screen.getByLabelText("Memuat data")).toBeTruthy();
   expect(frames.length).toBeGreaterThan(0);
   expect(frames.every(Boolean)).toBe(true);
-  expect(observed.attempt).toBeNull();
+  expect(observed.command.attempt).toBeNull();
   recording = false;
   if (change === "grants") {
     held.reject(refused(403));
@@ -329,7 +331,7 @@ it("T24.23 a real act-as 401 clears the attempt and private values while the pag
   jotaiStore.set(actAsOwnUserAtom, testUser(grants, { id: "owner" }));
   jotaiStore.set(actAsTokenAtom, "acting");
   const frames: boolean[] = [];
-  const p = page(jotaiStore, () => { if (!jotaiStore.get(actAsTokenAtom)) frames.push(privateValuesHidden() && observed.attempt === null); });
+  const p = page(jotaiStore, () => { if (!jotaiStore.get(actAsTokenAtom)) frames.push(privateValuesHidden() && observed.command.attempt === null); });
   try {
     await lost(p);
     p.read.mockImplementationOnce(originalDetail).mockImplementation(() => new Promise(() => {}));
@@ -339,7 +341,7 @@ it("T24.23 a real act-as 401 clears the attempt and private values while the pag
     await waitFor(() => expect(jotaiStore.get(actAsTokenAtom)).toBeNull());
     await waitFor(() => expect(frames.length).toBeGreaterThan(0));
     expect(frames.every(Boolean)).toBe(true);
-    expect(observed.attempt).toBeNull();
+    expect(observed.command.attempt).toBeNull();
     expect(p.write).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/qc/incoming/inc-1"))).toHaveLength(1);
   } finally {
@@ -359,7 +361,7 @@ it("T24.21 restored access reopens the original payload after the whole HOLD was
   click("Periksa Akses");
   fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
   expect(screen.getByDisplayValue("payload-private")).toBeTruthy();
-  expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
+  expect(screen.getByRole("textbox", { name: "GOOD" })).toHaveProperty("value", "150");
   expect(p.write).toHaveBeenCalledTimes(1);
 });
 describe("T18 AC19 a chosen version refused at the detail page", () => {
@@ -392,14 +394,15 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
       .mockResolvedValue(plansOf(plan(kritis, 1, "e".repeat(64), 20)));
     p.write.mockRejectedValueOnce(changed);
     fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
+    click("Ubah Standar");
     const standard = screen.getByRole("combobox", { name: "Standar sampling" });
     await waitFor(() => expect(standard.hasAttribute("disabled")).toBe(false));
     fireEvent.click(standard);
     fireEvent.click(await screen.findByRole("option", { name: "Kritis AQL 1,0" }));
-    await screen.findByText("Sampel 13 pcs · Ac 0 / Re 1");
+    await screen.findByText("Periksa 13 unit · Terima sampai 0 cacat (Ac) · Tolak mulai 1 cacat (Re)");
     fireEvent.change(screen.getByRole("textbox", { name: /^Alasan memakai standar ini/ }), { target: { value: "Lot kaca" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Putuskan lot ini" }));
-    click("Simpan");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tidak ada cacat" }));
+    click("Simpan Keputusan");
 
     await screen.findByText("Rencana sampling berubah");
     await waitFor(() => expect(plans).toHaveBeenCalledTimes(2));
@@ -408,7 +411,7 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
     await waitFor(() => expect(p.read.mock.calls.length).toBeGreaterThanOrEqual(2));
     await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" });
     click("Tampilkan Rencana Terbaru");
-    expect(within(screen.getByRole("dialog")).getByText("Sampel 20 pcs · Ac 1 / Re 2")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText("Periksa 20 unit · Terima sampai 1 cacat (Ac) · Tolak mulai 2 cacat (Re)")).toBeTruthy();
     expect(screen.getByText("Rencana berubah")).toBeTruthy();
     expect(p.write).toHaveBeenCalledTimes(1);
   });
@@ -420,12 +423,12 @@ it("FE-fix-r3 F1 BR14 a detail read paused offline after SAMPLING_PLAN_CHANGED h
   await decide();
   await screen.findByText("Rencana sampling berubah");
   expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: "Simpan Keputusan" })).toHaveProperty("disabled", true);
   expect(p.read).toHaveBeenCalledTimes(1);
   act(() => onlineManager.setOnline(true));
   fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
   expect(p.read).toHaveBeenCalledTimes(2);
-  click("Simpan");
+  click("Simpan Keputusan");
   await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
   expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 3,
     decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: key, good_qty: 150, reject_qty: 0, notes: "payload-private" }] });

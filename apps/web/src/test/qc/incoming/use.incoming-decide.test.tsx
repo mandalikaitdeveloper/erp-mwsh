@@ -15,6 +15,8 @@ import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import * as incomingDecisionService from "@/features/qc/incoming/incoming-decision.service";
 import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
+import type { DecisionCommand } from "@/features/qc/incoming/incoming-decision-forms";
+import { notificationAtom } from "@/shared/store";
 import { useIncomingDecide, useIncomingSamplingPlans } from "@/features/qc/incoming/use.incoming-decide";
 import { testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
@@ -96,15 +98,23 @@ describe("incoming sampling plan hook", () => {
     });
 });
 
-const decision = {
+const file = new File(["x"], "tutup.jpg", { type: "image/jpeg" });
+const decision: DecisionCommand = {
+    lot_code: "LOT-0012",
     expected_version: 3,
-    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 100, reject_qty: 0, sampling_plan_key: "a".repeat(64) }],
+    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", good_qty: 100, reject_qty: 0, no_defects: true, sampling_plan_key: "a".repeat(64) }],
+    photos: [{ id: "photo-1", file }],
 };
+/** What the service gets for one command: the lot code stays out of the strict contract. */
+const sentFor = ({ lot_code: _lotCode, photos, ...payload }: DecisionCommand, idempotency_key: unknown) =>
+    ["inc-1", { ...payload, idempotency_key }, photos.map((photo) => photo.file), expect.any(Function)];
 function mountDecide() {
     const { store, wrapper, client } = signedIn();
-    const onRefreshResult = vi.fn();
-    const hook = renderHook(() => useIncomingDecide("inc-1", onRefreshResult), { wrapper });
-    return { ...hook, store, client, onRefreshResult };
+    const hook = renderHook(() => {
+        const { command, saved } = useIncomingDecide("inc-1");
+        return { ...command, saved };
+    }, { wrapper });
+    return { ...hook, store, client };
 }
 
 it.each([[422, "VALIDATION_ERROR"], [404, "NOT_FOUND"], [429, "RATE_LIMITED"]] as const)(
@@ -116,16 +126,19 @@ it.each([[422, "VALIDATION_ERROR"], [404, "NOT_FOUND"], [429, "RATE_LIMITED"]] a
         const first = send.mock.calls[0]!;
         await act(() => expect(result.current.resend()).rejects.toThrow(code));
         expect(result.current.attempt).toMatchObject({ phase: "uncertain", key: first[1].idempotency_key, payload: decision });
-        expect(send.mock.calls).toEqual(Array(2).fill(["inc-1", { ...decision, idempotency_key: first[1].idempotency_key }, expect.any(Function)]));
+        expect(send.mock.calls).toEqual(Array(2).fill(sentFor(decision, first[1].idempotency_key)));
     },
 );
-it.each(["first send", "resend"])("T24.2 acknowledges SAMPLING_PLAN_CHANGED on %s and unlocks", async (phase) => {
+it.each([
+    ["first send", 409, "SAMPLING_PLAN_CHANGED"], ["resend", 409, "SAMPLING_PLAN_CHANGED"], ["resend", 409, "STALE_VERSION"],
+    ["resend", 422, "QC_HOLD_REQUIRED"], ["resend", 409, "QC_HOLD_BA_REQUIRED"],
+] as const)("T24.2 on %s acknowledges %i %s and unlocks", async (phase, status, code) => {
     const { result } = mountDecide();
     if (phase === "resend") {
         vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(new TypeError("Lost"));
         await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
     }
-    const refusal = new ApiClientError(409, "Changed", { code: "SAMPLING_PLAN_CHANGED" });
+    const refusal = new ApiClientError(status, "Changed", { code });
     vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(refusal);
     await act(() => expect(phase === "resend" ? result.current.resend() : result.current.submit(decision)).rejects.toThrow("Changed"));
     const rejected = result.current.firstSendFailure ?? result.current.postReplayRejection;
@@ -134,17 +147,18 @@ it.each(["first send", "resend"])("T24.2 acknowledges SAMPLING_PLAN_CHANGED on %
     expect(result.current.attempt).toBeNull();
 });
 it("T24.2 successful replay refreshes the detail, lists and stock and reports a failed detail refresh", async () => {
-    const { result, client, onRefreshResult } = mountDecide();
+    const { result, client, store } = mountDecide();
     const invalidate = vi.spyOn(client, "invalidateQueries");
     vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(new TypeError("Lost"));
     await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
     const key = result.current.attempt!.key;
     await act(async () => { expect(await result.current.resend()).toMatchObject({ sent: true }); });
     expect(key).toMatch(UUID);
-    expect(incomingDecisionService.decide).toHaveBeenNthCalledWith(2, "inc-1", { ...decision, idempotency_key: key }, expect.any(Function));
+    expect(vi.mocked(incomingDecisionService.decide).mock.calls[1]).toEqual(sentFor(decision, key));
     expect(result.current.attempt).toBeNull();
-    expect(onRefreshResult).toHaveBeenCalledWith(false);
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ...RM_STOCK_KEYS]));
+    await waitFor(() => expect(result.current.saved).toBe("failed"));
+    expect(store.get(notificationAtom)).toEqual({ title: "Keputusan LOT-0012 tersimpan", message: "" });
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ...RM_STOCK_KEYS]));
 });
 it.each(["online", "queued offline"])("T24.3 identity changes before %s resend sends no request", async mode => {
     const { result, store, client } = mountDecide();
@@ -168,8 +182,7 @@ it.each(["online", "queued offline"])("T24.3 identity changes before %s resend s
 it("T24.2 paused refresh preserves the confirmed response without another decision", async () => {
     const { wrapper, store, client } = signedIn();
     const row = ResponseQCIncomingSchema.parse(wireIncoming);
-    const refresh = vi.fn();
-    const result = renderHook(() => ({ command: useIncomingDecide(row.slug, refresh), detail: useIncomingDetail(row.slug) }), { wrapper }).result;
+    const result = renderHook(() => ({ ...useIncomingDecide(row.slug), detail: useIncomingDetail(row.slug) }), { wrapper }).result;
     await waitFor(() => expect(result.current.detail.isSuccess).toBe(true));
     vi.mocked(incomingDecisionService.decide).mockImplementationOnce(async () => {
         onlineManager.setOnline(false);
@@ -178,7 +191,7 @@ it("T24.2 paused refresh preserves the confirmed response without another decisi
     try {
         await act(async () => { expect(await result.current.command.submit(decision)).toEqual({ sent: true, response: row }); });
         await waitFor(() => expect(result.current.command.status).toBe("refresh-failed"));
-        expect(refresh.mock.calls).toEqual([[false]]);
+        expect(result.current.saved).toBe("failed");
         expect(result.current.command.attempt).toBeNull();
         expect(incomingDecisionService.decide).toHaveBeenCalledTimes(1);
         expect(client.getQueryState([...DETAIL, authScopeFromStore(store)])?.fetchStatus).toBe("paused");
@@ -187,7 +200,7 @@ it("T24.2 paused refresh preserves the confirmed response without another decisi
 it("T24.3 closing and reopening the dialog exposes the same page-owned attempt", async () => {
     const { wrapper } = signedIn();
     const { result, rerender } = renderHook(({ open }) => {
-        const command = useIncomingDecide("inc-1");
+        const { command } = useIncomingDecide("inc-1");
         return open ? command : null;
     }, { initialProps: { open: true }, wrapper });
     vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(new TypeError("Lost"));
@@ -201,10 +214,10 @@ it("T24.3 closing and reopening the dialog exposes the same page-owned attempt",
     expect(incomingDecisionService.decide).toHaveBeenCalledTimes(1);
 });
 
-const chosen = {
-    expected_version: 3,
+const chosen: DecisionCommand = {
+    ...decision,
     decision_items: [{
-        lot_slug: "lot-1", expected_lot_version: 2, good_qty: 80, reject_qty: 0, sampling_plan_key: "b".repeat(64),
+        lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", good_qty: 80, reject_qty: 0, no_defects: true, sampling_plan_key: "b".repeat(64),
         sampling_standard_slug: "kritis", sampling_reason: "Bahan kritis",
     }],
 };
@@ -215,7 +228,7 @@ it("T16 a decision with a chosen version sends its slug and reason, and resends 
     await act(() => expect(result.current.submit(chosen)).rejects.toThrow("Lost"));
     const key = result.current.attempt!.key;
     await act(async () => { expect(await result.current.resend()).toMatchObject({ sent: true }); });
-    expect(send.mock.calls).toEqual(Array(2).fill(["inc-1", { ...chosen, idempotency_key: key }, expect.any(Function)]));
+    expect(send.mock.calls).toEqual(Array(2).fill(sentFor(chosen, key)));
 });
 it("T16 FS10 another version choice after a confirmed refusal sends a new key; an uncertain choice keeps its key", async () => {
     const { result } = mountDecide();
@@ -224,11 +237,28 @@ it("T16 FS10 another version choice after a confirmed refusal sends a new key; a
     send.mockRejectedValueOnce(changed).mockRejectedValueOnce(new TypeError("Lost"));
     await act(() => expect(result.current.submit(chosen)).rejects.toThrow("Changed"));
     act(() => expect(result.current.acknowledge(result.current.firstSendFailure!.key)).toBe(true));
-    const other = { ...chosen, decision_items: [{ ...chosen.decision_items[0]!, sampling_standard_slug: "umum", sampling_plan_key: "c".repeat(64) }] };
+    const other: DecisionCommand = { ...chosen, decision_items: [{ ...chosen.decision_items[0], sampling_standard_slug: "umum", sampling_plan_key: "c".repeat(64) }] };
     await act(() => expect(result.current.submit(other)).rejects.toThrow("Lost"));
     const [first, second] = send.mock.calls.map(([, body]) => body.idempotency_key);
     expect(second).toMatch(UUID);
     expect(second).not.toBe(first);
     await act(async () => { expect(await result.current.submit(chosen)).toEqual({ sent: false, reason: "blocked" }); });
     expect(result.current.attempt).toMatchObject({ key: second, payload: other, phase: "uncertain" });
+});
+
+it("FS10 another photo starts a new key; the same photo keeps it", async () => {
+    const { result } = mountDecide();
+    const send = vi.mocked(incomingDecisionService.decide);
+    const storage = new ApiClientError(502, "Storage operation failed", { code: "STORAGE_ERROR" });
+    send.mockRejectedValue(storage);
+    const submit = async (command: DecisionCommand) => {
+        await act(() => expect(result.current.submit(command)).rejects.toBe(storage));
+        act(() => { result.current.acknowledge(result.current.firstSendFailure!.key); });
+    };
+    await submit(decision);
+    await submit({ ...decision, photos: [...decision.photos] });
+    await submit({ ...decision, photos: [{ id: "photo-2", file }] });
+    const [first, retry, other] = send.mock.calls.map(([, body]) => body.idempotency_key);
+    expect(retry).toBe(first);
+    expect(other).not.toBe(first);
 });

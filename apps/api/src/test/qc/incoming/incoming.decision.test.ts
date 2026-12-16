@@ -62,7 +62,10 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
         const decided = lotByBatch(incoming, "B-1");
         expect(decided).toMatchObject({ good_qty: 80, reject_qty: 10, hold_qty: 5, permanent_issue_qty: 5, accepted_qty: 100, free_good_qty: 80 });
         expect(decided.good_qty + decided.reject_qty + decided.hold_qty + decided.permanent_issue_qty + decided.outstanding_loan_qty).toBe(100);
-        expect(decided.decisions[0]).toMatchObject({ good_qty: 80, reject_qty: 10, reason: "Kemasan rusak", reversed: false });
+        expect(decided.decisions[0]).toMatchObject({ good_qty: 80, reject_qty: 10, reason: null, reversed: false });
+        // The reason of a REJECT is on its baris cacat (lot-inspection BR38).
+        expect(await prisma.qCDecisionDefect.findMany({ where: { decision: { lot_id: lot.id } }, select: { source: true, reason: true } }))
+            .toEqual([{ source: "SAMPLE", reason: "Kemasan rusak" }]);
         // The rest of the lot stays HOLD; the sample did not release it (QC-08).
         expect(incoming.status).toBe("QUALITY_CHECK");
         const period = jakartaPeriod();

@@ -106,10 +106,11 @@ describe("operational stock readers — condition aware (ST-08)", () => {
         expect((await loadOperationalRmStock(prisma, [], 10, 2026)).size).toBe(0);
     });
 
-    test("README handover-to-fg BR9: RM in QC is HOLD + GOOD on QC warehouses for the exact month; REJECT is out", async () => {
+    test("handover-to-fg BR9, lot-release BR21: RM in QC is the newest HOLD + GOOD up to the month per QC warehouse; REJECT is out", async () => {
         const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}Q`, slug: "fstk-rm-q", name: "FSTK RM Q" } });
         const std = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}std-q`, name: "FSTK STD Q", type: ["RAW_MATERIAL"] } });
         const qc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc-q`, name: "FSTK QC Q", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        const otherQc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc-q2`, name: "FSTK QC Q2", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
         const october = period("2026-10-01");
         await prisma.rMStock.createMany({
             data: [
@@ -117,10 +118,16 @@ describe("operational stock readers — condition aware (ST-08)", () => {
                 { rm_id: rm.id, location_id: qc.id, stock_condition: "GOOD", period_month: october, qty: 30.25 },
                 { rm_id: rm.id, location_id: qc.id, stock_condition: "REJECT", period_month: october, qty: 10 },
                 { rm_id: rm.id, location_id: std.id, stock_condition: "HOLD", period_month: october, qty: 7 },
+                // The HOLD leaves in December, and the GOOD of October has no newer row.
+                { rm_id: rm.id, location_id: qc.id, stock_condition: "HOLD", period_month: period("2026-12-01"), qty: 0 },
+                { rm_id: rm.id, location_id: otherQc.id, stock_condition: "GOOD", period_month: period("2026-12-01"), qty: 4 },
             ],
         });
         expect((await loadQcRmStock(prisma, [rm.id], 10, 2026)).get(rm.id)).toBe(90.25);
-        expect((await loadQcRmStock(prisma, [rm.id], 11, 2026)).get(rm.id)).toBeUndefined();
+        expect((await loadQcRmStock(prisma, [rm.id], 11, 2026)).get(rm.id)).toBe(90.25);
+        expect((await loadQcRmStock(prisma, [rm.id], 12, 2026)).get(rm.id)).toBe(34.25);
+        expect((await loadQcRmStock(prisma, [rm.id], 1, 2027)).get(rm.id)).toBe(34.25);
+        expect((await loadQcRmStock(prisma, [rm.id], 9, 2026)).get(rm.id)).toBeUndefined();
         expect((await loadQcRmStock(prisma, [], 10, 2026)).size).toBe(0);
     });
 });

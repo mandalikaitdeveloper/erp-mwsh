@@ -3,12 +3,12 @@ import { Prisma, type QCIncomingStatus } from "@prisma/client";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
-import { env } from "../../../../config/env.js";
-import { assertDocumentFile } from "../../../../lib/document-file.js";
-import { AppError, BadRequestError, ValidationError } from "../../../../lib/errors.js";
+import { assertDocumentFile, DOCUMENT_FILE_MAX_BYTES } from "../../../../lib/document-file.js";
+import { AppError, BadRequestError, PayloadTooLargeError, ValidationError } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
-import { deleteObject, presignUrl, putObject } from "../../../../lib/s3.js";
+import { presignedFileLink } from "../../../../lib/file-link.js";
+import { deleteObject, putObject } from "../../../../lib/s3.js";
 import {
     assertPermission,
     assertPurchaseCategory,
@@ -28,6 +28,8 @@ import {
 } from "../internal/qc.shared.js";
 import {
     QC_ATTACHMENT_MAX_ACTIVE,
+    QC_BA_MAX_ACTIVE,
+    QC_BA_MAX_BYTES,
     ResponseQCAttachmentSchema,
     type QueryQCAttachmentDownloadDTO,
     type ResponseQCAttachmentDTO,
@@ -39,7 +41,7 @@ import {
 
 export type AttachmentResult = { attachment: ResponseQCAttachmentDTO; replayed: boolean };
 export type AttachmentDocumentType = ResponseQCAttachmentDTO["document_type"];
-// document_type: required for owner INCOMING; ISSUE accepts only OTHER (api.md → Upload request).
+// document_type: required for owner INCOMING; ISSUE accepts only OTHER, DECISION only BERITA_ACARA (api.md → Upload request).
 type QCAttachmentOwnerType = QCAttachmentOwnerTypeDTO;
 export type UploadAttachmentInput = { document_type?: AttachmentDocumentType | undefined; title: string; expected_version: number; idempotency_key: string };
 export type RemoveAttachmentInput = { expected_version: number; idempotency_key: string; reason: string };
@@ -48,26 +50,54 @@ export type RemoveAttachmentInput = { expected_version: number; idempotency_key:
 const OWNER_PERMISSIONS: Record<QCAttachmentOwnerType, { read: PermissionKey; write: PermissionKey }> = {
     INCOMING: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingCreate },
     ISSUE: { read: PERMISSIONS.qc.issueRead, write: PERMISSIONS.qc.issueWrite },
+    DECISION: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingDecide },
 };
-// Identifier whitelist: the owner type selects a constant table name, never request input.
-const OWNER_TABLES: Record<QCAttachmentOwnerType, Prisma.Sql> = {
+// Identifier whitelist: the owner type selects a constant table name, never request input. A decision has no version of its
+// own: its files take the version of its lot, so an open decision form with an older version answers STALE_VERSION.
+const VERSION_TABLES: Record<QCAttachmentOwnerType, Prisma.Sql> = {
     INCOMING: Prisma.raw("qc_incomings"),
     ISSUE: Prisma.raw("qc_issues"),
+    DECISION: Prisma.raw("qc_lots"),
+};
+const DOCUMENT_LIMITS = { active: QC_ATTACHMENT_MAX_ACTIVE, bytes: DOCUMENT_FILE_MAX_BYTES };
+const OWNER_LIMITS: Record<QCAttachmentOwnerType, { active: number; bytes: number }> = {
+    INCOMING: DOCUMENT_LIMITS,
+    ISSUE: DOCUMENT_LIMITS,
+    DECISION: { active: QC_BA_MAX_ACTIVE, bytes: QC_BA_MAX_BYTES },
 };
 
 type SupplierCategory = { is_fragrance: boolean; source: "LOCAL" | "IMPORT" };
-// status is set for owner INCOMING only: it feeds the file guards (BR6, BR7).
-type Owner = { id: string; suppliers: SupplierCategory[]; status?: QCIncomingStatus };
+/** `version_id` is the row that carries the version: the owner itself, or the lot of a decision. */
+type Owner = {
+    id: string;
+    version_id: string;
+    suppliers: SupplierCategory[];
+    audit: { owner: QCAuditOwner; lot_id?: string };
+    /** A cancelled Incoming (BR7) or a corrected HOLD (lot-inspection BR57) takes no new file. */
+    is_closed: boolean;
+};
 const supplierSelect = { select: { is_fragrance: true, source: true } } as const;
 const lotSupplierSelect = { select: { lot: { select: { incoming: { select: { po: { select: { supplier: supplierSelect } } } } } } } } as const;
 
 async function resolveOwner(type: QCAttachmentOwnerType, slug: string): Promise<Owner> {
     if (type === "INCOMING") {
         const row = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, status: true, po: { select: { supplier: supplierSelect } } } });
-        if (row) return { id: row.id, status: row.status, suppliers: [row.po.supplier] };
+        if (row) return { id: row.id, version_id: row.id, suppliers: [row.po.supplier], audit: { owner: { incoming_id: row.id } }, is_closed: row.status === "CANCELLED" };
+    } else if (type === "DECISION") {
+        // Only a HOLD has a Berita Acara (lot-inspection BR51).
+        const row = await prisma.qCDecision.findFirst({
+            where: { slug, result: "HOLD" },
+            select: { id: true, lot_id: true, incoming_id: true, corrections: { select: { id: true } }, lot: { select: { incoming: { select: { po: { select: { supplier: supplierSelect } } } } } } },
+        });
+        if (row) {
+            return {
+                id: row.id, version_id: row.lot_id, suppliers: [row.lot.incoming.po.supplier],
+                audit: { owner: { incoming_id: row.incoming_id }, lot_id: row.lot_id }, is_closed: row.corrections.length > 0,
+            };
+        }
     } else {
         const row = await prisma.qCIssue.findUnique({ where: { slug }, select: { id: true, items: lotSupplierSelect } });
-        if (row) return { id: row.id, suppliers: row.items.map((item) => item.lot.incoming.po.supplier) };
+        if (row) return { id: row.id, version_id: row.id, suppliers: row.items.map((item) => item.lot.incoming.po.supplier), audit: { owner: { issue_id: row.id } }, is_closed: false };
     }
     throw qcNotFound("Dokumen pemilik lampiran tidak ditemukan");
 }
@@ -80,21 +110,21 @@ async function authorizeOwner(type: QCAttachmentOwnerType, slug: string, actor: 
     return owner;
 }
 
-const ownerFk = (type: QCAttachmentOwnerType, id: string) =>
-    type === "INCOMING" ? { incoming_id: id } : { issue_id: id };
-const auditOwner = (type: QCAttachmentOwnerType, id: string): QCAuditOwner =>
-    type === "INCOMING" ? { incoming_id: id } : { issue_id: id };
+function ownerFk(type: QCAttachmentOwnerType, id: string): { incoming_id: string } | { issue_id: string } | { decision_id: string } {
+    if (type === "INCOMING") return { incoming_id: id };
+    return type === "ISSUE" ? { issue_id: id } : { decision_id: id };
+}
 
-async function lockOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, id: string): Promise<number> {
-    const [row] = await tx.$queryRaw<Array<{ version: number }>>`SELECT version FROM ${OWNER_TABLES[type]} WHERE id = ${id}::uuid FOR UPDATE`;
+async function lockOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, owner: Owner): Promise<number> {
+    const [row] = await tx.$queryRaw<Array<{ version: number }>>`SELECT version FROM ${VERSION_TABLES[type]} WHERE id = ${owner.version_id}::uuid FOR UPDATE`;
     if (!row) throw qcNotFound("Dokumen pemilik lampiran tidak ditemukan");
     return row.version;
 }
 
 /** An attachment changes the owner version, never its quantity revision or approval (contract §10). */
-async function bumpOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, id: string): Promise<number> {
+async function bumpOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, owner: Owner): Promise<number> {
     const [row] = await tx.$queryRaw<Array<{ version: number }>>`
-        UPDATE ${OWNER_TABLES[type]} SET version = version + 1, updated_at = NOW() AT TIME ZONE 'UTC' WHERE id = ${id}::uuid RETURNING version
+        UPDATE ${VERSION_TABLES[type]} SET version = version + 1, updated_at = NOW() AT TIME ZONE 'UTC' WHERE id = ${owner.version_id}::uuid RETURNING version
     `;
     return row!.version;
 }
@@ -102,17 +132,31 @@ async function bumpOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, id: s
 const activeCount = (client: QCClient, type: QCAttachmentOwnerType, ownerId: string) =>
     client.qCAttachment.count({ where: { ...ownerFk(type, ownerId), deleted_at: null } });
 
-const limitReached = () => new BadRequestError(`Maksimal ${QC_ATTACHMENT_MAX_ACTIVE} lampiran aktif per dokumen`, "DOCUMENT_LIMIT_REACHED");
+async function assertBelowLimit(client: QCClient, type: QCAttachmentOwnerType, ownerId: string): Promise<void> {
+    const { active } = OWNER_LIMITS[type];
+    if (await activeCount(client, type, ownerId) >= active) throw new BadRequestError(`Maksimal ${active} lampiran aktif per dokumen`, "DOCUMENT_LIMIT_REACHED");
+}
 
-const uploadLocked = () => attachmentLocked("Incoming yang dibatalkan tidak dapat menerima lampiran baru");
+const uploadLocked = (type: QCAttachmentOwnerType) => attachmentLocked(
+    type === "DECISION" ? "HOLD yang sudah dikoreksi tidak dapat menerima file baru" : "Incoming yang dibatalkan tidak dapat menerima lampiran baru",
+);
 const deleteLocked = () => attachmentLocked("Lampiran hanya dapat dihapus sebelum Terima Fisik");
+const baDeleteLocked = () => attachmentLocked("BA hanya dapat dihapus selama lot masih HOLD");
 
-/** BR3: an Incoming file has one of the three types; the other owners keep OTHER. The status is 400, as the request is malformed. */
+/**
+ * BR3: an Incoming file has one of its three types. ISSUE keeps OTHER, and DECISION keeps BERITA_ACARA (lot-inspection BR52).
+ * The status is 400, as the request is malformed.
+ */
 function resolveDocumentType(type: QCAttachmentOwnerType, requested: AttachmentDocumentType | undefined): AttachmentDocumentType {
     const refuse = (message: string) => new ValidationError(message, [{ path: ["document_type"], message }], 400);
     if (type === "INCOMING") {
         if (requested === undefined) throw refuse("Jenis dokumen wajib diisi");
+        if (requested === "BERITA_ACARA") throw refuse("Berita Acara hanya untuk lot HOLD");
         return requested;
+    }
+    if (type === "DECISION") {
+        if (requested !== undefined && requested !== "BERITA_ACARA") throw refuse("Lot HOLD hanya menerima Berita Acara");
+        return "BERITA_ACARA";
     }
     if (requested !== undefined && requested !== "OTHER") throw refuse("Jenis dokumen selain Lainnya hanya untuk kedatangan");
     return "OTHER";
@@ -121,6 +165,22 @@ function resolveDocumentType(type: QCAttachmentOwnerType, requested: AttachmentD
 /** The status of an Incoming, read after its row lock is held, so a receive that committed first is visible (D14). */
 const lockedIncomingStatus = async (tx: QCClient, id: string): Promise<QCIncomingStatus> =>
     (await tx.qCIncoming.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
+
+/** `is_closed`, read again after the row lock: a cancel or a correction that committed first is visible (D14). */
+async function isClosedUnderLock(tx: QCClient, type: QCAttachmentOwnerType, ownerId: string): Promise<boolean> {
+    if (type === "INCOMING") return await lockedIncomingStatus(tx, ownerId) === "CANCELLED";
+    return type === "DECISION" && await tx.qCIncomingCorrection.count({ where: { decision_id: ownerId } }) > 0;
+}
+
+/** lot-inspection BR53: a HOLD is open while it is the newest active decision of its lot. The caller holds the lock of the lot. */
+async function isOpenHold(tx: QCClient, owner: Owner): Promise<boolean> {
+    const newest = await tx.qCDecision.findFirst({
+        where: { lot_id: owner.version_id, corrections: { none: {} } },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        select: { id: true },
+    });
+    return newest?.id === owner.id;
+}
 
 /** The first response of an upload or a delete, stored on its audit event (contract §4: a retry returns the first result). */
 async function storedResult(client: QCClient, eventType: "ATTACHMENT_ADDED" | "ATTACHMENT_DELETED", attachmentId: string): Promise<ResponseQCAttachmentDTO> {
@@ -163,22 +223,24 @@ export const upload = async (
     if (replay) return { attachment: replay, replayed: true };
     // A retry of a stored upload replays above even after the cancel (S11). A new upload is refused here, before S3;
     // the owner lock repeats the check after its own replay check (BR7).
-    if (owner.status === "CANCELLED") throw uploadLocked();
+    if (owner.is_closed) throw uploadLocked(type);
     // Checks outside the lock keep obvious rejections away from S3; the lock repeats the limit check.
+    const { bytes } = OWNER_LIMITS[type];
+    if (file.size > bytes) throw new PayloadTooLargeError(`Ukuran file maksimal ${bytes / (1024 * 1024)} MB`, "DOCUMENT_FILE_TOO_LARGE");
     const detected = assertDocumentFile(buffer, file.type, file.size);
-    if (await activeCount(prisma, type, owner.id) >= QC_ATTACHMENT_MAX_ACTIVE) throw limitReached();
+    await assertBelowLimit(prisma, type, owner.id);
 
     const key = `qc-attachments/${type.toLowerCase()}/${owner.id}/${randomUUID()}.${detected.extension}`;
     await putObject(key, buffer, detected.mime);
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<{ replay: ResponseQCAttachmentDTO } | { created: ResponseQCAttachmentDTO }> => {
-            const version = await lockOwnerVersion(tx, type, owner.id);
+            const version = await lockOwnerVersion(tx, type, owner);
             // A concurrent identical upload committed while this one waited: replay before the version check.
             const concurrent = await findUploadReplay(tx, type, input.idempotency_key, hash);
             if (concurrent) return { replay: concurrent };
-            if (type === "INCOMING" && await lockedIncomingStatus(tx, owner.id) === "CANCELLED") throw uploadLocked();
+            if (await isClosedUnderLock(tx, type, owner.id)) throw uploadLocked(type);
             if (version !== input.expected_version) throw staleVersion();
-            if (await activeCount(tx, type, owner.id) >= QC_ATTACHMENT_MAX_ACTIVE) throw limitReached();
+            await assertBelowLimit(tx, type, owner.id);
             const created = await tx.qCAttachment.create({
                 data: {
                     slug: `qcat-${randomUUID()}`, owner_type: type, document_type: documentType, ...ownerFk(type, owner.id), title, file_key: key,
@@ -186,9 +248,9 @@ export const upload = async (
                     idempotency_key: input.idempotency_key, request_hash: hash,
                 },
             });
-            const attachment = toQcAttachment(created, await bumpOwnerVersion(tx, type, owner.id));
+            const attachment = toQcAttachment(created, await bumpOwnerVersion(tx, type, owner));
             await writeAuditEvents(tx, [{
-                event_type: "ATTACHMENT_ADDED", owner: auditOwner(type, owner.id), actor, source_type: "QC_ATTACHMENT", source_id: created.id,
+                event_type: "ATTACHMENT_ADDED", ...owner.audit, actor, source_type: "QC_ATTACHMENT", source_id: created.id,
                 payload: { title, mime_type: detected.mime, size_bytes: file.size, result: toQcResultJson(attachment) },
             }]);
             return { created: attachment };
@@ -223,14 +285,8 @@ export const download = async (
         select: { file_key: true, original_name: true },
     });
     if (!attachment) throw qcNotFound("Lampiran tidak ditemukan");
-    const ttl = env.S3_PRESIGNED_TTL_SEC;
-    // Only the validated enum value reaches the header (AB5). RFC 5987 encoding keeps quotes, CR/LF and other
-    // control characters in original_name out of it.
-    // encodeURIComponent keeps ' ( ) * raw; RFC 5987 attr-char excludes them, so encode these four too.
-    const encodedName = encodeURIComponent(attachment.original_name || "lampiran")
-        .replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-    const contentDisposition = `${disposition}; filename*=UTF-8''${encodedName}`;
-    return { url: presignUrl(attachment.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
+    // Only the validated enum value reaches the header (AB5).
+    return presignedFileLink(attachment, disposition);
 };
 
 export const remove = async (
@@ -245,7 +301,7 @@ export const remove = async (
     const hash = qcRequestHash({ owner_type: type, owner_slug: ownerSlug, attachment_slug: attachmentSlug, expected_version: input.expected_version, reason });
     try {
         return await prisma.$transaction(async (tx): Promise<AttachmentResult> => {
-            const version = await lockOwnerVersion(tx, type, owner.id);
+            const version = await lockOwnerVersion(tx, type, owner);
             const attachment = await tx.qCAttachment.findFirst({ where: { slug: attachmentSlug, owner_type: type, ...ownerFk(type, owner.id) } });
             if (!attachment) throw qcNotFound("Lampiran tidak ditemukan");
             if (attachment.delete_idempotency_key === input.idempotency_key) {
@@ -254,6 +310,7 @@ export const remove = async (
             }
             // BR7: only an arrival that waits for the receive lets a file go. The status is read under the lock the receive also takes (AB4).
             if (type === "INCOMING" && await lockedIncomingStatus(tx, owner.id) !== "AWAITING_RECEIPT") throw deleteLocked();
+            if (type === "DECISION" && !await isOpenHold(tx, owner)) throw baDeleteLocked();
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
             // BR5: the last active Surat Jalan or Packing List file stays. One count under the lock; no per-row query (T09).
@@ -268,9 +325,9 @@ export const remove = async (
                 where: { id: attachment.id },
                 data: { deleted_at: new Date(), deleted_by: actor.email, delete_reason: reason, delete_idempotency_key: input.idempotency_key, delete_request_hash: hash },
             });
-            const result = toQcAttachment(updated, await bumpOwnerVersion(tx, type, owner.id));
+            const result = toQcAttachment(updated, await bumpOwnerVersion(tx, type, owner));
             await writeAuditEvents(tx, [{
-                event_type: "ATTACHMENT_DELETED", owner: auditOwner(type, owner.id), actor,
+                event_type: "ATTACHMENT_DELETED", ...owner.audit, actor,
                 source_type: "QC_ATTACHMENT", source_id: attachment.id, payload: { reason, result: toQcResultJson(result) },
             }]);
             return { attachment: result, replayed: false };

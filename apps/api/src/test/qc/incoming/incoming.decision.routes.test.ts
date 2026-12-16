@@ -6,9 +6,9 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { receiveAndCount } from "../qc-flow.fixture.js";
 import { commitTemplateDraft, commitTemplateVersion, connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { decisionBody, decisionForm, decisionItem, sendDecision } from "./incoming.decision-body.fixture.js";
 import { cleanupQcIncoming, LOCAL_PURCHASE_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
-import { auth, BASE, OVER_JSON_LIMIT, routeTokens, send, token } from "./incoming.routes.fixture.js";
+import { auth, BASE, routeTokens, send, token } from "./incoming.routes.fixture.js";
 import {
     commitArchive,
     commitDefaultMove,
@@ -35,33 +35,48 @@ beforeEach(async () => {
 afterEach(cleanupQcIncoming);
 
 describe("POST /qc/incoming/:slug/decisions", () => {
-    test("needs qc:incoming:decide; 422 for a zero total or a reject without reason; 201 then 200 on retry", async () => {
+    test("401 without a token; needs qc:incoming:decide; 422 for a zero total, a REJECT without baris cacat, or two lots; 201 then 200 on retry", async () => {
         const { incoming: counted } = await receiveAndCount(ctx, 100);
         const path = `${BASE}/${counted.slug}/decisions`;
         const body = decisionBody(counted, [decisionItem(counted.items![0]!.lots[0]!, { good: 80, reject: 20, reason: "Rusak" })]);
+        const [item] = body.decision_items;
         const noDecide = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
-        expect((await send(noDecide, "POST", path, body)).status).toBe(403);
-        expect((await send(tokens.local, "POST", path, { ...body, decision_items: [{ ...body.decision_items[0], good_qty: 0, reject_qty: 0 }] })).status).toBe(422);
-        expect((await send(tokens.local, "POST", path, { ...body, decision_items: [{ ...body.decision_items[0], reason: undefined }] })).status).toBe(422);
-        const first = await send(tokens.local, "POST", path, body);
+        expect((await app.request(path, { method: "POST", body: decisionForm(body) })).status).toBe(401);
+        expect((await sendDecision(noDecide, path, body)).status).toBe(403);
+        expect((await sendDecision(tokens.local, path, { ...body, decision_items: [{ ...item, good_qty: 0, reject_qty: 0 }] })).status).toBe(422);
+        expect((await sendDecision(tokens.local, path, { ...body, photos: [], decision_items: [{ ...item, defects: [] }] })).status).toBe(422);
+        expect((await sendDecision(tokens.local, path, { ...body, decision_items: [item, item] })).status).toBe(422);
+        const first = await sendDecision(tokens.local, path, body);
         expect(first.status).toBe(201);
         expect(ResponseQCIncomingSchema.safeParse(((await first.json()) as { data: unknown }).data).success).toBe(true);
-        expect((await send(tokens.local, "POST", path, body)).status).toBe(200);
+        expect((await sendDecision(tokens.local, path, body)).status).toBe(200);
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Decided QC Incoming" } } })).toBe(1);
     });
 
-    test("T50.3 a decision with a body above 2 MiB answers 413 PAYLOAD_TOO_LARGE before the validation (S06)", async () => {
-        const res = await send(tokens.local, "POST", `${BASE}/qci-unknown/decisions`, { notes: "x".repeat(OVER_JSON_LIMIT) });
+    test("a JSON body of an old tab answers 400 VALIDATION_ERROR and stores nothing", async () => {
+        const { incoming: counted } = await receiveAndCount(ctx, 100);
+        const lot = counted.items![0]!.lots[0]!;
 
-        expect(res.status).toBe(413);
-        expect(((await res.json()) as { code?: string }).code).toBe("PAYLOAD_TOO_LARGE");
+        const res = await send(tokens.local, "POST", `${BASE}/${counted.slug}/decisions`, {
+            expected_version: counted.version, idempotency_key: crypto.randomUUID(),
+            decision_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, good_qty: 100, reject_qty: 0 }],
+        });
+
+        expect(res.status).toBe(400);
+        expect(((await res.json()) as { code?: string }).code).toBe("VALIDATION_ERROR");
+        expect(await prisma.qCDecision.count({ where: { lot: { slug: lot.slug } } })).toBe(0);
     });
 
-    // The largest valid body is about 1.8 MB: 100 lots with a reason of 500 and a note of 2,000 escaped control characters.
-    test("T50.3 a body of 1.9 MB is not refused by the limit; the validation answers", async () => {
-        const res = await send(tokens.local, "POST", `${BASE}/qci-unknown/decisions`, { notes: "\u0001".repeat(320_000) });
+    test("a body above 101 MiB answers 413 before it is parsed; a payload above 256 KiB answers 422 (S06, S22)", async () => {
+        const path = `${BASE}/qci-unknown/decisions`;
+        const large = await app.request(path, {
+            method: "POST", headers: { ...auth(tokens.local), "content-type": "multipart/form-data; boundary=x", "content-length": String(101 * 1024 * 1024 + 1) }, body: "--x--",
+        });
+        const longPayload = await sendDecision(tokens.local, path, { notes: "x".repeat(256 * 1024) });
 
-        expect(res.status).not.toBe(413);
+        expect(large.status).toBe(413);
+        expect(((await large.json()) as { code?: string }).code).toBe("DOCUMENT_FILE_TOO_LARGE");
+        expect(longPayload.status).toBe(422);
     });
 });
 
@@ -136,8 +151,8 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
     };
 
     /** Positive control: a token that is not a system account, with qc:incoming:decide and the LOCAL grant, sends the body: 201 and one plan row. */
-    const expectDecisionStored = async (seeded: SeededPlanIncoming, path: string, body: Record<string, unknown>): Promise<void> => {
-        const res = await send(await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead]), "POST", path, body);
+    const expectDecisionStored = async (seeded: SeededPlanIncoming, path: string, body: Parameters<typeof decisionForm>[0]): Promise<void> => {
+        const res = await sendDecision(await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead]), path, body);
         expect(res.status).toBe(201);
         expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
         expect(await prisma.qCDecisionSamplingPlan.count({ where: { decision: { incoming_id: seeded.id } } })).toBe(1);
@@ -148,6 +163,8 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
         ["an item with sample_size", (item) => ({ ...item, sample_size: 32 })],
         ["an item with ac", (item) => ({ ...item, ac: 3 })],
         ["an item with re", (item) => ({ ...item, re: 4 })],
+        ["an item with Jumlah cacat", (item) => ({ ...item, defect_qty: 0 })],
+        ["an item with the recommendation", (item) => ({ ...item, recommendation: "ACCEPT" })],
         ["a key of 63 characters", (item) => ({ ...item, sampling_plan_key: String(item.sampling_plan_key).slice(0, 63) })],
         ["a key with a capital letter", (item) => ({ ...item, sampling_plan_key: `A${String(item.sampling_plan_key).slice(1)}` })],
     ];
@@ -156,7 +173,7 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
         const { seeded, path, body } = await decidablePlan();
         const before = await decisionStateOf(seeded);
 
-        const res = await send(tokens.local, "POST", path, { ...body, decision_items: body.decision_items.map((item) => change({ ...item })) });
+        const res = await sendDecision(tokens.local, path, { ...body, decision_items: body.decision_items.map((item) => change({ ...item })) });
 
         expect(res.status).toBe(422);
         expect(((await res.json()) as { code?: string }).code).toBe("VALIDATION_ERROR");
@@ -168,8 +185,8 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
         const { seeded, path, body } = await decidablePlan();
         const before = await decisionStateOf(seeded);
 
-        const anonymous = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-        const withoutKey = await send(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead]), "POST", path, body);
+        const anonymous = await app.request(path, { method: "POST", body: decisionForm(body) });
+        const withoutKey = await sendDecision(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead]), path, body);
 
         expect(anonymous.status).toBe(401);
         expect(withoutKey.status).toBe(403);
@@ -183,10 +200,10 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
         const { seeded, path, body } = await decidablePlan();
         const sent = withPlanKey
             ? body
-            : { ...body, decision_items: body.decision_items.map(({ lot_slug, expected_lot_version, good_qty, reject_qty }) => ({ lot_slug, expected_lot_version, good_qty, reject_qty })) };
+            : { ...body, decision_items: body.decision_items.map(({ sampling_plan_key: _key, ...item }) => item) };
         const before = await decisionStateOf(seeded);
 
-        const withoutGrant = await send(await token([PERMISSIONS.qc.incomingDecide]), "POST", path, sent);
+        const withoutGrant = await sendDecision(await token([PERMISSIONS.qc.incomingDecide]), path, sent);
 
         expect(withoutGrant.status).toBe(403);
         expect(await decisionStateOf(seeded)).toEqual(before);

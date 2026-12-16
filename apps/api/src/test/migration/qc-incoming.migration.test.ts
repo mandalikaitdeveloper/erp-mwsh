@@ -41,12 +41,12 @@ const QC_TABLES = [
 const QC_ENUMS: Record<string, string[]> = {
   QCApprovalDecision: ["APPROVED", "REJECTED"],
   QCApprovalStage: ["QC", "RM"],
-  QCAttachmentOwnerType: ["INCOMING", "ISSUE", "HANDOVER"],
+  QCAttachmentOwnerType: ["INCOMING", "ISSUE", "HANDOVER", "DECISION"],
   QCHandoverStatus: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"],
   QCIncomingCorrectionKind: ["RECEIVE", "COUNT", "DECISION"],
   QCIncomingStatus: ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"],
   QCIssueCorrectionKind: ["ISSUE", "RETURN", "SETTLEMENT"],
-  QCIssuePurpose: ["SAMPLING", "CUSTOMS", "OTHER"],
+  QCIssuePurpose: ["SAMPLING", "CUSTOMS", "OTHER", "PRODEV"],
   QCIssueStatus: ["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"],
   QCIssueType: ["CONSUMPTION", "LOAN"],
 };
