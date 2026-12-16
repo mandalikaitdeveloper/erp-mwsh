@@ -3,7 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponseApproversSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { cleanupProdev, createRm as createProdevRm } from "../../../prodev/prodev.fixtures.js";
+import { cleanupProdev, createRm as createProdevRm, createRmItem } from "../../../prodev/prodev.fixtures.js";
 import { createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
 import {
   PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
@@ -141,7 +141,7 @@ describe("units[] per stage", () => {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: prodevRm.id } });
     const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: rm.id, is_preferred: true } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: prodevRm.id, supplier_id: link.supplier_id, currency: "IDR", unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
-    const { projection } = await seedProjection("UNP", [{ key: "UNP", bom: [{ rm: prodevRm, quantity: 1 }] }]);
+    const { projection } = await seedProjection("UNP", [{ key: "UNP", bom: [{ component: await createRmItem("un-p-bom"), quantity: 1 }] }]);
     const prodevWo = await createProdevWorkOrder({ rmId: prodevRm.id, projectionId: projection.id, quantity: 10, month: PERIOD.month, year: PERIOD.year });
     await submitUnitsOf([discontinue.id, prodevWo.id]);
 

@@ -4,8 +4,8 @@ export const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination w
 
 /**
  * Ids of the Work Orders that the candidates list of a bucket and month shows (before its row-level filters):
- * open item Work Orders (BR4: `item_id` set, source GENERAL; Prodev and Discontinue Work Orders of old RM are not
- * candidates), DRAFT or APPROVED, preferred item supplier in the bucket (BR5), quantity left after the PO allocations,
+ * open item Work Orders (BR4: `item_id` set, any source: General, Prodev (S9a BR12), or Discontinue (S9b BR11); the join to
+ * `items` leaves out every old `rm_id` Work Order, so those are never candidates), DRAFT or APPROVED, preferred item supplier in the bucket (BR5), quantity left after the PO allocations,
  * capped at MAX_CANDIDATES. The list and the approvers read share it, so the approver boxes always match the shown rows (BR15).
  */
 export const findOpenWorkOrderIds = (
@@ -17,7 +17,7 @@ export const findOpenWorkOrderIds = (
 ): Promise<Array<{ id: number }>> => db.$queryRaw<Array<{ id: number }>>(Prisma.sql`
     SELECT wo.id FROM "rm_work_orders" wo
     JOIN "items" item ON item.id = wo.item_id AND item.deleted_at IS NULL
-    WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED') AND wo.source = 'GENERAL'
+    WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
       AND EXISTS (
         SELECT 1 FROM "item_suppliers" sm JOIN "suppliers" s ON s.id = sm.supplier_id
         WHERE sm.item_id = wo.item_id AND sm.is_preferred = true AND s.deleted_at IS NULL
