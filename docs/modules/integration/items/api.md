@@ -13,12 +13,17 @@ the 422 status of `validate` (`lib/validator.ts`), the response envelope, and ev
   characters, the `items.sku` width). `status` uses `ITEM_STATUS` (`ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`) in place of
   `FG_STATUS`. `category` holds the item category name. `gender` and `size` stay non-null: the item CHECK requires them
   on FG items. Same for the page row (`ResponseIntegrationFGPageRowSchema`).
-- FG catalog query: `status` uses `ITEM_STATUS`; another value answers 422 "Status tidak valid" (BR5). `category_slug`
-  keeps its form and matches `item_categories.slug`. `codes` and `search` keep their form.
-- FG catalog cursor: a new cursor type for SKU keys (BR3). Payload `{ m: "fg-full", k: <sku> }` or
-  `{ m: "fg-inc", u: <iso>, k: <sku> }`, base64url as today. The FG query schema accepts only this payload. An old
-  payload (`m: "full" | "inc"`, `s`) answers 422 "Cursor tidak valid". The outlet catalog keeps
-  `IntegrationCatalogCursorSchema` unchanged.
+- FG catalog page query (`QueryIntegrationFGPageSchema`, `/catalog/finished-goods/page` only; the feed has no `status`
+  filter): `status` uses `ITEM_STATUS`; another value answers 422 "Status tidak valid" (BR5). `category_slug` keeps its
+  form and matches `item_categories.slug`. The feed query keeps `codes` and `search` in their form.
+- FG catalog cursor: new names in `catalog.schema.ts`: `IntegrationCatalogFgCursorSchema` and
+  `encodeIntegrationCatalogFgCursor`, with the types `IntegrationCatalogFgFullCursor` (`{ m: "fg-full", k: <sku> }`) and
+  `IntegrationCatalogFgIncrementalCursor` (`{ m: "fg-inc", u: <iso>, k: <sku> }`), base64url as today (BR3). A new
+  `QueryIntegrationFGCatalogSchema` (the feed query) uses it in place of `QueryIntegrationCatalogSchema`. The outlet
+  stock query uses it too (full mode only). Both refuse the old payload (`m: "full" | "inc"`, `s`) and any other text
+  with 422 "Cursor tidak valid" (AC5). The outlet catalog keeps `QueryIntegrationCatalogSchema`,
+  `IntegrationCatalogCursorSchema`, and `encodeIntegrationCatalogCursor` unchanged (`catalog.schema.ts:8-9, 50`;
+  `catalog/outlet/outlet.schema.ts`), so its tokens and behavior stay (its baseline does not change).
 - Outlet stock row (`ResponseIntegrationOutletStockItemSchema`): `fg_slug` removed; `fg_code` is the SKU; `fg_name`
   the item name; `qty` stays an integer (FG item stock holds whole numbers, item-stock BR3); `updated_at` nullable.
   The outlet stock query `cursor` takes the FG cursor in full mode; any other payload answers 422.
