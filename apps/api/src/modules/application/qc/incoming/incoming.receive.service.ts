@@ -3,7 +3,7 @@ import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/s
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
-import { loadPurchaseOrderCoverageStatus, loadSupplierCoverageForItems, nextPurchaseReceiptNumber } from "../../purchase/internal/purchase.coverage.shared.js";
+import { loadPurchaseOrderCoverageStatus, nextPurchaseReceiptNumber } from "../../purchase/internal/purchase.coverage.shared.js";
 import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.utils.js";
 import { listDestinationWarehouseOptions } from "../internal/destination-warehouse.shared.js";
 import {
@@ -25,6 +25,7 @@ import {
 } from "../internal/qc.shared.js";
 import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
 import {
+    ARRIVED_GOODS_PO_STATUSES,
     assertReceivablePo,
     createIncomingAttachments,
     invalidQcWarehouse,
@@ -145,7 +146,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         if (incoming.status !== "AWAITING_RECEIPT") throw stateInvalid("Incoming sudah diterima atau dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
-        assertReceivablePo(po);
+        assertReceivablePo(po, ARRIVED_GOODS_PO_STATUSES);
         // BR15, BR16: the receive date is not before the ship date; the shipment ATA becomes the receive date. A later refusal rolls both back.
         if (shipment) await recordShipmentArrival(tx, { shipment, receivedOn: receivedOn.date, actorEmail: actor.email });
         // BR3, BR4: the effective SJ number and date are the request values, or the stored ones when the request omits them.
@@ -174,7 +175,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         const incomingItems = await tx.qCIncomingItem.findMany({
             where: { incoming_id: incoming.id },
             select: {
-                id: true, po_item_id: true, rm_id: true, allocated_qty: true, received_qty: true,
+                id: true, po_item_id: true, rm_id: true, sj_qty: true, allocated_qty: true,
                 destination_warehouse_id: true, destination_kind: true, po_item: { select: { slug: true } },
             },
         });
@@ -202,21 +203,17 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             assertFgWholeQuantities(incoming.destination_kind, data.items.map((row) => row.received_qty));
         }
 
-        // Over-receipt guard per PO item: remaining = supplier open − allocations of other active Incoming − received
-        // but not counted quantity of COUNT lots (BR5). The physical receipt of a COUNT incoming adds no coverage (BR3).
-        const coverage = new Map((await loadSupplierCoverageForItems(tx, incomingItems.map((item) => item.po_item_id))).map((row) => [row.po_item_id, row]));
+        // BR26: each item compares with the quantity of its own shipment, never with the PO remainder. A surplus of another
+        // shipment does not refuse these goods. An Incoming without a shipment compares with its allocation.
         for (const item of incomingItems) {
             const rows = data.items.filter((row) => row.po_item_slug === item.po_item.slug);
             if (rows.length === 0) continue;
-            const line = coverage.get(item.po_item_id);
-            const remaining = (line?.open_qty ?? new Prisma.Decimal(0))
-                .minus((line?.active_incoming_qty ?? new Prisma.Decimal(0)).minus(item.allocated_qty))
-                .minus(line?.uncounted_received_qty ?? 0);
+            const expected = shipment ? item.sj_qty : item.allocated_qty;
             const total = sumDecimal(rows, (row) => row.received_qty);
-            const check = classifyOverReceipt(remaining, total, rows.every((row) => Boolean(row.over_receipt_reason?.trim())));
-            if (check === "NO_REMAINING") throw quantityMismatch(`Item PO ${item.po_item.slug} sudah tidak memiliki sisa yang dapat diterima`);
-            if (check === "REASON_REQUIRED") throw quantityMismatch(`Alasan over-receipt wajib diisi untuk item PO ${item.po_item.slug}`);
-            if (check === "OVER_TOLERANCE") throw quantityMismatch(`Qty over-receipt item PO ${item.po_item.slug} melebihi toleransi 10%`);
+            const check = classifyOverReceipt(expected, total, rows.every((row) => Boolean(row.over_receipt_reason?.trim())));
+            if (check === "NO_REMAINING") throw quantityMismatch(`Item PO ${item.po_item.slug} tidak memiliki jumlah kiriman pada Incoming ini`);
+            if (check === "REASON_REQUIRED") throw quantityMismatch(`Alasan kelebihan terima wajib diisi untuk item PO ${item.po_item.slug}`);
+            if (check === "OVER_TOLERANCE") throw quantityMismatch(`Jumlah diterima item PO ${item.po_item.slug} melebihi 110% dari jumlah kirimannya`);
         }
 
         // Document locks (receipt sequence, lot numbers), then the warehouse share lock and the ledger.

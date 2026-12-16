@@ -3,9 +3,9 @@ import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schem
 import prisma from "../../../config/prisma.js";
 import type { CountItemInput } from "../../../modules/application/qc/incoming/internal/incoming-count-posting.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
-import { balanceOf, jakartaDate, jakartaPeriod, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { balanceOf, jakartaDate, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
+    arriveDirect,
     cleanupCoverage,
     coverageOf,
     incomingOf,
@@ -30,19 +30,10 @@ const line = (box_count: number, box_content_qty: number, has_remainder_box = fa
 const weight = (weight_qty: number, is_remainder_box = false) => ({ line_position: 1, weight_qty, is_remainder_box });
 const finding = (content_qty: number, box_count = 1, line_position = 1) => ({ line_position, box_count, content_qty });
 
-/** One shipment with its documents, not received yet. The Incoming keeps the rule DIRECT of every new shipment. */
-const arrive = async (po: Po, qty: number, warehouse: string, unit = "PCS"): Promise<string> => {
-    const reference = `SJ-${crypto.randomUUID().slice(0, 6)}`;
-    const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
-    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: warehouse, sj_number: reference, sj_date: jakartaDate() });
-    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: arrival.qc_incoming.slug } }, data: { uom_snapshot: unit } });
-    return arrival.qc_incoming.slug;
-};
-
 const receivedLotOf = async (input: { ordered?: number; received: number; unit?: string }) => {
     const po = await seedCountPo(input.ordered ?? input.received);
     const warehouse = await seedCoverageWarehouse();
-    const slug = await arrive(po, input.received, warehouse, input.unit);
+    const slug = await arriveDirect(po, input.received, warehouse, input.unit);
     await receivePhysical(po, slug, input.received);
     return { po, warehouse, slug };
 };
@@ -208,7 +199,7 @@ describe("a surplus (BR22-BR25)", () => {
 
     test("AC23, AC24: with Laut on the way, 62 box @ 30 needs a typed reason; with it GOOD rises by 60", async () => {
         const { po, warehouse, slug } = await receivedLotOf({ ordered: 9000, received: 1800 });
-        await arrive(po, 7200, warehouse);
+        await arriveDirect(po, 7200, warehouse);
         const before = await stateOf(po, slug);
 
         await expect(count(slug, udara62)).rejects.toMatchObject(REASON_FIELD);
@@ -256,7 +247,7 @@ describe("a surplus (BR22-BR25)", () => {
     test("AB4: two parallel surplus counts of one PO item; the second one reads the committed remainder", async () => {
         // PO 9.060: Udara 1.800 and Laut 7.200 are received, so 60 is left. Each count has a surplus of 60.
         const { po, warehouse, slug: udara } = await receivedLotOf({ ordered: 9060, received: 1800 });
-        const laut = await arrive(po, 7200, warehouse);
+        const laut = await arriveDirect(po, 7200, warehouse);
         await receivePhysical(po, laut, 7200);
         const laut242: Entry = { box_lines: [line(242, 30)], opened_box_count: 17 };
         const [udaraView, lautView] = [await incomingOf(udara), await incomingOf(laut)];
@@ -323,7 +314,7 @@ describe("Koreksi Hitung with the box entry (BR14, BR22, AB8)", () => {
         // Udara counted 1.770 frees 30; Laut then arrives with those 30 more, so nothing of the PO is left.
         const { po, warehouse, slug } = await receivedLotOf({ ordered: 9000, received: 1800 });
         const counted = await count(slug, { box_lines: [line(59, 30)], opened_box_count: 9 });
-        const laut = await arrive(po, 7230, warehouse);
+        const laut = await arriveDirect(po, 7230, warehouse);
         await receivePhysical(po, laut, 7230);
 
         const incoming = await correct(await incomingOf(counted.slug), { box_lines: [line(60, 30)], opened_box_count: 9 });
@@ -394,7 +385,7 @@ describe("the count in the detail (BR12, BR13, BR24, BR43)", () => {
         // The own surplus of 60 is not a reason to lower what the correction form shows.
         expect((await lotOf(slug)).surplus_remainder_qty).toBe(7200);
 
-        await arrive(po, 7140, warehouse);
+        await arriveDirect(po, 7140, warehouse);
         expect((await lotOf(slug)).surplus_remainder_qty).toBe(60);
     });
 

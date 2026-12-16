@@ -17,6 +17,8 @@ import {
     seedQcWarehouse,
     SYSTEM_ACTOR,
 } from "./incoming.fixture.js";
+import { arriveDirect, cleanupCoverage, countLot, coverageOf, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
+import { countedAs } from "./incoming.count-body.fixture.js";
 
 // Part B (BR14–BR16, BR20, S11, D12): a DIRECT incoming posts GOOD on its destination at Terima Fisik.
 // Scenario of AC30 (receipt flow): PO-B has RM-1 (ordered 100 kg) and KT-1 (ordered 50 pcs, Kertas Tester with an
@@ -262,7 +264,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
 
     test("a receive refused after the ATA write leaves the ATA as it was (same transaction)", async () => {
         const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
-        // 1000 kg exceeds the PO remainder; the refusal comes after the ATA write.
+        // 1000 kg is above 110% of the shipment; the refusal comes after the ATA write.
         const request = { ...receiveLinked(linked, jakartaDate(-1)), items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 1000 }] };
         const before = await shipmentOf(linked.shipment.id);
 
@@ -301,5 +303,68 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
         await receive;
 
         expect((await shipmentOf(linked.shipment.id)).arrived_on?.toISOString().slice(0, 10)).toBe(jakartaDate(-1));
+    });
+});
+
+describe("Terima Fisik compares each item with its own shipment (lot-inspection BR26)", () => {
+    beforeEach(cleanupCoverage);
+    afterEach(cleanupCoverage);
+
+    /** Udara is received and counted with a surplus; Laut is still on the way. */
+    const seedUdaraSurplus = async (input: { ordered: number; laut: number; counted: number }) => {
+        const po = await seedCountPo(input.ordered);
+        const warehouse = await seedCoverageWarehouse();
+        const udara = await arriveDirect(po, 1800, warehouse);
+        const laut = await arriveDirect(po, input.laut, warehouse);
+        await receivePhysical(po, udara, 1800);
+        await countLot(udara, countedAs(input.counted, "Kelebihan Udara", "Supplier mengirim lebih"));
+        return { po, laut };
+    };
+    const refused = { statusCode: 400, code: "QC_QUANTITY_MISMATCH" };
+
+    test("AC28: after the surplus of Udara, Laut 7.200 is received without a reason", async () => {
+        const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1860 });
+
+        const received = await receivePhysical(po, laut, 7200);
+
+        expect(received.summary.received_qty).toBe(7200);
+        expect((await coverageOf(po)).supplier_received_qty.toNumber()).toBe(9060);
+    });
+
+    test("AC29: 7.300 needs a reason, 7.920 with a reason is saved, and 7.921 is refused", async () => {
+        const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
+
+        await expect(receivePhysical(po, laut, 7300)).rejects.toMatchObject(refused);
+        await expect(receivePhysical(po, laut, 7921, "Supplier mengirim lebih")).rejects.toMatchObject(refused);
+        expect((await incomingOf(laut)).status).toBe("AWAITING_RECEIPT");
+
+        const received = await receivePhysical(po, laut, 7920, "Supplier mengirim lebih");
+        expect(received.items![0]!.lots[0]).toMatchObject({ received_qty: 7920, accepted_qty: 7920 });
+    });
+
+    test("AC29: 7.300 with a reason is saved, and the receipt keeps the reason", async () => {
+        const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
+
+        await receivePhysical(po, laut, 7300, "Supplier mengirim lebih");
+
+        const receipt = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_id: po.po_id, qty: 7300 } });
+        expect(receipt.over_receipt_reason).toBe("Supplier mengirim lebih");
+    });
+
+    test("AC55: a surplus completed the PO, and the shipment on the way is still received without a reason", async () => {
+        const { po, laut } = await seedUdaraSurplus({ ordered: 1900, laut: 100, counted: 1920 });
+        expect((await incomingOf(laut)).po.status).toBe("RECEIVED");
+
+        const received = await receivePhysical(po, laut, 100);
+
+        expect(received.po.status).toBe("RECEIVED");
+        expect((await coverageOf(po)).supplier_received_qty.toNumber()).toBe(2020);
+    });
+
+    test("a cancelled PO stays refused", async () => {
+        const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
+        await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
+
+        await expect(receivePhysical(po, laut, 7200)).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
     });
 });

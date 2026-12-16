@@ -121,7 +121,7 @@ describe("QC receive into HOLD (QC-02, QC-03, QC-04)", () => {
         expect(await prisma.purchaseReceiptItem.count({ where: { po_item_id: ctx.po.po_item_ids[1]! } })).toBe(0);
     });
 
-    test("over-receipt follows the Purchase guard: reason above the remaining quantity, never above 110%", async () => {
+    test("an incoming without a shipment compares with its allocated quantity: a reason above 10, never above 11 (lot-inspection BR26)", async () => {
         const ctx = await seedQcContext({ ordered: [10] });
         const incoming = await arrival(ctx, [11]);
         await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 11 }]), SYSTEM_ACTOR))

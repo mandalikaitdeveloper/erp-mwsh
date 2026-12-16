@@ -73,18 +73,30 @@ export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, war
     return result;
 };
 
+/**
+ * One shipment of `qty` for the first PO item with its documents, not received yet. The Incoming keeps the rule DIRECT of
+ * every new shipment, and `unit` is the unit that the count uses. Returns the slug of the Incoming.
+ */
+export const arriveDirect = async (po: TrackingPoFixture, qty: number, warehouse: string, unit = "PCS"): Promise<string> => {
+    const reference = `SJ-${crypto.randomUUID().slice(0, 6)}`;
+    const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: warehouse, sj_number: reference, sj_date: jakartaDate() });
+    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: arrival.qc_incoming.slug } }, data: { uom_snapshot: unit } });
+    return arrival.qc_incoming.slug;
+};
+
 export type IncomingView = Awaited<ReturnType<typeof incomingService.detail>>;
 
 export const incomingOf = (slug: string): Promise<IncomingView> => incomingService.detail(slug, SYSTEM_ACTOR);
 
-export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: string, qty: number): Promise<IncomingView> => {
+export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: string, qty: number, over_receipt_reason?: string): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
     return (await incomingService.receive(incomingSlug, {
         expected_version: current.version,
         expected_po_version: current.po.version,
         idempotency_key: crypto.randomUUID(),
         received_on: jakartaDate(),
-        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty }],
+        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty, ...(over_receipt_reason !== undefined && { over_receipt_reason }) }],
     }, SYSTEM_ACTOR)).incoming;
 };
 

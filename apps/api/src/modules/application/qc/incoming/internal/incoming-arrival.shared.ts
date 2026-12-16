@@ -49,8 +49,14 @@ export async function lockPurchaseOrder(tx: QCClient, poId: string): Promise<Loc
 
 const RECEIVABLE_PO_STATUSES: readonly PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];
 
-export function assertReceivablePo(po: LockedPo): void {
-    if (!RECEIVABLE_PO_STATUSES.includes(po.status)) throw stateInvalid("Status PO tidak dapat menerima kedatangan");
+/**
+ * Terima Fisik of an existing Incoming: a count surplus of one shipment can complete the PO while another shipment is on
+ * the way, and those goods still arrive (lot-inspection BR26). A new arrival needs an open PO.
+ */
+export const ARRIVED_GOODS_PO_STATUSES: readonly PurchaseOrderStatus[] = [...RECEIVABLE_PO_STATUSES, "RECEIVED"];
+
+export function assertReceivablePo(po: LockedPo, allowed = RECEIVABLE_PO_STATUSES): void {
+    if (!allowed.includes(po.status)) throw stateInvalid("Status PO tidak dapat menerima kedatangan");
     if (po.supplier_deleted_at !== null) throw stateInvalid("Supplier PO sudah tidak aktif");
 }
 
