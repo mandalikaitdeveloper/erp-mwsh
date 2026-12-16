@@ -1,202 +1,56 @@
 import { useEffect, useState } from "react";
-import { useForm, type FieldPath } from "react-hook-form";
-import { ClipboardCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { InputForm } from "@/components/ui/form/input";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  RequestQCIncomingSchema,
-  validateQCIncomingRequest,
-  type ResponseQCIncomingDTO,
-} from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCount, useIncomingMutationSession } from "../use.incoming-count";
-import { buildCountItems, canMatchSJ, countFinalQuantity, countPathMapper, countReference, shouldShowCountOverReceiptReason, isCountableLot, type CountRow, validateCountRows } from "../incoming-count-forms";
-import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QCFormError } from "../../components/qc-ui";
+import { blankCountValues } from "../incoming-count-form.schema";
+import { countLots } from "../incoming-count-forms";
+import type { CountRecovery } from "../use.incoming-count";
+import { CountDoneDialog } from "./count-done-dialog";
+import { CountLotDialog } from "./count-lot-dialog";
 
-type Values = { rows: CountRow[] };
-type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
-type LotRow = { item: Item; lot: Item["lots"][number] };
-
-const CountCheckSchema = RequestQCIncomingSchema
-  .pick({ count_items: true })
-  .required({ count_items: true })
-  .superRefine(validateQCIncomingRequest);
-
-const lotRows = (incoming: ResponseQCIncomingDTO): LotRow[] =>
-  (incoming.items ?? []).flatMap((item) => item.lots.filter(isCountableLot).map((lot) => ({ item, lot })));
-
-const initialRows = (lots: LotRow[]): CountRow[] =>
-  lots.map(({ lot }) => ({
-    lot_slug: lot.slug,
-    expected_lot_version: lot.version,
-    choice: null,
-    short_qty: 0,
-    over_qty: 0,
-    reason: "",
-    over_receipt_reason: "",
-  }));
-
-const blankRow = (lot_slug: string, version: number): CountRow => ({
-  lot_slug,
-  expected_lot_version: version,
-  choice: null,
-  short_qty: 0,
-  over_qty: 0,
-  reason: "",
-  over_receipt_reason: "",
-});
-
-const referencesFor = (rows: LotRow[]): Map<string, number> => new Map(rows.map(({ item, lot }) => [lot.slug, countReference(item, lot)]));
-
-export function IncomingCountDialog({ open, onOpenChange, incoming }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+/** "Hitung Kuantitas": the uncounted lots, one per view, each with its own save (D2, BR15). Mount it while it is open. */
+export function IncomingCountDialog({ incoming, recovery, reload, onClose }: {
   incoming: ResponseQCIncomingDTO;
+  recovery: CountRecovery;
+  reload: () => Promise<boolean>;
+  onClose: () => void;
 }) {
-  const sessionId = useIncomingMutationSession(open);
-  const count = useIncomingCount(incoming.slug, sessionId);
-  const [revealedOverReceiptReasons, setRevealedOverReceiptReasons] = useState<ReadonlySet<string>>(() => new Set());
-  const lots = lotRows(incoming);
-  const form = useForm<Values>({ defaultValues: { rows: initialRows(lots) } });
-  const startRequest = useQCDialogSession(open);
-  const { errors, isSubmitting } = form.formState;
-  const watched = form.watch("rows");
-  const versions = new Map(lots.map(({ lot }) => [lot.slug, lot.version]));
-  const sjLots = new Set(lots.filter(({ item }) => canMatchSJ(item)).map(({ lot }) => lot.slug));
-  const references = referencesFor(lots);
+  const all = countLots(incoming);
+  const attempt = recovery.command.attempt;
+  const [savedSlug, setSavedSlug] = useState<string | null>(null);
+  const [slug, setSlug] = useState(() => attempt?.payload.lot.slug ?? all.find((lot) => lot.countable)?.slug);
+  const [takenLot, setTakenLot] = useState<string | null>(null);
+  // An unknown save keeps its lot, also when the Incoming already shows it as counted.
+  const uncertainLot = attempt?.replay ? all.find((lot) => lot.slug === attempt.payload.lot.slug) : undefined;
+  const open = uncertainLot ? [uncertainLot] : all.filter((lot) => lot.countable && lot.slug !== savedSlug);
+  const shown = uncertainLot ?? open.find((lot) => lot.slug === slug);
+  const next = shown && open.length > 1 ? open[(open.indexOf(shown) + 1) % open.length] : undefined;
+  // "Simpan & Lanjut" waits for the fresh Incoming, because each save changes its version.
+  const waiting = savedSlug !== null && (recovery.saved !== null || all.some((lot) => lot.slug === savedSlug && lot.countable));
 
+  // Another user counted the shown lot: its entries have no use, so the dialog starts again on the next lot.
+  const firstOpen = open[0]?.slug;
+  const taken = shown ? undefined : all.find((lot) => lot.slug === slug)?.lot_code;
   useEffect(() => {
-    if (open) {
-      form.reset({ rows: initialRows(lotRows(incoming)) });
-      setRevealedOverReceiptReasons(new Set());
-    }
-  }, [open, incoming.slug, form]);
+    if (shown || firstOpen === undefined) return;
+    setTakenLot(taken ?? null);
+    setSlug(firstOpen);
+  }, [shown, firstOpen, taken]);
 
-  useEffect(() => {
-    if (!open) return;
-    const current = form.getValues("rows");
-    const slugs = lots.map(({ lot }) => lot.slug);
-    const next = syncRows(current, slugs, (row) => row.lot_slug, (slug) => {
-      const version = versions.get(slug) ?? 0;
-      return blankRow(slug, version);
-    });
-    if (next !== current) form.setValue("rows", [...next], { shouldDirty: false });
-  }, [incoming, open, form]);
-
-  const submit = form.handleSubmit(async (values) => {
-    const current = syncRows(values.rows, lots.map(({ lot }) => lot.slug), (row) => row.lot_slug, (slug) => blankRow(slug, versions.get(slug) ?? 0)).map((row) => ({
-      ...row,
-      expected_lot_version: versions.get(row.lot_slug) ?? row.expected_lot_version,
-      choice: row.choice === "sj" && !sjLots.has(row.lot_slug) ? "received" : row.choice,
-    }));
-    const validation = validateCountRows(current, references);
-    if (validation.length > 0) {
-      validation.forEach(({ row, field, message }) => {
-        if (row === null) form.setError("root", { type: "validate", message });
-        else form.setError(`rows.${row}.${field}` as FieldPath<Values>, { type: "validate", message });
-      });
-      return;
-    }
-    const accepted = new Map(lots.map(({ lot }) => [lot.slug, lot.accepted_qty]));
-    const visibleOverReceiptReasons = new Set(current.filter((row, index) => shouldShowCountOverReceiptReason(
-      row,
-      references.get(row.lot_slug) ?? 0,
-      accepted.get(row.lot_slug) ?? 0,
-      Boolean(errors.rows?.[index]?.over_receipt_reason) || revealedOverReceiptReasons.has(row.lot_slug),
-    )).map((row) => row.lot_slug));
-    const { items, wireRows } = buildCountItems(current, references, accepted, visibleOverReceiptReasons);
-    const mapPath = countPathMapper(wireRows, current);
-    const checked = CountCheckSchema.safeParse({ count_items: items });
-    if (!checked.success) {
-      applyQCIssues(checked.error.issues, form.setError, mapPath);
-      return;
-    }
-    const isCurrent = startRequest();
-    try {
-      await count.mutateAsync({ count_items: items, expected_version: incoming.version, expected_po_version: incoming.po.version });
-      if (!isCurrent()) return;
-      onOpenChange(false);
-    } catch (error) {
-      if (isCurrent()) {
-        showQCApiError(error, form.setError, mapPath);
-        const revealed = current.flatMap((row, index) => form.getFieldState(`rows.${index}.over_receipt_reason`).error ? [row.lot_slug] : []);
-        if (revealed.length > 0) setRevealedOverReceiptReasons((previous) => new Set([...previous, ...revealed]));
-      }
-    }
-  });
-
+  if (open.length === 0) return <CountDoneDialog title="Hitung Kuantitas" message="Semua lot sudah dihitung." onClose={onClose} />;
+  if (!shown) return null;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-        <QCDialogHeader icon={ClipboardCheck} title="Hitung Kuantitas" description="Pilih hasil hitung fisik per lot. Lot tanpa pilihan tidak disimpan." />
-        <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
-          {lots.length === 0 && <p className="text-xs text-muted-foreground">Semua lot sudah dihitung. Gunakan Koreksi pada riwayat lot untuk mengubah hasil hitung.</p>}
-          {lots.map(({ item, lot }) => {
-            const index = watched.findIndex((entry) => entry.lot_slug === lot.slug);
-            const row = watched[index];
-            if (!row) return null;
-            const canMatch = sjLots.has(lot.slug);
-            const reference = references.get(lot.slug) ?? 0;
-            const actual = countFinalQuantity(row, reference);
-            const showOverReceiptReason = shouldShowCountOverReceiptReason(
-              row,
-              reference,
-              lot.accepted_qty,
-              Boolean(errors.rows?.[index]?.over_receipt_reason) || revealedOverReceiptReasons.has(row.lot_slug),
-            );
-            return (
-              <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
-                <legend className="px-1 text-sm font-bold text-foreground">
-                  {item.rm.name} · <span className="font-mono">{lot.lot_code}</span>
-                </legend>
-                <p className="text-xs text-muted-foreground">
-                  {canMatch ? <>SJ <QCQty value={item.sj_qty} uom={item.rm.uom} /> · Diterima <QCQty value={lot.received_qty} uom={item.rm.uom} /></> : <>Diterima <QCQty value={lot.received_qty} uom={item.rm.uom} /></>}
-                </p>
-                <ToggleGroup
-                  type="single"
-                  value={row.choice ?? ""}
-                  onValueChange={(value) => {
-                    form.clearErrors("root");
-                    form.setValue(`rows.${index}.choice`, value ? value as CountRow["choice"] : null, { shouldDirty: true });
-                    form.clearErrors([`rows.${index}.short_qty`, `rows.${index}.over_qty`, `rows.${index}.reason`]);
-                  }}
-                  aria-label={`Hasil hitung ${lot.lot_code}`}
-                  className="w-full flex-wrap"
-                >
-                  {canMatch && <ToggleGroupItem value="sj">Sesuai SJ</ToggleGroupItem>}
-                  {!canMatch && <ToggleGroupItem value="received">Sesuai Diterima</ToggleGroupItem>}
-                  <ToggleGroupItem value="difference">Ada Selisih</ToggleGroupItem>
-                </ToggleGroup>
-                {row.choice === "difference" && (
-                  <div className="grid grid-cols-1 gap-2">
-                    <InputForm name={`rows.${index}.short_qty`} control={form.control} type="number" step="0.01" min="0" label="Kurang" error={errors.rows?.[index]?.short_qty} />
-                    <InputForm name={`rows.${index}.over_qty`} control={form.control} type="number" step="0.01" min="0" label="Lebih" error={errors.rows?.[index]?.over_qty} />
-                    <InputForm name={`rows.${index}.reason`} control={form.control} label="Alasan selisih" maxLength={500} error={errors.rows?.[index]?.reason} />
-                  </div>
-                )}
-                {row.choice !== null && (
-                  <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={item.rm.uom} /></p>
-                )}
-                {showOverReceiptReason && (
-                  <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terhadap sisa PO" required maxLength={500} error={errors.rows?.[index]?.over_receipt_reason} />
-                )}
-              </fieldset>
-            );
-          })}
-          <QCFormError message={errors.root?.message} />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              Batal
-            </Button>
-            <Button type="submit" variant="success" size="sm" disabled={isSubmitting || lots.length === 0}>
-              {isSubmitting ? "Menyimpan..." : "Simpan Hitung"}
-            </Button>
-          </div>
-        </QCForm>
-      </DialogContent>
-    </Dialog>
+    <CountLotDialog
+      title="Hitung Kuantitas" description="Hitung lot dari isi per box dan jumlah box. Setiap simpan mencatat satu lot." saveLabel="Simpan Hitung"
+      lots={open} lot={shown} onLotChange={(changed) => { setTakenLot(null); setSlug(changed); }} hasNext={next !== undefined}
+      start={blankCountValues()} recovery={recovery} reload={reload} onClose={onClose} waiting={waiting}
+      notice={<QCFormError message={takenLot ? `Lot ${takenLot} sudah dihitung oleh pengguna lain. Isian lot itu tidak disimpan.` : undefined} />}
+      bodyOf={(item) => ({ expected_version: incoming.version, expected_po_version: incoming.po.version, count_items: [item] })}
+      onSaved={(after) => {
+        if (after === "close" || !next) return onClose();
+        setTakenLot(null);
+        setSavedSlug(shown.slug);
+        setSlug(next.slug);
+      }}
+    />
   );
 }

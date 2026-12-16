@@ -497,3 +497,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L534 | 2026-12-12 | tooling | Give a worktree's development REDIS_DB an index above the parallel test worker indexes, even on another Redis port. | REDIS_DB, parallel, worker, benchmark, guard, worktree, env | active |
 | L535 | 2026-12-14 | frontend | After a form stops editing a field, a stale reload keeps the saved value, not the buyer's old copy. | wizard, stale, reload, diff, charges, terms, financials | active |
 | L536 | 2026-12-16 | backend | When you split a service, put each helper that takes a tx in internal/*.shared.ts, and run check:conventions before the suite. | split, service, tx, R003, shared, check:conventions, refactor | active |
+| L537 | 2026-12-16 | frontend | Remove a row that other field arrays refer to with one form.reset of all lists, never with setValue per list. | react-hook-form, useFieldArray, setValue, reset, remove, ghost, row | active |

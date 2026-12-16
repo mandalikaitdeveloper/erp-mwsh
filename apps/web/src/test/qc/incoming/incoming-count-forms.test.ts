@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
-  buildCountCorrection, buildCountItems, canMatchSJ, countFinalQuantity, countPathMapper, countReference, countResultLabel, isCountableLot,
-  isCountAboveAccepted, validateCountCorrectionReason, validateCountRows,
+  buildCountCorrection, buildCountItems, canMatchSJ, countBreakdown, countFinalQuantity, countPathMapper, countReference, countResultLabel, isCountableLot,
+  isCountAboveAccepted, signedQty, validateCountCorrectionReason, validateCountRows,
 } from "@/features/qc/incoming/incoming-count-forms";
 
 describe("countResultLabel", () => {
@@ -230,5 +230,30 @@ describe("canMatchSJ", () => {
     expect(canMatchSJ({ lots: [{ slug: "lot-1" }] })).toBe(true);
     expect(canMatchSJ({ lots: [{ slug: "lot-1" }, { slug: "lot-2" }] })).toBe(false);
     expect(canMatchSJ({ lots: [] })).toBe(false);
+  });
+});
+
+describe("countBreakdown", () => {
+  const found = (box_count: number, content_qty: number, effect_qty: number, is_remainder_box = false) => ({ box_count, content_qty, effect_qty, is_remainder_box });
+
+  test("lists the normal boxes, the boxes that change the quantity, and the box sisa once (BR4, BR5, BR18)", () => {
+    expect(countBreakdown([
+      { box_content_qty: 25, normal_box_count: 18, remainder_qty: 10, findings: [found(1, 24.7, -0.3), found(1, 24.9, 0)] },
+      { box_content_qty: 50, normal_box_count: 0, remainder_qty: null, findings: [found(2, 48, -4)] },
+    ])).toEqual([
+      { kind: "Box normal", box_count: 18, content_qty: 25, quantity: 450 }, { kind: "Temuan", box_count: 1, content_qty: 24.7, quantity: 24.7 },
+      { kind: "Box sisa", box_count: 1, content_qty: 10, quantity: 10 }, { kind: "Temuan", box_count: 2, content_qty: 48, quantity: 96 },
+    ]);
+  });
+
+  test("a box sisa with other contents replaces the expected one", () => {
+    expect(countBreakdown([{ box_content_qty: 25, normal_box_count: 19, remainder_qty: 15, findings: [found(1, 14, -1, true)] }]).map((row) => [row.kind, row.content_qty]))
+      .toEqual([["Box normal", 25], ["Box sisa", 14]]);
+  });
+});
+
+describe("signedQty", () => {
+  test.each([[60, "+60 PCS"], [-2, "−2 PCS"], [0, "0 PCS"]])("%s reads %s", (value, expected) => {
+    expect(signedQty(value, "PCS")).toBe(expected);
   });
 });

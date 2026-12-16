@@ -17,6 +17,7 @@ import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
+import { useIncomingCountPart, type IncomingCountPart } from "../use.incoming-count";
 import { incomingStatusView } from "../incoming-status";
 import { IncomingShipmentHint } from "./incoming-shipment-hint";
 import { useIncomingDecisionRecovery } from "../use.incoming-decision-recovery";
@@ -33,19 +34,20 @@ import {
   formatBusinessDate, formatSjDate, formatSjNumber,
 } from "@/features/qc/components/qc-ui";
 import { IncomingLotHistory, IncomingLots } from "./incoming-lots";
-import type { IncomingCorrectionTarget } from "./incoming-history-row";
+import type { IncomingCorrectionTarget, IncomingReasonCorrectionTarget } from "./incoming-history-row";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
-import { IncomingCountButton, IncomingCountDialogs } from "./incoming-count-actions";
+import { IncomingCountButton, IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
+import { CountStatusNotice } from "./count-lot-dialog";
 import { isCountableLot } from "../incoming-count-forms";
 import { IncomingDecisionButton, IncomingDecisionDialogs, IncomingDecisionNotice, type IncomingDecisionPart } from "./incoming-decision-actions";
 import { DecisionStatusNotice } from "./incoming-decision-status";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
-type Dialog = "receive" | "count" | "cancel" | "attach" | "issue" | "sj" | null;
+type Dialog = "receive" | "cancel" | "attach" | "issue" | "sj" | null;
 
-function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLanded, reload }: {
-  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart;
+function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, reload }: {
+  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart;
   receive: ReturnType<typeof useIncomingReceive>;
   // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
   receiveLanded: boolean;
@@ -54,7 +56,7 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [correction, setCorrection] = useState<IncomingCorrectionTarget | null>(null);
+  const [correction, setCorrection] = useState<IncomingReasonCorrectionTarget | null>(null);
   const cancel = useIncomingCancel(incoming.slug);
   const correct = useIncomingCorrect(incoming.slug);
   const status = incomingStatusView(incoming);
@@ -70,7 +72,10 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
   const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
-  const canCount = received && uncounted > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+  const countAllowed = has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+  // One unknown save at a time: the other writes of this Incoming wait for its result (ui.md → Uncertain save).
+  const decisionUncertain = decision.recovery.command.attempt?.replay ?? false;
+  const canCount = received && uncounted > 0 && countAllowed;
   const canDecide = decision.allowed && ((received && ready > 0) || Boolean(decision.recovery.command.attempt));
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
   const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
@@ -78,8 +83,8 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
   // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
   const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
   const correctable = (kind: QCIncomingCorrectionKindDTO): boolean => {
-    if (kind === "COUNT") return received && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
-    return received && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
+    if (kind === "COUNT") return received && !decisionUncertain && countAllowed;
+    return received && !count.uncertain && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
   };
   const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): PermissionKey[] =>
     kind === "COUNT"
@@ -99,6 +104,10 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
   else if (received && uncounted > 0) inspectionTitle = "Menunggu penghitungan fisik";
   else if (received && ready > 0) inspectionTitle = "Menunggu keputusan kualitas";
 
+  const openCorrection = (target: IncomingCorrectionTarget) => {
+    if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });
+    else setCorrection(target);
+  };
   const close = (open: boolean) => {
     if (!open) setDialog(null);
   };
@@ -109,6 +118,7 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
         <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Buka Terima Fisik untuk memastikan status."
           actionLabel={receive.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void reload()} />
       )}
+      <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
       {canDecide && <IncomingDecisionNotice decision={decision} />}
       <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Incoming
@@ -155,7 +165,7 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
           {incoming.shipment && <IncomingShipmentHint shipment={incoming.shipment} canOpenTracking={has(PERMISSIONS.purchase.trackingRead)} />}
           {canCancel && (
             <div>
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("cancel")}>
+              <Button type="button" size="sm" variant="outline" disabled={count.uncertain} onClick={() => setDialog("cancel")}>
                 <XCircle className="mr-1.5 size-3.5" aria-hidden /> Batalkan
               </Button>
             </div>
@@ -188,8 +198,12 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
                   <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
                 </Button>
               )}
-              {canCount && <IncomingCountButton onClick={() => setDialog("count")} />}
-              {canDecide && <IncomingDecisionButton secondary={canCount} onClick={() => decision.show(true)} />}
+              {canCount && <IncomingCountButton disabled={decisionUncertain} onClick={() => count.open({ kind: "COUNT" })} />}
+              {canDecide && (
+                <fieldset disabled={count.uncertain} className="contents">
+                  <IncomingDecisionButton secondary={canCount} onClick={() => decision.show(true)} />
+                </fieldset>
+              )}
             </div>
           </section>
           <Card>
@@ -202,7 +216,7 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
             <CardContent><IncomingLots items={items} direct={direct} /></CardContent>
           </Card>
           {canIssue && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setDialog("issue")}>
+            <Button type="button" size="sm" variant="outline" disabled={count.uncertain} onClick={() => setDialog("issue")}>
               <PackageMinus className="mr-1.5 size-3.5" aria-hidden /> Keluarkan Barang
             </Button>
           )}
@@ -233,7 +247,7 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
               <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
             </CardHeader>
             <CardContent className="space-y-5">
-              <IncomingLotHistory items={items} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={setCorrection} />
+              <IncomingLotHistory items={items} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={openCorrection} />
               <QCTimeline events={incoming.timeline ?? []} />
             </CardContent>
           </Card>
@@ -241,7 +255,7 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
       <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={reload} canPreview={categoryRead} />
-      <IncomingCountDialogs incoming={incoming} open={dialog === "count"} onOpenChange={close} correction={correction} onCorrectionClose={() => setCorrection(null)} />
+      <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
       <QCReasonDialog
@@ -254,7 +268,7 @@ function IncomingDetailView({ incoming, listSearch, decision, receive, receiveLa
         destructive
         onSubmit={(reason) => cancel.mutateAsync({ expected_version: incoming.version, reason })}
       />
-      {correction !== null && correction.kind !== "COUNT" && (
+      {correction !== null && (
         <QCReasonDialog
           open
           onOpenChange={(open) => {
@@ -294,12 +308,15 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
   const [receiveStale, setReceiveStale] = useState(false);
   const [receiveLanded, setReceiveLanded] = useState(false);
   const receive = useIncomingReceive(slug, receiveSlot, fresh => setReceiveStale(!fresh));
+  // The count attempt lives on this page for the same reason (L472).
+  const count = useIncomingCountPart(slug);
   const { detail, command, decision: recovery, decisionOpen, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
-    pending: Boolean(receive.attempt || receiveStale),
+    pending: Boolean(receive.attempt || receiveStale || count.recovery.pending),
     // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
     // confirmed success, so no resend can commit it again (FS12-1).
     onReloaded: (incoming) => {
       setReceiveStale(false);
+      count.recovery.clearSaved();
       const attempt = receiveSlot.get();
       if (attempt?.phase === "uncertain" && incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED") {
         receiveSlot.release(attempt.key, true);
@@ -311,7 +328,10 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     },
   });
   useEffect(() => {
-    if (hideDetail) setReceiveStale(false);
+    if (!hideDetail) return;
+    setReceiveStale(false);
+    count.recovery.clearSaved();
+    count.close();
   }, [hideDetail]);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
@@ -326,8 +346,10 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} receive={receive} receiveLanded={receiveLanded} reload={reload} />
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} reload={reload} />
     </>;
+  } else if (hideDetail && count.uncertain) {
+    content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else if (hideDetail && command.attempt?.replay) {
     content = <DecisionStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else {
