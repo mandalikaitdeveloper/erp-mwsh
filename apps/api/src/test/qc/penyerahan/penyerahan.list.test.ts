@@ -57,6 +57,15 @@ describe("Siap Diserahkan", () => {
         expect(await codesOf({ status: "RELEASE" })).toEqual([released.code]);
     });
 
+    test("AB10: GOOD that a draft of the old handover still reserves is not Dapat diserahkan", async () => {
+        const partly = await seedWaitingLot({ qty: 10, good: 10 });
+        const wholly = await seedWaitingLot({ qty: 20, good: 20 });
+        await prisma.qCLot.update({ where: { id: partly.lotId }, data: { allocated_good_qty: 4 } });
+        await prisma.qCLot.update({ where: { id: wholly.lotId }, data: { allocated_good_qty: 20 } });
+        const { items, total } = await lotsOf();
+        expect({ total, rows: items.map((row) => [row.lot_code, row.available_qty]) }).toEqual({ total: 1, rows: [[partly.code, 6]] });
+    });
+
     test("AC11: the quantities of a row follow the samples and a loan; a lot without GOOD left is not listed", async () => {
         const lot = await seedWaitingLot({ qty: 1000, good: 997, reject: 3 });
         await issueFrom(lot, 15);

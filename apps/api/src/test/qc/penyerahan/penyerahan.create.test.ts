@@ -112,6 +112,16 @@ describe("a refused Penyerahan", () => {
         }
     });
 
+    test("AB10: GOOD that a draft of the old handover still reserves is refused, not a database error", async () => {
+        const lot = await seedWaitingLot({ qty: 10, good: 10 });
+        await prisma.qCLot.update({ where: { id: lot.lotId }, data: { allocated_good_qty: 4 } });
+        const before = await stateOf(lot);
+        expect(await refusal(handOver([{ lot, qty: 7 }]))).toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "qty"], message: "Paling banyak 6 KG" }] });
+        await nothingSaved(lot, before);
+        await handOver([{ lot, qty: 6 }]);
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 4 });
+    });
+
     test("AC22: the REJECT part of a lot is never handed over", async () => {
         const lot = await seedWaitingLot({ qty: 1000, good: 997, reject: 3 });
         await handOver([{ lot, qty: 997 }]);

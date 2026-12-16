@@ -191,6 +191,7 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR22.
 | AB7 | Release without a check | A request hands over a lot on HOLD or without a decision | Refused | BR14, BR15 | API test | planned |
 | AB8 | Correction during a `Penyerahan` | A decision correction and a `Penyerahan` of one lot run at the same time | One is refused; the balance stays correct | D12–D14, BR20 | API test | planned |
 | AB9 | Script in a name | An item or supplier name holds HTML | The prints show it as text | FS (print escaping) | FE UI test | planned |
+| AB10 | Old reservation | A request hands over GOOD that a draft of the old handover still reserves | Refused with the free quantity; no stock posting | BR12, D13 | API test | planned |
 
 ## SOP decisions
 

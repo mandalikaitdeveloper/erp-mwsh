@@ -40,7 +40,7 @@ export const destinationTargets = (tx: QCClient, lots: Iterable<LockedLot>, sour
 export const destinationKind = (lot: LockedLot) => (isDirect(lot) ? lot.incoming_item.destination_kind : lot.incoming.destination_kind);
 
 /** Free quantity of one condition: GOOD that is allocated (reserved) is not free (QC-14). */
-export const freeOf = (lot: LockedLot, condition: StockCondition): Prisma.Decimal =>
+export const freeOf = (lot: Pick<LockedLot, "good_qty" | "allocated_good_qty" | "hold_qty" | "reject_qty">, condition: StockCondition): Prisma.Decimal =>
     condition === "GOOD" ? lot.good_qty.minus(lot.allocated_good_qty) : condition === "HOLD" ? lot.hold_qty : lot.reject_qty;
 
 /** A lot on HOLD keeps an undecided quantity (lot-inspection I13), so its last undecided units stay in Gudang QC. */

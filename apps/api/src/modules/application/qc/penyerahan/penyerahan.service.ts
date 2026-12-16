@@ -7,7 +7,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
-import { applyLotChanges } from "../internal/goods-issue.shared.js";
+import { applyLotChanges, freeOf } from "../internal/goods-issue.shared.js";
 import {
     assertFgWholeQuantities,
     assertLotCategories,
@@ -130,7 +130,7 @@ function toLotRow(lot: LotRow): ResponseQCPenyerahanLotDTO {
         reject_qty: toQty(lot.reject_qty),
         issued_qty: toQty(lot.issued_permanent_qty.plus(lot.loan_outstanding_qty)),
         handed_over_qty: toQty(lot.handed_over_qty),
-        available_qty: isHeld ? 0 : toQty(lot.good_qty),
+        available_qty: isHeld ? 0 : toQty(freeOf(lot, "GOOD")),
         hold: isHeld && hold?.ba_number && hold.held_qty
             ? { decision_slug: hold.slug, ba_number: hold.ba_number, held_qty: toQty(hold.held_qty), ba_file_count: hold._count.attachments }
             : null,
@@ -157,6 +157,8 @@ function waitingLots(query: QueryQCPenyerahanLotDTO, actor: QCActor): Prisma.Sql
     const conditions = [
         Prisma.sql`lot.stock_place = 'QC_WAREHOUSE'`,
         Prisma.sql`(lot.quality_status = 'HOLD' OR (lot.quality_status = 'RELEASE' AND lot.good_qty > 0))`,
+        // GOOD that a draft of the old handover reserves never leaves, so a lot with only that has nothing to hand over.
+        Prisma.sql`(lot.quality_status = 'HOLD' OR lot.good_qty > lot.allocated_good_qty)`,
         ...(query.status ? [Prisma.sql`lot.quality_status = ${query.status}::"QCLotQualityStatus"`] : []),
         ...(category ? [category] : []),
         ...(pattern === null ? [] : [Prisma.sql`(
@@ -306,13 +308,14 @@ function assertReleased(lot: LockedLot): void {
     if (lot.quality_status !== "RELEASE") throw stateInvalid(`Lot ${lot.lot_code} tidak berstatus RELEASE, jadi tidak dapat diserahkan`);
 }
 
-/** BR15: at most Dapat diserahkan, which is the GOOD balance of the locked lot (BR12). The error names every line above it. */
+/** BR15: at most Dapat diserahkan, which is the free GOOD of the locked lot (BR12). The error names every line above it. */
 function assertAvailable(lines: readonly Line[]): void {
-    const above = lines.filter(({ lot, qty }) => qty.gt(lot.good_qty)).map(({ index, lot, source }) => {
+    const above = lines.filter(({ lot, qty }) => qty.gt(freeOf(lot, "GOOD"))).map(({ index, lot, source }) => {
+        const free = freeOf(lot, "GOOD");
         const { uom } = rmReference(source.incoming_item);
         return {
             path: ["items", index, "qty"],
-            message: lot.good_qty.isZero() ? `Tidak ada sisa lot ${lot.lot_code}` : `Paling banyak ${QUANTITY.format(lot.good_qty.toNumber())}${uom ? ` ${uom}` : ""}`,
+            message: free.isZero() ? `Tidak ada sisa lot ${lot.lot_code}` : `Paling banyak ${QUANTITY.format(free.toNumber())}${uom ? ` ${uom}` : ""}`,
         };
     });
     if (above.length > 0) throw new ValidationError("Jumlah melebihi yang dapat diserahkan", above);
