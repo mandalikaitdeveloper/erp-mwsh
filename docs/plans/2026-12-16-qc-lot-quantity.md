@@ -206,7 +206,8 @@ Before the Fork SHA only this device works, so T8–T10, T20–T22, and T40 can 
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Plan approved: 2026-12-16, the user (Kujangga): "oke setuju kabarin aku lagi kalo sudah bisa dikerjakan di device lain". The approval covers both module folders, both plans, and both golden tables
+- Execution mode: `1` (full execution). The question named both modes, and the user asked to be told only when the second device can start
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5-5`
@@ -220,7 +221,7 @@ Before the Fork SHA only this device works, so T8–T10, T20–T22, and T40 can 
 - Team mode: `team` (from `docs/team.md` at `origin/main`)
 - Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
 - QA report: `docs/qa/2026-12-16-qc-lot-inspection.md` (black box AC1–AC41, AC48 count part, AC55, AC57, AC58; white box BR1–BR35, BR43, AB1–AB4, AB6–AB8). The date becomes the date of the QA run
-- Golden fixture approval: `PENDING` (the user, start bundle, the table C1–C26)
+- Golden fixture approval: the user (Kujangga), 2026-12-16, the table C1–C26 of commit `f971562bb`
 - Contract SHA: `PENDING` (after T4, T5, and T39)
 - Fork SHA (the sister branch starts here): `PENDING` (after T10 and T22)
 - Base commit: `PENDING`
@@ -236,3 +237,4 @@ Before the Fork SHA only this device works, so T8–T10, T20–T22, and T40 can 
 | self-review ARC | T6 | claude:opus-5-5 | after 5fcbc24dc | plan checklist and the searches of `plan-checks.md` | 0 | Each BR, AC, and AB of the quantity slice maps to a task; rule IDs, skills, and dependencies exist; no cycle; no file has a writer on both devices after the Fork SHA |
 | review PLAN r1 | – | codex:gpt-6.1-sol high | 5fcbc24dc → 9e5341d7d | `codex exec -s read-only` | 0 | REVISE, P1–P9 accepted and fixed in both plans; `docs/reviews/2026-12-16-qc-lot-inspection-plan-r1.md` |
 | review PLAN r2 | – | codex:gpt-6.1-sol high | 9e5341d7d → 4d2c4c003 | `codex exec -s read-only` | 0 | APPROVED, P10 (low) fixed after it: the track label of one task; `docs/reviews/2026-12-16-qc-lot-inspection-plan-r2.md` |
+| start-bundle | – | user | f971562bb | design, both plans, mode, golden tables | 0 | approved, mode 1; all executors of this plan are named |

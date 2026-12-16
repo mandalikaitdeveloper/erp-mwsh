@@ -1,9 +1,9 @@
 # QC lot inspection (S2)
 
-Status: planned (design written; no plan yet)
+Status: planned (design and plans approved 2026-12-16)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/purchase/` (`internal/`, `tracking/`), `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/purchase`, `/api/app/me/notifications`
-Plans: none yet
+Plans: [quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)
 
 ## Purpose
 

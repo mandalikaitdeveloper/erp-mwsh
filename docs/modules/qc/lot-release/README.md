@@ -1,9 +1,9 @@
 # Gudang QC, Penyerahan, and QC documents (S3)
 
-Status: planned (design written; no plan yet)
+Status: planned (design and plan approved 2026-12-16)
 Owner modules: backend `apps/api/src/modules/application/qc/`, `apps/api/src/modules/application/forecast/`; contract `packages/shared/src/qc/`, `packages/shared/src/rbac/permissions.ts`; frontend `apps/web/src/features/qc/`
 Base path: `/api/app/qc`
-Plans: none yet
+Plans: [quality and release](../../../plans/2026-12-16-qc-lot-quality-release.md)
 
 ## Purpose
 

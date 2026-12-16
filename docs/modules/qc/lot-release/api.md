@@ -4,7 +4,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. The HOLD, the BA files, and the samples are in
 [lot-inspection](../lot-inspection/api.md).
 
-Status of every item in this file: planned (no plan yet).
+Status of every item in this file: planned ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)).
 
 ## Permission keys
 
@@ -66,7 +66,7 @@ New or changed cases only.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-16 | New module `qc/penyerahan`, three permission keys, the enum `QCHandoverStatus` in `@erp/shared` | no: additive | none yet |
-| 2026-12-16 | New values per lot in the Incoming detail | no: additive | none yet |
+| 2026-12-16 | New module `qc/penyerahan`, three permission keys, the enum `QCHandoverStatus` in `@erp/shared` | no: additive | [plan](../../../plans/2026-12-16-qc-lot-quality-release.md) |
+| 2026-12-16 | New values per lot in the Incoming detail | no: additive | [plan](../../../plans/2026-12-16-qc-lot-quality-release.md) |
 
 The Postman collection gets a folder "Penyerahan" with the five requests.

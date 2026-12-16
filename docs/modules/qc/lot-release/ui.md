@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Pattern source: SAP Fiori for Web v1.154 through
 `frontend-design`. Feature code: `apps/web/src/features/qc/penyerahan/` (new), `apps/web/src/features/qc/incoming/`.
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-lot-release.md`.
 
-Status of every item in this file: planned (no plan yet). The decision dialog, the HOLD state, and the dialog "Unggah BA" are
+Status of every item in this file: planned ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)). The decision dialog, the HOLD state, and the dialog "Unggah BA" are
 in [lot-inspection](../lot-inspection/ui.md).
 
 New menu item in the group "QC Incoming", after "Goods Issue & Pinjaman": "Penyerahan" → `/qc/penyerahan`, with `qc:penyerahan:read`.

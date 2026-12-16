@@ -7,7 +7,7 @@ Base contracts: [count-decision-ux](../count-decision-ux/api.md),
 [sampling-standard-simplify](../sampling-standard-simplify/api.md), [arrival-document](../arrival-document/api.md),
 [tracking](../../purchase/tracking/api.md), and [notification](../../notification/api.md).
 
-Status of every item in this file: planned (no plan yet). No permission key is added.
+Status of every item in this file: planned ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). No permission key is added.
 
 ## Endpoints
 
@@ -182,12 +182,12 @@ The count no longer answers 400 `QC_QUANTITY_MISMATCH` for a missing PO remainde
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-16 | Count body: box entry, one lot per request | yes. Consumers: the count and correction dialogs, changed in the same change | none yet |
-| 2026-12-16 | Decision: JSON → multipart, one lot per request, baris cacat instead of a typed reject reason | yes. Consumer: the decision dialog, changed in the same change | none yet |
-| 2026-12-16 | Notification `payment` can be null | yes. Consumer: `notification-list.tsx`, changed in the same change | none yet |
-| 2026-12-16 | `follow_up` loses `EXCESS_SHIPPED` | no reader of the value; `tracking.labels.ts` changes in the same change | none yet |
-| 2026-12-16 | `QCIssuePurpose`, `QCAttachmentOwnerType`, and `QCAttachmentDocumentType` get a value | no: the label maps of the web app change in the same change | none yet |
-| 2026-12-16 | All other response changes | no: additive | none yet |
+| 2026-12-16 | Count body: box entry, one lot per request | yes. Consumers: the count and correction dialogs, changed in the same change | [quantity](../../../plans/2026-12-16-qc-lot-quantity.md) |
+| 2026-12-16 | Decision: JSON → multipart, one lot per request, baris cacat instead of a typed reject reason | yes. Consumer: the decision dialog, changed in the same change | [quality](../../../plans/2026-12-16-qc-lot-quality-release.md) |
+| 2026-12-16 | Notification `payment` can be null | yes. Consumer: `notification-list.tsx`, changed in the same change | [quantity](../../../plans/2026-12-16-qc-lot-quantity.md) |
+| 2026-12-16 | `follow_up` loses `EXCESS_SHIPPED` | no reader of the value; `tracking.labels.ts` changes in the same change | [quantity](../../../plans/2026-12-16-qc-lot-quantity.md) |
+| 2026-12-16 | `QCIssuePurpose`, `QCAttachmentOwnerType`, and `QCAttachmentDocumentType` get a value | no: the label maps of the web app change in the same change | [quality](../../../plans/2026-12-16-qc-lot-quality-release.md) |
+| 2026-12-16 | All other response changes | no: additive | [quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md) |
 
 An open tab with the old bundle: its count answers 422 and its decision answers 400, and nothing is saved. Its bell can
 fail on a new row. The user must reload the tab. The integration API has no QC Incoming or notification endpoint.

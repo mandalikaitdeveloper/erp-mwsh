@@ -6,7 +6,7 @@ Design rules: `docs/DESIGN.md`. Pattern source: SAP Fiori for Web v1.154 through
 `apps/web/src/features/purchase/po/`, `apps/web/src/features/me/notification/`.
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-lot-inspection.md`.
 
-Status of every item in this file: planned (no plan yet). No route, list screen, or permission key is
+Status of every item in this file: planned ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). No route, list screen, or permission key is
 added. An interactive mockup is in `.design-board/qc-lot-inspection/mockup.html` (local only, not committed).
 This file wins when the two differ.
 

@@ -1,7 +1,7 @@
 # Gudang QC, Penyerahan, and QC documents (S3) — Data
 
 After the contract lock, the source of truth is `apps/api/prisma/schema.prisma` and the migrations of this change.
-Status of every item in this file: planned (no plan yet).
+Status of every item in this file: planned ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)).
 
 ## Model
 

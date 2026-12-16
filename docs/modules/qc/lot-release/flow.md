@@ -1,6 +1,6 @@
 # Gudang QC, Penyerahan, and QC documents (S3) — Flow
 
-Status of every item in this file: planned (no plan yet). The stock per step is in [data.md](data.md#stock-per-step).
+Status of every item in this file: planned ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)). The stock per step is in [data.md](data.md#stock-per-step).
 
 ## Way of a lot
 
