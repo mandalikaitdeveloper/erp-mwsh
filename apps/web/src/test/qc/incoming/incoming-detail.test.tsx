@@ -197,6 +197,26 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
 const countKeys = () => [PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "read"), poPermission(incoming.po.category, "receive")];
 const grantCount = (without?: string) => countKeys().filter((key) => key !== without).forEach((key) => heldPermissions.add(key));
 
+/** Every key of Terima Fisik (ui.md → Permission matrix). The server checks the same three. */
+const receiveKeys = () => [PERMISSIONS.qc.incomingReceive, poPermission(incoming.po.category, "read"), poPermission(incoming.po.category, "receive")];
+
+describe("IncomingDetailPage Terima Fisik (FS01)", () => {
+    it.each([0, 1, 2])("hides Terima Fisik without receive key %i", (missing) => {
+        incoming = arrival();
+        receiveKeys().filter((_, index) => index !== missing).forEach((key) => heldPermissions.add(key));
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Terima Fisik" })).toBeNull();
+        expect(screen.getByText("Menunggu petugas penerimaan mencatat barang yang tiba.")).toBeDefined();
+    });
+
+    it("shows Terima Fisik with all three receive keys", () => {
+        incoming = arrival();
+        receiveKeys().forEach((key) => heldPermissions.add(key));
+        renderDetail();
+        expect(screen.getByRole("button", { name: "Terima Fisik" })).toBeDefined();
+    });
+});
+
 describe("IncomingDetailPage count and decision actions", () => {
     it.each([0, 1, 2])("hides Hitung Kuantitas without count key %i", (missing) => {
         incoming = withLot(false);

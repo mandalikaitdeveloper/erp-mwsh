@@ -128,3 +128,24 @@ describe("From Hitung Kuantitas to Keputusan Kualitas (AC41, BR35)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+describe("An unknown count result holds the other writes of the page (ui.md → Uncertain save)", () => {
+  it("disables the attachment upload until the result is known", async () => {
+    const { count } = await openCount([...COUNT_KEYS, "qc:incoming:create"]);
+    count.mockRejectedValueOnce(new TypeError("Lost"));
+    enterCount();
+    click("Simpan Hitung");
+    const dialog = within(await screen.findByRole("dialog", { name: "Hitung Kuantitas" }));
+    await dialog.findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog.getAllByRole("button", { name: "Tutup" })[0]!);
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" })).getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Dokumen/ }), { button: 0 });
+    expect(screen.getByRole("button", { name: "Tambah Lampiran" })).toHaveProperty("disabled", true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Lampiran" })).toHaveProperty("disabled", false));
+  });
+});

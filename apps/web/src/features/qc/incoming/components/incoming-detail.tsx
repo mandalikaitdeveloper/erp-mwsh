@@ -70,7 +70,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const categoryRead = has(poPermission(category, "read"));
   const categoryReceive = has(poPermission(category, "receive"));
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
-  const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
+  const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryRead && categoryReceive;
   const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
   // The count and its correction show the PO, so the server also asks for the category read key (ui.md → Permission matrix).
   const countKeys = [PERMISSIONS.qc.incomingCount, poPermission(category, "read"), poPermission(category, "receive")];
@@ -231,7 +231,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
               <CardTitle className="text-sm font-bold">Dokumen kiriman</CardTitle>
               {attachmentWritable && (
                 <Can allOf={attachmentWriteKeys}>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
+                  <Button type="button" size="sm" variant="outline" disabled={count.uncertain} onClick={() => setDialog("attach")}>
                     <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
                   </Button>
                 </Can>
@@ -241,7 +241,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
               {attachments.some((file) => file.document_type === "PACKING_LIST") && (
                 <p className="text-sm text-muted-foreground">Gunakan packing list untuk mencocokkan rincian kemasan. Jumlah dokumen per item berasal dari surat jalan.</p>
               )}
-              <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
+              <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && !count.uncertain && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
             </CardContent>
           </Card>
         </TabsContent>
