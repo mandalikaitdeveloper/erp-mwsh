@@ -28,7 +28,7 @@ Purchasing about each shortage and surplus.
 - Outcome: each count shows its boxes and findings; the stock equals the counted goods;
   Purchasing sees the actual condition; each decision keeps its defect count.
 - Success signal: AC1–AC48 pass.
-- Non-goals: defect classes and special-level tests (phase 2, D10); a unit conversion from roll to
+- Non-goals: defect classes and special-level tests (phase 2, DEC10); a unit conversion from roll to
   PCS (user 2026-12-16: later); boxes with mixed items; a projection of findings to unopened
   boxes; an Incoming worklist by stage (A10); freight cost per shipment; a supplier claim or an
   invoice change for a difference; tightened or reduced AQL inspection; QC Berita Acara (own PRD row).
@@ -123,8 +123,8 @@ Practice:
   the public preview shows only the contents page.
 
 Weak points (told to the user):
-- W1: unopened boxes count as normal, so a shortage can be recorded too low. User kept it (D3).
-- W2: a surplus above 10% becomes stock before Purchasing sees it. User kept it (D11). Guards:
+- W1: unopened boxes count as normal, so a shortage can be recorded too low. User kept it (DEC3).
+- W2: a surplus above 10% becomes stock before Purchasing sees it. User kept it (DEC11). Guards:
   BR24, BR25, BR29, BR34.
 - W3: a typing error in the number of boxes can multiply the stock. Guard: BR25.
 
@@ -161,28 +161,28 @@ N = all physical boxes of the lot. T = tolerable deficiency.
 | BR2 | "Jumlah box dibuka" is required per lot | user 2026-12-16 | service, form | planned |
 | BR3 | A baris temuan belongs to one baris isi and holds a number of opened boxes (1 or more) and their contents (0 or more). The contents differ from "Isi per box" | user 2026-12-15 | service, form | planned |
 | BR4 | The normal boxes of a baris isi are its physical boxes minus its finding boxes minus its box sisa. The system computes them; QC cannot edit them | user 2026-12-16 ("diisi otomatis") | service, form | planned |
-| BR5 | With one baris isi, a Jumlah diterima that is not a multiple of "Isi per box" adds one box sisa with the remainder. QC can remove it when no such box exists. With two or more baris isi the system adds none; QC enters the partial box as its own baris isi | user 2026-12-16 (D8); ASSUMPTION A1 (removal, two or more lines) | service, form | planned |
-| BR6 | The counted quantity is the sum of boxes × contents over all normal, finding, and sisa boxes. Selisih = counted quantity − Jumlah diterima, also for an item with one lot | user 2026-12-15 (D2) | service | planned |
-| BR7 | A finding changes only the boxes that it names. An unopened box counts as normal | user 2026-12-15 (D3) | service | planned |
-| BR8 | The finding boxes of a baris isi are at most its physical boxes. All finding boxes are at most "Jumlah box dibuka", and the opened boxes are at most N | user 2026-12-16 (D2) | service, form | planned |
-| BR9 | The minimum number of opened boxes is ⌈√N⌉ + 1, and never more than N | IK.QC.01.01; user 2026-12-16 (D2) | pure calculation, form | planned |
+| BR5 | With one baris isi, a Jumlah diterima that is not a multiple of "Isi per box" adds one box sisa with the remainder. QC can remove it when no such box exists. With two or more baris isi the system adds none; QC enters the partial box as its own baris isi | user 2026-12-16 (DEC8); ASSUMPTION A1 (removal, two or more lines) | service, form | planned |
+| BR6 | The counted quantity is the sum of boxes × contents over all normal, finding, and sisa boxes. Selisih = counted quantity − Jumlah diterima, also for an item with one lot | user 2026-12-15 (DEC2) | service | planned |
+| BR7 | A finding changes only the boxes that it names. An unopened box counts as normal | user 2026-12-15 (DEC3) | service | planned |
+| BR8 | The finding boxes of a baris isi are at most its physical boxes. All finding boxes are at most "Jumlah box dibuka", and the opened boxes are at most N | user 2026-12-16 (DEC2) | service, form | planned |
+| BR9 | The minimum number of opened boxes is ⌈√N⌉ + 1, and never more than N | IK.QC.01.01; user 2026-12-16 (DEC2) | pure calculation, form | planned |
 | BR10 | Fewer opened boxes than the minimum need a typed reason. "Riwayat" shows the numbers and the reason | user 2026-12-16 | service, form | planned |
 | BR11 | A difference comes only from the box numbers and the baris temuan. The form has no SJ quantity and no field for a typed difference; the API refuses a typed counted quantity | user 2026-12-15, 2026-12-16 ("ditulis per box nya") | service, form | planned |
-| BR12 | The system writes the note of a difference from its causes: missing or extra boxes, and each finding. The difference itself needs no typed reason (BR24 can need one) | user 2026-12-15 (D5), 2026-12-16 (D11) | service | planned |
+| BR12 | The system writes the note of a difference from its causes: missing or extra boxes, and each finding. The difference itself needs no typed reason (BR24 can need one) | user 2026-12-15 (DEC5), 2026-12-16 (DEC11) | service | planned |
 | BR13 | A saved count keeps its lines unchanged. "Riwayat" shows them | user 2026-12-15 ("nanti akan dicatat"); S13 | service | planned |
 | BR14 | Koreksi Hitung uses the same entry (BR1–BR12) and keeps its one required "Alasan koreksi" | count-decision-ux BR12, BR13 | service, form | planned |
-| BR15 | Each lot is counted on its own, from boxes that hold only its item | user 2026-12-15 (D4) | form | planned |
+| BR15 | Each lot is counted on its own, from boxes that hold only its item | user 2026-12-15 (DEC4) | form | planned |
 
 ### Weight (unit `KG`)
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR16 | For a lot with unit `KG`, QC enters the net weight of every opened box; the system makes the baris temuan. A lot with another unit uses typed findings without a tolerance | user 2026-12-15 (D7), 2026-12-16 (existing units only); ASSUMPTION A5 | service, form | planned |
+| BR16 | For a lot with unit `KG`, QC enters the net weight of every opened box; the system makes the baris temuan. A lot with another unit uses typed findings without a tolerance | user 2026-12-15 (DEC7), 2026-12-16 (existing units only); ASSUMPTION A5 | service, form | planned |
 | BR17 | T comes from OIML R 87:2016 Table 1 for "Isi per box" (table below) | user 2026-12-16 ("ikuti saran gaya r 87") | pure calculation | planned |
-| BR18 | A weight that differs from "Isi per box" by at most T counts as "Isi per box" | user 2026-12-16 (D9) | service | planned |
-| BR19 | A weight that differs by more than T counts as the measured weight, so the whole difference counts | user 2026-12-16 (D9) | service | planned |
-| BR20 | A shortage above 2 × T also shows a strong warning | user 2026-12-16 (D9) | form, "Riwayat" | planned |
-| BR21 | When the average weight of the opened boxes of a baris isi is below "Isi per box", a warning shows. Stock does not change | user 2026-12-16 (D9) | form, "Riwayat" | planned |
+| BR18 | A weight that differs from "Isi per box" by at most T counts as "Isi per box" | user 2026-12-16 (DEC9) | service | planned |
+| BR19 | A weight that differs by more than T counts as the measured weight, so the whole difference counts | user 2026-12-16 (DEC9) | service | planned |
+| BR20 | A shortage above 2 × T also shows a strong warning | user 2026-12-16 (DEC9) | form, "Riwayat" | planned |
+| BR21 | When the average weight of the opened boxes of a baris isi is below "Isi per box", a warning shows. Stock does not change | user 2026-12-16 (DEC9) | form, "Riwayat" | planned |
 
 T per box: up to 50 g 9%; up to 100 g 4,5 g; up to 200 g 4,5%; up to 300 g 9 g; up to 500 g 3%;
 up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up to the next
@@ -192,23 +192,23 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR22 | A count or a Koreksi Hitung always adds its surplus to the PO item of the lot. A missing PO remainder or the 10% tolerance no longer refuses it | user 2026-12-16 (D11) | service | planned |
-| BR23 | A surplus within the PO remainder needs only the automatic note (BR12) | user 2026-12-16 (D11) | service, form | planned |
+| BR22 | A count or a Koreksi Hitung always adds its surplus to the PO item of the lot. A missing PO remainder or the 10% tolerance no longer refuses it | user 2026-12-16 (DEC11) | service | planned |
+| BR23 | A surplus within the PO remainder needs only the automatic note (BR12) | user 2026-12-16 (DEC11) | service, form | planned |
 | BR24 | A surplus above the PO remainder needs a typed reason | user 2026-12-16 ("alasan wajib diketik") | service, form | planned |
 | BR25 | A counted quantity above 110% of Jumlah diterima needs a confirmation that shows the quantity before and after. The typed reason of BR24 stays | user 2026-12-16 (confirmation); ASSUMPTION A2 (basis per lot) | service, form | planned |
-| BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (D12) | service, form | planned |
+| BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (DEC12) | service, form | planned |
 | BR27 | While a PO item still has an Open quantity, a count surplus does not lower its shippable quantity | user 2026-12-16 ("Boleh 7.200"); ASSUMPTION A4 (Open 0) | service | planned |
 
 ### Information for Purchasing
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR28 | PO Tracking shows "Ada kelebihan" when the received quantity of a PO item is above its net ordered quantity | user 2026-12-16 (D13) | service, page | planned |
-| BR29 | Above 110% of the net ordered quantity the flag reads "Kelebihan lebih dari 10%" instead | user 2026-12-16 (D11, D13) | service, page | planned |
+| BR28 | PO Tracking shows "Ada kelebihan" when the received quantity of a PO item is above its net ordered quantity | user 2026-12-16 (DEC13) | service, page | planned |
+| BR29 | Above 110% of the net ordered quantity the flag reads "Kelebihan lebih dari 10%" instead | user 2026-12-16 (DEC11, DEC13) | service, page | planned |
 | BR30 | PO Tracking shows "Ada kekurangan" for a PO item when all of these hold: a counted shipment is short, the item has no surplus in total, and the item still has a shippable quantity | user 2026-12-16 (total per item; cleared by a follow-up shipment or a closed remainder) | service, page | planned |
-| BR31 | The flags show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (D13); tracking BR17 | service, page | planned |
-| BR32 | The PO Tracking detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (D13) | service, page | planned |
-| BR33 | A shipment that QC did not count shows "Belum dihitung" and no Selisih, and it never counts as short | user 2026-12-16 (D13) | service, page | planned |
+| BR31 | The flags show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (DEC13); tracking BR17 | service, page | planned |
+| BR32 | The PO Tracking detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (DEC13) | service, page | planned |
+| BR33 | A shipment that QC did not count shows "Belum dihitung" and no Selisih, and it never counts as short | user 2026-12-16 (DEC13) | service, page | planned |
 | BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Tracking detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31 (ASSUMPTION A3) | service, page | planned |
 
 ### Quality
@@ -216,7 +216,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR35 | After a saved count, an actor who may decide continues to "Keputusan Kualitas" of the counted lots. The count and the decision stay two separate saves | user 2026-12-15 ("setelah hitung kuantiti hitung kualitas") | page | planned |
-| BR36 | A decision on a lot with a sampling plan needs "Jumlah cacat": a whole number from 0 to n unit. The quality sample is n unit; it is not the number of opened boxes | user 2026-12-15 (D6, D10) | service, form | planned |
+| BR36 | A decision on a lot with a sampling plan needs "Jumlah cacat": a whole number from 0 to n unit. The quality sample is n unit; it is not the number of opened boxes | user 2026-12-15 (DEC6, DEC10) | service, form | planned |
 | BR37 | Jumlah cacat at or below Ac recommends "Terima". At or above Re it recommends "Tolak seluruh lot" in red. QC makes the decision | user 2026-12-16; `docs/product-context.md` → Ac / Re | pure calculation, page | planned |
 | BR38 | "Terima" fills REJECT with Jumlah cacat and GOOD with the rest of HOLD. QC can change both. The reject reason is filled from the defect count | user 2026-12-16; ASSUMPTION A7 (filled reason) | form | planned |
 | BR39 | "Tolak seluruh lot" fills no quantity. The lot stays HOLD until QC rejects the whole lot, or sorts it and enters GOOD and REJECT | user 2026-12-16 | form | planned |
@@ -342,23 +342,23 @@ QA scope: report needed: black box AC1–AC48, white box BR1–BR43.
 
 ### Session 2026-12-15
 
-- Q: What are the sample boxes for? → A: the quantity; the quality test has its own sample (user; D1, D6)
+- Q: What are the sample boxes for? → A: the quantity; the quality test has its own sample (user; DEC1, DEC6)
 - Q: What is the normal content of a box? → A: the packing list (user)
-- Q: How does a finding change the total? → A: directly, without a projection to unopened boxes (user; D3)
+- Q: How does a finding change the total? → A: directly, without a projection to unopened boxes (user; DEC3)
 - Q: Who enters the form? → A: QC staff, in the quantity check form (user)
 - Q: An excess in a box? → A: added, with a note (user)
-- Q: Boxes with mixed items? → A: no, one item per box (user; D4)
-- Q: How does QC enter it? → A: normal boxes @ contents, and one line per finding, for example 1 box @ 28 (user; D2)
+- Q: Boxes with mixed items? → A: no, one item per box (user; DEC4)
+- Q: How does QC enter it? → A: normal boxes @ contents, and one line per finding, for example 1 box @ 28 (user; DEC2)
 
 ### Session 2026-12-16
 
 - Q: Who fills the normal boxes? → A: the system; "Jumlah box dibuka" is required (user)
 - Q: Fewer opened boxes than the minimum? → A: allowed, with a required reason (user)
-- Q: Weight tolerance? → A: the R 87 style (user; D9)
-- Q: Two phases, quantity and one AQL first, defect classes later? → A: yes (user; D10)
-- Q: More boxes than the packing list? → A: always added per item; above the PO remainder a typed reason (user; D11)
-- Q: `Terima Fisik` against the own shipment? → A: yes, and Purchasing sees a warning (user; D12)
-- Q: Which flags does Purchasing see? → A: shortage and surplus, and a bell for both (user; D13)
+- Q: Weight tolerance? → A: the R 87 style (user; DEC9)
+- Q: Two phases, quantity and one AQL first, defect classes later? → A: yes (user; DEC10)
+- Q: More boxes than the packing list? → A: always added per item; above the PO remainder a typed reason (user; DEC11)
+- Q: `Terima Fisik` against the own shipment? → A: yes, and Purchasing sees a warning (user; DEC12)
+- Q: Which flags does Purchasing see? → A: shortage and surplus, and a bell for both (user; DEC13)
 - Q: Can QC type a difference directly? → A: no, per box in a baris temuan (user)
 - Q: The form after a "Tolak" recommendation? → A: red text "Tolak seluruh lot"; the lot stays HOLD until QC chooses (user)
 - Q: Laut 7.200 after Udara was counted +60? → A: allowed (user)
@@ -383,13 +383,67 @@ Assumptions:
 - ASSUMPTION A9: two slices, each with its own plan: quantity with Purchasing, then quality
 - ASSUMPTION A10: the Incoming worklist by stage of the PRD idea stays out; the list has a status filter
 
+### Decision log
+
+`DEC` numbers name the decisions of the sessions above. `D11`–`D14` in `Abuse cases` are backend rule IDs.
+
+| # | Decision | Not chosen, and why |
+|---|---|---|
+| DEC1 | The sample boxes serve the quantity count | One sample for quantity and quality: the two checks have different sample sizes |
+| DEC2 | Base = Jumlah diterima. QC enters Isi per box, Jumlah box fisik, Jumlah box dibuka, and one line per finding. The rest is computed | Filling the number of boxes from the packing list: it hides missing boxes |
+| DEC3 | A finding changes the total directly | A projection to the unopened boxes: refused by the user. The recorded shortage can be too low (W1) |
+| DEC4 | One item per box, checked per item | Mixed boxes |
+| DEC5 | The difference and its note are automatic. "Manual" means a baris temuan, not a typed difference | A typed difference: it has no box as evidence |
+| DEC6 | The visual check counts the quantity. The quality test has its own sample (n unit) | - |
+| DEC7 | Units: `PCS`, plastic roll, `KG`. A roll uses the stock unit that ERP has now | A conversion from roll to PCS: later, as its own change |
+| DEC8 | The last, partly filled box is an automatic line | - |
+| DEC9 | Weight tolerance in the style of OIML R 87. Within T: no change. Beyond T: the whole difference | A fixed percentage for all weights |
+| DEC10 | Phase 1: quantity, and one AQL with a defect count. Phase 2: defect classes and special-level tests | Everything at once |
+| DEC11 | A surplus is always added per PO item. Above the PO remainder: a typed reason. Above 10%: also a mark for Purchasing | Refusing it, as SAP does by default: the goods are already in the warehouse |
+| DEC12 | `Terima Fisik` compares each shipment with its own quantity | The PO remainder: a surplus by air would block the goods that come by sea |
+| DEC13 | Purchasing sees shortage and surplus flags, the detail per shipment, and a bell for both | Numbers in the list flag: one PO can mix `PCS` and `KG`. Two flags for +60 and −30 of one item: the shortage flag would never clear |
+
+### Original request
+
+Stakeholder note of 2026-12-15, about the dialog "Terima Fisik ke Gudang QC" of a lot of 70.000 Pcs
+KARTU GARANSI:
+
+> box sampel 1 2 3 di hitung kualitas. kalo sudah sesuai centang, kalo ga sesuai langsung tulis
+> actualnya, masio 29 gaapa nanti itung langsung di quantitynya -1. jadi nanti isi formnya jumlah kolom
+> berdasarkan matriks yang digunakan. misalnya uji visual butuh berapa box maka yang ditampilkan berapa.
+> misal kalo ada ketidaksesuaian nanti akan dicatat. lalu nanti akan dihitung otomatis berdasarkan temuan
+> itu. langsung tulis simpan hitung. gaperlu nulis sj dan selisih. setelah hitung kuantiti hitung kualitas
+
 ## Ready
 
 Ready: not yet. The Ready stop waits for the user (`feature-discovery` step 7).
 
-To continue in another session: ask the user to confirm A1–A10, then the Ready question. After a yes,
-write the date here, set the PRD row to `ready`, and write `ui.md` (`feature-design` step 6 part A).
-The user approved the push of this draft on 2026-12-16; a later push needs a new approval.
+### Continue in another session
+
+State on 2026-12-16: the discovery draft is written; no design, plan, or code exists. The branch is
+`feature/qc-lot-inspection`. This README holds every decision; the chat history is not needed.
+
+| Step | Action |
+|---|---|
+| 1 | `git fetch origin`, then `git switch feature/qc-lot-inspection` |
+| 2 | Set `git config user.email` to a registered address (`docs/team.md`), then run `bun run team:whoami` |
+| 3 | Start a new agent session in the repo and send the prompt below |
+| 4 | Ask the user to confirm or change A1–A10, then ask the Ready question |
+| 5 | After a yes: write the date above, set the PRD row to `ready`, commit, and write the `ui.md` requirements (`feature-design` step 6 part A) |
+| 6 | Design, plan, Codex review, start bundle; then slice 1, then slice 2 |
+
+Prompt:
+
+```text
+Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
+Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
+Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
+Mulai dari step 4: jelaskan asumsi A1-A10 ke saya, lalu tanya Ready.
+```
+
+- Only A1–A10, the Ready question, and the open questions below are undecided.
+- The user approved the push of this draft on 2026-12-16. A later push needs a new approval.
+- The commit `c9700f829` and the IQC app repo exist only on the first device. The work does not need them.
 
 ## Open questions
 
