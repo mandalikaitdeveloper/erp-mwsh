@@ -116,14 +116,14 @@ describe("useAttachmentUpload", () => {
         expect(sent).toEqual([KEY_1, KEY_1]);
     });
 
-    it("refreshes the Incoming lists and details after a Berita Acara of a HOLD", async () => {
+    it("refreshes the Incoming lists and details, and the lots of Penyerahan, after a Berita Acara of a HOLD", async () => {
         const { invalidate, wrapper } = setupQueryClient();
         const { result } = renderHook(() => useAttachmentUpload("DECISION", "qcd-1"), { wrapper });
         await act(async () => {
             await result.current.mutateAsync({ file, title: "BA", expected_version: 4, selection_id: SELECTION });
         });
         expect(vi.mocked(attachmentService.upload).mock.calls.map(([type, slug]) => [type, slug])).toEqual([["DECISION", "qcd-1"]]);
-        expect(invalidatedKeys(invalidate)).toEqual(keySet([["qc.incoming", "list"], ["qc.incoming", "detail"]]));
+        expect(invalidatedKeys(invalidate)).toEqual(keySet([["qc.incoming", "list"], ["qc.incoming", "detail"], ["qc.penyerahan", "lots"]]));
     });
 
     it("reloads the owner on 409; the retry with the reloaded version sends a new key", async () => {

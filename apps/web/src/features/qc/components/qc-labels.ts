@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { QCAttachmentDocumentType } from "@erp/shared/enums";
 import type { QCSamplingPlanNotApplicableDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCPenyerahanStatusDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import type {
   QCAttachmentDocumentTypeDTO,
   QCAuditEventTypeDTO,
@@ -47,6 +48,12 @@ export const LOT_QUALITY_STATUS: Record<QCLotQualityStatusDTO, StatusLabel> = {
   HOLD: { label: "HOLD", tone: "warning" },
   RELEASE: { label: "RELEASE", tone: "success" },
   REJECT: { label: "REJECT", tone: "destructive" },
+};
+
+// A Penyerahan posts at once, so a document is handed over or reversed (lot-release BR17, BR19).
+export const PENYERAHAN_STATUS: Record<QCPenyerahanStatusDTO, StatusLabel> = {
+  RECEIVED: { label: "Diserahkan", tone: "success" },
+  REVERSED: { label: "Dibatalkan", tone: "destructive" },
 };
 
 export const ISSUE_STATUS: Record<QCIssueStatusDTO, StatusLabel> = {

@@ -6,6 +6,7 @@ import type { QCAttachmentDocumentTypeDTO, QCAttachmentOwnerTypeDTO } from "@erp
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
 import { qcIssueKeys } from "../issue/issue.queries";
+import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
 import * as attachmentService from "./attachment.service";
 
 // An attachment change raises the owner version: refresh the owner detail and its lists.
@@ -13,7 +14,7 @@ const OWNER_KEYS: Record<QCAttachmentOwnerTypeDTO, (slug: string) => QueryKey[]>
   INCOMING: (slug) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)],
   ISSUE: (slug) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug)],
   // The slug names the HOLD, and its Incoming is not known here.
-  DECISION: () => [qcIncomingKeys.lists(), qcIncomingKeys.details()],
+  DECISION: () => [qcIncomingKeys.lists(), qcIncomingKeys.details(), qcPenyerahanKeys.lots()],
 };
 
 // The hook arguments (ownerType, ownerSlug) set the request path. The hook owns idempotency_key
