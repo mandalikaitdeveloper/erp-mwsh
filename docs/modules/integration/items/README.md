@@ -264,6 +264,7 @@ SA hand-off note (2026-12-17):
   tests), BR17 (operating rule, Rollout), BR18 (covered by AC1, AC9, AC16 reading only item rows), BR20 and BR21 (docs).
   Every rule that refuses has a negative AC (AC5, AC7, AC12, AC14, AC15, AC18, AC20, AC22).
 - SA executor: this session (Claude Opus 5.5).
+- GitHub: milestone #84; phase issues SA #979, ARC #980, BE #981, FE #982, QA #983.
 - Open questions for ARC: the shape of the new catalog cursor payload (BR3); where the managed-outlet check lives for
   the item ledger (`lockOutletsForStockWrite` is in `lib/stock-ledger.ts`); the movement-id lookup across two ledgers (BR14).
 
