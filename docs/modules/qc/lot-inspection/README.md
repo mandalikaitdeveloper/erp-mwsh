@@ -27,7 +27,7 @@ Purchasing about each shortage and surplus.
 - Who has it: QC staff, RM warehouse staff, Purchasing staff.
 - Outcome: each count shows its boxes and findings; the stock equals the counted goods;
   Purchasing sees the actual condition; each decision keeps its defect count.
-- Success signal: AC1–AC48 pass.
+- Success signal: AC1–AC49 pass.
 - Non-goals: defect classes and special-level tests (phase 2, DEC10); a unit conversion from roll to
   PCS (user 2026-12-16: later); boxes with mixed items; a projection of findings to unopened
   boxes; an Incoming worklist by stage (A10); freight cost per shipment; a supplier claim or an
@@ -54,6 +54,24 @@ UI words stay Indonesian. `docs/product-context.md` gets the new terms with the 
 
 ## Codebase findings
 
+Base branch (found 2026-12-16, after A1–A10):
+- The findings below come from `main` at `0fc278f2e`. `origin/staging` is 2.503 commits ahead of it, and
+  `main` is its ancestor.
+- On `staging`, every job branch except `hotfix/` starts from `staging` and targets it
+  (`docs/ai-development-flow.md` §2.0.1 there). `AGENTS.md` on `main` still says `main` only.
+- `origin/feature/item-s4-2-qc` (197 commits ahead of `staging`, not merged) moves PO and QC to items. Its
+  rules are in `docs/modules/purchase/po-qc-items/README.md` (PQ = its BR numbers).
+
+| PQ rule there | Effect on this README |
+|---|---|
+| The three 10% guards are unchanged (`incoming.service.ts:860-862`, `:1164-1165`, `:1389-1390` there) | BR22–BR27 stay needed |
+| PQ BR14, BR38, BR40: `Terima Fisik` posts GOOD at the QC Warehouse; `Penyerahan` moves it to the main Warehouse | The stock of AC23 and AB8 is at the QC Warehouse, not at the destination |
+| PQ BR45: a count correction is refused while the lot has a `Penyerahan` | A new limit of BR14 |
+| PQ BR6–BR9: a PO line has its own unit, the item unit or a unit of its conversion; QC counts in the line unit | DEC7: a unit conversion exists there. BR16 reads the line unit |
+| PQ BR15: an FG item is whole, and an RM item has at most 2 decimals, in the item unit | A measured weight must pass this check (BR19) |
+| PQ BR16: the AQL lot quantity is in `PCS`, also when the line unit is not `PCS` | Open question: Jumlah cacat is in `PCS`, REJECT in the line unit (BR38) |
+| PQ BR3: old rows are hidden on `staging` | A6 and BR43 cover item lots only |
+
 Quantity count:
 - Exists: the reference quantity is the SJ quantity for an item with one lot, else the received
   quantity (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1300`, `:1311`).
@@ -77,6 +95,8 @@ Over-receipt guard:
   (`purchase/tracking/tracking.shared.ts:169`; `purchase.coverage.shared.ts:230`). A count surplus
   lowers it. The finished production batches also limit it (`tracking.service.ts:1124`).
 - Exists: a new shipment needs an active PO (`tracking.service.ts:1395`).
+- Exists: a completed PO cannot be amended (`purchase/po/amend/amend.service.ts:125`). Goods that
+  arrive after an item has no Open quantity need a new PO (A4).
 - Exists: a remainder cancel takes at most the arrival room (`purchase/po/po.service.ts:1712-1727`), so
   received goods are never cancelled.
 - Exists: tests pin the current guard (`incoming.receive.test.ts:124`,
@@ -129,7 +149,7 @@ Weak points (told to the user):
 - W3: a typing error in the number of boxes can multiply the stock. Guard: BR25.
 
 Recommendation: two slices. Slice 1 = quantity, surplus, and Purchasing (BR1–BR34, BR43), because
-the Purchasing flags replace the removed refusal. Slice 2 = quality (BR35–BR42).
+the Purchasing flags replace the removed refusal. Slice 2 = quality (BR35–BR42, BR44).
 
 ## Actors and permissions
 
@@ -161,7 +181,7 @@ N = all physical boxes of the lot. T = tolerable deficiency.
 | BR2 | "Jumlah box dibuka" is required per lot | user 2026-12-16 | service, form | planned |
 | BR3 | A baris temuan belongs to one baris isi and holds a number of opened boxes (1 or more) and their contents (0 or more). The contents differ from "Isi per box" | user 2026-12-15 | service, form | planned |
 | BR4 | The normal boxes of a baris isi are its physical boxes minus its finding boxes minus its box sisa. The system computes them; QC cannot edit them | user 2026-12-16 ("diisi otomatis") | service, form | planned |
-| BR5 | With one baris isi, a Jumlah diterima that is not a multiple of "Isi per box" adds one box sisa with the remainder. QC can remove it when no such box exists. With two or more baris isi the system adds none; QC enters the partial box as its own baris isi | user 2026-12-16 (DEC8); ASSUMPTION A1 (removal, two or more lines) | service, form | planned |
+| BR5 | With one baris isi, a Jumlah diterima that is not a multiple of "Isi per box" adds one box sisa with the remainder. QC can remove it when no such box exists. With two or more baris isi the system adds none; QC enters the partial box as its own baris isi | user 2026-12-16 (DEC8); user 2026-12-16 (A1: removal, two or more lines) | service, form | planned |
 | BR6 | The counted quantity is the sum of boxes × contents over all normal, finding, and sisa boxes. Selisih = counted quantity − Jumlah diterima, also for an item with one lot | user 2026-12-15 (DEC2) | service | planned |
 | BR7 | A finding changes only the boxes that it names. An unopened box counts as normal | user 2026-12-15 (DEC3) | service | planned |
 | BR8 | The finding boxes of a baris isi are at most its physical boxes. All finding boxes are at most "Jumlah box dibuka", and the opened boxes are at most N | user 2026-12-16 (DEC2) | service, form | planned |
@@ -177,7 +197,7 @@ N = all physical boxes of the lot. T = tolerable deficiency.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR16 | For a lot with unit `KG`, QC enters the net weight of every opened box; the system makes the baris temuan. A lot with another unit uses typed findings without a tolerance | user 2026-12-15 (DEC7), 2026-12-16 (existing units only); ASSUMPTION A5 | service, form | planned |
+| BR16 | For a lot with unit `KG`, QC enters the net weight of every opened box; the system makes the baris temuan. A lot with another unit uses typed findings without a tolerance | user 2026-12-15 (DEC7), 2026-12-16 (existing units only); user 2026-12-16 (A5) | service, form | planned |
 | BR17 | T comes from OIML R 87:2016 Table 1 for "Isi per box" (table below) | user 2026-12-16 ("ikuti saran gaya r 87") | pure calculation | planned |
 | BR18 | A weight that differs from "Isi per box" by at most T counts as "Isi per box" | user 2026-12-16 (DEC9) | service | planned |
 | BR19 | A weight that differs by more than T counts as the measured weight, so the whole difference counts | user 2026-12-16 (DEC9) | service | planned |
@@ -195,9 +215,9 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR22 | A count or a Koreksi Hitung always adds its surplus to the PO item of the lot. A missing PO remainder or the 10% tolerance no longer refuses it | user 2026-12-16 (DEC11) | service | planned |
 | BR23 | A surplus within the PO remainder needs only the automatic note (BR12) | user 2026-12-16 (DEC11) | service, form | planned |
 | BR24 | A surplus above the PO remainder needs a typed reason | user 2026-12-16 ("alasan wajib diketik") | service, form | planned |
-| BR25 | A counted quantity above 110% of Jumlah diterima needs a confirmation that shows the quantity before and after. The typed reason of BR24 stays | user 2026-12-16 (confirmation); ASSUMPTION A2 (basis per lot) | service, form | planned |
+| BR25 | A counted quantity above 110% of Jumlah diterima needs a confirmation that shows the quantity before and after. The typed reason of BR24 stays | user 2026-12-16 (confirmation); user 2026-12-16 (A2: basis per lot) | service, form | planned |
 | BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (DEC12) | service, form | planned |
-| BR27 | While a PO item still has an Open quantity, a count surplus does not lower its shippable quantity | user 2026-12-16 ("Boleh 7.200"); ASSUMPTION A4 (Open 0) | service | planned |
+| BR27 | While a PO item still has an Open quantity, a count surplus does not lower its shippable quantity | user 2026-12-16 ("Boleh 7.200"); user 2026-12-16 (A4: Open 0) | service | planned |
 
 ### Information for Purchasing
 
@@ -209,7 +229,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR31 | The flags show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (DEC13); tracking BR17 | service, page | planned |
 | BR32 | The PO Tracking detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (DEC13) | service, page | planned |
 | BR33 | A shipment that QC did not count shows "Belum dihitung" and no Selisih, and it never counts as short | user 2026-12-16 (DEC13) | service, page | planned |
-| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Tracking detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31 (ASSUMPTION A3) | service, page | planned |
+| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Tracking detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | planned |
 
 ### Quality
 
@@ -218,17 +238,18 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR35 | After a saved count, an actor who may decide continues to "Keputusan Kualitas" of the counted lots. The count and the decision stay two separate saves | user 2026-12-15 ("setelah hitung kuantiti hitung kualitas") | page | planned |
 | BR36 | A decision on a lot with a sampling plan needs "Jumlah cacat": a whole number from 0 to n unit. The quality sample is n unit; it is not the number of opened boxes | user 2026-12-15 (DEC6, DEC10) | service, form | planned |
 | BR37 | Jumlah cacat at or below Ac recommends "Terima". At or above Re it recommends "Tolak seluruh lot" in red. QC makes the decision | user 2026-12-16; `docs/product-context.md` → Ac / Re | pure calculation, page | planned |
-| BR38 | "Terima" fills REJECT with Jumlah cacat and GOOD with the rest of HOLD. QC can change both. The reject reason is filled from the defect count | user 2026-12-16; ASSUMPTION A7 (filled reason) | form | planned |
+| BR38 | "Terima" fills REJECT with Jumlah cacat and GOOD with the rest of HOLD. QC can change both. The reject reason is filled from the defect count | user 2026-12-16; user 2026-12-16 (A7: filled reason) | form | planned |
 | BR39 | "Tolak seluruh lot" fills no quantity. The lot stays HOLD until QC rejects the whole lot, or sorts it and enters GOOD and REJECT | user 2026-12-16 | form | planned |
-| BR40 | A decision against the recommendation needs a typed reason. Against "Terima": REJECT differs from Jumlah cacat. Against "Tolak seluruh lot": GOOD is above 0 | user 2026-12-16 | service, form | planned |
+| BR40 | A decision against the recommendation needs a typed reason. Against "Terima": the total REJECT of the lot differs from Jumlah cacat. Against "Tolak seluruh lot": the total GOOD of the lot is above 0 | user 2026-12-16 | service, form | planned |
 | BR41 | The decision stores Jumlah cacat, the recommendation, and the reason with its sampling plan. They never change, and "Riwayat" shows them | user 2026-12-16; sampling-standard BR12 | service | planned |
 | BR42 | A lot without a sampling plan has no Jumlah cacat and no recommendation; QC enters GOOD and REJECT as today | sampling-standard BR13 | service, form | planned |
+| BR44 | The first decision of a lot carries Jumlah cacat. A later decision on the rest of HOLD shows it and does not ask for it again, unless the first decision was corrected | user 2026-12-16 (A8) | service, form | planned |
 
 ### Release
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR43 | Every lot that is not counted at the release uses the new count. A count from before the release shows without lines | ASSUMPTION A6 | service, page | planned |
+| BR43 | Every lot that is not counted at the release uses the new count. A count from before the release shows without lines | user 2026-12-16 (A6) | service, page | planned |
 
 ### Rules of other modules that this change replaces
 
@@ -300,8 +321,9 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 | AC46 | BR40 | Given 9 defects, when QC enters GOOD 991 and REJECT 9 without a reason, then the reason field shows an error. Given 3 defects and GOOD 1.000, then the same error shows | Incoming | API test + FE UI test |
 | AC47 | BR41 | Given the decision of AC46 with the reason "Sudah disortir", when a reader opens "Riwayat", then it shows 9 of 80, "Tolak seluruh lot", and the reason. A later change of the default standard does not change it | Incoming | API test |
 | AC48 | BR42, BR43 | Given a `KG` lot that was received before the release and not counted, then the new count form shows, and its decision has no Jumlah cacat. A count from before the release shows its quantity and no lines | Incoming | API test + QA black box |
+| AC49 | BR44, BR40 | Given the lot of AC42 with 3 defects, when QC saves GOOD 597 and REJECT 3, then HOLD is 400. The next decision shows 3 of 80, has no Jumlah cacat field, and saves GOOD 400 without a typed reason | Incoming | API test + FE UI test |
 
-QA scope: report needed: black box AC1–AC48, white box BR1–BR43.
+QA scope: report needed: black box AC1–AC49, white box BR1–BR44.
 
 ## Abuse cases
 
@@ -326,17 +348,17 @@ QA scope: report needed: black box AC1–AC48, white box BR1–BR43.
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | user 2026-12-15, 2026-12-16 |
 | C2 | Actors, permissions, scope | Clear | existing keys; A3 for the bell |
-| C3 | Scope and non-goals | Partial | A9 (two slices), A10 (worklist) |
-| C4 | Rules and examples | Clear | BR1–BR43, AC1–AC48 |
+| C3 | Scope and non-goals | Clear | A9 (two slices), A10 (worklist) |
+| C4 | Rules and examples | Clear | BR1–BR44, AC1–AC49 |
 | C5 | Data, lifecycle, delete strategy | Clear | posted counts and decisions never change (BR13, BR41, S13) |
-| C6 | States and transitions | Partial | A4 (Open quantity 0 through a surplus), A8 (second decision); the plan of a lot stays bound to what QC saw (simplify BR14) |
+| C6 | States and transitions | Clear | A4 (Open quantity 0 through a surplus), A8 (second decision); the plan of a lot stays bound to what QC saw (simplify BR14) |
 | C7 | UX flow and list mode | Clear | user 2026-12-15 (form); no new list screen, the existing lists keep their mode |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB8 |
 | C9 | Integrations and background work | N/A | no job, file, or sheet changes; the bell row is written in the count transaction |
 | C10 | Non-functional, privacy, compliance | Clear | existing limit of 100 lots per count; no personal data; no new export |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; the replaced rules table |
 | C12 | Terminology | Clear | Terms |
-| C13 | Completion signal | Clear | AC1–AC48 |
+| C13 | Completion signal | Clear | AC1–AC49 |
 
 ## Clarifications
 
@@ -370,18 +392,18 @@ QA scope: report needed: black box AC1–AC48, white box BR1–BR43.
 - Q: A guard against a typing error above 10%? → A: a confirmation with the quantity before and after (user)
 - Roster: inline; positions SA, ARC, BE, FE, QA = Kujangga; doc and code reviewer `codex:gpt-6.1-sol`, effort high; contract, be, and fe executor = this session (`claude:opus-5-5`); finish = stop before push; GitHub tracking = no (user)
 
-Assumptions:
+Assumptions A1–A10, explained with examples and confirmed by the user on 2026-12-16 ("Setuju semua"):
 
-- ASSUMPTION A1: the box sisa can be removed, and it is automatic only with one baris isi → BR5
-- ASSUMPTION A2: the 110% of the confirmation is measured per lot against Jumlah diterima → BR25
-- ASSUMPTION A3: the bell goes to the recipients of the payment bell, one notification per save; a Koreksi Hitung with another result sends one too → BR34
-- ASSUMPTION A4: a PO item without an Open quantity takes no new shipment, as today, also when a surplus or a closed remainder took it to 0 → BR27
-- ASSUMPTION A5: QC enters the net weight with at most 2 decimals, as every quantity today → BR16
-- ASSUMPTION A6: lots that wait for a count at the release use the new form → BR43
-- ASSUMPTION A7: the reject reason after "Terima" is filled, for example "3 cacat dari 80 unit" → BR38
-- ASSUMPTION A8: the defect count belongs to the first decision of a lot. A later decision on the rest of HOLD shows it and does not ask again, unless the first decision was corrected
-- ASSUMPTION A9: two slices, each with its own plan: quantity with Purchasing, then quality
-- ASSUMPTION A10: the Incoming worklist by stage of the PRD idea stays out; the list has a status filter
+- A1: the box sisa can be removed, and it is automatic only with one baris isi → BR5
+- A2: the 110% of the confirmation is measured per lot against Jumlah diterima → BR25
+- A3: the bell goes to the recipients of the payment bell, one notification per save; a Koreksi Hitung with another result sends one too → BR34
+- A4: a PO item without an Open quantity takes no new shipment, as today, also when a surplus or a closed remainder took it to 0 → BR27
+- A5: QC enters the net weight with at most 2 decimals, as every quantity today → BR16
+- A6: lots that wait for a count at the release use the new form → BR43
+- A7: the reject reason after "Terima" is filled, for example "3 cacat dari 80 unit" → BR38
+- A8: the defect count belongs to the first decision of a lot. A later decision on the rest of HOLD shows it and does not ask again, unless the first decision was corrected → BR44
+- A9: two slices, each with its own plan: quantity with Purchasing, then quality
+- A10: the Incoming worklist by stage of the PRD idea stays out; the list has a status filter
 
 ### Decision log
 
@@ -420,7 +442,7 @@ Ready: not yet. The Ready stop waits for the user (`feature-discovery` step 7).
 
 ### Continue in another session
 
-State on 2026-12-16: the discovery draft is written; no design, plan, or code exists. The branch is
+State on 2026-12-16: the discovery is written and A1–A10 are confirmed; no design, plan, or code exists. The branch is
 `feature/qc-lot-inspection`. This README holds every decision; the chat history is not needed.
 
 | Step | Action |
@@ -428,7 +450,7 @@ State on 2026-12-16: the discovery draft is written; no design, plan, or code ex
 | 1 | `git fetch origin`, then `git switch feature/qc-lot-inspection` |
 | 2 | Set `git config user.email` to a registered address (`docs/team.md`), then run `bun run team:whoami` |
 | 3 | Start a new agent session in the repo and send the prompt below |
-| 4 | Ask the user to confirm or change A1–A10, then ask the Ready question |
+| 4 | Ask the user to move the branch to the base `staging` (Codebase findings → Base branch). After a yes, merge `origin/staging`, start a new session, and update the findings, BR14, BR16, BR19, BR38, BR43, AC23, and AB8. Then ask the Ready question |
 | 5 | After a yes: write the date above, set the PRD row to `ready`, commit, and write the `ui.md` requirements (`feature-design` step 6 part A) |
 | 6 | Design, plan, Codex review, start bundle; then slice 1, then slice 2 |
 
@@ -438,15 +460,17 @@ Prompt:
 Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
 Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
 Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
-Mulai dari step 4: jelaskan asumsi A1-A10 ke saya, lalu tanya Ready.
+Mulai dari step 4: dasar branch dan pertanyaan yang masih terbuka.
 ```
 
-- Only A1–A10, the Ready question, and the open questions below are undecided.
+- Only the open questions below and the Ready question are undecided.
 - The user approved the push of this draft on 2026-12-16. A later push needs a new approval.
 - The commit `c9700f829` and the IQC app repo exist only on the first device. The work does not need them.
 
 ## Open questions
 
+- Move this branch to the base `staging`? — owner: user, blocks: Ready
+- A lot whose line unit is not `PCS`: how does Jumlah cacat (`PCS`) fill REJECT (line unit)? — owner: user, blocks: Ready
 - How does an old web tab that still sends the old count body behave after the deploy? — owner: ARC, blocks: `api.md`
 - A remainder cancel and a shipment read different limits after a surplus (7.140 and 7.200 in AC30). How does the PO Tracking detail show both? — owner: ARC, blocks: `api.md`, `ui.md`
 - Does the production batch limit (`tracking.service.ts:1124`) also need BR27? — owner: ARC, blocks: `api.md`
