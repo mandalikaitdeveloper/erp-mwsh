@@ -13,9 +13,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }) }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "aaaaaaaa-0000-4000-8000-000000000009", email: "kepala.qc@example.com" } }) }));
-vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn(), count: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming-count.service", () => ({ count: vi.fn() }));
 vi.mock("@/features/qc/issue/issue.service", () => ({ detail: vi.fn(), settle: vi.fn() }));
 
+import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as issueService from "@/features/qc/issue/issue.service";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
@@ -97,14 +99,14 @@ describe("IncomingDetailPage dialog session", () => {
     it("keeps Keputusan Kualitas open when a count from a closed Hitung Kuantitas completes", async () => {
         vi.mocked(incomingService.detail).mockResolvedValue(incoming);
         const count = pending<ResponseQCIncomingDTO>();
-        vi.mocked(incomingService.count).mockReturnValueOnce(count.promise);
+        vi.mocked(incomingCountService.count).mockReturnValueOnce(count.promise);
         const { wrapper } = setupQueryClient();
         render(<IncomingDetailPage slug="inc-1" />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: "Hitung Kuantitas" }));
         fireEvent.click(within(openDialog()).getByRole("radio", { name: "Sesuai SJ" }));
         fireEvent.click(within(openDialog()).getByRole("button", { name: "Simpan Hitung" }));
-        await waitFor(() => expect(incomingService.count).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(incomingCountService.count).toHaveBeenCalledTimes(1));
 
         fireEvent.click(within(openDialog()).getByRole("button", { name: "Batal" }));
         fireEvent.click(screen.getByRole("button", { name: "Keputusan Kualitas" }));
@@ -126,7 +128,7 @@ describe("IncomingDetailPage dialog session", () => {
             timeline: [], attachments: [],
         });
         vi.mocked(incomingService.detail).mockResolvedValueOnce(first).mockResolvedValueOnce(refreshed);
-        vi.mocked(incomingService.count)
+        vi.mocked(incomingCountService.count)
             .mockRejectedValueOnce(new ApiClientError(409, "Lot ini sudah dihitung. Gunakan Koreksi pada riwayat lot."))
             .mockResolvedValueOnce(refreshed);
         const { wrapper } = setupQueryClient();
@@ -137,15 +139,15 @@ describe("IncomingDetailPage dialog session", () => {
         const initialChoices = dialog.getAllByRole("radio", { name: "Sesuai SJ" });
         fireEvent.click(initialChoices[0]!);
         fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
-        await waitFor(() => expect(incomingService.count).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(incomingCountService.count).toHaveBeenCalledTimes(1));
         expect(await dialog.findByText("Lot ini sudah dihitung. Gunakan Koreksi pada riwayat lot.")).toBeDefined();
         await waitFor(() => expect(dialog.queryByRole("group", { name: /LOT-1/ })).toBeNull());
 
         const remaining = dialog.getByRole("radio", { name: "Sesuai SJ" });
         fireEvent.click(remaining);
         fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
-        await waitFor(() => expect(incomingService.count).toHaveBeenCalledTimes(2));
-        expect(vi.mocked(incomingService.count).mock.calls[1]?.[1].count_items).toEqual([
+        await waitFor(() => expect(incomingCountService.count).toHaveBeenCalledTimes(2));
+        expect(vi.mocked(incomingCountService.count).mock.calls[1]?.[1].count_items).toEqual([
             { lot_slug: "lot-2", expected_lot_version: 2, matches_sj: true },
         ]);
     });

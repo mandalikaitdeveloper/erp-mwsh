@@ -14,19 +14,17 @@ import { apiErrorCode } from "@/lib/api";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { decisionReloadMessage, isDecisionPlanFieldError } from "../incoming-errors";
-import { useIncomingSamplingPlans } from "../use.incoming";
+import { useIncomingSamplingPlans } from "../use.incoming-decide";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
 import {
   buildDecisionItems, decisionGoodAfterReject, type DecisionPlanChoice, type DecisionRow, type DecisionValues,
-} from "../incoming-forms";
+} from "../incoming-decision-forms";
 import {
   decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameVersionPlans, settleChoice, type VersionReads,
 } from "../incoming-decision-plans";
 import { useDecisionRefresh } from "../use.incoming-decision-refresh";
 import { DecisionStandardField, LotStandardField } from "./incoming-decision-standard";
 import { DecisionPlanAlert, DecisionStatusNotice } from "./incoming-decision-status";
-// The detail page shows the same uncertain-outcome notice as the dialog.
-export { DecisionStatusNotice };
 import { DecisionLotFieldset } from "./incoming-decision-lot";
 import { useStandardSearch } from "./incoming-sampling-standard-combobox";
 import { applyQCIssues, showQCApiError } from "../../qc-form";

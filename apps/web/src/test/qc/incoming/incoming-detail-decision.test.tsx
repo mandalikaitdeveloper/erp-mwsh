@@ -12,8 +12,9 @@ import { actAsOwnUserAtom, actAsTokenAtom, currentUserAtom } from "@/features/au
 import { registerAuthBridge } from "@/features/auth/auth.bridge";
 import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import * as service from "@/features/qc/incoming/incoming.service";
+import * as decisionService from "@/features/qc/incoming/incoming-decision.service";
 import * as standardService from "@/features/qc/sampling-standard/sampling-standard.service";
-import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming";
+import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
@@ -23,8 +24,8 @@ vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof 
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 let observed: ReturnType<typeof useIncomingDecide>;
-vi.mock("@/features/qc/incoming/use.incoming", async original => {
-  const real = await original<typeof import("@/features/qc/incoming/use.incoming")>();
+vi.mock("@/features/qc/incoming/use.incoming-decide", async original => {
+  const real = await original<typeof import("@/features/qc/incoming/use.incoming-decide")>();
   return { ...real, useIncomingDecide: (...args: Parameters<typeof real.useIncomingDecide>) => {
     observed = real.useIncomingDecide(...args);
     return observed;
@@ -56,7 +57,7 @@ function page(store = signInWith(grants), frame = () => {}, data = detail()) {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const read = vi.spyOn(service, "detail").mockResolvedValue(data);
-  const write = vi.spyOn(service, "decide").mockResolvedValue(detail(0));
+  const write = vi.spyOn(decisionService, "decide").mockResolvedValue(detail(0));
   stops.push(watchIncomingScope(client, store), () => client.clear());
   render(<Provider store={store}><QueryClientProvider client={client}><Profiler id="incoming" onRender={frame}>
     <IncomingDetailPage slug="inc-1" />
@@ -386,7 +387,7 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
     vi.spyOn(standardService, "list").mockResolvedValue({
       items: [listRow(umum), listRow(kritis)], total: 2, page: 1, take: 25, query: { status: "PUBLISHED", page: 1, take: 25 },
     });
-    const plans = vi.spyOn(service, "samplingPlans")
+    const plans = vi.spyOn(decisionService, "samplingPlans")
       .mockResolvedValueOnce(plansOf(plan(kritis, 0, "d".repeat(64))))
       .mockResolvedValue(plansOf(plan(kritis, 1, "e".repeat(64), 20)));
     p.write.mockRejectedValueOnce(changed);

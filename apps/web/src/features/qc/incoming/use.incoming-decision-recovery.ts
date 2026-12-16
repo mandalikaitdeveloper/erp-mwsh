@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 import { terminalIncomingError } from "./incoming-errors";
-import { useIncomingDecide, useIncomingDetail } from "./use.incoming";
+import { useIncomingDetail } from "./use.incoming";
+import { useIncomingDecide } from "./use.incoming-decide";
 import type { DetailRead } from "./use.incoming-decision-refresh";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 

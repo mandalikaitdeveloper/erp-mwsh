@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Provider } from "jotai";
 import { onlineManager } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
-import { useIncomingDecide } from "@/features/qc/incoming/use.incoming";
+import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import type { QCSamplingPlanLiveDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { KEY_1, KEY_2, wireIncoming } from "@/test/qc/qc.fixtures";
@@ -16,8 +16,8 @@ import { samplingStandardKeys } from "@/features/qc/sampling-standard/sampling-s
 import type { ResponseQCSamplingStandardListItemDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 
 const { decideMock, samplingPlansMock, listMock } = vi.hoisted(() => ({ decideMock: vi.fn(), samplingPlansMock: vi.fn(), listMock: vi.fn() }));
-vi.mock("@/features/qc/incoming/incoming.service", async (original) => ({
-  ...await original<typeof import("@/features/qc/incoming/incoming.service")>(),
+vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
+  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(),
   decide: decideMock,
   samplingPlans: samplingPlansMock,
 }));

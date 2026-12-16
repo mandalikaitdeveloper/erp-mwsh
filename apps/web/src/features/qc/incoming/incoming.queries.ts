@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { QueryQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError } from "@/lib/api";
+import * as incomingDecisionService from "./incoming-decision.service";
 import * as incomingService from "./incoming.service";
 
 // Contract §13 key root: qc.incoming. Mutations invalidate by these prefixes.
@@ -49,6 +50,6 @@ export const incomingQueries = {
     queryOptions({
       queryKey: qcIncomingKeys.samplingPlans(slug, scope, standard),
       queryFn: ({ signal }) =>
-        scopedRead(scope, currentScope, signal, (isCurrent) => incomingService.samplingPlans(slug, standard, isCurrent)),
+        scopedRead(scope, currentScope, signal, (isCurrent) => incomingDecisionService.samplingPlans(slug, standard, isCurrent)),
     }),
 };

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
 import { Label } from "@/components/ui/label";
 import type { DecisionStandard } from "../incoming-decision-plans";
-import type { DecisionValues } from "../incoming-forms";
+import type { DecisionValues } from "../incoming-decision-forms";
 import { SamplingStandardCombobox, type StandardSearch } from "./incoming-sampling-standard-combobox";
 
 // ui.md → Keputusan Kualitas: version, per lot, plan refresh. The reason holds at most 500 characters (BR13).

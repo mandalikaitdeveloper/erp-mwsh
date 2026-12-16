@@ -6,7 +6,7 @@ import type { QCSamplingPlanDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/in
 import { cn, formatNumber } from "@/lib/utils";
 import { samplingPlanReason } from "../../components/qc-labels";
 import { qty } from "../../components/qc-ui";
-import { holdAfterDecision, updateDecisionReject, type DecisionRow, type DecisionValues } from "../incoming-forms";
+import { holdAfterDecision, updateDecisionReject, type DecisionRow, type DecisionValues } from "../incoming-decision-forms";
 import { samplingLimits } from "./incoming-sampling-plan";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];

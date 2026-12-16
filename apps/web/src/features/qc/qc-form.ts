@@ -42,6 +42,9 @@ export function syncRows<TRow>(
 // Optional text: a blank value is left out of the request.
 export const optionalText = (value: string | undefined): string | undefined => value?.trim() || undefined;
 
+// A quantity has two decimals; a sum or a difference of floats gets its remainder cut here.
+export const round2 = (value: number): number => Math.round(value * 100) / 100;
+
 // Client-side contract issues (shared schema safeParse). Unmapped issues stay visible on root.
 export function applyQCIssues<T extends FieldValues>(
   issues: readonly QCIssue[],
