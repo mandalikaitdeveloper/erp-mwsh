@@ -52,7 +52,8 @@ Sertakan `requestId` saat Anda melapor masalah.
 | 404 | `NOT_FOUND` | Code outlet tidak ada, atau ERP sudah menghapus outlet itu (endpoint stok outlet). Juga: `slug` gudang tidak ada, atau ERP sudah menghapus gudang itu (detail gudang). |
 | 400 | `INVALID_INPUT` | Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi `details`. |
 | 400 | `HTTP_EXCEPTION` | Body bukan JSON yang valid (endpoint dokumen stok). |
-| 400 | `STOCK_QTY_OUT_OF_RANGE` | Saldo FG akan melewati batas angka ERP (sekitar ±2,1 miliar). ERP tidak mengubah stok. |
+| 400 | `STOCK_INSUFFICIENT` | Satu baris dokumen stok membuat saldo outlet di bawah 0. ERP tidak menyimpan dokumen dan tidak mengubah stok. `details` berisi satu objek per baris yang ditolak: `path`, `fg_code`, `available_qty`, `requested_qty`. |
+| 400 | `STOCK_QTY_OUT_OF_RANGE` | Saldo item akan melewati batas angka ERP (9.999.999.999.999,99). ERP tidak mengubah stok. |
 | 409 | `IDEMPOTENCY_CONFLICT` | `document_id` sudah dipakai untuk isi dokumen lain. ERP tidak mengubah stok. |
 | 413 | `PAYLOAD_TOO_LARGE` | Body lebih dari 512 KB (endpoint dokumen stok). |
 | 422 | `VALIDATION_ERROR` | Param, query, atau body tidak valid. Contoh: `fg_codes` atau `lines[].fg_code` tidak dikenal, outlet tidak dikenal, outlet belum diatur untuk client Anda, tanda `qty` salah untuk `kind`, `occurred_at` di luar batas waktu, atau `movement_id` sudah dipakai. Lihat `details`. |
@@ -184,30 +185,28 @@ Endpoint (scope `integration:outlet-stock:read`):
 
 ### Arti "stok saat ini"
 
-- ERP mengubah stok saat admin melakukan import stok FG atau adjust stok manual.
-- ERP juga mengubah stok saat client mengirim dokumen stok (lihat [Dokumen stok](#dokumen-stok)). Tanpa dokumen stok, penjualan di outlet tidak mengubah stok ERP.
-- Stok saat ini adalah saldo bulan berjalan (zona Asia/Jakarta). Gudang melakukan stock opname setiap awal bulan.
-- FG tanpa data di bulan berjalan memberi `qty` 0 dan `updated_at` null. ERP tidak membawa saldo bulan lalu (sejak 2026-11-13).
-- Koreksi ke bulan lama tidak mengubah stok saat ini.
-- Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.
+- Stok saat ini adalah saldo live stok item di outlet: kondisi GOOD ditambah kondisi RETURN. Tidak ada bulan stok.
+- ERP mengubah stok outlet saat admin mengirim atau menerima transfer item, dan saat client mengirim dokumen stok (lihat [Dokumen stok](#dokumen-stok)). Di outlet yang belum diatur untuk client, adjust, pindah kondisi, dan Impor Penjualan Outlet juga mengubah stok.
+- Item FG tanpa saldo di outlet memberi `qty` 0 dan `updated_at` null.
+- Data FG master lama dan stok FG lama tidak dibaca lagi (S11). Di server `staging`, daftar kosong sampai item FG dan saldonya diisi.
 - Baca `last_updated_at` untuk menilai umur data stok outlet.
 
 ### Request
 
 1. Ambil `code` outlet terbaru dari katalog outlet.
 2. URL-encode `code` di path. Contoh: `OUT#1` menjadi `OUT%231`.
-3. Untuk cek finished goods tertentu, kirim `fg_codes=FG-001,FG-002` (1–100 code unik, total maksimal 1900 karakter).
-4. Untuk mengambil semua stok outlet, jangan kirim `fg_codes`. Ulangi request dengan `cursor=next_cursor` sampai `next_cursor` bernilai null.
+3. Untuk cek finished goods tertentu, kirim `fg_codes=FG-001,FG-002` (1–100 SKU unik, total maksimal 1900 karakter). Setiap code harus SKU item FG yang aktif; code lain → 422.
+4. Untuk mengambil semua stok outlet, jangan kirim `fg_codes`. Ulangi request dengan `cursor=next_cursor` sampai `next_cursor` bernilai null. Cursor dari sebelum S11 ditolak dengan 422: mulai lagi tanpa `cursor`.
 
 Jangan kirim `take` atau `cursor` bersama `fg_codes`. ERP menolak kombinasi ini dengan 422.
 
 ### Response
 
-- Tanpa `fg_codes`: ERP mengirim finished goods dengan `qty` selain 0 (termasuk negatif), urut `fg_code`.
-- Dengan `fg_codes`: ERP mengirim semua finished goods yang diminta dalam satu response, urut `fg_code`.
-- `qty` hanya menghitung stok layak jual (kondisi GOOD). Stok reject tidak dihitung.
-- `qty` 0 atau kurang berarti stok tidak tersedia. `qty` negatif berasal dari dokumen stok.
-- `updated_at` null berarti ERP tidak punya data stok finished goods itu di outlet itu.
+- Tanpa `fg_codes`: ERP mengirim item FG dengan `qty` selain 0, urut `fg_code` (SKU).
+- Dengan `fg_codes`: ERP mengirim semua item FG yang diminta dalam satu response, urut `fg_code`.
+- `fg_code` adalah SKU item. Baris tidak berisi `fg_slug` lagi.
+- `qty` menghitung stok GOOD dan RETURN. Stok reject tidak dihitung. Saldo tidak pernah negatif.
+- `updated_at` adalah perubahan terakhir saldo GOOD atau RETURN item itu; null berarti item itu tidak punya saldo di outlet itu.
 - Response tidak berisi periode atau bulan stok.
 
 ### Bila ERP mengirim 404
@@ -237,22 +236,25 @@ Field body dan batasnya ada di `openapi.v1.json` (schema `IntegrationStockDocume
   - `qty ≤ 0`: `sale`, `transfer_out`, `write_off`.
   - `qty ≥ 0`: `refund`, `transfer_in`, `transfer_cancel`, `receipt`.
   - Bebas: `adjust`, `count`, `opening`.
-- `lines[].fg_code` harus code FG yang dikenal. FG yang terhapus tetap diterima.
-- `lines[].movement_id` dengan `qty` selain 0 unik per client di semua dokumen. Pakai ulang → 422. Baris dengan `qty` 0 tidak memesan `movement_id`. Huruf besar dan kecil dianggap sama.
+- `lines[].fg_code` harus SKU item FG yang tidak di Trash. SKU tak dikenal, SKU item RM, atau item di Trash → 422 pada `lines.<n>.fg_code`.
+- `refund` menambah stok RETURN. Semua `kind` lain mengubah stok GOOD.
+- Satu dokumen boleh memuat SKU yang sama di beberapa baris. ERP menerapkan baris itu berurutan.
+- `lines[].movement_id` dengan `qty` selain 0 unik per client di semua dokumen, termasuk dokumen sebelum S11. Pakai ulang → 422. Baris dengan `qty` 0 tidak memesan `movement_id`. Huruf besar dan kecil dianggap sama.
 - ERP menerapkan satu dokumen dalam satu transaksi: semua baris berhasil, atau tidak ada yang berubah.
-- Saldo GOOD boleh negatif. Stok reject tidak berubah.
-- ERP menentukan bulan stok dari `occurred_at` (zona Asia/Jakarta). Dokumen dengan tanggal lama juga mengubah bulan-bulan sesudahnya.
-- Bulan stok paling lama 6 bulan sebelum bulan berjalan. Contoh: pada November, Mei masih diterima dan April ditolak. Lebih lama → 422 pada `occurred_at`.
-- `occurred_at` boleh sampai 24 jam ke depan (jam tablet bisa maju). ERP lalu memakai bulan dari waktu server. Lebih dari 24 jam ke depan → 422 pada `occurred_at`.
-- Urutan kirim tidak penting. Setiap dokumen berlaku sendiri.
+- Saldo tidak boleh negatif. Baris yang membuat saldo di bawah 0 menolak seluruh dokumen dengan 400 `STOCK_INSUFFICIENT`. ERP tidak menyimpan dokumen itu.
+- Urutan kirim penting. Kirim dokumen sesuai urutan kejadian di POS: penerimaan sebelum penjualan barang itu.
+- ERP mencatat mutasi pada waktu server saat dokumen diterima. `occurred_at` disimpan sebagai informasi. `occurred_at` paling lama 6 bulan ke belakang dan paling jauh 24 jam ke depan; di luar itu → 422 pada `occurred_at`.
 - Satu dokumen berisi 1–200 baris dan maksimal 512 KB. Pecah dokumen besar menjadi beberapa dokumen dengan `part`.
 - ERP mengabaikan field yang tidak dikenal.
+- Jangan kirim `receipt` atau `transfer_in` untuk barang yang dikirim ERP lewat transfer item: ERP sudah mencatatnya saat transfer diterima.
 
 ### Kirim ulang
 
 - Kirim ulang dokumen yang sama dengan aman. ERP menjawab 200 dengan `status: "replayed"` dan `movement_ids` yang tersimpan. Jawaban ini tetap sama setelah admin melepas outlet dari client Anda.
 - `document_id` yang sama dengan isi lain mendapat 409 `IDEMPOTENCY_CONFLICT`.
-- Ulangi request setelah 429, 503, atau error jaringan. Jangan ulangi setelah 400, 401, 403, 409, 413, atau 422 tanpa perbaikan.
+- Ulangi request setelah 429, 503, atau error jaringan.
+- Setelah 400 `STOCK_INSUFFICIENT`, simpan dokumen di antrean dan kirim lagi setelah dokumen penerimaan barang itu diterima ERP. ERP tidak menyimpan dokumen yang ditolak, jadi kiriman berikutnya dengan `document_id` dan isi yang sama diproses sebagai dokumen baru.
+- Jangan ulangi setelah 400 lain, 401, 403, 409, 413, atau 422 tanpa perbaikan.
 
 ### Response
 
@@ -263,24 +265,16 @@ Field body dan batasnya ada di `openapi.v1.json` (schema `IntegrationStockDocume
 
 Jalankan langkah ini sekali per outlet, berurutan, sebelum relay mengirim dokumen pertama untuk outlet itu:
 
-1. Backend Anda: pastikan setiap mutasi ledger outlet punya baris outbox, termasuk mutasi sebelum outbox ada. Dokumen `opening` mengurangi semua mutasi itu.
-2. Admin ERP: centang scope **Dokumen stok (tulis)** di dialog **Ubah Client**.
-3. Admin ERP: import stok FG dengan QTY 0 untuk setiap FG yang punya saldo di outlet itu, di bulan berjalan. Jalankan langkah ini sebelum langkah 4. Setelah outlet diatur, ERP melewati baris import untuk outlet itu.
-   - Tim ERP memastikan outlet tidak punya saldo FG di bulan sesudah bulan berjalan. Import bulan berjalan tidak mengubah bulan sesudahnya, dan setiap dokumen mengubah semua bulan sesudah bulan dokumennya.
-   - Import dan adjust ERP tidak bisa menulis bulan depan. Saldo seperti itu hanya berasal dari dokumen stok bertanggal bulan depan. Bila ada, hentikan cutover dan hubungi tim ERP: tidak ada jalur di layar ERP untuk menolkannya.
-4. Admin ERP: pilih outlet di field **Outlet stok**, lalu simpan. Sejak itu, ERP menolak adjust dan reject stok FG di outlet itu.
-5. Backend Anda: nyalakan relay. Dokumen boleh tiba dalam urutan apa pun.
-6. Setelah backlog habis, bandingkan `GET /outlets/{code}/stock` dengan stok live POS per FG.
+1. Admin ERP: centang scope **Dokumen stok (tulis)** di dialog **Ubah Client**.
+2. Admin ERP: pastikan stok item outlet itu 0 di semua item (menu Stok Outlet; adjust bila perlu). Jalankan langkah ini sebelum langkah 3: sesudah outlet diatur, ERP menolak adjust di outlet itu.
+3. Admin ERP: pilih outlet di field **Outlet stok**, lalu simpan. Sejak itu, ERP menolak adjust, pindah kondisi, dan Impor Penjualan Outlet di outlet itu (409 `STOCK_LOCATION_INTEGRATION_MANAGED`). Transfer item dari dan ke Gudang tetap berjalan.
+4. Backend Anda: kirim satu dokumen `opening` per outlet dengan stok live POS per item FG saat cutover (nilai positif).
+5. Backend Anda: nyalakan relay. Kirim hanya mutasi sesudah `opening`, sesuai urutan kejadian.
+6. Bandingkan `GET /outlets/{code}/stock` dengan stok live POS per item.
 
-Contoh tanpa langkah 3: saldo ERP 42 dan total ledger POS 50 menjadi saldo 92, bukan 50.
+### Upgrade dari dokumen stok sebelum S11
 
-### Upgrade ke aturan outlet per client
-
-Outlet yang sudah menerima dokumen sebelum aturan ini sudah melewati langkah 1 dan 3. Untuk outlet itu:
-
-1. Hentikan relay sementara. Dokumen baru menunggu di outbox Anda.
-2. Admin ERP mengatur outlet Anda (langkah 4 di atas).
-3. Lanjutkan relay. Dokumen untuk outlet yang belum diatur mendapat 422.
+S11 memindahkan dokumen stok ke stok item. Saldo yang dibuat dokumen sebelum S11 tetap di stok FG lama dan tidak dibaca lagi. Untuk setiap outlet yang sudah memakai dokumen stok, jalankan ulang cutover di atas (langkah 2–6).
 
 ## Purchase order (dihapus)
 

@@ -498,7 +498,7 @@ BR1–BR21, and the intended differences ID1–ID11. The wire shape is not kept:
 refused negative balances from stock documents, and moved `refund` to RETURN (breaking for POS and Ecommerce; Rollout in
 that README). No table gets `item_id` (ADR 0029 does not apply): the catalog and the outlet stock read items and the
 item stock; the stock documents post to the item stock ledger. The ERP item outlet writers refuse an outlet that an
-integration client owns. Branch `feature/item-s11-integration`. The checklist below is history.
+integration client owns. Branch `feature/item-s11-integration`. Status 2026-12-17: implemented (QA pending; PR into `staging`). Next slice: S12. The checklist below is history.
 
 - [ ] `integration/catalog`, `forecast-group`, `outlet-stock`, `stock-document`; the S0.1 baseline stays green.
 - [ ] `lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`, `apps/api/scripts/integration-openapi.ts`,
