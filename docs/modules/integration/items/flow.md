@@ -80,9 +80,10 @@ outlets of a client locks the outlet rows FOR UPDATE (old BR5), so it and a post
    links a document (`condition_document_id` equals the group, `:466-467`), so only a posting without a document link may
    use it. Only the stock document sets it. Existing callers set none, so their insert stays the same.
 3. Two entries of one key (item, outlet, condition) in one call: the stock document can send them (user Q11). The
-   ledger must apply them in order on the same live row, so the second `qty_before` is the first `qty_after`, and the
-   shortage check runs per entry (BR3 of item stock). The be task proves this with a ledger test before the service
-   uses it; if the ledger keeps one step per key, the task changes the step map to one step per entry.
+   ledger already applies them in order on the same live row: `evaluateChanges` groups the changes by key and keeps
+   one step per change, so the second `qty_before` is the first `qty_after`, and a shortage stops at the entry that
+   goes negative (`item-stock-ledger.ts:648-685`). No step change is needed. The only ledger change for Q11 is item 2
+   (the insert group). The be task proves both with a ledger test (AC26) before the service uses them.
 4. `integrationManagedLocationError` moves next to the item ledger (or is imported from `lib/stock-ledger.ts`, which S12
    removes; the plan picks the move so S12 does not break it).
 
