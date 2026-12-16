@@ -1,0 +1,145 @@
+# Plan: item slice S11 — Integration API on items
+
+Date: 2026-12-17 · Branch: `feature/item-s11-integration` (flow §2.0) · Tier: Full
+Modules: [integration items](../modules/integration/items/README.md) ([ui](../modules/integration/items/ui.md),
+[api](../modules/integration/items/api.md), [data](../modules/integration/items/data.md), [flow](../modules/integration/items/flow.md))
+
+## Change brief
+
+The FG catalog (feed, page, filter options) reads FG items: `slug` is removed, the cursor is keyed by SKU, status and
+category come from items (README BR1–BR6). The outlet stock reads the live item balance GOOD + RETURN; `fg_slug` is
+removed (BR7–BR9). Stock documents post to the item stock ledger at the outlet: no negative balance (400
+`STOCK_INSUFFICIENT`), `refund` to RETURN, one posting group per line, `movement_id` unique across both ledgers
+(BR10–BR15). The ERP item outlet writers refuse an outlet that an integration client owns (BR16). Each changed
+endpoint keeps a saved wire baseline (BR19); OpenAPI, the web docs panel, and the integration README follow (BR20).
+Schema: no Prisma model change. Inspected models `Item`, `ItemCategory`, `ItemStockBalance`, `ItemStockMovement`,
+`IntegrationStockDocument`, `IntegrationClient` (`schema.prisma`): they hold every field (data.md; flow §6.2 step 1).
+Non-goals: README → Non-goals (unchanged endpoints, forecast groups, the client admin, old FG screens, S12).
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. One holder holds every position
+(mikaeladityan.99@gmail.com, GitHub `mikaeladityan`).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | mikaeladityan.99@gmail.com | T1–T3 | Ready stop passed (`e3899c196`); SA hand-off note in README `## Ready` (`b60cc8498`) | ARC |
+| ARC | mikaeladityan.99@gmail.com | T4–T6, T20–T21 | `self-review ARC` row; contract SHA (T5); records (T20) | BE (T8, T10), FE (T16); after T20: QA |
+| BE | mikaeladityan.99@gmail.com | T7–T15 | `be` tasks in the ledger, affected tests and API type check green, security evidence, both track branches merged | ARC (T20) |
+| FE | mikaeladityan.99@gmail.com | T16–T19 | `fe` tasks in the ledger, affected tests and web type check green, security evidence, track merged | ARC (T20) |
+| QA | mikaeladityan.99@gmail.com | T22–T25 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2, in the QA
+holder's session (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/integration/items/README.md` (BR1–BR21, AC1–AC26, AB1–AB6) | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-17 (`e3899c196`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note (README `## Ready`) | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA hand-off note at `b60cc8498`; issue #979 closed, comment on #980; next ARC. SA stops | T2 |
+| T4 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, `references/plan-checks.md` greps (N3), DESIGN review APPROVED | T3 |
+| T7 | be | BE | tests (baseline) | `apps/api/src/test/integration/catalog.baseline.test.ts`, `apps/api/src/test/integration/outlet-stock.baseline.test.ts`, `apps/api/src/test/integration/stock-document.baseline.test.ts`, `apps/api/src/test/integration/unchanged.baseline.test.ts`, `apps/api/src/test/integration/baseline/*.shape.json` (new files only; `forecast-groups.shape.json` stays) | `backend-testing` | T02, H06 | Runs on the branch before T5, on the `staging` code (BR19, N2). `bun run --cwd apps/api test src/test/integration/catalog.baseline.test.ts src/test/integration/outlet-stock.baseline.test.ts src/test/integration/stock-document.baseline.test.ts src/test/integration/unchanged.baseline.test.ts` green; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` green | T4 |
+| T5 | contract | ARC | shared contract | `packages/shared/src/integration/catalog/catalog.schema.ts`, `packages/shared/src/integration/catalog/catalog.schema.test.ts`, `packages/shared/src/integration/catalog/fg/fg.schema.ts`, `packages/shared/src/integration/catalog/fg/fg.schema.test.ts`, `packages/shared/src/integration/outlet-stock/outlet-stock.schema.ts`, `packages/shared/src/integration/outlet-stock/outlet-stock.schema.test.ts` | `backend-endpoint` | H06 | One contract-lock commit (L111). Tests fail first: FG cursor encode and decode with `fg-full` and `fg-inc`; old `full`/`inc` payload and `abc` refused "Cursor tidak valid" (AC5); FG row and page row have no `slug`; `status` only `ITEM_STATUS` (AC7); outlet stock row has no `fg_slug`, its cursor takes only `fg-full`; the outlet catalog cursor unchanged. `bun run --cwd packages/shared gate` green; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` fails only in the N1 callers (L247, L566) | T7 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Hand-off message: contract SHA (Fork SHA), the N1 caller errors per track, next BE (T8, T10) and FE (T16). ARC stops until T15 and T19 | T5, T4 |
+| T8 | be-catalog | BE | endpoint | `apps/api/src/lib/integration-catalog.ts`, `apps/api/src/modules/integration/catalog/fg/fg.service.ts`, `apps/api/src/modules/integration/catalog/outlet/outlet.service.ts`, `apps/api/src/test/lib/integration-catalog.test.ts`, `apps/api/src/test/integration/catalog.routes.test.ts`, `apps/api/src/test/integration/catalog-fg-page.routes.test.ts`, `apps/api/src/test/integration/integration.fixture.ts`, `apps/api/src/test/integration/baseline/catalog-*.shape.json` | `backend-endpoint`, `backend-testing` | D09, H06, T02 | Tests fail first, then pass: AC1–AC8; outlet catalog cursor unchanged (its baseline unchanged). Each catalog baseline differs from T7 only by ID1–ID4 (BR19). `bun run --cwd apps/api test src/test/integration/catalog.routes.test.ts src/test/integration/catalog-fg-page.routes.test.ts src/test/lib/integration-catalog.test.ts src/test/integration/catalog.baseline.test.ts src/test/integration/unchanged.baseline.test.ts`; API typecheck green (N1 catalog callers gone) | T6 |
+| T9 | be-catalog | BE | docs (OpenAPI) | `apps/api/src/lib/integration-openapi.ts`, `apps/api/scripts/integration-openapi.ts`, `apps/api/scripts/integration-smoke.ts`, `docs/integration/openapi.v1.json`, `docs/integration/README.md`, `apps/api/src/test/integration/openapi.test.ts` | `backend-endpoint` | H06 | `bun run --cwd apps/api integration:openapi` writes the JSON; `bun run --cwd apps/api test src/test/integration/openapi.test.ts` green (drift); `rg -n -e fg_slug -e '"slug"' docs/integration/openapi.v1.json` shows only outlet and warehouse `slug` (positive control: the outlet `slug` line is listed); README Rollout text copied to `docs/integration/README.md` (BR20); API typecheck green | T8 |
+| T10 | be-stock | BE | lib (ledger) | `apps/api/src/lib/item-stock-ledger.ts`, `apps/api/src/lib/stock-ledger.ts` (only if the error moves, N4), `apps/api/src/test/lib/item-stock-ledger.test.ts` | `backend-database`, `backend-testing` | D12, D13, S11, T07, T08, A08 | Tests fail first, then pass: `lockItemStockOutlets` returns `integration_client_id` (null when free; an assignment committed before the share lock is seen; held-lock test: a client save waits for a posting, L381); an entry `posting_group_id` lands on its movement; an entry group with a document link throws `RangeError`; two entries of one key chain 5→4→2 (AC26 at the ledger). `bun run --cwd apps/api test src/test/lib/item-stock-ledger.test.ts`; API typecheck green | T6 |
+| T11 | be-stock | BE | service (guards) | `apps/api/src/modules/application/warehouse/stock/outlet/outlet.service.ts`, `apps/api/src/modules/application/warehouse/stock/outlet-sales/outlet-sales-preview.shared.ts`, `apps/api/src/modules/application/warehouse/stock/outlet-sales/outlet-sales-post.shared.ts`, `apps/api/src/modules/application/warehouse/stock/outlet-sales/outlet-sales.service.ts`, `apps/api/src/test/warehouse/stock/outlet/`, `apps/api/src/test/warehouse/stock/outlet-sales/` | `backend-endpoint`, `backend-testing` | D13, S05, T07 | Tests fail first, then pass: AC22, AC23, AC25; held-lock tests for the adjust and the worker post (an assignment saved while the writer holds the share lock waits, then the next write is refused, L381). `bun run --cwd apps/api test src/test/warehouse/stock/outlet src/test/warehouse/stock/outlet-sales src/test/warehouse/transfer`; API typecheck green | T10 |
+| T12 | be-stock | BE | endpoint | `apps/api/src/modules/integration/outlet-stock/outlet-stock.service.ts`, `apps/api/src/test/integration/outlet-stock.routes.test.ts`, `apps/api/src/test/integration/baseline/outlet-stock.shape.json` | `backend-endpoint`, `backend-testing` | D09, H06, T02 | Tests fail first, then pass: AC5 (outlet stock part), AC9–AC13; old `fg_stocks` rows ignored (BR18). Baseline differs from T7 only by ID5, ID6. `bun run --cwd apps/api test src/test/integration/outlet-stock.routes.test.ts src/test/integration/outlet-stock.baseline.test.ts`; API typecheck green | T10 |
+| T13 | be-stock | BE | endpoint | `apps/api/src/modules/integration/stock-document/stock-document.service.ts`, `apps/api/src/test/integration/stock-document/`, `apps/api/src/test/integration/baseline/stock-document*.shape.json`, `apps/api/src/test/warehouse/stock/isolation.test.ts`, `apps/api/src/test/warehouse/stock/outlet/outlet.integration-isolation.test.ts` | `backend-endpoint`, `backend-testing`, `backend-security-review` | D09, D12, D13, S05, S11, T07, T08 | Tests fail first, then pass: AC14–AC21, AC26; race tests: two documents with one `movement_id` (one applied, one 422), a post racing a client save (N5). Baselines differ from T7 only by ID7–ID11. The two isolation tests now assert the item ledger row (N3). `bun run --cwd apps/api test src/test/integration/stock-document src/test/integration/stock-document.baseline.test.ts src/test/warehouse/stock/isolation.test.ts src/test/warehouse/stock/outlet/outlet.integration-isolation.test.ts`; API typecheck green | T11, T12 |
+| T14 | be | BE | self-review | – | `backend-security-review` | – | Both tracks: affected tests and `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` green; security evidence files `docs/reviews/2026-12-17-item-s11-be-catalog-security.md` and `docs/reviews/2026-12-17-item-s11-be-stock-security.md`; ledger row `self-review BE` | T9, T13 |
+| T15 | be | BE | hand-off | – | none (hand-off) | – | Track branches `feature/item-s11-integration-be-catalog` and `feature/item-s11-integration-be-stock` merged into the branch; CODE track review per Full; next ARC (T20). BE stops | T14 |
+| T16 | fe | FE | ui | `apps/web/src/features/warehouse/stock/outlet/outlet-messages.ts`, `apps/web/src/features/warehouse/stock/outlet-sales/outlet-sales-wizard.ts`, `apps/web/src/features/warehouse/stock/outlet-sales/outlet-sales.labels.ts`, `apps/web/src/test/warehouse/stock/outlet/`, `apps/web/src/test/warehouse/stock/outlet-sales/` | `frontend-ui`, `frontend-testing` | FT02, DS-M | Tests fail first, then pass: the adjust panel, the condition panel, the wizard status, and the cancel dialog show "Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client." for `STOCK_LOCATION_INTEGRATION_MANAGED` (ui.md → Messages). `bun run --cwd apps/web test:logic -- src/test/warehouse/stock/outlet src/test/warehouse/stock/outlet-sales`; `bun run --cwd apps/web test:ui -- src/test/warehouse/stock/outlet src/test/warehouse/stock/outlet-sales`; web typecheck green | T6 |
+| T17 | fe | FE | ui | `apps/web/src/features/integration-client/integration-docs.openapi.ts`, `apps/web/src/features/integration-client/integration-docs.samples.ts`, `apps/web/src/features/integration-client/integration-docs.content.ts`, `apps/web/src/test/integration-client/integration-docs.test.ts`, `apps/web/src/test/integration-client/integration-docs.panel.test.tsx` | `frontend-ui`, `frontend-testing` | FT02 | Runs after the fe worktree merges `feature/item-s11-integration-be-catalog` at T9 (the regenerated JSON, L193). Samples and texts upsert by `code`, not `slug`; no `fg_slug`. `bun run --cwd apps/web test:logic -- src/test/integration-client`; `bun run --cwd apps/web test:ui -- src/test/integration-client`; web typecheck green; `visual: Pengaturan → Client Integrasi → Dokumentasi` | T9, T16 |
+| T18 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2026-12-17-item-s11-fe-security.md`; each ui.md Messages row checked against its component (L230); ledger row `self-review FE` | T17 |
+| T19 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/item-s11-integration-fe` merged into the branch; CODE track review per Full; next ARC (T20). FE stops | T18 |
+| T20 | docs | ARC | docs | `docs/modules/integration/items/` (status `implemented`), `docs/modules/integration/stock-document/README.md` (S11 pointer kept), `docs/modules/README.md`, `docs/prd/README.md` (row `qa`, `Next: QA`), `docs/modules/item/slices-todo.md` (§S11 done), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (Integration folder: catalog and outlet stock examples without `slug` and `fg_slug`) | `module-documentation` | – | Links resolve; status `implemented`; `bun run --cwd apps/api postman:validate` green | T15, T19 |
+| T21 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off message: records commit, next QA. ARC stops | T20 |
+| T22 | qa | QA | black box | `docs/qa/2026-12-17-item-s11-integration.md` → Black box | `backend-testing`, `frontend-testing` | – | Per `docs/qa/README.md` → Black box testing: one BB case per AC1–AC26 with negative, boundary, and scope cases; every row PASS. Live browser QA only after the user says yes | T21 |
+| T23 | qa | QA | white box | `docs/qa/2026-12-17-item-s11-integration.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR21 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T21 |
+| T24 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status; QA final review `APPROVED` | T22, T23 |
+| T25 | qa | QA | hand-off | `docs/qa/2026-12-17-item-s11-integration.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (push + draft PR into `staging`), end stop to the user. QA stops | T24 |
+
+T5 is the contract lock: one commit for the catalog and outlet stock contracts (L111). The stock document contract does
+not change. T7 runs first, on the `staging` code, so each baseline records the behavior before the lock (BR19).
+
+Notes (only decisions a skill template cannot show):
+- N1: Expected caller errors of the T5 lock (grep at `ca6244af6`; the contract executor confirms them with the typecheck,
+  L566): API `modules/integration/catalog/fg/fg.service.ts:28-41` (`slug`, FG status) → T8;
+  `lib/integration-catalog.ts:1-80` (cursor types) → T8; `modules/integration/outlet-stock/outlet-stock.service.ts:56-62`
+  (cursor encode with `slug`) → T12; `lib/integration-openapi.ts:56,106,188` (field descriptions of removed fields) → T9.
+  Web `features/integration-client/integration-docs.samples.ts:49-89` (`slug` upsert sample, typed locally; may not error) → T17.
+  Any other error stops the lock.
+- N2: T7 writes the shapes on the `staging` code with the S8 pattern (`forecast-group.baseline.test.ts`): status,
+  sorted keys, type and null per field, edited by hand only. Endpoints: catalog FG feed, page, filter options; catalog
+  outlets; outlets list and detail; outlet stock; stock documents (applied, replayed, 422 unknown code); warehouses page
+  and detail. The unchanged endpoints keep their shape through S11 (`unchanged.baseline.test.ts`).
+- N3: Plan-check greps (2026-12-17, at `ca6244af6`): stock documents are called outside `src/test/integration/` by
+  `test/warehouse/stock/isolation.test.ts` and `test/warehouse/stock/outlet/outlet.integration-isolation.test.ts`
+  (they assert that a document does not change item stock; S11 makes it change, so T13 owns them) and by two migration
+  tests (`test/migration/stock-condition.migration.test.ts`, `test/migration/integration-stock-documents.migration.test.ts`:
+  table shape only, unchanged). The catalog cursor helpers are used by `catalog/outlet/outlet.service.ts` (T8 keeps its
+  behavior) and `test/lib/integration-catalog.test.ts` (T8). No web code imports the integration schemas. `FG_STATUS`
+  stays in `integration/forecast-group` (S8 scope, unchanged). `apps/api/scripts/integration-smoke.ts:76,87` labels rows
+  by `slug ?? fg_slug` (T9).
+- N4: `integrationManagedLocationError` lives in `lib/stock-ledger.ts:81-82`, which S12 removes. T10 moves it to
+  `lib/item-stock-ledger.ts` and re-exports it from `lib/stock-ledger.ts`, so the old FG callers keep their import until S12.
+- N5: The stock document keeps its lock order (flow.md → Lock order): advisory lock, outlet FOR SHARE, items FOR UPDATE,
+  balance rows. T13 adds a held-lock test: a client save that removes the outlet waits for a post that holds the outlet
+  share lock (L381, L475).
+- N6: The be-stock track does not run `openapi.test.ts` until T9 merges: the lock changes the schemas before T9 regenerates
+  the JSON. The O7 baseline runs the full suite after both be tracks merge (L560).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC holder; executor PENDING | `feature/item-s11-integration` | T5: `packages/shared/src/integration/catalog/`, `packages/shared/src/integration/outlet-stock/` | `apps/`, other `packages/shared` folders |
+| be (T7) | BE holder; executor PENDING | `feature/item-s11-integration`, before T5 | `apps/api/src/test/integration/*.baseline.test.ts` (new files), `apps/api/src/test/integration/baseline/` (new files) | `apps/api/src/modules/`, `apps/api/src/lib/`, `packages/` |
+| be-catalog | BE holder; executor PENDING | `feature/item-s11-integration-be-catalog` | `apps/api/src/lib/integration-catalog.ts`, `apps/api/src/lib/integration-openapi.ts`, `apps/api/src/modules/integration/catalog/`, `apps/api/scripts/integration-openapi.ts`, `apps/api/scripts/integration-smoke.ts`, `apps/api/src/test/lib/integration-catalog.test.ts`, `apps/api/src/test/integration/{catalog.routes.test.ts,catalog-fg-page.routes.test.ts,integration.fixture.ts,openapi.test.ts,catalog.baseline.test.ts}`, `apps/api/src/test/integration/baseline/catalog-*.shape.json`, `docs/integration/openapi.v1.json`, `docs/integration/README.md` | be-stock paths, `packages/`, `apps/web/` |
+| be-stock | BE holder; executor PENDING | `feature/item-s11-integration-be-stock` | `apps/api/src/lib/item-stock-ledger.ts`, `apps/api/src/lib/stock-ledger.ts` (N4 only), `apps/api/src/modules/integration/outlet-stock/`, `apps/api/src/modules/integration/stock-document/`, `apps/api/src/modules/application/warehouse/stock/outlet/`, `apps/api/src/modules/application/warehouse/stock/outlet-sales/`, `apps/api/src/test/lib/item-stock-ledger.test.ts`, `apps/api/src/test/integration/{outlet-stock.routes.test.ts,outlet-stock.baseline.test.ts,stock-document.baseline.test.ts}`, `apps/api/src/test/integration/stock-document/`, `apps/api/src/test/integration/baseline/{outlet-stock,stock-document}*.shape.json`, `apps/api/src/test/warehouse/stock/{isolation.test.ts,outlet/,outlet-sales/}` | be-catalog paths, `packages/`, `apps/web/` |
+| fe | FE holder; executor PENDING | `feature/item-s11-integration-fe` | `apps/web/src/features/warehouse/stock/outlet/`, `apps/web/src/features/warehouse/stock/outlet-sales/`, `apps/web/src/features/integration-client/`, `apps/web/src/test/warehouse/stock/outlet/`, `apps/web/src/test/warehouse/stock/outlet-sales/`, `apps/web/src/test/integration-client/` | `apps/api/`, `packages/` |
+| docs | ARC (orchestrator session) | `feature/item-s11-integration`, after the tracks merge | `docs/modules/integration/`, `docs/modules/README.md`, `docs/modules/item/slices-todo.md`, `docs/prd/README.md`, Postman collection | `apps/*/src/`, `packages/`, the plan's ledger (orchestrator only) |
+| qa | QA holder | `feature/item-s11-integration`, after the records commit | `docs/qa/2026-12-17-item-s11-integration.md`, its review records in `docs/reviews/` | `apps/`, `packages/`, `docs/modules/`, the plan's ledger (orchestrator only) |
+
+The plan's `## Ledger` has one writer: the orchestrator session (`orchestrator` → Rules). Tracks and QA report their
+rows; they do not edit the ledger.
+
+## Execution Context
+
+- Execution mode: PENDING (start bundle)
+- Transport: `orca` (Orca terminal session, `ORCA_TERMINAL_HANDLE` set, `orca status` app running, 2026-12-17)
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort `medium` (BRIEF roster, 2026-12-17), parallel slices of at most 140 lines (L513)
+- Main executor (contract): PENDING
+- Parallel executors: `be-catalog = claude:sonnet; be-stock = claude:sonnet; fe = claude:sonnet` (user "Be sonnet de sonnet", 2026-12-17)
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = PENDING; be run shape = Orca worker, two parallel worktrees (user 2026-12-15); fe run shape = Orca worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`
+- Review cap: `5` (Full)
+- Finish: `push + draft PR + CI check` (PR into `staging`)
+- GitHub tracking: `yes`
+- Team mode: `team`
+- Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
+- QA report: `docs/qa/2026-12-17-item-s11-integration.md`
+- Contract SHA: PENDING
+- Fork SHA (track worktrees start here): PENDING
+- Base commit: PENDING
+- Environment per track: PENDING (`feature-execute` §2; Redis 6382 private as in S10; never `REDIS_DB` 2)
+
+## GitHub
+
+- Milestone: #84
+- Phase issues: SA #979 (closed at the SA hand-off), ARC #980, BE #981, FE #982, QA #983
+- Issues: PENDING (track issues after the plan approval)
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `e3899c196` → `b60cc8498` | SA hand-off note (README `## Ready`) | 0 | Every BR has an AC except BR13, BR17, BR18, BR20, BR21 (reasons in the note); every refusing rule has a negative AC |
+| DESIGN r1 | – | codex:gpt-6-luna medium (Orca, 2 slices) | `78161da43` | run `run_09835bba8f52` | 0 | A REVISE, B REVISE; 7 accepted (`docs/reviews/2026-12-17-item-s11-design-r1.md`); fixes `87a823852` |
+| DESIGN r2 | – | codex:gpt-6-luna medium (Orca, 2 slices) | `87a823852` | dispatches `ctx_ae43cf8b6550`, `ctx_98794f253c8a` | 0 | A REVISE, 1 high rejected with evidence; B truncated (L004) (`docs/reviews/2026-12-17-item-s11-design-r2.md`); fix `ca6244af6` |
