@@ -150,9 +150,9 @@ describe("stock permission registry", () => {
         }
     });
 
-    test("outlet stock read and FG stock read/write do not grant reject", () => {
+    test("outlet item stock read and FG stock read/write do not grant reject", () => {
         const reject = [PERMISSIONS.inventory.fgStockReject, PERMISSIONS.inventory.fgStockReverseReject];
-        for (const other of [PERMISSIONS.outlet.stockRead, PERMISSIONS.inventory.fgStockRead, PERMISSIONS.inventory.fgStockWrite]) {
+        for (const other of [PERMISSIONS.outlet.itemStockRead, PERMISSIONS.inventory.fgStockRead, PERMISSIONS.inventory.fgStockWrite]) {
             expect(reject).not.toContain(other);
         }
         expect(PERMISSIONS.inventory.fgStockReject).not.toBe(PERMISSIONS.inventory.fgStockReverseReject);

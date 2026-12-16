@@ -342,10 +342,10 @@ test("system exposes integration client permissions", () => {
   expect(isValidPermissionKey("system:integration:manage")).toBe(true);
 });
 
-test("outlet stock read permission key is registered", () => {
-  expect(PERMISSIONS.outlet.stockRead).toBe("outlet:stock:read");
-  expect(isValidPermissionKey("outlet:stock:read")).toBe(true);
-  expect(getAllPermissionKeys()).toEqual(expect.arrayContaining(["outlet:stock:read"]));
+test("the removed outlet stock read key is not in the registry (BR12)", () => {
+  expect("stockRead" in PERMISSIONS.outlet).toBe(false);
+  expect(isValidPermissionKey("outlet:stock:read")).toBe(false);
+  expect(getAllPermissionKeys()).not.toContain("outlet:stock:read");
 });
 
 test("warehouse stock read key is registered as a view key that needs warehouse:read (BR8)", () => {

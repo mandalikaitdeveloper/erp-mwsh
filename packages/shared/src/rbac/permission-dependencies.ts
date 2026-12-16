@@ -144,7 +144,6 @@ export const PERMISSION_PREREQUISITES = {
   "outlet:bardat:read": [],
   "outlet:sales:upload": ["outlet:sales:read"],
   "outlet:bardat:upload": ["outlet:bardat:read"],
-  "outlet:stock:read": [],
   "outlet:item-stock:read": [],
   "outlet:item-stock:write": ["outlet:item-stock:read"],
   "outlet:item-stock:return": ["outlet:item-stock:read"],
