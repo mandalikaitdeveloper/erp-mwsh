@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { decisionDefectSelect, toDecisionDefects } from "../../internal/decision-defect.shared.js";
 import { lotPlace } from "../../internal/lot-place.shared.js";
 import { dateOnly, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../../internal/sampling-plan.calc.utils.js";
@@ -15,10 +16,7 @@ export const decisionLotInclude = {
         include: {
             corrections: { select: { id: true } },
             sample_decision: { select: { slug: true } },
-            defects: {
-                orderBy: { position: "asc" },
-                select: { position: true, source: true, defect_qty: true, reason: true, photos: { orderBy: { position: "asc" }, select: { slug: true, position: true, original_name: true } } },
-            },
+            defects: { orderBy: { position: "asc" }, select: decisionDefectSelect },
             attachments: { where: { deleted_at: null }, orderBy: [{ created_at: "asc" }, { id: "asc" }] },
             issues: {
                 orderBy: { issue_number: "asc" },
@@ -128,7 +126,7 @@ export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans:
             reversed: decision.corrections.length > 0,
             ...samplingPlanField(plans.stored.get(decision.id)),
             result: decision.result,
-            defects: decision.defects.map((defect) => ({ ...defect, defect_qty: toQty(defect.defect_qty) })),
+            defects: toDecisionDefects(decision.defects),
             sample_defect_qty: decision.defect_qty === null ? null : toQty(decision.defect_qty),
             recommendation: decision.recommendation,
             deviation_reason: decision.deviation_reason,

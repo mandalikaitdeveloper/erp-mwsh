@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import type { ParamQCDefectPhotoDTO, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { prisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../../../../lib/errors.js";
+import { presignedFileLink } from "../../../../../lib/file-link.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { assertPurchaseOrderPermission, jakartaDay, lockPurchaseOrder, stalePurchaseOrder, supplierFromLockedPo } from "../../internal/purchase-order.shared.js";
-import { refreshPurchaseOrderCoverage } from "../../internal/reject-followup.shared.js";
+import { followupDecisionWhere, refreshPurchaseOrderCoverage } from "../../internal/reject-followup.shared.js";
 import type { RequestPurchaseRejectFollowupDTO, ResponsePurchaseRejectFollowupDecisionDTO } from "./reject-followup.schema.js";
 
 export type DecideRejectFollowupResult = { data: ResponsePurchaseRejectFollowupDecisionDTO; activity: string; replayed: boolean };
@@ -115,4 +117,18 @@ export const decideRejectFollowup = async (
             replayed: false,
         };
     });
+};
+
+/** A short-lived link of one photo in "Tindak Lanjut REJECT" (lot-inspection BR48, AB12). 404 for a photo of another PO. */
+export const rejectFollowupPhotoLink = async ({ slug, photoSlug }: ParamQCDefectPhotoDTO, actor: RequestUser): Promise<ResponseQCDefectPhotoLinkDTO> => {
+    // The category check runs before the lookup, so a caller without read access cannot probe which photos exist.
+    const po = await prisma.purchaseOrder.findUnique({ where: { slug }, select: { id: true, supplier: { select: { source: true, is_fragrance: true } } } });
+    if (!po) throw new NotFoundError("PO tidak ditemukan");
+    assertPurchaseOrderPermission(actor, po.supplier, "read");
+    const photo = await prisma.qCDecisionDefectPhoto.findFirst({
+        where: { slug: photoSlug, defect: { decision: followupDecisionWhere(po.id) } },
+        select: { file_key: true, original_name: true },
+    });
+    if (!photo) throw new NotFoundError("Foto tidak ditemukan");
+    return presignedFileLink(photo);
 };

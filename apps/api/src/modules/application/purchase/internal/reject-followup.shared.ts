@@ -1,7 +1,9 @@
-import { Prisma } from "@prisma/client";
+import type { Prisma, QCDecisionResult } from "@prisma/client";
 import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
+import type { ResponseQCDecisionDefectDTO } from "@erp/shared/qc/incoming/decision-defect.schema";
 import { ConflictError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { decisionDefectSelect, toDecisionDefects } from "../../qc/internal/decision-defect.shared.js";
 import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
 import { assertPurchaseOrderPermission, type PurchaseOrderSupplierCategory } from "./purchase-order.shared.js";
 
@@ -10,6 +12,8 @@ import { assertPurchaseOrderPermission, type PurchaseOrderSupplierCategory } fro
 // The caller holds the PO row lock first (plan N2, flow.md Locking D14).
 
 const PENDING_HASH = "PENDING";
+
+type DefectRows = Parameters<typeof toDecisionDefects>[0];
 
 export type NewRejectFollowup = {
     po_id: string;
@@ -54,6 +58,22 @@ export async function refreshPurchaseOrderCoverage(
     return { status, version: po.version + 1 };
 }
 
+const followupDefects = { orderBy: { position: "asc" }, select: decisionDefectSelect } satisfies Prisma.QCDecision$defectsArgs;
+
+/**
+ * The baris cacat that a REJECT covers (lot-inspection BR47, BR48). A HOLD makes no follow-up of its own, so its cacat sampel stand
+ * before the lines of the decision that ended it. The lines get one series of positions.
+ */
+function defectsOf(decision: { defects: DefectRows; sample_decision: { result: QCDecisionResult; defects: DefectRows } | null }): ResponseQCDecisionDefectDTO[] {
+    const held = decision.sample_decision?.result === "HOLD" ? decision.sample_decision.defects : [];
+    return toDecisionDefects([...held, ...decision.defects]).map((defect, index) => ({ ...defect, position: index + 1 }));
+}
+
+/** The decisions whose baris cacat the PO detail shows: the photo link accepts only their photos (lot-inspection AB12). */
+export const followupDecisionWhere = (poId: string): Prisma.QCDecisionWhereInput => ({
+    OR: [{ reject_followup: { po_id: poId } }, { result: "HOLD", later_decisions: { some: { reject_followup: { po_id: poId } } } }],
+});
+
 /** The PO detail rows (api.md). viewer_can_follow_up is a display flag; the command stays the authority (BR16). */
 export async function loadRejectFollowups(
     db: Prisma.TransactionClient,
@@ -66,7 +86,7 @@ export async function loadRejectFollowups(
         include: {
             po_item: { select: { slug: true } },
             lot: { select: { lot_code: true, incoming: { select: { incoming_number: true } } } },
-            decision: { select: { reason: true, created_by_id: true, defects: { orderBy: { position: "asc" }, select: { reason: true } } } },
+            decision: { select: { reason: true, created_by_id: true, defects: followupDefects, sample_decision: { select: { result: true, defects: followupDefects } } } },
             voided_by_correction: { select: { reason: true } },
         },
     });
@@ -76,24 +96,28 @@ export async function loadRejectFollowups(
     } catch {
         holdsOrderKey = false;
     }
-    return rows.map((row) => ({
-        slug: row.slug,
-        po_item_slug: row.po_item.slug,
-        lot_code: row.lot.lot_code,
-        qc_incoming_code: row.lot.incoming.incoming_number,
-        reject_qty: row.reject_qty.toNumber(),
-        // A new decision has its reasons on the baris cacat; an older one keeps its text (lot-inspection BR48).
-        qc_reason: row.decision.reason ?? (row.decision.defects.map((defect) => defect.reason).join("; ") || null),
-        status: row.status,
-        outcome: row.outcome,
-        reason: row.reason,
-        decided_by: row.decided_by,
-        decided_at: row.decided_at,
-        voided_by: row.voided_by,
-        voided_at: row.voided_at,
-        voided_reason: row.voided_by_correction?.reason ?? null,
-        viewer_can_follow_up: row.status === "PENDING" && holdsOrderKey && row.decision.created_by_id !== actor.id,
-    }));
+    return rows.map((row) => {
+        const defects = defectsOf(row.decision);
+        return {
+            slug: row.slug,
+            po_item_slug: row.po_item.slug,
+            lot_code: row.lot.lot_code,
+            qc_incoming_code: row.lot.incoming.incoming_number,
+            reject_qty: row.reject_qty.toNumber(),
+            // A new decision has its reasons on the baris cacat; an older one keeps its text (lot-inspection BR48).
+            qc_reason: row.decision.reason ?? (defects.map((defect) => defect.reason).join("; ") || null),
+            defects,
+            status: row.status,
+            outcome: row.outcome,
+            reason: row.reason,
+            decided_by: row.decided_by,
+            decided_at: row.decided_at,
+            voided_by: row.voided_by,
+            voided_at: row.voided_at,
+            voided_reason: row.voided_by_correction?.reason ?? null,
+            viewer_can_follow_up: row.status === "PENDING" && holdsOrderKey && row.decision.created_by_id !== actor.id,
+        };
+    });
 }
 
 export type VoidRejectFollowupInput = {
