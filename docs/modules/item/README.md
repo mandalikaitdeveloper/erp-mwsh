@@ -80,7 +80,7 @@ Out of scope (slice 1):
 | T1 | An item has exactly one type: FG or RM. | user, 2026-11-27 |
 | T2 | An FG item can have the flag "Bisa hitung rekomendasi". RM Recommendation then counts it. | user, 2026-11-27 |
 | T3 | An FG item has optional MOQ, lead time, price, and suppliers. | user, 2026-11-27 |
-| T4 | The pair feature is removed: FG P1–P15, F1–F3, and the paired RM rows. | user, 2026-11-27 |
+| T4 | The pair feature is removed: FG P1–P15, F1–F3, and the paired RM rows. Delivered in S12; S5 is folded into S12 (2026-12-16). | user, 2026-11-27 |
 | T5 | PO lines, QC incoming items, and QC lots accept an FG item with the flag. | follows from T2 |
 | T6 | Each other module moves from `fg_id` / `rm_id` to the item. Its history maps to the item through SKU = FG code or RM barcode. | user, 2026-11-27 (BR3) |
 | T7 | At the end, the FG and RM modules are removed. The new menus take the old menu names. | user, 2026-11-27 |

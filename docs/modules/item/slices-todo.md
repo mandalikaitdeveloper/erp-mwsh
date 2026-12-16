@@ -193,10 +193,10 @@ The recommendation computes the need in the recipe unit, converts it to the stoc
 | 2 | S3b RM Recommendation | S8, F1 | It reads the FG forecast, the item recipe, and the item stock. Its Work Orders feed the PO. |
 | 3 | S4 PO and QC (with the purchase unit, section S4). S4-1 PO done; S4-2a main Warehouse done; S4-2b QC at the QC Warehouse and Penyerahan done; S4-2c REJECT exits done (S4-2 complete; QA joint for S4-2b and S4-2c, Next: QA) | S3b | PO lines are allocated to Work Orders (`po_work_order_allocations`). |
 | 4 | S9 Prodev and Forecast Discontinue | S8, S3b | Both read the forecast and the recipe, and write Work Orders. |
-| 5 | S5 pair removal | S3b, S4 | The pair lives in the RM planning, the PO, and the QC handover. |
+| 5 | S5 pair removal | S3b, S4 | Folded into S12 (2026-12-16). The pair lives only in the old FG and RM master, which S12 removes. |
 | 6 | S10 Outlet and POS | S8 | The old outlet upload and safety stock feed the FG forecast. |
 | 7 | S11 Integration API | S8, S10. Task 1: the S0.1 baseline of every integration endpoint without one | Same wire shape for the clients (S0.1 rule). |
-| 8 | S12 migration script, release gate, removal of FG and RM, release to `main` | every slice above, F3 | Last step (D5). |
+| 8 | S12 migration script, release gate, removal of FG and RM, pair removal (S5), release to `main` | every slice above, F3 | Last step (D5). |
 
 Between two module moves, the parts that are not moved yet can stop on `staging`. Production does not see this (D5).
 
@@ -396,6 +396,12 @@ Note from item stock (2026-12-02): when this slice moves a receipt to items, the
 
 ### S5 — Pair removal (contract of the pair)
 
+Status 2026-12-16: folded into S12 (user, discovery on `docs/item-s5-pair-into-s12`, plan [2026-12-16-item-s5-pair-into-s12](../../plans/2026-12-16-item-s5-pair-into-s12.md)). The checklist below predates [ADR 0029](../../architecture/0029-item-key-on-legacy-tables.md), which says a slice moves no old row. Items have no pair. The pair lives only in the old FG and RM master, and S12 removes that master. `raw_materials.paired_fg_id` stays until S12, because the S12 script needs it for D4.
+
+Data check (development database `flamboyan`, not production; Guessing for production): 77 paired RM. All 77 have RM barcode = FG code. `items.sku` is unique for all types.
+
+The checklist below is history.
+
 Needs S2, S3b, S4 on `main`.
 
 - [ ] Move the history rows of every paired RM to its FG item: stock, `stock_movements`, issuances, PO lines,
@@ -499,6 +505,9 @@ In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-plac
 - [ ] Module docs with FG/RM terms: `docs/modules/{inventory,forecast,prodev,purchase,qc,warehouse,integration}`,
   `docs/modules/table-reports.md`, `docs/product-context.md` (item, SKU, type).
 - [ ] Runbook and a rehearsal on a fresh production copy (production database is never reset).
+- [ ] Pair removal, step 1 (S5, D4): the migration script maps the history rows of a paired RM to the FG item with the same SKU. Development database tables with rows: `rm_stocks`, `stock_opname_items`, `stock_movements`, `purchase_order_items`, `rm_work_orders`, `fg_recipe_items`, `supplier_materials`, `rm_anchor_group_items`. The script checks unique-key collisions on the FG item before it writes.
+- [ ] Pair removal, step 2 (S5): after the script, remove the pair: `raw_materials.paired_fg_id`; the triggers `fg_rm_pair_invariant_rm` and `fg_rm_pair_invariant_fg` (migration `20261112090000_fg_rm_pair_invariant`); `finish_goods.count_fg_stock_in_rm_planning` (F1–F3); the pair code in `inventory/fg` (`pair-rm.service.ts`, `paired-rm/`, builder, import bulk) and `inventory/rm` (`rm.service.ts`, `rm-write.service.ts`, `rm-trash.service.ts`); `inventory/inventory-pair.service.ts`; the pair read in `forecast/rm/internal/rm-planning.legacy.shared.ts`; the web pair UI (`features/inventory/fg/components/form/*paired-rm*`, `features/inventory/fg/components/table/row-actions.tsx`); `apps/api/scripts/backfill-paired-rm.ts`; and the pair tests.
+- [ ] Pair removal, step 3 (S5): update or archive `docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, and `docs/testing/fg-paired-rm-fe-uit.md`.
 
 ## 7. Dependencies
 
@@ -507,9 +516,11 @@ Current order (2026-12-07; it replaces the diagram below for the open work):
 ```
 Foundation:  F1 recipe line unit ─┐
              F2 S3a-2 Resep step ─┤
-             F3 S6 master guards ─┴─► S8 ─► S3b ─► S4 ─► S9 + Discontinue ─► S5 ─► S10 ─► S11 ─► S12
+             F3 S6 master guards ─┴─► S8 ─► S3b ─► S4 ─► S9 + Discontinue ─► S10 ─► S11 ─► S12
              (F4 S0.1 baseline: deferred 2026-12-08; S8, S4, and S11 save it per endpoint)
 ```
+
+S5 is folded into S12 (2026-12-16).
 
 F1–F3 touch separate folders. Two of them can run at the same time, each in its own worktree and test slot.
 
@@ -556,4 +567,5 @@ Status of these decisions (2026-12-07):
 - D10: `item:fg:write` / `item:rm:write` (section S2).
 - D14: dropped. No flag on items (section S3b).
 - Item status: stays ACTIVE, NEW_LAUNCHING, DISCONTINUE (user, 2026-12-07). No PENDING or FAVOURITE on items.
-- Still open: D4 (S5), D8 (S3b), D13 (S4), and the purchase unit (S4).
+- D4: answered 2026-12-16 (user). The S12 migration script maps the history rows of a paired RM to the FG item with the same SKU. Development data: 77 of 77 paired RM have RM barcode = FG code, and `items.sku` is unique for all types.
+- Still open: D8 (S3b), D13 (S4), and the purchase unit (S4).
