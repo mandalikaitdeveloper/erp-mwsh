@@ -4,7 +4,7 @@ Scope: apps/web/src/features/prodev/, apps/web/src/features/item/fg/builder/comp
 Skill: frontend-security-review
 Findings: none open. Two notes without a code change: (1) `mapServerPath` copies the leaf of a server error path into a form field name; it only places an error message on a field and never sets a value, so no authority passes; (2) the Prodev routes and the Work Order endpoints were read against `docs/modules/prodev/items/api.md` because the `be` track is not merged yet: the permission keys and the 404 of an old Projection are "verify after merge" for the whole-branch CODE review
 Remediation: none needed
-Re-review: pending the scan output (filled after the evidence commit)
+Re-review: after the evidence commit `9d7592b4d`, `bun run check:security -- --base 67fd2b8bd10d25569128585c4ebf6c6d33e6e751 --head HEAD` printed `security-quality: PASS (88 changed files, 1 security scope(s))` (exit 0); `test:logic src/test/prodev` 166 pass; `test:ui` of the T19 list 219 pass; `check:conventions` 0 error; `check:arch` 13 pass; `check:parity` 0 error; the web type check shows errors only in the S9b `features/forecast/discontinue/` and its tests
 Status: PASS
 
 ## Entry points reviewed: 9
