@@ -417,3 +417,47 @@ describe("QA-B: DIRECT wording of the receive submit", () => {
     expect(dialog().queryByRole("button", { name: "Terima ke gudang tujuan" })).toBeNull();
   });
 });
+
+describe("IncomingReceiveDialog quantity of its own shipment (AC28, AC29)", () => {
+  // The PO remainder went down to 6.000 because another shipment had a surplus. This shipment holds 7.200.
+  const shipped = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+    ...storedSjIncoming(),
+    shipment: { slug: "ship-1", reference: "Laut", po_slug: "po-1" },
+    items: [{ ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 7200, allocated_qty: 6000 }],
+  });
+  const REASON = /^Alasan kelebihan terima/;
+  const receive = (quantity: string) => {
+    const { wrapper } = setupQueryClient();
+    receiveMock.mockResolvedValue(shipped());
+    render(<ReceiveHost incoming={shipped()} onOpenChange={vi.fn()} />, { wrapper });
+    fireEvent.change(dialog().getByRole("spinbutton", { name: /^Jumlah diterima/ }), { target: { value: quantity } });
+  };
+
+  it("receives 7.200 without a reason field, although the PO remainder is 6.000 (AC28)", async () => {
+    receive("7200");
+    expect(dialog().queryByRole("textbox", { name: REASON })).toBeNull();
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ items: [{ po_item_slug: "po-item-a", received_qty: 7200 }] });
+  });
+
+  it("asks for the reason at 7.300, then sends it (AC29)", async () => {
+    receive("7300");
+    submit();
+    expect(await dialog().findByText("Alasan kelebihan terima wajib diisi")).toBeDefined();
+    expect(receiveMock).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog().getByRole("textbox", { name: REASON }), { target: { value: "Kirim lebih" } });
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ items: [{ received_qty: 7300, over_receipt_reason: "Kirim lebih" }] });
+  });
+
+  it("refuses 7.921 at its field, also with a reason (AC29)", async () => {
+    receive("7921");
+    fireEvent.change(dialog().getByRole("textbox", { name: REASON }), { target: { value: "Kirim lebih" } });
+    submit();
+    expect(await dialog().findByText("Paling banyak 7.920 Pcs (110% dari jumlah kiriman)")).toBeDefined();
+    expect(receiveMock).not.toHaveBeenCalled();
+  });
+});

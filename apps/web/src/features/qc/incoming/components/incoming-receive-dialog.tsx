@@ -20,7 +20,7 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
-import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, type ReceiveRow } from "../incoming-forms";
+import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, isOverReceived, receiveProblems, receiveReferences, type ReceiveRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
@@ -164,7 +164,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const uncertain = receive.status === "uncertain";
   const busy = isSubmitting || receive.isSaving;
   const locked = busy || uncertain;
-  const allocated = new Map(items.map((item) => [item.po_item_slug, item.allocated_qty]));
+  const references = receiveReferences(incoming);
 
   // Reset only when the dialog opens: a 409 reload keeps the entered quantities and the message. A pending attempt
   // shows the values it was sent with, so a reopen never edits the payload of its key.
@@ -177,15 +177,12 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const refusal = receive.firstSendFailure ?? receive.postReplayRejection;
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
-    const wireRows = buildReceiveItems(form.getValues("rows"), allocated).wireRows;
+    const wireRows = buildReceiveItems(form.getValues("rows"), references).wireRows;
     showReceiveError(refusal.error, form.setError, pathMapper(wireRows, refusal.attempt.payload.items.map((row) => row.po_item_slug)));
   }, [open, refusal, receive.acknowledge, form]);
 
-  const receivedFor = (poItemSlug: string): number =>
-    watched.filter((row) => row.po_item_slug === poItemSlug).reduce((sum, row) => sum + (row.received_qty ?? 0), 0);
-
   const submit = form.handleSubmit(async (values) => {
-    const { items: wireItems, wireRows } = buildReceiveItems(values.rows, allocated);
+    const { items: wireItems, wireRows } = buildReceiveItems(values.rows, references);
     const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
     const body = { received_on: values.received_on, notes: optionalText(values.notes), items: sentItems };
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
@@ -193,7 +190,10 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const problems = sjProblems(values, storedSj.length > 0);
     if (!checked.success) applyQCIssues(checked.error.issues, form.setError, mapPath);
     for (const problem of problems) form.setError(problem.field, { type: "validate", message: problem.message });
-    if (!checked.success || problems.length > 0) return;
+    const quantityProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.rm.uom])));
+    quantityProblems.forEach(({ row, field, message }, index) =>
+      form.setError(`rows.${row}.${field}`, { type: "validate", message }, { shouldFocus: index === 0 && problems.length === 0 }));
+    if (!checked.success || problems.length > 0 || quantityProblems.length > 0) return;
     const isCurrent = startRequest();
     const result = await receive.submit({
       ...body,
@@ -285,7 +285,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
               </fieldset>
               <div className="flex flex-col gap-3">
                 {items.map((item) => {
-                  const over = receivedFor(item.po_item_slug) > item.allocated_qty;
+                  const over = isOverReceived(watched, item.po_item_slug, references);
                   return (
                     <fieldset key={item.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
                       <legend className="px-1 text-sm font-bold text-foreground">{item.rm.name}</legend>
@@ -315,7 +315,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                           )}
                           {over && (
                             <div className="md:col-span-3">
-                              <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terima" maxLength={500} />
+                              <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terima" required maxLength={500} />
                             </div>
                           )}
                         </div>
