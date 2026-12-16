@@ -224,9 +224,9 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
     const hold = item.result === "HOLD" ? { held_qty: lot.hold_qty, ba_number: (await nextQcNumbers(tx, "BAH"))[0]! } : null;
     const sampleNumbers = samples.length > 0 ? await nextQcNumbers(tx, "QCG", samples.length) : [];
     const postingGroupId = hold ? null : crypto.randomUUID();
-    if (postingGroupId) {
-        await postDecidedStock(tx, lot, { good, reject }, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision" });
-    }
+    const fgs = postingGroupId && await postDecidedStock(tx, lot, { good, reject }, {
+        period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision",
+    });
     const decision = await tx.qCDecision.create({
         data: {
             slug: `qcd-${crypto.randomUUID()}`,
@@ -263,6 +263,7 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
             good_qty: good.toFixed(2), reject_qty: reject.toFixed(2),
             ...(hold && { held_qty: hold.held_qty.toFixed(2), ba_number: hold.ba_number }),
             ...(ownSample && { defect_qty: new Prisma.Decimal(ownSample.defect_qty).toFixed(2) }),
+            ...(fgs && fgs),
         },
     }]);
     return storeResult(tx, idempotency, incoming.id, { active });

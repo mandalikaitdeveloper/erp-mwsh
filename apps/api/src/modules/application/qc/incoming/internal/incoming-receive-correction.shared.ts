@@ -30,7 +30,7 @@ export async function correctReceive({ tx, incoming, po, data, actor, occurredOn
     });
     const receiptNumber = await nextPurchaseReceiptNumber(tx, occurredOn.period);
     const postingGroupId = crypto.randomUUID();
-    const [posting] = await postUndecidedStock(tx, lot, lot.received_qty.negated(), {
+    const posting = await postUndecidedStock(tx, lot, lot.received_qty.negated(), {
         period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive correction ${receiptNumber}`,
     });
     // A legacy-shaped REVERSAL receipt keeps the original receipt as history and nets the supplier coverage.
@@ -66,7 +66,7 @@ export async function correctReceive({ tx, incoming, po, data, actor, occurredOn
             missing_qty: 0,
             reversal_of_item_id: original.id,
             reversal_reason: data.reason.trim(),
-            stock_movement_id: posting!.movement_id,
+            stock_movement_id: posting.movement_id,
             created_by: actor.email,
         },
     });
@@ -96,6 +96,6 @@ export async function correctReceive({ tx, incoming, po, data, actor, occurredOn
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
-        payload: { kind: "RECEIVE", source_event_slug: data.source_event_slug, qty: lot.received_qty.toFixed(2) },
+        payload: { kind: "RECEIVE", source_event_slug: data.source_event_slug, qty: lot.received_qty.toFixed(2), ...posting.fgs },
     }]);
 }

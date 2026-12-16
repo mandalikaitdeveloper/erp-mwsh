@@ -1,8 +1,7 @@
 import { Prisma, type QCIssuePurpose, type QCIssueType, type StockCondition } from "@prisma/client";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
-import { DIRECT_STOCK_SHORT_MESSAGE, directEntry, directTargets, postDirectStock, type DirectTarget } from "./direct-stock.shared.js";
-import { lotPlace } from "./lot-place.shared.js";
+import { DIRECT_STOCK_SHORT_MESSAGE, directEntry, directTargets, postDirectStock, storedFgs, type DirectTarget } from "./direct-stock.shared.js";
 import {
     assertFgWholeQuantities,
     insufficientBalance,
@@ -30,9 +29,12 @@ export const returnCondition = (lot: LockedLot): "GOOD" | "HOLD" => (isDirect(lo
 
 const isDirect = (lot: LockedLot): boolean => lot.incoming.coverage_rule === "DIRECT";
 
-/** The destination of each lot whose stock is there. A lot in Gudang QC has no entry (lot-release BR1, BR5). */
-export const destinationTargets = (tx: QCClient, lots: Iterable<LockedLot>): Promise<Map<string, DirectTarget>> =>
-    directTargets(tx, [...new Map([...lots].map((lot) => [lot.id, lot])).values()].filter((lot) => lotPlace(lot) === "DESTINATION"));
+/**
+ * The destination of each lot whose stock is there. A lot in Gudang QC has no entry (lot-release BR1, BR5). A posting back gives
+ * the posting group of its source, so that it returns the FG that the source used.
+ */
+export const destinationTargets = (tx: QCClient, lots: Iterable<LockedLot>, sourceGroupId?: string | null): Promise<Map<string, DirectTarget>> =>
+    directTargets(tx, [...new Map([...lots].map((lot) => [lot.id, lot])).values()].filter((lot) => lot.stock_place === "DESTINATION"), sourceGroupId);
 
 /** A DIRECT lot has the destination kind of its item (BR15), an older lot the one of its Incoming. */
 export const destinationKind = (lot: LockedLot) => (isDirect(lot) ? lot.incoming_item.destination_kind : lot.incoming.destination_kind);
@@ -188,7 +190,7 @@ export async function postGoodsIssue(
     })));
     await writeAuditEvents(tx, [{
         event_type: "ISSUE_POSTED", owner: { issue_id: issue.id }, actor, ...(context.idempotency && { idempotency: context.idempotency }), posting_group_id: postingGroupId,
-        payload: { type: document.type, purpose: document.purpose, items: lines.map(({ lot, source_condition, qty }) => ({ lot: lot.lot_code, condition: source_condition, qty: qty.toFixed(2) })) },
+        payload: { type: document.type, purpose: document.purpose, items: lines.map(({ lot, source_condition, qty }) => ({ lot: lot.lot_code, condition: source_condition, qty: qty.toFixed(2) })), ...storedFgs(targets) },
     }]);
     return issue;
 }

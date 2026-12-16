@@ -199,9 +199,9 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
             },
         });
     }
-    if (postingGroupId) {
-        await postUndecidedStock(tx, lot, delta, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction" });
-    }
+    const posting = postingGroupId && await postUndecidedStock(tx, lot, delta, {
+        period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction",
+    });
     await tx.qCLot.update({
         where: { id: lot.id },
         data: { accepted_qty: { increment: delta }, hold_qty: { increment: delta }, counted_at: new Date(), version: { increment: 1 } },
@@ -216,7 +216,7 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
         source_id: countId,
         posting_group_id: postingGroupId,
         ...(idempotency && { idempotency }),
-        payload: { delta_qty: delta.toFixed(2) },
+        payload: { delta_qty: delta.toFixed(2), ...(posting && posting.fgs) },
     }]);
     return { countId, differenceQty: summary.difference_qty, coverageMoved: !coverageDelta.isZero() };
 }
@@ -287,9 +287,9 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
             },
         });
     }
-    if (postingGroupId) {
-        await postUndecidedStock(tx, lot, delta, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction reversal" });
-    }
+    const posting = postingGroupId && await postUndecidedStock(tx, lot, delta, {
+        period: occurredOn.period, posting_group_id: postingGroupId, source_group_id: count.posting_group_id, actor: actor.email, reason: "QC count correction reversal",
+    });
     await tx.qCLot.update({
         where: { id: lot.id },
         data: {
@@ -304,7 +304,7 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
-        payload: { kind: "COUNT", source_event_slug: data.source_event_slug, delta_qty: delta.toFixed(2) },
+        payload: { kind: "COUNT", source_event_slug: data.source_event_slug, delta_qty: delta.toFixed(2), ...(posting && posting.fgs) },
     }]);
     if (!replacement) return !coverageDelta.isZero();
 

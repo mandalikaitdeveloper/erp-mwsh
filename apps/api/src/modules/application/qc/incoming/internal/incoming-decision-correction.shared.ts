@@ -35,9 +35,9 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     const returned = reversed({ good: decision.good_qty, reject: decision.reject_qty });
     // A HOLD moved no stock, so its correction moves none (BR57).
     const postingGroupId = decision.result === "HOLD" ? null : crypto.randomUUID();
-    if (postingGroupId) {
-        await postDecidedStock(tx, lot, returned, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC decision correction" });
-    }
+    const fgs = postingGroupId && await postDecidedStock(tx, lot, returned, {
+        period: occurredOn.period, posting_group_id: postingGroupId, source_group_id: decision.posting_group_id, actor: actor.email, reason: "QC decision correction",
+    });
     const correctionId = crypto.randomUUID();
     await tx.qCIncomingCorrection.create({
         data: {
@@ -63,6 +63,6 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
-        payload: { kind: "DECISION", source_event_slug: data.source_event_slug },
+        payload: { kind: "DECISION", source_event_slug: data.source_event_slug, ...(fgs && fgs) },
     }]);
 }

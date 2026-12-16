@@ -148,7 +148,7 @@ export const loadQcFgLotStock = async (
             WHERE lot.rm_id IN (${Prisma.join(rmIds)})
               AND receipt.receipt_date < ${monthDate(next.year, next.month)}
               AND COALESCE(item.destination_kind, incoming.destination_kind) = 'RM'
-              AND COALESCE(lot.stock_place = 'QC_WAREHOUSE', incoming.coverage_rule <> 'DIRECT')
+              AND lot.stock_place = 'QC_WAREHOUSE'
             GROUP BY lot.rm_id
         )
         SELECT qc_stock.rm_id, GREATEST(qc_stock.qty - COALESCE(rm_lots.qty, 0), 0)::float8 AS qty

@@ -8,7 +8,6 @@ import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
 import { applyLotChanges } from "../internal/goods-issue.shared.js";
-import { lotPlace } from "../internal/lot-place.shared.js";
 import {
     assertFgWholeQuantities,
     assertLotCategories,
@@ -302,7 +301,7 @@ type Line = { index: number; lot: LockedLot; source: LotSource; qty: Prisma.Deci
 
 /** BR14: only a RELEASE lot whose stock is in Gudang QC is handed over. */
 function assertReleased(lot: LockedLot): void {
-    if (lotPlace(lot) !== "QC_WAREHOUSE") throw stateInvalid(`Stok lot ${lot.lot_code} sudah di gudang tujuan, jadi tidak perlu diserahkan`);
+    if (lot.stock_place !== "QC_WAREHOUSE") throw stateInvalid(`Stok lot ${lot.lot_code} sudah di gudang tujuan, jadi tidak perlu diserahkan`);
     if (lot.quality_status === "HOLD") throw stateInvalid(`Lot ${lot.lot_code} masih HOLD. Putuskan HOLD itu dulu`);
     if (lot.quality_status !== "RELEASE") throw stateInvalid(`Lot ${lot.lot_code} tidak berstatus RELEASE, jadi tidak dapat diserahkan`);
 }

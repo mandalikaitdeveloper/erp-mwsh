@@ -2,7 +2,7 @@ import { Prisma, type QCIssuePurpose, type QCIssueStatus, type QCIssueType, type
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { postStockEntries } from "../../../../lib/stock-ledger.js";
-import { postDirectStock } from "../internal/direct-stock.shared.js";
+import { postDirectStock, storedFgs, type DirectTarget } from "../internal/direct-stock.shared.js";
 import {
     applyLotChanges,
     assertHoldRemains,
@@ -256,6 +256,12 @@ async function lockIssueWithLots(tx: QCClient, issueId: string): Promise<{ issue
     return { issue, lots: new Map(lots.map((lot) => [lot.id, lot])) };
 }
 
+/** The posting group of a Goods Issue. Only its audit event holds it. */
+async function issuePostingGroup(tx: QCClient, issueId: string): Promise<string | null> {
+    const event = await tx.qCAuditEvent.findFirst({ where: { issue_id: issueId, event_type: "ISSUE_POSTED" }, select: { posting_group_id: true } });
+    return event?.posting_group_id ?? null;
+}
+
 async function findIssueIdentity(slug: string): Promise<{ id: string }> {
     const identity = await prisma.qCIssue.findUnique({ where: { slug }, select: { id: true } });
     if (!identity) throw qcNotFound("Goods Issue tidak ditemukan");
@@ -402,8 +408,6 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         if (issue.version !== data.expected_version) throw staleVersion();
         const items = await tx.qCIssueItem.findMany({ where: { issue_id: issue.id, slug: { in: data.event_items.map((row) => row.issue_item_slug) } } });
         if (items.length !== data.event_items.length) throw qcNotFound("Item Goods Issue tidak ditemukan");
-        // A return refills the place of the lot (BR17).
-        const targets = await destinationTargets(tx, lots.values());
         const rows = data.event_items.map((row) => {
             const item = items.find((entry) => entry.slug === row.issue_item_slug)!;
             const lot = lots.get(item.lot_id)!;
@@ -416,7 +420,10 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         });
 
         const postingGroupId = kind === "RETURN" ? crypto.randomUUID() : null;
+        let targets: ReadonlyMap<string, DirectTarget> = new Map();
         if (kind === "RETURN") {
+            // A return refills the place of the lot (BR17), with the FG that the loan took.
+            targets = await destinationTargets(tx, rows.map((row) => row.lot), await issuePostingGroup(tx, issue.id));
             const returnContext = { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC loan return" };
             const returnEntries = rows.map(({ lot, qty }) => ledgerEntry(lot, returnCondition(lot), posting.period, qty, targets));
             if (targets.size > 0) {
@@ -466,7 +473,7 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
             source_type: kind === "RETURN" ? "QC_RETURN" : "QC_LOAN_SETTLEMENT", source_id: id,
             posting_group_id: postingGroupId,
             ...(index === 0 && { idempotency }),
-            payload: { qty: qty.toFixed(2) },
+            payload: { qty: qty.toFixed(2), ...storedFgs(targets) },
         })));
         return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));
@@ -509,7 +516,7 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         if (items.some((item) => item.returns.length > 0 || item.settlements.length > 0)) {
             throw downstreamExists("Balik pengembalian dan penyelesaian pinjaman terlebih dahulu");
         }
-        const targets = await destinationTargets(tx, lots.values());
+        const targets = await destinationTargets(tx, lots.values(), await issuePostingGroup(tx, issue.id));
         if (targets.size === 0) await assertQcWarehouse(tx, issue.qc_warehouse_id);
         await assertWarehouseNotArchived(tx, issue.qc_warehouse_id);
         const postingGroupId = crypto.randomUUID();
@@ -536,7 +543,7 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         await refreshIncomingStatuses(tx, [...new Set([...lots.values()].map((lot) => lot.incoming_id))]);
         await writeAuditEvents(tx, [{
             event_type: "ISSUE_REVERSED", owner: { issue_id: issue.id }, actor, idempotency, posting_group_id: postingGroupId,
-            source_type: "QC_ISSUE_CORRECTION", source_id: correctionId, payload: { reason },
+            source_type: "QC_ISSUE_CORRECTION", source_id: correctionId, payload: { reason, ...storedFgs(targets) },
         }]);
         return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));
@@ -569,9 +576,10 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
         const lot = lots.get(source.issue_item.lot_id)!;
 
         let postingGroupId: string | null = null;
-        if (kind === "RETURN") {
+        let targets: ReadonlyMap<string, DirectTarget> = new Map();
+        if ("posting_group_id" in source) {
             // The returned quantity must still be free where the return put it (BR19).
-            const targets = await destinationTargets(tx, [lot]);
+            targets = await destinationTargets(tx, [lot], source.posting_group_id);
             const condition = returnCondition(lot);
             if (freeOf(lot, condition).lt(source.qty)) {
                 throw insufficientBalance(condition === "GOOD" ? "GOOD hasil pengembalian sudah dipakai" : "HOLD hasil pengembalian sudah dipakai atau diputuskan");
@@ -606,7 +614,7 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
         await writeAuditEvents(tx, [{
             event_type: kind === "RETURN" ? "ISSUE_RETURN_REVERSED" : "ISSUE_SETTLEMENT_REVERSED",
             owner: { issue_id: issue.id }, actor, lot_id: lot.id, idempotency, posting_group_id: postingGroupId,
-            source_type: "QC_ISSUE_CORRECTION", source_id: correctionId, payload: { event_slug: eventSlug, reason },
+            source_type: "QC_ISSUE_CORRECTION", source_id: correctionId, payload: { event_slug: eventSlug, reason, ...storedFgs(targets) },
         }]);
         return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));

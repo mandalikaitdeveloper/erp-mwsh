@@ -1,7 +1,8 @@
 import { Prisma, type QCIssuePurpose, type QCLotQualityStatus } from "@prisma/client";
 import { lotQualityStatus, type LotDecision } from "@erp/shared/qc/incoming/decision-calculation";
 import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
-import { postDirectStock } from "../../internal/direct-stock.shared.js";
+import { postDirectStock, storedFgs } from "../../internal/direct-stock.shared.js";
+import type { StoredFgs } from "../../internal/fg-pair.shared.js";
 import { destinationTargets, ledgerEntry, postGoodsIssue } from "../../internal/goods-issue.shared.js";
 import { toQty, type BusinessDate, type LockedLot, type QCActor, type QCClient } from "../../internal/qc.shared.js";
 import { invalidQcWarehouse } from "./incoming-arrival.shared.js";
@@ -14,16 +15,19 @@ export type DecidedQuantity = { good: Prisma.Decimal; reject: Prisma.Decimal };
 /** The quantities that take the effect of a decision back. */
 export const reversed = ({ good, reject }: DecidedQuantity): DecidedQuantity => ({ good: good.negated(), reject: reject.negated() });
 
-/** Moves the decided quantity at the place of the lot (lot-release BR3, BR5). `good` and `reject` leave the undecided quantity. */
+/**
+ * Moves the decided quantity at the place of the lot (lot-release BR3, BR5). `good` and `reject` leave the undecided quantity.
+ * A correction gives the posting group of its source. The result belongs on the audit event of the posting.
+ */
 export async function postDecidedStock(
-    tx: QCClient, lot: LockedLot, { good, reject }: DecidedQuantity, { period, ...ledger }: { period: Date; posting_group_id: string; actor: string; reason: string },
-): Promise<void> {
-    const targets = await destinationTargets(tx, [lot]);
+    tx: QCClient, lot: LockedLot, { good, reject }: DecidedQuantity, { period, source_group_id, ...ledger }: { period: Date; posting_group_id: string; source_group_id?: string | null; actor: string; reason: string },
+): Promise<StoredFgs> {
+    const targets = await destinationTargets(tx, [lot], source_group_id);
     const entry = (condition: "GOOD" | "HOLD" | "REJECT", delta: Prisma.Decimal) => ledgerEntry(lot, condition, period, delta, targets);
     if (targets.size > 0) {
         // Part B (BR18): the goods are GOOD at the destination since the receive, so only the rejected part moves.
         if (!reject.isZero()) await postDirectStock(tx, [entry("GOOD", reject.negated()), entry("REJECT", reject)], ledger);
-        return;
+        return storedFgs(targets);
     }
     if ((await lockStockWarehouse(tx, lot.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
     await postStockEntries(tx, [
@@ -31,6 +35,7 @@ export async function postDecidedStock(
         ...(good.isZero() ? [] : [entry("GOOD", good)]),
         ...(reject.isZero() ? [] : [entry("REJECT", reject)]),
     ], ledger);
+    return {};
 }
 
 type LotQuantities = { accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal; reject_qty: Prisma.Decimal };

@@ -1,6 +1,5 @@
 import type { Prisma } from "@prisma/client";
 import { decisionDefectSelect, toDecisionDefects } from "../../internal/decision-defect.shared.js";
-import { lotPlace } from "../../internal/lot-place.shared.js";
 import { dateOnly, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../../internal/sampling-plan.calc.utils.js";
 import { readDefaultSamplingStandard, readStoredSamplingPlans, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
@@ -141,9 +140,9 @@ export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans:
         })),
         ...samplingPlanField(lotSamplingPlan(lot, unit, plans)),
         quality_status: lot.quality_status,
-        stock_place: lotPlace(lot),
+        stock_place: lot.stock_place,
         // lot-release BR12, BR14: only GOOD in Gudang QC can go to a warehouse, and an open HOLD stops it.
-        available_qty: lotPlace(lot) === "QC_WAREHOUSE" && lot.quality_status === "RELEASE" ? toQty(lot.good_qty.minus(lot.allocated_good_qty)) : 0,
+        available_qty: lot.stock_place === "QC_WAREHOUSE" && lot.quality_status === "RELEASE" ? toQty(lot.good_qty.minus(lot.allocated_good_qty)) : 0,
         handed_over_qty: toQty(lot.handed_over_qty),
         total_box_count: plans.boxes.get(lot.id) ?? null,
     };
