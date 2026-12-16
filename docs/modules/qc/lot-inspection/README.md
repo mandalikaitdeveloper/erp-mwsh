@@ -602,3 +602,19 @@ Each device uses its own development database, `_test` database, and Redis.
 - A11: which contents does the weight of an opened box compare with? The design uses the default of A11 — owner: user, blocks: nothing
 - A surplus that the warehouse finds at `Terima Fisik` lowers the shippable quantity. A surplus that QC finds in the count does not
   (BR27). Should both behave the same? Default: no change, as BR27 says — owner: user, blocks: nothing
+- **Additional request (user 2026-12-16, checked, not approved, not in the design).** It blocks the next design round — owner: user.
+  - The request: a downloadable SPK for the count and the quality check; a reject reason; rejected goods in a "gudang reject QC"; above
+    the reject limit a recommendation HOLD with a BA; a QC or Prodev sample request; checks per item; HOLD gives a BA download and
+    upload; RELEASE gives a quality report and a Label QC (date, status, item name); a Penyerahan list with the HOLD and RELEASE
+    items; a handover only to the RM or FG warehouse, with the net quantity.
+  - Already in the design: checks per item (DEC22), and a reason per defect (BR45).
+  - Conflict with `main`: `Terima Fisik` posts GOOD at the destination (arrival-document BR15), and the handover was removed on
+    2026-12-14 (`docs/plans/2026-12-14-remove-qc-handover.md`).
+  - Exists on `origin/staging` at `67fd2b8bd` (`docs/modules/purchase/po-qc-items/README.md`): GOOD waits at the QC Warehouse (BR14),
+    `Penyerahan` goes to the main RM or FG Warehouse (BR38) with the net GOOD (BR39), and REJECT stays at the QC Warehouse (BR46).
+  - Conflict with BR37: at Re the design recommends "Tolak seluruh lot", and the request says HOLD. In ERP, HOLD now means "not decided yet".
+  - New on both branches: SPK, BA of a HOLD lot with its upload, quality report, Label QC, purpose "Prodev", and HOLD items in the list.
+  - Open: the base branch (DEC19); the contents of the SPK; how a HOLD ends; a separate reject warehouse or not; whether a sample
+    comes back; a label per box or per lot.
+- The design review of round 1 is `REVISE` (`docs/reviews/2026-12-16-qc-lot-inspection-design-r1.md`). F6 needs a user rule: which sample
+  does a lot need that has a partial decision from before the release? — owner: user, blocks: the next design round
