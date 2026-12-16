@@ -87,7 +87,7 @@ exists, else "Keputusan Kualitas".
 QCI-0042 @primary | Keputusan Kualitas | Hitung Kuantitas @primary
 Item / lot | Jumlah diterima | Hasil hitung | Selisih | Rencana sampling | Pekerjaan lot @table
 Riwayat @card
-Hitung: 998 Pcs, selisih −2 · 34 box fisik · 7 box dibuka dari minimal 7 · 1 box @ 28 (−2) | Koreksi
+Hitung: 998 Pcs, selisih −2 · 34 box fisik · 7 box dibuka dari minimal 7 · 1 box (@ 28, −2) | Koreksi
 Keputusan: GOOD 995, REJECT 3 · 3 cacat dari 80 unit · Rekomendasi Terima | [foto] @muted
 ```
 
@@ -126,7 +126,7 @@ Isi per Box | Jumlah Box Fisik | = 1.000 Pcs | Tambah Isi Lain
 [x] 1 box sisa berisi 10 Pcs
 Jumlah Box Dibuka (Minimal 7 dari 34 box)
 Temuan: Jumlah Box | Isi Sebenarnya | −2 Pcs | Tambah Temuan
-Rincian: 32 box @ 30 | 1 box @ 28 | 1 box sisa @ 10 @table
+Rincian: 32 box (@ 30) | 1 box (@ 28) | 1 box sisa (@ 10) @table
 Hasil hitung 998 · Selisih −2 | Simpan & Lanjut @success | Simpan | Batal @muted
 ```
 

@@ -643,7 +643,8 @@ State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14�
 | 5 | Done: `ui.md`, `api.md`, `data.md`, and `flow.md` |
 | 6 | Done: Codex DESIGN review round 1 (`REVISE`), and its fixes |
 | 7 | Done: `Ready` for the reopened rules and for lot-release |
-| 8 | Their design, DESIGN review round 2, plan, start bundle, contract lock; then the two devices below |
+| 8 | Done: their design, and the DESIGN review (`APPROVED` in round 6, 2026-12-16) |
+| 9 | One plan for S2 and S3, its PLAN review, start bundle, contract lock; then the two devices below |
 
 Prompt:
 
@@ -652,7 +653,7 @@ Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
 Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
 Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
 Baca juga docs/modules/qc/lot-release/README.md.
-Dasar branch adalah main. Mulai dari step 8.
+Dasar branch adalah main. Mulai dari step 9.
 ```
 
 - Only the open questions below are undecided.
@@ -688,5 +689,3 @@ Each device uses its own development database, `_test` database, and Redis.
 - A surplus that the warehouse finds at `Terima Fisik` lowers the shippable quantity. A surplus that QC finds in the count does not
   (BR27). Should both behave the same? Default: no change, as BR27 says — owner: user, blocks: nothing
 - The additional request of 2026-12-16 is answered: DEC27–DEC30, and [lot-release](../lot-release/README.md).
-- The fixes of the design review of round 1 (`docs/reviews/2026-12-16-qc-lot-inspection-design-r1.md`) are in the docs. Round 2 starts after the
-  design of BR39 and BR49–BR57
