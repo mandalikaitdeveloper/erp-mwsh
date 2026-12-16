@@ -2,9 +2,10 @@ import { afterAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, tes
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
-import { approve, create, uploadAttachment } from "../../../../modules/application/warehouse/stock/disposal/disposal.service.js";
+import { approve, create, getAttachmentDownload, uploadAttachment } from "../../../../modules/application/warehouse/stock/disposal/disposal.service.js";
 import { cleanupOpnames } from "../../stock-opname/fixtures.js";
 import { PDF_BYTES, attachmentFile } from "../condition/condition.fixture.js";
+import { LONG_MANDARIN_FILE_NAME, signWithRealBun } from "../../../fixtures/presign-probe.js";
 import { cleanupDisposals, CREATOR, APPROVER, IPM_PREFIX, disposalBody, disposalOf, newDisposalFixture, type DisposalFixture } from "./disposal.fixture.js";
 
 // Service tests of the disposal attachments (README AC135, AC134; api.md → S7e delta, Request rules; flow.md → S7e, Disposal
@@ -13,6 +14,7 @@ import { cleanupDisposals, CREATOR, APPROVER, IPM_PREFIX, disposalBody, disposal
 const SYSTEM_NOW = new Date("2026-12-02T03:00:00Z");
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
 const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
 
 let fixture: DisposalFixture;
 
@@ -88,5 +90,20 @@ describe("disposal attachment: refused when not WAITING_APPROVAL (BR70)", () => 
 
         expect(putSpy).not.toHaveBeenCalled();
         expect(await prisma.itemStockDocumentAttachment.count({ where: { disposal: { slug: document.slug } } })).toBe(1);
+    });
+});
+
+describe("disposal attachment: download of a long file name", () => {
+    test("a long Mandarin file name gets a header that Bun can sign, with the extension kept", async () => {
+        const { document } = await create(disposalBody(fixture), CREATOR);
+        const { attachment } = await uploadAttachment(document.slug, input(), attachmentFile(LONG_MANDARIN_FILE_NAME, PDF_BYTES), CREATOR);
+        presignSpy.mockClear();
+
+        await getAttachmentDownload(document.slug, attachment.slug);
+
+        const header = presignSpy.mock.calls.at(-1)![2]!.contentDisposition as string;
+        expect(header).toStartWith("inline; filename*=UTF-8''");
+        expect(header).toEndWith(".pdf");
+        expect(() => signWithRealBun(header)).not.toThrow();
     });
 });
