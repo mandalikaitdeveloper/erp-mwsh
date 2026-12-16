@@ -25,6 +25,7 @@ const item = {
     box_lines: [{ box_content_qty: 10, box_count: 10, has_remainder_box: false }],
 };
 const command: CountCommand = {
+    after: "close",
     lot: { slug: "lot-1", lot_code: "LOT-0001" }, values: blankCountValues(),
     body: { expected_version: 3, expected_po_version: 5, count_items: [item] },
 };

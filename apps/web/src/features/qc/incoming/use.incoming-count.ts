@@ -8,10 +8,15 @@ import * as incomingCountService from "./incoming-count.service";
 import { INCOMING_PURCHASE_KEYS } from "./use.incoming";
 import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 
+/** "Simpan & Lanjut" goes on to the next lot. "Simpan" closes the dialog. */
+export type AfterCount = "next" | "close";
+
 /** One save of Hitung Kuantitas, or of Koreksi Hitung with a source count. A reopened dialog shows `values` again (DS-M07). */
 export type CountCommand = {
   lot: { slug: string; lot_code: string };
   values: CountFormValues;
+  /** "Kirim Ulang" ends like the save that lost its answer. */
+  after: AfterCount;
   body: Omit<RequestQCIncomingCountDTO, "idempotency_key"> | Omit<RequestQCIncomingCountCorrectionDTO, "idempotency_key">;
 };
 export type CountRecovery = LotCommandRecovery<CountCommand>;

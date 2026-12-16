@@ -27,7 +27,9 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFin
   const uncertainLot = attempt?.replay ? all.find((lot) => lot.slug === attempt.payload.lot.slug) : undefined;
   const open = uncertainLot ? [uncertainLot] : all.filter((lot) => lot.countable && lot.slug !== savedSlug);
   const shown = uncertainLot ?? open.find((lot) => lot.slug === slug);
-  const next = shown && open.length > 1 ? open[(open.indexOf(shown) + 1) % open.length] : undefined;
+  // The lot after the shown one, and the first one after the last. An unknown save hides the other lots, but goes on to them.
+  const place = all.findIndex((lot) => lot.slug === shown?.slug);
+  const next = [...all.slice(place + 1), ...all.slice(0, Math.max(place, 0))].find((lot) => lot.countable && lot.slug !== savedSlug);
   // "Simpan & Lanjut" waits for the fresh Incoming, because each save changes its version.
   const waiting = savedSlug !== null && (recovery.saved !== null || all.some((lot) => lot.slug === savedSlug && lot.countable));
 

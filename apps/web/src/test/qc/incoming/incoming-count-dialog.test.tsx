@@ -316,6 +316,28 @@ describe("Hitung Kuantitas: several lots (AC16, BR15)", () => {
     expect(count.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, count_items: [{ lot_slug: "b", opened_box_count: 6 }] });
   });
 
+  it.each([{ name: "in the same dialog", reopen: false }, { name: "in a reopened dialog", reopen: true }])("after a lost answer, 'Kirim Ulang' $name goes on to the next lot too", async ({ reopen }) => {
+    count.mockRejectedValueOnce(new TypeError("Lost"));
+    const { open, show } = openCount(two());
+    enter("30", "300", "19");
+    click("Simpan & Lanjut");
+    expect(await dialog().findByText("Status penyimpanan belum pasti")).toBeDefined();
+    if (reopen) {
+      fireEvent.click(dialog().getAllByRole("button", { name: "Tutup" })[0]!);
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" })).getByRole("button", { name: "Tutup" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      open();
+    }
+    click("Kirim Ulang");
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(2));
+    expect(count.mock.calls[1]?.[1]).toEqual(count.mock.calls[0]?.[1]);
+
+    show(countIncoming([counted("a", 9_000), countLot("b", 600)], "PCS", 4));
+    await waitFor(() => expect(dialogText()).toContain("Jumlah diterima 600 PCS"));
+    expect(field("Isi per Box")).toHaveProperty("value", "");
+    expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+  });
+
   it("'Simpan' saves the shown lot and closes", async () => {
     openCount(two());
     enter("30", "300", "19");

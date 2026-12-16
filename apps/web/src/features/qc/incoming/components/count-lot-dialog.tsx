@@ -17,7 +17,7 @@ import { qty } from "../../qc-format";
 import { blankCountValues, countFormPath, countFormSchema, growWeights, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
 import { countBreakdown, type CountLot } from "../incoming-count-forms";
 import { terminalIncomingError } from "../incoming-errors";
-import type { CountCommand, CountRecovery } from "../use.incoming-count";
+import type { AfterCount, CountCommand, CountRecovery } from "../use.incoming-count";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
 import { CountBoxLines, COUNT_FIELD_CLASS } from "./count-box-lines";
 import { CountBreakdown } from "./count-breakdown";
@@ -32,7 +32,6 @@ import { LotSpkButton } from "./lot-spk-button";
 const DATA_CHANGED_CODES = new Set(["STALE_VERSION", "QC_LOT_ALREADY_COUNTED"]);
 const ConfirmationSchema = z.object({ details: z.object({ received_qty: z.number(), counted_qty: z.number() }) });
 
-type AfterSave = "next" | "close";
 type CountLotDialogProps = {
   incoming: ResponseQCIncomingDTO;
   title: string;
@@ -48,7 +47,7 @@ type CountLotDialogProps = {
   bodyOf: (item: QCCountItemInputDTO, values: CountFormValues) => CountCommand["body"];
   recovery: CountRecovery;
   reload: () => Promise<boolean>;
-  onSaved: (after: AfterSave) => void;
+  onSaved: (after: AfterCount) => void;
   onClose: () => void;
   /** The fresh Incoming of the next lot loads. */
   waiting?: boolean;
@@ -67,7 +66,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const uncertain = command.attempt?.replay ?? false;
   const [surplusReasonRequired, setSurplusReasonRequired] = useState(false);
   const [confirmation, setConfirmation] = useState<CountConfirmation | null>(null);
-  const after = useRef<AfterSave>("close");
+  const after = useRef<AfterCount>(command.attempt?.payload.after ?? "close");
   const top = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const facts = { ...lot, surplus_reason_required: surplusReasonRequired };
@@ -134,13 +133,13 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
       return;
     }
     try {
-      const result = await command.submit({ lot: { slug: lot.slug, lot_code: lot.lot_code }, values: entered, body: bodyOf(item, entered) });
+      const result = await command.submit({ lot: { slug: lot.slug, lot_code: lot.lot_code }, values: entered, after: after.current, body: bodyOf(item, entered) });
       if (result.sent) finish();
     } catch {
       // The outcome layer keeps the answer: the effect above shows a refusal, and the notice shows an unknown result.
     }
   };
-  const save = (next: AfterSave) => form.handleSubmit((entered) => {
+  const save = (next: AfterCount) => form.handleSubmit((entered) => {
     after.current = next;
     return send(entered, false);
   }, focusFirstError);
