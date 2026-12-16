@@ -3,6 +3,9 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { createItem } from "../../modules/application/item/item.service.js";
+import { cleanItemTrash, deleteTrashedItem } from "../../modules/application/item/item-trash.service.js";
+import { PRDV, cleanupProdev, createFgItem, createRmItem, itemSku } from "../prodev/prodev.fixtures.js";
+import { seedProjection } from "../prodev/prodev.seed.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // S3b-1 T13 (BR2, data.md → Delete strategy): a permanent delete of an RM item checks the planning history tables of the
@@ -95,5 +98,85 @@ describe("RM item permanent delete with planning history (AC16 sibling, BR2)", (
         expect(await response.json()).toMatchObject({ data: { count: 1, skipped: 1 } });
         expect(await prisma.item.count({ where: { id: kept } })).toBe(1);
         expect(await prisma.item.count({ where: { id: plain } })).toBe(0);
+    });
+});
+
+// S9a T12 and S9b (api.md → Item permanent delete): the Prodev member rows (`item_id` and `reference_item_id`), the Prodev
+// corrections, and both Discontinue anchor columns are forecast history of an item (Restrict keys). The item stays in Trash.
+describe("item permanent delete with Prodev and Discontinue history (S9a, S9b)", () => {
+    const PRDV_SUFFIX = "ITPPRDV";
+    const trashed = (id: string) => prisma.item.update({ where: { id }, data: { deleted_at: new Date() } });
+
+    async function cleanupHistory(): Promise<void> {
+        await prisma.discontinueAnchor.deleteMany({ where: { OR: [{ item: { sku: { contains: PRDV } } }, { anchor_item: { sku: { contains: PRDV } } }] } });
+        await prisma.prodevRecommendationCorrection.deleteMany({ where: { item: { sku: { contains: PRDV } } } });
+        await cleanupProdev();
+    }
+    beforeEach(cleanupHistory);
+    afterAll(cleanupHistory);
+
+    const expectKept = async (type: "FG" | "RM", id: string) => {
+        await expect(deleteTrashedItem(type, id)).rejects.toMatchObject({ statusCode: 409, code: "ITEM_HAS_FORECAST" });
+        expect(await prisma.item.count({ where: { id } })).toBe(1);
+    };
+
+    test("a Trash item that is a member of a Projection stays: 409 ITEM_HAS_FORECAST", async () => {
+        const rm = await createRmItem(PRDV_SUFFIX);
+        const { members } = await seedProjection("ItpMember", [{ key: PRDV_SUFFIX, bom: [{ component: rm, quantity: 1 }] }]);
+        // The member recipe is another reason that comes first (ITEM_HAS_RECIPE): remove it, so the member row decides.
+        await prisma.productionRecipe.deleteMany({ where: { item_id: members[0]!.id } });
+        await trashed(members[0]!.id);
+
+        await expectKept("FG", members[0]!.id);
+    });
+
+    test("a Trash item that is the reference of a member stays: 409 ITEM_HAS_FORECAST", async () => {
+        const rm = await createRmItem(`${PRDV_SUFFIX}R`);
+        const { projection } = await seedProjection("ItpRef", [{ key: `${PRDV_SUFFIX}R`, bom: [{ component: rm, quantity: 1 }] }]);
+        const member = await prisma.prodevProjectionMember.findFirstOrThrow({ where: { projection_id: projection.id } });
+        await trashed(member.reference_item_id!);
+
+        await expectKept("FG", member.reference_item_id!);
+    });
+
+    test("a Trash RM item with a Prodev correction stays: 409 ITEM_HAS_FORECAST", async () => {
+        const rm = await createRmItem(`${PRDV_SUFFIX}C`);
+        const { projection } = await seedProjection("ItpCorr", [{ key: `${PRDV_SUFFIX}C`, bom: [{ component: rm, quantity: 1 }] }]);
+        await prisma.prodevRecommendationCorrection.create({
+            data: { projection_id: projection.id, item_id: rm.id, item_type: "RM", quantity: 3, created_by: ACTOR },
+        });
+        await trashed(rm.id);
+
+        await expectKept("RM", rm.id);
+    });
+
+    test("a Trash FG item with a Discontinue anchor stays, and so does the anchor material item", async () => {
+        const fg = await createFgItem({ sku: itemSku("ITPANCFG"), name: `${PRDV} Anchor FG`, status: "DISCONTINUE" });
+        const material = await createRmItem(`${PRDV_SUFFIX}A`);
+        await prisma.discontinueAnchor.create({
+            data: { item_id: fg.id, item_type: "FG", anchor_item_id: material.id, anchor_item_type: "RM", month: 1, year: 2027, quantity: 5, created_by: ACTOR },
+        });
+        await trashed(fg.id);
+        await trashed(material.id);
+
+        await expectKept("FG", fg.id);
+        await expectKept("RM", material.id);
+    });
+
+    test("Clean Trash skips the Prodev and anchor items and counts them as forecast skips", async () => {
+        const rm = await createRmItem(`${PRDV_SUFFIX}K`);
+        const { members } = await seedProjection("ItpClean", [{ key: `${PRDV_SUFFIX}K`, bom: [{ component: rm, quantity: 1 }] }]);
+        await prisma.productionRecipe.deleteMany({ where: { item_id: members[0]!.id } });
+        const anchorFg = await createFgItem({ sku: itemSku("ITPCLNFG"), name: `${PRDV} Clean FG`, status: "DISCONTINUE" });
+        await prisma.discontinueAnchor.create({
+            data: { item_id: anchorFg.id, item_type: "FG", anchor_item_id: rm.id, anchor_item_type: "RM", month: 1, year: 2027, quantity: 5, created_by: ACTOR },
+        });
+        await trashed(members[0]!.id);
+        await trashed(anchorFg.id);
+
+        const result = await cleanItemTrash("FG");
+
+        expect(result.skips.forecast).toBeGreaterThanOrEqual(2);
+        expect(await prisma.item.count({ where: { id: { in: [members[0]!.id, anchorFg.id] } } })).toBe(2);
     });
 });

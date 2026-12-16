@@ -133,8 +133,8 @@ describe("BR20: lock order of a Projection save (N7)", () => {
     const outcome = outcomeOf(updateItem(statusBody(world, "ACTIVE"), ACTOR));
     await expectWaitsThenRelease(outcome, holder);
 
-    // After the lock the edit sees the final state. T12 adds the member guard (409); before it the edit is allowed.
-    expect(["done", "failed:409"]).toContain(await outcome);
+    // After the lock the edit sees the membership: the T12 member guard refuses it (BR14).
+    expect(await outcome).toBe("failed:409");
   });
 
   test("a production recipe save that holds the graph lock blocks a Projection save until commit, then the save finishes", async () => {

@@ -13,8 +13,9 @@ import {
 } from "../../../modules/application/prodev/projection/projection.schema.js";
 import {
   ACTOR, PRDV, addItemIssuance, bulkFgItems, cleanupProdev, createChannel, createFg, createFgItem, createGroup, createItemUnitConversion, createRmItem,
-  fgCode, itemSku, pinSalesHistoryMonths, setItemRecipe,
+  createRm, fgCode, itemSku, pinSalesHistoryMonths, setItemRecipe,
 } from "../prodev.fixtures.js";
+import { createProdevWorkOrder } from "../prodev.seed.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -904,5 +905,19 @@ describe("list and detail", () => {
     expect(filtered.items.map((row) => row.id)).toEqual([second.id]);
     expect(paged).toMatchObject({ total: 2, page: 2, take: 1 });
     expect(paged.items.map((row) => row.id)).toEqual([first.id]);
+  });
+
+  test("BR1: an old rm_id Work Order of the Projection is not counted, an item Work Order is", async () => {
+    const world = await seedWorld();
+    const created = await projectionService.create(request(world), ACTOR);
+    const oldRm = await createRm("oldwo");
+    await createProdevWorkOrder({ rmId: oldRm.id, projectionId: created.id, quantity: 5 });
+    await createProdevWorkOrder({ itemId: world.rm1.id, projectionId: created.id, quantity: 7 });
+
+    const detail = await projectionService.detail(created.id);
+    const listed = await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc", search: "PRDV" });
+
+    expect(detail).toMatchObject({ work_order_count: 1, draft_work_order_count: 1 });
+    expect(listed.items.find((row) => row.id === created.id)).toMatchObject({ work_order_count: 1, draft_work_order_count: 1 });
   });
 });

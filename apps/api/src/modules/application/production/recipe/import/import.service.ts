@@ -15,7 +15,7 @@ import {
     type ResponseProductionRecipeImportResultDTO,
     type ResponseProductionRecipeImportStatusDTO,
 } from "./import.schema.js";
-import { conversionIdsOf, readConversionTrees, unitOptionsByComponent } from "../../../../../lib/recipe-write.js";
+import { conversionIdsOf, findOpenProdevMembers, readConversionTrees, unitOptionsByComponent } from "../../../../../lib/recipe-write.js";
 import { parseProductionRecipeCsv } from "./import-parse.shared.js";
 import {
     applyRecipeLoops,
@@ -109,7 +109,9 @@ export const preview = async (buffer: Buffer, actorEmail: string): Promise<Respo
     const components = items.filter((item) => rmSkus.has(item.sku));
     const unitOptions = unitOptionsByComponent(components, await readConversionTrees(prisma, conversionIdsOf(components)));
 
-    const classification = classifyImportRows(csv.rows, itemsBySku, unitOptions);
+    // S9a BR14: one read of the FG items of the file that an OPEN Projection manages (D09).
+    const managed = await findOpenProdevMembers(prisma, items.filter((item) => item.type === "FG").map((item) => item.id));
+    const classification = classifyImportRows(csv.rows, itemsBySku, unitOptions, managed);
     const stored = await readStoredEdges(candidateFgIds(classification), candidateComponentIds(classification));
     applyRecipeLoops(classification, stored);
 

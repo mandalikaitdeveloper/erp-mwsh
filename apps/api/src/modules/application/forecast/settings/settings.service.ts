@@ -34,6 +34,7 @@ import {
     NotFoundError,
     ValidationError,
 } from "../../../../lib/errors.js";
+import { findOpenProdevMembers, PRODEV_MANAGED_MESSAGE } from "../../../../lib/recipe-write.js";
 import {
     isPrismaNotFoundError,
     isPrismaUniqueError,
@@ -608,6 +609,9 @@ async function loadMemberRows(tx: Tx, ids: string[], invalid: () => Error): Prom
         select: { id: true },
     });
     if (items.length !== ids.length) throw invalid();
+    // S9a BR14: a member item of an OPEN Projection stays in its group and keeps its role until the finish. The group guard
+    // covers the group of the Projection; this read covers a member that another group or the bootstrap would take.
+    if ((await findOpenProdevMembers(tx, ids)).size > 0) throw new ConflictError(PRODEV_MANAGED_MESSAGE);
     await tx.finishGoodForecastParam.createMany({
         data: ids.map((id) => ({ item_id: id, item_type: "FG" as const })),
         skipDuplicates: true,
@@ -908,6 +912,10 @@ export async function deleteGroup(
     try {
         return await prisma.$transaction(async (tx) => {
             const group = await getGroupRow(tx, id);
+            // S9a AC28: a group that any Projection uses stays (FINISHED, or old with `fg_id` members): the FK is Restrict.
+            const [used] = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT id FROM prodev_projections WHERE forecast_group_id = ${id} FOR SHARE`;
+            if (used) throw new ConflictError("Group dipakai Proyeksi Prodev", "PRODEV_GROUP_USED");
             const before = groupSnapshot({
                 name: group.name,
                 version: group.version,

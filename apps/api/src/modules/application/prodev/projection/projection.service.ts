@@ -66,7 +66,8 @@ type ProjectionCounts = { work_order_count: number; draft_work_order_count: numb
 const loadCounts = async (db: Db, ids: string[]): Promise<Map<string, ProjectionCounts>> => {
     const orders = await db.rMWorkOrder.groupBy({
         by: ["prodev_projection_id", "status"],
-        where: { prodev_projection_id: { in: ids } },
+        // BR1: an old Work Order (`rm_id`, no `item_id`) is never counted.
+        where: { prodev_projection_id: { in: ids }, item_id: { not: null } },
         _count: { _all: true },
     });
     const forecasts = await db.prodevForecast.groupBy({

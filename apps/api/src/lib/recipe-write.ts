@@ -1,7 +1,7 @@
 import type { Prisma, ProductionRecipe } from "@prisma/client";
 import type { RequestSaveProductionRecipeDTO } from "@erp/shared/production/recipe/recipe.schema";
 import { unitOptionsFor, type ConversionTreeInput, type UnitOption } from "@erp/shared/lib/unit-ratio";
-import { ValidationError } from "./errors.js";
+import { ConflictError, ValidationError } from "./errors.js";
 
 // The recipe write steps shared by the production recipe feature and the item feature (item FG builder, N2).
 // The steps keep the lock order of flow.md → Save: graph lock, item rows, conversions, then the checks and the writes (D14).
@@ -43,6 +43,41 @@ export async function lockItemsInOrder(tx: Prisma.TransactionClient, ids: string
         ORDER BY i.id
         FOR UPDATE OF i`;
     return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** S9a BR14: the 409 text of a write outside Prodev that hits a member item of an `OPEN` Projection (api.md). */
+export const PRODEV_MANAGED_MESSAGE = "Item dikelola Prodev";
+
+/** The OPEN Projection that manages an item: its id and its name (the name of its Forecast Group). */
+export type OpenProdevMembership = { id: string; name: string };
+
+/** The reason of an import row error for a managed item: "Item dikelola Prodev: <Projection>" (BR14, N9). */
+export const prodevManagedReason = (membership: OpenProdevMembership): string => `${PRODEV_MANAGED_MESSAGE}: ${membership.name}`;
+
+/**
+ * Item ids of `itemIds` that are members of an `OPEN` Projection, with that Projection, in one query (D09). A member row of
+ * an old Projection has no `item_id` and never matches (BR1). The caller holds the item row locks (`FOR UPDATE`) first and
+ * calls this in a later statement: a Prodev write commits its membership while it holds the same row lock, so this read
+ * never misses a committed membership (BR20, N7).
+ */
+export async function findOpenProdevMembers(
+    db: Pick<Prisma.TransactionClient, "$queryRaw">,
+    itemIds: readonly string[],
+): Promise<Map<string, OpenProdevMembership>> {
+    if (itemIds.length === 0) return new Map();
+    const ids = [...new Set(itemIds)];
+    const rows = await db.$queryRaw<Array<{ item_id: string; projection_id: string; projection_name: string }>>`
+        SELECT m.item_id, p.id AS projection_id, g.name AS projection_name
+        FROM prodev_projection_members m
+        JOIN prodev_projections p ON p.id = m.projection_id
+        JOIN forecast_groups g ON g.id = p.forecast_group_id
+        WHERE m.item_id = ANY(${ids}::text[]) AND p.status = 'OPEN'`;
+    return new Map(rows.map((row) => [row.item_id, { id: row.projection_id, name: row.projection_name }]));
+}
+
+/** Throws 409 when the item is a member of an `OPEN` Projection. Call it after the item row lock (BR14). */
+export async function assertNotOpenProdevMember(db: Pick<Prisma.TransactionClient, "$queryRaw">, itemId: string): Promise<void> {
+    if ((await findOpenProdevMembers(db, [itemId])).size > 0) throw new ConflictError(PRODEV_MANAGED_MESSAGE);
 }
 
 // F1 (flow.md → F1 delta → Save, N4): the conversions of the locked components are read `FOR SHARE` in id order, after the item

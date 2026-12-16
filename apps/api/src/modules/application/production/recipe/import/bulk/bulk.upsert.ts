@@ -10,14 +10,17 @@ import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../../../lib/l
 import {
     componentRefusals,
     conversionIdsOf,
+    findOpenProdevMembers,
     lockConversionsInOrder,
     lockItemsInOrder,
     normalizeLineUnits,
+    prodevManagedReason,
     readConversionTrees,
     readReachableLoopEdges,
     type ConversionTrees,
     type LockedItem,
     type LoopEdge,
+    type OpenProdevMembership,
     type RecipeLineReason,
     type UnitRefusal,
 } from "../../../../../../lib/recipe-write.js";
@@ -111,7 +114,10 @@ export const settledWithoutWrite = (group: ImportGroup): ImportGroupResult => {
 };
 
 // The re-check under the lock (flow.md → Import, step 3.2): the FG item, the own-item line, the components.
-const refusalsOf = (group: WritableGroup, locked: Map<string, LockedItem>): Issue[] => {
+const refusalsOf = (group: WritableGroup, locked: Map<string, LockedItem>, managed: ReadonlyMap<string, OpenProdevMembership>): Issue[] => {
+    // S9a BR14: an FG item that joined an OPEN Projection after the preview is a row error with the Prodev reason.
+    const membership = managed.get(group.fg_item_id);
+    if (membership) return group.row_numbers.map((row) => issueAt(row, prodevManagedReason(membership)));
     const fg = locked.get(group.fg_item_id);
     if (!fg || fg.type !== "FG" || fg.deleted_at !== null || fg.status === "NEW_LAUNCHING") {
         return group.row_numbers.map((row) => issueAt(row, `FG '${group.fg_sku}' tidak lagi tersedia`));
@@ -210,13 +216,14 @@ const decideGroups = (
     stored: readonly LoopEdge[],
     lineCounts: ReadonlyMap<string, number>,
     trees: ConversionTrees,
+    managed: ReadonlyMap<string, OpenProdevMembership>,
 ): Decision => {
     const graph = graphOf(stored);
     const names = skuNamesOf(stored, groups);
     const results: ImportGroupResult[] = [];
     const accepted: WritableGroup[] = [];
     for (const group of groups) {
-        const refusals = [...refusalsOf(group, locked), ...appendLimitOf(payload.mode, group, lineCounts)];
+        const refusals = [...refusalsOf(group, locked, managed), ...appendLimitOf(payload.mode, group, lineCounts)];
         // The unit check follows the component check: a refused component has no unit options to read.
         const unitCheck = refusals.length === 0 ? checkUnits(group, locked, trees) : { refusals: [], group };
         refusals.push(...unitCheck.refusals);
@@ -328,7 +335,9 @@ export const applyProductionRecipeChunk = async (
         const lineCounts = await countLinesOf(tx, fgIds);
         // F1: a group with a marker is already written by an earlier run. It is not decided and not written again.
         const done = await markedGroupIds(tx, payload.import_id, fgIds);
-        const decision = decideGroups(payload, groups.filter((group) => !done.has(group.fg_item_id)), locked, stored, lineCounts, trees);
+        // S9a BR14: after the item row locks, in its own statement: a member of an OPEN Projection is refused.
+        const managed = await findOpenProdevMembers(tx, fgIds);
+        const decision = decideGroups(payload, groups.filter((group) => !done.has(group.fg_item_id)), locked, stored, lineCounts, trees, managed);
         results = mergeInFileOrder(payload.mode, groups, done, decision.results);
         if (decision.accepted.length > 0) await writeAccepted(tx, payload, decision.accepted);
     }, TRANSACTION_OPTIONS);

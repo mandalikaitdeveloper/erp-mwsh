@@ -3,6 +3,7 @@ import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import prisma from "../../../config/prisma.js";
 import { ConflictError } from "../../../lib/errors.js";
 import { deleteRecipeOfItem, findRecipeUsage } from "../../../lib/recipe-usage.js";
+import { assertNotOpenProdevMember } from "../../../lib/recipe-write.js";
 import type { CleanTrashSkips } from "./item-log.service.js";
 import { ITEM_INCLUDE, itemNotFound, mapItem, staleVersion, type ItemTypeValue } from "./item.service.js";
 
@@ -125,6 +126,8 @@ const changeTrashState = async (
         // statement. A transfer create or a posting holds the same row lock, so the guard sees each committed line (D14).
         // The opname guard reads by id only: it runs after the lock proved a live item of the route type.
         if (transition === "TRASH" && await assertNoActiveTransfer(tx, type, id)) {
+            // S9a BR14: the row lock above is held, so this read sees a committed Prodev membership.
+            if (type === "FG") await assertNotOpenProdevMember(tx, id);
             await assertNoActiveOpname(tx, id);
             await assertNoOpenDocuments(tx, id);
         }
@@ -163,6 +166,8 @@ export const trashItemWithRecipe = (
             SELECT deleted_at, version FROM items WHERE id = ${id} AND type = 'FG'::"ItemType" FOR UPDATE`;
         if (!locked) throw itemNotFound();
         if (locked.deleted_at !== null) throw wrongState("TRASH");
+        // S9a BR14: after the item row lock; the Trash with the recipe changes the recipe and the live state of a member.
+        await assertNotOpenProdevMember(tx, id);
         if (locked.version !== version) throw staleVersion();
         await assertNoActiveTransfer(tx, "FG", id);
         await assertNoActiveOpname(tx, id);
@@ -185,6 +190,8 @@ type TrashReasons = { has_issuance: boolean; has_stock: boolean; has_recipe: boo
 // The forecast history of an item (Restrict keys): the FG forecast and safety rows (S8), and the RM planning history of S3b-1
 // (rm-items data.md → Delete strategy): Work Orders, their changes, corrections, notes, note revisions, RM forecast, safety,
 // and model decision rows. Override, visibility, and parameter rows are configuration: they go with the item (Cascade, L514).
+// S9a adds the Prodev member rows (`item_id` and `reference_item_id`) and the Prodev corrections; S9b adds both Discontinue
+// anchor columns (`item_id` and `anchor_item_id`). A Prodev Work Order counts through `rm_work_orders`.
 const HAS_FORECAST_SQL = Prisma.sql`(
     EXISTS (SELECT 1 FROM forecasts WHERE forecasts.item_id = items.id)
     OR EXISTS (SELECT 1 FROM fg_safety_stocks WHERE fg_safety_stocks.item_id = items.id)
@@ -196,6 +203,11 @@ const HAS_FORECAST_SQL = Prisma.sql`(
     OR EXISTS (SELECT 1 FROM rm_forecasts WHERE rm_forecasts.item_id = items.id)
     OR EXISTS (SELECT 1 FROM rm_safety_stocks WHERE rm_safety_stocks.item_id = items.id)
     OR EXISTS (SELECT 1 FROM rm_forecast_model_decisions WHERE rm_forecast_model_decisions.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM prodev_projection_members WHERE prodev_projection_members.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM prodev_projection_members WHERE prodev_projection_members.reference_item_id = items.id)
+    OR EXISTS (SELECT 1 FROM prodev_recommendation_corrections WHERE prodev_recommendation_corrections.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM discontinue_anchors WHERE discontinue_anchors.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM discontinue_anchors WHERE discontinue_anchors.anchor_item_id = items.id)
 )`;
 
 // D14: locks the Trash row of the type first. The lock waits for a recipe save that holds the row.

@@ -1,6 +1,7 @@
 import prisma from "../../../../config/prisma.js";
 import { ParseCSV } from "../../../../lib/csv.js";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, PayloadTooLargeError } from "../../../../lib/errors.js";
+import { findOpenProdevMembers, prodevManagedReason, type OpenProdevMembership } from "../../../../lib/recipe-write.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../item.service.js";
 import { usedComponentIds } from "../item-recipe-usage.service.js";
@@ -198,6 +199,11 @@ export const preview = async (
         ]),
     );
 
+    // S9a BR14, N9: one query for the items of the file that an OPEN Projection manages (FG file only, D09).
+    const managed = type === "FG"
+        ? await findOpenProdevMembers(prisma, [...existing.values()].map((item) => item.id))
+        : new Map<string, OpenProdevMembership>();
+
     // S8 BR12: one query for the group names of the file. The name key is the unique, case-insensitive key of the group.
     const groupKeys = [...new Set(parsed.flatMap((entry) => {
         const name = entry.parsed.record?.forecast?.group_name;
@@ -238,6 +244,9 @@ export const preview = async (
         const item = existing.get(result.record.sku);
         const classified = classifyImportRow(type, item, result.record.unit);
         if (classified.result === "error") return { row, sku, supplier_code: supplierCode, result: "error", errors: [classified.message], record: null };
+        // S9a BR14, N9: a member of an OPEN Projection is a row error with the reason; the other rows import.
+        const membership = item ? managed.get(item.id) : undefined;
+        if (membership) return { row, sku, supplier_code: supplierCode, result: "error", errors: [prodevManagedReason(membership)], record: null };
         // S2B: BR3, BR8, BR7, BR6 on the purchase cells, with the access of this request.
         const purchaseError = purchaseRowError({
             type,

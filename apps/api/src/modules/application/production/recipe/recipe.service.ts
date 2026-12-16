@@ -17,6 +17,7 @@ import { listRecipeItems, readRecipeDetail, type RecipeListQuery } from "./recip
 import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, serializeTableReportCsv } from "../../../../lib/table-report.js";
 import { readRecipeReport, type RecipeReportRequest } from "./recipe-report.shared.js";
 import {
+    assertNotOpenProdevMember,
     componentRefusals,
     conversionIdsOf,
     findRecipeLoop,
@@ -52,6 +53,8 @@ export async function saveProductionRecipe(
         // Step 2: the FG item and every component, in one statement ordered by id (D14).
         const componentIds = [...new Set(input.items.map((line) => line.component_item_id))];
         const locked = await lockItemsInOrder(tx, [...new Set([itemId, ...componentIds])]);
+        // Step 2a (S9a BR14, AC11): a member of an OPEN Projection answers 409 before `requireFgRecipeTarget` answers 404.
+        await assertNotOpenProdevMember(tx, itemId);
         // Step 2b (F1, N4): the conversions of the components `FOR SHARE` in id order, then their levels in one query.
         const conversionIds = conversionIdsOf(componentIds.map((id) => locked.get(id)));
         await lockConversionsInOrder(tx, conversionIds);
@@ -79,6 +82,8 @@ export async function deleteProductionRecipe(itemId: string, actorEmail: string)
     return prisma.$transaction(async (tx) => {
         // No graph lock: removing edges cannot close a loop (flow.md → Delete).
         const locked = await lockItemsInOrder(tx, [itemId]);
+        // S9a BR14, AC11: after the item row lock, before the target check.
+        await assertNotOpenProdevMember(tx, itemId);
         const fg = requireFgRecipeTarget(locked.get(itemId));
         const lineCount = await deleteRecipeOfItem(tx, itemId);
         if (lineCount === 0) throw new NotFoundError("Resep belum ada", "ITEM_NOT_FOUND");
