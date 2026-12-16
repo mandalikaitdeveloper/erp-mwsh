@@ -131,7 +131,7 @@ export const QCIncomingCorrectionKind = ["RECEIVE", "COUNT", "DECISION"] as cons
 // LEGACY: the receipt posts at physical receipt. COUNT: the receipt posts at the count. DIRECT: GOOD posts on the destination warehouse.
 export const QCIncomingCoverageRule = ["LEGACY", "COUNT", "DIRECT"] as const;
 export const QCIssueType = ["CONSUMPTION", "LOAN"] as const;
-export const QCIssuePurpose = ["SAMPLING", "CUSTOMS", "OTHER"] as const;
+export const QCIssuePurpose = ["SAMPLING", "CUSTOMS", "OTHER", "PRODEV"] as const;
 export const QCIssueStatus = ["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"] as const;
 export const QCIssueCorrectionKind = ["ISSUE", "RETURN", "SETTLEMENT"] as const;
 // Stock kind a QC lot becomes at the receive (Kertas Tester become their paired FG).
@@ -140,15 +140,25 @@ export const STOCK_OPNAME_STATUS = ["PLANNED", "COUNTING", "COUNTED", "WAITING_A
 export const STOCK_OPNAME_DECISION_TYPE = ["APPROVE", "RETURN"] as const;
 export const QCApprovalStage = ["QC", "RM"] as const;
 export const QCApprovalDecision = ["APPROVED", "REJECTED"] as const;
-export const QCAttachmentOwnerType = ["INCOMING", "ISSUE", "HANDOVER"] as const;
-// Prisma enum QCAttachmentDocumentType. SURAT_JALAN and PACKING_LIST belong to INCOMING owners only.
-export const QCAttachmentDocumentType = ["SURAT_JALAN", "PACKING_LIST", "OTHER"] as const;
+export const QCAttachmentOwnerType = ["INCOMING", "ISSUE", "HANDOVER", "DECISION"] as const;
+// Prisma enum QCAttachmentDocumentType. SURAT_JALAN and PACKING_LIST belong to INCOMING owners only, BERITA_ACARA to DECISION owners only.
+export const QCAttachmentDocumentType = ["SURAT_JALAN", "PACKING_LIST", "OTHER", "BERITA_ACARA"] as const;
 export const QCAuditEventType = [
   "INCOMING_CREATED", "INCOMING_UPDATED", "INCOMING_CANCELLED", "INCOMING_RECEIVED", "INCOMING_COUNTED", "INCOMING_DECIDED",
   "INCOMING_CORRECTED", "ISSUE_POSTED", "ISSUE_RETURNED", "ISSUE_SETTLED", "ISSUE_REVERSED", "ISSUE_RETURN_REVERSED",
   "ISSUE_SETTLEMENT_REVERSED", "HANDOVER_CREATED", "HANDOVER_REVISED", "HANDOVER_SUBMITTED", "HANDOVER_QC_APPROVED",
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
-  "ATTACHMENT_ADDED", "ATTACHMENT_DELETED",
+  "ATTACHMENT_ADDED", "ATTACHMENT_DELETED", "LOT_PLACE_DECIDED",
+] as const;
+// Quality decision and place of a lot (docs/modules/qc/lot-inspection/data.md and docs/modules/qc/lot-release/data.md → Enums).
+export const QCDecisionResult = ["DECIDED", "HOLD"] as const;
+export const QCDecisionRecommendation = ["ACCEPT", "HOLD"] as const;
+export const QCDefectSource = ["SAMPLE", "SORTING"] as const;
+export const QCLotQualityStatus = ["HOLD", "RELEASE", "REJECT"] as const;
+export const QCLotStockPlace = ["QC_WAREHOUSE", "DESTINATION"] as const;
+// Prisma enum QCHandoverStatus. A Penyerahan uses RECEIVED and REVERSED only; the rest belongs to the removed handover.
+export const QCHandoverStatus = [
+  "DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED",
 ] as const;
 // QC sampling standard (docs/modules/qc/sampling-standard/data.md → Enums; sampling-standard-simplify/data.md adds ARCHIVED
 // and the three event types). Each array matches the Prisma enum with the same name.
@@ -230,7 +240,7 @@ export const QCIncomingStatusEnumSchema = z.enum(QCIncomingStatus, { error: "Sta
 export const QCIncomingCorrectionKindEnumSchema = z.enum(QCIncomingCorrectionKind, { error: "Jenis koreksi harus RECEIVE, COUNT, atau DECISION" });
 export const QCIncomingCoverageRuleEnumSchema = z.enum(QCIncomingCoverageRule, { error: "Aturan coverage harus LEGACY, COUNT, atau DIRECT" });
 export const QCIssueTypeEnumSchema = z.enum(QCIssueType, { error: "Jenis pengeluaran harus CONSUMPTION atau LOAN" });
-export const QCIssuePurposeEnumSchema = z.enum(QCIssuePurpose, { error: "Tujuan pengeluaran harus SAMPLING, CUSTOMS, atau OTHER" });
+export const QCIssuePurposeEnumSchema = z.enum(QCIssuePurpose, { error: "Tujuan pengeluaran harus SAMPLING, CUSTOMS, OTHER, atau PRODEV" });
 export const QCIssueStatusEnumSchema = z.enum(QCIssueStatus, { error: "Status Goods Issue tidak valid" });
 export const QCIssueCorrectionKindEnumSchema = z.enum(QCIssueCorrectionKind);
 export const QCDestinationKindEnumSchema = z.enum(QCDestinationKind, { error: "Jenis tujuan tidak valid" });
@@ -238,10 +248,16 @@ export const StockOpnameStatusEnumSchema = z.enum(STOCK_OPNAME_STATUS, { error: 
 export const StockOpnameDecisionTypeEnumSchema = z.enum(STOCK_OPNAME_DECISION_TYPE, { error: "Keputusan Stock Opname harus APPROVE atau RETURN" });
 export const QCApprovalStageEnumSchema =z.enum(QCApprovalStage, { error: "Tahap approval harus QC atau RM" });
 export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
-// The request contract allows two owners. `QCAttachmentOwnerType` above still lists HANDOVER because it mirrors the dormant Prisma enum (check:parity).
-export const QCAttachmentOwnerTypeEnumSchema = z.enum(["INCOMING", "ISSUE"], { error: "Pemilik lampiran harus INCOMING atau ISSUE" });
-export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, atau OTHER" });
+// The request contract allows three owners. `QCAttachmentOwnerType` above still lists HANDOVER because it mirrors the Prisma enum (check:parity).
+export const QCAttachmentOwnerTypeEnumSchema = z.enum(["INCOMING", "ISSUE", "DECISION"], { error: "Pemilik lampiran harus INCOMING, ISSUE, atau DECISION" });
+export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, OTHER, atau BERITA_ACARA" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
+export const QCDecisionResultEnumSchema = z.enum(QCDecisionResult, { error: "Hasil pemeriksaan harus DECIDED atau HOLD" });
+export const QCDecisionRecommendationEnumSchema = z.enum(QCDecisionRecommendation);
+export const QCDefectSourceEnumSchema = z.enum(QCDefectSource, { error: "Sumber cacat harus SAMPLE atau SORTING" });
+export const QCLotQualityStatusEnumSchema = z.enum(QCLotQualityStatus);
+export const QCLotStockPlaceEnumSchema = z.enum(QCLotStockPlace);
+export const QCHandoverStatusEnumSchema = z.enum(QCHandoverStatus);
 export const QCSamplingStandardStatusEnumSchema = z.enum(QCSamplingStandardStatus, { error: "Status standar sampling harus DRAFT, PUBLISHED, atau ARCHIVED" });
 export const QCInspectionLevelEnumSchema = z.enum(QCInspectionLevel, { error: "Level inspeksi harus S1, S2, S3, S4, I, II, atau III" });
 export const QCFullInspectionReasonEnumSchema = z.enum(QCFullInspectionReason, { error: "Alasan inspeksi penuh tidak valid" });
@@ -319,6 +335,12 @@ export type QCApprovalDecisionDTO = z.infer<typeof QCApprovalDecisionEnumSchema>
 export type QCAttachmentOwnerTypeDTO = z.infer<typeof QCAttachmentOwnerTypeEnumSchema>;
 export type QCAttachmentDocumentTypeDTO = z.infer<typeof QCAttachmentDocumentTypeEnumSchema>;
 export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
+export type QCDecisionResultDTO = z.infer<typeof QCDecisionResultEnumSchema>;
+export type QCDecisionRecommendationDTO = z.infer<typeof QCDecisionRecommendationEnumSchema>;
+export type QCDefectSourceDTO = z.infer<typeof QCDefectSourceEnumSchema>;
+export type QCLotQualityStatusDTO = z.infer<typeof QCLotQualityStatusEnumSchema>;
+export type QCLotStockPlaceDTO = z.infer<typeof QCLotStockPlaceEnumSchema>;
+export type QCHandoverStatusDTO = z.infer<typeof QCHandoverStatusEnumSchema>;
 export type QCSamplingStandardStatusDTO = z.infer<typeof QCSamplingStandardStatusEnumSchema>;
 export type QCInspectionLevelDTO = z.infer<typeof QCInspectionLevelEnumSchema>;
 export type QCFullInspectionReasonDTO = z.infer<typeof QCFullInspectionReasonEnumSchema>;

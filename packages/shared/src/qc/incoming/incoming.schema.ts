@@ -5,12 +5,17 @@ import {
   PurchaseOrderCategory,
   PurchaseOrderStatus,
   QCAuditEventTypeEnumSchema,
+  QCDecisionRecommendationEnumSchema,
+  QCDecisionResultEnumSchema,
   QCDestinationKindEnumSchema,
   QCFullInspectionReasonEnumSchema,
   QCIncomingCorrectionKindEnumSchema,
   QCIncomingCoverageRuleEnumSchema,
   QCIncomingStatusEnumSchema,
   QCInspectionLevelEnumSchema,
+  QCIssuePurposeEnumSchema,
+  QCLotQualityStatusEnumSchema,
+  QCLotStockPlaceEnumSchema,
 } from "../../enums.js";
 import { PurchaseItemQuantitiesSchema } from "../../purchase/po/item-quantities.schema.js";
 import {
@@ -23,6 +28,7 @@ import {
   StockSlugSchema,
 } from "../../inventory/stock-condition/stock-condition.schema.js";
 import { ResponseQCAttachmentSchema } from "../attachment/attachment.schema.js";
+import { ResponseQCDecisionDefectSchema } from "./decision-defect.schema.js";
 
 // ─── QC primitives shared by the incoming and issue contracts ─────
 // RM quantities reuse the Purchase/stock rules: commands 0.01–1,000,000,000 with two decimals.
@@ -415,6 +421,29 @@ const QCIncomingDecisionResponseSchema = z.object({
   reversed: z.boolean(),
   // Additive: the plan stored with this decision; absent when no plan applied (BR12, BR13).
   sampling_plan: QCSamplingPlanStoredSchema.optional(),
+  // Additive (lot-inspection api.md → Response changes). A decision from before that release is DECIDED without the rest.
+  result: QCDecisionResultEnumSchema.optional(),
+  defects: z.array(ResponseQCDecisionDefectSchema).optional(),
+  // Jumlah cacat of the cacat sampel; null when the decision uses the sample of another one (BR44).
+  sample_defect_qty: RMStockBalanceQuantitySchema.nullable().optional(),
+  recommendation: QCDecisionRecommendationEnumSchema.nullable().optional(),
+  deviation_reason: z.string().nullable().optional(),
+  // The decision with the cacat sampel of a later decision.
+  sample_decision_slug: z.string().nullable().optional(),
+  // HOLD only: the Berita Acara, the quantity that it names, and its signed files (BR51, BR52).
+  ba_number: z.string().nullable().optional(),
+  held_qty: RMStockBalanceQuantitySchema.nullable().optional(),
+  ba_files: z.array(ResponseQCAttachmentSchema).optional(),
+  // Goods Issues of "Permintaan Sampel" (BR55).
+  samples: z.array(z.object({
+    issue_slug: z.string(),
+    issue_number: z.string(),
+    purpose: QCIssuePurposeEnumSchema,
+    recipient_name: z.string(),
+    purpose_detail: z.string().nullable(),
+    qty: RMStockBalanceQuantitySchema,
+    reversed: z.boolean(),
+  })).optional(),
 });
 
 const QCIncomingCorrectionResponseSchema = z.object({
@@ -456,6 +485,15 @@ const QCIncomingLotResponseSchema = z.object({
   sampling_plan: QCSamplingPlanSchema.optional(),
   // Additive (lot-inspection BR24): the PO remainder that a surplus of this lot can use without a typed reason.
   surplus_remainder_qty: RMStockBalanceQuantitySchema.optional(),
+  // Additive (lot-inspection BR50, lot-release BR6): null before a decision gives a status.
+  quality_status: QCLotQualityStatusEnumSchema.nullable().optional(),
+  // Additive (lot-release BR1, BR5): where the stock of the lot is.
+  stock_place: QCLotStockPlaceEnumSchema.optional(),
+  // Additive (lot-release BR12): Dapat diserahkan and Sudah diserahkan.
+  available_qty: RMStockBalanceQuantitySchema.optional(),
+  handed_over_qty: RMStockBalanceQuantitySchema.optional(),
+  // Additive (lot-release BR11): all physical boxes of the last count; null when that count has no boxes.
+  total_box_count: z.number().int().nonnegative().nullable().optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({

@@ -1,0 +1,93 @@
+import { describe, expect, test } from "bun:test";
+import type { z } from "zod";
+import {
+  QC_PENYERAHAN_MAX_LINES,
+  QueryQCPenyerahanLotSchema,
+  QueryQCPenyerahanSchema,
+  RequestQCPenyerahanReverseSchema,
+  RequestQCPenyerahanSchema,
+  ResponseQCPenyerahanLotSchema,
+  ResponseQCPenyerahanSchema,
+} from "./penyerahan.schema.js";
+
+const KEY = "5d0a4b7e-3c2f-4a1b-8e9d-0f1e2d3c4b5a";
+const line = { lot_slug: "lot-a", expected_lot_version: 3, qty: 400 };
+const paths = (result: z.ZodSafeParseResult<unknown>): string[] =>
+  result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
+
+describe("RequestQCPenyerahanSchema", () => {
+  test("accepts 1 to 50 lines, each lot once (BR15)", () => {
+    expect(paths(RequestQCPenyerahanSchema.safeParse({ idempotency_key: KEY, items: [line, { ...line, lot_slug: "lot-b", qty: 0.5 }] }))).toEqual([]);
+    expect(paths(RequestQCPenyerahanSchema.safeParse({ idempotency_key: KEY, items: [] }))).toEqual(["items"]);
+    const many = Array.from({ length: QC_PENYERAHAN_MAX_LINES + 1 }, (_value, index) => ({ ...line, lot_slug: `lot-${index}` }));
+    expect(paths(RequestQCPenyerahanSchema.safeParse({ idempotency_key: KEY, items: many }))).toEqual(["items"]);
+    expect(paths(RequestQCPenyerahanSchema.safeParse({ idempotency_key: KEY, items: [line, line] }))).toEqual(["items.1"]);
+  });
+
+  test("refuses a quantity of 0 or with more than 2 decimals (AC14)", () => {
+    expect(paths(RequestQCPenyerahanSchema.safeParse({ idempotency_key: KEY, items: [{ ...line, qty: 0 }] }))).toEqual(["items.0.qty"]);
+    expect(paths(RequestQCPenyerahanSchema.safeParse({ idempotency_key: KEY, items: [{ ...line, qty: 1.005 }] }))).toEqual(["items.0.qty"]);
+  });
+
+  test("refuses a warehouse, a date, and a net quantity: the server knows them (AB1, AB5)", () => {
+    for (const extra of [{ destination_warehouse_slug: "gudang-rm" }, { occurred_on: "2026-12-16" }, { status: "RECEIVED" }]) {
+      expect(RequestQCPenyerahanSchema.safeParse({ idempotency_key: KEY, items: [line], ...extra }).success).toBe(false);
+    }
+    for (const extra of [{ available_qty: 982 }, { destination_warehouse_slug: "gudang-rm" }, { fg_slug: "fg" }]) {
+      expect(RequestQCPenyerahanSchema.safeParse({ idempotency_key: KEY, items: [{ ...line, ...extra }] }).success).toBe(false);
+    }
+  });
+});
+
+test("a reversal needs the version of the document and a reason of 1 to 500 characters (BR19)", () => {
+  const request = { expected_version: 1, idempotency_key: KEY, reason: "Salah gudang" };
+  expect(paths(RequestQCPenyerahanReverseSchema.safeParse(request))).toEqual([]);
+  expect(paths(RequestQCPenyerahanReverseSchema.safeParse({ ...request, reason: " " }))).toEqual(["reason"]);
+  expect(paths(RequestQCPenyerahanReverseSchema.safeParse({ ...request, reason: "x".repeat(501) }))).toEqual(["reason"]);
+  expect(paths(RequestQCPenyerahanReverseSchema.safeParse({ ...request, expected_version: undefined }))).toEqual(["expected_version"]);
+});
+
+describe("list queries", () => {
+  test("the lots filter by HOLD or RELEASE (BR13)", () => {
+    expect(QueryQCPenyerahanLotSchema.parse({ page: "2", take: "50", status: "HOLD", search: " BOX " })).toEqual({ page: 2, take: 50, status: "HOLD", search: "BOX" });
+    expect(QueryQCPenyerahanLotSchema.parse({ search: "" })).toEqual({ page: 1, take: 25, search: undefined });
+    expect(QueryQCPenyerahanLotSchema.safeParse({ status: "REJECT" }).success).toBe(false);
+  });
+
+  test("the documents filter by RECEIVED or REVERSED, not by a status of the old handover", () => {
+    expect(QueryQCPenyerahanSchema.parse({ status: "REVERSED" }).status).toBe("REVERSED");
+    expect(QueryQCPenyerahanSchema.safeParse({ status: "PENDING_QC_APPROVAL" }).success).toBe(false);
+  });
+});
+
+const warehouse = { slug: "gudang-rm", name: "Kandangan", kind: "RM" };
+const rm = { slug: "rm-a", code: "RM-1", name: "BOX PARFUM", uom: "PCS" };
+const lotRow = {
+  slug: "lot-a", lot_code: "LOT-0012", version: 3, supplier_batch: null, incoming: { slug: "qci-a", incoming_number: "QCI-1" },
+  po: { slug: "po-a", po_number: "PO-0012" }, supplier: { slug: "sup", name: "PT Box" }, rm, fg: null, destination_warehouse: warehouse,
+  quality_status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, handed_over_qty: 0, available_qty: 982, hold: null,
+};
+
+describe("responses", () => {
+  test("a lot on HOLD names its BA and the number of its files (BR14)", () => {
+    expect(paths(ResponseQCPenyerahanLotSchema.safeParse(lotRow))).toEqual([]);
+    const hold = { decision_slug: "qcd-a", ba_number: "BAH-202612-00001", held_qty: 1000, ba_file_count: 0 };
+    expect(paths(ResponseQCPenyerahanLotSchema.safeParse({ ...lotRow, quality_status: "HOLD", available_qty: 0, hold }))).toEqual([]);
+    // A lot without a destination is listed, but it cannot be handed over.
+    expect(paths(ResponseQCPenyerahanLotSchema.safeParse({ ...lotRow, destination_warehouse: null }))).toEqual([]);
+  });
+
+  test("a document holds its lines only on the detail (BR18)", () => {
+    const document = {
+      slug: "qch-a", handover_number: "QCH-202612-00001", version: 1, status: "RECEIVED", occurred_on: "2026-12-16",
+      source_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: warehouse, lot_count: 1, handed_over_by: "Sari",
+      reversed_by: null, reversed_at: null, reverse_reason: null, created_at: "2026-12-16T02:00:00.000Z",
+    };
+    expect(paths(ResponseQCPenyerahanSchema.safeParse(document))).toEqual([]);
+    const item = {
+      slug: "qchi-a", lot: { slug: "lot-a", lot_code: "LOT-0012", supplier_batch: "B-77" }, incoming_slug: "qci-a",
+      po: { slug: "po-a", po_number: "PO-0012" }, rm, fg: null, qty: 982,
+    };
+    expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, items: [item], replayed: true }))).toEqual([]);
+  });
+});

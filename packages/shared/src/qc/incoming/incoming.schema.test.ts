@@ -76,13 +76,13 @@ describe("QC enums", () => {
     expect(QCIncomingStatus).toEqual(["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"]);
     expect(QCIncomingCorrectionKind).toEqual(["RECEIVE", "COUNT", "DECISION"]);
     expect(QCIssueType).toEqual(["CONSUMPTION", "LOAN"]);
-    expect(QCIssuePurpose).toEqual(["SAMPLING", "CUSTOMS", "OTHER"]);
+    expect(QCIssuePurpose).toEqual(["SAMPLING", "CUSTOMS", "OTHER", "PRODEV"]);
     expect(QCIssueStatus).toEqual(["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"]);
     expect(QCIssueCorrectionKind).toEqual(["ISSUE", "RETURN", "SETTLEMENT"]);
     expect(QCApprovalStage).toEqual(["QC", "RM"]);
     expect(QCApprovalDecision).toEqual(["APPROVED", "REJECTED"]);
-    expect(QCAttachmentOwnerType).toEqual(["INCOMING", "ISSUE", "HANDOVER"]);
-    expect(QCAuditEventType).toHaveLength(24);
+    expect(QCAttachmentOwnerType).toEqual(["INCOMING", "ISSUE", "HANDOVER", "DECISION"]);
+    expect(QCAuditEventType).toHaveLength(25);
   });
 
   test("enum schemas reject unknown values", () => {
@@ -281,16 +281,31 @@ const incoming = {
 };
 
 describe("ResponseQCIncomingSchema", () => {
-  test("BR5 (remove-qc-handover): a lot and the summary carry no handed_over_qty, even when a payload sends it", () => {
+  // lot-release BR12 gives the lot its Sudah diserahkan again; the summary of the Incoming still has none.
+  test("BR5 (remove-qc-handover): the summary carries no handed_over_qty, even when a payload sends it", () => {
     const parsed = ResponseQCIncomingSchema.parse({
       ...incoming,
       summary: { ...incoming.summary, handed_over_qty: 5 },
       items: [{
         slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
-        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [{ ...lot, handed_over_qty: 5 }],
+        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
       }],
     });
     expect(JSON.stringify(parsed)).not.toContain("handed_over_qty");
+  });
+
+  test("a lot carries its quality status, its place, and the quantities of the Penyerahan (lot-release BR6, BR11, BR12)", () => {
+    const parsed = ResponseQCIncomingSchema.parse({
+      ...incoming,
+      items: [{
+        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
+        lots: [{ ...lot, quality_status: "RELEASE", stock_place: "QC_WAREHOUSE", available_qty: 60, handed_over_qty: 5, total_box_count: 12 }],
+      }],
+    });
+    expect(parsed.items?.[0]?.lots[0]).toMatchObject({
+      quality_status: "RELEASE", stock_place: "QC_WAREHOUSE", available_qty: 60, handed_over_qty: 5, total_box_count: 12,
+    });
   });
 
   test("parses a list projection and a detail with items, lots, and events", () => {

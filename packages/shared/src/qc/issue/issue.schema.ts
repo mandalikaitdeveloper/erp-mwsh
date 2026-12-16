@@ -49,7 +49,7 @@ export const QCIssueEventItemInputSchema = z.strictObject({
 export type QCIssueEventItemInputDTO = z.input<typeof QCIssueEventItemInputSchema>;
 
 // ─── Request: base for create, returns, settlements, and reversals ───────────
-// type (CONSUMPTION/LOAN) and purpose (SAMPLING/CUSTOMS/OTHER) are separate choices.
+// type (CONSUMPTION/LOAN) and purpose (SAMPLING/CUSTOMS/OTHER/PRODEV) are separate choices.
 // Server sets status, actors, and outstanding quantities; the strict object rejects those fields.
 // Routes pick and require the fields of one operation, then apply .superRefine(validateQCIssueRequest).
 export const RequestQCIssueSchema = z.strictObject({

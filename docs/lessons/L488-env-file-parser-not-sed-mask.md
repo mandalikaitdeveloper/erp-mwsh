@@ -22,3 +22,5 @@ none yet. The session now reads env files with a parser that prints only chosen 
 ## Evidence
 
 Session of 2026-12-04, O3 readiness of `docs/plans/2026-12-04-qc-sampling-standard.md`. The value is the password of a local container on 127.0.0.1. It stays in the session transcript.
+
+It happened again on 2026-12-16 in the setup of `docs/plans/2026-12-16-qc-lot-quality-release.md` (N12), with the same single quotes and a local container.
