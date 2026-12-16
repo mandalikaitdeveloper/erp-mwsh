@@ -10,41 +10,55 @@ order, and the cross-module calls.
 sequenceDiagram
   participant W as Web modal
   participant P as prodev/projection service
-  participant I as item/internal (edge E6)
-  participant R as production/recipe write core (edge E7)
+  participant I as item/item-create.shared.ts (edge E6)
+  participant R as lib/recipe-write.ts (lane L)
   participant DB as Postgres
-  W->>P: POST /projections (members: sku | item_id, reference_item_id, recipe lines)
-  P->>DB: lock Projection (edit) → Forecast Group → member items FOR UPDATE (id order) → component items FOR SHARE (BR20)
+  W->>P: POST /projections (group + gender, members: sku | item_id, reference_item_id, recipe lines)
+  P->>DB: PRODUCTION_RECIPE_GRAPH domain lock → Projection (edit) → Forecast Group
+  P->>R: lockItemsInOrder(members + components, one pass by id) → lockConversionsInOrder (FOR SHARE)
   P->>DB: check reference items ACTIVE, adoptable group, SKU free (Trash included)
-  P->>I: createFgItemFromReference(tx, reference, sku, group) per new member (BR3)
-  I->>DB: insert item NEW_LAUNCHING + item forecast param (copied) + item log
-  P->>R: writeRecipeLines(tx, member item, lines, { allowNewLaunching: member of this OPEN Projection })
-  R->>DB: replace production_recipe_lines (unit per line, F1)
-  P->>DB: members, sales copy from item_issuances (BR6), delete stale forecasts (old BR3)
+  P->>I: createFgItemsFromReference(tx, rows) — one batch for every new member (BR3)
+  I->>DB: insert items NEW_LAUNCHING + item forecast params (copied), batched
+  P->>R: findRecipeLoop, then replaceRecipe per member (batched line writes, unit per line, use_size_calc)
+  P->>DB: members, sales copy from item_issuances (one grouped read, BR6), delete stale forecasts (old BR3)
   P->>DB: removed created members → item Trash (BR17)
-  P-->>W: 200 (activity log per write)
+  P-->>W: 200; the controller writes the activity log
 ```
 
-No queue job and no sheet sync after the commit (ID2). The old FG sheet enqueue and its error handling leave.
+No queue job and no sheet sync after the commit (ID2). The old FG sheet enqueue and its error handling leave. The
+item-create helper writes no log; the Prodev controller logs after the commit, as the item controllers do
+(`item/fg/fg.controller.ts:88`). The recipe write in Prodev allows a `NEW_LAUNCHING` target only for a member of this
+`OPEN` Projection (BR7).
+
+## Old Projections
+
+Every `/projections/:id…` route and the Prodev sign-off load the Projection with "has a member with `item_id`" and
+answer 404 otherwise (BR1, AC28). The list filters the same way. Forecast Settings keeps refusing the delete of any
+group that a `prodev_projections` row uses; the adoptable-groups query keeps excluding them (`prodev_projections.forecast_group_id`
+is unique and Restrict).
 
 ## Cross-module calls
 
 | Caller | Callee | How | Reason |
 |---|---|---|---|
-| `prodev/projection` | `item/internal/item-create.shared.ts` (new file: the FG item create core of `item.service.ts`, extracted without a behavior change) | edge E6 (ADR 0030, lane E) | Item create owns SKU uniqueness, normalization, and the item log |
-| `prodev/projection` | `production/recipe/recipe-write.shared.ts` (the save core of `saveProductionRecipe`, extracted; option to accept a `NEW_LAUNCHING` member) | edge E7 (ADR 0030, lane E) | The recipe write owns the line unit rules (F1) and the recipe history |
-| `prodev/recommendation`, `prodev/work-order` | `lib/planning/recipe-bom.utils.ts` | lane L (exists) | Unit conversion of recipe lines (BR9) |
+| `prodev/projection` | `item/item-create.shared.ts` (new file in the item module root: the batched FG item create core, extracted from `item/item.service.ts` near `:565` without a behavior change; no new `internal/` folder) | edge E6 (ADR 0030, lane E) | Item create owns SKU uniqueness and normalization |
+| `prodev/projection` | `src/lib/recipe-write.ts` (`lockItemsInOrder` `:36`, `lockConversionsInOrder` `:50`, `findRecipeLoop` `:212`, the replace core) | lane L (exists; `item/item.service.ts` uses it too) | The recipe write owns the line unit rules (F1) |
+| `prodev/recommendation`, `prodev/work-order` | `lib/planning/recipe-bom.utils.ts` | lane L (exists) | Size factor and unit conversion of recipe lines (BR9) |
 | `prodev/*` | `forecast/internal/sign-off/` | edge E1 (exists) | Sign-off content hashes `item_id` (BR18) |
-| `item` (FG edit, status, Trash, FG Builder), `production/recipe`, `forecast/settings` | Prodev tables | Prisma read of `prodev_projection_members` by `item_id` with status `OPEN`, after the item row lock (BR14) | Guard; no import of Prodev code |
+| `item` (FG edit, bulk status, others, Trash, FG Builder, import), `production/recipe` (save, delete, import), `forecast/settings` | Prodev tables | Prisma read of `prodev_projection_members` by `item_id` with status `OPEN`, after the item row lock (BR14); the recipe guard runs before `requireFgRecipeTarget` | Guard; no import of Prodev code |
 | `forecast/internal/forecast.run.shared.ts` | `prodev_sales_copies` by `item_id` of `FINISHED` Projections | raw SQL (BR16) | Seed |
-| `forecast/rm/internal/rm-open-po.shared.ts` | `rm_work_orders` PRODEV item rows + allocations | `prodevSupplySql` by `item_id` (BR13) | Reservation, finished supply |
-| `purchase/po/candidates`, `purchase/internal/prodev-projection.shared.ts`, `po/prodev-source` | Prodev item Work Orders, member item names | Prisma read (BR12, BR19) | Candidate bucket and label |
+| `forecast/rm/internal/rm-open-po.shared.ts` | `rm_work_orders` PRODEV item rows + allocations | `prodevSupplySql` on `item_id`, with PO line quantities converted to the item unit by `itemUnitQuantitySql` as `fetchItemOpenPoQuantityMap` does (`:61-79`); `fetchProdevSupplyMap` feeds `prodev_reservation` and the supply adjustment of the item readers `rm-forecast.read.shared.ts` and `rm-planning.read.shared.ts` (BR13) | Reservation, finished supply |
+| `purchase/po/candidates` | item Work Orders | `candidates.open-work-orders.shared.ts:20`, `candidates.service.ts:175,201` (bulk approve), `:401-402` (`work_order_source` per row, no correction on PRODEV), `:540` (add-to-draft scope) open to PRODEV item rows (BR12) | Candidate bucket |
+| `purchase/internal/prodev-projection.shared.ts`, `po/prodev-source/prodev-source.service.ts:34` | Prodev item Work Orders, member SKUs | Prisma read; `wo.item_id IS NOT NULL` (BR1, BR19) | Label |
+| `forecast/rm/rm-forecast.service.ts:441-454` (`approveItemWorkOrder`) | `rm_work_orders` | adds `source = 'GENERAL'` | The Recommendation approve stays General after the CHECK drop |
 
 ## Lock order (BR20)
 
-Projection → Forecast Group → member items (by id) → component items. Every BR14 writer locks the item row
-`FOR UPDATE` first, then reads the `OPEN` membership; a writer that also changes grouping locks the group first, as
-today. The finish locks the Projection, then the member items, then sets them ACTIVE (BR15).
+`PRODUCTION_RECIPE_GRAPH` (only when the write saves a recipe) → Projection → Forecast Group → every existing item of
+the write (members and components, one `lockItemsInOrder` pass by id) → unit conversions `FOR SHARE` by id →
+`findRecipeLoop` → writes. This matches `production/recipe/recipe.service.ts:51` and the item writers that lock items
+in one id pass, so no pair of writers waits in a cycle. Every BR14 writer locks the item row `FOR UPDATE` first, then
+reads the `OPEN` membership. The finish locks the Projection, then the member items, then sets them ACTIVE (BR15).
 
 ## Readers on `staging` after S9a
 
