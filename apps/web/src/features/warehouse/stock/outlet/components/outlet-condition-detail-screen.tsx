@@ -26,7 +26,7 @@ const LIST_SEARCH = validateOutletItemStockSearch({});
 function BackLink() {
     return (
         <Button asChild variant="outline" size="sm" className="self-start sm:self-auto">
-            <Link to="/outlet/item-stock" search={LIST_SEARCH}><ArrowLeft aria-hidden="true" className="size-4" />Kembali ke Stok Item Outlet</Link>
+            <Link to="/outlet/stock" search={LIST_SEARCH}><ArrowLeft aria-hidden="true" className="size-4" />Kembali ke Stok Item Outlet</Link>
         </Button>
     );
 }
@@ -41,7 +41,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /**
- * One outlet condition document (ui.md S7f, `/outlet/item-stock/condition/$slug`): the facts, the balances of GOOD and RETURN,
+ * One outlet condition document (ui.md S7f, `/outlet/stock/condition/$slug`): the facts, the balances of GOOD and RETURN,
  * and "Balik Dokumen" for the return key (AC155). The document has no attachments at an outlet.
  */
 export function OutletConditionDetailScreen({ slug }: { slug: string }) {
@@ -154,7 +154,7 @@ export function OutletConditionDetailScreen({ slug }: { slug: string }) {
                 <section className="flex flex-col gap-1">
                     <h2 className="text-lg font-semibold text-foreground">Dokumen Terkait</h2>
                     {related.map((ref) => (
-                        <Link key={ref.slug} to="/outlet/item-stock/condition/$slug" params={{ slug: ref.slug }} className="text-sm text-primary hover:underline">{ref.document_number}</Link>
+                        <Link key={ref.slug} to="/outlet/stock/condition/$slug" params={{ slug: ref.slug }} className="text-sm text-primary hover:underline">{ref.document_number}</Link>
                     ))}
                 </section>
             )}

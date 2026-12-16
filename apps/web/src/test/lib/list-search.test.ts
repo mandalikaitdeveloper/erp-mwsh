@@ -1,28 +1,28 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { QueryQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
-import { QueryOutletStockSchema } from "@erp/shared/outlet/stock/stock.schema";
+import { QueryItemStockOutletSchema } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import { parseListSearch } from "@/lib/list-search";
 
 describe("parseListSearch", () => {
     test("keeps valid keys", () => {
-        expect(parseListSearch(QueryOutletStockSchema, { take: "500", sortBy: "name" })).toMatchObject({ take: 500, sortBy: "name" });
+        expect(parseListSearch(QueryItemStockOutletSchema, { take: "500", search: "name" })).toMatchObject({ take: 500, search: "name" });
     });
 
     test("defaults a bad key and keeps valid keys", () => {
-        expect(parseListSearch(QueryOutletStockSchema, { take: "900", sortBy: "name" })).toMatchObject({ take: 25, sortBy: "name" });
+        expect(parseListSearch(QueryItemStockOutletSchema, { take: "900", search: "name" })).toMatchObject({ take: 25, search: "name" });
     });
 
     test("drops page when the list window is exceeded", () => {
-        expect(parseListSearch(QueryOutletStockSchema, { page: "21", take: "500" })).toMatchObject({ page: 1, take: 500 });
+        expect(parseListSearch(QueryItemStockOutletSchema, { page: "21", take: "500" })).toMatchObject({ page: 1, take: 500 });
     });
 
     test("keeps incoming status when take is invalid", () => {
         expect(parseListSearch(QueryQCIncomingSchema, { status: "QUANTITY_CHECK", take: "900" })).toMatchObject({ status: "QUANTITY_CHECK", take: 25 });
     });
 
-    test("keeps sort after successive invalid take and page", () => {
-        expect(parseListSearch(QueryOutletStockSchema, { take: "900", page: "500", sortBy: "name" })).toMatchObject({ take: 25, page: 1, sortBy: "name" });
+    test("keeps search after successive invalid take and page", () => {
+        expect(parseListSearch(QueryItemStockOutletSchema, { take: "900", page: "500", search: "name" })).toMatchObject({ take: 25, page: 1, search: "name" });
     });
 
     test("retries when a later parse reveals another invalid key", () => {

@@ -88,7 +88,6 @@ describe("useFormRejectFG", () => {
             ["inventory.fg.stock.reject"],
             [INVENTORY_FG_STOCK_KEY],
             [INVENTORY_FG_STOCK_SUMMARY_KEY],
-            ["outlet-stock"],
             ["forecast"],
             ["forecast-others"],
         ];
@@ -122,7 +121,6 @@ describe("useActionRejectFG", () => {
             ["inventory.fg.stock.reject"],
             [INVENTORY_FG_STOCK_KEY],
             [INVENTORY_FG_STOCK_SUMMARY_KEY],
-            ["outlet-stock"],
             ["forecast"],
             ["forecast-others"],
         ];

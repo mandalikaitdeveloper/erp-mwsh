@@ -35,7 +35,7 @@ function SalesImportReference({ row }: { row: Movement }) {
     if (!reference) return <span data-testid="card-reference" className="text-muted-foreground">—</span>;
     return (
         <span data-testid="card-reference" className="flex flex-col gap-0.5">
-            <Link to="/outlet/item-stock/sales-import/$slug" params={{ slug: reference.slug }} className="font-mono text-xs font-bold text-primary hover:underline">
+            <Link to="/outlet/stock/sales-import/$slug" params={{ slug: reference.slug }} className="font-mono text-xs font-bold text-primary hover:underline">
                 {reference.document_number}
             </Link>
             <span className="whitespace-nowrap text-xs text-muted-foreground">{`Tanggal Penjualan ${formatSalesDate(reference.sales_date)}`}</span>

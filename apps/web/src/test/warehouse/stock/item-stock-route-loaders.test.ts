@@ -9,8 +9,8 @@ import { outletItemStockQueries } from "@/features/warehouse/stock/outlet/outlet
 import { toOutletCardQuery, toOutletListQuery } from "@/features/warehouse/stock/outlet/outlet-state";
 import { loaderOutcome, recordingQueryClient } from "@/test/lib/loader-probe";
 
-import { Route as OutletListRoute } from "@/app/(application)/outlet/item-stock/index";
-import { Route as OutletCardRoute } from "@/app/(application)/outlet/item-stock/$itemId";
+import { Route as OutletListRoute } from "@/app/(application)/outlet/stock/index";
+import { Route as OutletCardRoute } from "@/app/(application)/outlet/stock/$itemId";
 import { Route as FgCardRoute } from "@/app/(application)/warehouse/stock/fg/$itemId/kartu-stok";
 import { Route as RmCardRoute } from "@/app/(application)/warehouse/stock/rm/$itemId/kartu-stok";
 

@@ -95,7 +95,7 @@ describe("OutletTransferForm, a Retur from an outlet (BR78)", () => {
             items: [{ item_id: ITEM_ID, qty: 1, stock_condition: "RETURN" }],
         }));
         expect(api.itemQueries.at(-1)).toMatchObject({ source_outlet_slug: "otl-tp" });
-        await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/outlet/item-stock/transfer/$slug", params: { slug: "trf-0007" }, ignoreBlocker: true }));
+        await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/outlet/stock/transfer/$slug", params: { slug: "trf-0007" }, ignoreBlocker: true }));
         expect(store.get(notificationAtom).message).toBe("Draft retur disimpan");
     });
 

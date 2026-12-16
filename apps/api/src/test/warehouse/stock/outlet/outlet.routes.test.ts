@@ -178,19 +178,19 @@ describe("POST /outlet/adjust", () => {
     });
 });
 
-describe("AC144: the old screen Stok Outlet stays unchanged", () => {
-    test("an outlet with old stock rows shows no item stock row, and the old numbers stay after an adjust at the outlet", async () => {
+describe("AC144: the old fg_stocks rows stay unchanged (the old screen is removed in S10, BR9)", () => {
+    test("an outlet with old stock rows shows no item stock row, and the old rows stay after an adjust at the outlet", async () => {
         const outlet = await newOutlet(P, "old");
         const fg = await prisma.finishGood.create({ data: { code: `${P}OLD`, slug: `${P}old-fg`, name: "IORR OLD FG" } });
         await prisma.fGStock.create({
             data: { fg_id: fg.id, location_id: outlet.id, stock_condition: "GOOD", period_month: new Date("2026-10-01T00:00:00.000Z"), qty: 12 },
         });
-        const oldRead = async () => (await get(`/api/app/outlet/stock/${outlet.slug}?include_zero=true`, await tokenWith(["outlet:stock:read"]))).json();
-        const before = await oldRead();
+        const oldRows = () => prisma.fGStock.findMany({ where: { location_id: outlet.id }, select: { fg_id: true, stock_condition: true, qty: true } });
+        const before = await oldRows();
 
         const listed = await get(`${BASE}?${query({ outlet: outlet.slug })}`, await tokenWith([READ]));
         const adjusted = await post(`${BASE}/adjust`, adjustBody({ outlet_slug: outlet.slug, qty: 3, reason: "Koreksi AC144" }), await tokenWith([WRITE]));
-        const after = await oldRead();
+        const after = await oldRows();
 
         expect((await listed.json()).data.items).toEqual([]);
         expect(adjusted.status).toBe(201);

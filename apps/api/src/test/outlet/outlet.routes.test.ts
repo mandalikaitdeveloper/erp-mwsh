@@ -297,6 +297,27 @@ describe("outlet routes integration", () => {
 });
 
 // S7f A34 (plan N4): an outlet with item stock cannot go to Trash, and Clean Trash keeps an outlet with item stock rows.
+// S10 AC12 (BR9): the old outlet stock endpoints are gone, even for a token with every outlet key.
+describe("the old outlet stock endpoints are removed (AC12)", () => {
+    test("GET /outlet/stock and GET /outlet/stock/<slug> answer 404 for a token with every outlet key", async () => {
+        const outletKeys = ALL_PERMS.filter((key) => key.startsWith("outlet:"));
+        const token = await encryptAccess({
+            sub: TEST_STAFF_ID, role: "staff", perms: outletKeys, is_system: false, email: "staff@test.local",
+        });
+        await prisma.outlet.deleteMany({ where: { slug: "s10ac12a" } });
+        const outlet = await newOutlet("s10ac12", "a");
+        try {
+            const list = await app.request("/api/app/outlet/stock", { headers: auth(token) });
+            const detail = await app.request(`/api/app/outlet/stock/${outlet.slug}`, { headers: auth(token) });
+
+            expect(list.status).toBe(404);
+            expect(detail.status).toBe(404);
+        } finally {
+            await prisma.outlet.delete({ where: { id: outlet.id } });
+        }
+    });
+});
+
 describe("DELETE /outlet/:slug and Clean Trash with item stock (A34)", () => {
     const PREFIX = "otdel-";
     let fx: TransferFixture;

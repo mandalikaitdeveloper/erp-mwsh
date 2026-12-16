@@ -117,7 +117,7 @@ export function OutletStockScreen({ search, onSearchChange }: OutletStockScreenP
                         setNotification({ title: "Ubah Kondisi Outlet", message: OUTLET_CONDITION_SAVED });
                         setChanging(null);
                         // The document page is the place to reverse the move (AC155).
-                        void navigate({ to: "/outlet/item-stock/condition/$slug", params: { slug: response.document.slug } });
+                        void navigate({ to: "/outlet/stock/condition/$slug", params: { slug: response.document.slug } });
                     }}
                 />
             )}

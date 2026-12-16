@@ -100,6 +100,15 @@ describe("Role routes — behaviour", () => {
         expect((await send("POST", "", managerToken, { division_id: division.id, position_id: system.id })).status).toBe(403);
     });
 
+    test("AC17: PUT permissions with the removed key outlet:stock:read answers 422 and nothing is saved", async () => {
+        const target = await createRoleFixture(PREFIX, "removed-key", { permissions: ["supplier:read"] });
+        const res = await send("PUT", `/${target.roleId}/permissions`, superToken, { permissions: ["outlet:stock:read"] });
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { message: string }).message).toContain("Permission key tidak valid: outlet:stock:read");
+        const stored = await prisma.role.findUniqueOrThrow({ where: { id: target.roleId }, select: { permissions: true } });
+        expect(stored.permissions).toEqual(["supplier:read"]);
+    });
+
     test("PUT permissions: 422 unknown key, 422 system Role, 403 key not held, 200 held key and removal", async () => {
         const target = await createRoleFixture(PREFIX, "put", { permissions: ["inventory:fg:read"] });
         expect((await send("PUT", `/${target.roleId}/permissions`, managerToken, { permissions: ["x:y:z"] })).status).toBe(422);

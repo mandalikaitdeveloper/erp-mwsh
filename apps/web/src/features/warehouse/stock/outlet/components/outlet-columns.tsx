@@ -25,7 +25,7 @@ export interface OutletDaftarColumnsProps {
 /** The SKU cell: the item id is the path param (a SKU is not safe in a path); the outlet slug is the search key of the Kartu Stok. */
 function SkuLink({ row }: { row: Row }) {
     return (
-        <Link to="/outlet/item-stock/$itemId" params={{ itemId: row.item.id }} search={{ outlet: row.outlet.slug }} className={SKU_LINK_CLASS}>
+        <Link to="/outlet/stock/$itemId" params={{ itemId: row.item.id }} search={{ outlet: row.outlet.slug }} className={SKU_LINK_CLASS}>
             {row.item.sku}
         </Link>
     );
@@ -40,7 +40,7 @@ function OutletRowActions({ row, onAdjust, onChangeCondition }: { row: Row } & O
     if (!onAdjust && !onChangeCondition) {
         return (
             <Button asChild variant="outline" size="sm">
-                <Link to="/outlet/item-stock/$itemId" params={{ itemId: row.item.id }} search={{ outlet: row.outlet.slug }}>Kartu Stok</Link>
+                <Link to="/outlet/stock/$itemId" params={{ itemId: row.item.id }} search={{ outlet: row.outlet.slug }}>Kartu Stok</Link>
             </Button>
         );
     }
@@ -61,7 +61,7 @@ function OutletRowActions({ row, onAdjust, onChangeCondition }: { row: Row } & O
                 {onAdjust && <DropdownMenuItem onSelect={choose(() => onAdjust(row))}>Adjust Stok</DropdownMenuItem>}
                 {onChangeCondition && <DropdownMenuItem onSelect={choose(() => onChangeCondition(row))}>Ubah Kondisi</DropdownMenuItem>}
                 <DropdownMenuItem asChild>
-                    <Link to="/outlet/item-stock/$itemId" params={{ itemId: row.item.id }} search={{ outlet: row.outlet.slug }}>Kartu Stok</Link>
+                    <Link to="/outlet/stock/$itemId" params={{ itemId: row.item.id }} search={{ outlet: row.outlet.slug }}>Kartu Stok</Link>
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>

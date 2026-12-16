@@ -82,7 +82,7 @@ describe("Stok Item Outlet, tab Impor Penjualan", () => {
         expect(cells.slice(0, 8)).toEqual(["IPO-202612-00001", "05 Des 2026", "2", "2", "5", "0", "Diposting", "admin@test.local"]);
         // 2026-12-07T03:00:00Z is 10:00 in WIB.
         expect(cells[8]).toContain("10.00");
-        expect(screen.getByRole("link", { name: "IPO-202612-00001" }).getAttribute("href")).toBe("/outlet/item-stock/sales-import/ipo-202612-00001");
+        expect(screen.getByRole("link", { name: "IPO-202612-00001" }).getAttribute("href")).toBe("/outlet/stock/sales-import/ipo-202612-00001");
     });
 
     it("shows Dibatalkan for a cancelled import (AC172)", () => {
@@ -103,7 +103,7 @@ describe("Stok Item Outlet, tab Impor Penjualan", () => {
         cleanup();
         api.granted = new Set([PERMISSIONS.outlet.itemStockRead, PERMISSIONS.outlet.itemStockSalesImport]);
         renderTab();
-        expect(screen.getByRole("link", { name: "Impor Penjualan" }).getAttribute("href")).toBe("/outlet/item-stock/sales-import/new");
+        expect(screen.getByRole("link", { name: "Impor Penjualan" }).getAttribute("href")).toBe("/outlet/stock/sales-import/new");
     });
 
     it.each([

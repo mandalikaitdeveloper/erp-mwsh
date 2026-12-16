@@ -20,7 +20,7 @@ export function getOutletTransferColumns(): ColumnDef<Row>[] {
             enableHiding: false,
             header: "No. Dokumen",
             cell: ({ row }) => (
-                <Link to="/outlet/item-stock/transfer/$slug" params={{ slug: row.original.slug }} className="font-mono text-xs font-bold text-primary hover:underline">
+                <Link to="/outlet/stock/transfer/$slug" params={{ slug: row.original.slug }} className="font-mono text-xs font-bold text-primary hover:underline">
                     {row.original.document_number}
                 </Link>
             ),

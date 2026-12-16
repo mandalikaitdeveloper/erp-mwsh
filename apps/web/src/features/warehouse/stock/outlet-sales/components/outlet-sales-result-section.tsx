@@ -65,7 +65,7 @@ export function OutletSalesResultSection({ status, posted, backLink }: Props) {
                         <p>{posted.data ? outletSalesResultMessage(posted.data) : "Impor diposting."}</p>
                     )}
                     <Button asChild className="justify-self-start">
-                        <Link to="/outlet/item-stock/sales-import/$slug" params={{ slug: status.slug }}>Lihat Impor</Link>
+                        <Link to="/outlet/stock/sales-import/$slug" params={{ slug: status.slug }}>Lihat Impor</Link>
                     </Button>
                 </>
             )}

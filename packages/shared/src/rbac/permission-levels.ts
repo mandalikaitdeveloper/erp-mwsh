@@ -171,7 +171,6 @@ export const PERMISSION_LEVELS = {
   "outlet:bardat:read": "view",
   "outlet:sales:upload": "manage",
   "outlet:bardat:upload": "manage",
-  "outlet:stock:read": "view",
   "outlet:item-stock:read": "view",
   "outlet:item-stock:write": "manage",
   "outlet:item-stock:return": "full",

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, AlertTriangle, Phone, MapPin, Warehouse, Globe } from "lucide-react";
+import { ArrowLeft, Phone, MapPin, Warehouse, Globe } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -7,70 +7,30 @@ import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "../outlet.schema";
 import { useOutlet } from "../use.outlet";
-import { OutletStockCard } from "../stock/components/stock-card";
-import { shouldFetchOutletStock } from "../stock/stock-access";
-import { useOutletStockDetail } from "../stock/use.stock";
 import { resolveOutletHeaderSource } from "./detail-header";
 import { OutletSupplyReadonly } from "./outlet-supply-readonly";
-import type { QueryOutletStockDetailDTO } from "@erp/shared/outlet/stock/stock.schema";
 
-export function OutletDetail({
-    slug,
-    query,
-    navigate,
-}: {
-    slug: string;
-    query: QueryOutletStockDetailDTO;
-    navigate: (next: QueryOutletStockDetailDTO, replace?: boolean) => void;
-}) {
+export function OutletDetail({ slug }: { slug: string }) {
     const { has } = usePermissions();
     const canInfo = has(PERMISSIONS.outlet.read);
-    const canStock = has(PERMISSIONS.outlet.stockRead);
+    const canViewStock = has(PERMISSIONS.outlet.itemStockRead);
 
-    const { outlet } = useOutlet(
-        undefined,
-        canInfo ? slug : undefined,
-    );
+    const { outlet } = useOutlet(undefined, canInfo ? slug : undefined);
 
-    const isTrashed = Boolean(outlet?.deleted_at);
-    const enabled = shouldFetchOutletStock({
-        canInfo,
-        canStock,
-        deletedAt: canInfo ? outlet?.deleted_at : undefined,
-    });
-
-    const stockQuery = useOutletStockDetail(slug, query, enabled);
-
-    const headerSource = resolveOutletHeaderSource({
-        canInfo,
-        outlet,
-        isStockLoading: stockQuery.isLoading,
-        stockOutlet: stockQuery.data?.outlet,
-    });
+    const headerSource = resolveOutletHeaderSource({ outlet });
+    // An outlet in Trash holds no item stock, so the action stays hidden for it (BR11).
+    const stockLinkSlug = canViewStock && headerSource.state === "master" && !headerSource.isTrashed ? headerSource.slug : undefined;
 
     usePageTitle(headerSource.state !== "skeleton" ? `Detail Outlet — ${headerSource.name}` : "Detail Outlet");
-
-    if (!canInfo && stockQuery.error instanceof ApiClientError && stockQuery.error.status === 404) {
-        return (
-            <div className="flex flex-col items-center justify-center gap-3 py-24">
-                <AlertTriangle className="h-8 w-8 text-muted-foreground" />
-                <p className="text-sm font-bold text-foreground">Outlet tidak ditemukan</p>
-                <Button asChild variant="outline" size="sm">
-                    <Link to="/outlet/stock">Kembali ke Daftar</Link>
-                </Button>
-            </div>
-        );
-    }
 
     return (
         <div className="flex w-full flex-col gap-5">
             <div>
                 <Button asChild variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-foreground">
-                    <Link to={canInfo ? "/outlet" : "/outlet/stock"}>
+                    <Link to="/outlet">
                         <ArrowLeft className="h-4 w-4" />
                         Kembali ke Daftar
                     </Link>
@@ -126,6 +86,13 @@ export function OutletDetail({
                                 </div>
                             </div>
                         )}
+                        {stockLinkSlug && (
+                            <Button asChild variant="outline" size="sm" className="self-start">
+                                <Link to="/outlet/stock" search={{ outlet: stockLinkSlug }}>
+                                    Lihat Stok
+                                </Link>
+                            </Button>
+                        )}
                     </div>
                 </CardHeader>
 
@@ -171,16 +138,6 @@ export function OutletDetail({
                     )}
                 </Can>
             </Card>
-
-            <Can perm={PERMISSIONS.outlet.stockRead}>
-                <OutletStockCard
-                    slug={slug}
-                    query={query}
-                    navigate={navigate}
-                    enabled={enabled}
-                    trashed={isTrashed}
-                />
-            </Can>
         </div>
     );
 }

@@ -70,7 +70,7 @@ export function OutletSalesTab({ search, onSearchChange }: OutletSalesTabProps) 
             reports={(
                 <Can perm={PERMISSIONS.outlet.itemStockSalesImport}>
                     <Button asChild size="sm">
-                        <Link to="/outlet/item-stock/sales-import/new">Impor Penjualan</Link>
+                        <Link to="/outlet/stock/sales-import/new">Impor Penjualan</Link>
                     </Button>
                 </Can>
             )}

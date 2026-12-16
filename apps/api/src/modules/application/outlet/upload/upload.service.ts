@@ -62,6 +62,24 @@ const parseUploadText = (text: string): unknown[] => {
     return parsed;
 };
 
+const LOOKUP_CHUNK = 1000;
+
+// S10 BR1: an outlet is live; a product code is the SKU of an FG item that is not in Trash, in any status.
+// Lookups run 1000 codes per query, so 50k distinct codes never make one query per code (D09).
+const loadAvailableMasters = async (outletCodes: string[], productCodes: string[]) => {
+    const availableOutlets = new Set<string>();
+    const availableProducts = new Set<string>();
+    for (let offset = 0; offset < Math.max(outletCodes.length, productCodes.length); offset += LOOKUP_CHUNK) {
+        const [outlets, items] = await Promise.all([
+            prisma.outlet.findMany({ where: { code: { in: outletCodes.slice(offset, offset + LOOKUP_CHUNK) }, deleted_at: null }, select: { code: true } }),
+            prisma.item.findMany({ where: { sku: { in: productCodes.slice(offset, offset + LOOKUP_CHUNK) }, type: "FG", deleted_at: null }, select: { sku: true } }),
+        ]);
+        for (const row of outlets) availableOutlets.add(row.code);
+        for (const row of items) availableProducts.add(row.sku);
+    }
+    return { availableOutlets, availableProducts };
+};
+
 /**
  * Structural validation + master matching + deterministic merge. Reads no active
  * file — the public `preview` orchestration layers file hashing on top.
@@ -77,12 +95,7 @@ export const prepareUpload = async (kind: OutletUploadKindDTO, file: File): Prom
 
     const outletCodes = [...new Set(validRows.map((item) => item.row.outlet_code))];
     const productCodes = [...new Set(validRows.map((item) => item.row.product_code))];
-    const [outlets, finishGoods] = await Promise.all([
-        prisma.outlet.findMany({ where: { code: { in: outletCodes }, deleted_at: null }, select: { code: true } }),
-        prisma.finishGood.findMany({ where: { code: { in: productCodes }, deleted_at: null }, select: { code: true } }),
-    ]);
-    const availableOutlets = new Set(outlets.map((row) => row.code));
-    const availableProducts = new Set(finishGoods.map((row) => row.code));
+    const { availableOutlets, availableProducts } = await loadAvailableMasters(outletCodes, productCodes);
 
     const masterRows: OutletUploadRowDTO[] = [];
     for (const item of validRows) {
@@ -167,12 +180,7 @@ export const getPreview = async (
 const revalidateMaster = async (rows: OutletUploadRowDTO[]): Promise<void> => {
     const outletCodes = [...new Set(rows.map((row) => row.outlet_code))];
     const productCodes = [...new Set(rows.map((row) => row.product_code))];
-    const [outlets, finishGoods] = await Promise.all([
-        prisma.outlet.findMany({ where: { code: { in: outletCodes }, deleted_at: null }, select: { code: true } }),
-        prisma.finishGood.findMany({ where: { code: { in: productCodes }, deleted_at: null }, select: { code: true } }),
-    ]);
-    const availableOutlets = new Set(outlets.map((row) => row.code));
-    const availableProducts = new Set(finishGoods.map((row) => row.code));
+    const { availableOutlets, availableProducts } = await loadAvailableMasters(outletCodes, productCodes);
     if (rows.some((row) => !availableOutlets.has(row.outlet_code) || !availableProducts.has(row.product_code))) {
         throw new ConflictError("Master berubah sejak preview, buat preview ulang");
     }

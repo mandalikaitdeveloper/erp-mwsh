@@ -1,29 +1,30 @@
-import { useCallback } from "react";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
-import { QueryOutletStockSchema, type QueryOutletStockDTO } from "@erp/shared/outlet/stock/stock.schema";
-import { parseListSearch } from "@/lib/list-search";
-import { startQuery } from "@/lib/loader-prefetch";
-import { requirePermission } from "@/features/auth/require-permission";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { requirePermission } from "@/features/auth/require-permission";
+import { startQuery } from "@/lib/loader-prefetch";
+import { OutletStockScreen } from "@/features/warehouse/stock/outlet/components/outlet-stock-screen";
+import { outletItemStockQueries } from "@/features/warehouse/stock/outlet/outlet.queries";
+import { applyOutletSearchPatch, toOutletListQuery, validateOutletItemStockSearch } from "@/features/warehouse/stock/outlet/outlet-state";
 import { PERMISSIONS } from "@/shared/permissions";
-import { outletStockQueries } from "@/features/outlet/stock/stock.queries";
-import { OutletStockSummary } from "@/features/outlet/stock/components/summary-table";
 
 export const Route = createFileRoute("/(application)/outlet/stock/")({
-    validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => parseListSearch(QueryOutletStockSchema, search),
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.stockRead),
+    // The screen needs the read key of outlet item stock (FS01). The API answers 403 for a user without it.
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.itemStockRead),
+    // The input type has no required key, so a typed link names only the keys it sets.
+    validateSearch: (raw: Record<string, unknown> & SearchSchemaInput) => validateOutletItemStockSearch(raw),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) => {
         const user = context.store.get(currentUserAtom);
         if (!user) return;
-        startQuery(context.queryClient, outletStockQueries.list(user.id, deps.search));
+        // The list starts without a wait: a search change keeps the page, and the table shows its own loading and error state (FD05, DS-M04).
+        startQuery(context.queryClient, outletItemStockQueries.list(user.id, toOutletListQuery(deps.search)));
     },
-    component: OutletStockPage,
+    component: OutletItemStockPage,
 });
 
-function OutletStockPage() {
-    const query = Route.useSearch();
-    const go = Route.useNavigate();
-    const navigate = useCallback((search: QueryOutletStockDTO, replace = false) => { void go({ search, replace }); }, [go]);
-    return <OutletStockSummary query={query} navigate={navigate} />;
+// The URL holds the list state. Each change writes the patch into the search of this route.
+function OutletItemStockPage() {
+    const search = Route.useSearch();
+    const navigate = Route.useNavigate();
+    return <OutletStockScreen search={search} onSearchChange={(patch) => void navigate({ search: (prev) => applyOutletSearchPatch(prev, patch) })} />;
 }

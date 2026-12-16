@@ -26,6 +26,8 @@ Each check finds a caller, test, or file that needs an owner row. Each line name
   adds an FK, grep `_count` uses of the referenced model. Before a relation rename that keeps its
   target model, grep every caller of the old name; the typecheck stays green. List each hit as a
   lock caller (L501, L559).
+- When a plan moves a web route folder, list its `scripts/parity/allowlist.ts` entry in the same task (L567).
+- Before a plan changes what an endpoint accepts, grep tests and `apps/api/scripts/` outside the module for its path (L568).
 - Remove a shared schema that both tracks consume only after both tracks merge (L246).
   Give the removal its own contract-owner task: `ARC` in team mode, the `be` owner in solo mode.
 - Name a new FE feature folder by the BE module path (L135). Put the parity check in the last `fe` task.

@@ -84,7 +84,7 @@ export function OutletConditionPanel({ row, outcome, onClose, onSaved }: OutletC
 
     const failureMessage = outcome.status === "failure" && outcome.error !== null && !(outcome.error instanceof ApiClientError) ? FAILED_SAVE_MESSAGE : null;
     // The document page of the lost answer is unknown: the Kartu Stok shows what the server holds.
-    const checkData = () => { window.open(`/outlet/item-stock/${encodeURIComponent(row.item.id)}?outlet=${encodeURIComponent(row.outlet.slug)}`, "_blank", "noopener,noreferrer"); };
+    const checkData = () => { window.open(`/outlet/stock/${encodeURIComponent(row.item.id)}?outlet=${encodeURIComponent(row.outlet.slug)}`, "_blank", "noopener,noreferrer"); };
 
     return (
         <OutletPanelShell

@@ -604,3 +604,5 @@ Lesson ids on staging differ from main for these lessons:
 | L564 | 2026-12-16 | process | Before an option says a field or step is removed, check schema.prisma and the precedent slice code. | discovery, option, removed, use_size_calc, precedent, schema, feature-discovery | active |
 | L565 | 2026-12-16 | review | Probe AGY shell refusal too: a repo allow rule command(*) defeats --sandbox. | agy, sandbox, reviewer, probe, shell, command, gemini-settings | active |
 | L566 | 2026-12-16 | process | Build the contract-lock caller list from a typecheck of the draft lock, not from module folders. | contract-lock, caller, typecheck, hand-off, N3, feature-plan | active |
+| L567 | 2026-12-16 | process | When a plan moves a web route folder, list its scripts/parity/allowlist.ts entry in the same task. | parity, allowlist, route, move, check-parity, module-parity, feature-plan | active |
+| L568 | 2026-12-16 | process | Before a plan changes what an endpoint accepts, grep tests and scripts outside the module for its path. | endpoint, path, caller, fixture, benchmark, outlet-sales, plan-checks, N3 | active |

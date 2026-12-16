@@ -21,7 +21,7 @@ export function toOutletSalesImportQuery(search: OutletItemStockSearch): QueryIt
     return withDates.success ? withDates.data : QueryItemStockSalesImportSchema.parse(base);
 }
 
-// ─── Wizard (the URL state of `/outlet/item-stock/sales-import/new`) ─────
+// ─── Wizard (the URL state of `/outlet/stock/sales-import/new`) ─────
 export type OutletSalesImportSearch = { import_id?: string | undefined };
 
 /** The `validateSearch` of the wizard: the import id of the preview stays in the URL, so a reload reads the preview again (AC174). */
@@ -30,7 +30,7 @@ export function validateOutletSalesImportSearch(raw: Record<string, unknown>): O
     return { import_id: parsed.success ? parsed.data.import_id : undefined };
 }
 
-// ─── Import page, section "Baris" (the URL state of `/outlet/item-stock/sales-import/$slug`) ─
+// ─── Import page, section "Baris" (the URL state of `/outlet/stock/sales-import/$slug`) ─
 export type OutletSalesLinesSearch = z.infer<typeof QueryItemStockSalesImportLineSchema>;
 
 // A parent route may merge its raw search into the child result: every known key is set to undefined here (FD04).
