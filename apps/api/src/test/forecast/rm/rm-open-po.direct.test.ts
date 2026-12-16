@@ -1,12 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { getForecastRmDetail } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
-import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { seedDirectScenario, receiveRequest, type Scenario } from "../../qc/incoming/incoming.direct.fixture.js";
-import { cleanupQcIncoming, jakartaPeriod, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
+import { seedDirectScenario, receiveInDirectFlow, type Scenario } from "../../qc/incoming/incoming.direct.fixture.js";
+import { cleanupQcIncoming, jakartaPeriod } from "../../qc/incoming/incoming.fixture.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
-// README qc arrival-document BR21 (forecast: a DIRECT incoming counts as stock of its destination, not Open PO and not
+// README qc arrival-document BR21 (forecast: a lot of the direct flow counts as stock of its destination, not Open PO and not
 // "Di QC"), BR6 (the uncounted subtraction stays for old-flow incomings only), with AC38.
 // Scenario of AC33 (directs): RM-1 ordered 100 kg, 60 kg received DIRECT into Gudang RM A. Other GOOD stock of RM-1
 // in Gudang RM B is 50 kg. The RM need of the month is 200 kg (safety 200 kg in the Recommendation formula of AC38).
@@ -41,7 +40,7 @@ afterEach(cleanup);
 /** Receives the 60 kg of RM-1 DIRECT, adds the other 50 kg of GOOD stock and the 200 kg need of the read month. */
 const seedDirectRm = async (): Promise<{ s: Scenario; slug: string; month: number; year: number }> => {
     const s = await seedDirectScenario();
-    await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: RECEIVED }]), SYSTEM_ACTOR);
+    await receiveInDirectFlow(s, [{ index: 0, qty: RECEIVED }]);
     const period = jakartaPeriod();
     const rmId = s.po.rm_ids[0]!;
     await prisma.rMStock.create({

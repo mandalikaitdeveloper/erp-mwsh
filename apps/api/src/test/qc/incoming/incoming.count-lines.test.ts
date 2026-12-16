@@ -15,11 +15,12 @@ import {
     seedCoverageWarehouse,
     type IncomingView,
 } from "./incoming.coverage.fixture.js";
+import { placeAtDestination } from "./incoming.direct.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.count-lines.test.ts
 // The count of a lot from its boxes (docs/modules/qc/lot-inspection). Setup P: PO 9.000 KARTU GARANSI in PCS with the
-// shipments Udara 1.800 and Laut 7.200, both with the rule DIRECT: the goods stand as GOOD in the destination warehouse.
+// shipments Udara 1.800 and Laut 7.200, both with the rule DIRECT: the goods stand as HOLD in Gudang QC (lot-release BR1, BR2).
 beforeEach(cleanupCoverage);
 afterEach(cleanupCoverage);
 
@@ -72,6 +73,11 @@ const stateOf = async (po: Po, slug: string) => ({
     lot: await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug } }, select: { accepted_qty: true, counted_at: true, version: true } }),
 });
 
+/** The undecided stock of the PO item in Gudang QC. */
+const holdOf = async (po: Po) => {
+    const [row] = await prisma.rMStock.findMany({ where: { rm_id: po.rm_ids[0]!, stock_condition: "HOLD", period_month: jakartaPeriod() }, select: { qty: true } });
+    return row!.qty.toNumber();
+};
 const goodOf = async (po: Po, warehouseSlug: string) => {
     const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: warehouseSlug }, select: { id: true } });
     return balanceOf(po.rm_ids[0]!, warehouse.id, "GOOD", jakartaPeriod());
@@ -108,7 +114,7 @@ describe("the server computes the quantity from the boxes (BR1-BR8, S10)", () =>
         await count(slug, { box_lines: [line(300, 30)], opened_box_count: 19, findings: [finding(28), finding(31)] });
 
         expect(await storedCount(slug)).toMatchObject({ actual: 8999, delta: -1, reason: null, findings: [[1, 1, 28, null, false], [1, 1, 31, null, false]] });
-        expect(await goodOf(po, warehouse)).toBe(8999);
+        expect(await holdOf(po)).toBe(8999);
         expect((await coverageOf(po)).open_qty.toNumber()).toBe(1);
     });
 
@@ -197,7 +203,7 @@ describe("a lot in KG is weighed (BR16-BR19)", () => {
 describe("a surplus (BR22-BR25)", () => {
     const udara62: Entry = { box_lines: [line(62, 30)], opened_box_count: 9 };
 
-    test("AC23, AC24: with Laut on the way, 62 box @ 30 needs a typed reason; with it GOOD rises by 60", async () => {
+    test("AC23, AC24: with Laut on the way, 62 box @ 30 needs a typed reason; with it HOLD rises by 60", async () => {
         const { po, warehouse, slug } = await receivedLotOf({ ordered: 9000, received: 1800 });
         await arriveDirect(po, 7200, warehouse);
         const before = await stateOf(po, slug);
@@ -207,7 +213,7 @@ describe("a surplus (BR22-BR25)", () => {
 
         await count(slug, { ...udara62, over_receipt_reason: "Supplier mengirim lebih" });
         expect(await storedCount(slug)).toMatchObject({ actual: 1860, expected: 1800, delta: 60 });
-        expect(await goodOf(po, warehouse)).toBe(1860);
+        expect(await holdOf(po)).toBe(1860);
         const correction = await prisma.purchaseReceiptQuantityCorrection.findFirstOrThrow({ where: { po_id: po.po_id } });
         expect([correction.delta_qty.toNumber(), correction.over_receipt_reason]).toEqual([60, "Supplier mengirim lebih"]);
     });
@@ -233,7 +239,7 @@ describe("a surplus (BR22-BR25)", () => {
         // The same key with the confirmation is a new request, not a conflict (plan N6).
         const confirmed = { ...input, count_items: [{ ...input.count_items[0], confirm_over_tolerance: true }] as typeof input.count_items };
         expect((await incomingService.recordCounts(slug, confirmed, SYSTEM_ACTOR)).replayed).toBe(false);
-        expect(await goodOf(po, warehouse)).toBe(72_000);
+        expect(await holdOf(po)).toBe(72_000);
     });
 
     test("exactly 110% of Jumlah diterima needs no confirmation", async () => {
@@ -263,7 +269,7 @@ describe("a surplus (BR22-BR25)", () => {
         await expect(count(laut, laut242)).rejects.toMatchObject(REASON_FIELD);
         await count(laut, { ...laut242, over_receipt_reason: "Supplier mengirim lebih" });
         expect((await coverageOf(po)).supplier_received_qty.toNumber()).toBe(9120);
-        expect(await goodOf(po, warehouse)).toBe(9120);
+        expect(await holdOf(po)).toBe(9120);
     });
 });
 
@@ -290,12 +296,13 @@ describe("Koreksi Hitung with the box entry (BR14, BR22, AB8)", () => {
         expect(incoming.items![0]!.lots[0]).toMatchObject({ received_qty: 9000, accepted_qty: 9000 });
         expect(await storedCount(slug)).toMatchObject({ actual: 9000, delta: 0, findings: [] });
         expect(await prisma.qCCountBoxFinding.count({ where: { line: { count: { lot: { incoming: { slug } } } } } })).toBe(2);
-        expect(await goodOf(po, warehouse)).toBe(9000);
+        expect(await holdOf(po)).toBe(9000);
         expect((await coverageOf(po)).open_qty.toNumber()).toBe(0);
     });
 
     test("AB8: a lower count after the goods left the destination is refused, and the stock stays at 0 or above", async () => {
         const { po, warehouse, slug } = await receivedLotOf({ received: 9000 });
+        await placeAtDestination(slug);
         const counted = await count(slug, nine);
         const destination = await prisma.warehouse.findUniqueOrThrow({ where: { slug: warehouse }, select: { id: true } });
         await prisma.rMStock.updateMany({ where: { rm_id: po.rm_ids[0]!, location_id: destination.id, stock_condition: "GOOD" }, data: { qty: 10 } });

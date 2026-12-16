@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { fgBalance, receiveRequest, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
+import { fgBalance, receiveInDirectFlow, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
 import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
 import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
 import { giveRmUnit, PLAN_UNIT_PREFIX, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
@@ -36,7 +36,7 @@ const countedDirectLot = async (): Promise<Scenario> => {
     // The lot unit is the snapshot of the Incoming item, else the RM unit (lot-unit.shared.ts): both become PCS.
     await giveRmUnit(s.po.rm_ids[0]!, "PCS");
     await prisma.qCIncomingItem.updateMany({ where: { incoming_id: await incomingIdOf(s), rm_id: s.po.rm_ids[0]! }, data: { uom_snapshot: "PCS" } });
-    await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }]), SYSTEM_ACTOR);
+    await receiveInDirectFlow(s, [{ index: 0, qty: 60 }]);
     const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
     await incomingService.recordCounts(s.incoming.slug, countBody(incoming, [countItem(await lotOf(s), countedAs(58, "Selisih hitung"))]), SYSTEM_ACTOR);
     return s;

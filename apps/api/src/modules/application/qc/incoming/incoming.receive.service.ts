@@ -23,7 +23,6 @@ import {
     type QCActor,
     type QCIdempotency,
 } from "../internal/qc.shared.js";
-import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
 import {
     ARRIVED_GOODS_PO_STATUSES,
     assertReceivablePo,
@@ -92,11 +91,6 @@ const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
         ...(item.destination_warehouse_slug === undefined ? {} : { destination_warehouse_slug: item.destination_warehouse_slug }),
     })).sort((left, right) => `${left.po_item_slug}|${left.supplier_batch ?? ""}`.localeCompare(`${right.po_item_slug}|${right.supplier_batch ?? ""}`));
 
-/**
- * Receives the physical arrival into HOLD at the QC warehouse in one transaction: the PO receipt
- * (warehouse = QC warehouse, receipt_date = received_on), one lot and one receipt item per received row,
- * the HOLD posting, the consumed allocation, the PO status, and the audit event. The PO destination stays RM.
- */
 /** The SJ fields and the SHA-256 of each new file join the hash only when the request sends them (S11, L464). */
 const receiveSjHash = (data: ReceiveIncomingInput, files: readonly ArrivalFile[]) =>
     data.sj_number === undefined && data.sj_date === undefined && files.length === 0
@@ -110,6 +104,11 @@ async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void
     assertPurchaseCategory(actor, po.supplier, "receive");
 }
 
+/**
+ * Receives the physical arrival into HOLD at Gudang QC in one transaction (lot-release BR1): the PO receipt
+ * (warehouse = QC warehouse, receipt_date = received_on), one lot and one receipt item per received row,
+ * the HOLD posting, the consumed allocation, the PO status, and the audit event.
+ */
 export const receive = async (slug: string, data: ReceiveIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     // api.md → Receive request, steps 1–7: counts and sizes, grants, read and hash, replay, store, transaction, discard.
     const sjFiles = checkReceiveSjFiles(data.sj_files ?? []);
@@ -183,7 +182,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         if (data.items.some((row) => !itemBySlug.has(row.po_item_slug))) {
             throw quantityMismatch("Item penerimaan tidak terdapat pada Incoming ini");
         }
-        // BR14, BR15: a DIRECT receive posts each row on its own destination (QC change or stored). Other incomings keep HOLD.
+        // BR14: each row of a DIRECT receive has its own destination (QC change or stored). The goods go there with a Penyerahan.
         const destinations = incoming.coverage_rule === "DIRECT"
             ? await resolveReceiveDestinations(tx, data.items.map((row, index) => {
                 const item = itemBySlug.get(row.po_item_slug)!;
@@ -219,8 +218,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         // Document locks (receipt sequence, lot numbers), then the warehouse share lock and the ledger.
         const receiptNumber = await nextPurchaseReceiptNumber(tx, receivedOn.period);
         const lotCodes = await nextQcNumbers(tx, "LOT", data.items.length);
-        // A DIRECT receive posts no stock on the QC warehouse (BR15); its destinations are locked above.
-        if (!destinations && (await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
 
         const receiptId = crypto.randomUUID();
         await tx.purchaseReceipt.create({
@@ -244,25 +242,11 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             const item = itemBySlug.get(row.po_item_slug)!;
             return { row, item, lotId: crypto.randomUUID(), receiptItemId: crypto.randomUUID(), lotCode: lotCodes[index]! };
         });
-        // Entity of a DIRECT posting: the RM, or the paired FG of the RM at an FG destination (BR15, 1:1).
-        const pairedFgs = destinations
-            ? await resolvePairedFgs(tx, rows.filter(({ row }) => destinations.get(row.po_item_slug)!.kind === "FG").map(({ item }) => item.rm_id))
-            : new Map<string, string>();
-        const postings = await postStockEntries(tx, rows.map(({ row, item }) => {
-            const destination = destinations?.get(row.po_item_slug);
-            if (!destination) {
-                return { entity_type: "RM" as const, entity_id: item.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const, period_month: receivedOn.period, delta: row.received_qty };
-            }
-            const fg = destination.kind === "FG";
-            return {
-                entity_type: fg ? ("FG" as const) : ("RM" as const),
-                entity_id: fg ? pairedFgs.get(item.rm_id)! : item.rm_id,
-                location_id: destination.warehouse_id,
-                stock_condition: "GOOD" as const,
-                period_month: receivedOn.period,
-                delta: row.received_qty,
-            };
-        }), { posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive ${receiptNumber}` });
+        // lot-release BR1: every received row is HOLD in Gudang QC. Nothing posts in the RM or FG warehouse.
+        const postings = await postStockEntries(tx, rows.map(({ row, item }) => ({
+            entity_type: "RM" as const, entity_id: item.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const,
+            period_month: receivedOn.period, delta: row.received_qty,
+        })), { posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive ${receiptNumber}` });
         await tx.purchaseReceiptItem.createMany({
             data: rows.map(({ row, item, receiptItemId }, index) => ({
                 id: receiptItemId,
@@ -288,7 +272,8 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 po_item_id: item.po_item_id,
                 rm_id: item.rm_id,
                 qc_warehouse_id: incoming.qc_warehouse_id,
-                // BR14: a DIRECT lot keeps the destination of its row; `hold_qty` still waits for the QC decision (N7).
+                stock_place: "QC_WAREHOUSE" as const,
+                // BR14: a DIRECT lot keeps the destination of its row for its Penyerahan.
                 destination_warehouse_id: destinations ? destinations.get(row.po_item_slug)!.warehouse_id : incoming.destination_warehouse_id,
                 supplier_batch: row.supplier_batch?.trim() || null,
                 receipt_item_id: receiptItemId,

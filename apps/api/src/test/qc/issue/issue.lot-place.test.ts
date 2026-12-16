@@ -5,7 +5,7 @@ import * as issueService from "../../../modules/application/qc/issue/issue.servi
 import { seedHold } from "../incoming/incoming.decision-place.fixture.js";
 import { countBody, countItem, MATCHES_SJ } from "../incoming/incoming.count-body.fixture.js";
 import { decisionBody, decisionItem } from "../incoming/incoming.decision-body.fixture.js";
-import { receiveRequest, seedDirectScenario, seedWarehouse } from "../incoming/incoming.direct.fixture.js";
+import { receiveInDirectFlow, seedDirectScenario, seedWarehouse } from "../incoming/incoming.direct.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
@@ -13,7 +13,7 @@ import { lotState, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
 
-/** A decided lot of a DIRECT incoming whose stock is in Gudang QC. No writer makes one before plan T22, so the rows change here. */
+/** A decided lot of a DIRECT incoming whose stock is in Gudang QC. The flow fixture makes a LEGACY Incoming, so its rule changes here. */
 const seedLotInQc = async (input: { qty: number; good?: number; reject?: number }): Promise<CountedLot> => {
     const lot = await seedCountedLot(input);
     await prisma.qCIncoming.update({ where: { slug: lot.incoming.slug }, data: { coverage_rule: "DIRECT" } });
@@ -112,7 +112,7 @@ describe("a lot of the new flow in Gudang QC", () => {
 
 test("a lot of the direct flow posts and returns at its destination, with or without the stored place", async () => {
     const s = await seedDirectScenario();
-    await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }]), SYSTEM_ACTOR);
+    await receiveInDirectFlow(s, [{ index: 0, qty: 60 }]);
     let incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
     const lotRow = () => incoming.items!.flatMap((item) => item.lots)[0]!;
     incoming = (await incomingService.recordCounts(incoming.slug, countBody(incoming, [countItem(lotRow(), MATCHES_SJ)]), SYSTEM_ACTOR)).incoming;

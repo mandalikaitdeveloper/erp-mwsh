@@ -6,7 +6,7 @@ import { loadSupplierCoverage } from "../../../modules/application/purchase/inte
 import { handOver, pairFg, seedHeldLot, seedWaitingLot } from "../penyerahan/penyerahan.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
-import { fgBalance, receiveRequest, seedDirectScenario, seedWarehouse } from "./incoming.direct.fixture.js";
+import { fgBalance, receiveInDirectFlow, seedDirectScenario, seedWarehouse } from "./incoming.direct.fixture.js";
 import { balanceOf, cleanupQcIncoming, createInput, jakartaDate, jakartaPeriod, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // lot-release BR1, BR2, BR20: the count, its correction, and the receive correction post at the place of the lot.
@@ -15,7 +15,7 @@ afterEach(cleanupQcIncoming);
 
 const detailOf = (slug: string) => incomingService.detail(slug, SYSTEM_ACTOR);
 type Incoming = Awaited<ReturnType<typeof detailOf>>;
-const lotOf = (incoming: Incoming) => incoming.items![0]!.lots[0]!;
+const lotOf = (incoming: Incoming) => incoming.items!.flatMap((item) => item.lots)[0]!;
 
 /** A received lot without a count, whose stock is HOLD in Gudang QC. Its incoming is a new one (DIRECT). */
 const receivedInGudangQc = async (qty: number, kind: "RM" | "FG" = "RM") => {
@@ -30,7 +30,7 @@ const receivedInGudangQc = async (qty: number, kind: "RM" | "FG" = "RM") => {
     }, SYSTEM_ACTOR);
     await prisma.qCIncoming.update({ where: { slug: incoming.slug }, data: { coverage_rule: "DIRECT" } });
     await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: incoming.slug } }, data: { destination_warehouse_id: destination.id, destination_kind: kind } });
-    await prisma.qCLot.updateMany({ where: { incoming: { slug: incoming.slug } }, data: { stock_place: "QC_WAREHOUSE", destination_warehouse_id: destination.id } });
+    await prisma.qCLot.updateMany({ where: { incoming: { slug: incoming.slug } }, data: { destination_warehouse_id: destination.id } });
     const fgId = kind === "FG" ? (await pairFg(rmId)).id : null;
     const state = async () => {
         const [coverage] = await loadSupplierCoverage(prisma, [ctx.po.po_id]);
@@ -113,8 +113,7 @@ describe("what keeps the count and the receipt of a lot", () => {
 
 test("S2 AB8: a direct lot with a stored place still counts and corrects at its destination", async () => {
     const s = await seedDirectScenario();
-    await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }]), SYSTEM_ACTOR);
-    await prisma.qCLot.updateMany({ where: { incoming: { slug: s.incoming.slug } }, data: { stock_place: "DESTINATION" } });
+    await receiveInDirectFlow(s, [{ index: 0, qty: 60 }]);
     const stock = async () => [await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod()), await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())];
     await count(s.incoming.slug, countedAs(58));
     expect(await stock()).toEqual([58, null]);

@@ -112,3 +112,41 @@ export const receiveLinked = (linked: Awaited<ReturnType<typeof seedLinkedIncomi
     received_on: receivedOn,
     items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 60 }],
 });
+
+/**
+ * Turns the uncounted lots of an Incoming into lots of the direct flow, as a receive before lot-release left them (BR5): the
+ * receipt posted GOOD at the destination, for an FG warehouse on the paired FG, and Gudang QC got nothing.
+ */
+export const placeAtDestination = async (incomingSlug: string): Promise<void> => {
+    const lots = await prisma.qCLot.findMany({
+        where: { incoming: { slug: incomingSlug } },
+        select: {
+            id: true, rm_id: true, qc_warehouse_id: true, destination_warehouse_id: true, received_qty: true,
+            incoming_item: { select: { destination_kind: true, po_item: { select: { rm: { select: { paired_fg_id: true } } } } } }, receipt_item: { select: { stock_movement: { select: { id: true, period_month: true } } } },
+        },
+    });
+    for (const lot of lots) {
+        const { id: movementId, period_month } = lot.receipt_item.stock_movement!;
+        const place = { location_id: lot.destination_warehouse_id!, stock_condition: "GOOD" as const, period_month };
+        const fgId = lot.incoming_item.destination_kind === "FG" ? lot.incoming_item.po_item.rm!.paired_fg_id! : null;
+        await prisma.rMStock.deleteMany({ where: { rm_id: lot.rm_id, location_id: lot.qc_warehouse_id, stock_condition: "HOLD", period_month } });
+        if (fgId) {
+            const qty = lot.received_qty.toNumber();
+            await prisma.fGStock.upsert({ where: { fg_stock_period_unique: { fg_id: fgId, ...place } }, create: { fg_id: fgId, ...place, qty }, update: { qty: { increment: qty } } });
+        } else {
+            await prisma.rMStock.upsert({
+                where: { rm_stock_period_unique: { rm_id: lot.rm_id, ...place } }, create: { rm_id: lot.rm_id, ...place, qty: lot.received_qty }, update: { qty: { increment: lot.received_qty } },
+            });
+        }
+        await prisma.stockMovement.update({
+            where: { id: movementId }, data: { entity_type: fgId ? "FG" : "RM", entity_id: fgId ?? lot.rm_id, location_id: place.location_id, stock_condition: "GOOD" },
+        });
+        await prisma.qCLot.update({ where: { id: lot.id }, data: { stock_place: "DESTINATION" } });
+    }
+};
+
+/** A receive in the direct flow. `placeAtDestination` deletes the HOLD row of the RM, so use one lot per RM and Gudang QC. */
+export const receiveInDirectFlow = async (s: Scenario, rows: Parameters<typeof receiveRequest>[1]): Promise<void> => {
+    await incomingService.receive(s.incoming.slug, receiveRequest(s, rows), SYSTEM_ACTOR);
+    await placeAtDestination(s.incoming.slug);
+};

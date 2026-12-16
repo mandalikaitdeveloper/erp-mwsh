@@ -7,8 +7,8 @@ import { seedHold } from "../incoming/incoming.decision-place.fixture.js";
 import { seedWarehouse } from "../incoming/incoming.direct.fixture.js";
 import { lotState, receiveAndCount, type CountedLot } from "../qc-flow.fixture.js";
 
-// Lots of the new flow in Gudang QC, and Penyerahan documents, for the suites of lot-release. No writer makes such a lot
-// before plan T22, so the rows change here.
+// Lots of the new flow in Gudang QC, and Penyerahan documents, for the suites of lot-release. The flow fixture makes a
+// LEGACY Incoming, so its rule and destination change here.
 
 const ACTOR = { created_by: "penyerahan-fixture@test.local", created_by_id: "penyerahan-fixture" };
 const tag = (): string => crypto.randomUUID().slice(0, 8);

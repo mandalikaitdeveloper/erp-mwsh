@@ -9,7 +9,7 @@ import { countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type Seeded
 
 // The lot of S2 AC42 for the suites of the quality decision: 1.000 pcs under "Umum AQL 4,0": 80 unit, Ac 7 / Re 8.
 
-/** The lot of AC42. `place` QC_WAREHOUSE makes it a lot of the new flow; no writer makes one before plan T22. */
+/** The lot of AC42. `place` QC_WAREHOUSE makes it a lot of the new flow. */
 export const seedSampledLot = async (observer: Client, input: { place?: "QC_WAREHOUSE"; lots?: number } = {}): Promise<SeededPlanIncoming> => {
     await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
     const seeded = await seedPlanIncoming([pcsItem(...Array.from({ length: input.lots ?? 1 }, () => countedLot("1000")))], { coverage_rule: "COUNT", hold_balance: true });

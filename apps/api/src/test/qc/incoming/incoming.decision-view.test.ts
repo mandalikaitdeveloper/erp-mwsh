@@ -133,7 +133,7 @@ describe("the decisions of the detail", () => {
         const { _sum } = await prisma.qCCountBoxLine.aggregate({ where: { count_id: count.id }, _sum: { box_count: true } });
         expect(_sum.box_count).toBeGreaterThan(0);
         expect((await detailOf(lot)).total_box_count).toBe(_sum.box_count);
-        await prisma.qCIncoming.update({ where: { id: lot.id }, data: { coverage_rule: "DIRECT" } });
+        await prisma.qCLot.update({ where: { id: lot.lot_ids[0]! }, data: { stock_place: "DESTINATION" } });
         expect(await detailOf(lot)).toMatchObject({ stock_place: "DESTINATION", available_qty: 0 });
     });
 });

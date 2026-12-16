@@ -15,7 +15,7 @@ import {
 import { attachSjFile } from "../qc.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
 import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
-import { openQtyOf, receiveRequest, seedDirectScenario } from "./incoming.direct.fixture.js";
+import { openQtyOf, receiveInDirectFlow, seedDirectScenario } from "./incoming.direct.fixture.js";
 
 // Change 2 (BR12-BR14): a COUNT correction carries one replacement count and runs as one transaction.
 beforeEach(cleanupQcIncoming);
@@ -212,7 +212,7 @@ describe("Surplus reason at the field (lot-inspection BR24)", () => {
 describe("BR17: a COUNT correction of a DIRECT lot moves the destination GOOD back (D12–D14)", () => {
     test("BR17: a COUNT correction reverses the 2 kg count move, GOOD returns to 60 and PO Open to 40", async () => {
         const s = await seedDirectScenario();
-        await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]), SYSTEM_ACTOR);
+        await receiveInDirectFlow(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]);
         const received = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
         const lot = received.items!.find((item) => item.po_item_slug === s.po.po_item_slugs[0])!.lots[0]!;
         const { incoming } = await incomingService.recordCounts(s.incoming.slug, countBody(received, [countItem(lot, countedAs(58, "Selisih timbang"))]), SYSTEM_ACTOR);

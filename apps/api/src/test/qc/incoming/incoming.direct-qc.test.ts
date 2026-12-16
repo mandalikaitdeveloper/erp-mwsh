@@ -4,7 +4,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { postStockEntries } from "../../../lib/stock-ledger.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { fgBalance, openQtyOf, receiveRequest, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
+import { fgBalance, openQtyOf, receiveInDirectFlow, receiveRequest, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
 import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
 
@@ -87,9 +87,9 @@ const issueRequest = async (s: Scenario, rmIndex: number, qty: number, condition
     };
 };
 
-/** Receives both lots of the scenario: RM-1 60 kg to Gudang RM A, KT-1 50 pcs to Gudang FG A. */
+/** Both lots of the scenario in the direct flow: RM-1 60 kg at Gudang RM A, KT-1 50 pcs at Gudang FG A. */
 const receiveBoth = async (s: Scenario) => {
-    await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]), SYSTEM_ACTOR);
+    await receiveInDirectFlow(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]);
 };
 
 describe("AC35: a QC REJECT moves GOOD to REJECT and waits for Purchasing (BR18)", () => {
@@ -131,7 +131,7 @@ describe("AC37: an incoming received before the release keeps the old flow (BR20
     test("AC37: a COUNT incoming counts and decides on HOLD of the QC warehouse and keeps its GOOD there", async () => {
         const s = await seedDirectScenario();
         await prisma.qCIncoming.update({ where: { slug: s.incoming.slug }, data: { coverage_rule: "COUNT" } });
-        await receiveBoth(s);
+        await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]), SYSTEM_ACTOR);
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(60);
 
         await countLotOf(s, 0, MATCHES_SJ);

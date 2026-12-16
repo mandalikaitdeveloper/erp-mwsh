@@ -145,6 +145,7 @@ export const seedCountCorrection = async (
             po_item_id: target.po_item_id,
             rm_id: target.rm_id,
             qc_warehouse_id: qcWarehouse.id,
+            stock_place: "QC_WAREHOUSE",
             destination_warehouse_id: target.destination_warehouse_id,
             receipt_item_id: target.receipt_item_id,
             received_qty: target.received_qty,

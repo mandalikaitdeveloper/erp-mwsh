@@ -17,7 +17,7 @@ import {
     type QcContext,
 } from "./incoming.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
-import { openQtyOf, receiveRequest, seedDirectScenario } from "./incoming.direct.fixture.js";
+import { openQtyOf, receiveInDirectFlow, seedDirectScenario } from "./incoming.direct.fixture.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(async () => {
@@ -547,7 +547,7 @@ describe("QC whole quantities for the count of an FG lot (README BR6, AB7)", () 
 describe("AC34: the QC count of a DIRECT lot moves GOOD of the destination and PO Open (BR17)", () => {
     test("AC34: counting RM-1 as 58 kg leaves GOOD 58 at Gudang RM A and PO-B Open RM-1 42 kg", async () => {
         const s = await seedDirectScenario();
-        await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]), SYSTEM_ACTOR);
+        await receiveInDirectFlow(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]);
         const received = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
         const lot = received.items!.find((item) => item.po_item_slug === s.po.po_item_slugs[0])!.lots[0]!;
 

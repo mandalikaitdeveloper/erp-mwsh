@@ -156,6 +156,7 @@ export const seedPlanIncoming = async (items: readonly PlanItemInput[], input: P
             po_item_id: itemRows[itemIndex]!.po_item_id,
             rm_id: itemRows[itemIndex]!.rm_id,
             qc_warehouse_id: ctx.qcWarehouse.id,
+            stock_place: "QC_WAREHOUSE" as const,
             destination_warehouse_id: ctx.destination.id,
             receipt_item_id: receipt.items[index]!.id,
             received_qty: dec(lot.received),
