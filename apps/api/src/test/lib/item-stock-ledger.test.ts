@@ -49,6 +49,9 @@ async function cleanup(): Promise<void> {
     await prisma.itemStockBalance.deleteMany({ where: { warehouse: { slug: { startsWith: PREFIX } } } });
     await prisma.itemStockMovement.deleteMany({ where: { outlet: { slug: { startsWith: PREFIX } } } });
     await prisma.itemStockBalance.deleteMany({ where: { outlet: { slug: { startsWith: PREFIX } } } });
+    // S11: the assignment rows and their clients go before the outlets (Restrict FKs).
+    await prisma.integrationStockLocation.deleteMany({ where: { outlet: { slug: { startsWith: PREFIX } } } });
+    await prisma.integrationClient.deleteMany({ where: { code: { startsWith: `${PREFIX}client-` } } });
     await prisma.outlet.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 }
@@ -2193,5 +2196,159 @@ describe("S4-2c N4: REJECT reservation at the QC Warehouse (BR47, BR50)", () => 
         } finally {
             await ensureQcWarehouse();
         }
+    });
+});
+
+// S11 (integration items): the managed-outlet read of lockItemStockOutlets, the entry posting group, and two entries of one key.
+describe("S11 integration ledger changes", () => {
+    async function newOutlet(): Promise<string> {
+        const suffix = randomUUID().slice(0, 8);
+        const outlet = await prisma.outlet.create({ data: { slug: `${PREFIX}o11-${suffix}`, code: `${PREFIX}${suffix}`, name: `${PREFIX}Outlet ${suffix}` } });
+        return outlet.id;
+    }
+
+    async function newClient(): Promise<string> {
+        const suffix = randomUUID().slice(0, 8);
+        const client = await prisma.integrationClient.create({
+            data: { code: `${PREFIX}client-${suffix}`, name: `${PREFIX}Client`, scopes: ["integration:stock:write"], created_by: ACTOR },
+        });
+        return client.id;
+    }
+
+    const assign = (clientId: string, outletId: string) =>
+        prisma.integrationStockLocation.create({ data: { client_id: clientId, outlet_id: outletId, created_by: ACTOR } });
+
+    const lockOutlets = (ids: string[]) => prisma.$transaction((tx) => lockItemStockOutlets(tx, ids), TX);
+
+    const outletEntry = (itemId: string, outletId: string, delta: number, key: string, group?: string): ItemStockEntry => ({
+        item_id: itemId,
+        item_type: "FG",
+        outlet_id: outletId,
+        stock_condition: "GOOD",
+        delta,
+        idempotency_key: key,
+        ...(group === undefined ? {} : { posting_group_id: group }),
+    });
+
+    const idem = (extra: Partial<ItemStockContext> = {}) => ctx("sale", { idempotency: { scope: `integration:${PREFIX}scope`, request_hash: "a".repeat(64) }, ...extra });
+
+    async function postAtOutlet(entries: ItemStockEntry[], context: ItemStockContext): Promise<ItemStockPostingResult[]> {
+        return prisma.$transaction(async (tx) => {
+            await lockItemStockOutlets(tx, entries.map((row) => row.outlet_id!));
+            await lockItemStockItems(tx, entries.map((row) => row.item_id));
+            return postItemStockEntries(tx, entries, context);
+        }, TX);
+    }
+
+    test("lockItemStockOutlets returns a null integration_client_id for a free outlet", async () => {
+        const outletId = await newOutlet();
+
+        const rows = await lockOutlets([outletId]);
+
+        expect(rows).toEqual([{ id: outletId, deleted_at: null, integration_client_id: null }]);
+    });
+
+    test("lockItemStockOutlets returns the active client and ignores an ended assignment", async () => {
+        const assigned = await newOutlet();
+        const ended = await newOutlet();
+        const clientId = await newClient();
+        await assign(clientId, assigned);
+        await assign(clientId, ended);
+        await prisma.integrationStockLocation.updateMany({ where: { outlet_id: ended }, data: { removed_at: new Date(), removed_by: ACTOR } });
+
+        const rows = await lockOutlets([assigned, ended]);
+
+        const clientOf = new Map(rows.map((row) => [row.id, row.integration_client_id]));
+        expect(clientOf.get(assigned)).toBe(clientId);
+        expect(clientOf.get(ended)).toBeNull();
+    });
+
+    test("lockItemStockOutlets sees an assignment that a client save commits before the share lock (L381)", async () => {
+        const outletId = await newOutlet();
+        const clientId = await newClient();
+        // The client save: outlet FOR UPDATE, then the assignment row, then commit on release.
+        const save = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${outletId} FOR UPDATE`;
+            await tx.integrationStockLocation.create({ data: { client_id: clientId, outlet_id: outletId, created_by: ACTOR } });
+        });
+        let seen: Awaited<ReturnType<typeof lockOutlets>> | undefined;
+        const reader = lockOutlets([outletId]).then((rows) => { seen = rows; });
+        await waitForLockWaiters(1);
+        expect(seen).toBeUndefined();
+
+        await save.release();
+        await reader;
+
+        expect(seen).toEqual([{ id: outletId, deleted_at: null, integration_client_id: clientId }]);
+    });
+
+    test("a client save that changes the outlet waits for a posting that holds the outlet share lock", async () => {
+        const outletId = await newOutlet();
+        const posting = await holdLock(async (tx) => {
+            await lockItemStockOutlets(tx, [outletId]);
+        });
+        let saved = false;
+        const save = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${outletId} FOR UPDATE`;
+        }, TX).then(() => { saved = true; });
+        await waitForLockWaiters(1);
+        expect(saved).toBe(false);
+
+        await posting.release();
+        await save;
+
+        expect(saved).toBe(true);
+    });
+
+    test("an entry posting_group_id lands on its movement, and the context group stays for an entry without one", async () => {
+        const outletId = await newOutlet();
+        const fg = await newItem("FG");
+        const own = randomUUID();
+        const context = idem();
+
+        await postAtOutlet([outletEntry(fg, outletId, 5, randomUUID(), own)], context);
+        await postAtOutlet([outletEntry(fg, outletId, 1, randomUUID())], idem());
+
+        const rows = await prisma.itemStockMovement.findMany({ where: { item_id: fg, outlet_id: outletId }, orderBy: { id: "asc" } });
+        expect(rows).toHaveLength(2);
+        expect(rows[0]!.posting_group_id).toBe(own);
+        expect(rows[1]!.posting_group_id).not.toBe(own);
+    });
+
+    test("an entry posting_group_id with a document link throws RangeError before any write", async () => {
+        const outletId = await newOutlet();
+        const fg = await newItem("FG");
+        await postAtOutlet([outletEntry(fg, outletId, 5, randomUUID())], idem());
+
+        const group = randomUUID();
+        await expect(
+            postAtOutlet([outletEntry(fg, outletId, -1, randomUUID(), group)], idem({ sales_import_id: randomUUID() })),
+        ).rejects.toBeInstanceOf(RangeError);
+        await expect(
+            postAtOutlet([outletEntry(fg, outletId, -1, randomUUID(), group)], idem({ condition_document_id: group, posting_group_id: group })),
+        ).rejects.toBeInstanceOf(RangeError);
+
+        expect(await prisma.itemStockMovement.findMany({ where: { item_id: fg } })).toHaveLength(1);
+    });
+
+    test("AC26: two entries of one key chain 5→4→2, each with its own posting group", async () => {
+        const outletId = await newOutlet();
+        const fg = await newItem("FG");
+        await postAtOutlet([outletEntry(fg, outletId, 5, randomUUID())], idem());
+        const first = outletEntry(fg, outletId, -1, randomUUID(), randomUUID());
+        const second = outletEntry(fg, outletId, -2, randomUUID(), randomUUID());
+
+        const results = await postAtOutlet([first, second], idem());
+
+        expect(results.map((row) => [Number(row.qty_before), Number(row.qty_after)])).toEqual([[5, 4], [4, 2]]);
+        const stored = await prisma.itemStockMovement.findMany({ where: { idempotency_key: { in: [first.idempotency_key!, second.idempotency_key!] } } });
+        const byKey = new Map(stored.map((row) => [row.idempotency_key, row]));
+        expect([Number(byKey.get(first.idempotency_key!)!.qty_before), Number(byKey.get(first.idempotency_key!)!.qty_after)]).toEqual([5, 4]);
+        expect([Number(byKey.get(second.idempotency_key!)!.qty_before), Number(byKey.get(second.idempotency_key!)!.qty_after)]).toEqual([4, 2]);
+        expect(byKey.get(first.idempotency_key!)!.posting_group_id).toBe(first.posting_group_id!);
+        expect(byKey.get(second.idempotency_key!)!.posting_group_id).toBe(second.posting_group_id!);
+        expect(first.posting_group_id).not.toBe(second.posting_group_id);
+        const balance = await prisma.itemStockBalance.findFirst({ where: { item_id: fg, outlet_id: outletId, stock_condition: "GOOD" } });
+        expect(Number(balance!.qty)).toBe(2);
     });
 });
