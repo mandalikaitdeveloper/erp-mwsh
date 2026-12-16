@@ -33,7 +33,8 @@ const TOO_MANY_REQUESTS = "Terlalu banyak permintaan. Tunggu sebentar, lalu coba
  */
 export function DisposalNewScreen({ type = "fg" }: { type?: ItemStockType }) {
     // One hook per type; only the hook of this type runs, so only one idempotency slot exists.
-    return type === "rm" ? <DisposalNewBody type="rm" useOutcome={useActionDisposalRM} /> : <DisposalNewBody type="fg" useOutcome={useActionDisposalFG} />;
+    // The key remounts the body on a type change, so the two hooks never mix their order at one position.
+    return type === "rm" ? <DisposalNewBody key="rm" type="rm" useOutcome={useActionDisposalRM} /> : <DisposalNewBody key="fg" type="fg" useOutcome={useActionDisposalFG} />;
 }
 
 function DisposalNewBody({ type, useOutcome }: { type: ItemStockType; useOutcome: typeof useActionDisposalFG }) {

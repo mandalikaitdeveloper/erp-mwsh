@@ -63,6 +63,15 @@ describe("RM DisposalNewScreen (AC61)", () => {
         expect((await screen.findAllByRole("option")).map((node) => node.textContent?.trim())).toEqual(["Gudang QC"]);
     });
 
+    it("a type change from fg to rm remounts the screen and shows the RM form (Gudang QC) without an error", async () => {
+        const view = wrap(<DisposalNewScreen type="fg" />);
+        expect(hooks.actionFg).toHaveBeenCalled();
+        view.rerender(<Provider store={createStore()}><DisposalNewScreen type="rm" /></Provider>);
+        expect(hooks.actionRm).toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("combobox", { name: /^Gudang/ }));
+        expect((await screen.findAllByRole("option")).map((node) => node.textContent?.trim())).toEqual(["Gudang QC"]);
+    });
+
     it("lists RM items of the chosen Gudang QC, shows Sisa with decimals, and takes 2 decimals", async () => {
         wrap(<DisposalNewScreen type="rm" />);
         await pick(/^Gudang/, "Gudang QC");
