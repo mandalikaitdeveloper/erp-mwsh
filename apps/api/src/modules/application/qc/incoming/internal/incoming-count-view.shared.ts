@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { surplusRemainder } from "@erp/shared/qc/incoming/count-calculation";
+import { summarizeCountBoxes, surplusRemainder } from "@erp/shared/qc/incoming/count-calculation";
 import type { SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
 import { dateOnly, toQty } from "../../internal/qc.shared.js";
 import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
@@ -8,11 +8,20 @@ import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
 // incoming-decision-view.shared.ts. incoming-read.shared.ts joins the two parts, so a change to one part stays in its file.
 
 export const countLotInclude = {
-    counts: { orderBy: [{ created_at: "asc" }, { id: "asc" }], include: { corrections: { select: { id: true } } } },
+    counts: {
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        include: {
+            corrections: { select: { id: true } },
+            receipt_correction: { select: { over_receipt_reason: true } },
+            box_lines: { orderBy: { position: "asc" }, include: { findings: { orderBy: { position: "asc" } } } },
+        },
+    },
 } satisfies Prisma.QCLotInclude;
 
 type CountLotRow = Prisma.QCLotGetPayload<{ include: typeof countLotInclude }>;
-type CountPart = Pick<NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number], "counts">;
+type CountRow = CountLotRow["counts"][number];
+type LotResponse = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
+type CountPart = Pick<LotResponse, "counts" | "surplus_remainder_qty">;
 /** One lot and the supplier coverage of its PO item, which holds the PO remainder of the item. */
 type CountPartSource = { lot: CountLotRow; coverage: SupplierCoverageRow | undefined };
 
@@ -32,9 +41,39 @@ export const lotSurplusRemainder = (
     own_difference_qty: toQty(lot.accepted_qty.minus(lot.received_qty)),
 });
 
-/** The count fields of one lot in the detail. */
-export function mapCountPart({ lot }: CountPartSource): CountPart {
+/**
+ * The stored boxes of a count with what count-calculation.ts derives from them (BR12, BR18-BR21). Nothing derived is stored,
+ * so the detail and the save always agree. A count from before the boxes has no lines, and its note is its typed reason (BR43).
+ */
+function mapCountBoxes(count: CountRow): Pick<LotResponse["counts"][number], "note" | "box_lines"> {
+    if (count.box_lines.length === 0) return { note: count.reason, box_lines: [] };
+    const { note, lines } = summarizeCountBoxes(count.box_lines.map((line) => ({
+        position: line.position,
+        box_content_qty: toQty(line.box_content_qty),
+        box_count: line.box_count,
+        remainder_qty: line.remainder_qty && toQty(line.remainder_qty),
+        findings: line.findings.map((finding) => ({
+            position: finding.position,
+            box_count: finding.box_count,
+            content_qty: toQty(finding.content_qty),
+            // T has 4 decimals, so toQty would change it.
+            tolerance_qty: finding.tolerance_qty?.toNumber() ?? null,
+            is_remainder_box: finding.is_remainder_box,
+        })),
+    })), toQty(count.expected_qty));
     return {
+        note,
+        box_lines: lines.map(({ findings, ...line }) => ({
+            ...line,
+            findings: findings.map(({ counted_content_qty: _counted, ...finding }) => finding),
+        })),
+    };
+}
+
+/** The count fields of one lot in the detail. */
+export function mapCountPart({ lot, coverage }: CountPartSource): CountPart {
+    return {
+        surplus_remainder_qty: lotSurplusRemainder(coverage, lot),
         counts: lot.counts.map((count) => ({
             slug: count.slug,
             matches_sj: count.matches_sj,
@@ -47,6 +86,11 @@ export function mapCountPart({ lot }: CountPartSource): CountPart {
             created_by: count.created_by,
             created_at: count.created_at,
             reversed: count.corrections.length > 0,
+            opened_box_count: count.opened_box_count,
+            minimum_opened_box_count: count.minimum_opened_box_count,
+            opened_box_reason: count.opened_box_reason,
+            over_receipt_reason: count.receipt_correction?.over_receipt_reason ?? null,
+            ...mapCountBoxes(count),
         })),
     };
 }

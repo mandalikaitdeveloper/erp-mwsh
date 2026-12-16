@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import prisma from "../../../config/prisma.js";
 import type { CountItemInput } from "../../../modules/application/qc/incoming/internal/incoming-count-posting.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
@@ -342,5 +343,74 @@ describe("Koreksi Hitung with the box entry (BR14, BR22, AB8)", () => {
             .rejects.toMatchObject({ statusCode: 422, code: "QC_COUNT_CONFIRMATION_REQUIRED", details: { received_qty: 9000, counted_qty: 90_000 } });
 
         expect(await stateOf(po, slug)).toEqual(before);
+    });
+});
+
+describe("the count in the detail (BR12, BR13, BR24, BR43)", () => {
+    const lotOf = async (slug: string) => ResponseQCIncomingSchema.parse(JSON.parse(JSON.stringify(await incomingOf(slug)))).items![0]!.lots[0]!;
+
+    test("AC13, AC14: the note names each finding with its effect, and the lines show the typed boxes", async () => {
+        const { slug } = await receivedLotOf({ received: 9000 });
+        await count(slug, { box_lines: [line(300, 30)], opened_box_count: 19, findings: [finding(28), finding(31)] });
+
+        expect((await lotOf(slug)).counts[0]).toMatchObject({
+            opened_box_count: 19, minimum_opened_box_count: 19, opened_box_reason: null, over_receipt_reason: null, reason: null,
+            note: "1 box (@ 28, \u22122); 1 box (@ 31, +1)",
+            box_lines: [{
+                position: 1, box_content_qty: 30, box_count: 300, remainder_qty: null, normal_box_count: 298, average_weight_qty: null, is_average_below: false,
+                findings: [
+                    { position: 1, box_count: 1, content_qty: 28, tolerance_qty: null, is_remainder_box: false, effect_qty: -2, is_strong_shortage: false },
+                    { position: 2, box_count: 1, content_qty: 31, tolerance_qty: null, is_remainder_box: false, effect_qty: 1, is_strong_shortage: false },
+                ],
+            }],
+        });
+    });
+
+    test("AC13: a missing box has a note without a finding; a surplus shows its reason", async () => {
+        const short = await receivedLotOf({ received: 9000 });
+        const over = await receivedLotOf({ received: 9000 });
+        await count(short.slug, { box_lines: [line(299, 30)], opened_box_count: 16, opened_box_reason: "Forklift rusak" });
+        await count(over.slug, { box_lines: [line(301, 30)], opened_box_count: 19, over_receipt_reason: "Supplier mengirim lebih" });
+
+        expect((await lotOf(short.slug)).counts[0]).toMatchObject({ note: "1 box kurang (\u221230)", opened_box_count: 16, minimum_opened_box_count: 19, opened_box_reason: "Forklift rusak" });
+        expect((await lotOf(over.slug)).counts[0]).toMatchObject({ note: "1 box lebih (+30)", over_receipt_reason: "Supplier mengirim lebih" });
+    });
+
+    test("a weighed lot keeps the 4 decimals of T, the average, and the box sisa", async () => {
+        // Isi 0,50 KG: T is 3% = 0,015 KG. A net weight of 0,49 is within T, and 0,48 is below it.
+        const { slug } = await receivedLotOf({ received: 2, unit: "KG" });
+        await count(slug, { box_lines: [line(4, 0.5)], opened_box_count: 3, weights: [weight(0.5), weight(0.49), weight(0.48)] });
+
+        const [counted] = (await lotOf(slug)).counts;
+        expect(counted).toMatchObject({ actual_qty: 1.98, box_lines: [{ normal_box_count: 3, average_weight_qty: 0.49, is_average_below: true }] });
+        expect(counted!.box_lines![0]!.findings.map((found) => [found.content_qty, found.tolerance_qty, found.effect_qty]))
+            .toEqual([[0.5, 0.015, 0], [0.49, 0.015, 0], [0.48, 0.015, -0.02]]);
+    });
+
+    test("AC24, AC25: the lot shows the PO remainder that its surplus can use, before and after its count", async () => {
+        const { po, warehouse, slug } = await receivedLotOf({ ordered: 9000, received: 1800 });
+        expect((await lotOf(slug)).surplus_remainder_qty).toBe(7200);
+        await count(slug, { box_lines: [line(62, 30)], opened_box_count: 9 });
+        // The own surplus of 60 is not a reason to lower what the correction form shows.
+        expect((await lotOf(slug)).surplus_remainder_qty).toBe(7200);
+
+        await arrive(po, 7140, warehouse);
+        expect((await lotOf(slug)).surplus_remainder_qty).toBe(60);
+    });
+
+    test("AC48, BR43: a count from before the release shows its quantity, no lines, and its typed reason as the note", async () => {
+        const { slug } = await receivedLotOf({ received: 100 });
+        const stored = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug } }, select: { id: true, incoming_id: true } });
+        await prisma.qCCount.create({
+            data: {
+                slug: `qcc-${crypto.randomUUID()}`, incoming_id: stored.incoming_id, lot_id: stored.id, matches_sj: false,
+                expected_qty: 100, previous_qty: 100, actual_qty: 98, delta_qty: -2, reason: "Kurang 2", posting_group_id: crypto.randomUUID(),
+                occurred_on: new Date(`${jakartaDate()}T00:00:00.000Z`), created_by: SYSTEM_ACTOR.email, created_by_id: SYSTEM_ACTOR.id,
+            },
+        });
+
+        expect((await lotOf(slug)).counts[0]).toMatchObject({
+            actual_qty: 98, note: "Kurang 2", box_lines: [], opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null,
+        });
     });
 });
