@@ -69,8 +69,24 @@ describe("response schemas", () => {
     expect(ResponseNotificationSchema.parse(row).count_difference).toBeNull();
     // An Incoming from before the shipments has no transport.
     expect(ResponseNotificationSchema.safeParse({
-      ...row, payment: null, count_difference: { ...difference, transport_method: null, shipment_reference: null, difference_qty: -2.5 },
+      ...row, type: "QC_COUNT_DIFFERENCE", payment: null,
+      count_difference: { ...difference, transport_method: null, shipment_reference: null, difference_qty: -2.5 },
     }).success).toBe(true);
+  });
+
+  test("each type has its own source and not the other one", () => {
+    const { payment } = row;
+    const count_difference = { transport_method: null, shipment_reference: null, item_name: "KARTU GARANSI", unit: "PCS", difference_qty: 60 };
+    const accepts = (value: object) => ResponseNotificationSchema.safeParse({ ...row, ...value }).success;
+
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment, count_difference: null })).toBe(true);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment: null, count_difference })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment, count_difference })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment: null, count_difference: null })).toBe(false);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment: null, count_difference })).toBe(true);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment, count_difference: null })).toBe(false);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment, count_difference })).toBe(false);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment: null, count_difference: null })).toBe(false);
   });
 
   test("row rejects an unknown type", () => {

@@ -41,11 +41,15 @@ export const ResponseNotificationSchema = z.object({
   type: NotificationTypeEnumSchema,
   message: z.string(),
   po: z.object({ slug: z.string(), po_number: z.string().nullable() }),
-  // Each row has the source of its type: the payment, or the count difference. The other one is null.
+  // Each row has the source of its type: the payment, or the count difference. The other one is null (checked below).
   payment: z.object({ amount: z.number(), currency: SupplierCurrencyEnumSchema }).nullable(),
   count_difference: NotificationCountDifferenceSchema.nullable(),
   created_at: zDate,
   read_at: zDate.nullable(),
+}).superRefine(({ type, payment, count_difference }, ctx) => {
+  const isPayment = type === "PO_PAYMENT_RECORDED";
+  if ((payment !== null) !== isPayment) ctx.addIssue({ code: "custom", path: ["payment"], message: "Pembayaran tidak sesuai tipe notifikasi" });
+  if ((count_difference !== null) === isPayment) ctx.addIssue({ code: "custom", path: ["count_difference"], message: "Selisih hitung tidak sesuai tipe notifikasi" });
 });
 export type ResponseNotificationDTO = z.infer<typeof ResponseNotificationSchema>;
 
