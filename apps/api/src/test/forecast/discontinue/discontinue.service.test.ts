@@ -3,249 +3,349 @@ import prisma from "../../../config/prisma.js";
 import { ResponseDiscontinueFgSchema, ResponseDiscontinueLossSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { getLoss, listFg, resetAnchor, saveAnchor } from "../../../modules/application/forecast/discontinue/discontinue.service.js";
 import {
-  ACTOR, PERIOD, cleanupDiscontinue, createAnchorGroup, createFg, createOpenPo, createPrismaCallCounter, createRate, createRm,
-  createSupplier, lockWaiters, setAnchor, setPreferredPrice, setQcStock, setRecipe, setStock, waitUntil,
+  ACTOR, EXCLUDED_SKU, PERIOD, cleanupDiscontinue, createFg, createItemConversion, createItemFg, createItemOpenPo, createItemRm, createPrismaCallCounter,
+  createRate, createRm, createSupplier, lockWaiters, setAnchor, setItemAnchor, setItemPreferredPrice, setItemRecipe, setItemStock, waitUntil,
 } from "./discontinue.fixtures.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);
 
 const query = (extra: Record<string, unknown> = {}) => ({ ...PERIOD, page: 1, take: 20, order: "asc" as const, search: "FDISC", ...extra });
+const unitName = (name: string) => `FDISC-IU-${name}`;
 
-/** One Discontinue FG with an anchor RM (0.3) and a second RM (0.7). */
+/** One Discontinue FG item with an anchor candidate (0.3) and a second component (0.7), both in KG. */
 async function seedFg(key: string, options: { name?: string } = {}) {
-  const fg = await createFg(key, options);
-  const anchor = await createRm(`${key}-a`);
-  const other = await createRm(`${key}-b`);
-  await setRecipe(fg.id, [{ rm_id: anchor.id, quantity: "0.3" }, { rm_id: other.id, quantity: "0.7" }]);
+  const fg = await createItemFg(key, options);
+  const anchor = await createItemRm(`${key}-A`);
+  const other = await createItemRm(`${key}-B`);
+  await setItemRecipe(fg.id, [{ componentId: anchor.id, quantity: "0.3" }, { componentId: other.id, quantity: "0.7" }]);
   return { fg, anchor, other };
 }
 
-describe("BR1 Discontinue FG list", () => {
-  test("lists Discontinue FG paged, sorted by code; other statuses, deleted FG, and FG without a counted line are left out", async () => {
+/** AC3: FG item KTP with KA (stock unit KG, 1 KG = 232 PCS KTP, line 1 KTP) and a bottle (1 PCS). */
+async function seedKtp() {
+  const { conversionId, units } = await createItemConversion("KA", "KG", [["KG", 1, "KTP", 232]]);
+  const fg = await createItemFg("KTP-X", { size: 30 });
+  const ka = await createItemRm("KA", { unit: "KG", conversionId });
+  const bottle = await createItemRm("BOTTLE", { unit: "PCS" });
+  await setItemRecipe(fg.id, [{ componentId: ka.id, quantity: 1, unitId: units.KTP }, { componentId: bottle.id, quantity: 1 }]);
+  return { fg, ka, bottle };
+}
+
+describe("BR1 Discontinue FG item list", () => {
+  test("AC1: only the DISCONTINUE FG item with a counted recipe line shows; ACTIVE, Trash, and no recipe are left out", async () => {
+    const bottle = await createItemRm("BOTTLE");
+    const itemA = await createItemFg("A");
+    const itemB = await createItemFg("B");
+    const itemC = await createItemFg("C", { status: "ACTIVE" });
+    const itemD = await createItemFg("D", { deleted: true });
+    await setItemRecipe(itemA.id, [{ componentId: bottle.id, quantity: 1 }]);
+    await setItemRecipe(itemC.id, [{ componentId: bottle.id, quantity: 1 }]);
+    await setItemRecipe(itemD.id, [{ componentId: bottle.id, quantity: 1 }]);
+
+    const result = await listFg(query());
+
+    expect(result.total).toBe(1);
+    expect(result.items.map((row) => row.sku)).toEqual([itemA.sku]);
+    expect([itemB.sku, itemC.sku, itemD.sku].some((sku) => result.items.some((row) => row.sku === sku))).toBe(false);
+  });
+
+  test("lists paged and sorted by SKU; the page window and total follow the filter", async () => {
     await seedFg("C");
     await seedFg("A");
     await seedFg("B");
-    const active = await createFg("ACT", { status: "ACTIVE" });
-    const deleted = await createFg("DEL", { deleted: true });
-    const othersOnly = await createFg("OTH");
-    const others = await createRm("oth", { is_others: true });
-    const rm = await createRm("shared");
-    await setRecipe(active.id, [{ rm_id: rm.id, quantity: 1 }]);
-    await setRecipe(deleted.id, [{ rm_id: rm.id, quantity: 1 }]);
-    await setRecipe(othersOnly.id, [{ rm_id: others.id, quantity: 1 }]);
 
     const first = await listFg(query({ take: 2 }));
     const second = await listFg(query({ take: 2, page: 2 }));
 
     expect(first.total).toBe(3);
-    expect(first.items.map((row) => row.fg_code)).toEqual(["FDISC-A", "FDISC-B"]);
-    expect(second.items.map((row) => row.fg_code)).toEqual(["FDISC-C"]);
+    expect(first.items.map((row) => row.sku)).toEqual(["FDISC-A", "FDISC-B"]);
+    expect(second.items.map((row) => row.sku)).toEqual(["FDISC-C"]);
     expect(first.items.every((row) => ResponseDiscontinueFgSchema.safeParse(row).success)).toBe(true);
   });
 
-  test("searches by code and by name, and sorts by name descending", async () => {
+  test("searches by SKU and by name, and sorts by name descending", async () => {
     await seedFg("X1", { name: "Zeta Discontinue" });
     await seedFg("X2", { name: "Alpha Discontinue" });
 
-    const byCode = await listFg(query({ search: "fdisc-x1" }));
+    const bySku = await listFg(query({ search: "fdisc-x1" }));
     const byName = await listFg(query({ search: "alpha" }));
     const byNameDesc = await listFg(query({ search: "discontinue", sortBy: "name", order: "desc" }));
 
-    expect(byCode.items.map((row) => row.fg_code)).toEqual(["FDISC-X1"]);
-    expect(byName.items.map((row) => row.fg_code)).toEqual(["FDISC-X2"]);
-    expect(byNameDesc.items.map((row) => row.fg_name)).toEqual(["Zeta Discontinue", "Alpha Discontinue"]);
+    expect(bySku.items.map((row) => row.sku)).toEqual(["FDISC-X1"]);
+    expect(byName.items.map((row) => row.sku)).toEqual(["FDISC-X2"]);
+    expect(byNameDesc.items.map((row) => row.name)).toEqual(["Zeta Discontinue", "Alpha Discontinue"]);
   });
 });
 
-describe("BR2, BR3 recipe RMs of a Discontinue FG", () => {
-  test("applies the FG size and the anchor-group factor, sums two lines of one RM, and leaves out FO-ALK, Others, and deleted RM", async () => {
-    const fg = await createFg("R", { size: 30 });
-    const sized = await createRm("sized");
-    const sheet = await createRm("sheet");
-    const twice = await createRm("twice");
-    const alcohol = await createRm("alk", { barcode: "FO-ALK" });
-    const others = await createRm("oth", { is_others: true });
-    const deleted = await createRm("del", { deleted: true });
-    await createAnchorGroup("KT", sheet.id, "0.25");
-    await setRecipe(fg.id, [
-      { rm_id: sized.id, quantity: "0.5", use_size_calc: true },
-      { rm_id: sheet.id, quantity: "2" },
-      { rm_id: twice.id, quantity: "0.1" },
-      { rm_id: twice.id, quantity: "0.2" },
-      { rm_id: alcohol.id, quantity: "1" },
-      { rm_id: others.id, quantity: "1" },
-      { rm_id: deleted.id, quantity: "1" },
+describe("BR2 counted recipe lines", () => {
+  test("AC2: an FG item whose only line is the excluded SKU FO-ALK does not show", async () => {
+    const fg = await createItemFg("ALK");
+    const alcohol = await createItemRm("alk", { sku: EXCLUDED_SKU });
+    await setItemRecipe(fg.id, [{ componentId: alcohol.id, quantity: 1 }]);
+
+    expect((await listFg(query())).items).toEqual([]);
+  });
+
+  test("an FG item whose only components are Others or in Trash does not show", async () => {
+    const othersOnly = await createItemFg("OTH");
+    const trashOnly = await createItemFg("TRASH");
+    const others = await createItemRm("oth", { isOthers: true });
+    const trashed = await createItemRm("trashed", { deleted: true });
+    await setItemRecipe(othersOnly.id, [{ componentId: others.id, quantity: 1 }]);
+    await setItemRecipe(trashOnly.id, [{ componentId: trashed.id, quantity: 1 }]);
+
+    expect((await listFg(query())).items).toEqual([]);
+  });
+});
+
+describe("BR3 recipe components of a Discontinue FG item", () => {
+  test("applies the FG size, sums two lines of one item, and leaves out FO-ALK, Others, and Trash components", async () => {
+    const fg = await createItemFg("R", { size: 30 });
+    const sized = await createItemRm("sized");
+    const twice = await createItemRm("twice");
+    const alcohol = await createItemRm("alk", { sku: EXCLUDED_SKU });
+    const others = await createItemRm("oth", { isOthers: true });
+    const trashed = await createItemRm("del", { deleted: true });
+    await setItemRecipe(fg.id, [
+      { componentId: sized.id, quantity: "0.5", useSizeCalc: true },
+      { componentId: twice.id, quantity: "0.1" },
+      { componentId: twice.id, quantity: "0.2" },
+      { componentId: alcohol.id, quantity: "1" },
+      { componentId: others.id, quantity: "1" },
+      { componentId: trashed.id, quantity: "1" },
     ]);
 
     const [row] = (await listFg(query())).items;
 
-    const effective = Object.fromEntries((row?.recipe_rms ?? []).map((rm) => [rm.rm_slug, rm.effective_quantity]));
-    expect(effective).toEqual({ [sized.slug]: 15, [sheet.slug]: 0.5, [twice.slug]: 0.3 });
-    expect(row?.recipe_rms.find((rm) => rm.rm_slug === sized.slug)).toMatchObject({ rm_code: sized.barcode, rm_name: sized.name, uom: "KG" });
+    const effective = Object.fromEntries((row?.recipe_materials ?? []).map((material) => [material.sku, material.effective_quantity]));
+    expect(effective).toEqual({ [sized.sku]: 15, [twice.sku]: 0.3 });
+    expect(row?.recipe_materials.find((material) => material.sku === sized.sku)).toEqual({
+      item_id: sized.id, sku: sized.sku, name: sized.name, item_type: "RM", uom: unitName("KG"), effective_quantity: 15,
+    });
+  });
+
+  test("AC3: a line in a conversion unit is converted to the stock unit (1 KTP = 1/232 KG)", async () => {
+    const { fg, ka, bottle } = await seedKtp();
+
+    const [row] = (await listFg(query())).items;
+
+    const kaMaterial = row?.recipe_materials.find((material) => material.item_id === ka.id);
+    expect(kaMaterial?.uom).toBe(unitName("KG"));
+    expect(kaMaterial?.effective_quantity).toBeCloseTo(1 / 232, 12);
+    expect(row?.recipe_materials.find((material) => material.item_id === bottle.id)?.effective_quantity).toBe(1);
+    expect(row?.item_id).toBe(fg.id);
+  });
+
+  test("AC16: a row has item_id, sku, and name and no slug or code field", async () => {
+    const { fg } = await seedFg("W");
+
+    const [row] = (await listFg(query())).items;
+
+    expect(row).toMatchObject({ item_id: fg.id, sku: fg.sku, name: fg.name, anchor: null });
+    expect(Object.keys(row ?? {}).sort()).toEqual(["anchor", "item_id", "name", "recipe_materials", "sku"]);
+    expect(Object.keys(row?.recipe_materials[0] ?? {}).sort()).toEqual(["effective_quantity", "item_id", "item_type", "name", "sku", "uom"]);
   });
 });
 
 describe("BR4 anchor save", () => {
-  test("upserts one anchor per FG and month and returns the FG row with the equivalent FG", async () => {
+  test("AC3: anchor KA 10 KG gives equivalent FG 2,320; the response names the anchor with SKU, name, and unit (AC16)", async () => {
+    const { fg, ka } = await seedKtp();
+
+    const saved = await saveAnchor({ fg_item_id: fg.id, ...PERIOD, anchor_item_id: ka.id, quantity: 10 }, ACTOR);
+
+    expect(saved.anchor).toEqual({ item_id: ka.id, sku: ka.sku, name: ka.name, uom: unitName("KG"), quantity: 10, equivalent_fg: 2320, valid: true });
+    expect(ResponseDiscontinueFgSchema.safeParse(saved).success).toBe(true);
+    const stored = await prisma.discontinueAnchor.findFirstOrThrow({ where: { item_id: fg.id } });
+    expect(stored).toMatchObject({ fg_id: null, anchor_rm_id: null, item_type: "FG", anchor_item_id: ka.id, anchor_item_type: "RM", month: PERIOD.month, year: PERIOD.year });
+  });
+
+  test("upserts one anchor per FG item and month", async () => {
     const { fg, anchor, other } = await seedFg("S");
 
-    const first = await saveAnchor({ fg_slug: fg.slug, ...PERIOD, anchor_rm_slug: anchor.slug, quantity: 100 }, ACTOR);
-    const second = await saveAnchor({ fg_slug: fg.slug, ...PERIOD, anchor_rm_slug: other.slug, quantity: 35 }, "fdisc.other@test.local");
+    const first = await saveAnchor({ fg_item_id: fg.id, ...PERIOD, anchor_item_id: anchor.id, quantity: 100 }, ACTOR);
+    const second = await saveAnchor({ fg_item_id: fg.id, ...PERIOD, anchor_item_id: other.id, quantity: 35 }, "fdisc.other@test.local");
 
-    expect(first.anchor).toEqual({ rm_slug: anchor.slug, rm_name: anchor.name, quantity: 100, equivalent_fg: 333.33333333, valid: true });
-    expect(second.anchor).toMatchObject({ rm_slug: other.slug, quantity: 35, equivalent_fg: 50, valid: true });
-    const stored = await prisma.discontinueAnchor.findMany({ where: { fg_id: fg.id } });
+    expect(first.anchor).toMatchObject({ item_id: anchor.id, quantity: 100, equivalent_fg: 333.33333333, valid: true });
+    expect(second.anchor).toMatchObject({ item_id: other.id, quantity: 35, equivalent_fg: 50, valid: true });
+    const stored = await prisma.discontinueAnchor.findMany({ where: { item_id: fg.id } });
     expect(stored).toHaveLength(1);
-    expect(stored[0]).toMatchObject({ anchor_rm_id: other.id, created_by: ACTOR, updated_by: "fdisc.other@test.local" });
-    expect(ResponseDiscontinueFgSchema.safeParse(second).success).toBe(true);
+    expect(stored[0]).toMatchObject({ anchor_item_id: other.id, created_by: ACTOR, updated_by: "fdisc.other@test.local" });
   });
 
-  test("a non-recipe RM or an excluded recipe RM as anchor is 400 and nothing is saved", async () => {
+  test("AC5, AB1: a foreign or excluded component, or an unknown item, as anchor is 400 and nothing is saved", async () => {
     const { fg } = await seedFg("N");
-    const stranger = await createRm("stranger");
-    const alcohol = await createRm("alk", { barcode: "FO-ALK" });
-    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: alcohol.id, quantity: 1 } });
+    const stranger = await createItemRm("stranger");
+    const alcohol = await createItemRm("alk", { sku: EXCLUDED_SKU });
+    await prisma.productionRecipeLine.create({ data: { recipe_item_id: fg.id, component_item_id: alcohol.id, quantity: 1 } });
+    const body = (anchorItemId: string) => ({ fg_item_id: fg.id, ...PERIOD, anchor_item_id: anchorItemId, quantity: 1 });
 
-    await expect(saveAnchor({ fg_slug: fg.slug, ...PERIOD, anchor_rm_slug: stranger.slug, quantity: 1 }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    await expect(saveAnchor({ fg_slug: fg.slug, ...PERIOD, anchor_rm_slug: alcohol.slug, quantity: 1 }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    expect(await prisma.discontinueAnchor.count({ where: { fg_id: fg.id } })).toBe(0);
+    await expect(saveAnchor(body(stranger.id), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(saveAnchor(body(alcohol.id), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(saveAnchor(body(crypto.randomUUID()), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    expect(await prisma.discontinueAnchor.count({ where: { item_id: fg.id } })).toBe(0);
   });
 
-  test("an anchor RM with effective quantity 0 is 400", async () => {
-    const fg = await createFg("Z");
-    const sized = await createRm("sized");
-    await setRecipe(fg.id, [{ rm_id: sized.id, quantity: "1", use_size_calc: true }]);
+  test("AB1: an unknown, non-FG, or non-DISCONTINUE fg_item_id is 404 and nothing is saved", async () => {
+    const active = await createItemFg("ACT", { status: "ACTIVE" });
+    const rm = await createItemRm("act");
+    await setItemRecipe(active.id, [{ componentId: rm.id, quantity: 1 }]);
+    const body = (fgItemId: string) => ({ fg_item_id: fgItemId, ...PERIOD, anchor_item_id: rm.id, quantity: 1 });
 
-    await expect(saveAnchor({ fg_slug: fg.slug, ...PERIOD, anchor_rm_slug: sized.slug, quantity: 1 }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-  });
-
-  test("an FG that is not DISCONTINUE, or unknown, is 404", async () => {
-    const active = await createFg("ACT", { status: "ACTIVE" });
-    const rm = await createRm("act");
-    await setRecipe(active.id, [{ rm_id: rm.id, quantity: 1 }]);
-
-    await expect(saveAnchor({ fg_slug: active.slug, ...PERIOD, anchor_rm_slug: rm.slug, quantity: 1 }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(saveAnchor({ fg_slug: "fdisc-fg-missing", ...PERIOD, anchor_rm_slug: rm.slug, quantity: 1 }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(saveAnchor(body(active.id), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(saveAnchor(body(rm.id), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(saveAnchor(body(crypto.randomUUID()), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await prisma.discontinueAnchor.count({ where: { OR: [{ item_id: active.id }, { item_id: rm.id }] } })).toBe(0);
   });
 });
 
-describe("BR5 anchor validity on read", () => {
-  test("an anchor whose RM left the recipe is invalid: equivalent 0, every need 0, anchor_valid false", async () => {
-    const { fg, anchor, other } = await seedFg("I");
-    await setAnchor(fg.id, anchor.id, 100);
-    await prisma.fGRecipeItem.deleteMany({ where: { fg_id: fg.id, rm_id: anchor.id } });
+describe("BR4, BR5 anchor on read", () => {
+  test("AC6, AB3: an old anchor (fg_id) does not show and gives no need", async () => {
+    const { fg } = await seedFg("OLD");
+    const oldFg = await createFg("OLD");
+    const oldRm = await createRm("old");
+    await setAnchor(oldFg.id, oldRm.id, 100);
 
     const [row] = (await listFg(query())).items;
-    const loss = await getLoss(fg.slug, PERIOD);
+    const loss = await getLoss(fg.id, PERIOD);
 
-    expect(row?.anchor).toEqual({ rm_slug: anchor.slug, rm_name: anchor.name, quantity: 100, equivalent_fg: 0, valid: false });
+    expect(row?.anchor).toBeNull();
     expect(loss.anchor_valid).toBe(false);
-    expect(loss.rows.map((lossRow) => [lossRow.rm_slug, lossRow.need])).toEqual([[other.slug, 0]]);
+    expect(loss.rows.every((lossRow) => lossRow.need === 0)).toBe(true);
+  });
+
+  test("an anchor whose component left the recipe is invalid: equivalent 0, every need 0, anchor_valid false, and it still names its item", async () => {
+    const { fg, anchor, other } = await seedFg("I");
+    await setItemAnchor(fg, anchor, 100);
+    await prisma.productionRecipeLine.deleteMany({ where: { recipe_item_id: fg.id, component_item_id: anchor.id } });
+
+    const [row] = (await listFg(query())).items;
+    const loss = await getLoss(fg.id, PERIOD);
+
+    expect(row?.anchor).toEqual({ item_id: anchor.id, sku: anchor.sku, name: anchor.name, uom: unitName("KG"), quantity: 100, equivalent_fg: 0, valid: false });
+    expect(loss.anchor_valid).toBe(false);
+    expect(loss.rows.map((lossRow) => [lossRow.item_id, lossRow.need])).toEqual([[other.id, 0]]);
   });
 });
 
 describe("BR6, BR7 loss check", () => {
-  test("rows per RM with stock, Open PO, need, need to buy, remaining, IDR and USD prices, and totals", async () => {
+  test("AC3: the bottle need is 2,320 PCS and the KA need 10 KG; a size line of the FG gives 6,960 ML", async () => {
+    const { fg, ka, bottle } = await seedKtp();
+    const fragrance = await createItemRm("FRAG", { unit: "ML" });
+    await prisma.productionRecipeLine.create({ data: { recipe_item_id: fg.id, component_item_id: fragrance.id, quantity: "0.1", use_size_calc: true } });
+    await setItemAnchor(fg, ka, 10);
+
+    const loss = ResponseDiscontinueLossSchema.parse(await getLoss(fg.id, PERIOD));
+
+    const needOf = (itemId: string) => loss.rows.find((row) => row.item_id === itemId)?.need;
+    expect(needOf(bottle.id)).toBe(2320);
+    expect(needOf(ka.id)).toBe(10);
+    expect(needOf(fragrance.id)).toBe(6960);
+    expect(loss.anchor_valid).toBe(true);
+  });
+
+  test("AC7: stock 1,000 (800 main + 200 QC), Open PO 500, price 1,000 gives need to buy 820, remaining 0, and purchase value 820,000", async () => {
+    const { fg, ka, bottle } = await seedKtp();
+    const supplier = await createSupplier("idr");
+    await setItemStock(bottle, 800);
+    await setItemStock(bottle, 200, { warehouse: "QC_INCOMING" });
+    await setItemStock(bottle, 70, { condition: "HOLD" });
+    await createItemOpenPo("a7", bottle, supplier.id, 500);
+    await setItemPreferredPrice(bottle.id, supplier.id, "1000");
+    await setItemAnchor(fg, ka, 10);
+
+    const loss = ResponseDiscontinueLossSchema.parse(await getLoss(fg.id, PERIOD));
+
+    expect(loss.rows.find((row) => row.item_id === bottle.id)).toEqual({
+      item_id: bottle.id, sku: bottle.sku, name: bottle.name, item_type: "RM", uom: unitName("PCS"),
+      stock: 1000, open_po: 500, need: 2320, need_to_buy: 820, remaining: 0, unit_price: 1000, remaining_value: 0, purchase_value: 820000,
+    });
+    expect(loss.rows.every((row) => !("in_qc" in row))).toBe(true);
+  });
+
+  test("stock above need leaves a remaining value; the totals add the row values", async () => {
     const { fg, anchor, other } = await seedFg("L");
     const idr = await createSupplier("idr");
     const usd = await createSupplier("usd", "USD");
     await createRate(15000, 0);
     await createRate(16000, 1);
-    await setPreferredPrice(anchor.id, idr.id, "1000");
-    await setPreferredPrice(other.id, usd.id, "0.5");
-    await setStock(anchor.id, 150);
-    await setStock(other.id, 20);
-    await createOpenPo("l1", other.id, idr.id, 10);
-    await setAnchor(fg.id, anchor.id, 30);
+    await setItemPreferredPrice(anchor.id, idr.id, "1000");
+    await setItemPreferredPrice(other.id, usd.id, "0.5");
+    await setItemStock(anchor, 150);
+    await setItemStock(other, 20);
+    await createItemOpenPo("l1", other, idr.id, 10);
+    await setItemAnchor(fg, anchor, 30);
 
-    const loss = ResponseDiscontinueLossSchema.parse(await getLoss(fg.slug, PERIOD));
+    const loss = ResponseDiscontinueLossSchema.parse(await getLoss(fg.id, PERIOD));
 
-    // Equivalent FG = 30 ÷ 0.3 = 100; other need = 70.
-    expect(loss.rows).toEqual([
-      { rm_slug: anchor.slug, rm_code: anchor.barcode, rm_name: anchor.name, uom: "KG", stock: 150, in_qc: 0, open_po: 0, need: 30, need_to_buy: 0, remaining: 120, unit_price: 1000, remaining_value: 120000, purchase_value: 0 },
-      { rm_slug: other.slug, rm_code: other.barcode, rm_name: other.name, uom: "KG", stock: 20, in_qc: 0, open_po: 10, need: 70, need_to_buy: 40, remaining: 0, unit_price: 8000, remaining_value: 0, purchase_value: 320000 },
+    // Equivalent FG = 30 ÷ 0.3 = 100; other need = 70. The USD price 0.5 × 16,000 = 8,000 (the latest valid rate).
+    expect(loss.rows.map((row) => [row.item_id, row.stock, row.open_po, row.need, row.need_to_buy, row.remaining, row.unit_price])).toEqual([
+      [anchor.id, 150, 0, 30, 0, 120, 1000],
+      [other.id, 20, 10, 70, 40, 0, 8000],
     ]);
     expect(loss).toMatchObject({ remaining_value: 120000, purchase_value: 320000, missing_prices: 0, anchor_valid: true });
   });
 
-  test("no preferred supplier, or a foreign currency without a valid snapshot, gives null values counted in missing_prices", async () => {
+  test("AC8: a USD price without a valid exchange rate gives null values counted in missing_prices", async () => {
     const { fg, anchor, other } = await seedFg("M");
     const usd = await createSupplier("usd", "USD");
-    await setPreferredPrice(other.id, usd.id, "2");
-    await createRate(16000);
-    await prisma.exchangeRateHistory.create({ data: { usd_sell: 16000, cny_sell: 2000, eur_sell: 17000, jpy_sell: null, fetched_at: new Date("2095-02-01T00:00:00.000Z") } });
-    await setAnchor(fg.id, anchor.id, 3);
+    await setItemPreferredPrice(other.id, usd.id, "2");
+    await setItemAnchor(fg, anchor, 3);
     const rollback = new Error("rollback");
 
     // Every snapshot becomes invalid inside a transaction that rolls back, so no real snapshot changes.
     let loss: Awaited<ReturnType<typeof getLoss>> | undefined;
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`UPDATE exchange_rate_history SET jpy_sell = NULL`;
-      loss = await getLoss(fg.slug, PERIOD, tx);
+      loss = await getLoss(fg.id, PERIOD, tx);
       throw rollback;
     }).catch((error: unknown) => { if (error !== rollback) throw error; });
 
-    expect(loss?.rows.map((row) => [row.rm_slug, row.unit_price, row.purchase_value])).toEqual([[anchor.slug, null, null], [other.slug, null, null]]);
+    // The anchor has no supplier at all, the other has USD without a rate: both are null.
+    expect(loss?.rows.map((row) => [row.item_id, row.unit_price, row.purchase_value])).toEqual([[anchor.id, null, null], [other.id, null, null]]);
     expect(loss).toMatchObject({ missing_prices: 2, remaining_value: 0, purchase_value: 0 });
-    expect(await prisma.exchangeRateHistory.count({ where: { fetched_at: { gte: new Date("2095-01-01T00:00:00.000Z") }, jpy_sell: { not: null } } })).toBe(1);
   });
 
-  test("an unknown or non-Discontinue FG is 404", async () => {
-    const active = await createFg("ACT", { status: "ACTIVE" });
+  test("the price of a non-preferred row is ignored, and a trashed preferred supplier gives no price", async () => {
+    const { fg, anchor, other } = await seedFg("P");
+    const plain = await createSupplier("plain");
+    const trashed = await createSupplier("trashed");
+    // A database rule demands one preferred row per item with supplier rows: the preferred row goes first.
+    await setItemPreferredPrice(anchor.id, trashed.id, "5");
+    await prisma.itemSupplier.create({ data: { item_id: anchor.id, supplier_id: plain.id, unit_price: 7, currency: "IDR", is_preferred: false } });
+    await setItemPreferredPrice(other.id, plain.id, "9");
+    await prisma.supplier.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
+    await setItemAnchor(fg, anchor, 3);
 
-    await expect(getLoss(active.slug, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(getLoss("fdisc-fg-missing", PERIOD)).rejects.toMatchObject({ statusCode: 404 });
-  });
-});
+    const loss = await getLoss(fg.id, PERIOD);
 
-describe("BR8 loss check with Di QC (AC27)", () => {
-  /** One Discontinue FG whose only recipe RM is the anchor, so the need equals the anchor quantity. */
-  async function seedSingleRm(key: string) {
-    const fg = await createFg(key);
-    const rm = await createRm(key);
-    await setRecipe(fg.id, [{ rm_id: rm.id, quantity: 1 }]);
-    const supplier = await createSupplier(key);
-    await setStock(rm.id, 50);
-    await setQcStock(rm.id, 58);
-    await createOpenPo(key, rm.id, supplier.id, 42);
-    return { fg, rm };
-  }
-
-  test("AC27: need 200 with stock 50, Di QC 58, Open PO 42 gives need to buy 50 and remaining 0", async () => {
-    const { fg, rm } = await seedSingleRm("dq1");
-    await setAnchor(fg.id, rm.id, 200);
-
-    const loss = ResponseDiscontinueLossSchema.parse(await getLoss(fg.slug, PERIOD));
-
-    expect(loss.rows).toEqual([
-      { rm_slug: rm.slug, rm_code: rm.barcode, rm_name: rm.name, uom: "KG", stock: 50, in_qc: 58, open_po: 42, need: 200, need_to_buy: 50, remaining: 0, unit_price: null, remaining_value: null, purchase_value: null },
-    ]);
+    expect(loss.rows.map((row) => [row.item_id, row.unit_price])).toEqual([[anchor.id, null], [other.id, 9]]);
+    expect(loss.missing_prices).toBe(1);
   });
 
-  test("AC27: need 80 with the same supply gives need to buy 0 and remaining 28", async () => {
-    const { fg, rm } = await seedSingleRm("dq2");
-    await setAnchor(fg.id, rm.id, 80);
+  test("AB1: an unknown, non-FG, or non-Discontinue item is 404", async () => {
+    const active = await createItemFg("ACT", { status: "ACTIVE" });
+    const rm = await createItemRm("rm");
 
-    const loss = ResponseDiscontinueLossSchema.parse(await getLoss(fg.slug, PERIOD));
-
-    expect(loss.rows[0]).toMatchObject({ in_qc: 58, need: 80, need_to_buy: 0, remaining: 28 });
+    await expect(getLoss(active.id, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(getLoss(rm.id, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(getLoss(crypto.randomUUID(), PERIOD)).rejects.toMatchObject({ statusCode: 404 });
   });
 });
 
 describe("anchor reset", () => {
   test("deletes the anchor of the month; a second reset is 404", async () => {
     const { fg, anchor } = await seedFg("D");
-    await setAnchor(fg.id, anchor.id, 10);
-    await setAnchor(fg.id, anchor.id, 10, { month: PERIOD.month + 1, year: PERIOD.year });
+    await setItemAnchor(fg, anchor, 10);
+    await setItemAnchor(fg, anchor, 10, { month: PERIOD.month + 1, year: PERIOD.year });
 
-    expect(await resetAnchor(fg.slug, PERIOD)).toEqual({ reset: true });
-    await expect(resetAnchor(fg.slug, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
-    expect(await prisma.discontinueAnchor.count({ where: { fg_id: fg.id } })).toBe(1);
+    expect(await resetAnchor(fg.id, PERIOD)).toEqual({ reset: true });
+    await expect(resetAnchor(fg.id, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await prisma.discontinueAnchor.count({ where: { item_id: fg.id } })).toBe(1);
   });
 
-  test("an unknown FG is 404", async () => {
-    await expect(resetAnchor("fdisc-fg-missing", PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+  test("an unknown FG item is 404", async () => {
+    await expect(resetAnchor(crypto.randomUUID(), PERIOD)).rejects.toMatchObject({ statusCode: 404 });
   });
 });
 
@@ -268,9 +368,9 @@ describe("N3 month lock", () => {
     const { fg, anchor } = await seedFg("K");
     const { release, holder } = await holdMonthLock();
 
-    const saving = saveAnchor({ fg_slug: fg.slug, ...PERIOD, anchor_rm_slug: anchor.slug, quantity: 5 }, ACTOR);
+    const saving = saveAnchor({ fg_item_id: fg.id, ...PERIOD, anchor_item_id: anchor.id, quantity: 5 }, ACTOR);
     await waitUntil(async () => (await lockWaiters()) >= 1);
-    expect(await prisma.discontinueAnchor.count({ where: { fg_id: fg.id } })).toBe(0);
+    expect(await prisma.discontinueAnchor.count({ where: { item_id: fg.id } })).toBe(0);
     release();
     await holder;
 
@@ -279,12 +379,12 @@ describe("N3 month lock", () => {
 
   test("anchor reset waits for the month lock", async () => {
     const { fg, anchor } = await seedFg("K2");
-    await setAnchor(fg.id, anchor.id, 5);
+    await setItemAnchor(fg, anchor, 5);
     const { release, holder } = await holdMonthLock();
 
-    const resetting = resetAnchor(fg.slug, PERIOD);
+    const resetting = resetAnchor(fg.id, PERIOD);
     await waitUntil(async () => (await lockWaiters()) >= 1);
-    expect(await prisma.discontinueAnchor.count({ where: { fg_id: fg.id } })).toBe(1);
+    expect(await prisma.discontinueAnchor.count({ where: { item_id: fg.id } })).toBe(1);
     release();
     await holder;
 
@@ -292,15 +392,15 @@ describe("N3 month lock", () => {
   });
 });
 
-// The Prisma call count proves batching (T09); the D09 check (no query inside a loop) was done by reading the code.
-describe("N5 batched reads", () => {
-  test("the FG list Prisma call count is the same for 1 FG and for 5 FG", async () => {
+// The Prisma call count proves batching (D09); a reader that queried inside a loop would grow with the row count.
+describe("D09 batched reads", () => {
+  test("the FG list Prisma call count is the same for 1 FG item and for 5", async () => {
     await seedFg("Q0");
     const one = createPrismaCallCounter(prisma);
     await listFg(query(), one.db);
     for (const key of ["Q1", "Q2", "Q3", "Q4"]) {
       const { fg, anchor } = await seedFg(key);
-      await setAnchor(fg.id, anchor.id, 1);
+      await setItemAnchor(fg, anchor, 1);
     }
 
     const five = createPrismaCallCounter(prisma);
@@ -311,20 +411,20 @@ describe("N5 batched reads", () => {
     expect(five.prismaCallCount()).toBe(one.prismaCallCount());
   });
 
-  test("the loss Prisma call count is the same for 1 RM and for 12 RM", async () => {
-    const small = await createFg("P1");
-    const smallRm = await createRm("p1");
-    await setRecipe(small.id, [{ rm_id: smallRm.id, quantity: 1 }]);
-    await setAnchor(small.id, smallRm.id, 1);
-    const large = await createFg("P12");
-    const rms = await Promise.all(Array.from({ length: 12 }, (_, index) => createRm(`p12-${index}`)));
-    await setRecipe(large.id, rms.map((rm) => ({ rm_id: rm.id, quantity: 1 })));
-    await setAnchor(large.id, rms[0]!.id, 1);
+  test("the loss Prisma call count is the same for 1 component and for 12", async () => {
+    const small = await createItemFg("P1");
+    const smallRm = await createItemRm("p1");
+    await setItemRecipe(small.id, [{ componentId: smallRm.id, quantity: 1 }]);
+    await setItemAnchor(small, smallRm, 1);
+    const large = await createItemFg("P12");
+    const components = await Promise.all(Array.from({ length: 12 }, (_, index) => createItemRm(`p12-${index}`)));
+    await setItemRecipe(large.id, components.map((component) => ({ componentId: component.id, quantity: 1 })));
+    await setItemAnchor(large, components[0]!, 1);
 
     const one = createPrismaCallCounter(prisma);
-    await getLoss(small.slug, PERIOD, one.db);
+    await getLoss(small.id, PERIOD, one.db);
     const twelve = createPrismaCallCounter(prisma);
-    const loss = await getLoss(large.slug, PERIOD, twelve.db);
+    const loss = await getLoss(large.id, PERIOD, twelve.db);
 
     expect(loss.rows).toHaveLength(12);
     expect(twelve.prismaCallCount()).toBe(one.prismaCallCount());
