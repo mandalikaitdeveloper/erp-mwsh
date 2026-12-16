@@ -28,10 +28,10 @@ Discovery 2026-12-16 (this session, user answers by AskUserQuestion):
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-16 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
+- Main executor: claude:sonnet (subagent of this session, user choice at the Plan stop)
 - Code reviewer: none (docs job outside agent docs, flow §2.0)
 - Review cap: 2
 - Finish: stop before push
