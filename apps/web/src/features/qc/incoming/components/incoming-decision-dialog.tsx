@@ -6,11 +6,13 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCFormError, qty } from "../../components/qc-ui";
-import { entryResult, type DecisionLotRow } from "../incoming-decision-forms";
+import { entryResult, waitsForBa, type DecisionLotRow } from "../incoming-decision-forms";
 import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
+import { DecisionHoldDialogs, DecisionHoldPanel, type HoldDialog } from "./decision-hold-panel";
+import { DecisionSamples } from "./decision-samples";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
 import { DecisionLotForm, DecisionPlanLine, decisionSummary } from "./incoming-decision-lot";
 import { DecisionStandardField } from "./incoming-decision-standard";
@@ -47,6 +49,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose }: Ope
   const { form, values, row, rows, context, plan, busy, uncertain, warning, standard } = decision;
   const guard = useLotDialogGuard({ dirty: decision.dirty, uncertain, busy, onClose });
   const [photo, setPhoto] = useState<ShownDefectPhoto | null>(null);
+  const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const entries = useRef<HTMLDivElement>(null);
 
@@ -68,30 +71,46 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose }: Ope
   const holds = context !== null && entryResult(values, context) === "HOLD";
   const fact = context && row && `${context.stage === "HOLD" ? "HOLD" : "Belum diputuskan"} ${qty(row.lot.hold_qty, context.uom)}`;
   const onNext = !holds && decision.hasNext;
+  const onHold = context?.stage === "HOLD";
+  // Nothing can be decided here until the signed BA is stored (BR53).
+  const needsBa = context !== null && waitsForBa(context);
+  const changeLot = (next: DecisionLotRow | undefined) => guard.requestLot(() => decision.openLot(next ?? null, values));
+  // The next lot in the order of the lot select, and the first one after the last.
+  const place = rows.findIndex(({ lot }) => lot.slug === row?.lot.slug);
+  const nextLot = [...rows.slice(place + 1), ...rows.slice(0, Math.max(place, 0))][0];
   return (
     <>
       <LotDialogFrame
-        icon={ShieldCheck} title="Keputusan Kualitas" description="Catat cacat sampel, lalu putuskan satu lot."
+        icon={ShieldCheck} title="Keputusan Kualitas" description={onHold ? "Unggah BA bertanda tangan, lalu tentukan tindakan untuk lot ini." : "Catat cacat sampel, lalu putuskan satu lot."}
         lots={lots} lot={row?.lot.slug ?? ""} fact={fact} onClose={guard.requestClose}
-        onLotChange={(slug) => guard.requestLot(() => decision.openLot(rows.find(({ lot }) => lot.slug === slug) ?? null, values))}
+        onLotChange={(slug) => changeLot(rows.find(({ lot }) => lot.slug === slug))}
         methods={form} onSubmit={(event) => { event.preventDefault(); save(onNext ? "next" : "close"); }}
         locked={uncertain || busy} loading={decision.moving}
         notice={uncertain ? <DecisionStatusNotice canResend={recovery.command.canResend} busy={busy} reload={decision.reloadPlans} />
           : !decision.moving && <DecisionPlanAlert alertRef={decision.alert} warning={warning} planChanged={recovery.planChanged} refresh={decision.refresh}
             refreshing={decision.refreshing} onAccept={decision.acceptPlans} onReload={() => void decision.reloadPlans()} />}
         summary={context && decisionSummary(values, context)}
-        actions={row
+        actions={row && (!needsBa || uncertain)
           ? <LotSaveActions saveLabel={holds ? "Tahan Lot" : "Simpan Keputusan"} onSaveStay={onNext ? () => save("close") : undefined} busy={busy} waiting={waiting}
             uncertain={uncertain} canResend={recovery.command.canResend} onResend={() => void decision.resend()} onClose={guard.requestClose} />
-          : <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>}
+          : (
+            <>
+              {row && nextLot && <Button type="button" size="sm" disabled={decision.moving} onClick={() => changeLot(nextLot)}>Lot Berikutnya</Button>}
+              <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
+            </>
+          )}
       >
         <div ref={entries} className="flex flex-col gap-4">
           {!row && <p className="text-sm text-muted-foreground">Tidak ada lot terhitung yang belum diputuskan.</p>}
           {row && context && (
             <>
-              <DecisionPlanLine plan={plan} isDefault={context.stage === "FIRST" && values.standard === ""} changed={decision.changed} loading={standard.loading} />
+              {onHold && <DecisionHoldPanel form={form} context={context} onOpen={setHoldDialog} onOpenPhoto={setPhoto} />}
+              {!onHold && <DecisionPlanLine plan={plan} isDefault={context.stage === "FIRST" && values.standard === ""} changed={decision.changed} loading={standard.loading} />}
               {picks && <DecisionStandardField form={form} standard={standard} open={pickerOpen} onOpen={() => setPickerFor(row.lot.slug)} disabled={uncertain || busy} search={search} />}
-              <DecisionLotForm form={form} values={values} context={context} lot={row.lot} onPreparing={decision.onPreparing} onOpenPhoto={setPhoto} />
+              {(!onHold || (values.action !== "" && !needsBa)) && (
+                <DecisionLotForm form={form} values={values} context={context} lot={row.lot} onPreparing={decision.onPreparing} onOpenPhoto={setPhoto}
+                  samples={has(PERMISSIONS.qc.issueWrite) && <DecisionSamples key={row.lot.slug} form={form} uom={context.uom} />} />
+              )}
             </>
           )}
           {rootError && (
@@ -101,6 +120,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose }: Ope
           )}
         </div>
       </LotDialogFrame>
+      {row && context && holdDialog && <DecisionHoldDialogs dialog={holdDialog} row={row} context={context} onClose={() => setHoldDialog(null)} />}
       {photo && <IncomingDefectPhotoDialog {...photo} incomingSlug={incoming.slug} onClose={() => setPhoto(null)} />}
       <LotDiscardDialog {...guard.discard} />
       <LotDiscardDialog {...guard.leave} />

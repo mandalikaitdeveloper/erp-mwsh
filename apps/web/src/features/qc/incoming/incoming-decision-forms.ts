@@ -81,6 +81,12 @@ const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response:
   defects: decision.defects ?? [],
 });
 
+/** The signed BA files of a HOLD that were not deleted (BR52). */
+export const activeBaFiles = (hold: Pick<LotDecisionResponse, "ba_files"> | undefined) => (hold?.ba_files ?? []).filter((file) => file.deleted_at === null);
+
+/** BR53: a lot on HOLD waits for its signed BA before any decision. */
+export const waitsForBa = ({ stage, hold }: Pick<DecisionContext, "stage" | "hold">): boolean => stage === "HOLD" && activeBaFiles(hold).length === 0;
+
 export function decisionContext(lot: IncomingLot, uom: string | null, plan: QCSamplingPlanDTO | undefined): DecisionContext {
   const decisions = activeDecisions(lot).map(toLotDecision);
   const first = findSampleDecision(decisions)?.response;

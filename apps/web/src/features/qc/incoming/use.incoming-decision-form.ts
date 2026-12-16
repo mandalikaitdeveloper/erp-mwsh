@@ -7,7 +7,7 @@ import { showQCApiError } from "../qc-form";
 import { useQCDialogSession } from "../use.qc-dialog-session";
 import { decisionFormSchema } from "./incoming-decision-form.schema";
 import {
-  decidableLots, decisionContext, decisionPathMapper, enteredText, entryResult, shownQuantities, startDecisionValues, toDecisionCommand,
+  decidableLots, decisionContext, decisionPathMapper, enteredText, entryResult, shownQuantities, startDecisionValues, toDecisionCommand, waitsForBa,
   type DecisionFormValues, type DecisionLotRow,
 } from "./incoming-decision-forms";
 import {
@@ -245,7 +245,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
 
   async function save(after: Exclude<AfterSave, "stay">) {
     if (warning) { alert.current?.focus(); return; }
-    if (uncertain || busy || waiting || !row || !context) return;
+    if (uncertain || busy || waiting || !row || !context || waitsForBa(context)) return;
     await form.handleSubmit(async (entries) => {
       if (context.stage === "FIRST" && !plan?.plan_key) {
         form.setError("root", { type: "validate", message: decisionReloadMessage });
