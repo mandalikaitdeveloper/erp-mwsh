@@ -185,6 +185,27 @@ describe("update (BR39: AC60, AC61)", () => {
         expect(await changeCount(po)).toBe(1);
     });
 
+    test("BR39 boundaries on update: shipped_on equal to the PO date and equal to today pass; the day before the PO date and the day after today answer 422", async () => {
+        const { po, shipment } = await created();
+        const send = (shipped_on: string, revision: number) =>
+            save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(revision, { shipped_on, note: "Ubah tanggal" }));
+
+        const poDate = await send(PO_DATE, shipment.revision);
+        expect(poDate.status).toBe(200);
+        expect(text((await stored(po))[0]!.shipped_on)).toBe(PO_DATE);
+        const revision = (await stored(po))[0]!.revision;
+        const today = await send(TODAY, revision);
+        expect(today.status).toBe(200);
+        expect(text((await stored(po))[0]!.shipped_on)).toBe(TODAY);
+        const afterRevision = (await stored(po))[0]!.revision;
+
+        for (const shipped_on of ["2027-02-28", "2027-03-11"]) {
+            const refused = await send(shipped_on, afterRevision);
+            expect([shipped_on, refused.status]).toEqual([shipped_on, 422]);
+        }
+        expect(text((await stored(po))[0]!.shipped_on)).toBe(TODAY);
+    });
+
     test("a stored date before the PO date does not block an edit that leaves the date alone", async () => {
         const po = await seedPo();
         const old = await seedShipment(po, { shipped_on: day("2027-02-20"), eta_date: day("2027-03-27"), transit_days: 35, items: [{ index: 0, qty: 60 }] });
