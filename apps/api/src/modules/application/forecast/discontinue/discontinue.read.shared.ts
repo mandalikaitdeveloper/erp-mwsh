@@ -23,7 +23,8 @@ export const COUNTED_ITEM_WHERE = {
     sku: { notIn: [...EXCLUDED_FORECAST_SKUS] },
 } satisfies Prisma.ItemWhereInput;
 
-const COUNTED_ITEM_SQL = Prisma.sql`c.deleted_at IS NULL AND c.is_others = false AND NOT (c.sku = ANY(${[...EXCLUDED_FORECAST_SKUS]}::text[]))`;
+/** BR2 as SQL over an alias `c` (the component item); the material candidate count (S18) shares it with the recipe read. */
+export const COUNTED_ITEM_SQL =Prisma.sql`c.deleted_at IS NULL AND c.is_others = false AND NOT (c.sku = ANY(${[...EXCLUDED_FORECAST_SKUS]}::text[]))`;
 
 /** BR1: a Discontinue FG item is an FG item with status DISCONTINUE, not in Trash, with one counted recipe line or more. */
 export const DISCONTINUE_FG_WHERE = {

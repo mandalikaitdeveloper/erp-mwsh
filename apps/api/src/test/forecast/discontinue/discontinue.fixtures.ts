@@ -26,6 +26,7 @@ export async function cleanupDiscontinue(): Promise<void> {
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { OR: [{ work_order: rmWhere }, { work_order: ofItem }] } });
   await prisma.rMWorkOrderChange.deleteMany({ where: ofItem });
   await prisma.rMWorkOrder.deleteMany({ where: ofItem });
+  await prisma.rMForecast.deleteMany({ where: ofItem });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: `${SLUG}-` } } } });
   await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });
   await prisma.rmPlanningNoteRevision.deleteMany({ where: ofItem });
@@ -379,5 +380,27 @@ export async function setItemAnchor(
 ) {
   return prisma.discontinueAnchor.create({
     data: { item_id: fgItem.id, item_type: "FG", anchor_item_id: anchorItem.id, anchor_item_type: anchorItem.type, quantity, ...period, created_by: ACTOR, updated_by: ACTOR },
+  });
+}
+
+/** A Discontinue item Work Order (`item_id`, source DISCONTINUE, `rm_id` NULL) of one month (BR9). */
+export async function createItemDiscontinueOrder(
+  item: { id: string; type: "FG" | "RM" },
+  quantity: number | string,
+  options: { status?: "DRAFT" | "APPROVED"; version?: number; period?: { month: number; year: number }; createdBy?: string } = {},
+) {
+  return prisma.rMWorkOrder.create({
+    data: {
+      item_id: item.id, item_type: item.type, ...(options.period ?? PERIOD), quantity, source: "DISCONTINUE",
+      status: options.status ?? "DRAFT", version: options.version ?? 1, created_by: options.createdBy ?? ACTOR, updated_by: options.createdBy ?? ACTOR,
+    },
+  });
+}
+
+/** An item forecast row of the PERIOD with a status; FINALIZED freezes the Work Order period (BR9). */
+export async function setItemForecastStatus(item: { id: string; type: "FG" | "RM" }, status: "DRAFT" | "FINALIZED", period: { month: number; year: number } = PERIOD) {
+  const forecastFor = new Date(Date.UTC(period.year, period.month - 1, 1));
+  return prisma.rMForecast.create({
+    data: { item_id: item.id, item_type: item.type, ...period, base_forecast: 1, final_forecast: 1, forecast_for: forecastFor, generated_in: forecastFor, status, updated_by: ACTOR },
   });
 }
