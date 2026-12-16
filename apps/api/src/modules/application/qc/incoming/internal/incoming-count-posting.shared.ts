@@ -12,11 +12,11 @@ import {
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { notifyAccounts } from "../../../../../lib/notification.js";
-import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
 import { PURCHASE_ORDER_PERMISSIONS } from "../../../purchase/internal/purchase-order.shared.js";
 import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     assertFgWholeQuantities,
+    assertUndecided,
     downstreamExists,
     hasDownstream,
     insufficientBalance,
@@ -34,12 +34,13 @@ import {
     type QCClient,
     type QCIdempotency,
 } from "../../internal/qc.shared.js";
-import { directEntry, directTargets, postDirectStock } from "../../internal/direct-stock.shared.js";
+import { destinationKind } from "../../internal/goods-issue.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import type { RequestQCIncomingCountDTO } from "../incoming.schema.js";
-import { invalidQcWarehouse, type LockedPo } from "./incoming-arrival.shared.js";
+import type { LockedPo } from "./incoming-arrival.shared.js";
 import { lotSurplusRemainder } from "./incoming-count-view.shared.js";
 import type { CorrectionContext, CorrectionInput, LockedIncoming } from "./incoming-lock.shared.js";
+import { postUndecidedStock } from "./incoming-undecided-stock.shared.js";
 
 // QC Incoming, count part: the postings of a count and of its correction. They run in the transaction of the caller.
 
@@ -168,11 +169,9 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
     const { tx, incoming, po, actor, occurredOn, idempotency } = context;
     // A count needs the whole custody in HOLD; decisions, issues, and loans block it.
     if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
-    // Part B: a DIRECT lot counts on its own destination (BR15); the legacy flow keeps HOLD of the QC warehouse.
-    const target = incoming.coverage_rule === "DIRECT" ? (await directTargets(tx, [lot])).get(lot.id)! : null;
     const result = await resolveCount(tx, item, lot);
     const { summary } = result;
-    assertFgWholeQuantities(target?.kind ?? incoming.destination_kind, [summary.counted_qty]);
+    assertFgWholeQuantities(destinationKind(lot), [summary.counted_qty]);
     const actual = new Prisma.Decimal(summary.counted_qty);
     const delta = actual.minus(lot.accepted_qty);
     if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
@@ -200,16 +199,8 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
             },
         });
     }
-    if (postingGroupId && target) {
-        await postDirectStock(tx, [directEntry(target, "GOOD", occurredOn.period, delta)], {
-            posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction",
-        });
-    } else if (postingGroupId) {
-        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-        await postStockEntries(tx, [{
-            entity_type: "RM", entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD",
-            period_month: occurredOn.period, delta,
-        }], { posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction" });
+    if (postingGroupId) {
+        await postUndecidedStock(tx, lot, delta, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction" });
     }
     await tx.qCLot.update({
         where: { id: lot.id },
@@ -256,8 +247,8 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
         select: { id: true },
     });
     if (active[0]?.id !== count.id) throw stateInvalid("Hanya hitung terakhir lot yang dapat dikoreksi");
-    // Dependency guard before any ledger posting (R3-F6): decisions, issues, and loans block the reversal.
-    if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
+    // Dependency guard before any ledger posting (R3-F6): decisions, issues, loans, and a Penyerahan block the reversal.
+    await assertUndecided(tx, lot);
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
 
     // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a
@@ -296,18 +287,8 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
             },
         });
     }
-    if (!delta.isZero() && incoming.coverage_rule === "DIRECT") {
-        // Part B: the reversed count moves GOOD on the lot destination (BR17); a shortage refuses (BR19).
-        const target = (await directTargets(tx, [lot])).get(lot.id)!;
-        await postDirectStock(tx, [directEntry(target, "GOOD", occurredOn.period, delta)], {
-            posting_group_id: postingGroupId!, actor: actor.email, reason: "QC count correction reversal",
-        });
-    } else if (!delta.isZero()) {
-        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-        await postStockEntries(tx, [{
-            entity_type: "RM", entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD",
-            period_month: occurredOn.period, delta,
-        }], { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC count correction reversal" });
+    if (postingGroupId) {
+        await postUndecidedStock(tx, lot, delta, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction reversal" });
     }
     await tx.qCLot.update({
         where: { id: lot.id },

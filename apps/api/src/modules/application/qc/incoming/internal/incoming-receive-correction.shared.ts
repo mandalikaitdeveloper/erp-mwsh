@@ -1,8 +1,7 @@
-import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
 import { nextPurchaseReceiptNumber } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
+    assertUndecided,
     downstreamExists,
-    hasDownstream,
     insufficientBalance,
     lockLots,
     qcNotFound,
@@ -10,9 +9,8 @@ import {
     stateInvalid,
     writeAuditEvents,
 } from "../../internal/qc.shared.js";
-import { directEntry, directTargets, postDirectStock } from "../../internal/direct-stock.shared.js";
-import { invalidQcWarehouse } from "./incoming-arrival.shared.js";
 import { updatePurchaseOrderCoverage, type CorrectionContext } from "./incoming-lock.shared.js";
+import { postUndecidedStock } from "./incoming-undecided-stock.shared.js";
 
 /** Koreksi Terima Fisik: reverses the receipt of one lot. Runs in the transaction of `correct`, which holds the PO and Incoming locks. */
 export async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
@@ -20,7 +18,7 @@ export async function correctReceive({ tx, incoming, po, data, actor, occurredOn
     if (!lotIdentity) throw qcNotFound("Lot sumber koreksi tidak ditemukan pada Incoming ini");
     const [lot] = await lockLots(tx, [lotIdentity.id]);
     if (!lot || lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
-    if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
+    await assertUndecided(tx, lot);
     if (!lot.accepted_qty.equals(lot.received_qty)) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
     // A counted COUNT lot holds supplier coverage; the count correction reverses it before the receipt can be reversed.
     if (incoming.coverage_rule === "COUNT" && lot.counted_at !== null) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
@@ -31,17 +29,10 @@ export async function correctReceive({ tx, incoming, po, data, actor, occurredOn
         select: { id: true, receipt: { select: { receipt_date: true } } },
     });
     const receiptNumber = await nextPurchaseReceiptNumber(tx, occurredOn.period);
-    // Part B: a DIRECT lot gives its GOOD back on its destination (BR17); the legacy flow removes HOLD of the QC warehouse.
-    const target = incoming.coverage_rule === "DIRECT" ? (await directTargets(tx, [lot])).get(lot.id)! : null;
-    if (!target && (await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
     const postingGroupId = crypto.randomUUID();
-    const receiveCorrection = { posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive correction ${receiptNumber}` };
-    const [posting] = target
-        ? await postDirectStock(tx, [directEntry(target, "GOOD", occurredOn.period, lot.received_qty.negated())], receiveCorrection)
-        : await postStockEntries(tx, [{
-            entity_type: "RM", entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD",
-            period_month: occurredOn.period, delta: lot.received_qty.negated(),
-        }], receiveCorrection);
+    const [posting] = await postUndecidedStock(tx, lot, lot.received_qty.negated(), {
+        period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive correction ${receiptNumber}`,
+    });
     // A legacy-shaped REVERSAL receipt keeps the original receipt as history and nets the supplier coverage.
     const reversalReceiptId = crypto.randomUUID();
     const reversalItemId = crypto.randomUUID();

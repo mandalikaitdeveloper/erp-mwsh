@@ -349,6 +349,15 @@ export async function assertNotHandedOver(tx: QCClient, lot: Pick<LockedLot, "id
     throw downstreamExists(`Lot sudah diserahkan dengan ${documents.map((row) => row.handover_number).join(", ")}. Batalkan penyerahan itu dulu.`);
 }
 
+/**
+ * A correction of the count or of the receipt needs the whole lot undecided. A Penyerahan refuses it with its number (lot-release
+ * BR20), and so does a HOLD, which moves no quantity (lot-inspection flow.md, Koreksi Hitung). The caller holds the lot lock.
+ */
+export async function assertUndecided(tx: QCClient, lot: LockedLot): Promise<void> {
+    await assertNotHandedOver(tx, lot);
+    if (lot.quality_status === "HOLD" || hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
+}
+
 type StatusLot = { counted_at: Date | null; hold_qty: Prisma.Decimal.Value; loan_outstanding_qty: Prisma.Decimal.Value; corrected: boolean };
 
 /**
