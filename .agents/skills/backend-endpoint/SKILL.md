@@ -37,9 +37,10 @@ Breaking: remove or rename a response field, add a required request field, chang
 or method, or change the meaning of a status code or error `code` (H06).
 - Breaking → tell the user before you implement, and search `apps/web/src/features/<module>/`
   for uses.
-- Safe → add an optional response field, add an optional request field, add an endpoint.
-- A change that relaxes a stored invariant also relaxes the old bound in every `@erp/shared` response schema (L041).
+- Safe → add an optional response field, add an optional request field, add an endpoint. When a new request field depends on an optimistic guard key, require the key together with the new field (L544).
+- When two `@erp/shared` contracts write or read the same column, give them one shared bound constant. A change that relaxes a stored invariant also relaxes the old bound in every `@erp/shared` response schema (L041, L518).
 - Before you widen an `@erp/shared` union, grep `apps/api` and `apps/web` for its narrowings and `Record` indexes (L351).
+- Before a response field becomes required, list every stored snapshot and list row that its schema parses. Each one without the field fails to parse after the change (L414).
 
 ### 3. Change from the inside out
 
@@ -67,8 +68,10 @@ The type checker then guides each next step.
 - A query field read in the service but missing from the Query schema: `validate` strips it, so the
   service never sees it.
 - Stock, money, or document POSTs need `idempotency_key: z.string().uuid()` in the body schema and
-  the replay flow in the service (S11). The frontend sends one key per form submission.
+  the replay flow in the service (S11). The frontend sends one key per form submission. Use one
+  canonical key form, such as lower case, for the lock, the lookup, the stored row, and the hash (L469).
 - In an S11 endpoint, check the identical replay before each state guard, outside and inside the lock. A later state change must not hide the first result (L232).
+- When a request gains an optional field, keep the idempotency hash of a request without it unchanged. A retry from before the deploy must replay (L464).
 
 ### 5. Example — domain action with a state transition
 

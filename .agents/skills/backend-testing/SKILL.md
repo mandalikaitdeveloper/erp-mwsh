@@ -37,10 +37,11 @@ tests on in-memory ts-morph projects).
 | Change | Tests |
 |---|---|
 | New service function | Success + each error (`statusCode`, `code`) + the change row for documents (T01) |
-| New endpoint | The T02 set: success with explicit `res.status`, 401, 403 or the S01 exception case, 422 or the main 4xx |
+| New endpoint | The T02 set: success with explicit `res.status`, 401, 403 or the S01 exception case, 422 or the main 4xx. A new response projection asserts its columns and values, not only the status (L441) |
 | New shared schema | Boundary cases at the `packages/shared` source; no duplicate schema tests in the API |
 | Soft-delete model | Hidden from detail and list, trash list, restore, delete twice → 400 (`backend-database` → soft-delete.md) |
 | Bug fix | A test that fails for the bug **first**, then the fix (T03) |
+| Refactor with a characterization test | Literal output captured from the old code, never a second output of the same mapper (L422) |
 | Stock, money, or status change | Parallel calls or a held-lock race; the invariant from the database (T07) |
 | Request with `idempotency_key` (S11) | Replay, other payload → 409, parallel identical → one effect, key per actor (T08) |
 | Owner-scoped data | Another user → 404; self-action → 403 (T10 → S05) |
@@ -52,6 +53,10 @@ tests on in-memory ts-morph projects).
 - Keep the anonymous 401 test. Prove that a new handler fails first with an authenticated request (L370).
 - Check the server version and the observed SQLSTATE before you assert a restricted-delete error (L369).
 - In an overflow test, keep every other guarded sum below the bound, so only the tested guard answers (L374).
+- Seed every documented AC input separately; a fixture that folds two inputs hides a reader that drops one (L447).
+- Test an ordering rule with a fixture whose tie-break order is opposite to its main order (L481).
+- Before you report a missing validation, send the same body through the route; a direct service call
+  skips `validate()` (L558).
 
 ## Environment and isolation
 
@@ -62,7 +67,8 @@ tests on in-memory ts-morph projects).
   from development.
 - `resetDatabase()` (real deletes, children before parents) and `flushRedis()` run before and
   after the run; `resetDatabase()` reseeds the RBAC positions and the accounts `TEST_SUPERADMIN_ID`
-  and `TEST_STAFF_ID` (`src/test/setup.ts`).
+  and `TEST_STAFF_ID` (`src/test/setup.ts`). They run once per run, not per test file: a test file
+  removes each row that it commits (L494).
 - A singleton row (`id @default(1)`) outlives the reset (L279).
   - When every required field has a schema default, make `resetDatabase()` delete it and create it empty.
     Add a case in `src/test/setup.reset.test.ts`.
@@ -72,6 +78,7 @@ tests on in-memory ts-morph projects).
 - `ARCH_ONLY=1` skips all of it (architecture tests only).
 - Migration tests (`src/test/migration/`) skip the reset and manage their own disposable schema.
 - Validate rewritten transaction boundaries before executing migration SQL inside a rollback test (L154).
+  Run each refused statement of an SQL probe in a savepoint; fail the probe on SQLSTATE 25P02 (L480).
 
 | Var | `.env` (dev) | `.env.test` | Why |
 |---|---|---|---|
@@ -83,7 +90,9 @@ Rules:
 - `.env.test` is gitignored. A fresh clone has none; create it from `.env.example`. CI sets the
   same variables as job `env:` (`.github/workflows/sop-gate.yml` → `backend-integration`).
 - Never override `DATABASE_URL` or `REDIS_DB` on the command line to make tests run. Fix `.env.test`.
-- In an env validation test, spawn the child bun with cwd apps/api so Bun loads apps/api/.env.test (L171).
+- In an env validation test, spawn the child bun with cwd apps/api, `--no-env-file`, and the parent `process.env`.
+  Give it safe values for unrelated required variables.
+  Without the flag, Bun loads a deleted variable back from `.env` (L171, L417).
 - Prisma CLI does not read `.env.test`: `bun run test:setup` migrates the test database with an
   inline URL. Never run it from a worktree: it targets `flamboyan_test` of the main checkout (L091,
   `backend-verify`). In a worktree, run from `apps/api`:
@@ -103,14 +112,19 @@ bun run test:serial                                              # full suite in
 bun run test src/test/suppliers/supplier.service.test.ts        # one file
 bun run test --test-name-pattern=IDEMPOTENCY src/test/inventory/fg/stock/   # flags pass through
 bun run test:migration                                           # migration contracts, own result
+NODE_ENV=test bun test --serial ./src/test/migration/<file>      # one migration file; test ignores that folder (L537)
 bun run check:arch                                               # architecture tests (no database)
 bun run --cwd ../../packages/shared test                         # contract tests
 ```
 
 Before a full parallel API suite, confirm that the test Redis answers on 6380 and a Redis on 6379.
 Match the 6380 server to the managed test Redis: a `PONG` alone does not show which Redis answered (L378).
+Before a full API run in a worktree, count the template rows and truncate the tables that scoped runs left.
+A scoped run writes into the `_test` template, and every clone copies its rows (L500).
 Run the affected files while you work: `bun run test <files>` from `apps/api`.
 That is a scoped serial run with the package timeout of 60 s (L029).
+Run the API type check on a new test file before you count its first green run as evidence.
+`bun test` does not type-check, and Prisma drops a `where` field that is `undefined` (L543).
 Plan rows use `bun run --cwd apps/api test <path>`. Run the full suite once in `backend-verify`.
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).
 An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
@@ -134,14 +148,22 @@ Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 - Arrange / act / assert, separated by blank lines.
 - Assert the specific error: `rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" })`.
 - Unique fixture prefix and scoped cleanup in `beforeEach`/`afterEach`; no blanket `deleteMany()`
-  on a shared table in a new test.
+  on a shared table in a new test. Truncate tables only in a global test reset; a scoped fixture
+  cleanup removes only its own rows (L462).
 - In `finally`, restore every fixture field that the prefix cleanup uses to find its rows. A
   changed prefix field hides the row from cleanup, and each later cleanup fails (L081).
+- Before you change the contract of a shared test helper, check every caller and keep its meaning.
+  Use a new helper for new semantics (L412).
 - Write a hook as an `async` function that awaits each Prisma call. Bun does not run a Prisma
   query that an arrow hook only returns (L050).
-- Parse responses with the shared schema (`ResponseXSchema.safeParse`); never declare a mirror type.
-- No exact timestamps, no dependence on file order, no row order without `orderBy`.
-- Call `mockClear()` right after `spyOn` before you count calls; another test file may keep that spy alive (L204).
+- Parse each route response with the exact `@erp/shared` schema that the web service parses,
+  envelope included (`ResponseXSchema.safeParse`). Never declare a mirror type (L407).
+- No exact timestamps, no dependence on file order, no row order without `orderBy`. Sort text values in JavaScript before you compare a list; never assert the SQL text order (L410).
+- Assert only the rows and calls that the test made: scope each export or list assertion to them.
+  Subtract the rows of other files from a total count. Call `mockClear()` right after `spyOn` before
+  you count calls; another test file may keep that spy alive (L204, L411, L432).
+- Compare a value before `toMatchObject` with an asymmetric matcher; Bun replaces the received
+  property with the matcher (L536).
 - When a test freezes the clock, order rows by a value that encodes the order, not by a JS-filled timestamp. Prisma 7 fills `@default(now())` in JS, so rows written in one call tie (L293).
   Writes in quick succession tie too (ms precision, random uuid tiebreak). A test that asserts their order gives each
   write its own clock with `setSystemTime` at increasing times (item S3b-1, correction history).
@@ -156,7 +178,7 @@ Use a golden fixture set for a critical calculation with business-approved examp
 4. Ask the business owner to approve the values. Record `approved_by`, `approved_on`, and `change_reason`.
 5. Add a database test when a case has `stored` values.
 6. Run `bun run --cwd apps/api check:arch` from the repo root.
-7. Run `bun run check:golden` from the repo root.
+7. Commit the fixture, then run `bun run check:golden` from the repo root; it reads committed files only (L474).
 
 To change a value, write a new `change_reason` and `approved_on`, and get a new approval.
 Never delete a case; add `retired` with a reason and a date. The PR needs the label

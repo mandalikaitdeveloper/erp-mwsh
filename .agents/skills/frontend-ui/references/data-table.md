@@ -52,7 +52,7 @@ The shared table is `DataTable` in `src/components/ui/table/data.tsx`. It runs o
 The table registers no client sort, filter, or pagination row model. The API sorts, filters,
 and pages (FU06).
 
-- Give a DataTable a `pageLength` whose largest choice is at most the query `take` cap (L129).
+- Give a DataTable a `pageLength` whose largest choice is at most the query `take` cap (L129). When sections share one URL search field, raise its cap in every section schema that reads it (L430).
 
 ## One core, three modes
 
@@ -165,6 +165,7 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
 - Sortable columns use `SortableHeader` with a `sortKey` that the shared query schema allows in
   `sortBy`. The TableState hook ignores other keys.
 - Row actions sit behind `<Can perm>` (FS01). Delete goes through `ConfirmDialog` (FF08).
+- When a list gains a column, add its value to the narrow-screen card view too; test both (L554).
 - In the list component, wrap the call in `useMemo` with the sort state and callbacks as
   dependencies, so the `columns` array is stable.
 
@@ -224,7 +225,7 @@ const reportSelection = useTableReportSelection({ actor: user?.id ?? null, datas
 A select with many options uses `SelectForm` with `canSearching`, or server search through
 `onSearchChange` (the caller filters the options). For more than about 200 loaded options, use
 `useVirtualizer` from `@tanstack/react-virtual` inside the `Command` list. Never use a second
-virtualization library.
+virtualization library. A server-searched `SelectFilter` also needs the `serverSearch` prop; without it the picker filters server results by label (L539).
 
 ## Checklist
 

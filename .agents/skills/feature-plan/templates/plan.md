@@ -106,7 +106,7 @@ Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval
 Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own self-review row
 before its hand-off: Stage `self-review <code>` (for example `self-review ARC`), Task `–`, and
 the checklist it ran as Evidence (`docs/team.md` → Review rules). The first row is
-`self-review SA`, copied by `ARC` from the SA hand-off note when it writes the plan.
+`self-review SA`, copied by `ARC` from the SA hand-off note when it writes the plan. When two track branches carry ledger rows, give each track its own ledger table (L479).
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|

@@ -107,6 +107,9 @@ When it is off, skip this question: `branch-finish` asks `hapus branch?` after t
   what the block does not have yet. Commit the block with the plan approval.
 - A tick, close, or restore that fails (network, missing checkbox) is reported, never
   retried silently, and never blocks the task commit. The plan ledger is still the evidence.
+- Close each issue with its own `issue close` call; never close a number range. `gh.ts` has
+  no issue-read command. Before each close, take the issue's milestone and title from its number
+  in the plan's `## GitHub` block (L426).
 - Never create a track issue before the plan is approved: the task list is not final before
   that. A phase issue has no task list, so `start-feature` step 4 creates it.
 - A hand-off comment names a real login with `@`. It never names a placeholder or `n/a`.

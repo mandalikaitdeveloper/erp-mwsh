@@ -366,18 +366,20 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
 - **Refresh after the commit.** Never return or await a refresh in `onSuccess`: a rejected `onSuccess` promise turns
   the committed mutation into `error`. Refresh after `mutateAsync` resolves. A refresh is fresh only when each target
   query ends in `success` with new data from a fetch this refresh started (L306). `refetchQueries` resolves for a
-  paused query, so a paused read counts as failed. A failed refresh shows the saved-but-stale notice on the screen that stays.
+  paused query, so a paused read counts as failed. A failed refresh shows the saved-but-stale notice on the screen that stays. Refresh only the reads that stay mounted after the dialog or sheet closes; an unmounted read is cancelled and counts as failed (L547).
 - **Owner of the pending attempt.** Keep the pending payload and key in the component that stays mounted while the
   data hides (a route component above its terminal-read switch), in React state only. No Web Storage, no local
-  server-state cache.
+  server-state cache (L472).
 - **Not sent is not saved.** A write hook returns an explicit sent result. A call that refuses to send (in flight,
   identity changed) reports that it sent nothing (L309). The caller shows success only after the server answer
-  confirms the save.
+  confirms the save. After a replayed answer, load the current record before the page chooses its mode (L465).
 - **Owner holds the attempt from the send.** The component that stays mounted holds the attempt from the moment the
   send starts (an in-flight lock), not only after a failure, so an unmount during the send cannot reopen a new
   command. Claim the slot with the key before the mutation is queued; every slot transition names the attempt key and
   applies only when the slot still holds it (L307). While an attempt exists, the write forms that share the slot are
   read-only (pilot: the other shipment sheets of the PO).
+- **Multi-read recovery.** Model a recovery that waits on several reads as one state machine; test its
+  response orders as one table (L541).
 - Tests: FQ08 (`frontend-testing/references/patterns.md` → Mutation outcome).
 
 ## Update a loaded list after a save

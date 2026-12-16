@@ -127,7 +127,9 @@ internal columns (`id`, `is_fragrance`, `password_hash`) and ties the contract t
 
 Response conventions:
 - Field names are `snake_case`, the same as the Prisma fields.
-- Dates are `zDate` in the schema: native `Date` in the service, ISO string on the wire.
+- Dates are `zDate` in the schema: native `Date` in the service, ISO string on the wire. `zDate`
+  also accepts a timestamp, and a `@db.Date` column keeps only the UTC day. Read a `zDate` request
+  value as its UTC day; check that day with `zDate` before any write (L416).
 - No credential or token field in any schema (`password_hash`, `refresh_token`, `access_token`): BSEC004.
 - An RBAC-gated field is removed in the controller with `hasPerm(c, key)` before `sendSuccess`.
 - Check a new DTO in a test: `expect(ResponseSupplierSchema.safeParse(res).success).toBe(true)`.

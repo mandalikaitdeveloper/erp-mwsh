@@ -51,7 +51,7 @@ Color rules (DS-C01–C07):
 3. Solid semantic surfaces take their own foreground (`bg-success` ↔ `text-success-foreground`).
 4. Status meaning beats brand color: success green, warning amber, danger red.
 5. Avoid `bg-white`, `text-white`, `bg-black`; use `bg-card`, `text-primary-foreground`.
-6. Transparency comes from token opacity (`bg-primary/10`, `border-info/25`), never a new color.
+6. Transparency comes from token opacity (`bg-primary/10`, `border-info/25`), never a new color. If a tint gives text below 4.5:1, change the tint value before the plan; a doc note guards nothing (L442).
 7. Never reintroduce `gold`, `gold-soft`, or the Gold/Zinc identity (DS-C03, gated).
 
 ## Fonts — Poppins via `@fontsource/poppins`

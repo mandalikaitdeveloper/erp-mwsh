@@ -13,21 +13,27 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
    Then run `bun install` when `node_modules/` is missing. Orca worktrees already have it.
 2. Before the first backend test or migration, copy `apps/api/.env` and `apps/api/.env.test`
    from the main checkout. A transport row can forbid the `.env` copy: read it first (`transports.md` §2).
+   Clear each comment-only value, such as `S3_ENDPOINT=   # ...`: the parallel test runner reads
+   the comment as the value (L531).
 3. In `.env`, set `DATABASE_URL` to a development database of this worktree:
    `flamboyan_<short-name>`, or `flamboyan_<name>_<track>` for a pipeline track (`createdb` asks).
    Skip this step when the transport row forbids `.env`. Then no `apps/api/.env` exists at the worker launch.
    - Never leave it on your own development database. The Prisma CLI reads only `.env`
      (`apps/api/prisma.config.ts` loads `dotenv/config`), so a Prisma command changes that database.
-   - Before you reuse a copied `DATABASE_URL`, read its host. Build the new URL from a local URL only (L218).
+   - Read an env file with a parser that prints only host and database; a `sed` mask misses
+     quoted values. Before you reuse a copied `DATABASE_URL`, read its host. Build the new URL
+     from a local URL only (L218, L488).
 4. In `.env.test`, set `DATABASE_URL` to a test database of this worktree, for example
    `flamboyan_<name>_<track>_test`. Set `REDIS_DB` to its own index (flow §6.4).
    - The name ends with `_test` or contains `_test_`. `assertTestEnvironment`
      (`apps/api/src/test/test-environment.ts`) refuses other names.
+     Put the database on localhost:5432; `test:migration` and the parallel runner refuse every
+     other local target (L489).
    - The two `DATABASE_URL` values differ. The guard refuses a test target with the same host,
      port, and database as `.env`: "Destructive tests cannot target the development database".
    - The two `REDIS_DB` values differ. A serial run (`test:serial`, a scoped `test <path>`) refuses
      equal ones (L123), and so does the parallel suite check (`planParallelRun`).
-     Each parallel worker uses the test Redis on 6380, with its worker id as the index.
+     Each parallel worker uses the test Redis on 6380, with its worker id as the index. Set the development `REDIS_DB` above every worker index, even on another Redis port: the guard compares only numbers (L555).
    - Before you assign a `REDIS_DB` index, run `redis-cli -n <n> dbsize`. Use the index only at 0 (L105).
    - The API reads `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB` (`apps/api/src/config/env.ts`). It has no `REDIS_URL`.
    - When the track runs the API, set `PORT` to the track API port.

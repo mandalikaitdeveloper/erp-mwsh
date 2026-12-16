@@ -65,7 +65,7 @@ Existing routes call `context.queryClient.ensureQueryData(...)`. TanStack Query 
 deprecated. Write new or changed loader lines as `context.queryClient.query({ ...opts,
 staleTime: "static" })` (FD05). `frontend-verify` step 6d flags `ensureQueryData` on added lines.
 
-A list that follows the URL search never waits in the loader (FD05). A waiting loader reruns on each
+A list that follows the URL search never waits in the loader (FD05, L502). A waiting loader reruns on each
 search change, and after 300 ms the router replaces the page with `RoutePending`. Start the list with
 `startQuery(context.queryClient, opts)` or `startInfiniteQuery(context.queryClient, opts)` from
 `@/lib/loader-prefetch`. They return nothing and catch the rejection. The table shows `TableSkeleton`

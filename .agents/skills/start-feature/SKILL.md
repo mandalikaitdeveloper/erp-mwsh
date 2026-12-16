@@ -132,12 +132,15 @@ Do not create a new branch.
 
 Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with branches named
 `<user>/<name>`. That name has no §2.0 prefix. For a job branch, create the worktree with
-`git worktree add` as above. Rename the Orca branch only when its start point is `<base>`:
+`git worktree add` as above. Orca starts its branch from `main`, so move it to `<base>` before
+any other read (L454):
 1. Run `git fetch origin +refs/heads/<base>:refs/remotes/origin/<base>`. It must exit 0.
    The explicit refspec updates the ref even when the fetch config tracks only `main`.
-2. Check that `git rev-parse HEAD` equals `git rev-parse refs/remotes/origin/<base>`.
-3. Run `git branch -m <prefix>/<short-name>` before the first commit.
-If step 1 or 2 fails, use Step 2B.
+2. If `git status --short` is empty and the branch has no commits of its own, run
+   `git switch --no-track -C <prefix>/<short-name> origin/<base>` (L454).
+3. Otherwise, rename only when `git rev-parse HEAD` equals `git rev-parse refs/remotes/origin/<base>`.
+   Run `git branch -m <prefix>/<short-name>` before the first commit.
+If step 1 fails, or step 2 and step 3 do not apply, use Step 2B.
 Then run the worktree setup below. A rename does not make the worktree ready.
 
 **Worktree setup.** Run `orchestrator/references/worktree-env.md` in every new worktree, from

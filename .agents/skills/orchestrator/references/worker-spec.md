@@ -2,7 +2,8 @@
 
 One text block per launch. Write it to a file in the session scratch directory and deliver it
 with `transports.md`. Copy task IDs, skills, rules, files, and commands from the plan. Never
-write them from memory.
+write them from memory. Copy every `Constraints:` line of the template into each spec; never
+shorten the block (L533).
 Run merges and fast-forwards in the orchestrator before the launch. A spec never asks a worker
 for `git merge`: it is not in `CLAUDE_WORKER_TOOLS` (L056).
 After a forward that brings a `main` merge into a track worktree, run `bun install --frozen-lockfile` there first (L273).
@@ -36,11 +37,13 @@ Constraints:
     Presentation-only UI: visual evidence; ask the orchestrator before any browser run (FQ06).
     Record one failing run for each new logic test before the task commit (L107).
     For a test written after its code: break the behavior, run the test, restore the code.
-  - Use Edit, not `sed -i`. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110).
+  - Use Edit or Write for every file change; never a python, sed, or heredoc rewrite. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110, L532).
   - Do not use `git stash`: all worktrees share one stash stack. Record RED by running the new test before the code edit (L304).
   - Download nothing and install no tool. A toolchain mismatch ends the launch with Outcome: checkpoint (L281).
-    `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks.
+    `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks. A RED run against old migration SQL uses a database that the orchestrator prepares and names here (L551).
   - Do not launch any reviewer; the orchestrator runs every review (L166).
+  - Session start facts: you hold <positions>; the start check is done. Run no ask-list
+    command, such as `git config`; nobody answers a worker prompt (L486).
   - Stop only processes you started; report a busy host, and never stop another process (L219).
   - Test slot: Postgres database <name> (contains _test), REDIS_DB <n>. API port <p>, Vite
     port <p>. Only this worker uses this slot. apps/api/.env.test points at it. Put
@@ -91,7 +94,7 @@ Final report (last message), in this order:
 ```
 
 For the `orca` transport, Orca adds its own `worker_done` and `ask` commands to the preamble.
-The worker uses them exactly as given.
+The worker uses them exactly as given. State in the spec: after an `ask`, end your turn and do nothing else until the answer arrives (L399).
 
 ## Variants
 
@@ -100,9 +103,9 @@ The worker uses them exactly as given.
 | Docs (doc author is not the orchestrator) | Write or fix module docs or the plan | `docs/modules/<module>/`, the plan file | `succeeded` |
 | Continuation (after a security checkpoint, mode 1) | Accepted security findings by ID with their fix, then the final track checks. Never the code review gate: the CODE review loop is that gate (flow §7) | Track ownership | `succeeded` — this settles the track |
 | Next task (mode 2) | The next task only; add "Previous report: <path>" | That task's files | `succeeded` or `checkpoint` |
-| Migration phase A (contract, or a later `be` migration) | Edit `apps/api/prisma/schema.prisma` only. Propose the migration name. Do not run `prisma migrate dev` | `apps/api/prisma/schema.prisma` | `checkpoint`; the orchestrator then runs `migrate dev --create-only` (`SKILL.md` O4) |
+| Migration phase A (contract, or a later `be` migration) | Edit `apps/api/prisma/schema.prisma` only. Choose each column type by `backend-database`; list each choice in the report (L491). Propose the migration name. Do not run `prisma migrate dev` | `apps/api/prisma/schema.prisma` | `checkpoint`; the orchestrator then runs `migrate dev --create-only` (`SKILL.md` O4) |
 | Migration phase B | Review `prisma/migrations/<ts>_<name>/migration.sql`; remove statements the change did not intend (`backend-database`); run the O4 phase B commands; commit schema and migration | `apps/api/prisma/` | `succeeded` |
-| Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text. Name the rule rows of the touched layer; the worker checks the fix against them (L231) | Only the files in those findings | `succeeded`; report the new SHA after the track checks pass. Give every fix dispatch the full check set of its track, verify-greps included, not only the tests (L185) |
+| Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text. Scope each ban check to the finding's lines; exclude imports that already exist on the base (L415). Name the rule rows of the touched layer; the worker checks the fix against them (L231). Before a fix dispatch says no document asks for a behavior, grep the module docs for it (L497) | Only the files in those findings. A frontend fix marks each shared helper outside the feature read-only; the worker asks before it changes one (L408) | `succeeded`; report the new SHA after the track checks pass. Give every fix dispatch the full check set of its track, verify-greps included, not only the tests (L185). Scope its test run to every folder with a changed test or a caller of a changed hook (L436) |
 
 ## Track checks
 
@@ -110,7 +113,7 @@ The worker uses them exactly as given.
 |---|---|
 | contract | from `apps/api`: `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`, `bunx prisma generate`, `env DATABASE_URL=<track test db> bunx prisma migrate deploy`, `bun run test:migration` (when a migration changed); then `bun run --cwd packages/shared gate`, `bun run --cwd apps/api gate`, `bun run --cwd apps/web typecheck`, `bun run check:parity`. Team mode: a type error is allowed only in a caller file the hand-off lists (flow §6.2 step 4) |
 | be | `bun run --cwd apps/api gate`, `bun run --cwd apps/api test src/test/<module>/`, `bun run --cwd packages/shared test` (when it changed), `bun run check:parity` |
-| fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed), `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` (6d also covers tests, L089) |
+| fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests; the layout and rbac tests live outside the feature folders, L561), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed), `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` (6d also covers tests, L089) |
 | docs | links resolve; `git diff --check`; `bun run --cwd apps/api postman:validate` |
 
 Workers never run the full gates (`backend-verify`, `frontend-verify`, `bun run check:security`,

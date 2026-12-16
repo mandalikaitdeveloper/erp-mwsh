@@ -29,8 +29,9 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
 `scripts/conventions/index.ts`. Add a rule: create the file, register it, add
 a unit test under `src/test/conventions/`.
-A rule that identifies a type or a symbol resolves it through the type checker, never by
-source text, and its test covers an alias (L075).
+A rule that identifies a type, symbol, import, or handler resolves it through the type checker,
+never by source text. It reports each shape it cannot resolve. Its test covers an alias and each
+missed shape (L075, L520).
 
 ## Implementation notes
 

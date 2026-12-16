@@ -77,7 +77,7 @@ First check whether a better design removes the need for the message.
 | An action finished and needs no reply | Toast | `notificationAtom` |
 | A field value is wrong | At the field | `*Form` wrapper error, `handleApiFormError` |
 | Several fields are wrong in a long form | At the fields, plus a summary above the form | `Alert` |
-| Status of a page or a section | Inline strip near the content | `Alert` |
+| Status of a page or a section | Inline strip near the content; a save status goes inside the section the user saved from, not the page top (L553) | `Alert` |
 | The user must decide or acknowledge | Dialog | `ConfirmDialog`, `DialogAlert` |
 | A bulk action finished with mixed results | Dialog with the failed rows and their reasons | `Dialog` |
 | A route cannot load | Route error | `RouteError` |

@@ -58,8 +58,9 @@ Never ask a worker to run prisma format; it realigns unrelated models. Run prism
 `DROP INDEX`, `DROP CONSTRAINT`, or other drop that your change did not intend. Prefer
 `--create-only`, so you can read the file before it runs. The two raw indexes that once caused
 such drops are now declared in `schema.prisma`: `units_name_trgm_idx` on `Unit` and
-`supplier_materials_one_preferred_per_rm` on `SupplierMaterial`. Declare a new raw index
-in `schema.prisma` when Prisma can express it. Use raw SQL only when it cannot (CHECK, expression index).
+`supplier_materials_one_preferred_per_rm` on `SupplierMaterial`. Declare a new raw or partial index
+in `schema.prisma` when Prisma can express it. `partialIndexes` is on, so copy a neighbor partial index (L476).
+Use raw SQL only when Prisma cannot express it (CHECK, expression index).
 
 Then from the repo root: `bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrate`
 (validate, generate, and `migrate status` against the development and test databases).
@@ -76,6 +77,7 @@ Every new model:
 4. Money, rates, and fractional quantities `Decimal @db.Decimal(p, s)` (FG piece counts are `Int`); status as a Prisma `enum` with the
    same values in `packages/shared/src/enums.ts` (D07, G12, D06).
 5. Relations with `onDelete: Restrict` for history and posted records; an `@@index` on every FK column (D02).
+   Give a per-item configuration row `onDelete: Cascade` to its item (L514).
 6. Indexes for the list query and every filter and sort column; a GIN trigram index for `contains`
    search; a partial index for "active rows" or "one open X per Y" (D02, D13).
 7. `@@map("snake_case_plural")`, `snake_case` fields.
@@ -90,7 +92,7 @@ Never edit a migration that ran anywhere outside your machine. Add a new one.
 - Rename: add the new column → write both → switch reads → drop the old column, across releases.
 - A new enum value: add it in its own migration and update `@erp/shared/enums` in the same change
   (parity). Removing a value needs a data migration first.
-- Before a migration adds a row kind, list the table's `CHECK` constraints and relax each one that refuses it. `schema.prisma` does not show them; read `pg_constraint` (L211).
+- Before a migration adds a row kind, list the table's `CHECK` constraints and relax each one that refuses it. Before a new `CHECK` on an existing table, prove that it accepts every value the old `CHECK` allowed. `schema.prisma` does not show `CHECK` constraints; read `pg_constraint` (L211, L548).
 - Large tables: build an index with `CREATE INDEX CONCURRENTLY` in its own `--create-only`
   migration; Prisma runs each migration in a transaction, so check the migration notes before you
   rely on `CONCURRENTLY`.
@@ -98,6 +100,7 @@ Never edit a migration that ran anywhere outside your machine. Add a new one.
   disposable `_test` database, CI job `backend-migration`).
 - Run that test on the real migrated tables (one transaction, rolled back), never on a table the
   test creates itself: a fake table hides a wrong column (L021).
+  To prove that a migration keeps old rows, run its SQL on a scratch schema of `LIKE` copies that hold them (L483).
 - When a soft delete cascades to a child, grep every writer that clears the parent `deleted_at`, not only restore (L112).
 
 ## Transactions and locks (D03, D12–D14)
@@ -120,6 +123,9 @@ const result = await prisma.$transaction(async (tx) => {
 - Before you add a lock, grep every writer of the table, workers included, and fit all into one order (L061).
   Before a design adds a writer of a shared table, list each writer's locks, foreign key locks included (L346).
 - Inside a guard trigger, take an advisory lock on the checked key before the trigger reads other rows (L321).
+  When it reads another row's status, lock that row first. Also guard the status transition itself (L457).
+  Enforce the trigger's isolation level. Never wait while a row lock is held: use `NOWAIT` (L460).
+  Allow a missing parent only for a delete; an insert or update needs a visible parent (L468).
 - Counters and stock: `{ increment }`/`{ decrement }` with a `where` guard and a `count` check, or
   `postStockEntries` for stock (D08).
 - No S3, Google, HTTP, or BullMQ calls inside the callback.

@@ -45,7 +45,8 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
    For list filters, toolbars, and row actions, read `references/list-and-table.md`.
    For page actions and emphasis, read `references/actions-and-messages.md`.
 6. **Define the states:** the empty cases, loading, error, busy, and the confirmations
-   (DS-M01–M07).
+   (DS-M01–M07). For an existing screen, grep `docs/DESIGN.md` → Known Deviations for its file;
+   plan the listed adoption (L456).
 7. **Write the UI text** with `references/ux-writing.md` (DS-W01–W05).
 8. **Map each part to an ERP block** (`references/component-map.md`). A missing block follows
    DS-N04.
@@ -85,7 +86,7 @@ examples. Choose the floorplan with the decision table in `references/floorplans
 
 ## Checklist
 
-- [ ] The screen names one floorplan; regions follow its order (DS-F01–F03).
+- [ ] The screen names one floorplan; regions follow its order (DS-F01–F03). On a list screen change, check every region: one control height, one segmented style (L398).
 - [ ] Create and edit use a side panel or a page by the side-panel test (DS-F04).
 - [ ] At most one primary action per page and per dialog; finishing actions in the footer
       (DS-B01, DS-B02).

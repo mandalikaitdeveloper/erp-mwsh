@@ -45,8 +45,8 @@ Cover:
 
 - Code paths: each changed service function and its branches (`if`, `switch`, early return).
 - Condition branches: both sides of each business-rule condition have a test.
-- Test coverage per BR and AC: name the test file and test title that prove it. A BR without a
-  test is a FAIL.
+- Test coverage per BR and AC: name the test file and quote the exact test title that proves it,
+  with no ellipsis (L508). A BR without a test is a FAIL.
 - Error paths: each `AppError` the service throws, P2002 and P2025 mapping, transaction
   rollback, lock release in `finally`.
 - Security checklist results: the `backend-security-review` and `frontend-security-review`
@@ -54,6 +54,8 @@ Cover:
 
 Each row has an ID `WB<n>`, the BR or AC it covers, the code location (`path:line`), the test
 that proves it, PASS or FAIL, and a note.
+Before you commit a generated QA table, check that every `BB` and `WB` row has the header cell
+count (L517).
 
 ## Findings and result
 

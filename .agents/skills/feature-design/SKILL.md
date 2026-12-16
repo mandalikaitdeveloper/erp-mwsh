@@ -62,7 +62,7 @@ Read, in this order, and stop reading when the scope is clear:
    history: read them, never edit them.
 4. The rules of each touched track, once per session: `backend-dev-flow/references/rules.md`
    and `frontend-dev-flow/references/rules.md`. `docs/DESIGN.md` for UI scope; for a new or
-   changed screen, also `frontend-design` (floorplan, dialog or page, actions, messages).
+   changed screen, also `frontend-design` (floorplan, dialog or page, actions, messages). Before a design changes a write dialog, read its `docs/DESIGN.md` Known Deviations rows; adopt each touched rule or ask (L510).
 5. The open decisions in `AGENTS.md`. If the change depends on one, it goes in the batch.
 
 `feature-discovery` wrote the `## Codebase findings` and the research. Add only the findings
@@ -80,7 +80,8 @@ scope. A `product` scope writes one module folder per module in one pass. It ask
 all modules, grouped by module, with at most 5 questions per module.
 
 Before a design adds a database invariant, grep its columns in `scripts/`, seeds, and test fixtures (L137).
-Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns. `schema.prisma` does not show CHECK constraints (L261).
+Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns.
+Do the same before a design adds a value to a text column. `schema.prisma` does not show CHECK constraints (L261, L546).
 Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table (L290).
 Before a design plans a hand-written FK, validate the relation in a scratch Prisma schema first (L394).
 Before a design adds a stock location, name what writes its balance row in each new month. Every stock read uses the rows of its exact month (L238).
@@ -168,7 +169,7 @@ inline session or the orchestrator writes it, a docs worker never does.
 A change that touches two modules updates both folders. Cross-module calls go in `flow.md` of
 the calling module.
 
-Before the plan approval, write a new domain term in the module docs. Change `docs/product-context.md` only in a plan task (L366).
+Before the plan approval, write a new domain term in the module docs. Change `docs/product-context.md` only in a plan task (L366, L549).
 
 ### 6. Check before you show it
 
@@ -182,11 +183,19 @@ Part A — requirement files (`SA` in team mode; `README.md` and the `ui.md` req
       `Elements` row names the data it shows or sends, and no permission matrix cell is empty.
 - [ ] With screens: `ui.md` has the Screen design decisions table from `frontend-design`
       before any `Elements` table (L326).
+- [ ] With screens: a `BRn` that names a UI column lists its screens; a UI test asserts that
+      header (L525).
 
 Part B — technical files and the whole folder (`ARC` in team mode; after part A):
 
-- [ ] Permission keys, delete strategy, and contract compatibility are decided.
+- [ ] Permission keys, delete strategy, and contract compatibility are decided. A renamed endpoint lists every old response field as kept or dropped (L516).
 - [ ] `data.md` names the database constraint of each new invariant; a flag column scopes it for old rows (L223).
+      Bound each input of a stored snapshot. Its CHECK must accept every result that the read
+      can show (L458).
+- [ ] Give every designed cancel or reversal a scope, key, and `request_hash` column in `data.md`
+      before the contract lock (S11, L452).
+- [ ] Before the design calls a resend safe, name where the identity and result of the first
+      attempt are stored (L455).
 - [ ] Grep each permission key and status name in the module folder; every hit agrees (L224).
 - [ ] With screens: the Consumer rule (`module-documentation` rule 2) holds. Every
       `Elements` data name has a source in `data.md` or `api.md`.
@@ -194,7 +203,8 @@ Part B — technical files and the whole folder (`ARC` in team mode; after part 
 - [ ] Build a content fingerprint from the screen's own row scope and every field it shows, as JSON tuples. A text delimiter on free text cannot tell `null` from the text "null" (L267).
 - [ ] For each rule ID the docs cite, read its rule row; the docs cover each of its clauses (L226).
 - [ ] State the lock of each check before a side effect; without a lock, name the cleanup and plan its test (L233).
-- [ ] When the design restates an existing rule, quote its path:line and check the polarity of each condition (L360).
+- [ ] When the design restates a rule or names a deviation, read the rule row and its machine check.
+      Quote both by path:line (L360, L505). Check the polarity of each condition (L360).
 - [ ] Before the design reads "the previous run" from a result table, list what overwrites or deletes its rows (L368).
 - [ ] The design part of the `module-documentation` checklist passes.
 
