@@ -17,7 +17,7 @@ import {
 
 const projectionRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-// 512 KiB: up to 20 members with 200 BOM lines each (S06, S22).
+// 512 KiB: up to 20 members with 100 recipe lines each (S06, S22, S9a ID7).
 const projectionBodyLimit = bodyLimit({
     maxSize: 512 * 1024,
     onError: () => { throw new PayloadTooLargeError("Body melebihi 512 KiB"); },

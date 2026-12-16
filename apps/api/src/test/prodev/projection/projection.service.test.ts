@@ -1,17 +1,20 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Client as PgClient } from "pg";
 import prisma from "../../../config/prisma.js";
-import { logger } from "../../../lib/logger.js";
-import * as fgSlugLib from "../../../lib/fg-slug.js";
 import * as projectionService from "../../../modules/application/prodev/projection/projection.service.js";
 import {
-  ResponseProdevProjectionListSchema,
+  RequestProdevProjectionSchema,
+  RequestUpdateProdevProjectionSchema,
   ResponseProdevBomSchema,
+  ResponseProdevProjectionListSchema,
   ResponseProdevProjectionSchema,
   ResponseProdevSalesSchema,
   type RequestProdevProjectionDTO,
 } from "../../../modules/application/prodev/projection/projection.schema.js";
-import * as fgSheetQueue from "../../../queues/fg-sheet.queue.js";
-import { ACTOR, PRDV, addIssuance, cleanupProdev, createChannel, createFg, createGroup, createRm, fgCode, pinSalesHistoryMonths, setRecipe } from "../prodev.fixtures.js";
+import {
+  ACTOR, PRDV, addItemIssuance, bulkFgItems, cleanupProdev, createChannel, createFg, createFgItem, createGroup, createItemUnitConversion, createRmItem,
+  fgCode, itemSku, pinSalesHistoryMonths, setItemRecipe,
+} from "../prodev.fixtures.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -28,228 +31,253 @@ const LAUNCH = { launch_month: 6, launch_year: 2031 };
 const GROUP_NAME = "PRDV World";
 const NEW_GROUP_NAME = "PRDV World New";
 const NEVER_UUID = "00000000-0000-4000-8000-000000000000";
+const NEW_MAIN_SKU = itemSku("NEWMAIN");
+const NEW_VIAL_SKU = itemSku("NEWVIAL");
 
 /**
- * A reference group (a main bottle and a vial with sales) and a NEW_LAUNCHING group `GROUP_NAME`
- * of two FG that a Projection can adopt. `newSolo` is a NEW_LAUNCHING FG outside every group.
+ * A reference group (a main bottle and a vial with sales and forecast params) and a NEW_LAUNCHING group `GROUP_NAME`
+ * of two FG items that a Projection can adopt. `newSolo` is a NEW_LAUNCHING FG item outside every group.
+ * `rm1` has a conversion (1 item unit = 10 packs); `rm2` has none.
  */
 async function seedWorld() {
   const channelA = await createChannel();
   const channelB = await prisma.issuanceChannel.upsert({
     where: { code: `${PRDV}-CH-B` }, create: { code: `${PRDV}-CH-B`, name: "Prodev B", created_by: ACTOR }, update: {},
   });
+  const { conversion, pack } = await createItemUnitConversion(10);
   const referenceGroup = await createGroup("PRDV Ref World");
-  const refMain = await createFg({ code: fgCode("REFMAIN"), name: "PRDV REF 100", status: "ACTIVE", group_id: referenceGroup.id, role: "MAIN_BOTTLE" });
-  const refVial = await createFg({ code: fgCode("REFVIAL"), name: "PRDV REF 2", status: "FAVOURITE", group_id: referenceGroup.id, role: "VIAL" });
+  const refMain = await createFgItem({
+    sku: itemSku("REFMAIN"), name: "PRDV REF 100", status: "ACTIVE", group_id: referenceGroup.id, role: "MAIN_BOTTLE", size: 100,
+    category_slug: "edp", plan_purchase: true, description: "Reference note", unit_conversion_id: conversion.id, gender: "MEN",
+    params: { z_value: 1.65, lead_time: 2, reference_distribution_percentage: 40, distribution_percentage: 35, safety_percentage: 10 },
+  });
+  const refVial = await createFgItem({
+    sku: itemSku("REFVIAL"), name: "PRDV REF 2", status: "ACTIVE", group_id: referenceGroup.id, role: "VIAL", size: 2, category_slug: "edp",
+  });
   // Window of a June 2031 launch with 3 history months: March, April, May 2031.
-  await addIssuance(refMain.id, channelA.id, { year: 2031, month: 3 }, 10);
-  await addIssuance(refMain.id, channelB.id, { year: 2031, month: 3 }, 5);
-  await addIssuance(refMain.id, channelA.id, { year: 2031, month: 4 }, 20);
-  await addIssuance(refMain.id, channelA.id, { year: 2031, month: 5 }, 30);
-  await addIssuance(refMain.id, channelA.id, { year: 2031, month: 6 }, 40);
-  await addIssuance(refMain.id, channelA.id, { year: 2031, month: 7 }, 50);
-  await addIssuance(refVial.id, channelA.id, { year: 2031, month: 3 }, 1);
-  await addIssuance(refVial.id, channelA.id, { year: 2031, month: 5 }, 3);
-  const rm1 = await createRm("w1");
-  const rm2 = await createRm("w2");
+  await addItemIssuance(refMain.id, channelA.id, { year: 2031, month: 3 }, 10);
+  await addItemIssuance(refMain.id, channelB.id, { year: 2031, month: 3 }, 5);
+  await addItemIssuance(refMain.id, channelA.id, { year: 2031, month: 4 }, 20);
+  await addItemIssuance(refMain.id, channelA.id, { year: 2031, month: 5 }, 30);
+  await addItemIssuance(refMain.id, channelA.id, { year: 2031, month: 6 }, 40);
+  await addItemIssuance(refMain.id, channelA.id, { year: 2031, month: 7 }, 50);
+  await addItemIssuance(refVial.id, channelA.id, { year: 2031, month: 3 }, 1);
+  await addItemIssuance(refVial.id, channelA.id, { year: 2031, month: 5 }, 3);
+  const rm1 = await createRmItem("w1", { unit_conversion_id: conversion.id });
+  const rm2 = await createRmItem("w2");
   const adoptGroup = await createGroup(GROUP_NAME);
-  const newMain = await createFg({ code: `PP100E-${PRDV}`, name: GROUP_NAME, size: 100, category_slug: "edp", group_id: adoptGroup.id, role: "MAIN_BOTTLE" });
-  const newVial = await createFg({ code: `V2E-${PRDV}`, name: GROUP_NAME, size: 2, category_slug: "edp", group_id: adoptGroup.id, role: "VIAL" });
-  const newSolo = await createFg({ code: `SOLO-${PRDV}`, name: "PRDV WORLD SOLO", category_slug: "edp" });
-  return { referenceGroup, refMain, refVial, rm1, rm2, adoptGroup, newMain, newVial, newSolo };
+  const newMain = await createFgItem({ sku: itemSku("PP100E"), name: GROUP_NAME, status: "NEW_LAUNCHING", size: 100, category_slug: "edp", group_id: adoptGroup.id, role: "MAIN_BOTTLE" });
+  const newVial = await createFgItem({ sku: itemSku("V2E"), name: GROUP_NAME, status: "NEW_LAUNCHING", size: 2, category_slug: "edp", group_id: adoptGroup.id, role: "VIAL" });
+  const newSolo = await createFgItem({ sku: itemSku("SOLO"), name: "PRDV WORLD SOLO", status: "NEW_LAUNCHING", category_slug: "edp" });
+  return { channelA, channelB, conversion, pack, referenceGroup, refMain, refVial, rm1, rm2, adoptGroup, newMain, newVial, newSolo };
 }
 type World = Awaited<ReturnType<typeof seedWorld>>;
 
-const bom = (world: World, quantity = 1) => [{ rm_slug: world.rm1.slug, quantity }];
+const bom = (world: World, quantity = 1) => [{ component_item_id: world.rm1.id, quantity }];
 
-/** The adoption of `GROUP_NAME`: both of its FG, each with a reference FG. */
+/** The adoption of `GROUP_NAME`: both of its FG items, each with a reference item. */
 const request = (world: World, overrides: Partial<RequestProdevProjectionDTO> = {}): RequestProdevProjectionDTO => ({
   group: { mode: "ADOPT", group_id: world.adoptGroup.id, gender: "UNISEX" },
   reference_group_id: world.referenceGroup.id,
   ...LAUNCH,
   horizon: 3,
   members: [
-    { fg_slug: world.newMain.slug, reference_fg_slug: world.refMain.slug, bom: [{ rm_slug: world.rm1.slug, quantity: 2 }, { rm_slug: world.rm2.slug, quantity: 1 }] },
-    { fg_slug: world.newVial.slug, reference_fg_slug: world.refVial.slug, bom: [{ rm_slug: world.rm1.slug, quantity: 0.5 }] },
+    { item_id: world.newMain.id, reference_item_id: world.refMain.id, bom: [{ component_item_id: world.rm1.id, quantity: 2 }, { component_item_id: world.rm2.id, quantity: 1 }] },
+    { item_id: world.newVial.id, reference_item_id: world.refVial.id, bom: [{ component_item_id: world.rm1.id, quantity: 0.5 }] },
   ],
   ...overrides,
 });
 
-const NEW_MAIN_CODE = `NEWMAIN-${PRDV}`;
-const NEW_VIAL_CODE = `NEWVIAL-${PRDV}`;
-
-/** A new group `NEW_GROUP_NAME` with two new FG, one per reference FG. */
+/** A new group with one new FG item `NEW_MAIN_SKU`. */
 const newGroupRequest = (world: World, overrides: Partial<RequestProdevProjectionDTO> = {}): RequestProdevProjectionDTO => ({
   group: { mode: "NEW", name: NEW_GROUP_NAME, abbreviation: "NWG", gender: "WOMEN" },
   reference_group_id: world.referenceGroup.id,
   ...LAUNCH,
   horizon: 3,
-  members: [
-    { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: [{ rm_slug: world.rm1.slug, quantity: 2 }] },
-    { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: [{ rm_slug: world.rm2.slug, quantity: 1 }] },
-  ],
+  members: [{ sku: NEW_MAIN_SKU, reference_item_id: world.refMain.id, bom: bom(world) }],
   ...overrides,
 });
 
-const writeCounts = async () => ({
-  projections: await prisma.prodevProjection.count(),
-  members: await prisma.prodevProjectionMember.count(),
-  copies: await prisma.prodevSalesCopy.count(),
-  groups: await prisma.forecastGroup.count({ where: { name_key: { startsWith: PRDV } } }),
-  fgs: await prisma.finishGood.count({ where: { code: { contains: PRDV } } }),
-  recipes: await prisma.fGRecipe.count({ where: { fg: { code: { contains: PRDV } } } }),
-});
+const memberSkus = (detail: { members?: Array<{ sku: string }> }): string[] => (detail.members ?? []).map((member) => member.sku);
 
-const salesOf = async (fgId: string) =>
-  (await prisma.prodevSalesCopy.findMany({ where: { fg_id: fgId }, orderBy: [{ year: "asc" }, { month: "asc" }] }))
-    .map((row) => [row.year, row.month, row.qty]);
+async function writeCounts() {
+  return {
+    projections: await prisma.prodevProjection.count({ where: { forecast_group: { name_key: { startsWith: PRDV } } } }),
+    members: await prisma.prodevProjectionMember.count({ where: { projection: { forecast_group: { name_key: { startsWith: PRDV } } } } }),
+    items: await prisma.item.count({ where: { sku: { contains: PRDV } } }),
+    lines: await prisma.productionRecipeLine.count({ where: { recipe: { item: { sku: { contains: PRDV } } } } }),
+  };
+}
 
-const bomOf = async (fgId: string) =>
-  (await prisma.fGRecipeItem.findMany({ where: { fg_id: fgId }, include: { rm: true }, orderBy: { id: "asc" } }))
-    .map((item) => [item.rm.slug, Number(item.quantity)]);
+describe("create with a new group (BR3, BR4, BR6, BR7)", () => {
+  test("AC4: creates the FG item from the reference with every copied attribute, in the new group", async () => {
+    const world = await seedWorld();
 
-const addForecast = (projectionId: string, fgId: string) =>
-  prisma.prodevForecast.create({
-    data: { projection_id: projectionId, fg_id: fgId, year: 2031, month: 6, model_used: "SIMPLE_MOVING_AVERAGE", base_forecast: 10, final_forecast: 10 },
+    const created = await projectionService.create(newGroupRequest(world), ACTOR);
+
+    const item = await prisma.item.findUniqueOrThrow({
+      where: { sku: NEW_MAIN_SKU },
+      include: { forecast_params: true, suppliers: true, category: true, unit: true },
+    });
+    expect(item).toMatchObject({
+      type: "FG", name: NEW_GROUP_NAME, gender: "WOMEN", status: "NEW_LAUNCHING", is_others: false, plan_purchase: false,
+      description: "Reference note", unit_conversion_id: world.conversion.id, unit_id: world.refMain.unit_id,
+      category_id: world.refMain.category_id, size_id: world.refMain.size_id, updated_by: ACTOR,
+    });
+    expect(item.suppliers).toHaveLength(0);
+    expect(item.forecast_params).toHaveLength(1);
+    const [param] = item.forecast_params;
+    expect(param).toMatchObject({ forecast_role: "MAIN_BOTTLE", lead_time: 2, forecast_group_id: created.group_id, item_type: "FG" });
+    expect([Number(param!.z_value), Number(param!.reference_distribution_percentage), Number(param!.distribution_percentage), Number(param!.safety_percentage)])
+      .toEqual([1.65, 40, 35, 10]);
+    expect(ResponseProdevProjectionSchema.safeParse(created).success).toBe(true);
+    expect(created).toMatchObject({ group_name: NEW_GROUP_NAME, group_adopted: false, member_count: 1, version: 1, status: "OPEN" });
+    expect(created.members).toMatchObject([{
+      sku: NEW_MAIN_SKU, name: NEW_GROUP_NAME, role: "MAIN_BOTTLE", fg_created: true,
+      reference_item_id: world.refMain.id, reference_sku: world.refMain.sku, reference_name: world.refMain.name,
+    }]);
+    expect(await prisma.productionRecipe.count({ where: { item_id: item.id } })).toBe(1);
   });
 
-const fgByCode = (code: string) =>
-  prisma.finishGood.findUniqueOrThrow({ where: { code }, include: { forecast_param: true, prodev_member: true, size: true, category: true, unit: true } });
-
-describe("create with a new group (BR23, BR24)", () => {
-  test("AC22: creates the FG from the reference with every copied attribute, in the new group", async () => {
+  test("AC9: copies the sales of the reference item over all channels for the window before the launch month", async () => {
     const world = await seedWorld();
-    const unit = await prisma.unit.upsert({ where: { slug: "prdv-unit-fg" }, create: { name: "PRDV Unit FG", slug: "prdv-unit-fg" }, update: {} });
-    await prisma.finishGood.update({ where: { id: world.refMain.id }, data: { description: "Reference description", unit_id: unit.id } });
-    await prisma.finishGoodForecastParam.update({
-      where: { fg_id: world.refMain.id },
-      data: { z_value: 1.96, lead_time: 45, reference_distribution_percentage: 12.5, distribution_percentage: 7.25, safety_percentage: 3 },
-    });
-    const refSized = await createFg({ code: fgCode("REFSIZE"), name: "PRDV REF SIZED", status: "ACTIVE", size: 110, category_slug: "edp", group_id: world.referenceGroup.id, role: "MAIN_BOTTLE" });
-    await prisma.finishGood.update({ where: { id: refSized.id }, data: { description: "Sized", unit_id: unit.id } });
+    const restore = await pinSalesHistoryMonths(2);
+    try {
+      await addItemIssuance(world.refVial.id, world.channelA.id, { year: 2026, month: 10 }, 40);
+      await addItemIssuance(world.refVial.id, world.channelB.id, { year: 2026, month: 10 }, 60);
+      await addItemIssuance(world.refVial.id, world.channelA.id, { year: 2026, month: 11 }, 80);
+
+      const created = await projectionService.create(
+        newGroupRequest(world, { launch_year: 2026, launch_month: 12, members: [{ sku: NEW_VIAL_SKU, reference_item_id: world.refVial.id, bom: bom(world) }] }),
+        ACTOR,
+      );
+
+      const sales = await projectionService.salesCopies(created.id);
+      expect(sales.members.map((member) => [member.sku, member.months])).toEqual([[NEW_VIAL_SKU, [
+        { year: 2026, month: 10, qty: 100 }, { year: 2026, month: 11, qty: 80 },
+      ]]]);
+    } finally {
+      await restore();
+    }
+  });
+
+  test("copies the window of 3 months with zero months, one copy row per member item", async () => {
+    const world = await seedWorld();
+
+    const created = await projectionService.create(request(world), ACTOR);
+
+    const sales = await projectionService.salesCopies(created.id);
+    expect(ResponseProdevSalesSchema.safeParse(sales).success).toBe(true);
+    // The members sort by SKU: PP100E before V2E.
+    expect(sales.members.map((member) => [member.sku, member.months.map((month) => month.qty)])).toEqual([
+      [world.newMain.sku, [15, 20, 30]], [world.newVial.sku, [1, 0, 3]],
+    ]);
+  });
+
+  test("AC10: saves the recipe lines of the member with unit and use_size_calc, and shows them with the unit value", async () => {
+    const world = await seedWorld();
 
     const created = await projectionService.create(newGroupRequest(world, {
+      members: [{
+        sku: NEW_MAIN_SKU, reference_item_id: world.refMain.id,
+        bom: [{ component_item_id: world.rm1.id, quantity: 3, unit_id: world.pack.id, use_size_calc: true }, { component_item_id: world.rm2.id, quantity: 2 }],
+      }],
+    }), ACTOR);
+
+    const item = await prisma.item.findUniqueOrThrow({ where: { sku: NEW_MAIN_SKU }, select: { id: true } });
+    const lines = await prisma.productionRecipeLine.findMany({ where: { recipe_item_id: item.id }, orderBy: { id: "asc" } });
+    expect(lines.map((line) => [line.component_item_id, Number(line.quantity), line.unit_id, line.use_size_calc])).toEqual([
+      [world.rm1.id, 3, world.pack.id, true], [world.rm2.id, 2, null, false],
+    ]);
+    const boms = await projectionService.memberBoms(created.id);
+    expect(ResponseProdevBomSchema.safeParse(boms).success).toBe(true);
+    expect(boms.members.map((member) => member.sku)).toEqual([NEW_MAIN_SKU]);
+    expect(boms.members[0]!.items.map((line) => [line.component_sku, line.quantity, line.unit, line.quantity_in_item_unit, line.use_size_calc])).toEqual([
+      [world.rm1.sku, 3, world.pack.name, "0.3", true], [world.rm2.sku, 2, `${PRDV}-UNIT`, "2", false],
+    ]);
+  });
+
+  test("a unit that is not in the conversion of the component returns 400 INVALID_RECIPE_UNIT with the member and line index", async () => {
+    const world = await seedWorld();
+
+    await expect(projectionService.create(newGroupRequest(world, {
+      members: [{ sku: NEW_MAIN_SKU, reference_item_id: world.refMain.id, bom: [{ component_item_id: world.rm2.id, quantity: 1, unit_id: world.pack.id }] }],
+    }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "INVALID_RECIPE_UNIT", details: { lines: [{ member: 0, index: 0 }] } });
+    expect((await writeCounts()).projections).toBe(0);
+  });
+
+  test("the Step 1 gender applies to every new item and each item copies its size from its own reference (S10)", async () => {
+    const world = await seedWorld();
+
+    await projectionService.create(newGroupRequest(world, {
+      group: { mode: "NEW", name: NEW_GROUP_NAME, abbreviation: "NWG", gender: "UNISEX" },
       members: [
-        { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) },
-        { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: bom(world) },
-        { code: `SIZED-${PRDV}`, reference_fg_slug: refSized.slug, bom: bom(world) },
+        { sku: NEW_MAIN_SKU, reference_item_id: world.refMain.id, bom: bom(world) },
+        { sku: NEW_VIAL_SKU, reference_item_id: world.refVial.id, bom: bom(world) },
       ],
     }), ACTOR);
 
-    expect(ResponseProdevProjectionSchema.safeParse(created).success).toBe(true);
-    expect(created).toMatchObject({ group_name: NEW_GROUP_NAME, group_adopted: false, member_count: 3, status: "OPEN" });
-    expect(created.members?.map((member) => member.fg_created)).toEqual([true, true, true]);
-    const main = await fgByCode(NEW_MAIN_CODE);
-    expect(main).toMatchObject({
-      name: NEW_GROUP_NAME, gender: "WOMEN", status: "NEW_LAUNCHING", is_others: false, deleted_at: null,
-      description: "Reference description", unit_id: unit.id, updated_by: ACTOR,
+    const items = await prisma.item.findMany({ where: { sku: { in: [NEW_MAIN_SKU, NEW_VIAL_SKU] } }, orderBy: { sku: "asc" } });
+    expect(items.map((item) => item.sku)).toEqual([NEW_MAIN_SKU, NEW_VIAL_SKU]);
+    expect(items.map((item) => item.gender)).toEqual(["UNISEX", "UNISEX"]);
+    expect(items.map((item) => item.size_id)).toEqual([world.refMain.size_id, world.refVial.size_id]);
+  });
+
+  test("AC5, AB1: a body with a copied attribute or a slug is refused by the strict schema", () => {
+    const base = { sku: NEW_MAIN_SKU, reference_item_id: NEVER_UUID, bom: [{ component_item_id: NEVER_UUID, quantity: 1 }] };
+    const body = (member: object) => ({
+      group: { mode: "NEW", name: "G", abbreviation: "ABC", gender: "WOMEN" },
+      reference_group_id: NEVER_UUID, launch_month: 6, launch_year: 2031, horizon: 3, members: [member],
     });
-    expect(main.slug).toBe("prdv-world-new");
-    expect(main.prodev_member).toMatchObject({ projection_id: created.id, reference_fg_id: world.refMain.id, fg_created: true });
-    expect(main.forecast_param).toMatchObject({ forecast_group_id: created.group_id, forecast_role: "MAIN_BOTTLE" });
-    expect([main.forecast_param?.z_value, main.forecast_param?.reference_distribution_percentage, main.forecast_param?.distribution_percentage, main.forecast_param?.safety_percentage].map(Number))
-      .toEqual([1.96, 12.5, 7.25, 3]);
-    expect(main.forecast_param?.lead_time).toBe(45);
-    const vial = await fgByCode(NEW_VIAL_CODE);
-    expect(vial.forecast_param?.forecast_role).toBe("VIAL");
-    expect(vial.slug).toBe("prdv-world-new-2");
-    const sized = await fgByCode(`SIZED-${PRDV}`);
-    expect([sized.size?.size, sized.category?.slug, sized.unit_id, sized.description]).toEqual([110, "edp", unit.id, "Sized"]);
-    const group = await prisma.forecastGroup.findUniqueOrThrow({ where: { id: created.group_id }, include: { members: true } });
-    expect(group.name).toBe(NEW_GROUP_NAME);
-    expect(group.members).toHaveLength(3);
-  });
 
-  test("AC1, AC32: copies the reference sales and saves the member BOM", async () => {
-    const world = await seedWorld();
-
-    await projectionService.create(newGroupRequest(world), ACTOR);
-
-    const main = await fgByCode(NEW_MAIN_CODE);
-    const vial = await fgByCode(NEW_VIAL_CODE);
-    expect(await salesOf(main.id)).toEqual([[2031, 3, 15], [2031, 4, 20], [2031, 5, 30]]);
-    expect(await salesOf(vial.id)).toEqual([[2031, 3, 1], [2031, 4, 0], [2031, 5, 3]]);
-    expect(await bomOf(main.id)).toEqual([[world.rm1.slug, 2]]);
-    expect(await bomOf(vial.id)).toEqual([[world.rm2.slug, 1]]);
-    expect(await prisma.forecast.count({ where: { fg_id: { in: [main.id, vial.id] } } })).toBe(0);
-  });
-
-  test("AB1, S10: the FG takes the gender of the body and never a client value", async () => {
-    const world = await seedWorld();
-
-    await projectionService.create(newGroupRequest(world, { group: { mode: "NEW", name: NEW_GROUP_NAME, abbreviation: "NWG", gender: "MEN" } }), ACTOR);
-
-    expect((await fgByCode(NEW_MAIN_CODE)).gender).toBe("MEN");
-  });
-
-  test("a reference FG that is Others or has no role offers no new FG: 400 and nothing is written", async () => {
-    const world = await seedWorld();
-    const roleless = await createFg({ code: fgCode("NOROLE"), name: "PRDV NO ROLE", status: "ACTIVE", group_id: world.referenceGroup.id, role: null });
-    const others = await createFg({ code: fgCode("OTHERSREF"), name: "PRDV OTHERS REF", status: "ACTIVE", is_others: true, group_id: world.referenceGroup.id, role: "SINGLE" });
-    const before = await writeCounts();
-
-    for (const reference of [roleless, others]) {
-      await expect(projectionService.create(newGroupRequest(world, {
-        members: [{ code: NEW_MAIN_CODE, reference_fg_slug: reference.slug, bom: bom(world) }],
-      }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    expect(RequestProdevProjectionSchema.safeParse(body(base)).success).toBe(true);
+    for (const extra of [{ size: 100 }, { category: "EDP" }, { status: "ACTIVE" }, { plan_purchase: true }, { suppliers: [] }, { fg_slug: "x" }, { fg_created: true }]) {
+      expect(RequestProdevProjectionSchema.safeParse(body({ ...base, ...extra })).success).toBe(false);
     }
-
-    expect(await writeCounts()).toEqual(before);
+    expect(RequestUpdateProdevProjectionSchema.safeParse({ ...body(base), version: 1, fg_slug: "x" }).success).toBe(false);
   });
 
-  test("an adopted FG slug in a new-group body returns 400", async () => {
+  test("AC7: a SKU that an item in Trash has returns 400 with the row path and writes nothing", async () => {
     const world = await seedWorld();
+    await createFgItem({ sku: NEW_MAIN_SKU, name: "PRDV trashed", status: "ACTIVE", deleted: true });
     const before = await writeCounts();
 
-    await expect(projectionService.create(newGroupRequest(world, {
-      members: [{ fg_slug: world.newSolo.slug, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
-    }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(projectionService.create(newGroupRequest(world), ACTOR)).rejects.toMatchObject({
+      statusCode: 400, details: [{ path: ["members", 0, "sku"] }],
+    });
 
     expect(await writeCounts()).toEqual(before);
+    expect(await prisma.forecastGroup.count({ where: { name_key: { startsWith: "PRDV WORLD NEW" } } })).toBe(0);
   });
 
-  test("AC23: a code that an FG has, a deleted FG included, returns 400 with the row path and writes nothing", async () => {
+  test("a SKU taken by a live item names every taken row", async () => {
     const world = await seedWorld();
-    await createFg({ code: fgCode("TAKEN"), name: "PRDV TAKEN", deleted: true });
-    const before = await writeCounts();
+    await createFgItem({ sku: NEW_MAIN_SKU, name: "PRDV taken 1" });
+    await createFgItem({ sku: NEW_VIAL_SKU, name: "PRDV taken 2" });
 
     await expect(projectionService.create(newGroupRequest(world, {
       members: [
-        { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) },
-        { code: fgCode("TAKEN"), reference_fg_slug: world.refVial.slug, bom: bom(world) },
+        { sku: NEW_MAIN_SKU, reference_item_id: world.refMain.id, bom: bom(world) },
+        { sku: NEW_VIAL_SKU, reference_item_id: world.refVial.id, bom: bom(world) },
       ],
     }), ACTOR)).rejects.toMatchObject({
-      statusCode: 400, code: "VALIDATION_ERROR", details: [{ path: ["members", 1, "code"] }],
+      statusCode: 400, details: [{ path: ["members", 0, "sku"] }, { path: ["members", 1, "sku"] }],
     });
+  });
+
+  test("a taken group name returns 409 before any item is written", async () => {
+    const world = await seedWorld();
+    await createGroup(NEW_GROUP_NAME);
+    const before = await writeCounts();
+
+    await expect(projectionService.create(newGroupRequest(world), ACTOR)).rejects.toMatchObject({ statusCode: 409 });
 
     expect(await writeCounts()).toEqual(before);
   });
 
-  test("a code taken by an FG names every taken row", async () => {
+  test("two parallel creates with one SKU give one success and one 400 with the row path", async () => {
     const world = await seedWorld();
-    await createFg({ code: NEW_MAIN_CODE, name: "PRDV TAKEN ONE" });
-    await createFg({ code: NEW_VIAL_CODE, name: "PRDV TAKEN TWO" });
-
-    const failure = await projectionService.create(newGroupRequest(world), ACTOR).catch((error: unknown) => error);
-
-    expect(failure).toMatchObject({ statusCode: 400, details: [{ path: ["members", 0, "code"] }, { path: ["members", 1, "code"] }] });
-  });
-
-  test("a taken group name returns 409 before any FG is written", async () => {
-    const world = await seedWorld();
-    await createGroup(NEW_GROUP_NAME);
-
-    await expect(projectionService.create(newGroupRequest(world), ACTOR)).rejects.toMatchObject({ statusCode: 409 });
-
-    expect(await prisma.finishGood.count({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } } })).toBe(0);
-  });
-
-  test("AB16: two parallel creates with one code give one success and one 400 with the row path", async () => {
-    const world = await seedWorld();
-    const body = (name: string) => newGroupRequest(world, {
-      group: { mode: "NEW", name, abbreviation: "NWG", gender: "WOMEN" },
-      members: [{ code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
-    });
+    const body = (name: string) => newGroupRequest(world, { group: { mode: "NEW", name, abbreviation: "NWG", gender: "WOMEN" } });
 
     const results = await Promise.allSettled([
       projectionService.create(body("PRDV Race One"), ACTOR),
@@ -258,196 +286,196 @@ describe("create with a new group (BR23, BR24)", () => {
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-    expect(rejected?.reason).toMatchObject({ statusCode: 400, details: [{ path: ["members", 0, "code"] }] });
+    expect(rejected?.reason).toMatchObject({ statusCode: 400, details: [{ path: ["members", 0, "sku"] }] });
     const counts = await writeCounts();
     expect(counts.projections).toBe(1);
-    expect(counts.fgs).toBe(6); // the 5 fixture FG of the world plus the new FG
     expect(await prisma.forecastGroup.count({ where: { name_key: { startsWith: "PRDV RACE" } } })).toBe(1);
   });
 
-  test("N3: two parallel creates whose group names give one slug base both succeed with different slugs", async () => {
+  test("AC3: a reference item that is DISCONTINUE, Others, without a role, or in another group returns 400 and writes nothing", async () => {
     const world = await seedWorld();
-    const body = (name: string, code: string) => newGroupRequest(world, {
-      group: { mode: "NEW", name, abbreviation: "NWG", gender: "WOMEN" },
-      members: [{ code, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
+    const otherGroup = await createGroup("PRDV Other Ref");
+    const discontinued = await createFgItem({ sku: itemSku("REFDIS"), name: "PRDV dis", status: "DISCONTINUE", group_id: world.referenceGroup.id, role: "SINGLE" });
+    const trashed = await createFgItem({ sku: itemSku("REFTRASH"), name: "PRDV trash", status: "ACTIVE", deleted: true, group_id: world.referenceGroup.id, role: "SINGLE" });
+    const others = await createFgItem({ sku: itemSku("REFOTH"), name: "PRDV others", status: "ACTIVE", is_others: true, group_id: world.referenceGroup.id, role: "SINGLE" });
+    const noRole = await createFgItem({ sku: itemSku("REFNOROLE"), name: "PRDV norole", status: "ACTIVE", group_id: world.referenceGroup.id, role: null });
+    const elsewhere = await createFgItem({ sku: itemSku("REFELSE"), name: "PRDV else", status: "ACTIVE", group_id: otherGroup.id, role: "SINGLE" });
+    const before = await writeCounts();
+
+    for (const reference of [discontinued, trashed, others, noRole, elsewhere, { id: NEVER_UUID }]) {
+      await expect(projectionService.create(newGroupRequest(world, {
+        members: [{ sku: NEW_MAIN_SKU, reference_item_id: reference.id, bom: bom(world) }],
+      }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    }
+
+    expect(await writeCounts()).toEqual(before);
+  });
+
+  test("a component that is unknown, Others, or in Trash returns 400 INVALID_RECIPE_COMPONENT and writes nothing", async () => {
+    const world = await seedWorld();
+    const others = await createRmItem("oth", { is_others: true });
+    const trashed = await createRmItem("trash", { deleted: true });
+    const before = await writeCounts();
+
+    await expect(projectionService.create(newGroupRequest(world, {
+      members: [{
+        sku: NEW_MAIN_SKU, reference_item_id: world.refMain.id,
+        bom: [{ component_item_id: others.id, quantity: 1 }, { component_item_id: trashed.id, quantity: 1 }, { component_item_id: NEVER_UUID, quantity: 1 }],
+      }],
+    }), ACTOR)).rejects.toMatchObject({
+      statusCode: 400, code: "INVALID_RECIPE_COMPONENT",
+      details: { lines: [{ member: 0, index: 0, reason: "OTHERS" }, { member: 0, index: 1, reason: "TRASHED" }, { member: 0, index: 2, reason: "UNKNOWN" }] },
     });
 
-    const results = await Promise.allSettled([
-      projectionService.create(body("PRDV Same Slug", `SLUGA-${PRDV}`), ACTOR),
-      projectionService.create(body("PRDV Same  Slug", `SLUGB-${PRDV}`), ACTOR),
-    ]);
-
-    expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
-    const slugs = (await prisma.finishGood.findMany({ where: { code: { in: [`SLUGA-${PRDV}`, `SLUGB-${PRDV}`] } }, select: { slug: true } })).map((row) => row.slug).sort();
-    expect(slugs).toEqual(["prdv-same-slug", "prdv-same-slug-2"]);
-  });
-
-  test("N3: a slug that is taken after the read makes the create run again with a new read", async () => {
-    const world = await seedWorld();
-    await createFg({ code: fgCode("SLUGTAKEN"), name: "PRDV Retry Slug" });
-    await prisma.finishGood.update({ where: { code: fgCode("SLUGTAKEN") }, data: { slug: "prdv-retry-slug" } });
-    const pick = spyOn(fgSlugLib, "generateUniqueFGSlugs");
-    pick.mockImplementationOnce(async () => ["prdv-retry-slug"]);
-
-    const created = await projectionService.create(newGroupRequest(world, {
-      group: { mode: "NEW", name: "PRDV Retry Slug", abbreviation: "NWG", gender: "WOMEN" },
-      members: [{ code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
-    }), ACTOR);
-    const attempts = pick.mock.calls.length;
-    pick.mockRestore();
-
-    expect(created.member_count).toBe(1);
-    expect((await fgByCode(NEW_MAIN_CODE)).slug).toBe("prdv-retry-slug-2");
-    expect(attempts).toBe(2);
-  });
-
-  test("N3: a slug that stays taken after 3 attempts returns 400 and writes nothing", async () => {
-    const world = await seedWorld();
-    await createFg({ code: fgCode("SLUGTAKEN"), name: "PRDV Retry Slug" });
-    await prisma.finishGood.update({ where: { code: fgCode("SLUGTAKEN") }, data: { slug: "prdv-retry-slug" } });
-    const before = await writeCounts();
-    const pick = spyOn(fgSlugLib, "generateUniqueFGSlugs").mockImplementation(async () => ["prdv-retry-slug"]);
-
-    const failure = await projectionService.create(newGroupRequest(world, {
-      group: { mode: "NEW", name: "PRDV Retry Slug", abbreviation: "NWG", gender: "WOMEN" },
-      members: [{ code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
-    }), ACTOR).catch((error: unknown) => error);
-    const attempts = pick.mock.calls.length;
-    pick.mockRestore();
-
-    expect(failure).toMatchObject({ statusCode: 400 });
-    expect(attempts).toBe(3);
     expect(await writeCounts()).toEqual(before);
+  });
+
+  test("a recipe loop through an adopted member returns 400 RECIPE_LOOP and writes nothing", async () => {
+    const world = await seedWorld();
+    // F is a bought FG item whose stored recipe holds the member `newMain`; the member recipe would hold F: a loop.
+    const bought = await createFgItem({ sku: itemSku("BOUGHT"), name: "PRDV bought", status: "ACTIVE", plan_purchase: true });
+    await setItemRecipe(bought.id, [{ component_item_id: world.newMain.id, quantity: 1 }]);
+
+    await expect(projectionService.create(request(world, {
+      members: [
+        { item_id: world.newMain.id, reference_item_id: world.refMain.id, bom: [{ component_item_id: bought.id, quantity: 1 }] },
+        { item_id: world.newVial.id, reference_item_id: world.refVial.id, bom: bom(world) },
+      ],
+    }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "RECIPE_LOOP" });
+
+    expect((await writeCounts()).projections).toBe(0);
+  });
+
+  test("D09: the number of statements of a save does not depend on the number of members", async () => {
+    const world = await seedWorld();
+    // The spy on the pg client counts every statement that the real save sends, BEGIN and COMMIT included. The spy calls through.
+    const countFor = async (memberCount: number): Promise<number> => {
+      const members = Array.from({ length: memberCount }, (_, index) => ({
+        sku: itemSku(`CNT${memberCount}X${index}`), reference_item_id: world.refMain.id, bom: bom(world),
+      }));
+      const spy = spyOn(PgClient.prototype, "query");
+      try {
+        await projectionService.create(
+          newGroupRequest(world, { group: { mode: "NEW", name: `PRDV Count ${memberCount}`, abbreviation: "CNT", gender: "WOMEN" }, members }),
+          ACTOR,
+        );
+        return spy.mock.calls.length;
+      } finally {
+        spy.mockRestore();
+      }
+    };
+
+    const small = await countFor(2);
+    const large = await countFor(20);
+
+    expect(small).toBeGreaterThan(0);
+    expect(large).toBe(small);
+    expect(large).toBeLessThan(40);
+    expect((await writeCounts()).projections).toBe(2);
   });
 });
 
-describe("create with an adopted group (BR1, BR25)", () => {
-  test("AC24, AC32: keeps the group id and name, marks it adopted, and saves the BOM of every adopted FG", async () => {
+describe("create with an adopted group (BR5)", () => {
+  test("AC8: keeps the group id and name, marks it adopted, and saves the recipe of every adopted member", async () => {
     const world = await seedWorld();
 
     const created = await projectionService.create(request(world), ACTOR);
 
-    expect(ResponseProdevProjectionSchema.safeParse(created).success).toBe(true);
-    expect(created).toMatchObject({
-      group_id: world.adoptGroup.id, group_name: GROUP_NAME, group_adopted: true, status: "OPEN", version: 1, member_count: 2,
-      launch_month: 6, launch_year: 2031, horizon: 3, work_order_count: 0, draft_work_order_count: 0, has_forecast: false, created_by: ACTOR,
-    });
-    expect(created.members?.map((member) => [member.fg_code, member.role, member.reference_fg_code, member.fg_created])).toEqual([
-      [world.newMain.code, "MAIN_BOTTLE", world.refMain.code, false],
-      [world.newVial.code, "VIAL", world.refVial.code, false],
-    ]);
-    expect(await salesOf(world.newMain.id)).toEqual([[2031, 3, 15], [2031, 4, 20], [2031, 5, 30]]);
-    expect(await salesOf(world.newVial.id)).toEqual([[2031, 3, 1], [2031, 4, 0], [2031, 5, 3]]);
-    expect(await bomOf(world.newMain.id)).toEqual([[world.rm1.slug, 2], [world.rm2.slug, 1]]);
-    expect(await bomOf(world.newVial.id)).toEqual([[world.rm1.slug, 0.5]]);
-    expect(await prisma.finishGood.count({ where: { code: { contains: PRDV } } })).toBe(5);
+    expect(created).toMatchObject({ group_id: world.adoptGroup.id, group_name: GROUP_NAME, group_adopted: true, member_count: 2 });
+    expect(created.members?.map((member) => [member.sku, member.fg_created])).toEqual([[world.newMain.sku, false], [world.newVial.sku, false]]);
+    const mainLines = await prisma.productionRecipeLine.findMany({ where: { recipe_item_id: world.newMain.id }, orderBy: { id: "asc" } });
+    expect(mainLines.map((line) => [line.component_item_id, Number(line.quantity)])).toEqual([[world.rm1.id, 2], [world.rm2.id, 1]]);
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: world.newMain.id } })).status).toBe("NEW_LAUNCHING");
   });
 
-  test("adds a new FG by code to the adopted group; the adopted FG keep their role, the new FG gets the row role and the group name", async () => {
+  test("adds a new item by SKU to the adopted group; the adopted items keep their role and gender, the new item takes the row role", async () => {
     const world = await seedWorld();
 
     const created = await projectionService.create(request(world, {
       members: [
         ...request(world).members,
-        { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) },
+        { sku: NEW_MAIN_SKU, reference_item_id: world.refVial.id, bom: bom(world) },
       ],
-    }), ACTOR);
-
-    expect(created).toMatchObject({ group_adopted: true, member_count: 3 });
-    const added = await fgByCode(NEW_MAIN_CODE);
-    expect(added).toMatchObject({ name: GROUP_NAME, status: "NEW_LAUNCHING", gender: "UNISEX" });
-    expect(added.forecast_param).toMatchObject({ forecast_group_id: world.adoptGroup.id, forecast_role: "MAIN_BOTTLE" });
-    expect(added.prodev_member?.fg_created).toBe(true);
-    expect((await prisma.prodevProjectionMember.findUniqueOrThrow({ where: { fg_id: world.newMain.id } })).fg_created).toBe(false);
-    expect(await prisma.finishGoodForecastParam.count({ where: { forecast_group_id: world.adoptGroup.id } })).toBe(3);
-  });
-
-  test("N10, BR23: a new FG of an adopted group takes the body gender, not the gender of the group FG", async () => {
-    const world = await seedWorld();
-    await prisma.finishGood.updateMany({ where: { id: { in: [world.newMain.id, world.newVial.id] } }, data: { gender: "WOMEN" } });
-
-    await projectionService.create(request(world, {
       group: { mode: "ADOPT", group_id: world.adoptGroup.id, gender: "MEN" },
-      members: [...request(world).members, { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
     }), ACTOR);
 
-    expect((await fgByCode(NEW_MAIN_CODE)).gender).toBe("MEN");
-    // The adopted FG keep their own gender.
-    expect((await fgByCode(world.newMain.code)).gender).toBe("WOMEN");
-    expect((await fgByCode(world.newVial.code)).gender).toBe("WOMEN");
+    expect(created).toMatchObject({ member_count: 3, group_adopted: true });
+    const added = await prisma.item.findUniqueOrThrow({ where: { sku: NEW_MAIN_SKU }, include: { forecast_params: true } });
+    expect(added).toMatchObject({ name: GROUP_NAME, gender: "MEN", status: "NEW_LAUNCHING" });
+    expect(added.forecast_params[0]).toMatchObject({ forecast_role: "VIAL", forecast_group_id: world.adoptGroup.id });
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: world.newMain.id } })).gender).toBe("UNISEX");
+    expect(created.members?.filter((member) => member.fg_created).map((member) => member.sku)).toEqual([NEW_MAIN_SKU]);
   });
 
-  test("AC2, AB1: an ACTIVE FG in the group makes the group not eligible: 400 and nothing is written", async () => {
+  test("AC8: an ACTIVE item in the group makes the group not adoptable: 400 and nothing is written", async () => {
     const world = await seedWorld();
-    await prisma.finishGood.update({ where: { id: world.newVial.id }, data: { status: "ACTIVE" } });
-    const before = await writeCounts();
+    await prisma.item.update({ where: { id: world.newVial.id }, data: { status: "ACTIVE" } });
 
     await expect(projectionService.create(request(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
 
-    expect(await writeCounts()).toEqual(before);
-    expect(await bomOf(world.newMain.id)).toEqual([]);
+    expect((await writeCounts()).projections).toBe(0);
   });
 
-  test("AC2: a deleted or Others FG in the group makes it not eligible", async () => {
+  test("a group with a trashed or Others item is not adoptable", async () => {
     const world = await seedWorld();
-    const before = await writeCounts();
+    await prisma.item.update({ where: { id: world.newVial.id }, data: { deleted_at: new Date() } });
+    await expect(projectionService.create(request(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    await prisma.item.update({ where: { id: world.newVial.id }, data: { deleted_at: null, is_others: true } });
 
-    for (const data of [{ deleted_at: new Date() }, { is_others: true }]) {
-      await prisma.finishGood.update({ where: { id: world.newVial.id }, data });
-      await expect(projectionService.create(request(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-      await prisma.finishGood.update({ where: { id: world.newVial.id }, data: { deleted_at: null, is_others: false } });
-    }
-
-    expect(await writeCounts()).toEqual(before);
+    await expect(projectionService.create(request(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  test("AC2, AB17: an FG outside the group as an adopted member returns 400", async () => {
+  test("AB2: an item outside the group as an adopted member returns 400 and writes no recipe line", async () => {
     const world = await seedWorld();
-    const before = await writeCounts();
 
     await expect(projectionService.create(request(world, {
-      members: [...request(world).members, { fg_slug: world.newSolo.slug, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
+      members: [
+        { item_id: world.newMain.id, reference_item_id: world.refMain.id, bom: bom(world) },
+        { item_id: world.newSolo.id, reference_item_id: world.refVial.id, bom: bom(world) },
+      ],
     }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
 
-    expect(await writeCounts()).toEqual(before);
+    expect((await writeCounts()).projections).toBe(0);
+    expect(await prisma.productionRecipeLine.count({ where: { recipe_item_id: world.newSolo.id } })).toBe(0);
   });
 
-  test("BR25: an adopted FG that the body leaves out returns 400", async () => {
+  test("an adopted item that the body leaves out returns 400", async () => {
     const world = await seedWorld();
-    const before = await writeCounts();
 
-    await expect(projectionService.create(request(world, { members: [request(world).members[0]!] }), ACTOR))
+    await expect(projectionService.create(request(world, { members: request(world).members.slice(0, 1) }), ACTOR))
       .rejects.toMatchObject({ statusCode: 400 });
-
-    expect(await writeCounts()).toEqual(before);
   });
 
-  test("AC25: a group of 21 FG, an empty group, and an unknown group return 400, 400, and 404", async () => {
+  test("an item id in a new-group body returns 400", async () => {
     const world = await seedWorld();
-    const big = await createGroup("PRDV Big Adopt");
-    const fgs = await prisma.finishGood.createManyAndReturn({
-      data: Array.from({ length: 21 }, (_, index) => ({ code: `BIG${index}-${PRDV}`, slug: `big${index}-${PRDV}`.toLowerCase(), name: "PRDV Big", status: "NEW_LAUNCHING" as const, updated_by: ACTOR })),
-      select: { id: true },
-    });
-    await prisma.finishGoodForecastParam.createMany({ data: fgs.map((fg) => ({ fg_id: fg.id, forecast_group_id: big.id, forecast_role: "SINGLE" as const })) });
-    const empty = await createGroup("PRDV Empty Adopt");
 
-    for (const [group_id, status] of [[big.id, 400], [empty.id, 400], [NEVER_UUID, 404]] as const) {
-      await expect(projectionService.create(request(world, { group: { mode: "ADOPT", group_id, gender: "UNISEX" } }), ACTOR))
-        .rejects.toMatchObject({ statusCode: status });
-    }
+    await expect(projectionService.create(newGroupRequest(world, {
+      members: [{ item_id: world.newSolo.id, reference_item_id: world.refMain.id, bom: bom(world) }],
+    }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(await prisma.productionRecipeLine.count({ where: { recipe_item_id: world.newSolo.id } })).toBe(0);
   });
 
-  test("AC25: a group that a Projection already uses returns 409", async () => {
+  test("a group of 21 items, an empty group, and an unknown group return 400, 400, and 404", async () => {
+    const world = await seedWorld();
+    const big = await createGroup("PRDV Big");
+    await bulkFgItems(21, "NEW_LAUNCHING", "BIG", big.id);
+    const empty = await createGroup("PRDV Empty");
+    const adopt = (group_id: string) => request(world, { group: { mode: "ADOPT", group_id, gender: "UNISEX" } });
+
+    await expect(projectionService.create(adopt(big.id), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(projectionService.create(adopt(empty.id), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(projectionService.create(adopt(NEVER_UUID), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  test("a group that a Projection already uses returns 409", async () => {
     const world = await seedWorld();
     await projectionService.create(request(world), ACTOR);
 
     await expect(projectionService.create(request(world), ACTOR)).rejects.toMatchObject({ statusCode: 409 });
-
-    expect((await writeCounts()).projections).toBe(1);
   });
 
-  test("AB9: two identical parallel adoptions give one Projection and one 409", async () => {
+  test("two identical parallel adoptions give one Projection and one 409", async () => {
     const world = await seedWorld();
 
     const results = await Promise.allSettled([projectionService.create(request(world), ACTOR), projectionService.create(request(world), ACTOR)]);
@@ -456,22 +484,20 @@ describe("create with an adopted group (BR1, BR25)", () => {
     const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
     expect(rejected).toHaveLength(1);
     expect(rejected[0]!.reason).toMatchObject({ statusCode: 409 });
-    const counts = await writeCounts();
-    expect(counts.projections).toBe(1);
-    expect(counts.members).toBe(2);
+    expect((await writeCounts()).members).toBe(2);
   });
 
-  test("AB18: waits for the FG row lock and refuses a group whose FG became ACTIVE meanwhile", async () => {
+  test("waits for the item row lock and refuses a group whose item became ACTIVE meanwhile", async () => {
     const world = await seedWorld();
     let release!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
     let locked!: () => void;
     const lockedSignal = new Promise<void>((resolve) => { locked = resolve; });
     const writer = prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${world.newMain.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${world.newMain.id} FOR UPDATE`;
       locked();
       await released;
-      await tx.finishGood.update({ where: { id: world.newMain.id }, data: { status: "ACTIVE" } });
+      await tx.item.update({ where: { id: world.newMain.id }, data: { status: "ACTIVE" } });
     });
     await lockedSignal;
 
@@ -484,731 +510,399 @@ describe("create with an adopted group (BR1, BR25)", () => {
     expect(await outcome).toBe("failed:400");
     expect((await writeCounts()).projections).toBe(0);
   });
-});
 
-describe("create, shared rules (BR2, BR15)", () => {
-  test("gives each FG its own sales copy when two share one reference FG (BR2)", async () => {
+  test("gives each item its own sales copy when two share one reference item", async () => {
     const world = await seedWorld();
 
-    await projectionService.create(request(world, {
+    const created = await projectionService.create(request(world, {
       members: [
-        { fg_slug: world.newMain.slug, reference_fg_slug: world.refMain.slug, bom: bom(world) },
-        { fg_slug: world.newVial.slug, reference_fg_slug: world.refMain.slug, bom: [{ rm_slug: world.rm2.slug, quantity: 1 }] },
+        { item_id: world.newMain.id, reference_item_id: world.refMain.id, bom: bom(world) },
+        { item_id: world.newVial.id, reference_item_id: world.refMain.id, bom: bom(world) },
       ],
     }), ACTOR);
 
-    expect(await salesOf(world.newMain.id)).toEqual([[2031, 3, 15], [2031, 4, 20], [2031, 5, 30]]);
-    expect(await salesOf(world.newVial.id)).toEqual([[2031, 3, 15], [2031, 4, 20], [2031, 5, 30]]);
+    const sales = await projectionService.salesCopies(created.id);
+    expect(sales.members.map((member) => member.months.map((month) => month.qty))).toEqual([[15, 20, 30], [15, 20, 30]]);
   });
 
-  test("replaces an existing BOM of an adopted FG (BR15)", async () => {
+  test("replaces an existing recipe of an adopted item", async () => {
     const world = await seedWorld();
-    await setRecipe(world.newMain.id, [{ rm_id: world.rm2.id, quantity: 9 }]);
+    await setItemRecipe(world.newMain.id, [{ component_item_id: world.rm2.id, quantity: 9 }]);
 
     await projectionService.create(request(world), ACTOR);
 
-    expect(await bomOf(world.newMain.id)).toEqual([[world.rm1.slug, 2], [world.rm2.slug, 1]]);
+    const lines = await prisma.productionRecipeLine.findMany({ where: { recipe_item_id: world.newMain.id } });
+    expect(lines.map((line) => [line.component_item_id, Number(line.quantity)]).sort()).toEqual([[world.rm1.id, 2], [world.rm2.id, 1]].sort());
+    expect(await prisma.productionRecipe.count({ where: { item_id: world.newMain.id } })).toBe(1);
   });
 
-  test("refuses the same FG in two rows with 400 (BR1)", async () => {
+  test("refuses the same item in two rows with 400", async () => {
     const world = await seedWorld();
-    const member = { fg_slug: world.newMain.slug, reference_fg_slug: world.refMain.slug, bom: bom(world) };
+    const first = request(world).members[0]!;
 
-    await expect(projectionService.create(request(world, { members: [member, { ...member, reference_fg_slug: world.refVial.slug }] }), ACTOR))
-      .rejects.toMatchObject({ statusCode: 400 });
-
-    expect((await writeCounts()).projections).toBe(0);
-  });
-
-  test("refuses a member without a usable reference FG with 400 and rolls everything back (BR2, AC29)", async () => {
-    const world = await seedWorld();
-    const discontinued = await createFg({ code: fgCode("OLDREF"), name: "PRDV OLD REF", status: "DISCONTINUE" });
-    const before = await writeCounts();
-
-    for (const reference of ["prdv-no-such-reference", discontinued.slug, world.newSolo.slug]) {
-      await expect(projectionService.create(request(world, {
-        members: [
-          { fg_slug: world.newMain.slug, reference_fg_slug: world.refMain.slug, bom: bom(world) },
-          { fg_slug: world.newVial.slug, reference_fg_slug: reference, bom: bom(world) },
-        ],
-      }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    }
-
-    expect(await writeCounts()).toEqual(before);
-    expect(await bomOf(world.newMain.id)).toEqual([]);
-  });
-
-  test("refuses a reference FG of another group or without a group with 400 and writes nothing (BR2)", async () => {
-    const world = await seedWorld();
-    const otherGroup = await createGroup("PRDV Ref Other");
-    const otherRef = await createFg({ code: fgCode("OTHREF"), name: "PRDV OTHER REF", status: "ACTIVE", group_id: otherGroup.id, role: "MAIN_BOTTLE" });
-    const ungroupedRef = await createFg({ code: fgCode("UNGREF"), name: "PRDV UNGROUPED REF", status: "FAVOURITE" });
-    const before = await writeCounts();
-
-    for (const reference of [otherRef.slug, ungroupedRef.slug]) {
-      await expect(projectionService.create(request(world, {
-        members: [
-          { fg_slug: world.newMain.slug, reference_fg_slug: world.refMain.slug, bom: bom(world) },
-          { fg_slug: world.newVial.slug, reference_fg_slug: reference, bom: bom(world) },
-        ],
-      }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    }
-
-    expect(await writeCounts()).toEqual(before);
-    expect(await bomOf(world.newMain.id)).toEqual([]);
-  });
-
-  test("refuses an unknown reference group and a BOM with an unknown or Others RM with 400", async () => {
-    const world = await seedWorld();
-    const others = await createRm("w-others", { is_others: true });
-    const before = await writeCounts();
-
-    await expect(projectionService.create(request(world, { reference_group_id: NEVER_UUID }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    for (const rmSlug of ["prdv-no-such-rm", others.slug]) {
-      await expect(projectionService.create(request(world, {
-        members: [
-          { fg_slug: world.newMain.slug, reference_fg_slug: world.refMain.slug, bom: [{ rm_slug: rmSlug, quantity: 1 }] },
-          request(world).members[1]!,
-        ],
-      }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-      await expect(projectionService.create(newGroupRequest(world, {
-        members: [{ code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: [{ rm_slug: rmSlug, quantity: 1 }] }],
-      }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    }
-
-    expect(await writeCounts()).toEqual(before);
+    await expect(projectionService.create(request(world, { members: [first, first] }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 
-type EnqueueLogMeta = { fgId: string; error: string };
-const isEnqueueLogMeta = (value: unknown): value is EnqueueLogMeta =>
-  typeof value === "object" && value !== null && "fgId" in value && "error" in value;
-/** The meta objects of the logger calls that name an FG. */
-const loggedMeta = (calls: unknown[][]): EnqueueLogMeta[] => calls.flatMap(([, meta]) => (isEnqueueLogMeta(meta) ? [meta] : []));
-
-describe("create, the FG sheet sync after commit (BR27, N5)", () => {
-  test("queues one upsert per created FG and none for an adopted FG", async () => {
-    const world = await seedWorld();
-    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockResolvedValue(undefined);
-
-    await projectionService.create(request(world, {
-      members: [...request(world).members, { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
+describe("update (BR7, BR17, AC23, AB2)", () => {
+  async function seedCreated(world: World) {
+    return projectionService.create(newGroupRequest(world, {
+      members: [
+        { sku: NEW_MAIN_SKU, reference_item_id: world.refMain.id, bom: bom(world) },
+        { sku: NEW_VIAL_SKU, reference_item_id: world.refVial.id, bom: bom(world) },
+      ],
     }), ACTOR);
-    const calls = enqueue.mock.calls.map(([payload]) => payload);
-    enqueue.mockRestore();
-
-    expect(calls).toEqual([{ action: "upsert", fgId: (await fgByCode(NEW_MAIN_CODE)).id }]);
+  }
+  const updateBody = (world: World, created: { version: number }, overrides: Record<string, unknown> = {}) => ({
+    group: { mode: "NEW" as const, name: NEW_GROUP_NAME, abbreviation: "NWG", gender: "WOMEN" as const },
+    reference_group_id: world.referenceGroup.id,
+    ...LAUNCH,
+    horizon: 3,
+    members: [
+      { item_id: "", reference_item_id: world.refMain.id, bom: bom(world) },
+    ],
+    version: created.version,
+    ...overrides,
   });
+  const byId = async (sku: string) => prisma.item.findUniqueOrThrow({ where: { sku }, select: { id: true } });
 
-  test("AC30: with the queue down the create still returns, keeps the FG, and logs each enqueue error with the FG id", async () => {
+  test("replaces the recipe of a member and bumps the version", async () => {
     const world = await seedWorld();
-    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockRejectedValue(new Error("queue down"));
-    const log = spyOn(logger, "error");
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
+    const vial = await byId(NEW_VIAL_SKU);
 
-    const created = await projectionService.create(newGroupRequest(world), ACTOR);
-    await Bun.sleep(20);
-    const logged = loggedMeta(log.mock.calls);
-    enqueue.mockRestore();
-    log.mockRestore();
-
-    expect(created.member_count).toBe(2);
-    const ids = (await prisma.finishGood.findMany({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } }, select: { id: true } })).map((fg) => fg.id).sort();
-    expect(ids).toHaveLength(2);
-    expect(logged.map((meta) => meta.fgId).sort()).toEqual(ids);
-    expect(logged.every((meta) => meta.error === "queue down")).toBe(true);
-  });
-
-  test("queues nothing when the create fails", async () => {
-    const world = await seedWorld();
-    await createFg({ code: NEW_MAIN_CODE, name: "PRDV TAKEN ONE" });
-    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockResolvedValue(undefined);
-
-    await expect(projectionService.create(newGroupRequest(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    enqueue.mockRestore();
-
-    expect(enqueue).not.toHaveBeenCalled();
-  });
-});
-
-describe("update", () => {
-  const createBase = async () => {
-    const world = await seedWorld();
-    const created = await projectionService.create(request(world), ACTOR);
-    return { world, created };
-  };
-
-  test("replaces the BOM of a member and bumps the version (BR15, AC18)", async () => {
-    const { world, created } = await createBase();
-
-    const { projection: updated } = await projectionService.update(created.id, {
-      ...request(world),
-      version: 1,
+    const changed = await projectionService.update(created.id, updateBody(world, created, {
       members: [
-        { fg_slug: world.newMain.slug, reference_fg_slug: world.refMain.slug, bom: [{ rm_slug: world.rm1.slug, quantity: 5 }] },
-        { fg_slug: world.newVial.slug, reference_fg_slug: world.refVial.slug, bom: [{ rm_slug: world.rm1.slug, quantity: 0.5 }] },
+        { item_id: main.id, reference_item_id: world.refMain.id, bom: [{ component_item_id: world.rm2.id, quantity: 7 }] },
+        { item_id: vial.id, reference_item_id: world.refVial.id, bom: bom(world) },
       ],
-    }, ACTOR);
+    }), ACTOR);
 
-    expect(updated.version).toBe(2);
-    expect(updated.updated_by).toBe(ACTOR);
-    expect(await bomOf(world.newMain.id)).toEqual([[world.rm1.slug, 5]]);
+    expect(changed.projection.version).toBe(created.version + 1);
+    const lines = await prisma.productionRecipeLine.findMany({ where: { recipe_item_id: main.id } });
+    expect(lines.map((line) => [line.component_item_id, Number(line.quantity)])).toEqual([[world.rm2.id, 7]]);
   });
 
-  test("keeps copies and forecast rows of a member that did not change", async () => {
-    const { world, created } = await createBase();
-    await addForecast(created.id, world.newMain.id);
+  test("keeps the copies of a member that did not change; a changed reference copies again; a new launch month copies every member again", async () => {
+    const world = await seedWorld();
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
+    const vial = await byId(NEW_VIAL_SKU);
+    const members = (reference: string) => [
+      { item_id: main.id, reference_item_id: world.refMain.id, bom: bom(world) },
+      { item_id: vial.id, reference_item_id: reference, bom: bom(world) },
+    ];
 
-    await projectionService.update(created.id, { ...request(world), version: 1 }, ACTOR);
+    const sameLaunch = await projectionService.update(created.id, updateBody(world, created, { members: members(world.refMain.id) }), ACTOR);
+    const afterReference = await projectionService.salesCopies(sameLaunch.projection.id);
+    expect(afterReference.members.map((member) => [member.sku, member.months.map((month) => month.qty)])).toEqual([
+      [NEW_MAIN_SKU, [15, 20, 30]], [NEW_VIAL_SKU, [15, 20, 30]],
+    ]);
 
-    expect(await prisma.prodevForecast.count({ where: { fg_id: world.newMain.id } })).toBe(1);
-    expect(await salesOf(world.newMain.id)).toEqual([[2031, 3, 15], [2031, 4, 20], [2031, 5, 30]]);
+    const later = await projectionService.update(created.id, updateBody(world, sameLaunch.projection, { launch_month: 7, members: members(world.refMain.id) }), ACTOR);
+    const afterLaunch = await projectionService.salesCopies(later.projection.id);
+    expect(afterLaunch.members.map((member) => member.months.map((month) => [month.month, month.qty]))).toEqual([
+      [[4, 20], [5, 30], [6, 40]], [[4, 20], [5, 30], [6, 40]],
+    ]);
   });
 
-  test("a changed reference copies again and clears that member's forecast (BR3)", async () => {
-    const { world, created } = await createBase();
-    await addForecast(created.id, world.newMain.id);
-    await addForecast(created.id, world.newVial.id);
+  test("a changed launch month or horizon deletes the forecast rows so a new run is needed", async () => {
+    const world = await seedWorld();
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
+    const vial = await byId(NEW_VIAL_SKU);
+    await prisma.prodevForecast.create({
+      data: { projection_id: created.id, item_id: main.id, year: 2031, month: 6, model_used: "LINEAR_REGRESSION", base_forecast: 5, final_forecast: 5 },
+    });
+    const members = [
+      { item_id: main.id, reference_item_id: world.refMain.id, bom: bom(world) },
+      { item_id: vial.id, reference_item_id: world.refVial.id, bom: bom(world) },
+    ];
 
-    await projectionService.update(created.id, {
-      ...request(world),
-      version: 1,
-      members: [
-        request(world).members[0]!,
-        { fg_slug: world.newVial.slug, reference_fg_slug: world.refMain.slug, bom: [{ rm_slug: world.rm1.slug, quantity: 0.5 }] },
-      ],
-    }, ACTOR);
+    await projectionService.update(created.id, updateBody(world, created, { members, horizon: 4 }), ACTOR);
 
-    expect(await salesOf(world.newVial.id)).toEqual([[2031, 3, 15], [2031, 4, 20], [2031, 5, 30]]);
-    expect(await prisma.prodevForecast.count({ where: { fg_id: world.newVial.id } })).toBe(0);
-    expect(await prisma.prodevForecast.count({ where: { fg_id: world.newMain.id } })).toBe(1);
-  });
-
-  test("a changed launch month copies every member again and deletes the forecast rows (BR3)", async () => {
-    const { world, created } = await createBase();
-    await addForecast(created.id, world.newMain.id);
-
-    await projectionService.update(created.id, { ...request(world), version: 1, launch_month: 8 }, ACTOR);
-
-    // New window: May, June, July 2031.
-    expect(await salesOf(world.newMain.id)).toEqual([[2031, 5, 30], [2031, 6, 40], [2031, 7, 50]]);
     expect(await prisma.prodevForecast.count({ where: { projection_id: created.id } })).toBe(0);
   });
 
-  test("a changed horizon deletes the forecast rows so a new run is needed", async () => {
-    const { world, created } = await createBase();
-    await addForecast(created.id, world.newMain.id);
+  test("AC23: an edit that removes a created member moves only that item to Trash and clears its group", async () => {
+    const world = await seedWorld();
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
 
-    const { projection: updated } = await projectionService.update(created.id, { ...request(world), version: 1, horizon: 6 }, ACTOR);
+    const changed = await projectionService.update(created.id, updateBody(world, created, {
+      members: [{ item_id: main.id, reference_item_id: world.refMain.id, bom: bom(world) }],
+    }), ACTOR);
 
-    expect(updated.horizon).toBe(6);
-    expect(updated.has_forecast).toBe(false);
+    expect(memberSkus(changed.projection)).toEqual([NEW_MAIN_SKU]);
+    expect(changed.trashedSkus).toEqual([NEW_VIAL_SKU]);
+    const vial = await prisma.item.findUniqueOrThrow({ where: { sku: NEW_VIAL_SKU }, include: { forecast_params: true } });
+    expect(vial.deleted_at).not.toBeNull();
+    expect(vial.forecast_params[0]).toMatchObject({ forecast_group_id: null, forecast_role: null });
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: main.id } })).deleted_at).toBeNull();
+    expect(await prisma.prodevProjectionMember.count({ where: { projection_id: created.id } })).toBe(1);
   });
 
-  test("refuses a reference FG of another group or without a group on edit (BR2)", async () => {
-    const { world, created } = await createBase();
-    const otherGroup = await createGroup("PRDV Ref Other");
-    const otherRef = await createFg({ code: fgCode("OTHREF"), name: "PRDV OTHER REF", status: "ACTIVE", group_id: otherGroup.id, role: "MAIN_BOTTLE" });
-    const ungroupedRef = await createFg({ code: fgCode("UNGREF"), name: "PRDV UNGROUPED REF", status: "FAVOURITE" });
-    const before = await writeCounts();
-
-    for (const reference of [otherRef.slug, ungroupedRef.slug]) {
-      await expect(projectionService.update(created.id, {
-        ...request(world), version: 1,
-        members: [{ ...request(world).members[0]!, reference_fg_slug: reference }, request(world).members[1]!],
-      }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    }
-
-    expect(await writeCounts()).toEqual(before);
-    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(1);
-  });
-
-  test("refuses a stale version with 409 and writes nothing (AB6, BR22)", async () => {
-    const { world, created } = await createBase();
-    await projectionService.update(created.id, { ...request(world), version: 1, horizon: 4 }, ACTOR);
-
-    await expect(projectionService.update(created.id, { ...request(world), version: 1, horizon: 9 }, ACTOR))
-      .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
-
-    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: created.id } })).horizon).toBe(4);
-  });
-
-  test("refuses an edit of a FINISHED Projection with 409 and an unknown id with 404 (BR16, BR18)", async () => {
-    const { world, created } = await createBase();
-    await prisma.prodevProjection.update({ where: { id: created.id }, data: { status: "FINISHED" } });
-
-    await expect(projectionService.update(created.id, { ...request(world), version: 1 }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
-    await expect(projectionService.update(NEVER_UUID, { ...request(world), version: 1 }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
-  });
-
-  test("two parallel edits with the same version give one success and one 409", async () => {
-    const { world, created } = await createBase();
-
-    const results = await Promise.allSettled([
-      projectionService.update(created.id, { ...request(world), version: 1, horizon: 4 }, ACTOR),
-      projectionService.update(created.id, { ...request(world), version: 1, horizon: 5 }, ACTOR),
-    ]);
-
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-    expect(rejected?.reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
-    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(2);
-  });
-});
-
-/** A Projection that adopts `GROUP_NAME` (2 FG) and adds one new FG by code: 2 adopted members and 1 created member. */
-const createMixed = async () => {
-  const world = await seedWorld();
-  const created = await projectionService.create(request(world, {
-    members: [...request(world).members, { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
-  }), ACTOR);
-  return { world, created, createdFg: await fgByCode(NEW_MAIN_CODE) };
-};
-
-/** The saved members of a detail as edit rows, so an edit can drop one of them. */
-const savedRows = (world: World, detail: { members?: Array<{ fg_slug: string; reference_fg_slug: string }> }, without: string[] = []) =>
-  (detail.members ?? []).filter((member) => !without.includes(member.fg_slug)).map((member) => ({
-    fg_slug: member.fg_slug, reference_fg_slug: member.reference_fg_slug, bom: bom(world),
-  }));
-
-describe("edit and delete of created FG (BR17, BR25, BR26, N6)", () => {
-  test("AC26: an edit that removes a created member soft deletes only that FG", async () => {
-    const { world, created, createdFg } = await createMixed();
-    await addForecast(created.id, createdFg.id);
-
-    const outcome = await projectionService.update(created.id, {
-      ...request(world), version: 1, members: savedRows(world, created, [createdFg.slug]),
-    }, ACTOR);
-
-    expect(outcome.projection.member_count).toBe(2);
-    expect(outcome.deletedFgCodes).toEqual([NEW_MAIN_CODE]);
-    const removed = await fgByCode(NEW_MAIN_CODE);
-    expect(removed.deleted_at).not.toBeNull();
-    expect(removed.updated_by).toBe(ACTOR);
-    expect(removed.forecast_param?.forecast_group_id).toBeNull();
-    expect(await prisma.prodevProjectionMember.count({ where: { fg_id: createdFg.id } })).toBe(0);
-    expect(await salesOf(createdFg.id)).toEqual([]);
-    expect(await prisma.prodevForecast.count({ where: { fg_id: createdFg.id } })).toBe(0);
-    expect(await bomOf(createdFg.id)).toEqual([[world.rm1.slug, 1]]);
-    for (const adopted of [world.newMain, world.newVial]) {
-      const stored = await fgByCode(adopted.code);
-      expect(stored).toMatchObject({ deleted_at: null, status: "NEW_LAUNCHING" });
-      expect(stored.forecast_param?.forecast_group_id).toBe(world.adoptGroup.id);
-    }
-  });
-
-  test("AB19: an edit that removes an adopted FG returns 400 and soft deletes nothing", async () => {
-    const { world, created, createdFg } = await createMixed();
-    const before = await writeCounts();
-
-    await expect(projectionService.update(created.id, {
-      ...request(world), version: 1, members: savedRows(world, created, [world.newMain.slug]),
-    }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-
-    expect(await writeCounts()).toEqual(before);
-    expect((await fgByCode(NEW_MAIN_CODE)).deleted_at).toBeNull();
-    expect((await fgByCode(world.newMain.code)).deleted_at).toBeNull();
-    expect(await prisma.prodevProjectionMember.count({ where: { fg_id: { in: [world.newMain.id, createdFg.id] } } })).toBe(2);
-    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(1);
-  });
-
-  test("an edit adds a new FG by code with its own copy, BOM, role, and the group name", async () => {
+  test("AC23: an edit that removes an adopted member returns 400 and trashes nothing", async () => {
     const world = await seedWorld();
     const created = await projectionService.create(request(world), ACTOR);
 
-    const outcome = await projectionService.update(created.id, {
-      ...request(world), version: 1,
+    await expect(projectionService.update(created.id, updateBody(world, created, {
+      group: { mode: "ADOPT", group_id: world.adoptGroup.id, gender: "UNISEX" },
+      members: [{ item_id: world.newMain.id, reference_item_id: world.refMain.id, bom: bom(world) }],
+    }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: world.newVial.id } })).deleted_at).toBeNull();
+    expect(await prisma.prodevProjectionMember.count({ where: { projection_id: created.id } })).toBe(2);
+  });
+
+  test("an edit adds a new item by SKU with its own copy, recipe, role, and the group name", async () => {
+    const world = await seedWorld();
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
+    const vial = await byId(NEW_VIAL_SKU);
+    const extraSku = itemSku("EXTRA");
+
+    const changed = await projectionService.update(created.id, updateBody(world, created, {
+      group: { mode: "NEW", name: NEW_GROUP_NAME, abbreviation: "NWG", gender: "MEN" },
       members: [
-        ...savedRows(world, created),
-        { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: [{ rm_slug: world.rm2.slug, quantity: 3 }] },
+        { item_id: main.id, reference_item_id: world.refMain.id, bom: bom(world) },
+        { item_id: vial.id, reference_item_id: world.refVial.id, bom: bom(world) },
+        { sku: extraSku, reference_item_id: world.refVial.id, bom: bom(world, 4) },
       ],
-    }, ACTOR);
+    }), ACTOR);
 
-    expect(outcome.projection.member_count).toBe(3);
-    expect(outcome.createdFgCodes).toEqual([NEW_VIAL_CODE]);
-    const added = await fgByCode(NEW_VIAL_CODE);
-    expect(added).toMatchObject({ name: GROUP_NAME, status: "NEW_LAUNCHING" });
-    expect(added.forecast_param).toMatchObject({ forecast_group_id: world.adoptGroup.id, forecast_role: "VIAL" });
-    expect(added.prodev_member?.fg_created).toBe(true);
-    expect(await salesOf(added.id)).toEqual([[2031, 3, 1], [2031, 4, 0], [2031, 5, 3]]);
-    expect(await bomOf(added.id)).toEqual([[world.rm2.slug, 3]]);
-    expect(outcome.projection.members?.find((member) => member.fg_code === NEW_VIAL_CODE)?.fg_created).toBe(true);
+    expect(changed.createdSkus).toEqual([extraSku]);
+    const extra = await prisma.item.findUniqueOrThrow({ where: { sku: extraSku }, include: { forecast_params: true } });
+    expect(extra).toMatchObject({ name: NEW_GROUP_NAME, gender: "MEN", status: "NEW_LAUNCHING" });
+    expect(extra.forecast_params[0]).toMatchObject({ forecast_role: "VIAL", forecast_group_id: created.group_id });
+    const sales = await projectionService.salesCopies(created.id);
+    expect(sales.members.find((member) => member.sku === extraSku)?.months.map((month) => month.qty)).toEqual([1, 0, 3]);
+    // The body gender applies to the item this edit adds only; saved items keep theirs.
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: main.id } })).gender).toBe("WOMEN");
   });
 
-  test("a taken code on edit returns 400 with the row path and writes nothing", async () => {
+  test("AB2: an edit that names an item that is not a member returns 400 and writes no recipe line", async () => {
     const world = await seedWorld();
-    const created = await projectionService.create(request(world), ACTOR);
-    await createFg({ code: NEW_VIAL_CODE, name: "PRDV TAKEN", deleted: true });
-    const before = await writeCounts();
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
+    const vial = await byId(NEW_VIAL_SKU);
 
-    await expect(projectionService.update(created.id, {
-      ...request(world), version: 1,
-      members: [...savedRows(world, created), { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: bom(world) }],
-    }, ACTOR)).rejects.toMatchObject({ statusCode: 400, details: [{ path: ["members", 2, "code"] }] });
+    await expect(projectionService.update(created.id, updateBody(world, created, {
+      members: [
+        { item_id: main.id, reference_item_id: world.refMain.id, bom: bom(world) },
+        { item_id: vial.id, reference_item_id: world.refVial.id, bom: bom(world) },
+        { item_id: world.newSolo.id, reference_item_id: world.refVial.id, bom: bom(world) },
+      ],
+    }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
 
-    expect(await writeCounts()).toEqual(before);
+    expect(await prisma.productionRecipeLine.count({ where: { recipe_item_id: world.newSolo.id } })).toBe(0);
   });
 
-  test("an edit that names an FG slug that is not a member returns 400", async () => {
+  test("a taken SKU on edit returns 400 with the row path and writes nothing", async () => {
     const world = await seedWorld();
-    const created = await projectionService.create(request(world), ACTOR);
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
+    const vial = await byId(NEW_VIAL_SKU);
     const before = await writeCounts();
 
-    await expect(projectionService.update(created.id, {
-      ...request(world), version: 1,
-      members: [...savedRows(world, created), { fg_slug: world.newSolo.slug, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
-    }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(projectionService.update(created.id, updateBody(world, created, {
+      members: [
+        { item_id: main.id, reference_item_id: world.refMain.id, bom: bom(world) },
+        { item_id: vial.id, reference_item_id: world.refVial.id, bom: bom(world) },
+        { sku: world.newSolo.sku, reference_item_id: world.refVial.id, bom: bom(world) },
+      ],
+    }), ACTOR)).rejects.toMatchObject({ statusCode: 400, details: [{ path: ["members", 2, "sku"] }] });
 
     expect(await writeCounts()).toEqual(before);
   });
 
   test("the group mode cannot change on edit: 400 and nothing is written", async () => {
     const world = await seedWorld();
-    const adopted = await projectionService.create(request(world), ACTOR);
-    const other = await createGroup("PRDV World Other Group");
-    await createFg({ code: fgCode("OTHERGRP"), name: "PRDV OTHER GRP", group_id: other.id, role: "SINGLE" });
-    const before = await writeCounts();
-
-    for (const group of [
-      { mode: "NEW" as const, name: "PRDV World Switched", abbreviation: "SWI", gender: "MEN" as const },
-      { mode: "ADOPT" as const, group_id: other.id, gender: "UNISEX" as const },
-    ]) {
-      await expect(projectionService.update(adopted.id, { ...request(world), version: 1, group }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-    }
-    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
-    await expect(projectionService.update(fresh.id, {
-      ...newGroupRequest(world), version: 1, group: { mode: "ADOPT", group_id: other.id, gender: "UNISEX" }, members: savedRows(world, fresh),
-    }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-
-    expect((await writeCounts()).groups).toBe(before.groups + 1);
-    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: adopted.id } })).version).toBe(1);
-  });
-
-  test("a new group takes a new name on edit; an adopted group keeps its name", async () => {
-    const world = await seedWorld();
-    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
-
-    await projectionService.update(fresh.id, {
-      ...newGroupRequest(world), version: 1,
-      group: { mode: "NEW", name: "PRDV World Renamed", abbreviation: "NWG", gender: "WOMEN" },
-      members: savedRows(world, fresh),
-    }, ACTOR);
-
-    const group = await prisma.forecastGroup.findUniqueOrThrow({ where: { id: fresh.group_id } });
-    expect([group.name, group.name_key]).toEqual(["PRDV World Renamed", "PRDV WORLD RENAMED"]);
-  });
-
-  test("N10: an edit keeps a saved, created member sent by fg_slug; the FG stays live and created", async () => {
-    const { world, created, createdFg } = await createMixed();
-    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockResolvedValue(undefined);
-
-    const outcome = await projectionService.update(created.id, { ...request(world), version: 1, members: savedRows(world, created) }, ACTOR);
-    const calls = enqueue.mock.calls.length;
-    enqueue.mockRestore();
-
-    expect(outcome.projection.member_count).toBe(3);
-    expect(outcome.createdFgCodes).toEqual([]);
-    expect(outcome.deletedFgCodes).toEqual([]);
-    expect(calls).toBe(0);
-    const kept = await fgByCode(NEW_MAIN_CODE);
-    expect(kept.deleted_at).toBeNull();
-    expect(kept.prodev_member?.fg_created).toBe(true);
-    expect(await bomOf(createdFg.id)).toEqual([[world.rm1.slug, 1]]);
-  });
-
-  test("N10: an edit gives its body gender to the FG it adds only; saved FG keep theirs", async () => {
-    const { world, created, createdFg } = await createMixed();
-    await prisma.finishGood.update({ where: { id: createdFg.id }, data: { gender: "WOMEN" } });
-
-    await projectionService.update(created.id, {
-      ...request(world), version: 1,
-      group: { mode: "ADOPT", group_id: world.adoptGroup.id, gender: "MEN" },
-      members: [...savedRows(world, created), { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: bom(world) }],
-    }, ACTOR);
-
-    expect((await fgByCode(NEW_VIAL_CODE)).gender).toBe("MEN");
-    expect((await fgByCode(NEW_MAIN_CODE)).gender).toBe("WOMEN");
-    expect((await fgByCode(world.newMain.code)).gender).toBe("UNISEX");
-  });
-
-  test("the sheet delete is queued after commit for each soft-deleted FG and never for an adopted FG; an added FG is queued as an upsert", async () => {
-    const { world, created, createdFg } = await createMixed();
-    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockResolvedValue(undefined);
-
-    await projectionService.update(created.id, { ...request(world), version: 1, members: [
-      ...savedRows(world, created, [createdFg.slug]),
-      { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: bom(world) },
-    ] }, ACTOR);
-    const calls = enqueue.mock.calls.map(([payload]) => payload);
-    enqueue.mockRestore();
-
-    expect(calls).toHaveLength(2);
-    expect(calls).toContainEqual({ action: "delete", fgId: createdFg.id });
-    expect(calls).toContainEqual({ action: "upsert", fgId: (await fgByCode(NEW_VIAL_CODE)).id });
-  });
-
-  test("BR27: with the queue down an edit that soft deletes an FG still returns, keeps the change, and logs the error with the FG id", async () => {
-    const { world, created, createdFg } = await createMixed();
-    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockRejectedValue(new Error("queue down"));
-    const log = spyOn(logger, "error");
-
-    const outcome = await projectionService.update(created.id, { ...request(world), version: 1, members: savedRows(world, created, [createdFg.slug]) }, ACTOR);
-    await Bun.sleep(20);
-    const logged = loggedMeta(log.mock.calls);
-    enqueue.mockRestore();
-    log.mockRestore();
-
-    expect(outcome.projection.member_count).toBe(2);
-    expect((await fgByCode(NEW_MAIN_CODE)).deleted_at).not.toBeNull();
-    expect(logged.map((meta) => meta.fgId)).toEqual([createdFg.id]);
-  });
-
-  test("a stale version on edit returns 409 and soft deletes nothing", async () => {
-    const { world, created, createdFg } = await createMixed();
-
-    await expect(projectionService.update(created.id, { ...request(world), version: 9, members: savedRows(world, created, [createdFg.slug]) }, ACTOR))
-      .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
-
-    expect((await fgByCode(NEW_MAIN_CODE)).deleted_at).toBeNull();
-  });
-
-  test("AC26: a delete soft deletes the created FG, clears their group, and keeps the adopted group with its FG", async () => {
-    const { world, created, createdFg } = await createMixed();
-    await addForecast(created.id, createdFg.id);
-    await prisma.prodevRecommendationCorrection.create({ data: { projection_id: created.id, rm_id: world.rm1.id, quantity: 5, created_by: ACTOR } });
-
-    const result = await projectionService.destroy(created.id, ACTOR);
-
-    expect(result.deletedFgCodes).toEqual([NEW_MAIN_CODE]);
-    expect(await prisma.prodevProjection.count({ where: { id: created.id } })).toBe(0);
-    expect(await prisma.prodevSalesCopy.count()).toBe(0);
-    expect(await prisma.prodevForecast.count()).toBe(0);
-    expect(await prisma.prodevRecommendationCorrection.count()).toBe(0);
-    const removed = await fgByCode(NEW_MAIN_CODE);
-    expect(removed.deleted_at).not.toBeNull();
-    expect(removed.updated_by).toBe(ACTOR);
-    expect(removed.forecast_param?.forecast_group_id).toBeNull();
-    expect(await bomOf(createdFg.id)).toEqual([[world.rm1.slug, 1]]);
-    expect(await prisma.forecastGroup.count({ where: { id: world.adoptGroup.id } })).toBe(1);
-    for (const adopted of [world.newMain, world.newVial]) {
-      const stored = await fgByCode(adopted.code);
-      expect(stored).toMatchObject({ deleted_at: null, status: "NEW_LAUNCHING" });
-      expect(stored.forecast_param).toMatchObject({ forecast_group_id: world.adoptGroup.id, forecast_role: expect.any(String) });
-    }
-  });
-
-  test("AC26: a delete of a new group soft deletes its created FG and removes the group", async () => {
-    const world = await seedWorld();
-    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
-
-    const result = await projectionService.destroy(fresh.id, ACTOR);
-
-    expect(result.deletedFgCodes.sort()).toEqual([NEW_MAIN_CODE, NEW_VIAL_CODE].sort());
-    expect(await prisma.forecastGroup.count({ where: { id: fresh.group_id } })).toBe(0);
-    for (const code of [NEW_MAIN_CODE, NEW_VIAL_CODE]) {
-      const stored = await fgByCode(code);
-      expect(stored.deleted_at).not.toBeNull();
-      expect(stored.forecast_param?.forecast_group_id).toBeNull();
-    }
-    // The code stays taken over a deleted FG (BR24).
-    await expect(projectionService.create(newGroupRequest(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-  });
-
-  test("the sheet delete is queued after the commit of a delete, one per created FG; the adopted FG are never queued", async () => {
-    const { created, createdFg } = await createMixed();
-    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockResolvedValue(undefined);
-
-    await projectionService.destroy(created.id, ACTOR);
-    const calls = enqueue.mock.calls.map(([payload]) => payload);
-    enqueue.mockRestore();
-
-    expect(calls).toEqual([{ action: "delete", fgId: createdFg.id }]);
-  });
-
-  test("BR27: with the queue down a delete still returns and logs each enqueue error with the FG id", async () => {
-    const world = await seedWorld();
-    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
-    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockRejectedValue(new Error("queue down"));
-    const log = spyOn(logger, "error");
-
-    const result = await projectionService.destroy(fresh.id, ACTOR);
-    await Bun.sleep(20);
-    const logged = loggedMeta(log.mock.calls);
-    enqueue.mockRestore();
-    log.mockRestore();
-
-    expect(result.message).toBeString();
-    expect(await prisma.prodevProjection.count({ where: { id: fresh.id } })).toBe(0);
-    const ids = (await prisma.finishGood.findMany({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } }, select: { id: true } })).map((fg) => fg.id).sort();
-    expect(logged.map((meta) => meta.fgId).sort()).toEqual(ids);
-  });
-
-  test("a refused delete soft deletes nothing: a Work Order exists", async () => {
-    const { world, created } = await createMixed();
-    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, source: "PRODEV", prodev_projection_id:created.id } });
-
-    await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
-
-    expect((await fgByCode(NEW_MAIN_CODE)).deleted_at).toBeNull();
-  });
-});
-
-describe("detail flags (AC24, AC26)", () => {
-  test("returns group_adopted and fg_created per member", async () => {
-    const { created } = await createMixed();
-
-    const detail = await projectionService.detail(created.id);
-
-    expect(detail.group_adopted).toBe(true);
-    expect(detail.members?.map((member) => [member.fg_code, member.fg_created])).toEqual([
-      [NEW_MAIN_CODE, true], [`PP100E-${PRDV}`, false], [`V2E-${PRDV}`, false],
-    ]);
-  });
-
-  test("a new group is not adopted and its members are created", async () => {
-    const world = await seedWorld();
-    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
-
-    const detail = await projectionService.detail(fresh.id);
-
-    expect([detail.group_adopted, ...(detail.members ?? []).map((member) => member.fg_created)]).toEqual([false, true, true]);
-  });
-});
-
-describe("detail defaults for the edit modal (N10, BR24)", () => {
-  const MGB_MAIN = `PW110E-MGB-${PRDV}`;
-  const MGB_VIAL = `V2E-MGB-${PRDV}`;
-  const mgbRequest = (world: World) => newGroupRequest(world, {
-    members: [
-      { code: MGB_MAIN, reference_fg_slug: world.refMain.slug, bom: bom(world) },
-      { code: MGB_VIAL, reference_fg_slug: world.refVial.slug, bom: bom(world) },
-    ],
-  });
-
-  test("returns the text after the first dash of the lowest member code and the gender of the members", async () => {
-    const world = await seedWorld();
-    const fresh = await projectionService.create(mgbRequest(world), ACTOR);
-
-    const detail = await projectionService.detail(fresh.id);
-
-    expect(detail.members?.map((member) => member.fg_code)).toEqual([MGB_MAIN, MGB_VIAL]);
-    expect(detail.default_abbreviation).toBe(`MGB-${PRDV}`);
-    expect(detail.gender).toBe("WOMEN");
-    expect(ResponseProdevProjectionSchema.safeParse(detail).success).toBe(true);
-  });
-
-  test("the gender is UNISEX when the members tie", async () => {
-    const world = await seedWorld();
-    const fresh = await projectionService.create(mgbRequest(world), ACTOR);
-    await prisma.finishGood.update({ where: { code: MGB_VIAL }, data: { gender: "MEN" } });
-
-    expect((await projectionService.detail(fresh.id)).gender).toBe("UNISEX");
-  });
-
-  test("the gender is the majority of three members", async () => {
-    const { created, createdFg } = await createMixed();
-    await prisma.finishGood.updateMany({ where: { code: { in: [`PP100E-${PRDV}`, `V2E-${PRDV}`] } }, data: { gender: "MEN" } });
-    await prisma.finishGood.update({ where: { id: createdFg.id }, data: { gender: "WOMEN" } });
-
-    expect((await projectionService.detail(created.id)).gender).toBe("MEN");
-  });
-
-  test("the abbreviation is null when no member code has a dash", async () => {
-    const world = await seedWorld();
-    const fresh = await projectionService.create(newGroupRequest(world, {
-      members: [{ code: `NODASH${PRDV}`, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
-    }), ACTOR);
-
-    expect((await projectionService.detail(fresh.id)).default_abbreviation).toBeNull();
-  });
-
-  test("a list item carries neither field", async () => {
-    const world = await seedWorld();
-    await projectionService.create(mgbRequest(world), ACTOR);
-
-    const { items } = await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc", search: "PRDV World" });
-
-    expect(items[0]).not.toHaveProperty("default_abbreviation");
-    expect(items[0]).not.toHaveProperty("gender");
-  });
-});
-
-describe("destroy", () => {
-  test("refuses a delete when a Prodev Work Order exists (BR17)", async () => {
-    const world = await seedWorld();
     const created = await projectionService.create(request(world), ACTOR);
-    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, source: "PRODEV", prodev_projection_id:created.id } });
 
-    await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
-
-    expect(await prisma.prodevProjection.count({ where: { id: created.id } })).toBe(1);
-    expect(await prisma.forecastGroup.count({ where: { id: created.group_id } })).toBe(1);
-    expect(await prisma.prodevSalesCopy.count()).toBe(6);
+    await expect(projectionService.update(created.id, updateBody(world, created, {
+      members: [
+        { item_id: world.newMain.id, reference_item_id: world.refMain.id, bom: bom(world) },
+        { item_id: world.newVial.id, reference_item_id: world.refVial.id, bom: bom(world) },
+      ],
+    }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  test("refuses a FINISHED Projection with 409 and an unknown id with 404", async () => {
+  test("a stale version returns 409 and writes nothing; a FINISHED Projection returns 409; an unknown id returns 404", async () => {
     const world = await seedWorld();
-    const created = await projectionService.create(request(world), ACTOR);
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
+    const body = updateBody(world, created, { members: [{ item_id: main.id, reference_item_id: world.refMain.id, bom: bom(world) }] });
+
+    await expect(projectionService.update(created.id, { ...body, version: created.version + 5 }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+    expect(await prisma.prodevProjectionMember.count({ where: { projection_id: created.id } })).toBe(2);
     await prisma.prodevProjection.update({ where: { id: created.id }, data: { status: "FINISHED" } });
+    await expect(projectionService.update(created.id, body, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(projectionService.update(NEVER_UUID, body, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+  });
 
+  test("two parallel edits with the same version give one success and one 409", async () => {
+    const world = await seedWorld();
+    const created = await seedCreated(world);
+    const main = await byId(NEW_MAIN_SKU);
+    const vial = await byId(NEW_VIAL_SKU);
+    const body = updateBody(world, created, {
+      members: [
+        { item_id: main.id, reference_item_id: world.refMain.id, bom: bom(world) },
+        { item_id: vial.id, reference_item_id: world.refVial.id, bom: bom(world) },
+      ],
+    });
+
+    const results = await Promise.allSettled([projectionService.update(created.id, body, ACTOR), projectionService.update(created.id, body, ACTOR)]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    expect(rejected[0]!.reason).toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe("destroy (BR17)", () => {
+  test("AC23: a delete moves the created items to Trash and removes the new group; the adopted group keeps its items", async () => {
+    const world = await seedWorld();
+    const adopted = await projectionService.create(request(world), ACTOR);
+    const created = await projectionService.create(newGroupRequest(world), ACTOR);
+
+    const adoptedResult = await projectionService.destroy(adopted.id, ACTOR);
+    const createdResult = await projectionService.destroy(created.id, ACTOR);
+
+    expect(adoptedResult).toMatchObject({ message: "Proyeksi berhasil dihapus", trashedSkus: [] });
+    expect(createdResult.trashedSkus).toEqual([NEW_MAIN_SKU]);
+    expect((await prisma.item.findUniqueOrThrow({ where: { sku: NEW_MAIN_SKU } })).deleted_at).not.toBeNull();
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: world.newMain.id } })).deleted_at).toBeNull();
+    expect(await prisma.forecastGroup.count({ where: { id: world.adoptGroup.id } })).toBe(1);
+    expect(await prisma.forecastGroup.count({ where: { id: created.group_id } })).toBe(0);
+    expect(await prisma.prodevProjection.count({ where: { id: { in: [adopted.id, created.id] } } })).toBe(0);
+  });
+
+  test("refuses a delete when a Prodev Work Order exists, and a FINISHED or unknown Projection", async () => {
+    const world = await seedWorld();
+    const created = await projectionService.create(request(world), ACTOR);
+    await prisma.rMWorkOrder.create({
+      data: { item_id: world.rm1.id, item_type: "RM", source: "PRODEV", prodev_projection_id: created.id, month: 6, year: 2031, quantity: 5, created_by: ACTOR, updated_by: ACTOR },
+    });
+
+    await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+    await prisma.rMWorkOrder.deleteMany({ where: { prodev_projection_id: created.id } });
+    await prisma.prodevProjection.update({ where: { id: created.id }, data: { status: "FINISHED" } });
     await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
     await expect(projectionService.destroy(NEVER_UUID, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     expect(await prisma.prodevProjection.count({ where: { id: created.id } })).toBe(1);
   });
 });
 
-describe("list and detail", () => {
-  test("lists with counts, filters, sort, and paging", async () => {
-    const world = await seedWorld();
-    const first = await projectionService.create(request(world), ACTOR);
-    const secondGroup = await createGroup("PRDV World Late");
-    const second = await prisma.prodevProjection.create({
-      data: { forecast_group_id: secondGroup.id, reference_group_id: world.referenceGroup.id, launch_month: 1, launch_year: 2032, horizon: 3, status: "FINISHED", created_by: ACTOR },
+describe("old Projections (BR1, AC1, AC28, AB5)", () => {
+  /** An old Projection: its member row has `fg_id` and no `item_id` (finish_goods era). */
+  async function seedOldProjection() {
+    const referenceGroup = await createGroup("PRDV Old Ref");
+    const group = await createGroup("PRDV Old Group");
+    const oldReference = await createFg({ code: fgCode("OLDREF"), name: "PRDV OLD REF", status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
+    const old = await createFg({ code: fgCode("OLD"), name: "PRDV OLD", group_id: group.id, role: "SINGLE" });
+    const projection = await prisma.prodevProjection.create({
+      data: {
+        forecast_group_id: group.id, reference_group_id: referenceGroup.id, launch_month: 6, launch_year: 2031, horizon: 3, created_by: ACTOR,
+        members: { create: [{ fg_id: old.id, reference_fg_id: oldReference.id, fg_created: true }] },
+      },
     });
-    await addForecast(first.id, world.newMain.id);
-    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, source: "PRODEV", prodev_projection_id:first.id } });
-    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm2.id, month: 6, year: 2031, quantity: 10, status: "APPROVED", created_by: ACTOR, source: "PRODEV", prodev_projection_id:first.id } });
+    await prisma.prodevSalesCopy.create({ data: { projection_id: projection.id, fg_id: old.id, year: 2031, month: 5, qty: 7 } });
+    return { projection, group, referenceGroup };
+  }
 
-    const all = await projectionService.list({ page: 1, take: 20, sortBy: "launch", sortOrder: "desc", search: "PRDV World" });
-    const open = await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc", status: "OPEN" });
-    const paged = await projectionService.list({ page: 2, take: 1, sortBy: "launch", sortOrder: "desc", search: "PRDV World" });
+  test("AC28: detail, sales, recipe, edit, and delete of an old Projection return 404 and change nothing", async () => {
+    const world = await seedWorld();
+    const old = await seedOldProjection();
 
-    expect(ResponseProdevProjectionListSchema.safeParse(all).success).toBe(true);
-    expect(all.items.map((item) => item.id)).toEqual([second.id, first.id]);
-    const firstRow = all.items.find((item) => item.id === first.id)!;
-    expect(firstRow).toMatchObject({ member_count: 2, work_order_count: 2, draft_work_order_count: 1, has_forecast: true, group_adopted: true });
-    expect(firstRow.members).toBeUndefined();
-    expect(all.total).toBe(2);
-    expect(open.items.map((item) => item.id)).toEqual([first.id]);
-    expect(paged.items.map((item) => item.id)).toEqual([first.id]);
+    await expect(projectionService.detail(old.projection.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectionService.salesCopies(old.projection.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectionService.memberBoms(old.projection.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectionService.update(old.projection.id, {
+      group: { mode: "NEW", name: "PRDV Old Group", abbreviation: "OLD", gender: "UNISEX" }, reference_group_id: world.referenceGroup.id,
+      ...LAUNCH, horizon: 3, version: 1, members: [{ sku: itemSku("OLDNEW"), reference_item_id: world.refMain.id, bom: bom(world) }],
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectionService.destroy(old.projection.id, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await prisma.prodevProjection.count({ where: { id: old.projection.id } })).toBe(1);
+    expect(await prisma.prodevSalesCopy.count({ where: { projection_id: old.projection.id } })).toBe(1);
   });
 
-  test("detail returns the members and 404 for an unknown id", async () => {
+  test("AC1: the list shows the item Projection and hides the old one", async () => {
+    const world = await seedWorld();
+    const old = await seedOldProjection();
+    const created = await projectionService.create(request(world), ACTOR);
+
+    const list = await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" });
+
+    const ids = list.items.map((row) => row.id);
+    expect(ids).toContain(created.id);
+    expect(ids).not.toContain(old.projection.id);
+    expect(list.total).toBe(list.items.length);
+  });
+
+  test("an old member row beside the item members is not shown nor counted", async () => {
     const world = await seedWorld();
     const created = await projectionService.create(request(world), ACTOR);
+    const stray = await createFg({ code: fgCode("STRAY"), name: "PRDV STRAY" });
+    const strayReference = await createFg({ code: fgCode("STRAYREF"), name: "PRDV STRAY REF", status: "ACTIVE" });
+    await prisma.prodevProjectionMember.create({ data: { projection_id: created.id, fg_id: stray.id, reference_fg_id: strayReference.id } });
 
     const detail = await projectionService.detail(created.id);
 
+    expect(detail.member_count).toBe(2);
     expect(detail.members).toHaveLength(2);
-    expect(detail.reference_group_name).toBe("PRDV Ref World");
+    expect(memberSkus(detail)).not.toContain(stray.code);
+    const sales = await projectionService.salesCopies(created.id);
+    expect(sales.members).toHaveLength(2);
+    expect((await projectionService.memberBoms(created.id)).members).toHaveLength(2);
+  });
+});
+
+describe("list and detail", () => {
+  test("detail returns the flags, the defaults for the edit modal, and 404 for an unknown id", async () => {
+    const world = await seedWorld();
+    const adopted = await projectionService.create(request(world), ACTOR);
+    const created = await projectionService.create(newGroupRequest(world), ACTOR);
+
+    expect(adopted).toMatchObject({ group_adopted: true, default_abbreviation: PRDV });
+    expect(adopted.members?.every((member) => member.fg_created === false)).toBe(true);
+    const detail = await projectionService.detail(created.id);
+    expect(detail).toMatchObject({ group_adopted: false, gender: "WOMEN" });
+    expect(detail.members?.every((member) => member.fg_created === true)).toBe(true);
+    // The text after the first dash of the lowest member SKU is the abbreviation default (BR4).
+    expect(detail.default_abbreviation).toBe(PRDV);
     await expect(projectionService.detail(NEVER_UUID)).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  test("returns the copied sales and the member BOMs", async () => {
+  test("the gender default is the majority of the members and UNISEX on a tie", async () => {
     const world = await seedWorld();
+    await prisma.item.update({ where: { id: world.newMain.id }, data: { gender: "MEN" } });
+    await prisma.item.update({ where: { id: world.newVial.id }, data: { gender: "WOMEN" } });
     const created = await projectionService.create(request(world), ACTOR);
+    expect((await projectionService.detail(created.id)).gender).toBe("UNISEX");
 
-    const sales = await projectionService.salesCopies(created.id);
-    const boms = await projectionService.memberBoms(created.id);
+    await prisma.item.update({ where: { id: world.newVial.id }, data: { gender: "MEN" } });
+    expect((await projectionService.detail(created.id)).gender).toBe("MEN");
+  });
 
-    expect(ResponseProdevSalesSchema.safeParse(sales).success).toBe(true);
-    expect(sales.members.map((member) => [member.fg_code, member.months.map((month) => month.qty)])).toEqual([
-      [world.newMain.code, [15, 20, 30]], [world.newVial.code, [1, 0, 3]],
-    ]);
-    expect(ResponseProdevBomSchema.safeParse(boms).success).toBe(true);
-    expect(boms.members.map((member) => [member.fg_code, member.items.map((item) => [item.rm_slug, item.quantity])])).toEqual([
-      [world.newMain.code, [[world.rm1.slug, 2], [world.rm2.slug, 1]]], [world.newVial.code, [[world.rm1.slug, 0.5]]],
-    ]);
-    await expect(projectionService.salesCopies(NEVER_UUID)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(projectionService.memberBoms(NEVER_UUID)).rejects.toMatchObject({ statusCode: 404 });
+  test("lists with counts, filters, sort, and paging", async () => {
+    const world = await seedWorld();
+    const first = await projectionService.create(request(world), ACTOR);
+    const second = await projectionService.create(newGroupRequest(world), ACTOR);
+    await prisma.prodevProjection.update({ where: { id: second.id }, data: { launch_year: 2030 } });
+
+    const all = await projectionService.list({ page: 1, take: 20, sortBy: "launch", sortOrder: "asc", search: "PRDV" });
+    const filtered = await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc", search: "world new" });
+    const paged = await projectionService.list({ page: 2, take: 1, sortBy: "launch", sortOrder: "asc", search: "PRDV" });
+
+    expect(ResponseProdevProjectionListSchema.safeParse(all).success).toBe(true);
+    expect(all.items.map((row) => row.id)).toEqual([second.id, first.id]);
+    expect(all.items.every((row) => row.members === undefined)).toBe(true);
+    expect(all.items.map((row) => row.member_count)).toEqual([1, 2]);
+    expect(filtered.items.map((row) => row.id)).toEqual([second.id]);
+    expect(paged).toMatchObject({ total: 2, page: 2, take: 1 });
+    expect(paged.items.map((row) => row.id)).toEqual([first.id]);
   });
 });

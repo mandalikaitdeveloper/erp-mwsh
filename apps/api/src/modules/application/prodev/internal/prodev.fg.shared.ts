@@ -9,19 +9,6 @@ export const REFERENCE_ITEM_WHERE = {
     status: "ACTIVE",
 } satisfies Prisma.ItemWhereInput;
 
-// TRANSITIONAL (S9a T9): the two old-FG helpers below stay only because `projection/projection.service.ts` (T10) still
-// imports them. T10 moves that file to items and deletes both. The options feature no longer uses them.
-
-/** @deprecated Old FG reference rule; T10 removes it. The item rule is `REFERENCE_ITEM_WHERE`. */
-export const REFERENCE_FG_WHERE = {
-    deleted_at: null,
-    status: { in: ["ACTIVE", "FAVOURITE"] },
-} satisfies Prisma.FinishGoodWhereInput;
-
-/** @deprecated Old FG row narrowing; T10 removes it. */
-export const withFinishGood = <T extends { fg: object | null }>(rows: T[]): Array<T & { fg: NonNullable<T["fg"]> }> =>
-    rows.flatMap((row) => (row.fg === null ? [] : [{ ...row, fg: row.fg }]));
-
 export const DEFAULT_SALES_HISTORY_MONTHS = 3;
 
 /** The number of months of sales that a Projection copies and a preview shows. */

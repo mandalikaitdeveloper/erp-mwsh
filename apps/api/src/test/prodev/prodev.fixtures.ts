@@ -31,6 +31,8 @@ export async function cleanupProdev(): Promise<void> {
   });
   await prisma.productionRecipe.deleteMany({ where: { item: { sku: { contains: PRDV } } } });
   await prisma.item.deleteMany({ where: { sku: { contains: PRDV } } });
+  // A conversion restricts its items and its units: it goes after the items and before the units. Its levels cascade.
+  await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PRDV } } });
   await prisma.itemCategory.deleteMany({ where: { name: { startsWith: `${PRDV}-CAT` } } });
   await prisma.itemCategory.deleteMany({ where: { slug: ITEM_CATEGORY_SLUG } });
   await prisma.unit.deleteMany({ where: { name: { startsWith: `${PRDV}-UNIT` } } });
@@ -208,9 +210,19 @@ export type FgItemFixture = {
   plan_purchase?: boolean;
   group_id?: string;
   role?: ForecastRole | null;
+  description?: string;
+  unit_conversion_id?: number;
+  /** Forecast parameters that a Projection copies (S9a BR3). */
+  params?: {
+    z_value?: number;
+    lead_time?: number;
+    reference_distribution_percentage?: number;
+    distribution_percentage?: number;
+    safety_percentage?: number;
+  };
 };
 
-/** One FG item, with its forecast parameter row when a group or a role is given (S8 BR6). */
+/** One FG item, with its forecast parameter row when a group, a role, or parameters are given (S8 BR6). */
 export async function createFgItem(fixture: FgItemFixture) {
   const [category, unit] = await Promise.all([itemCategory(fixture.category_slug ?? ITEM_CATEGORY_SLUG), itemUnit()]);
   // The CHECK items_type_fields_check: an FG item always has a size and a gender.
@@ -229,18 +241,44 @@ export async function createFgItem(fixture: FgItemFixture) {
       deleted_at: fixture.deleted ? new Date() : null,
       updated_by: ACTOR,
       size_id: size.id,
+      ...(fixture.description !== undefined ? { description: fixture.description } : {}),
+      ...(fixture.unit_conversion_id !== undefined ? { unit_conversion_id: fixture.unit_conversion_id } : {}),
     },
   });
-  if (fixture.group_id !== undefined || fixture.role !== undefined) {
+  if (fixture.group_id !== undefined || fixture.role !== undefined || fixture.params !== undefined) {
     await prisma.finishGoodForecastParam.create({
-      data: { item_id: item.id, item_type: "FG", forecast_group_id: fixture.group_id ?? null, forecast_role: fixture.role ?? null },
+      data: {
+        item_id: item.id,
+        item_type: "FG",
+        forecast_group_id: fixture.group_id ?? null,
+        forecast_role: fixture.role ?? null,
+        ...fixture.params,
+      },
     });
   }
   return item;
 }
 
+/** A conversion on the item unit with one child unit: 1 item unit = `perBase` packs (F1). `cleanupProdev` removes both. */
+export async function createItemUnitConversion(perBase = 10) {
+  const unit = await itemUnit();
+  const pack = await prisma.unit.upsert({
+    where: { slug: "prdv-item-unit-pack" },
+    create: { name: `${PRDV}-UNIT-PACK`, slug: "prdv-item-unit-pack" },
+    update: {},
+  });
+  const conversion = await prisma.unitConversion.create({
+    data: {
+      name: `${PRDV}-CONV`,
+      base_unit_id: unit.id,
+      levels: { create: [{ parent_unit_id: unit.id, child_unit_id: pack.id, parent_quantity: 1, child_quantity: perBase }] },
+    },
+  });
+  return { conversion, unit, pack };
+}
+
 /** An RM item, a valid recipe component. `plan_purchase` and `is_others` only change what the lookup shows. */
-export async function createRmItem(suffix: string, options: { is_others?: boolean; deleted?: boolean } = {}) {
+export async function createRmItem(suffix: string, options: { is_others?: boolean; deleted?: boolean; unit_conversion_id?: number } = {}) {
   const [category, unit] = await Promise.all([itemCategory(ITEM_CATEGORY_SLUG), itemUnit()]);
   return prisma.item.create({
     data: {
@@ -249,6 +287,7 @@ export async function createRmItem(suffix: string, options: { is_others?: boolea
       name: `${PRDV} RM item ${suffix}`,
       category_id: category.id,
       unit_id: unit.id,
+      ...(options.unit_conversion_id !== undefined ? { unit_conversion_id: options.unit_conversion_id } : {}),
       is_others: options.is_others ?? false,
       deleted_at: options.deleted ? new Date() : null,
       updated_by: ACTOR,

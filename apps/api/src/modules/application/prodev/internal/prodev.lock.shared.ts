@@ -26,11 +26,17 @@ export type LockedProjection = {
 // (`lockItemsAndConversions`) → unit conversions `FOR SHARE` by id → Work Order. The item and recipe writers
 // (`production/recipe/recipe.service.ts`, `lib/recipe-write.ts`) take the same order.
 
-/** Locks the Projection row. Throws NotFoundError for an unknown id. */
+/**
+ * Locks the Projection row. Throws NotFoundError for an unknown id and for an old Projection, one without an item
+ * member (S9a BR1, AC28): Prodev never shows, counts, locks, or changes it.
+ */
 export const lockProjection = async (tx: Db, id: string): Promise<LockedProjection> => {
     const [row] = await tx.$queryRaw<LockedProjection[]>`
-        SELECT id, forecast_group_id, status, group_adopted, version, launch_month, launch_year, horizon
-        FROM "prodev_projections" WHERE id = ${id} FOR UPDATE`;
+        SELECT p.id, p.forecast_group_id, p.status, p.group_adopted, p.version, p.launch_month, p.launch_year, p.horizon
+        FROM "prodev_projections" p
+        WHERE p.id = ${id}
+          AND EXISTS (SELECT 1 FROM "prodev_projection_members" m WHERE m.projection_id = p.id AND m.item_id IS NOT NULL)
+        FOR UPDATE OF p`;
     if (!row) throw projectionNotFound();
     return row;
 };
@@ -49,8 +55,8 @@ export const lockGroup = async (tx: Db, groupId: string): Promise<boolean> => {
 };
 
 /**
- * TRANSITIONAL (S9a T9): `projection/projection.service.ts` (T10) and `projection/finish.service.ts` (T11) still import
- * this old-FG lock. They move to `lockItemsAndConversions` and delete it.
+ * TRANSITIONAL (S9a T10): only `projection/finish.service.ts` (T11) still imports this old-FG lock. T11 moves it to
+ * `lockItemsAndConversions` and deletes it.
  * @deprecated Locks `finish_goods` rows in id order. Matches by slug or by id.
  */
 export const lockFgs = async (tx: Db, slugs: string[], ids: string[]): Promise<void> => {

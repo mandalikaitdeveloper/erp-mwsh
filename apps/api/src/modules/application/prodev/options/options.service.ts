@@ -1,9 +1,8 @@
 import { Prisma, type ItemType } from "@prisma/client";
-import { formatRatio, quantityInItemUnit, type UnitOption } from "@erp/shared/lib/unit-ratio";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import {
-    componentRefusals, conversionIdsOf, optionsOfComponent, readConversionTrees, unitOptionsByComponent, type LockedItem,
+    conversionIdsOf, optionsOfComponent, readConversionTrees, unitOptionsByComponent,
 } from "../../../../lib/recipe-write.js";
 import { escapeLike } from "../../../../lib/sql-like.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -13,6 +12,7 @@ import {
     REFERENCE_ITEM_WHERE, adoptableGroupsQuery, hasAdoptableMembers, loadSalesHistoryMonths,
 } from "../internal/prodev.fg.shared.js";
 import { currentPeriod, periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
+import { RECIPE_LINE_INCLUDE, recipeLineResponses } from "../internal/prodev.recipe-line.shared.js";
 import { ROLE_CANDIDATE_SELECT, suggestRoles } from "../internal/prodev.role.utils.js";
 import {
     MAX_PRODEV_BOM_ITEMS,
@@ -275,21 +275,6 @@ export const listFgOptions = async (query: QueryProdevFgOptionDTO): Promise<Resp
     return { items: found.slice(skip, skip + take), total: found.length, page, take, query };
 };
 
-// The line unit of a recipe row (BR37, BR39): the unit name and the value in the item unit. The rule of
-// `production/recipe/recipe-write.shared.ts` `lineUnitFields`; a feature does not import another feature (A02).
-const lineUnitFields = (
-    row: { quantity: Prisma.Decimal; unit_id: number | null; component: { unit: { name: string } } },
-    options: UnitOption[],
-) => {
-    const option = row.unit_id === null ? options[0] : options.find((entry) => entry.unit_id === row.unit_id);
-    if (!option) throw new Error(`Recipe line unit ${row.unit_id} is not a unit of its component`);
-    return {
-        unit_id: row.unit_id,
-        unit: row.unit_id === null ? row.component.unit.name : option.name,
-        quantity_in_item_unit: formatRatio(quantityInItemUnit(row.quantity.toFixed(6), option.ratio)),
-    };
-};
-
 /**
  * Returns the item recipe of one reference item (BR7): lines with units and "Hitung per ukuran", in one snapshot.
  * Throws NotFoundError for an item that is not an ACTIVE FG item and BadRequestError over 100 lines (ID7); nothing is cut.
@@ -305,46 +290,16 @@ export const referenceRecipe = async (itemId: string): Promise<ResponseProdevRef
         const lines = await tx.productionRecipeLine.findMany({
             where: { recipe_item_id: item.id },
             orderBy: { id: "asc" },
-            include: { component: { include: { unit: true } } },
+            include: RECIPE_LINE_INCLUDE,
         });
         const trees = await readConversionTrees(tx, conversionIdsOf(lines.map((line) => line.component)));
         const optionsByItem = unitOptionsByComponent(lines.map((line) => line.component), trees);
-        // BR11 of the recipe: a line whose component left the recipe rules stays visible and invalid; the save refuses it.
-        const components = new Map<string, LockedItem>(lines.map((line) => [line.component_item_id, {
-            id: line.component.id, sku: line.component.sku, name: line.component.name, type: line.component.type,
-            status: line.component.status, deleted_at: line.component.deleted_at, version: line.component.version,
-            is_others: line.component.is_others, plan_purchase: line.component.plan_purchase, unit: line.component.unit.name,
-            unit_id: line.component.unit_id, unit_conversion_id: line.component.unit_conversion_id,
-        }]));
-        const refusals = componentRefusals(
-            item.id,
-            lines.map((line) => ({ component_item_id: line.component_item_id, quantity: Number(line.quantity), use_size_calc: line.use_size_calc })),
-            components,
-        );
-        const reasonAt = new Map(refusals.map((refusal) => [refusal.index, refusal.reason]));
         return {
             item_id: item.id,
             sku: item.sku,
             name: item.name,
             item_count: itemCount,
-            items: lines.map((line, index) => {
-                const reason = reasonAt.get(index);
-                const unitOptions = optionsOfComponent(optionsByItem, line.component_item_id);
-                return {
-                    id: line.id,
-                    component_item_id: line.component_item_id,
-                    component_sku: line.component.sku,
-                    component_name: line.component.name,
-                    component_unit: line.component.unit.name,
-                    component_type: line.component.type,
-                    quantity: Number(line.quantity),
-                    ...lineUnitFields(line, unitOptions),
-                    unit_options: unitOptions,
-                    use_size_calc: line.use_size_calc,
-                    valid: reason === undefined,
-                    invalid_reason: reason === "TRASHED" || reason === "OTHERS" || reason === "NOT_BOUGHT" ? reason : null,
-                };
-            }),
+            items: recipeLineResponses(item.id, lines, optionsByItem),
         };
     }, READ_OPTIONS);
 
