@@ -67,6 +67,7 @@ describe("outletSalesFailedReasonText (AC169, E04)", () => {
         ["SALES_IMPORT_DUPLICATE", "Outlet di file ini sudah diimpor untuk tanggal yang sama."],
         ["STOCK_LOCATION_INVALID", "Outlet tidak ditemukan atau sudah ada di Trash."],
         ["ITEM_INVALID", "SKU tidak ditemukan, bukan item FG, atau sudah ada di Trash."],
+        ["STOCK_LOCATION_INTEGRATION_MANAGED", "Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client."],
     ])("maps %s to a fixed Indonesian text", (code, text) => {
         expect(outletSalesFailedReasonText(code)).toBe(text);
     });

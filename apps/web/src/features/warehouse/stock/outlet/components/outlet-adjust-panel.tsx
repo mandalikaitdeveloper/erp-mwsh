@@ -10,7 +10,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { RequestItemStockOutletAdjustDTO, ResponseItemStockOutletAdjustDTO, ResponseItemStockOutletItemDTO } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import { adjustOutcomeDescription } from "@/features/warehouse/stock/stock/components/stock-adjust-form";
 import { OutletAdjustFormSchema, toOutletAdjustCommand, type OutletAdjustFormValues } from "../outlet-form.schema";
-import { outletInsufficientMessage } from "../outlet-messages";
+import { outletInsufficientMessage, outletIntegrationManagedMessage } from "../outlet-messages";
 import type { useFormOutletAdjust } from "../use.outlet";
 import { OutletPanelFact, OutletPanelShell, useOutletRejection } from "./outlet-panel-shell";
 
@@ -63,6 +63,11 @@ export function OutletAdjustPanel({ row, outcome, onClose, onSaved }: OutletAdju
     useOutletRejection(outcome, !other, (error) => {
         if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") {
             form.setError("qty", { type: "server", message: outletInsufficientMessage(error, row.good_qty) });
+            return;
+        }
+        const managed = outletIntegrationManagedMessage(error);
+        if (managed) {
+            setMessage(managed);
             return;
         }
         const handled = handleApiFormError(error, form.setError, { mapPath, onUnmappedIssue: setMessage });

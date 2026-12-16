@@ -15,7 +15,7 @@ import type { RequestItemStockOutletConditionDTO, ResponseItemStockOutletConditi
 import { adjustOutcomeDescription } from "@/features/warehouse/stock/stock/components/stock-adjust-form";
 import { isItemStockDateDisabled } from "@/features/warehouse/stock/item-stock-date";
 import { OutletConditionFormSchema, toOutletConditionCommand, type OutletConditionFormValues } from "../outlet-form.schema";
-import { OUTLET_MOVE_TEXT, outletInsufficientMessage } from "../outlet-messages";
+import { OUTLET_MOVE_TEXT, outletInsufficientMessage, outletIntegrationManagedMessage } from "../outlet-messages";
 import type { useActionOutletCondition } from "../use.outlet";
 import { OutletPanelFact, OutletPanelShell, useOutletRejection } from "./outlet-panel-shell";
 
@@ -75,6 +75,7 @@ export function OutletConditionPanel({ row, outcome, onClose, onSaved }: OutletC
     useOutletRejection(outcome, !other, (error) => {
         const code = apiErrorCode(error);
         if (error instanceof ApiClientError && error.status === 429) setErrorToast({ message: RATE_LIMIT_MESSAGE });
+        else if (outletIntegrationManagedMessage(error)) setMessage(outletIntegrationManagedMessage(error));
         else if (error instanceof ApiClientError && code === "STOCK_INSUFFICIENT") form.setError("qty", { type: "server", message: outletInsufficientMessage(error, row.good_qty) });
         else if (error instanceof ApiClientError && code === "STOCK_DATE_INVALID") form.setError("occurred_on", { type: "server", message: error.message });
         else if (!handleApiFormError(error, form.setError, { mapPath, onUnmappedIssue: setMessage })) {

@@ -59,6 +59,13 @@ describe("OutletAdjustPanel", () => {
         expect(await screen.findByText("Stok outlet tidak boleh minus (Saldo: 5)")).toBeTruthy();
     });
 
+    it("shows the integration text in the panel Alert when the outlet is set on a client (BR16)", async () => {
+        const failure = new ApiClientError(409, "x", { code: "STOCK_LOCATION_INTEGRATION_MANAGED" });
+        const attempt = { key: "k", payload: { item_id: ITEM_ID, outlet_slug: "otl-tp", qty: -1, reason: "Penjualan" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error: failure } };
+        render(<OutletAdjustPanel row={row} outcome={{ ...idle, attempt, firstSendFailure: { key: "k", error: failure, attempt } }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText("Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.")).toBeTruthy();
+    });
+
     it("hides Simpan without the write key", () => {
         granted.keys = new Set([PERMISSIONS.outlet.itemStockRead]);
         render(<OutletAdjustPanel row={row} outcome={idle} onClose={vi.fn()} onSaved={vi.fn()} />);
