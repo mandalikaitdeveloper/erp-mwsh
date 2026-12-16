@@ -1,30 +1,60 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { escapeLike } from "../../../../lib/sql-like.js";
+import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
+import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
+import { applyLotChanges } from "../internal/goods-issue.shared.js";
+import { lotPlace } from "../internal/lot-place.shared.js";
 import {
+    assertFgWholeQuantities,
     assertLotCategories,
+    assertWarehouseNotArchived,
     dateOnly,
+    destinationMismatch,
+    findQcReplay,
+    lockLotsWithIncomings,
+    nextQcNumbers,
     qcNotFound,
+    qcRequestHash,
+    qcScope,
     readablePurchaseCategories,
     readsEveryPurchaseCategory,
+    serverBusinessDate,
+    settleQcMutation,
+    staleVersion,
+    stateInvalid,
+    storeQcResult,
     supplierCategoryWhere,
     toQty,
+    writeAuditEvents,
+    type LockedLot,
     type QCActor,
     type QCClient,
+    type QCIdempotency,
 } from "../internal/qc.shared.js";
-import type {
-    QueryQCPenyerahanDTO,
-    QueryQCPenyerahanLotDTO,
-    ResponseQCPenyerahanDTO,
-    ResponseQCPenyerahanLotDTO,
+import {
+    ResponseQCPenyerahanSchema,
+    type QueryQCPenyerahanDTO,
+    type QueryQCPenyerahanLotDTO,
+    type RequestQCPenyerahanDTO,
+    type ResponseQCPenyerahanDTO,
+    type ResponseQCPenyerahanLotDTO,
 } from "./penyerahan.schema.js";
 
 // Penyerahan: QC hands RELEASE lots over from Gudang QC to their RM or FG warehouse (docs/modules/qc/lot-release/).
+// Lock order: the Incoming documents of the lots, the lots, the document number, the warehouses, then the ledger.
+
+export type PenyerahanResult = { penyerahan: ResponseQCPenyerahanDTO; replayed: boolean };
+
+const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
 
 // ─── Lots: "Siap Diserahkan" (BR13) ──────────────────────────────────────────
-const lotInclude = {
+// The fields that name a lot, its PO, and its warehouse.
+const lotSource = {
     incoming: {
         select: {
             slug: true, incoming_number: true, coverage_rule: true, destination_kind: true,
@@ -44,6 +74,10 @@ const lotInclude = {
             },
         },
     },
+} satisfies Prisma.QCLotSelect;
+
+const lotInclude = {
+    ...lotSource,
     // The newest HOLD that is not corrected. It is the open one when the status of the lot is HOLD (lot-inspection BR53).
     decisions: {
         where: { result: "HOLD", corrections: { none: {} } },
@@ -54,10 +88,12 @@ const lotInclude = {
 } satisfies Prisma.QCLotInclude;
 type LotRow = Prisma.QCLotGetPayload<{ include: typeof lotInclude }>;
 
+type LotSource = Pick<LotRow, "incoming" | "incoming_item">;
+
 type Destination = { id: string; slug: string; name: string; kind: "RM" | "FG" };
 
 /** BR16: the destination of a DIRECT lot is the one of its item, and of an older lot the one of its Incoming. Null without one. */
-function destinationOf(lot: Pick<LotRow, "incoming" | "incoming_item">): Destination | null {
+function destinationOf(lot: LotSource): Destination | null {
     const source = lot.incoming.coverage_rule === "DIRECT" ? lot.incoming_item : lot.incoming;
     return source.destination_warehouse && source.destination_kind ? { ...source.destination_warehouse, kind: source.destination_kind } : null;
 }
@@ -179,7 +215,7 @@ const documentDetailSelect = {
         select: {
             slug: true, qty: true,
             fg: { select: { code: true, name: true } },
-            lot: { select: { slug: true, lot_code: true, supplier_batch: true, incoming: lotInclude.incoming, incoming_item: lotInclude.incoming_item } },
+            lot: { select: { slug: true, lot_code: true, supplier_batch: true, ...lotSource } },
         },
     },
 } satisfies Prisma.QCHandoverSelect;
@@ -254,4 +290,151 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCPe
     const row = await loadDocument(prisma, { slug });
     assertLotCategories(actor, row.items.map((item) => item.lot));
     return toDocumentDetail(row);
+};
+
+// ─── Hand over (BR12, BR14–BR17) ─────────────────────────────────────────────
+const QUANTITY = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+
+type Line = { index: number; lot: LockedLot; source: LotSource; qty: Prisma.Decimal };
+
+/** BR14: only a RELEASE lot whose stock is in Gudang QC is handed over. */
+function assertReleased(lot: LockedLot): void {
+    if (lotPlace(lot) !== "QC_WAREHOUSE") throw stateInvalid(`Stok lot ${lot.lot_code} sudah di gudang tujuan, jadi tidak perlu diserahkan`);
+    if (lot.quality_status === "HOLD") throw stateInvalid(`Lot ${lot.lot_code} masih HOLD. Putuskan HOLD itu dulu`);
+    if (lot.quality_status !== "RELEASE") throw stateInvalid(`Lot ${lot.lot_code} tidak berstatus RELEASE, jadi tidak dapat diserahkan`);
+}
+
+/** BR15: at most Dapat diserahkan, which is the GOOD balance of the locked lot (BR12). The error names every line above it. */
+function assertAvailable(lines: readonly Line[]): void {
+    const above = lines.filter(({ lot, qty }) => qty.gt(lot.good_qty)).map(({ index, lot, source }) => {
+        const { uom } = rmReference(source.incoming_item);
+        return {
+            path: ["items", index, "qty"],
+            message: lot.good_qty.isZero() ? `Tidak ada sisa lot ${lot.lot_code}` : `Paling banyak ${QUANTITY.format(lot.good_qty.toNumber())}${uom ? ` ${uom}` : ""}`,
+        };
+    });
+    if (above.length > 0) throw new ValidationError("Jumlah melebihi yang dapat diserahkan", above);
+}
+
+/** BR15, BR16: the one warehouse of the document, from the shipment of its lots. The request never names it (AB5). */
+function oneDestination(lines: readonly Line[]): Destination {
+    const destinations = lines.map(({ lot, source }) => {
+        const destination = destinationOf(source);
+        if (!destination) throw destinationMismatch(`Lot ${lot.lot_code} tidak punya gudang tujuan`);
+        return destination;
+    });
+    const [first] = destinations;
+    if (destinations.some((destination) => destination.id !== first!.id || destination.kind !== first!.kind)) {
+        throw destinationMismatch("Satu penyerahan hanya untuk satu gudang tujuan");
+    }
+    // A line keeps the Gudang QC of its document (data.md → I2).
+    if (new Set(lines.map(({ lot }) => lot.qc_warehouse_id)).size !== 1) throw destinationMismatch("Satu penyerahan hanya memakai lot dari satu gudang QC");
+    return first!;
+}
+
+/** Locks both warehouses in id order. The master can change after the shipment, so the destination is checked under its lock. */
+async function lockWarehouses(tx: QCClient, sourceId: string, destination: Destination): Promise<void> {
+    for (const id of [sourceId, destination.id].sort()) await lockStockWarehouse(tx, id);
+    await assertWarehouseNotArchived(tx, destination.id);
+    const warehouse = await tx.warehouse.findUniqueOrThrow({ where: { id: destination.id }, select: { type: true, stock_role: true, deleted_at: true } });
+    const type = destination.kind === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL";
+    if (warehouseDestinationKind(warehouse) === null || !warehouse.type.includes(type)) {
+        throw new BadRequestError(`Gudang ${destination.name} bukan lagi gudang ${destination.kind}`, "WAREHOUSE_STOCK_ROLE_INVALID");
+    }
+}
+
+/** The stock of one line (BR17): the RM leaves one side, and the RM or its paired FG arrives at the other side. */
+function lineEntries(line: Pick<Line, "lot" | "qty">, destinationId: string, fgId: string | null, period: Date): StockPostingEntry[] {
+    const { lot, qty } = line;
+    const good = { stock_condition: "GOOD", period_month: period } as const;
+    return [
+        { ...good, entity_type: "RM", entity_id: lot.rm_id, location_id: lot.qc_warehouse_id, delta: qty.negated() },
+        { ...good, entity_type: fgId ? "FG" : "RM", entity_id: fgId ?? lot.rm_id, location_id: destinationId, delta: qty },
+    ];
+}
+
+/** The name on the document (BR18): the user of the account, or its email. */
+async function actorName(tx: QCClient, actor: QCActor): Promise<string> {
+    const user = await tx.user.findUnique({ where: { account_id: actor.id }, select: { first_name: true, last_name: true } });
+    return [user?.first_name, user?.last_name].filter(Boolean).join(" ") || actor.email;
+}
+
+/** The stored first result returns only while the actor still holds the PO category read key of its lots. */
+async function storedReplay(idempotency: QCIdempotency, actor: QCActor): Promise<PenyerahanResult | null> {
+    const replay = await findQcReplay(prisma, idempotency);
+    if (!replay?.handover_id) return null;
+    assertLotCategories(actor, (await loadDocument(prisma, { id: replay.handover_id })).items.map((item) => item.lot));
+    return { penyerahan: ResponseQCPenyerahanSchema.parse(replay.result), replayed: true };
+}
+
+async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: string): Promise<PenyerahanResult> {
+    const penyerahan = toDocumentDetail(await loadDocument(tx, { id }));
+    await storeQcResult(tx, idempotency, penyerahan);
+    return { penyerahan, replayed: false };
+}
+
+/** Hands RELEASE lots over to their warehouse. The stock moves at once, without an approval by the receiver (BR17). */
+export const create = async (data: RequestQCPenyerahanDTO, actor: QCActor): Promise<PenyerahanResult> => {
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_PENYERAHAN_CREATE", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({
+            items: data.items.map((item) => ({ lot_slug: item.lot_slug, expected_lot_version: item.expected_lot_version, qty: new Prisma.Decimal(item.qty).toFixed(2) }))
+                .sort((left, right) => left.lot_slug.localeCompare(right.lot_slug)),
+        }),
+    };
+    const replay = await storedReplay(idempotency, actor);
+    if (replay) return replay;
+    const posting = serverBusinessDate();
+    const identities = await prisma.qCLot.findMany({ where: { slug: { in: data.items.map((item) => item.lot_slug) } }, select: { id: true } });
+    if (identities.length !== data.items.length) throw qcNotFound("Lot tidak ditemukan");
+
+    return settleQcMutation(() => prisma.$transaction(async (tx): Promise<PenyerahanResult | null> => {
+        const locked = new Map((await lockLotsWithIncomings(tx, identities.map((lot) => lot.id))).map((lot) => [lot.slug, lot]));
+        const sources = await tx.qCLot.findMany({ where: { id: { in: identities.map((lot) => lot.id) } }, select: { slug: true, ...lotSource } });
+        assertLotCategories(actor, sources);
+        if (await findQcReplay(tx, idempotency)) return null;
+
+        const sourceBySlug = new Map(sources.map((source) => [source.slug, source]));
+        const lines = data.items.map((item, index): Line => {
+            const lot = locked.get(item.lot_slug)!;
+            assertReleased(lot);
+            if (lot.version !== item.expected_lot_version) throw staleVersion();
+            return { index, lot, source: sourceBySlug.get(item.lot_slug)!, qty: new Prisma.Decimal(item.qty) };
+        });
+        const destination = oneDestination(lines);
+        for (const line of lines) assertFgWholeQuantities(destination.kind, [line.qty], ["items", line.index, "qty"]);
+        assertAvailable(lines);
+
+        const [handoverNumber] = await nextQcNumbers(tx, "QCH");
+        const sourceWarehouseId = lines[0]!.lot.qc_warehouse_id;
+        await lockWarehouses(tx, sourceWarehouseId, destination);
+        const pairs = destination.kind === "FG" ? await resolvePairedFgs(tx, lines.map(({ lot }) => lot.rm_id)) : new Map<string, string>();
+        const fgOf = (lot: LockedLot) => pairs.get(lot.rm_id) ?? null;
+        const postingGroupId = crypto.randomUUID();
+        await postStockEntries(tx, lines.flatMap((line) => lineEntries(line, destination.id, fgOf(line.lot), posting.period)), {
+            posting_group_id: postingGroupId, actor: actor.email, reason: `QC Penyerahan ${handoverNumber}`,
+        });
+        const document = await tx.qCHandover.create({
+            data: {
+                slug: `qch-${crypto.randomUUID()}`, handover_number: handoverNumber!, status: "RECEIVED",
+                source_warehouse_id: sourceWarehouseId, destination_warehouse_id: destination.id, destination_kind: destination.kind,
+                occurred_on: posting.date, surrendered_by_id: actor.id, surrendered_by_name: await actorName(tx, actor),
+                received_at: new Date(), receive_posting_group_id: postingGroupId, created_by: actor.email, created_by_id: actor.id,
+            },
+            select: { id: true },
+        });
+        await tx.qCHandoverItem.createMany({
+            data: lines.map(({ lot, qty }) => ({
+                slug: `qchi-${crypto.randomUUID()}`, handover_id: document.id, lot_id: lot.id,
+                source_warehouse_id: sourceWarehouseId, destination_warehouse_id: destination.id, qty, fg_id: fgOf(lot),
+            })),
+        });
+        await applyLotChanges(tx, lines.map(({ lot, qty }) => ({ lotId: lot.id, good: qty.negated(), handed_over: qty })));
+        await writeAuditEvents(tx, [{
+            event_type: "HANDOVER_RECEIVED", owner: { handover_id: document.id }, actor, idempotency, posting_group_id: postingGroupId,
+            payload: { items: lines.map(({ lot, qty }) => ({ lot: lot.lot_code, qty: qty.toFixed(2) })) },
+        }]);
+        return storeResult(tx, idempotency, document.id);
+    }, TX_OPTIONS), () => storedReplay(idempotency, actor));
 };

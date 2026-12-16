@@ -1,9 +1,11 @@
 import prisma from "../../../config/prisma.js";
+import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
+import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
-import { KT_FG_PREFIX, seedQcContext } from "../incoming/incoming.fixture.js";
+import { balanceOf, jakartaDate, jakartaPeriod, KT_FG_PREFIX, seedQcContext, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedHold } from "../incoming/incoming.decision-place.fixture.js";
 import { seedWarehouse } from "../incoming/incoming.direct.fixture.js";
-import { receiveAndCount, type CountedLot } from "../qc-flow.fixture.js";
+import { lotState, receiveAndCount, type CountedLot } from "../qc-flow.fixture.js";
 
 // Lots of the new flow in Gudang QC, and Penyerahan documents, for the suites of lot-release. No writer makes such a lot
 // before plan T22, so the rows change here.
@@ -84,3 +86,29 @@ export const seedDocument = async (lots: readonly WaitingLot[], input: DocumentI
     });
     return { ...document, number };
 };
+
+/** The request of lines on the present version of each lot. */
+export const handOverBody = async (lines: ReadonlyArray<{ lot: WaitingLot; qty: number }>) => ({
+    idempotency_key: crypto.randomUUID(),
+    items: await Promise.all(lines.map(async ({ lot, qty }) => ({ lot_slug: lot.lotSlug, expected_lot_version: (await lotState(lot.lotSlug)).version, qty }))),
+});
+export const handOver = async (lines: ReadonlyArray<{ lot: WaitingLot; qty: number }>) =>
+    (await penyerahanService.create(await handOverBody(lines), SYSTEM_ACTOR)).penyerahan;
+
+/** GOOD of the lot in Gudang QC and in its warehouse (RM), and of its paired FG there. No balance row counts as 0. */
+export const stockOf = async (lot: WaitingLot) => {
+    const fg = lot.fg && await prisma.fGStock.findFirst({ where: { fg_id: lot.fg.id, location_id: lot.destination.id, stock_condition: "GOOD", period_month: jakartaPeriod() } });
+    return {
+        qc: await balanceOf(lot.rmId, lot.ctx.qcWarehouse.id, "GOOD", jakartaPeriod()) ?? 0,
+        rm: await balanceOf(lot.rmId, lot.destination.id, "GOOD", jakartaPeriod()) ?? 0,
+        fg: Number(fg?.qty ?? 0),
+    };
+};
+
+type SampleInput = { loan?: boolean; purpose?: "SAMPLING" | "PRODEV" };
+/** A Goods Issue of GOOD from the lot. */
+export const issueFrom = async (lot: WaitingLot, qty: number, input: SampleInput = {}) => (await issueService.create({
+    type: input.loan ? "LOAN" : "CONSUMPTION", purpose: input.purpose ?? "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", idempotency_key: crypto.randomUUID(),
+    ...(input.loan ? { custodian_location: "Lab R&D", due_date: jakartaDate(7) } : { reason: "Sampel uji" }),
+    items: [{ lot_slug: lot.lotSlug, expected_lot_version: (await lotState(lot.lotSlug)).version, source_condition: "GOOD", qty }],
+}, SYSTEM_ACTOR)).issue;

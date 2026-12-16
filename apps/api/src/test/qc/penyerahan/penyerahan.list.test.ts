@@ -9,12 +9,11 @@ import {
 } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
-import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { seedBaFiles, seedDecisionCorrection, seedHold } from "../incoming/incoming.decision-place.fixture.js";
-import { cleanupQcIncoming, jakartaDate, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupQcIncoming, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
-import { seedDocument, seedHeldLot, seedWaitingLot, type WaitingLot } from "./penyerahan.fixture.js";
+import { issueFrom, seedDocument, seedHeldLot, seedWaitingLot, type WaitingLot } from "./penyerahan.fixture.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -27,11 +26,6 @@ const codesOf = async (query: Record<string, string> = {}, actor = SYSTEM_ACTOR)
 const documentsOf = (query: Record<string, string> = {}, actor = SYSTEM_ACTOR) => penyerahanService.list(QueryQCPenyerahanSchema.parse(query), actor);
 const numbersOf = async (query: Record<string, string> = {}, actor = SYSTEM_ACTOR) => (await documentsOf(query, actor)).items.map((row) => row.handover_number);
 
-const issue = async (lot: WaitingLot, qty: number, loan = false) => issueService.create({
-    type: loan ? "LOAN" : "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", idempotency_key: crypto.randomUUID(),
-    ...(loan ? { custodian_location: "Lab R&D", due_date: jakartaDate(7) } : { reason: "Sampel uji" }),
-    items: [{ lot_slug: lot.lotSlug, expected_lot_version: (await lotState(lot.lotSlug)).version, source_condition: "GOOD", qty }],
-}, SYSTEM_ACTOR);
 /** The newest decision of a lot gets this time, so the order does not follow the insert order. */
 const decidedAt = (lot: WaitingLot, time: string) => prisma.$executeRaw`
     UPDATE qc_decisions SET created_at = ${new Date(time)} WHERE lot_id = ${lot.lotId}::uuid`;
@@ -65,13 +59,13 @@ describe("Siap Diserahkan", () => {
 
     test("AC11: the quantities of a row follow the samples and a loan; a lot without GOOD left is not listed", async () => {
         const lot = await seedWaitingLot({ qty: 1000, good: 997, reject: 3 });
-        await issue(lot, 15);
-        await issue(lot, 10, true);
+        await issueFrom(lot, 15);
+        await issueFrom(lot, 10, { loan: true });
         expect((await lotsOf()).items[0]).toMatchObject({
             lot_code: lot.code, quality_status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 25, handed_over_qty: 0, available_qty: 972, hold: null, fg: null,
             destination_warehouse: { slug: lot.destination.slug, name: lot.destination.name, kind: "RM" },
         });
-        await issue(lot, 972);
+        await issueFrom(lot, 972);
         expect(await lotsOf()).toMatchObject({ items: [], total: 0 });
     });
 

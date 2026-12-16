@@ -25,11 +25,9 @@ import {
     downstreamExists,
     findQcReplay,
     insufficientBalance,
-    isConcurrentUniqueViolation,
     lockLotsWithIncomings,
     lotReferenceSelect,
     nextQcNumbers,
-    postingConflict,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -39,6 +37,7 @@ import {
     refreshIncomingStatuses,
     resolveBusinessDate,
     serverBusinessDate,
+    settleQcMutation,
     staleVersion,
     stateInvalid,
     storeQcResult,
@@ -233,17 +232,10 @@ async function loadReplay(replay: QCReplay & { issue_id: string }, actor: QCActo
 
 /** Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result. */
 async function settleMutation(idempotency: QCIdempotency, actor: QCActor, run: () => Promise<Outcome>): Promise<IssueResult> {
-    let issue: Outcome;
-    try {
-        issue = await run();
-    } catch (err) {
-        if (!isConcurrentUniqueViolation(err)) throw err;
-        issue = null;
-    }
-    if (issue) return { issue, replayed: false };
-    const replay = await storedReplay(idempotency, actor);
-    if (!replay) throw postingConflict();
-    return replay;
+    return settleQcMutation(async () => {
+        const issue = await run();
+        return issue && { issue, replayed: false };
+    }, () => storedReplay(idempotency, actor));
 }
 
 async function storedReplay(idempotency: QCIdempotency, actor: QCActor): Promise<IssueResult | null> {

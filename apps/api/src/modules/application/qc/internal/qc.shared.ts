@@ -133,6 +133,8 @@ const NUMBER_TARGETS = {
     QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
     // Berita Acara of a HOLD (lot-inspection BR51).
     BAH: { table: Prisma.raw("qc_decisions"), column: Prisma.raw("ba_number") },
+    // Penyerahan (lot-release BR18).
+    QCH: { table: Prisma.raw("qc_handovers"), column: Prisma.raw("handover_number") },
 } as const;
 export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
 
@@ -175,7 +177,7 @@ export const qcRequestHash = (payload: { [key: string]: CanonicalValue | undefin
 export const qcScope = (operation: string, actorId: string): string => `${operation}:${actorId}`;
 
 export type QCIdempotency = { scope: string; key: string; hash: string };
-export type QCAuditOwner = { incoming_id: string } | { issue_id: string };
+export type QCAuditOwner = { incoming_id: string } | { issue_id: string } | { handover_id: string };
 
 export type QCAuditInput = {
     event_type: QCAuditEventType;
@@ -198,6 +200,7 @@ export async function writeAuditEvents(tx: QCClient, events: readonly QCAuditInp
             event_type: event.event_type,
             incoming_id: "incoming_id" in event.owner ? event.owner.incoming_id : null,
             issue_id: "issue_id" in event.owner ? event.owner.issue_id : null,
+            handover_id: "handover_id" in event.owner ? event.owner.handover_id : null,
             lot_id: event.lot_id ?? null,
             source_type: event.source_type ?? null,
             source_id: event.source_id ?? null,
@@ -213,7 +216,7 @@ export async function writeAuditEvents(tx: QCClient, events: readonly QCAuditInp
 }
 
 export type QCReplay = {
-    incoming_id: string | null; issue_id: string | null; source_id: string | null;
+    incoming_id: string | null; issue_id: string | null; handover_id: string | null; source_id: string | null;
     /** The first response of the mutation, in its wire form (contract §4: a replay returns the first result). */
     result: Prisma.JsonValue | null;
 };
@@ -229,12 +232,12 @@ const jsonObject = (value: Prisma.JsonValue): Prisma.JsonObject =>
 export async function findQcReplay(client: Pick<QCClient, "qCAuditEvent">, idempotency: QCIdempotency): Promise<QCReplay | null> {
     const event = await client.qCAuditEvent.findUnique({
         where: idempotencyWhere(idempotency),
-        select: { request_hash: true, incoming_id: true, issue_id: true, source_id: true, payload: true },
+        select: { request_hash: true, incoming_id: true, issue_id: true, handover_id: true, source_id: true, payload: true },
     });
     if (!event) return null;
     if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
     return {
-        incoming_id: event.incoming_id, issue_id: event.issue_id, source_id: event.source_id,
+        incoming_id: event.incoming_id, issue_id: event.issue_id, handover_id: event.handover_id, source_id: event.source_id,
         result: qcResultOf(event.payload),
     };
 }
@@ -255,6 +258,22 @@ export async function storeQcResult(tx: QCClient, idempotency: QCIdempotency, re
     const where = idempotencyWhere(idempotency);
     const event = await tx.qCAuditEvent.findUniqueOrThrow({ where, select: { payload: true } });
     await tx.qCAuditEvent.update({ where, data: { payload: { ...jsonObject(event.payload), result: toQcResultJson(result) } } });
+}
+
+/**
+ * Settles one mutation. `run` gives null when it finds that a concurrent identical request committed first; a unique
+ * violation means the same. Both answer with the stored result of that request.
+ */
+export async function settleQcMutation<R>(run: () => Promise<R | null>, storedReplay: () => Promise<R | null>): Promise<R> {
+    try {
+        const result = await run();
+        if (result) return result;
+    } catch (err) {
+        if (!isConcurrentUniqueViolation(err)) throw err;
+    }
+    const replay = await storedReplay();
+    if (!replay) throw postingConflict();
+    return replay;
 }
 
 // ─── Quantities ──────────────────────────────────────────────────────────────
@@ -299,14 +318,14 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
 
 /**
  * README handover-to-fg BR6: a lot of an FG incoming becomes FG stock, which is whole, so every
- * quantity that moves it must be whole. No silent rounding.
+ * quantity that moves it must be whole. No silent rounding. `path` names the field of the request.
  */
-export function assertFgWholeQuantities(kind: QCDestinationKind | null,quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
+export function assertFgWholeQuantities(kind: QCDestinationKind | null, quantities: ReadonlyArray<Prisma.Decimal.Value>, path: Array<string | number> = ["qty"]): void {
     if (kind !== "FG") return;
     if (quantities.some((value) => !new Prisma.Decimal(value).isInteger())) {
         throw new ValidationError(
             "Lot Kertas Tester ke gudang FG wajib berjumlah bulat",
-            [{ path: ["qty"], message: "Jumlah harus bilangan bulat" }],
+            [{ path, message: "Jumlah harus bilangan bulat" }],
             422,
             "QC_FG_QTY_NOT_WHOLE",
         );
@@ -315,8 +334,7 @@ export function assertFgWholeQuantities(kind: QCDestinationKind | null,quantitie
 export type LockedLot = Awaited<ReturnType<typeof lockLots>>[number];
 
 /**
- * Custody outside HOLD (decision, Goods Issue, loan, allocation, or a handover made before the handover was removed) blocks a
- * recount or a correction. `handed_over_qty` is a dormant column: it stays 0 on every new lot and keeps its value on an old lot.
+ * Custody outside HOLD (decision, Goods Issue, loan, allocation, or a Penyerahan) blocks a recount or a correction.
  */
 export const hasDownstream = (lot: Pick<LockedLot, "good_qty" | "reject_qty" | "issued_permanent_qty" | "loan_outstanding_qty" | "handed_over_qty" | "allocated_good_qty">): boolean =>
     [lot.good_qty, lot.reject_qty, lot.issued_permanent_qty, lot.loan_outstanding_qty, lot.handed_over_qty, lot.allocated_good_qty]

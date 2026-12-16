@@ -1,8 +1,9 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../../lib/api.response.js";
+import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
-import type { ParamQCPenyerahanDTO, QueryQCPenyerahanDTO, QueryQCPenyerahanLotDTO } from "./penyerahan.schema.js";
+import type { ParamQCPenyerahanDTO, QueryQCPenyerahanDTO, QueryQCPenyerahanLotDTO, RequestQCPenyerahanDTO } from "./penyerahan.schema.js";
 import * as penyerahanService from "./penyerahan.service.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
@@ -15,3 +16,11 @@ export const listHandler = async (c: QCContext) =>
 
 export const detailHandler = async (c: QCContext) =>
     sendSuccess(c, await penyerahanService.detail(getValidated<ParamQCPenyerahanDTO>(c, "param").slug, c.get("user")), 200);
+
+export const createHandler = async (c: QCContext) => {
+    const { penyerahan, replayed } = await penyerahanService.create(getValidated<RequestQCPenyerahanDTO>(c, "json"), c.get("user"));
+    // An identical retry returns the first result without a second activity log.
+    if (replayed) return sendSuccess(c, { ...penyerahan, replayed }, 200);
+    await logActivity(c, "CREATE", `Handed over ${penyerahan.lot_count} lot(s) with ${penyerahan.handover_number} (${penyerahan.slug}) to ${penyerahan.destination_warehouse.name}`);
+    return sendSuccess(c, { ...penyerahan, replayed }, 201);
+};
