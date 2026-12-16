@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ALKOHOL_ITEM_ID, BOTOL_ITEM_ID, makeTable, materialRow, PERIOD, withUser } from "./discontinue.fixtures";
 
@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     exportCsv: vi.fn(),
     printPdf: vi.fn(),
     stage: "DRAFT" as "DRAFT" | "DIAJUKAN" | "DIRILIS",
+    save: null as Record<string, unknown> | null,
 }));
 // The stage comes from the same query as the signature panel.
 vi.mock("@/features/forecast/discontinue/sign-off/use.sign-off", () => ({
@@ -18,8 +19,8 @@ vi.mock("@/features/forecast/discontinue/use.discontinue-material", () => ({
     useDiscontinueMaterials: mocks.useDiscontinueMaterials,
     useActionDiscontinueMaterialReport: () => ({ exportCsv: mocks.exportCsv, isPending: false }),
     useActionDiscontinueMaterialPrint: () => ({ printPdf: mocks.printPdf, isPending: false }),
-    // The save dialog mounts only after a click; its own test covers it.
-    useActionDiscontinueWorkOrderSave: () => ({ mutate: vi.fn(), isPending: false, data: undefined }),
+    // The save dialog mounts only after a click; its own test covers it. The slot-latch test swaps the outcome.
+    useActionDiscontinueWorkOrderSave: () => mocks.save ?? { mutate: vi.fn(), isPending: false, data: undefined },
 }));
 // The panel has its own test (material-sign-off.test.tsx); here it shows the period that the tab passes.
 vi.mock("@/features/forecast/discontinue/components/material-sign-off", () => ({
@@ -62,6 +63,7 @@ const WRITE = [PERMISSIONS.forecastRm.read, PERMISSIONS.forecastRm.workOrderWrit
 afterEach(() => {
     vi.resetAllMocks();
     mocks.stage = "DRAFT";
+    mocks.save = null;
 });
 
 describe("MaterialTab", () => {
@@ -100,6 +102,28 @@ describe("MaterialTab", () => {
         view.rerender(withUser(WRITE, <MaterialTab table={table} saveSlot={{ attempt: { key: "k1" } } as unknown as WorkOrderSaveSlot} />));
 
         expect(await screen.findByText("Simpan Work Order Discontinue?")).toBeTruthy();
+    });
+
+    it("FS12: a held attempt opens the dialog, Kirim Ulang commits and clears the slot, and the result stays until Tutup", async () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+        const resend = vi.fn().mockResolvedValue({ sent: true, response: { created: 1, updated: 0, deleted: 0, skipped: [], replayed: false } });
+        mocks.save = {
+            status: "uncertain", error: null, reloadError: null, isSaving: false, attempt: { key: "k1", payload: PERIOD },
+            postReplayRejection: null, firstSendFailure: null, resending: false, canResend: true,
+            submit: vi.fn(), resend, checkData: vi.fn(), acknowledge: vi.fn(), discard: vi.fn(),
+        };
+        const table = makeTable({ tab: "material", fgQuery: null, materialQuery: MATERIAL_QUERY });
+        const view = render(withUser(WRITE, <MaterialTab table={table} saveSlot={{ attempt: { key: "k1" } } as unknown as WorkOrderSaveSlot} />));
+
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(resend).toHaveBeenCalledTimes(1));
+        // The commit clears the slot: the page passes an empty slot and the hook reports no attempt.
+        mocks.save = { ...mocks.save, status: "idle", attempt: null, canResend: false };
+        view.rerender(withUser(WRITE, <MaterialTab table={table} saveSlot={EMPTY_SLOT} />));
+
+        expect(await screen.findByText("1 dibuat, 0 diperbarui, 0 dihapus, 0 dilewati.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(screen.queryByText("Work Order Discontinue Tersimpan")).toBeNull());
     });
 
     it.each(["DIAJUKAN", "DIRILIS"] as const)("disables the Work Order save in a %s unit and shows the hint (AC40)", (stage) => {

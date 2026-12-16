@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Download, Printer, Search } from "lucide-react";
 import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { Can } from "@/components/auth/can";
@@ -60,13 +60,10 @@ export function MaterialTab({ table, saveSlot }: Props) {
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO save (BR22).
     const locked = isUnitLocked(useDiscontinueSignOff(period).data?.stage);
     const [saveOpen, setSaveOpen] = useState(false);
-    // The dialog opens whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
-    // attempt, never a new command (FS12). The state then outlives the attempt, so the result stays on screen after a commit.
+    // The dialog is open whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
+    // attempt, never a new command (FS12). The send handlers set `saveOpen` too, so the result stays on screen after a
+    // commit clears the slot. Derived in render, never copied by an effect (FT05).
     const holdsAttempt = saveSlot.attempt !== null;
-    // The latch keeps the dialog open after a commit releases the attempt, so the result stays on screen until the user closes it.
-    useEffect(() => {
-        if (holdsAttempt) setSaveOpen(true);
-    }, [holdsAttempt]);
     const dialogOpen = saveOpen || holdsAttempt;
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selection = useTableReportSelection({
@@ -160,7 +157,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                 />
             )}
             <MaterialSignOff period={period} />
-            {dialogOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onClose={() => setSaveOpen(false)} />}
+            {dialogOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onSendStart={() => setSaveOpen(true)} onClose={() => setSaveOpen(false)} />}
         </div>
     );
 }

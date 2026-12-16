@@ -17,6 +17,8 @@ interface Props {
     /** The attempt slot of the component that stays mounted while the dialog opens and closes (FS12). */
     slot?: WorkOrderSaveSlot;
     onClose: () => void;
+    /** Called when a send or a resend starts, so the caller keeps the dialog open after a commit clears the slot. */
+    onSendStart?: () => void;
 }
 
 const UNCERTAIN_MESSAGE = "Permintaan simpan terkirim, tetapi jawabannya belum diterima. Periksa data, atau kirim ulang permintaan yang sama.";
@@ -29,7 +31,7 @@ const FAILED_MESSAGE = "Work Order Discontinue belum tersimpan. Coba lagi.";
  * the dialog is read-only: only "Kirim Ulang" with the same key and payload may send (DS-M07). No close and no
  * confirm while a send runs. A confirmed close discards the attempt first; when it cannot, the dialog stays open.
  */
-export function WorkOrderSaveDialog({ period: pagePeriod, slot, onClose }: Props) {
+export function WorkOrderSaveDialog({ period: pagePeriod, slot, onClose, onSendStart }: Props) {
     const save = useActionDiscontinueWorkOrderSave(slot);
     const setNotification = useSetAtom(notificationAtom);
     // The period of the open: a month change on the page while the dialog is open must not move the save.
@@ -56,6 +58,7 @@ export function WorkOrderSaveDialog({ period: pagePeriod, slot, onClose }: Props
     };
     const send = async () => {
         setMessage(null);
+        onSendStart?.();
         try {
             const answer = uncertain ? await save.resend() : await save.submit(period);
             if (answer.sent) finish(answer.response);
