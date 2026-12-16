@@ -312,12 +312,12 @@ describe("Outlet — Stok Item scope before the Outlet catch-all (S7f, BR85)", (
         expect(classifyPermission(permission(key)).id).toBe("outlet-item-stock");
     });
 
-    test("the Outlet catch-all keeps every other outlet key, the old stock key included, and no item stock key", () => {
+    test("the Outlet catch-all keeps every other outlet key and no item stock key", () => {
         const outlet = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("outlet:"))).find((scope) => scope.id === "outlet");
         const keys = outlet?.items.map((item) => item.key) ?? [];
-        expect(keys).toEqual(expect.arrayContaining(["outlet:read", "outlet:stock:read"]));
+        expect(keys).toContain("outlet:read");
         expect(keys.some((key) => key.startsWith("outlet:item-stock:"))).toBe(false);
-        expect(classifyPermission(permission("outlet:stock:read")).id).toBe("outlet");
+        expect(classifyPermission(permission("outlet:read")).id).toBe("outlet");
     });
 });
 

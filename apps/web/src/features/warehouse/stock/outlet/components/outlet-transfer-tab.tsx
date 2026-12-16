@@ -61,7 +61,7 @@ export function OutletTransferTab({ search, onSearchChange }: OutletTransferTabP
             reports={(
                 <Can perm={PERMISSIONS.outlet.itemStockTransfer}>
                     <Button asChild size="sm">
-                        <Link to="/outlet/item-stock/transfer/new">Buat Retur</Link>
+                        <Link to="/outlet/stock/transfer/new">Buat Retur</Link>
                     </Button>
                 </Can>
             )}

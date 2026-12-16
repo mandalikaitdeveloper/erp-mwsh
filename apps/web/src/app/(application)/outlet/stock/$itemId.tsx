@@ -8,7 +8,7 @@ import { outletItemStockQueries } from "@/features/warehouse/stock/outlet/outlet
 import { toOutletCardQuery, validateOutletCardSearch } from "@/features/warehouse/stock/outlet/outlet-state";
 import { PERMISSIONS } from "@/shared/permissions";
 
-export const Route = createFileRoute("/(application)/outlet/item-stock/$itemId")({
+export const Route = createFileRoute("/(application)/outlet/stock/$itemId")({
     // The page needs the read key of outlet item stock (FS01). The API answers 403 without it.
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.itemStockRead),
     // The input type has no required key, so a typed link names only the keys it sets (the SKU link sets the outlet).

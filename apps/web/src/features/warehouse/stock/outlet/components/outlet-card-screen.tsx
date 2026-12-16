@@ -85,7 +85,7 @@ function OutletCardFilterRow({ search, outlets, loading, onPatch }: OutletCardFi
 function BackLink() {
     return (
         <Button asChild variant="outline" size="sm" className="self-start sm:self-auto">
-            <Link to="/outlet/item-stock" search={LIST_SEARCH}><ArrowLeft aria-hidden="true" className="size-4" />Kembali ke Stok Item Outlet</Link>
+            <Link to="/outlet/stock" search={LIST_SEARCH}><ArrowLeft aria-hidden="true" className="size-4" />Kembali ke Stok Item Outlet</Link>
         </Button>
     );
 }
@@ -171,7 +171,7 @@ export interface OutletCardScreenProps {
 }
 
 /**
- * The Kartu Stok of an outlet (ui.md S7f, `/outlet/item-stock/$itemId`): the movements of one item at one outlet and one
+ * The Kartu Stok of an outlet (ui.md S7f, `/outlet/stock/$itemId`): the movements of one item at one outlet and one
  * condition (Good or Return) in a month range, oldest first, with Saldo awal above the rows on every page (BR84).
  */
 export function OutletCardScreen({ itemId, search, onSearchChange }: OutletCardScreenProps) {

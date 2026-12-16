@@ -206,7 +206,6 @@ describe("useFormRMStockAdjust idempotency key lifecycle", () => {
         const expectedKeys = [
             [INVENTORY_RM_STOCK_KEY],
             [INVENTORY_RM_STOCK_SUMMARY_KEY],
-            ["outlet-stock"],
             ["forecast"],
             ["forecast-others"],
         ];
@@ -269,7 +268,6 @@ describe("useFormFGStockAdjust idempotency key lifecycle", () => {
         const expectedKeys = [
             [INVENTORY_FG_STOCK_KEY],
             [INVENTORY_FG_STOCK_SUMMARY_KEY],
-            ["outlet-stock"],
             ["forecast"],
             ["forecast-others"],
         ];

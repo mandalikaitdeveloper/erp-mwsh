@@ -7,7 +7,7 @@ import { outletSalesQueries } from "@/features/warehouse/stock/outlet-sales/outl
 import { applyOutletSalesLinesPatch, validateOutletSalesLinesSearch } from "@/features/warehouse/stock/outlet-sales/outlet-sales-state";
 import { PERMISSIONS } from "@/shared/permissions";
 
-export const Route = createFileRoute("/(application)/outlet/item-stock/sales-import/$slug")({
+export const Route = createFileRoute("/(application)/outlet/stock/sales-import/$slug")({
     // The page needs the read key; "Batalkan Impor" needs the import key (FS01, the API is the authority).
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.itemStockRead),
     // The input type has no required key, so a typed link names only the keys it sets.

@@ -91,7 +91,7 @@ it("shows all four wizard steps and the upload section first", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Impor Penjualan Outlet" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Pilih File" })).toBeTruthy();
     const back = screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("href") ?? "";
-    expect(back.startsWith("/outlet/item-stock?")).toBe(true);
+    expect(back.startsWith("/outlet/stock?")).toBe(true);
     expect(new URLSearchParams(back.split("?")[1]).get("tab")).toBe("sales-import");
 });
 
@@ -177,7 +177,7 @@ it("shows the result text and the link to the import page when the job is done (
     detailQuery.mockReturnValue({ ...idle, data: detailBody });
     await startImport();
     expect(await screen.findByText("Impor IPO-202612-00001 diposting: 1 baris, 1 outlet.")).toBeTruthy();
-    expect((await screen.findByRole("link", { name: "Lihat Impor" })).getAttribute("href")).toBe("/outlet/item-stock/sales-import/ipo-202612-00001");
+    expect((await screen.findByRole("link", { name: "Lihat Impor" })).getAttribute("href")).toBe("/outlet/stock/sales-import/ipo-202612-00001");
     expect(detailQuery).toHaveBeenCalledWith("ipo-202612-00001");
 });
 

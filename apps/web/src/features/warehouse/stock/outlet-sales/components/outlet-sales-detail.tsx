@@ -39,7 +39,7 @@ interface OutletSalesDetailProps {
 }
 
 /**
- * One sales import as an object page (ui.md S7g, `/outlet/item-stock/sales-import/$slug`; BR96): the header facts and totals, and the
+ * One sales import as an object page (ui.md S7g, `/outlet/stock/sales-import/$slug`; BR96): the header facts and totals, and the
  * section "Baris". "Batalkan Impor" is the one action. It shows only on a posted import and only with the import key (BR93, BR94);
  * the server decides the cancel (FS01).
  */
@@ -88,7 +88,7 @@ export function OutletSalesDetail({ slug, search, onSearchChange }: OutletSalesD
         <div className="flex w-full min-w-0 flex-col gap-5">
             <ObjectPageHeader
                 navigationLabel="Bagian Impor Penjualan"
-                backLink={<Link to="/outlet/item-stock" search={OUTLET_SALES_IMPORT_TAB_SEARCH}><ObjectPageBackLink>Kembali ke Stok Item Outlet</ObjectPageBackLink></Link>}
+                backLink={<Link to="/outlet/stock" search={OUTLET_SALES_IMPORT_TAB_SEARCH}><ObjectPageBackLink>Kembali ke Stok Item Outlet</ObjectPageBackLink></Link>}
                 title={document.document_number}
                 statuses={<StatusPill className={OUTLET_SALES_STATUS_CLASSES[document.status]}>{OUTLET_SALES_STATUS_LABEL[document.status]}</StatusPill>}
                 actions={(

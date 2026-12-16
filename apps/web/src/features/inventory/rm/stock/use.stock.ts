@@ -7,7 +7,6 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/features/forecast/recipe-bom-cache";
-import { OUTLET_STOCK_QUERY_ROOT } from "@/features/outlet/stock/stock.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { INVENTORY_RM_STOCK_KEY, INVENTORY_RM_STOCK_SUMMARY_KEY, stockQueries } from "./stock.queries";
@@ -31,7 +30,6 @@ export const invalidateAllRMStockCaches = (qc: QueryClient) =>
     Promise.all([
         qc.invalidateQueries({ queryKey: [INVENTORY_RM_STOCK_KEY], type: "all" }),
         qc.invalidateQueries({ queryKey: [INVENTORY_RM_STOCK_SUMMARY_KEY], type: "all" }),
-        qc.invalidateQueries({ queryKey: OUTLET_STOCK_QUERY_ROOT, type: "all" }),
         qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),
         qc.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" }),
     ]);

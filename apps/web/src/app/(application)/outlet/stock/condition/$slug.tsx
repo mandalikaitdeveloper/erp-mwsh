@@ -4,7 +4,7 @@ import { requirePermission } from "@/features/auth/require-permission";
 import { OutletConditionDetailScreen } from "@/features/warehouse/stock/outlet/components/outlet-condition-detail-screen";
 import { PERMISSIONS } from "@/shared/permissions";
 
-export const Route = createFileRoute("/(application)/outlet/item-stock/condition/$slug")({
+export const Route = createFileRoute("/(application)/outlet/stock/condition/$slug")({
     // The document page needs the read key; "Balik Dokumen" inside it needs the return key (FS01, the API is the authority).
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.itemStockRead),
     pendingComponent: TableSkeleton,

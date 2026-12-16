@@ -36,7 +36,6 @@ import {
   ClipboardCheck,
   Container,
   PackageMinus,
-  PackageOpen,
   PackageX,
   ShoppingBag,
   Rocket,
@@ -589,12 +588,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Stok Outlet",
         url: "/outlet/stock",
-        icon: PackageOpen,
-        perm: PERMISSIONS.outlet.stockRead,
-      },
-      {
-        title: "Stok Item Outlet",
-        url: "/outlet/item-stock",
         icon: PackageCheck,
         perm: PERMISSIONS.outlet.itemStockRead,
       },

@@ -21,7 +21,6 @@ export const keySet = (keys: readonly QueryKey[]): string[] => keys.map((key) =>
 export const RM_STOCK_KEYS: QueryKey[] = [
     [INVENTORY_RM_STOCK_KEY],
     [INVENTORY_RM_STOCK_SUMMARY_KEY],
-    ["outlet-stock"],
     ["forecast"],
     ["forecast-others"],
 ];

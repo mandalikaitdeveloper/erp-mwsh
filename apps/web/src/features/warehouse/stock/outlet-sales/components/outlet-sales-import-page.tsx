@@ -25,7 +25,7 @@ const TITLE = "Impor Penjualan Outlet";
 function BackLink() {
     return (
         <Button asChild variant="outline" size="sm" className="self-start sm:self-auto">
-            <Link to="/outlet/item-stock" search={OUTLET_SALES_IMPORT_TAB_SEARCH}>
+            <Link to="/outlet/stock" search={OUTLET_SALES_IMPORT_TAB_SEARCH}>
                 <ArrowLeft aria-hidden="true" className="size-4" />
                 Kembali ke Daftar
             </Link>

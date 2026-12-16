@@ -21,7 +21,7 @@ export function getOutletSalesImportColumns(): ColumnDef<ResponseItemStockSalesI
             enableHiding: false,
             header: "No. Impor",
             cell: ({ row }) => (
-                <Link to="/outlet/item-stock/sales-import/$slug" params={{ slug: row.original.slug }} className="font-mono text-xs font-bold text-primary hover:underline">
+                <Link to="/outlet/stock/sales-import/$slug" params={{ slug: row.original.slug }} className="font-mono text-xs font-bold text-primary hover:underline">
                     {row.original.document_number}
                 </Link>
             ),

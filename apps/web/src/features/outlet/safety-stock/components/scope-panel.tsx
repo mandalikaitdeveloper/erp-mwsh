@@ -1,4 +1,5 @@
-import { useDebouncedUrlInput } from "@/shared/hooks";
+import { useState } from "react";
+import { useDebounce, useDebouncedUrlInput } from "@/shared/hooks";
 import { Search, SlidersHorizontal, FilterX, ChevronDown } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -12,12 +13,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { SelectFilter } from "@/components/ui/form/select";
-import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
+import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useOutletSelector } from "@/features/outlet/use.outlet-picker";
 import { cn } from "@/lib/utils";
 import type { QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
-import type { FGStatusEnumDTO } from "@erp/shared/enums";
-import { STATUS_LABEL, STATUS_OPTIONS, serviceLevelOptions } from "../format";
+import { STATUS_LABEL, STATUS_OPTIONS, STATUS_TONE, serviceLevelOptions } from "../format";
 import { DEFAULT_SAFETY_STOCK_PREFS } from "../safety-stock-preferences";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
@@ -111,7 +111,8 @@ function SearchFilter({
 }
 
 export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Props) {
-    const categories = useFGCategorySelector({ take: 500 });
+    const [categorySearch, setCategorySearch] = useState("");
+    const categories = useItemCategories(useDebounce(categorySearch.trim(), 300));
     const outlets = useOutletSelector({ take: 500, sortBy: "name", sortOrder: "asc" });
     const selectedCategories = query.category_slug ?? [];
 
@@ -210,7 +211,7 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                 </div>
 
                 <div>
-                    <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                    <Label htmlFor="ss-status" className="text-[10px] font-extrabold uppercase text-muted-foreground">
                         Status FG
                     </Label>
                     <div className="mt-1">
@@ -218,10 +219,10 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                             value={query.status.length === STATUS_OPTIONS.length ? "all" : (query.status.length === 1 ? query.status[0] : "custom")}
                             onValueChange={(value) => {
                                 if (value === "all") onChange({ status: STATUS_OPTIONS });
-                                else if (value !== "custom") onChange({ status: [value as FGStatusEnumDTO] });
+                                else if (value !== "custom") onChange({ status: STATUS_OPTIONS.filter((status) => status === value) });
                             }}
                         >
-                            <SelectTrigger className="h-9 w-full bg-card text-xs font-medium border-border shadow-none">
+                            <SelectTrigger id="ss-status" className="h-9 w-full bg-card text-xs font-medium border-border shadow-none">
                                 <SelectValue placeholder="Pilih status" />
                             </SelectTrigger>
                             <SelectContent>
@@ -229,16 +230,7 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                                 {STATUS_OPTIONS.map((status) => (
                                     <SelectItem key={status} value={status} className="text-xs">
                                         <div className="flex items-center gap-2">
-                                            <StatusPill
-                                                className={cn(
-                                                    "py-0 px-1.5 text-[10px]",
-                                                    status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
-                                                    status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
-                                                    status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
-                                                    status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
-                                                    status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
-                                                )}
-                                            >
+                                            <StatusPill className={cn("py-0 px-1.5 text-[10px]", STATUS_TONE[status])}>
                                                 {STATUS_LABEL[status]}
                                             </StatusPill>
                                         </div>
@@ -275,14 +267,14 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                                     <span className="truncate">
                                         {selectedCategories.length === 0
                                             ? "Semua Kategori"
-                                            : (categories.data?.items ?? []).filter(category => selectedCategories.includes(category.slug)).map(category => category.name).join(", ") || `${selectedCategories.length} kategori`}
+                                            : (categories.data ?? []).filter(category => selectedCategories.includes(category.slug)).map(category => category.name).join(", ") || `${selectedCategories.length} kategori`}
                                     </span>
                                     <ChevronDown className="size-4 opacity-50 shrink-0" />
                                 </Button>
                             </PopoverTrigger>
                             <PopoverContent className="w-64 p-0 bg-popover" align="start">
-                                <Command>
-                                    <CommandInput placeholder="Cari kategori..." className="h-9 text-xs" />
+                                <Command shouldFilter={false}>
+                                    <CommandInput placeholder="Cari kategori..." className="h-9 text-xs" value={categorySearch} onValueChange={setCategorySearch} />
                                     <CommandList className="max-h-60 overflow-y-auto">
                                         <CommandEmpty className="py-3 text-center text-xs text-muted-foreground">
                                             Tidak ada kategori
@@ -296,7 +288,7 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                                                     Hapus Pilihan ({selectedCategories.length})
                                                 </CommandItem>
                                             )}
-                                            {(categories.data?.items ?? []).map((category) => {
+                                            {(categories.data ?? []).map((category) => {
                                                 const isChecked = selectedCategories.includes(category.slug);
                                                 return (
                                                     <CommandItem

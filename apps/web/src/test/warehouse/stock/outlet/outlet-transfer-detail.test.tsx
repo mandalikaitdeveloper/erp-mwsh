@@ -92,7 +92,7 @@ describe("OutletTransferDetail, a Retur draft (BR78)", () => {
         expect(screen.getByRole("heading", { level: 1, name: "TRF-2612-0007" })).toBeTruthy();
         expect(screen.getByText("Outlet Tunjungan Plaza → Pusat SBY", { exact: false })).toBeTruthy();
         expect(screen.getByRole("link", { name: /Kembali ke Stok Item Outlet/ }).getAttribute("href")).toContain("tab=transfer");
-        expect(screen.getByRole("link", { name: "Ubah" }).getAttribute("href")).toBe("/outlet/item-stock/transfer/trf-0007/edit");
+        expect(screen.getByRole("link", { name: "Ubah" }).getAttribute("href")).toBe("/outlet/stock/transfer/trf-0007/edit");
         for (const name of ["Kurangi reservasi", "Batalkan", "Kirim"]) expect(button(name)).toBeTruthy();
         expect(button("Terima")).toBeNull();
         expect(button("Kirim")?.className).toContain("bg-primary");

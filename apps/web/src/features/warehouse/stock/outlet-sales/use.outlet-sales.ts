@@ -115,8 +115,8 @@ export function useOutletSalesImportPreview(importId: string) {
 
 // The import id in the wizard URL. A reload loads the preview of this id (AC174). A new file clears it first, so a refused file leaves no stale preview.
 export function useOutletSalesImportSearch() {
-    const search = useSearch({ from: "/(application)/outlet/item-stock/sales-import/new" });
-    const navigate = useNavigate({ from: "/outlet/item-stock/sales-import/new" });
+    const search = useSearch({ from: "/(application)/outlet/stock/sales-import/new" });
+    const navigate = useNavigate({ from: "/outlet/stock/sales-import/new" });
     const setImportId = useCallback(
         (importId: string | undefined) => {
             void navigate({ search: (prev: OutletSalesImportSearch) => ({ ...prev, import_id: importId }), replace: true });
