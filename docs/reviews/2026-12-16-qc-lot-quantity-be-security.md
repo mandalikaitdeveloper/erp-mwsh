@@ -13,6 +13,14 @@ Remediation: none needed.
 Re-review: `bun run check:security` on the merge base with `origin/main` (result in the plan ledger, row T18).
 Status: PASS
 
+## After the CODE review (commit `ebe1fe2cf` and `58f7a753c`)
+
+The author walked the changed files again. No new finding.
+
+- Idempotency: a stored response from before the release now gets its missing fields from a default, so a replay answers 200 again. The hash, the key, and the actor scope did not change. A test uses one key with two actors.
+- Data integrity: an edit of a shipment on its way is allowed on a PO that a surplus completed. The shipment room and the stale version check still limit it.
+- Object properties: a notification row holds the source of its own type only, and the shared schema checks it.
+
 ## Scope of the walk
 
 No route is new. Every route of `qc/incoming`, `purchase/tracking`, and `me/notification` keeps its gate.

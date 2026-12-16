@@ -24,6 +24,14 @@ Status: PASS
    Risk: a file write can change the version that "Kirim Ulang" holds, so the user enters the count again. No double count.
    Disposition: accepted and fixed. Test: `incoming-count-to-decision.test.tsx` → "disables the attachment upload".
 
+## After the CODE review (commits `dc0c011eb` and `7c09ae843`)
+
+The author walked the changed files again. No new finding.
+
+- Exceptional conditions: the dialog now shows each refusal of the server. An error of a whole list goes to the form message.
+- Idempotency: a refusal that asks for a reason leads to a new key and a new body. A save that waits offline is not sent for another account. Both have a test.
+- No request body, permission key, route, or storage changed.
+
 ## Scope of the walk
 
 | Entry point | Hook → service | Backend route | Keys |
