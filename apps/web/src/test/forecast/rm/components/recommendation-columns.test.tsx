@@ -508,3 +508,46 @@ test("AC13 T2: the Recommendation Safety Stock hint is in the tab order and stat
 test("AC13 T2 entry: the columns /forecast/rm uses with a group open the same Safety Stock hint", async () => {
     await expectSafetyHint("FFO");
 });
+
+describe("Di QC (lot-release BR4, BR21)", () => {
+    const HINT = "Di QC = HOLD + GOOD di gudang QC (saldo terakhir sampai bulan ini)";
+    function QcTable({ month, year, group = "FFO", row }: { month: number; year: number; group?: string; row: Partial<ResponseForecastRmDTO> & { recommendation: number } }) {
+        const { recommendation, ...fields } = row;
+        const columns = getRmRecommendationColumns({
+            periods: [{ month, year }], fgForecastActive: true, group,
+            onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(),
+        });
+        const planning: ResponseForecastRmDTO["planning"] = {
+            source: "FG_BOM", group: null, supplier_priority_valid: true, purchase_category: "LOCAL", work_order_id: null, hidden_at: null, effective_horizon: 1,
+            monthly: [{ month, year, source_need: 2000, override_need: null, effective_need: 2000, locked: false }],
+            safety_stock: 0, total_need: 2000, total_need_two_months: 2000, recommendation_quantity: recommendation,
+        };
+        const table = useReactTable({ data: [{ ...rowData, safety_stock: 0, open_po_quantity: 0, ...fields, planning }], columns, getCoreRowModel: getCoreRowModel() });
+        return <table><thead>{table.getHeaderGroups().map(line => <tr key={line.id}>{line.headers.map(header => <th key={header.id}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(line => <tr key={line.id}>{line.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+    }
+    const textOf = (id: string) => screen.getByTestId(id).textContent;
+
+    test("AC4 a lot in Gudang QC shows 997, and the recommendation stays 1.003 after its Penyerahan", () => {
+        const { rerender } = render(<QcTable month={12} year={2026} row={{ current_stock: 0, net_stock: 0, in_qc_quantity: 997, recommendation: 1003 }} />);
+        expect(textOf("in_qc")).toBe("997");
+        expect(textOf("recommendation")).toContain("1.003");
+        rerender(<QcTable month={12} year={2026} row={{ current_stock: 997, net_stock: 997, in_qc_quantity: 0, recommendation: 1003 }} />);
+        expect(textOf("in_qc")).toBe("0");
+        expect(textOf("net_stock")).toContain("997");
+        expect(textOf("recommendation")).toContain("1.003");
+    });
+
+    test("AC25 a month without a posting shows the last balance, and the hint says so", async () => {
+        render(<QcTable month={1} year={2027} row={{ in_qc_quantity: 997, recommendation: 1003 }} />);
+        expect(textOf("in_qc")).toBe("997");
+        const trigger = screen.getByRole("button", { name: "Lihat formula Di QC" });
+        await simulateTabOrderFocus(trigger);
+        expect(within(await screen.findByRole("tooltip")).getByText(HINT)).toBeTruthy();
+        await act(async () => { trigger.blur(); });
+    });
+
+    test("AC27 a Kertas Tester shows only the 100 for the FG warehouse", () => {
+        render(<QcTable month={12} year={2026} group="KERTAS_TESTER" row={{ in_qc_quantity: 100, recommendation: 1900 }} />);
+        expect(textOf("in_qc")).toBe("100");
+    });
+});
