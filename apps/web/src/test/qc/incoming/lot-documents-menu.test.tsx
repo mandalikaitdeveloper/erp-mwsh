@@ -15,10 +15,10 @@ import { setupQueryClient } from "../qc.render";
 import { incomingWith, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { DECIDE_GRANTS } from "./decision.render";
 
-function show(decisions: Record<string, unknown>[], { grants = DECIDE_GRANTS, locked = false } = {}) {
+function show(decisions: Record<string, unknown>[], { grants = DECIDE_GRANTS, locked = false, lot = {} }: { grants?: string[]; locked?: boolean; lot?: Record<string, unknown> } = {}) {
   const store = signInWith(grants);
   const ui = (next: Record<string, unknown>[]) => {
-    const incoming = incomingWith([wireLot("lot-0012", { decisions: next })]);
+    const incoming = incomingWith([wireLot("lot-0012", { decisions: next, ...lot })]);
     const item = incoming.items![0]!;
     return <Provider store={store}><LotDocumentsMenu incoming={incoming} item={item} lot={item.lots[0]!} locked={locked} /></Provider>;
   };
@@ -32,7 +32,7 @@ afterEach(() => { vi.resetAllMocks(); });
 it("AC61 D14 a HOLD offers its BA and the upload, and the BA goes to the print tab", async () => {
   show([wireHold()]);
   openMenu();
-  expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unggah BA"]);
+  expect(items()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001", "Unggah BA"]);
   fireEvent.click(screen.getByRole("menuitem", { name: /^Unduh BA/ }));
   await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
   const html = await printMock.mock.calls[0]![0]();
@@ -43,25 +43,46 @@ it("AC61 D14 a HOLD offers its BA and the upload, and the BA goes to the print t
 it("BR51 an ended and a corrected HOLD keep their BA, without an upload", () => {
   show([{ ...wireHold([wireBaFile()]), reversed: true }]);
   openMenu();
-  expect(items()).toEqual(["Unduh BA BAH-202612-00001 (Dibatalkan)"]);
+  expect(items()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001 (Dibatalkan)"]);
 });
 
 it("after a sort the BA has no upload", () => {
   show([wireHold([wireBaFile()]), wireDecision("qcd-2", { good_qty: 900, reject_qty: 100 })]);
   openMenu();
-  expect(items()).toEqual(["Unduh BA BAH-202612-00001"]);
+  expect(items()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001"]);
 });
 
-it("a lot without a HOLD, or a reader without the PO category key, has no menu", () => {
-  show([wireDecision("qcd-1", { good_qty: 1000 })]);
+it("D14 AC7 a lot without a decision has only its SPK, also before the count", () => {
+  show([], { lot: { counted_at: null, hold_qty: 0 } });
+  openMenu();
+  expect(items()).toEqual(["Unduh SPK"]);
+});
+
+it("AC9 AC10 a RELEASE lot has its report and its labels", async () => {
+  show([wireDecision("qcd-1", { good_qty: 997, reject_qty: 3 })], { lot: { hold_qty: 0, quality_status: "RELEASE", total_box_count: 40 } });
+  openMenu();
+  expect(items()).toEqual(["Unduh SPK", "Unduh Laporan Kualitas", "Cetak Label QC"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Cetak Label QC" }));
+  expect(await screen.findByRole("dialog", { name: "Cetak Label QC" })).toBeTruthy();
+});
+
+it.each(["HOLD", "REJECT", null])("AC9 AC10 status %s has no report and no label", (quality_status) => {
+  show([], { lot: { quality_status } });
+  openMenu();
+  expect(items()).toEqual(["Unduh SPK"]);
+});
+
+it("a reader without the PO category key, and a corrected receive, have no menu", () => {
   show([wireHold()], { grants: ["qc:incoming:read", "qc:incoming:decide"] });
+  const corrections = [{ slug: "c-1", kind: "RECEIVE", source_event_slug: "lot-0012", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }];
+  show([], { lot: { counted_at: null, hold_qty: 0, corrections } });
   expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
 });
 
 it.each([["without qc:incoming:decide", { grants: ["qc:incoming:read", "purchase:po:local:read"] }], ["while a save is uncertain", { locked: true }]])("FS01 %s only the BA shows", (_case, options) => {
   show([wireHold()], options);
   openMenu();
-  expect(items()).toEqual(["Unduh BA BAH-202612-00001"]);
+  expect(items()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001"]);
 });
 
 it("a refused upload keeps its message after the refresh ended the HOLD", async () => {

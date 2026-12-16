@@ -18,7 +18,7 @@ export interface PrintReportIdentity {
     division: string;
 }
 
-function escapeHtml(s: string | number | null | undefined): string {
+export function escapeHtml(s: string | number | null | undefined): string {
     if (s == null) return "";
     return String(s)
         .replace(/&/g, "&amp;")
@@ -298,6 +298,13 @@ export interface PrintDocumentSignature {
     detail: string | null;
 }
 
+/** One more table below the item table, with its own title. */
+export interface PrintDocumentSection {
+    title: string;
+    columns: PrintDocumentColumn[];
+    rows: Array<Record<string, string | number | null | undefined>>;
+}
+
 export interface PrintDocumentOptions {
     title: string;
     documentNumber: string;
@@ -307,6 +314,9 @@ export interface PrintDocumentOptions {
     fields: PrintDocumentField[];
     columns: PrintDocumentColumn[];
     rows: Array<Record<string, string | number | null | undefined>>;
+    /** Title of the item table, for a document with more than one table. */
+    tableTitle?: string;
+    sections?: PrintDocumentSection[];
     /** Large diagonal status mark, for example "BELUM DISETUJUI". */
     watermark?: string | null;
     /** Signature boxes in print order, three per row. */
@@ -328,6 +338,8 @@ export function renderDocumentPrintHtml({
     fields,
     columns,
     rows,
+    tableTitle,
+    sections = [],
     watermark,
     signatures,
     footnote,
@@ -338,10 +350,16 @@ export function renderDocumentPrintHtml({
     const meta = fields
         .map((field) => `<div class="meta-row"><span class="meta-label">${escapeHtml(field.label)}</span><span class="meta-value">${escapeHtml(field.value ?? "—")}</span></div>`)
         .join("");
-    const thead = columns.map((column) => `<th${cellClass(column)}>${escapeHtml(column.label)}</th>`).join("");
-    const tbody = rows
-        .map((row) => `<tr>${columns.map((column) => `<td${cellClass(column)}>${escapeHtml(row[column.key] ?? "—")}</td>`).join("")}</tr>`)
-        .join("");
+    const table = (section: Pick<PrintDocumentSection, "columns" | "rows"> & { title?: string }) => {
+        const thead = section.columns.map((column) => `<th${cellClass(column)}>${escapeHtml(column.label)}</th>`).join("");
+        const tbody = section.rows
+            .map((row) => `<tr>${section.columns.map((column) => `<td${cellClass(column)}>${escapeHtml(row[column.key] ?? "—")}</td>`).join("")}</tr>`)
+            .join("");
+        return `${section.title ? `<h2 class="table-title">${escapeHtml(section.title)}</h2>` : ""}<table>
+        <thead><tr>${thead}</tr></thead>
+        <tbody>${tbody}</tbody>
+    </table>`;
+    };
     const signatureBoxes = signatures
         .map((signature) => `<div class="sig-box">
             <p class="sig-title">${escapeHtml(signature.title)}</p>
@@ -377,6 +395,7 @@ export function renderDocumentPrintHtml({
         tbody td { padding: 5px 8px; border: 1px solid #94a3b8; vertical-align: top; }
         tbody tr:nth-child(even) td { background: #f8fafc; }
         .num { text-align: right; font-variant-numeric: tabular-nums; }
+        .table-title { margin: 12px 0 4px; font-size: 11px; font-weight: 700; break-after: avoid; page-break-after: avoid; }
         .signature-area { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 24px; break-inside: avoid; page-break-inside: avoid; }
         .sig-box { text-align: center; }
         .sig-title { margin: 0; font-weight: 700; font-size: 10px; text-transform: uppercase; }
@@ -415,10 +434,7 @@ export function renderDocumentPrintHtml({
         <p class="print-date">Tanggal cetak: ${escapeHtml(printedAt)} WIB</p>
     </div>
     <div class="doc-meta">${meta}</div>
-    <table>
-        <thead><tr>${thead}</tr></thead>
-        <tbody>${tbody}</tbody>
-    </table>
+    ${[{ title: tableTitle, columns, rows }, ...sections].map(table).join("")}
     <div class="signature-area">${signatureBoxes}</div>
     ${footnote ? `<p class="footnote">${escapeHtml(footnote)}</p>` : ""}
     <script>
