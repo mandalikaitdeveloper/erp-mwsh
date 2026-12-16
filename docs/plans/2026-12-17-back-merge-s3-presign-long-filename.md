@@ -52,9 +52,10 @@ Gates after T3: security evidence for the port, CODE review Codex `gpt-6-luna` m
 | review-CODE | 2 | codex:gpt-6-luna medium | 8d310ce82 | delta | APPROVED, 0 | [r2](../reviews/2026-12-17-back-merge-s3-presign-long-filename-code-r2.md) |
 | verify | T3 | claude:opus-5.5 | 1bd0b0b9a, 8d310ce82 | `backend-verify.ts` (full on 1bd0b0b9a; `--only test,parity,web,security` on 8d310ce82); `check:workflow` | 1 → 0 | bun, prisma, migrate, conventions, arch, typecheck, shared 3294 pass on 1bd0b0b9a; `check:workflow` 0 error. Test run 1 refused: another session's parallel run held test Redis 6380 (`item-s11-integration`), waited. Run 2: 3 timeouts in `item/issuance/issuance-report.test.ts` under load; the file alone 20 pass. Run 3 on 8d310ce82 with no other run: test 13314 pass, 0 fail; parity, web ok; `security-quality: PASS (22 changed files, 1 security scope(s))`. No lesson: shared-machine load, not this diff |
 | task | reorder | claude:opus-5.5 | 1557a745d → 418f3b176 | `check:plan-gate`; `git cherry-pick -x` onto the merge commit; `git diff <old head> <new head>` | 1 → 0 | plan-gate refused the port commit before the plan commit. The unpushed commits were replayed with the plan first; the tree is identical (empty diff), so the reviewed and verified content is unchanged. Old SHAs in these records were updated (port efad40117, scan record 1bd0b0b9a, F1 fix 8d310ce82). Lesson L570 |
+| task | CI fix | claude:opus-5.5 | f9b955227 → (this commit) | CI `backend-integration` on PR #991; local `bun test` (no `--isolate`) with `s3.test.ts` first, then `s3.presign-limit.test.ts` | 1 → 0 | RED: 29 pass, 1 fail ("Received value: https://bucket.r2.dev/..."), the prototype spy of `s3.test.ts` leaked; GREEN: 30 pass after `afterAll(fileSpy.mockRestore)`. Other CI failures (`backend-migration` SQLSTATE 23001 vs 23503, FK cleanup in `item/import/import.forecast.test.ts` and `forecast/rm/fixtures/item-planning.fixture.ts`) also fail on the staging head 85a78d43e; `sop-gate` is billing. Lesson L571 |
 
 ## Record
 
 QA report: n/a — back-merge, Fast tier
 
-Lessons: L570 (plan before the port commit of a back-merge); the port itself repeats the #990 root cause (L536 / staging L569)
+Lessons: L570 (plan before the port commit of a back-merge), L571 (restore a Bun prototype spy); the port itself repeats the #990 root cause (L536 / staging L569)
