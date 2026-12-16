@@ -3,13 +3,13 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type {
-    ParamProdevReferenceBomDTO,
     ParamProdevReferenceGroupDTO,
+    ParamProdevReferenceRecipeDTO,
     QueryProdevAdoptableGroupDTO,
+    QueryProdevComponentOptionDTO,
     QueryProdevFgOptionDTO,
     QueryProdevReferenceGroupDTO,
     QueryProdevReferenceMemberDTO,
-    QueryProdevRmOptionDTO,
 } from "./options.schema.js";
 import * as optionsService from "./options.service.js";
 
@@ -30,10 +30,10 @@ export const referenceMembersHandler = async (c: ProdevContext) => {
     return sendSuccess(c, await optionsService.listReferenceMembers(id, query), 200);
 };
 
-export const referenceBomHandler = async (c: ProdevContext) => {
-    const { fg_slug } = getValidated<ParamProdevReferenceBomDTO>(c, "param");
-    return sendSuccess(c, await optionsService.referenceBom(fg_slug), 200);
+export const referenceRecipeHandler = async (c: ProdevContext) => {
+    const { item_id } = getValidated<ParamProdevReferenceRecipeDTO>(c, "param");
+    return sendSuccess(c, await optionsService.referenceRecipe(item_id), 200);
 };
 
-export const rmOptionsHandler = async (c: ProdevContext) =>
-    sendSuccess(c, await optionsService.listRmOptions(getValidated<QueryProdevRmOptionDTO>(c, "query")), 200);
+export const componentOptionsHandler = async (c: ProdevContext) =>
+    sendSuccess(c, await optionsService.listComponentOptions(getValidated<QueryProdevComponentOptionDTO>(c, "query")), 200);
