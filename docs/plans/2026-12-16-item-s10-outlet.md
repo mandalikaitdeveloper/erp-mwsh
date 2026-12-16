@@ -67,7 +67,8 @@ Notes (only decisions a skill template cannot show):
 - N1: Expected caller errors of the T4 lock (grep of `FGStatusEnumDTO` and the Safety Stock DTOs; the contract executor
   confirms them with the typecheck, L566): API `outlet/safety-stock/safety-stock.service.ts:3,10-17,125` (FG status type,
   `STATUS_RANK`) → T7. Web `features/outlet/safety-stock/format.ts:1-24`, `safety-stock-preferences.ts:10` (default
-  with FAVOURITE), `components/scope-panel.tsx:19,218-249` → T11. Any other error stops the lock.
+  with FAVOURITE), `components/scope-panel.tsx:19,218-249`, `components/columns.tsx:67-70,241-244` (FAVOURITE and PENDING compares; added
+  2026-12-16 after the T4 typecheck, L566) → T11. Any other error stops the lock.
 - N2: The migration copies `20261214120000_remove_handover_role_permissions/migration.sql` with an exact match
   `t.p <> 'outlet:stock:read'` and `WHERE 'outlet:stock:read' = ANY("permissions")`. It runs after
   `20261205170727_item_stock_s7f_outlet_columns`; the S7f migration test keeps its own fixture.
