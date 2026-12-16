@@ -4,7 +4,7 @@ import { prisma } from "../../../../../config/prisma.js";
 import { env } from "../../../../../config/env.js";
 import { BadRequestError, NotFoundError, PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import { logger } from "../../../../../lib/logger.js";
-import { deleteObject, presignUrl, putObject } from "../../../../../lib/s3.js";
+import { buildContentDisposition, deleteObject, presignUrl, putObject } from "../../../../../lib/s3.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { assertPurchaseOrderPermission, lockPurchaseOrder, MUTABLE_ORDERED_PO_STATUSES, supplierFromLockedPo } from "../../internal/purchase-order.shared.js";
@@ -131,7 +131,6 @@ export const getTermDocumentDownload = async (
     });
     if (!document) throw new NotFoundError("Dokumen tidak ditemukan");
     const ttl = env.S3_PRESIGNED_TTL_SEC;
-    // RFC 5987 encoding keeps quotes, CR/LF and other control characters in original_name out of the header.
-    const contentDisposition = `inline; filename*=UTF-8''${encodeURIComponent(document.original_name || "dokumen")}`;
+    const contentDisposition = buildContentDisposition("inline", document.original_name, "dokumen");
     return { url: presignUrl(document.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
 };

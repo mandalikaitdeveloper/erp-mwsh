@@ -104,6 +104,22 @@ describe("presignUrl", () => {
         const url = presignUrl("accounts/id/uuid.webp");
         expect(url).toBe("https://bucket.r2.dev/test/id/uuid.webp?sig=abc");
     });
+
+    test("maps a signing error to StorageError S3_PRESIGN_ERROR", () => {
+        mockPresign.mockImplementationOnce(() => {
+            throw new Error("Failed to retrieve S3 content. Are the credentials correct?");
+        });
+        expect(() => presignUrl("accounts/id/uuid.webp")).toThrow(StorageError);
+        mockPresign.mockImplementationOnce(() => {
+            throw new Error("boom");
+        });
+        try {
+            presignUrl("accounts/id/uuid.webp");
+            throw new Error("expected presignUrl to throw");
+        } catch (error) {
+            expect(error).toMatchObject({ code: "S3_PRESIGN_ERROR", statusCode: 502 });
+        }
+    });
 });
 
 describe("presignPutUrl", () => {
@@ -123,6 +139,15 @@ describe("presignPutUrl", () => {
             type: "application/pdf",
             expiresIn: 1800,
         });
+    });
+});
+
+describe("presignPutUrl errors", () => {
+    test("maps a signing error to StorageError S3_PRESIGN_ERROR", () => {
+        mockPresign.mockImplementationOnce(() => {
+            throw new Error("boom");
+        });
+        expect(() => presignPutUrl("docs/id/uuid.pdf", "application/pdf")).toThrow(StorageError);
     });
 });
 
