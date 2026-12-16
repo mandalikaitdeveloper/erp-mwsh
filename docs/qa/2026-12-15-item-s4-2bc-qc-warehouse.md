@@ -3,7 +3,7 @@
 Date: 2026-12-16 · Branch: `feature/item-s4-2-qc` · Plans: [2026-12-15-item-s4-2b-qc-warehouse](../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [2026-12-15-item-s4-2c-qc-warehouse-reject](../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)
 Modules: [purchase po-qc-items](../modules/purchase/po-qc-items/README.md), [purchase termin-tracking](../modules/purchase/termin-tracking/README.md) (BR39, ship date)
 Head commit: `092466091` (the last source commit; QA fixes `e87225ce3`, `dbbb5b4ed`, `3dad4a759`, `2e8e57bd9`, `092466091` come after `ab0b82341`) · Team mode: team · QA holder: mikaeladityan.99@gmail.com
-Result: PENDING (QA final review) · Sign-off: pending
+Result: PASS · Sign-off: mikaeladityan.99@gmail.com (QA), 2026-12-16
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
@@ -177,7 +177,7 @@ Rows from the BR rows and the changed functions (`docs/qa/README.md` → White b
 | be (plan c) | `docs/reviews/2026-12-15-item-s4-2c-qc-warehouse-reject-be-security.md` | None (findings: none) | PASS (read by QA 2026-12-16); `Status: PASS` |
 | fe (plan c) | `docs/reviews/2026-12-15-item-s4-2c-qc-warehouse-reject-fe-security.md` | None (findings: none open) | PASS (read by QA 2026-12-16); `Status: PASS` |
 
-The plan ledgers record PASS for all four evidence files. QA read each file on 2026-12-16 and quoted its Status line. QA final review and QA sign-off stay pending until the final review approves (docs/qa/README.md order).
+The plan ledgers record PASS for all four evidence files. QA read each file on 2026-12-16 and quoted its Status line. QA final review and QA sign-off were pending until the final review approves (docs/qa/README.md order).
 
 CODE review (another model family) per track:
 
@@ -219,6 +219,6 @@ Live run (2026-12-16, notes in `.design-board/qa/item-s4-2bc-qc-warehouse/report
 - [x] No password, token, cookie, or reset link appears in the evidence
 - [x] Live steps 01–09 run with screenshots (the Cetak visual is blocked by the native print dialog; the print test proves the content)
 - [x] CODE branch review done (APPROVED at `2e8e57bd9`)
-- [ ] QA final review done
+- [x] QA final review done (APPROVED; record `docs/reviews/2026-12-16-item-s4-2bc-qa-final.md`)
 
-QA sign-off: pending.
+QA sign-off: mikaeladityan.99@gmail.com (QA), 2026-12-16. Plans S4-2b and S4-2c pass QA. With S4-2a (QA PASS 2026-12-15) the branch is ready for `branch-finish`.
