@@ -3,7 +3,9 @@ import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
-import { PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, setQuantity, type SignerFixture } from "../../sign-off/sign-off.fixtures.js";
+import {
+  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity, submitUnitsOf, type SignerFixture,
+} from "../../sign-off/sign-off.fixtures.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, dataOf, endActAs, getJson, postJson, tokenFor,
 } from "../../sign-off/sign-off.route-helpers.js";
@@ -33,9 +35,10 @@ beforeEach(async () => {
 afterEach(() => endActAs(pair.actor));
 afterAll(cleanup);
 
+// S9b: the unit holds item Work Orders (`item_id` set, `rm_id` NULL). The keys of the routes do not change.
 async function seedUnit() {
-  const rm = await createRm("D1", "FFO");
-  return createWorkOrder(rm.id, 40, { source: "DISCONTINUE" });
+  const item = await createItemRm("D1", "FFO");
+  return createWorkOrder(item.id, 40, { source: "DISCONTINUE" });
 }
 const fingerprint = async () => (await loadUnitContent(prisma, { scope: "DISCONTINUE", ...PERIOD })).fingerprint;
 const activeRows = () => prisma.recommendationSignOff.findMany({ where: { ended_at: null, signer_email: { endsWith: "@wosg.test" } } });
@@ -208,5 +211,66 @@ describe("POST /forecast/discontinue/sign-off/revoke", () => {
     await seedUnit();
 
     expect((await postJson(`${BASE}/revoke`, UNIT, await tokenFor(planner, FINALIZE))).status).toBe(404);
+  });
+});
+
+// AC17: the approver routes keep the three candidate-approve keys (A6) on item Work Orders.
+describe("POST /forecast/discontinue/sign-off/approver and /approver/revoke", () => {
+  const APPROVER_KEYS = [
+    ["purchase:po:fragrance:candidate-approve"],
+    ["purchase:po:local:candidate-approve"],
+    ["purchase:po:import:candidate-approve"],
+  ];
+  // The approver signs with a stored signature, as in the RM approver tests.
+  let approver: SignerFixture;
+  beforeEach(async () => { approver = await createSigner("ApproverD", { signature: true }); });
+  const approverRows = () => prisma.recommendationSignOff.findMany({ where: { role: "APPROVER", ended_at: null, signer_email: approver.email } });
+
+  /** One APPROVED item WO and a maker row: the unit is DIAJUKAN, so an approver may sign. */
+  async function seedSubmittedUnit() {
+    const wo = await seedUnit();
+    await approve(wo.id, planner);
+    await submitUnitsOf([wo.id]);
+  }
+
+  test("401 without a token, on both routes", async () => {
+    expect((await postJson(`${BASE}/approver`, { ...UNIT, fingerprint: "0".repeat(64) })).status).toBe(401);
+    expect((await postJson(`${BASE}/approver/revoke`, UNIT)).status).toBe(401);
+  });
+
+  test("403 without any candidate-approve key, on both routes; nothing is stored", async () => {
+    await seedSubmittedUnit();
+    const token = await tokenFor(approver, [...READ, ...FINALIZE]);
+
+    const sign = await postJson(`${BASE}/approver`, { ...UNIT, fingerprint: await fingerprint() }, token);
+    const revoke = await postJson(`${BASE}/approver/revoke`, UNIT, token);
+
+    expect([sign.status, revoke.status]).toEqual([403, 403]);
+    expect(await approverRows()).toHaveLength(0);
+  });
+
+  for (const keys of APPROVER_KEYS) {
+    test(`201 then revoke 200 with only ${keys[0]}`, async () => {
+      await seedSubmittedUnit();
+      const token = await tokenFor(approver, keys);
+
+      const signed = await postJson(`${BASE}/approver`, { ...UNIT, fingerprint: await fingerprint() }, token);
+      const revoked = await postJson(`${BASE}/approver/revoke`, UNIT, token);
+
+      expect(signed.status).toBe(201);
+      expect(revoked.status).toBe(200);
+    });
+  }
+
+  test("BR16: under act-as both approver routes answer 403 ACT_AS_BLOCKED", async () => {
+    await seedSubmittedUnit();
+    const token = await actAsTokenFor(pair.actor, pair.target, APPROVER_KEYS[1] ?? []);
+
+    const sign = await postJson(`${BASE}/approver`, { ...UNIT, fingerprint: await fingerprint() }, token);
+    const revoke = await postJson(`${BASE}/approver/revoke`, UNIT, token);
+
+    expect([sign.status, revoke.status]).toEqual([403, 403]);
+    expect(await codeOf(sign)).toBe("ACT_AS_BLOCKED");
+    expect(await approverRows()).toHaveLength(0);
   });
 });
