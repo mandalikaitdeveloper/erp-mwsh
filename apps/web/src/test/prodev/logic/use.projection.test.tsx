@@ -181,6 +181,30 @@ describe("useFormProdevProjection", () => {
         expect(store.get(notificationAtom)?.title).toBe("Proyeksi New Launching");
     });
 
+    // QA Q3: after a create, the mounted list screen must refetch the list and must not show an error.
+    it("create refetches the mounted list without an error (QA Q3)", async () => {
+        const { wrapper } = makeWrapper();
+        // The default list screen params (take 25, created_at desc) equal the idle key of an inactive `useProdevProjection()`.
+        const SCREEN = { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" } as const;
+        service.list.mockResolvedValue({ ...PAGE, query: SCREEN } as Awaited<ReturnType<typeof projectionService.list>>);
+        service.create.mockResolvedValueOnce({ id: ID } as Awaited<ReturnType<typeof projectionService.create>>);
+
+        // The create modal mounts `useProdevProjection(undefined, undefined)` beside the list screen.
+        const { result } = renderHook(
+            () => ({ list: useProdevProjection(SCREEN), modal: useProdevProjection(undefined, undefined), form: useFormProdevProjection() }),
+            { wrapper },
+        );
+        await waitFor(() => expect(result.current.list.projections).toBeDefined());
+        expect(service.list).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            await result.current.form.create.mutateAsync(body);
+        });
+
+        await waitFor(() => expect(service.list).toHaveBeenCalledTimes(2));
+        expect(result.current.list.isError).toBe(false);
+    });
+
     it("update sends the id and body and invalidates the caches", async () => {
         const { wrapper, qc } = makeWrapper();
         seedProjectionCaches(qc);

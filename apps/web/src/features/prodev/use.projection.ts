@@ -42,12 +42,17 @@ const ROUTE_PATH = "/prodev/";
 
 /* ─── READ HOOKS ───────────────────────────────────────────────────────────── */
 
+/** Params no screen sends (take 1), so the inactive list observer never shares a query with a real list. */
+const IDLE_LIST_PARAMS: QueryProdevProjectionDTO = { page: 1, take: 1, sortBy: "created_at", sortOrder: "desc" };
+
 /** List (with `params`) or detail (with `id`). The inactive query stays on `skipToken`. */
 export function useProdevProjection(params?: QueryProdevProjectionDTO, id?: string) {
     const listActive = params !== undefined && !id;
     const detailActive = !!id && params === undefined;
+    // An inactive list observer gets its own key. On the key of the list screen it would give the shared query
+    // a `skipToken` queryFn, and the refetch after a create would fail without a request (QA Q3).
     const list = useQuery({
-        queryKey: projectionQueries.list(params ?? { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" }).queryKey,
+        queryKey: projectionQueries.list(listActive ? params : IDLE_LIST_PARAMS).queryKey,
         queryFn: listActive ? projectionQueries.list(params).queryFn : skipToken,
         staleTime: 30_000,
     });
