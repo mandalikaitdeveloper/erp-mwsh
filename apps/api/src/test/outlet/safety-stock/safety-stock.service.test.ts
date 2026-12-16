@@ -201,6 +201,25 @@ test("D09: master lookups use one batch per 1000 codes, not one query per code",
     }
 });
 
+test("D09: more than 1000 distinct codes use ceil(n / 1000) item lookups", async () => {
+    // March 2026 has its own file, so the November fixture stays untouched.
+    const rows = Array.from({ length: 2501 }, (_, index) => ({
+        outlet_code: `${prefix}A`, product_code: `${prefix}BULK-${index}`, date: "2026-03-10", quantity: 1,
+    }));
+    await writeFile(join(root, "sales", "2026-03.json"), JSON.stringify(rows));
+    const delegate = prisma.item as unknown as { findMany: (...args: unknown[]) => unknown };
+    const original = delegate.findMany;
+    let calls = 0;
+    delegate.findMany = (...args) => { calls += 1; return original.apply(delegate, args); };
+    try {
+        await detail(query({ month: "3", year: "2026" }));
+        expect(calls).toBe(3);
+    } finally {
+        delegate.findMany = original;
+        await rm(join(root, "sales", "2026-03.json"), { force: true });
+    }
+});
+
 test("an absent selected month reports no data without touching neighbors", async () => {
     const result = await detail(query({ month: "5", year: "2026" }));
     expect(result.has_data).toBe(false);

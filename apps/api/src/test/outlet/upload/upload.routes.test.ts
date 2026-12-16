@@ -290,4 +290,30 @@ describe("upload routes — ownership and concurrency", () => {
         });
         expect(second.status).toBe(409);
     });
+
+    test("AC4: an item sent to Trash after the preview answers 409 and keeps the old file", async () => {
+        const exec = (uploadId: string) => app.request("/api/app/outlet/sales/upload/execute", {
+            method: "POST", headers: { ...auth(salesToken), "Content-Type": "application/json" }, body: JSON.stringify({ upload_id: uploadId }),
+        });
+        const seed = await app.request(SALES_PREVIEW, { method: "POST", headers: auth(salesToken), body: jsonForm([row({ date: "2026-10-01", quantity: 1 })]) });
+        const seedId = (await seed.json() as { data: { upload_id: string } }).data.upload_id;
+        expect((await exec(seedId)).status).toBe(200);
+        const oldBytes = await activeBytes("SALES", 2026, 10);
+        expect(oldBytes).not.toBeNull();
+
+        const next = await app.request(SALES_PREVIEW, { method: "POST", headers: auth(salesToken), body: jsonForm([row({ date: "2026-10-02", quantity: 9 })]) });
+        expect(next.status).toBe(201);
+        const nextId = (await next.json() as { data: { upload_id: string } }).data.upload_id;
+
+        await prisma.item.update({ where: { sku: FG }, data: { deleted_at: new Date() } });
+        try {
+            const res = await exec(nextId);
+            expect(res.status).toBe(409);
+            const body = await res.json() as { message: string };
+            expect(body.message).toBe("Master berubah sejak preview, buat preview ulang");
+            expect(await activeBytes("SALES", 2026, 10)).toBe(oldBytes);
+        } finally {
+            await prisma.item.update({ where: { sku: FG }, data: { deleted_at: null } });
+        }
+    });
 });

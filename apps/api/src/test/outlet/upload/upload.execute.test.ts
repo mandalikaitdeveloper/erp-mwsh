@@ -121,13 +121,17 @@ describe("execute", () => {
     });
 
     test("AC4: an item sent to Trash after the preview refuses the save with 409 and keeps the file", async () => {
+        const seed = await preview("SALES", fileOf([row({ date: "2026-11-01", quantity: 1 })]), ACTOR);
+        await execute("SALES", { upload_id: seed.upload_id }, ACTOR);
+        const committed = await activeBytes("SALES", 2026, 11);
+        expect(committed).not.toBeNull();
         const dto = await preview("SALES", fileOf([row({ date: "2026-11-02", quantity: 3 })]), ACTOR);
         await prisma.item.update({ where: { sku: FG }, data: { deleted_at: new Date() } });
         try {
             await expect(execute("SALES", { upload_id: dto.upload_id }, ACTOR)).rejects.toMatchObject({
                 statusCode: 409, message: "Master berubah sejak preview, buat preview ulang",
             });
-            expect(await activeBytes("SALES", 2026, 11)).toBeNull();
+            expect(await activeBytes("SALES", 2026, 11)).toBe(committed);
         } finally {
             await prisma.item.update({ where: { sku: FG }, data: { deleted_at: null } });
         }
