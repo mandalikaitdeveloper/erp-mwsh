@@ -48,9 +48,19 @@ Side effect: PO term document and FG reject headers now also encode `' ( ) *` (R
 | fix r1 | T1 | claude:opus-5.5 | 0838efff7 → 606a22aa4 | `bun run --cwd apps/api test src/test/lib/s3.presign-limit.test.ts src/test/lib/s3.test.ts`; `bun run --cwd apps/api typecheck` | 0 | 30 pass 0 fail; typecheck clean (first `tsc` without `NODE_OPTIONS` ran out of memory, L067) |
 | CODE r2 | T1 | codex:gpt-6-luna medium | 606a22aa4 | `codex exec -s read-only` (delta) | 0 | APPROVED, `docs/reviews/2026-12-17-s3-presign-long-filename-code-branch-r2.md` |
 | deviation | T1 | claude:sonnet-5.5 | 7038ec633 | real Bun presign test | 1 → 0 | The plan's limit rule was wrong; L536 |
+| verify | T1 T2 | claude:opus-5.5 | 8d518af89 | `bun .agents/skills/backend-verify/scripts/backend-verify.ts` (full gate) | 1 → 0 | First run stopped at `migrate`: the local development database lacked 11 migrations of `main` (not this branch); `prisma migrate deploy` applied them. Rerun: bun, prisma, migrate, conventions (0 error, 0 warn), arch, typecheck, shared, test (10155 pass, 0 fail), parity (0 error), web, security `security-quality: PASS (13 changed files, 1 security scope(s))`; no lesson: a known environment lag |
 
 ## Record
 
-QA report: PENDING
+Bug: Opening or downloading a stored file with a long or non-Latin name returned 500 "Failed to retrieve S3 content. Are the credentials correct?" (production, QC attachment, 2026-12-16 18:27–18:30 UTC).
+Root cause: Bun 1.4.5 `S3File.presign()` throws when the query-encoded Content-Disposition is longer than 512 characters (A-Za-z0-9-_.~ count 1, every other byte 3). Three services passed an unbounded RFC 5987 header built from `original_name` — evidence: probes in `/tmp/s3-presign-long-filename/`, `apps/api/src/test/lib/s3.presign-limit.test.ts`.
+Fix: `buildContentDisposition` in `apps/api/src/lib/s3.ts` encodes per RFC 5987 and trims the base name by code point, keeping an extension of at most 16 characters, until the header fits; QC attachment, PO term document, and FG reject downloads use it. `presignUrl` and `presignPutUrl` map a signing error to `StorageError` `S3_PRESIGN_ERROR` (7038ec633, 606a22aa4).
+Test: QC long Mandarin name case, `S3_PRESIGN_ERROR` cases, real Bun presign cases — failed before (42 pass, 5 fail), pass after (72 pass across the four T1 files; 38 pass in the FG reject tests).
+Verification: affected tests and typecheck per ledger; full `backend-verify` on 8d518af89 green (10155 pass, 0 fail; `security-quality: PASS (13 changed files, 1 security scope(s))`).
+Security: none — checked header injection, error leakage, trim loop bound, unchanged routes and scope (`docs/reviews/2026-12-17-s3-presign-long-filename-security.md`).
+Review: `docs/reviews/2026-12-17-s3-presign-long-filename-code-branch-r1.md` (REVISE, accepted as a documentation gap), `docs/reviews/2026-12-17-s3-presign-long-filename-code-branch-r2.md` (APPROVED at 606a22aa4).
+Related risks: The fix needs a deploy and a restart of the API to work in production. Other `presignUrl` callers (avatar, signature) pass no Content-Disposition and are not affected.
 
-Lessons: PENDING
+QA report: n/a — Bug tier, not required (`docs/qa/README.md` → When a report is required)
+
+Lessons: L536
