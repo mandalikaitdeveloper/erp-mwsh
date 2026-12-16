@@ -29,6 +29,6 @@ type StoredPhotoProps = Omit<Props, "photo"> & { photo: Extract<DefectPhoto, { s
 
 function StoredPhoto({ title, photo, incomingSlug, onClose }: StoredPhotoProps) {
   const link = useDefectPhotoLink(incomingSlug, photo.slug);
-  return <DefectPhotoDialog title={title} fileName={photo.original_name} url={link.data?.url ?? null} failed={link.isError && !link.isFetching}
+  return <DefectPhotoDialog title={title} fileName={photo.original_name} url={link.data?.url ?? null} failed={link.isError} loading={link.isFetching}
     onRetry={() => void link.refetch()} onClose={onClose} />;
 }

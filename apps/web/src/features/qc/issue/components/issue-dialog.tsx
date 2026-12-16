@@ -22,6 +22,7 @@ import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming"
 import type { IssueCreate } from "../use.issue";
 import { buildIssueItems, issueLotAvailable, type IssueRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
+import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
@@ -113,6 +114,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
   const lots = useMemo(() => countedLots(incoming.data), [incoming.data]);
   const form = useForm<Values>({ defaultValues: blank() });
   const returnFocus = useReturnFocusToPage(open);
+  const leave = useLeaveUnknownSave(uncertain, () => onOpenChange(false));
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors } = form.formState;
   const values = form.watch();
@@ -174,104 +176,107 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
   });
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (next || !busy) onOpenChange(next); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl" onCloseAutoFocus={returnFocus}>
-        <QCDialogHeader
-          icon={PackageMinus}
-          title="Catat Pengeluaran QC"
-          description="Pemakaian permanen atau pinjaman mengurangi saldo fisik QC. Sisa supplier PO tidak berubah."
-        />
-        <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
-          <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-4">
-          {!incomingSlug && (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Incoming</span>
-              <SelectFilter
-                aria-label="Pilih Incoming"
-                value={selected ?? null}
-                options={incomingOptions}
-                placeholder="Pilih Incoming yang sudah dihitung"
-                canSearching
-                onSearchChange={setSearch}
-                searchMaxLength={100}
-                isLoading={candidates.isLoading}
-                className="h-9 w-full text-xs"
-                onChange={(value) => setSelected(String(value))}
-              />
-            </div>
-          )}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <SelectForm name="type" control={form.control} label="Jenis" options={TYPE_OPTIONS} error={errors.type} />
-            <SelectForm name="purpose" control={form.control} label="Tujuan" options={PURPOSE_OPTIONS} error={errors.purpose} />
-            {values.purpose === "OTHER" && (
-              <div className="md:col-span-2">
-                <InputForm name="purpose_detail" control={form.control} label="Detail tujuan" maxLength={500} />
+    <>
+      <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) leave.requestClose(); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl" onCloseAutoFocus={returnFocus}>
+          <QCDialogHeader
+            icon={PackageMinus}
+            title="Catat Pengeluaran QC"
+            description="Pemakaian permanen atau pinjaman mengurangi saldo fisik QC. Sisa supplier PO tidak berubah."
+          />
+          <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
+            <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-4">
+            {!incomingSlug && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Incoming</span>
+                <SelectFilter
+                  aria-label="Pilih Incoming"
+                  value={selected ?? null}
+                  options={incomingOptions}
+                  placeholder="Pilih Incoming yang sudah dihitung"
+                  canSearching
+                  onSearchChange={setSearch}
+                  searchMaxLength={100}
+                  isLoading={candidates.isLoading}
+                  className="h-9 w-full text-xs"
+                  onChange={(value) => setSelected(String(value))}
+                />
               </div>
             )}
-            <DatePickerForm name="occurred_on" control={form.control} label="Tanggal keluar" error={errors.occurred_on} />
-            {values.type === "LOAN" && (
-              <DatePickerForm name="due_date" control={form.control} label="Target tanggal kembali (opsional)" clearable error={errors.due_date} />
-            )}
-            <InputForm name="recipient_name" control={form.control} label="Penerima" maxLength={255} />
-            <InputForm name="custodian_location" control={form.control} label="Lokasi penguasaan barang" maxLength={255} />
-            {values.type === "CONSUMPTION" && (
-              <div className="md:col-span-2">
-                <InputForm name="reason" control={form.control} label="Alasan pemakaian" maxLength={500} />
-              </div>
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Lot dan jumlah</p>
-            {selected && incoming.isLoading && <p className="text-xs text-muted-foreground">Memuat lot…</p>}
-            {selected && !incoming.isLoading && lots.length === 0 && (
-              <p className="text-xs text-muted-foreground">Belum ada lot yang selesai dihitung pada Incoming ini.</p>
-            )}
-            {rows.fields.map((field, index) => {
-              const lot = lots.find((entry) => entry.slug === field.lot_slug);
-              if (!lot) return null;
-              const condition = values.rows[index]?.source_condition ?? "HOLD";
-              return (
-                <div key={field.id} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_11rem_8rem_auto] md:items-end">
-                  <div className="text-xs">
-                    <p className="text-sm font-bold text-foreground">{lot.rmName} · <span className="font-mono">{lot.lot_code}</span></p>
-                    <p className="text-muted-foreground">
-                      {lot.quality_status === "HOLD" ? "HOLD" : CONDITION_LABEL.HOLD} {qty(lot.hold_qty)} · GOOD bebas {qty(lot.free_good_qty)} · REJECT {qty(lot.reject_qty)} ·
-                      tersedia {qty(issueLotAvailable(lot, condition), lot.uom)}
-                    </p>
-                  </div>
-                  <SelectForm name={`rows.${index}.source_condition`} control={form.control} label="Kondisi" options={CONDITION_OPTIONS} error={errors.rows?.[index]?.source_condition} />
-                  <InputForm name={`rows.${index}.qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah" />
-                  <div className="flex gap-1">
-                    <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Tambah kondisi lain lot ${lot.lot_code}`}
-                      onClick={() => rows.insert(index + 1, { lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: condition === "HOLD" ? "GOOD" : "HOLD", qty: null })}>
-                      <Plus className="size-4" aria-hidden />
-                    </Button>
-                    <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Hapus baris lot ${lot.lot_code}`} onClick={() => rows.remove(index)}>
-                      <Trash2 className="size-4" aria-hidden />
-                    </Button>
-                  </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <SelectForm name="type" control={form.control} label="Jenis" options={TYPE_OPTIONS} error={errors.type} />
+              <SelectForm name="purpose" control={form.control} label="Tujuan" options={PURPOSE_OPTIONS} error={errors.purpose} />
+              {values.purpose === "OTHER" && (
+                <div className="md:col-span-2">
+                  <InputForm name="purpose_detail" control={form.control} label="Detail tujuan" maxLength={500} />
                 </div>
-              );
-            })}
-          </div>
-          <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
-          </fieldset>
-          <QCFormError message={errors.root?.message} />
-          {/* Beside the buttons: the form can be longer than the screen. */}
-          {uncertain && <QCCommandNotice command={command} subject="pengeluaran" onCheck={() => void check()} />}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
-              {uncertain ? "Tutup" : "Batal"}
-            </Button>
-            {uncertain ? command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => void finish(command.resend())}>Kirim Ulang</Button> : (
-              <Button type="submit" size="sm" disabled={busy || rows.fields.length === 0}>
-                {busy ? "Menyimpan..." : "Posting Pengeluaran"}
+              )}
+              <DatePickerForm name="occurred_on" control={form.control} label="Tanggal keluar" error={errors.occurred_on} />
+              {values.type === "LOAN" && (
+                <DatePickerForm name="due_date" control={form.control} label="Target tanggal kembali (opsional)" clearable error={errors.due_date} />
+              )}
+              <InputForm name="recipient_name" control={form.control} label="Penerima" maxLength={255} />
+              <InputForm name="custodian_location" control={form.control} label="Lokasi penguasaan barang" maxLength={255} />
+              {values.type === "CONSUMPTION" && (
+                <div className="md:col-span-2">
+                  <InputForm name="reason" control={form.control} label="Alasan pemakaian" maxLength={500} />
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Lot dan jumlah</p>
+              {selected && incoming.isLoading && <p className="text-xs text-muted-foreground">Memuat lot…</p>}
+              {selected && !incoming.isLoading && lots.length === 0 && (
+                <p className="text-xs text-muted-foreground">Belum ada lot yang selesai dihitung pada Incoming ini.</p>
+              )}
+              {rows.fields.map((field, index) => {
+                const lot = lots.find((entry) => entry.slug === field.lot_slug);
+                if (!lot) return null;
+                const condition = values.rows[index]?.source_condition ?? "HOLD";
+                return (
+                  <div key={field.id} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_11rem_8rem_auto] md:items-end">
+                    <div className="text-xs">
+                      <p className="text-sm font-bold text-foreground">{lot.rmName} · <span className="font-mono">{lot.lot_code}</span></p>
+                      <p className="text-muted-foreground">
+                        {lot.quality_status === "HOLD" ? "HOLD" : CONDITION_LABEL.HOLD} {qty(lot.hold_qty)} · GOOD bebas {qty(lot.free_good_qty)} · REJECT {qty(lot.reject_qty)} ·
+                        tersedia {qty(issueLotAvailable(lot, condition), lot.uom)}
+                      </p>
+                    </div>
+                    <SelectForm name={`rows.${index}.source_condition`} control={form.control} label="Kondisi" options={CONDITION_OPTIONS} error={errors.rows?.[index]?.source_condition} />
+                    <InputForm name={`rows.${index}.qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah" />
+                    <div className="flex gap-1">
+                      <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Tambah kondisi lain lot ${lot.lot_code}`}
+                        onClick={() => rows.insert(index + 1, { lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: condition === "HOLD" ? "GOOD" : "HOLD", qty: null })}>
+                        <Plus className="size-4" aria-hidden />
+                      </Button>
+                      <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Hapus baris lot ${lot.lot_code}`} onClick={() => rows.remove(index)}>
+                        <Trash2 className="size-4" aria-hidden />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
+            </fieldset>
+            <QCFormError message={errors.root?.message} />
+            {/* Beside the buttons: the form can be longer than the screen. */}
+            {uncertain && <QCCommandNotice command={command} subject="pengeluaran" onCheck={() => void check()} />}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={leave.requestClose}>
+                {uncertain ? "Tutup" : "Batal"}
               </Button>
-            )}
-          </div>
-        </QCForm>
-      </DialogContent>
-    </Dialog>
+              {uncertain ? command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => void finish(command.resend())}>Kirim Ulang</Button> : (
+                <Button type="submit" size="sm" disabled={busy || rows.fields.length === 0}>
+                  {busy ? "Menyimpan..." : "Posting Pengeluaran"}
+                </Button>
+              )}
+            </div>
+          </QCForm>
+        </DialogContent>
+      </Dialog>
+      <LeaveUnknownSave {...leave.question} />
+    </>
   );
 }
 

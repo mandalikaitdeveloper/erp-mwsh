@@ -21,6 +21,8 @@ import {
 // Penyerahan: QC hands RELEASE lots over from Gudang QC to their warehouse (docs/modules/qc/lot-release/api.md).
 
 export const QC_PENYERAHAN_MAX_LINES = 50;
+// The lots of one read by slug. The API refuses a query value above 2,000 characters, and a lot slug has 40.
+export const QC_PENYERAHAN_MAX_LOTS_READ = 40;
 
 // ─── Requests ────────────────────────────────────────────────────────────────
 // The server reads the warehouse, the paired FG, the date, and the net quantity. Both objects are strict, so a body with
@@ -71,9 +73,14 @@ export type QCPenyerahanLotStatusDTO = z.infer<typeof QCPenyerahanLotStatusSchem
 export const QCPenyerahanStatusSchema = QCHandoverStatusEnumSchema.extract(["RECEIVED", "REVERSED"], { error: "Status penyerahan harus RECEIVED atau REVERSED" });
 export type QCPenyerahanStatusDTO = z.infer<typeof QCPenyerahanStatusSchema>;
 
-// The lots of one hand over as they are now: their slugs, as one comma-separated string.
-const penyerahanLotSlugs = z.array(StockSlugSchema).min(1).max(QC_PENYERAHAN_MAX_LINES).refine((slugs) => new Set(slugs).size === slugs.length);
-const QCPenyerahanLotSlugsQuerySchema = z.string().refine((value) => penyerahanLotSlugs.safeParse(value.split(",")).success, "Pilihan lot tidak valid");
+// The lots of a hand over as they are now: their slugs, as one comma-separated string. A longer hand over reads in parts.
+const penyerahanLotSlugs = z.array(StockSlugSchema).min(1).max(QC_PENYERAHAN_MAX_LOTS_READ).refine((slugs) => new Set(slugs).size === slugs.length);
+const QCPenyerahanLotSlugsQuerySchema = z.string().transform((value, ctx) => {
+  const slugs = penyerahanLotSlugs.safeParse(value.split(","));
+  if (slugs.success) return slugs.data.join(",");
+  ctx.addIssue({ code: "custom", message: "Pilihan lot tidak valid" });
+  return z.NEVER;
+});
 
 // The order of both lists is fixed: newest first.
 export const QueryQCPenyerahanLotSchema = withListWindow(z.object({

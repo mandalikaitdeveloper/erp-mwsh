@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { ResponseQCPenyerahanListSchema, ResponseQCPenyerahanLotListSchema, ResponseQCPenyerahanSchema } from "@erp/shared/qc/penyerahan/penyerahan.schema";
+import { QC_PENYERAHAN_MAX_LOTS_READ, ResponseQCPenyerahanListSchema, ResponseQCPenyerahanLotListSchema, ResponseQCPenyerahanSchema } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -48,6 +48,13 @@ describe("GET /qc/penyerahan", () => {
         const detail = await get(`/${document.slug}`, tokens.reader);
         expect(detail.status).toBe(200);
         expect(ResponseQCPenyerahanSchema.parse((await detail.json() as { data: unknown }).data).items).toHaveLength(1);
+    });
+
+    test("the largest read by slug passes the query limit of the API with real slugs", async () => {
+        const slugs = [lot.lotSlug, ...Array.from({ length: QC_PENYERAHAN_MAX_LOTS_READ - 1 }, () => `qcl-${crypto.randomUUID()}`)];
+        const answer = await get(`/lots?take=${QC_PENYERAHAN_MAX_LOTS_READ}&lots=${encodeURIComponent(slugs.join(","))}`, tokens.reader);
+        expect(answer.status).toBe(200);
+        expect((await answer.json() as { data: { items: { slug: string }[] } }).data.items.map(({ slug }) => slug)).toEqual([lot.lotSlug]);
     });
 
     test("AB4: without the PO category key the lists are empty and the detail answers 403", async () => {

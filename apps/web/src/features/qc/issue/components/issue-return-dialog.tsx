@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, type Control, type FieldErrors, type FieldPath, type FieldValues } from "react-hook-form";
 import { Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO }
 import type { IssueReturn } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, syncRows } from "../../qc-form";
+import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
@@ -88,9 +89,12 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
   const busy = command.isSaving;
   const kept = command.attempt !== null;
   const wireRows = useRef<readonly number[]>([]);
-  const items = outstandingItems(issue);
+  // The quantities of a sent return belong to the items that it was sent with, also after a reload (DS-M07).
+  const [sentItems, setSentItems] = useState<Item[]>([]);
+  const items = kept ? sentItems : outstandingItems(issue);
   const form = useForm<Values>({ defaultValues: { notes: "", rows: eventRows(items) } });
   const returnFocus = useReturnFocusToPage(open);
+  const leave = useLeaveUnknownSave(uncertain, () => onOpenChange(false));
   const { errors } = form.formState;
 
   useEffect(() => {
@@ -127,33 +131,37 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
       applyQCIssues(checked.error.issues, form.setError, pathOf);
       return;
     }
+    setSentItems(items);
     await finish(command.submit({ ...body, expected_version: issue.version }));
   });
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (next || !busy) onOpenChange(next); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={returnFocus}>
-        <QCDialogHeader icon={Undo2} title="Catat Pengembalian Pinjaman" description="Barang kembali ke stok lot. Jika masuk sebagai Belum diputuskan, putuskan kualitasnya lagi." />
-        <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
-          <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-3">
-            <IssueEventRows items={items} control={form.control} errors={errors} />
-            <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
-          </fieldset>
-          <QCFormError message={errors.root?.message} />
-          {/* Beside the buttons: the form can be longer than the screen. */}
-          {uncertain && <QCCommandNotice command={command} subject="pengembalian" onCheck={() => void check()} />}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
-              {uncertain ? "Tutup" : "Batal"}
-            </Button>
-            {uncertain ? command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => void finish(command.resend())}>Kirim Ulang</Button> : (
-              <Button type="submit" size="sm" variant="success" disabled={busy || items.length === 0}>
-                {busy ? "Menyimpan..." : "Simpan Pengembalian"}
+    <>
+      <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) leave.requestClose(); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={returnFocus}>
+          <QCDialogHeader icon={Undo2} title="Catat Pengembalian Pinjaman" description="Barang kembali ke stok lot. Jika masuk sebagai Belum diputuskan, putuskan kualitasnya lagi." />
+          <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
+            <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-3">
+              <IssueEventRows items={items} control={form.control} errors={errors} />
+              <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
+            </fieldset>
+            <QCFormError message={errors.root?.message} />
+            {/* Beside the buttons: the form can be longer than the screen. */}
+            {uncertain && <QCCommandNotice command={command} subject="pengembalian" onCheck={() => void check()} />}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={leave.requestClose}>
+                {uncertain ? "Tutup" : "Batal"}
               </Button>
-            )}
-          </div>
-        </QCForm>
-      </DialogContent>
-    </Dialog>
+              {uncertain ? command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => void finish(command.resend())}>Kirim Ulang</Button> : (
+                <Button type="submit" size="sm" variant="success" disabled={busy || items.length === 0}>
+                  {busy ? "Menyimpan..." : "Simpan Pengembalian"}
+                </Button>
+              )}
+            </div>
+          </QCForm>
+        </DialogContent>
+      </Dialog>
+      <LeaveUnknownSave {...leave.question} />
+    </>
   );
 }

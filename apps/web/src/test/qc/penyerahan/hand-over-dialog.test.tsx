@@ -149,19 +149,43 @@ describe("changed data (409)", () => {
     fireEvent.click(toolbar());
     const dialog = within(screen.getByRole("dialog"));
     type(qtyOf(dialog, "LOT-0015"), "450");
-    listLots.mockResolvedValue(lotPage([wireReadyLot({ version: 5, available_qty: 582 }), { ...second, version: 8, available_qty: 400 }]));
+    listLots.mockReset().mockResolvedValue(lotPage([wireReadyLot({ version: 5, available_qty: 582 }), { ...second, version: 8, available_qty: 400 }]));
     send(dialog);
     expect(await dialog.findByText("Data lot berubah. Periksa lagi jumlahnya.")).toBeTruthy();
     await waitFor(() => expect(qtyOf(dialog).value).toBe("582"));
     expect(qtyOf(dialog, "LOT-0015").value).toBe("450");
     await waitFor(() => expect(errorsOf(dialog, "LOT-0015")).toContain("Paling banyak 400 Pcs."));
-    expect(listLots.mock.calls.filter(([query]) => query?.lots)).toEqual([[{ lots: "lot-0012,lot-0015", take: 50 }]]);
+    // One read for both lots, then the list of the page. No search per lot.
+    expect(listLots.mock.calls.map(([query]) => query)).toEqual([{ lots: "lot-0012,lot-0015", take: 40 }, { page: 1, take: 25 }]);
 
     type(qtyOf(dialog, "LOT-0015"), "400");
     send(dialog);
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     expect(create.mock.calls[1]![0].items).toEqual([{ lot_slug: "lot-0012", expected_lot_version: 5, qty: 582 }, { lot_slug: "lot-0015", expected_lot_version: 8, qty: 400 }]);
     expect(create.mock.calls[1]![0].idempotency_key).not.toBe(create.mock.calls[0]![0].idempotency_key);
+  });
+
+  it("reads 50 lots in two parts, because one query value holds at most 40 slugs", async () => {
+    const slugs = Array.from({ length: 50 }, (_value, index) => `qcl-${String(index).padStart(36, "0")}`);
+    const many = slugs.map((slug, index) => wireReadyLot({ slug, lot_code: `LOT-1${String(index).padStart(3, "0")}` }));
+    create.mockRejectedValueOnce(refused(409, "STALE_VERSION", "Data sudah berubah"));
+    listLots.mockResolvedValue(lotPage(many));
+    openPage(QC_STAFF);
+    await tableRow(/LOT-1000/);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pilih semua di halaman ini" }));
+    fireEvent.click(toolbar());
+    const dialog = within(screen.getByRole("dialog"));
+    listLots.mockImplementation(async (query) => lotPage(many.filter((_lot, index) => query?.lots?.split(",").includes(slugs[index]!) ?? true).map((lot) => ({ ...lot, version: 9 }))));
+    send(dialog);
+    await waitFor(() => expect(dialog.queryByText("Memuat data lot…")).toBeNull());
+    expect(await dialog.findByText("Data lot berubah. Periksa lagi jumlahnya.")).toBeTruthy();
+    const parts = listLots.mock.calls.flatMap(([query]) => (query?.lots ? [query.lots.split(",")] : []));
+    expect(parts.map((part) => part.length)).toEqual([40, 10]);
+    expect(parts.flat()).toEqual(slugs);
+    create.mockResolvedValue(documentOf());
+    send(dialog);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(new Set(create.mock.calls[1]![0].items.map((item) => item.expected_lot_version))).toEqual(new Set([9]));
   });
 
   it("a lot that left the list has nothing left, and a failed read can be tried again", async () => {
@@ -236,8 +260,9 @@ describe("close and lost answer (DS-O05, DS-M07, FS12)", () => {
     expect(dialog.getByRole("button", { name: "Serahkan" })).toBeTruthy();
   });
 
-  it("a stock opname does not end the uncertainty", async () => {
-    create.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refused(409, "WAREHOUSE_FROZEN", "Kandangan sedang stock opname SO-1."));
+  // Each of these can pass later without a new lot version, so the first request can still commit.
+  it.each([[409, "WAREHOUSE_FROZEN"], [400, "FG_PAIR_INVALID"], [400, "WAREHOUSE_ARCHIVED"], [400, "WAREHOUSE_STOCK_ROLE_INVALID"]])("a %i %s does not end the uncertainty", async (status, code) => {
+    create.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refused(status, code, "Belum bisa diserahkan."));
     openPage(QC_STAFF);
     const dialog = await openRow();
     send(dialog);

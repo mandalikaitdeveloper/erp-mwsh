@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import {
-  QC_PENYERAHAN_MAX_LINES,
+  QC_PENYERAHAN_MAX_LOTS_READ,
   type QueryQCPenyerahanDTO, type QueryQCPenyerahanLotDTO, type RequestQCPenyerahanDTO, type RequestQCPenyerahanReverseDTO,
   type ResponseQCPenyerahanDTO, type ResponseQCPenyerahanLotDTO, type ResponseQCPenyerahanLotListDTO,
 } from "@erp/shared/qc/penyerahan/penyerahan.schema";
@@ -45,10 +45,9 @@ const MOVED = [qcPenyerahanKeys.all, qcIncomingKeys.all, purchasePoKeys.all];
 const refreshStocks = (client: QueryClient) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]);
 
 // Refusals that the server gives only after its replay check, under the locks: the first send did not commit either. A refusal
-// that can pass later, such as a stock opname, is not here: the first request can still wait for a lock. A field error
+// that can pass later, such as a stock opname, an archived warehouse, or a missing FG pair, is not here: the first request can still wait for a lock. A field error
 // (422 VALIDATION_ERROR) is not here either, because the body check raises it before the replay check.
-const POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_DESTINATION_MISMATCH", "QC_FG_QTY_NOT_WHOLE", "WAREHOUSE_ARCHIVED",
-  "WAREHOUSE_STOCK_ROLE_INVALID", "FG_PAIR_INVALID"] as const;
+const POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_DESTINATION_MISMATCH", "QC_FG_QTY_NOT_WHOLE"] as const;
 
 export type HandOverPayload = Omit<RequestQCPenyerahanDTO, "idempotency_key">;
 
@@ -72,9 +71,10 @@ export function usePenyerahanCreate() {
     check: () => client.invalidateQueries({ queryKey: qcPenyerahanKeys.all }),
     /** The lots as they are now. A lot that left the list has nothing left to hand over. */
     readLots: async (rows: readonly ResponseQCPenyerahanLotDTO[]): Promise<ResponseQCPenyerahanLotDTO[]> => {
-      const lots = rows.map(({ slug }) => slug).join(",");
-      const { items } = await client.query({ ...penyerahanQueries.lots({ lots, take: QC_PENYERAHAN_MAX_LINES }), staleTime: 0 });
-      const now = new Map(items.map((item) => [item.slug, item]));
+      const take = QC_PENYERAHAN_MAX_LOTS_READ;
+      const parts = Array.from({ length: Math.ceil(rows.length / take) }, (_value, part) => rows.slice(part * take, (part + 1) * take));
+      const lists = await Promise.all(parts.map((part) => client.query({ ...penyerahanQueries.lots({ lots: part.map(({ slug }) => slug).join(","), take }), staleTime: 0 })));
+      const now = new Map(lists.flatMap(({ items }) => items).map((item) => [item.slug, item]));
       void client.invalidateQueries({ queryKey: qcPenyerahanKeys.lots() });
       return rows.map((row) => now.get(row.slug) ?? { ...row, available_qty: 0 });
     },

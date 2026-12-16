@@ -40,7 +40,7 @@ of the physical boxes of the last count (BR11). The SPK, the Laporan Kualitas, a
 
 ## Requests
 
-- The lot list takes `search`, `status` (`HOLD` or `RELEASE`), `lots`, `page`, and `take`. `lots` holds 1–50 lot slugs with commas, for
+- The lot list takes `search`, `status` (`HOLD` or `RELEASE`), `lots`, `page`, and `take`. `lots` holds 1–40 lot slugs with commas, for
   one fresh read of the lots of a hand over. The document list takes `search`, `status`
   (`RECEIVED` or `REVERSED`), `page`, and `take`. The order is fixed: newest first.
 - A hand over has 1–50 lines. Each line holds the lot, its version, and the quantity. A lot is in one line only.

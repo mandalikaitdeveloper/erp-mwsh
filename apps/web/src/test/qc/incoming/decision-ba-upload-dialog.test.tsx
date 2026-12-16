@@ -2,6 +2,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "jotai";
+import { onlineManager, useQuery } from "@tanstack/react-query";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api";
 
 const { uploadMock } = vi.hoisted(() => ({ uploadMock: vi.fn() }));
@@ -10,9 +12,9 @@ vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMo
 import type { BaHold } from "@/features/qc/incoming/incoming-decision-forms";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { notificationAtom } from "@/shared/store";
-import { setupQueryClient } from "../qc.render";
+import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
-import { signInWith } from "../../purchase/tracking/render-with-store";
+import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
 import { BaOpener, WithBaUpload } from "./ba-upload.render";
 import { incomingWith, wireBaFile, wireHold, wireLot } from "./decision.fixtures";
 import { DECIDE_GRANTS } from "./decision.render";
@@ -123,7 +125,10 @@ it("FS10 FS12 a lost answer outlives the dialog: the same request goes again, th
   expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
   expect(screen.getByRole("button", { name: "Hapus hal-1.pdf" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("button", { name: "Pilih File" }).hasAttribute("disabled")).toBe(true);
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await stayUnknown();
   fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+  await leaveUnknown();
   await closed();
   expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
 
@@ -200,5 +205,40 @@ it("FF06 a double click sends one request, and the dialog stays open while it ru
   expect(screen.getByRole("dialog")).toBeTruthy();
   finish(stored(4));
   await closed();
+  expect(uploadMock).toHaveBeenCalledTimes(1);
+});
+
+it("FS12 another user gets a clean page: the lost upload is gone, and a resend that waits offline is not sent", async () => {
+  const { store } = await lose();
+  try {
+    onlineManager.setOnline(false);
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    act(() => store.set(currentUserAtom, testUser(DECIDE_GRANTS, { id: "other" })));
+    await act(async () => { onlineManager.setOnline(true); });
+  } finally { onlineManager.setOnline(true); }
+  await waitFor(() => expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull());
+  expect(uploadMock).toHaveBeenCalledTimes(1);
+});
+
+it("FQ08 a stored BA whose page read fails stays stored, and Muat Ulang reads the page again", async () => {
+  const readPage = vi.fn(async () => incomingWith([wireLot("lot-0012", { version: 3, decisions: [{ ...wireHold(), slug: hold.slug }] })]));
+  const { wrapper } = setupQueryClient();
+  const store = signInWith(DECIDE_GRANTS);
+  const queryKey = qcIncomingKeys.scopedDetail("inc-1", authScopeFromStore(store));
+  function Page() {
+    const page = useQuery({ queryKey, queryFn: readPage, retry: false });
+    return page.data ? <BaOpener hold={hold} /> : null;
+  }
+  render(<Provider store={store}><WithBaUpload><Page /></WithBaUpload></Provider>, { wrapper });
+  fireEvent.click(await screen.findByRole("button", { name: "Buka LOT-0012" }));
+  uploadMock.mockResolvedValueOnce(stored(4));
+  readPage.mockRejectedValueOnce(new ApiClientError(503, "x"));
+  pick(pdf());
+  send();
+  await closed();
+  expect(await screen.findByText("BA tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+  await waitFor(() => expect(screen.queryByText(/Data terbaru gagal dimuat/)).toBeNull());
+  expect(readPage).toHaveBeenCalledTimes(3);
   expect(uploadMock).toHaveBeenCalledTimes(1);
 });

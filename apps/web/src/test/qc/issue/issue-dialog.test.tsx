@@ -19,7 +19,7 @@ import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
-import { setupQueryClient } from "../qc.render";
+import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 
 const counted = ResponseQCIncomingSchema.parse({
     ...wireIncoming,
@@ -172,7 +172,11 @@ describe("IssueDialog", () => {
         fireEvent.click(postButton());
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Posting Pengeluaran" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        await stayUnknown();
+        expect(onOpenChange).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        await leaveUnknown();
         expect(onOpenChange).toHaveBeenLastCalledWith(false);
         rerender(ui(false));
         fireEvent.click(screen.getByRole("button", { name: "Lihat Pengeluaran" }));

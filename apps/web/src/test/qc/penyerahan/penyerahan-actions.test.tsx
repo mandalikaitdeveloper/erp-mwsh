@@ -14,7 +14,7 @@ import { PenyerahanDetailPage } from "@/features/qc/penyerahan/components/penyer
 import { currentUserAtom } from "@/features/auth/auth.store";
 import * as penyerahanService from "@/features/qc/penyerahan/penyerahan.service";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
-import { setupQueryClient } from "../qc.render";
+import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 import { documentOf, wireReversed } from "./penyerahan.fixtures";
 import { QC_STAFF, READER } from "./penyerahan.render";
 
@@ -96,6 +96,7 @@ it("FS12 a lost answer locks the reason through a close, and Kirim Ulang sends t
   expect(dialog.getByRole<HTMLTextAreaElement>("textbox").closest("fieldset")?.disabled).toBe(true);
   expect(dialog.queryByRole("button", { name: "Batalkan Penyerahan" })).toBeNull();
   fireEvent.click(dialog.getByRole("button", { name: "Tutup" }));
+  await leaveUnknown();
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
 
@@ -109,6 +110,13 @@ it("FS12 a lost answer locks the reason through a close, and Kirim Ulang sends t
   expect(reverse.mock.calls[1]!.slice(0, 2)).toEqual(reverse.mock.calls[0]!.slice(0, 2));
   expect(await screen.findByText(/^Dibatalkan oleh/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Batalkan Penyerahan" })).toBeNull();
+});
+
+it("DS-M07 Escape asks before it leaves an unknown reversal, and Kembali keeps the dialog", async () => {
+  const { dialog } = await lose();
+  fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+  await stayUnknown();
+  expect(dialog.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
 });
 
 it("FS12 an answer that proves nothing stays readable, and an already cancelled document ends the attempt", async () => {

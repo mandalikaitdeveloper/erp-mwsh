@@ -5,6 +5,7 @@ import { RequestQCPenyerahanReverseSchema, type ResponseQCPenyerahanDTO } from "
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { TextareaForm } from "@/components/ui/form/text.area";
+import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
@@ -24,35 +25,39 @@ export function ReverseDialog({ document, reverse, onClose }: ReverseDialogProps
   const returnFocus = useReturnFocusToPage(true);
   const busy = command.isSaving;
   const { errors } = form.formState;
+  const leave = useLeaveUnknownSave(uncertain, onClose);
   useQCRefusal(reverse, (error) => showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null)));
 
   const finish = (sending: ReturnType<typeof command.resend>) => void sending.then(({ sent }) => { if (sent) onClose(); }, () => undefined);
   const save = form.handleSubmit(({ reason }) => finish(command.submit({ expected_version: document.version, reason })));
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent role="alertdialog" className="sm:max-w-md" onCloseAutoFocus={returnFocus}>
-        <QCDialogHeader icon={RotateCcw} title={`Batalkan Penyerahan ${document.handover_number}?`} description={`${returnedText(document)} kembali ke Gudang QC.`} />
-        <QCForm methods={form} onSubmit={save} className="flex flex-col gap-3">
-          {uncertain && <QCCommandNotice command={command} subject="pembatalan" onCheck={() => void check()} />}
-          <fieldset disabled={uncertain || busy} className="min-w-0">
-            <TextareaForm name="reason" control={form.control} label="Alasan" maxLength={500} error={errors.reason} />
-          </fieldset>
-          <QCFormError message={errors.root?.message} />
-          <div className="flex justify-end gap-2 max-sm:[&>button]:h-11">
-            {uncertain ? (
-              <>
-                {command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => finish(command.resend())}>Kirim Ulang</Button>}
-                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Tutup</Button>
-              </>
-            ) : (
-              <>
-                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Batal</Button>
-                <Button type="submit" variant="destructive" size="sm" disabled={busy}>{busy ? "Memproses..." : "Batalkan Penyerahan"}</Button>
-              </>
-            )}
-          </div>
-        </QCForm>
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open onOpenChange={(open) => { if (!open && !busy) leave.requestClose(); }}>
+        <DialogContent role="alertdialog" className="sm:max-w-md" onCloseAutoFocus={returnFocus}>
+          <QCDialogHeader icon={RotateCcw} title={`Batalkan Penyerahan ${document.handover_number}?`} description={`${returnedText(document)} kembali ke Gudang QC.`} />
+          <QCForm methods={form} onSubmit={save} className="flex flex-col gap-3">
+            {uncertain && <QCCommandNotice command={command} subject="pembatalan" onCheck={() => void check()} />}
+            <fieldset disabled={uncertain || busy} className="min-w-0">
+              <TextareaForm name="reason" control={form.control} label="Alasan" maxLength={500} error={errors.reason} />
+            </fieldset>
+            <QCFormError message={errors.root?.message} />
+            <div className="flex justify-end gap-2 max-sm:[&>button]:h-11">
+              {uncertain ? (
+                <>
+                  {command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => finish(command.resend())}>Kirim Ulang</Button>}
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={leave.requestClose}>Tutup</Button>
+                </>
+              ) : (
+                <>
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Batal</Button>
+                  <Button type="submit" variant="destructive" size="sm" disabled={busy}>{busy ? "Memproses..." : "Batalkan Penyerahan"}</Button>
+                </>
+              )}
+            </div>
+          </QCForm>
+        </DialogContent>
+      </Dialog>
+      <LeaveUnknownSave {...leave.question} />
+    </>
   );
 }

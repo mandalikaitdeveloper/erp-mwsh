@@ -19,6 +19,7 @@ import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming-deci
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
+import { leaveUnknown } from "../qc.render";
 import { incomingWith, noPlan, planFields, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 
 vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
@@ -260,6 +261,7 @@ it("DS-M07 an uncertain Unggah BA from Keputusan Kualitas stays on the page and 
   fireEvent.click(dialog().getByRole("button", { name: "Unggah" }));
   await dialog().findByText(uncertain);
   fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+  await leaveUnknown();
   const decision = within(await screen.findByRole("dialog", { name: "Keputusan Kualitas" }));
   expect(decision.getByText(uncertain)).toBeTruthy();
   expect(decision.queryByRole("button", { name: "Unggah BA" })).toBeNull();

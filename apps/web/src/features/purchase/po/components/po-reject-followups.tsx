@@ -110,5 +110,5 @@ function QcNote({ row, unit, onOpen }: { row: ResponsePurchaseRejectFollowupDTO;
 
 function RejectPhoto({ poSlug, slug, title, fileName, onClose }: OpenPhoto & { poSlug: string; onClose: () => void }) {
     const link = useRejectPhotoLink(poSlug, slug);
-    return <DefectPhotoDialog title={title} fileName={fileName} url={link.data?.url ?? null} failed={link.isError && !link.isFetching} onRetry={() => void link.refetch()} onClose={onClose} />;
+    return <DefectPhotoDialog title={title} fileName={fileName} url={link.data?.url ?? null} failed={link.isError} loading={link.isFetching} onRetry={() => void link.refetch()} onClose={onClose} />;
 }

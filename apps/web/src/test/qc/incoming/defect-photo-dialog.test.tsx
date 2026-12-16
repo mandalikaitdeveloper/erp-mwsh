@@ -61,6 +61,20 @@ it("a link that answers while its picture does not shows the error, and Coba Lag
   expect(linkMock).toHaveBeenCalledTimes(2);
 });
 
+it("Coba Lagi hides the old picture until the new link arrives, so its late error cannot hide the new photo", async () => {
+  let answer: (value: unknown) => void = () => undefined;
+  linkMock.mockResolvedValueOnce({ url: "https://files.example.com/old.jpg", expires_at: new Date() }).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+  open({ slug: "photo-1", original_name: "tutup.jpg" });
+  const old = await screen.findByRole("img");
+  fireEvent.error(old);
+  fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+  expect(await screen.findByLabelText("Memuat foto")).toBeTruthy();
+  expect(screen.queryByRole("img")).toBeNull();
+  fireEvent.error(old);
+  answer({ url: "https://files.example.com/new.jpg", expires_at: new Date() });
+  await waitFor(() => expect(screen.getByRole("img").getAttribute("src")).toBe("https://files.example.com/new.jpg"));
+});
+
 it("Escape gives the focus back to the button that opened the photo", async () => {
   linkMock.mockResolvedValue({ url: "https://files.example.com/a.jpg", expires_at: new Date() });
   function Page() {
