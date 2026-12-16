@@ -1,7 +1,7 @@
 # Gudang QC, Penyerahan, and QC documents (S3) — Data
 
 After the contract lock, the source of truth is `apps/api/prisma/schema.prisma` and the migrations of this change.
-Status of every item in this file: planned ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)).
+Status of every item in this file: implemented ([plan](../../../plans/2026-12-16-qc-lot-quality-release.md)).
 
 ## Model
 
@@ -82,6 +82,9 @@ For an FG warehouse, the last step posts the paired FG there. Gudang QC always h
 | Forecast Open PO | none: it subtracts the not counted quantity for `COUNT` incomings only (`purchase.coverage.shared.ts:39`) | BR2 |
 | Operational RM stock | none: it leaves QC warehouses out | BR4 |
 | Lot list | one query for the page, with the newest decision of each lot for the order, and one for its count. A partial index on `quality_status` covers only the lots that are in Gudang QC now | BR13, D09 |
+
+The document list leaves out drafts and cancelled documents of the old handover. It also leaves out a document whose only lot has a PO category that the
+user cannot read.
 
 Known limit, unchanged from handover-to-fg BR11: a Kertas Tester lot for an RM warehouse is a setup mistake. The read subtracts its present quantity, also for a
 past month. After its `Penyerahan`, a past month counts it as FG. Without such a lot, a past month does not change.

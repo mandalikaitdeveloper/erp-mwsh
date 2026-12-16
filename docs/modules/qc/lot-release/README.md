@@ -1,6 +1,6 @@
 # Gudang QC, Penyerahan, and QC documents (S3)
 
-Status: planned (design and plan approved 2026-12-16)
+Status: implemented (branch `feature/qc-lot-inspection`)
 Owner modules: backend `apps/api/src/modules/application/qc/`, `apps/api/src/modules/application/forecast/`; contract `packages/shared/src/qc/`, `packages/shared/src/rbac/permissions.ts`; frontend `apps/web/src/features/qc/`
 Base path: `/api/app/qc`
 Plans: [quality and release](../../../plans/2026-12-16-qc-lot-quality-release.md)
@@ -88,11 +88,11 @@ Decision: this feature goes live together with the quality slice of S2 (W4, user
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| QC staff, QC reader | Print the SPK, the Laporan Kualitas, and the Label QC | `qc:incoming:read` and the PO category `read` key | PO categories of the role | planned |
-| QC staff, warehouse staff | See the `Penyerahan` list and its history, and print a `Penyerahan` | `qc:penyerahan:read` and the PO category `read` key | PO categories of the role | planned (new key) |
-| QC staff | Hand over | `qc:penyerahan:submit` and the PO category `read` key | PO categories of the role | planned (new key) |
-| Kepala QC | Reverse a `Penyerahan` | `qc:penyerahan:reverse` and the PO category `read` key | PO categories of the role | planned (new key) |
-| QC staff | Upload the BA from the `Penyerahan` list | as S2 BR52 | as S2 | planned |
+| QC staff, QC reader | Print the SPK, the Laporan Kualitas, and the Label QC | `qc:incoming:read` and the PO category `read` key | PO categories of the role | implemented |
+| QC staff, warehouse staff | See the `Penyerahan` list and its history, and print a `Penyerahan` | `qc:penyerahan:read` and the PO category `read` key | PO categories of the role | implemented (new key) |
+| QC staff | Hand over | `qc:penyerahan:submit` and the PO category `read` key | PO categories of the role | implemented (new key) |
+| Kepala QC | Reverse a `Penyerahan` | `qc:penyerahan:reverse` and the PO category `read` key | PO categories of the role | implemented (new key) |
+| QC staff | Upload the BA from the `Penyerahan` list | as S2 BR52 | as S2 | implemented |
 
 ## Scope
 
@@ -105,24 +105,24 @@ Out of scope: `Problem and impact` → Non-goals.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | `Terima Fisik` of a new incoming posts the received quantity as HOLD stock in Gudang QC. Nothing posts in the RM or FG warehouse | user 2026-12-16 ("barang masuk ke gudang qc dulu lalu disalurkan"); replaces arrival-document BR15 | service | planned |
-| BR2 | The PO Open quantity still falls at `Terima Fisik`. The count changes the stock in Gudang QC and the Open quantity by its difference | arrival-document BR16, BR17, with Gudang QC in place of the destination | service | planned |
-| BR3 | A decision moves stock inside Gudang QC: GOOD becomes RELEASE stock, and REJECT goes to Gudang Reject QC at once. REJECT never goes to RM or FG | user 2026-12-16 ("reject masuk gudang reject QC"); replaces arrival-document BR18 | service | planned |
-| BR4 | Stock in Gudang QC is not usable RM or FG stock. The forecast shows HOLD and GOOD there as "Di QC" and subtracts them from the recommendation | handover-to-fg BR9–BR12; replaces arrival-document BR21 | forecast read | planned |
-| BR5 | At the release, each received lot without an active decision moves: its quantity leaves the RM or FG warehouse and becomes HOLD in Gudang QC. A lot with an active decision finishes the direct flow. An incoming that is not received yet uses BR1–BR4 | user 2026-12-16 ("hanya jika sudah dicek, jika belum ikut alur baru"; A2) | service | planned |
-| BR6 | A lot has the status HOLD (S2 BR39, BR49), RELEASE (GOOD above 0 and no open HOLD), or REJECT (the whole lot is rejected). Another lot has no status yet | user 2026-12-16 | service, page | planned |
-| BR21 | "Di QC" counts a lot in every month in which it is in Gudang QC, also in a month without a posting | follows BR4; the gap in Codebase findings | forecast read | planned |
-| BR22 | A lot of BR5 does not move when its warehouse holds less than its quantity, or when its Kertas Tester has another paired FG than at the receipt. It finishes the direct flow, also when the stock comes back later. The release gives a list of these lots | user 2026-12-16 ("tetap alur lama"); changed pair: user 2026-12-16 ("setuju") | release step | planned |
+| BR1 | `Terima Fisik` of a new incoming posts the received quantity as HOLD stock in Gudang QC. Nothing posts in the RM or FG warehouse | user 2026-12-16 ("barang masuk ke gudang qc dulu lalu disalurkan"); replaces arrival-document BR15 | service | implemented |
+| BR2 | The PO Open quantity still falls at `Terima Fisik`. The count changes the stock in Gudang QC and the Open quantity by its difference | arrival-document BR16, BR17, with Gudang QC in place of the destination | service | implemented |
+| BR3 | A decision moves stock inside Gudang QC: GOOD becomes RELEASE stock, and REJECT goes to Gudang Reject QC at once. REJECT never goes to RM or FG | user 2026-12-16 ("reject masuk gudang reject QC"); replaces arrival-document BR18 | service | implemented |
+| BR4 | Stock in Gudang QC is not usable RM or FG stock. The forecast shows HOLD and GOOD there as "Di QC" and subtracts them from the recommendation | handover-to-fg BR9–BR12; replaces arrival-document BR21 | forecast read | implemented |
+| BR5 | At the release, each received lot without an active decision moves: its quantity leaves the RM or FG warehouse and becomes HOLD in Gudang QC. A lot with an active decision finishes the direct flow. An incoming that is not received yet uses BR1–BR4 | user 2026-12-16 ("hanya jika sudah dicek, jika belum ikut alur baru"; A2) | service | implemented |
+| BR6 | A lot has the status HOLD (S2 BR39, BR49), RELEASE (GOOD above 0 and no open HOLD), or REJECT (the whole lot is rejected). Another lot has no status yet | user 2026-12-16 | service, page | implemented |
+| BR21 | "Di QC" counts a lot in every month in which it is in Gudang QC, also in a month without a posting | follows BR4; the gap in Codebase findings | forecast read | implemented |
+| BR22 | A lot of BR5 does not move when its warehouse holds less than its quantity, or when its Kertas Tester has another paired FG than at the receipt. It finishes the direct flow, also when the stock comes back later. The release gives a list of these lots | user 2026-12-16 ("tetap alur lama"); changed pair: user 2026-12-16 ("setuju") | release step | implemented |
 
 ### Documents
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR7 | After `Terima Fisik`, QC can download one SPK per lot, from the lot and from the count and decision dialogs. It shows the PO, supplier, SJ, item, lot, supplier batch, quantity, n unit, and Ac / Re, with empty columns for the box count and the defects | user 2026-12-16 ("SPK nah ini nanti bisa diunduh", "per item"); contents: user 2026-12-16 (A3) | print | planned |
-| BR8 | Before the count, the SPK uses Jumlah diterima. After the count, it uses the counted quantity | follows S2 BR6 | print | planned |
-| BR9 | A lot with the status RELEASE has a Laporan Kualitas. It shows the lot data, the count, the sample, each baris cacat, GOOD, REJECT, the samples, and the BA number of an earlier HOLD | user 2026-12-16 ("unduh laporan kualitas"); signatures: user 2026-12-16 (A4) | print | planned |
-| BR10 | A lot with the status RELEASE has Label QC, one per box. A label is 2,5 × 2,5 cm and one print page, for a label printer. It shows the date of the decision, "RELEASE", the item name, and the lot code | user 2026-12-16 ("tanggal, status, nama item", "satu per box"); size, printer, lot code, and date: user 2026-12-16 (A5) | print | planned |
-| BR11 | The number of labels starts with Jumlah box fisik of the last count, or with 1 when the count has no boxes. QC can change it before the print | user 2026-12-16 | form | planned |
+| BR7 | After `Terima Fisik`, QC can download one SPK per lot, from the lot and from the count and decision dialogs. It shows the PO, supplier, SJ, item, lot, supplier batch, quantity, n unit, and Ac / Re, with empty columns for the box count and the defects | user 2026-12-16 ("SPK nah ini nanti bisa diunduh", "per item"); contents: user 2026-12-16 (A3) | print | implemented |
+| BR8 | Before the count, the SPK uses Jumlah diterima. After the count, it uses the counted quantity | follows S2 BR6 | print | implemented |
+| BR9 | A lot with the status RELEASE has a Laporan Kualitas. It shows the lot data, the count, the sample, each baris cacat, GOOD, REJECT, the samples, and the BA number of an earlier HOLD | user 2026-12-16 ("unduh laporan kualitas"); signatures: user 2026-12-16 (A4) | print | implemented |
+| BR10 | A lot with the status RELEASE has Label QC, one per box. A label is 2,5 × 2,5 cm and one print page, for a label printer. It shows the date of the decision, "RELEASE", the item name, and the lot code | user 2026-12-16 ("tanggal, status, nama item", "satu per box"); size, printer, lot code, and date: user 2026-12-16 (A5) | print | implemented |
+| BR11 | The number of labels starts with Jumlah box fisik of the last count, or with 1 when the count has no boxes. QC can change it before the print | user 2026-12-16 | form | implemented |
 
 "Unduh" opens the print window, as every ERP document does. The user saves it as a PDF there.
 
@@ -130,15 +130,15 @@ Out of scope: `Problem and impact` → Non-goals.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR12 | Dapat diserahkan = GOOD of the decisions − Goods Issues and samples − open loans − earlier `Penyerahan`. A returned loan is GOOD again | user 2026-12-16 ("hasil total yang sudah dikurangi dll"); loan: user 2026-12-16 (A6), as a direct lot today | service | planned |
-| BR13 | The `Penyerahan` list shows every lot with the status HOLD, and every RELEASE lot with Dapat diserahkan above 0. It shows the status and the quantities, and it filters by status | user 2026-12-16 ("daftar penyerahan hold dan release") | service, page | planned |
-| BR14 | A HOLD lot cannot be handed over. Its row offers the BA HOLD to download and to upload (S2 BR51, BR52) | user 2026-12-16 ("kalo hold ada upload berita acara") | service, page | planned |
-| BR15 | A `Penyerahan` goes to one warehouse and takes one or more RELEASE lots. Each quantity is above 0 and at most Dapat diserahkan. A part of a lot is allowed | user 2026-12-16 ("hanya bisa menyerahkan ke dua gudang") | service, form | planned |
-| BR16 | The warehouse is the destination of the lot from its shipment: an RM warehouse, or an FG warehouse for a Kertas Tester with a paired FG | arrival-document BR12–BR14; user 2026-12-16 (A7) | service | planned |
-| BR17 | The save moves the stock at once, without an approval by the receiver. For an FG warehouse, the RM leaves Gudang QC, and the same whole number of the paired FG arrives | user 2026-12-16 (A8; `staging` BR40); handover-to-fg BR5–BR7 | service | planned |
-| BR18 | Each `Penyerahan` has a number and a print with the signature boxes QC and Penerima. The history lists every document | user 2026-12-16 (A8) | service, print | planned |
-| BR19 | Kepala QC can reverse a `Penyerahan` once, with a reason. It is refused when the warehouse no longer holds the quantity | handover-to-fg BR8; user 2026-12-16 (A9) | service | planned |
-| BR20 | While a lot has a `Penyerahan` that is not reversed, its count and its decisions cannot be corrected | `staging` BR45; user 2026-12-16 (A9) | service | planned |
+| BR12 | Dapat diserahkan = GOOD of the decisions − Goods Issues and samples − open loans − earlier `Penyerahan`. A returned loan is GOOD again | user 2026-12-16 ("hasil total yang sudah dikurangi dll"); loan: user 2026-12-16 (A6), as a direct lot today | service | implemented |
+| BR13 | The `Penyerahan` list shows every lot with the status HOLD, and every RELEASE lot with Dapat diserahkan above 0. It shows the status and the quantities, and it filters by status | user 2026-12-16 ("daftar penyerahan hold dan release") | service, page | implemented |
+| BR14 | A HOLD lot cannot be handed over. Its row offers the BA HOLD to download and to upload (S2 BR51, BR52) | user 2026-12-16 ("kalo hold ada upload berita acara") | service, page | implemented |
+| BR15 | A `Penyerahan` goes to one warehouse and takes one or more RELEASE lots. Each quantity is above 0 and at most Dapat diserahkan. A part of a lot is allowed | user 2026-12-16 ("hanya bisa menyerahkan ke dua gudang") | service, form | implemented |
+| BR16 | The warehouse is the destination of the lot from its shipment: an RM warehouse, or an FG warehouse for a Kertas Tester with a paired FG | arrival-document BR12–BR14; user 2026-12-16 (A7) | service | implemented |
+| BR17 | The save moves the stock at once, without an approval by the receiver. For an FG warehouse, the RM leaves Gudang QC, and the same whole number of the paired FG arrives | user 2026-12-16 (A8; `staging` BR40); handover-to-fg BR5–BR7 | service | implemented |
+| BR18 | Each `Penyerahan` has a number and a print with the signature boxes QC and Penerima. The history lists every document | user 2026-12-16 (A8) | service, print | implemented |
+| BR19 | Kepala QC can reverse a `Penyerahan` once, with a reason. It is refused when the warehouse no longer holds the quantity | handover-to-fg BR8; user 2026-12-16 (A9) | service | implemented |
+| BR20 | While a lot has a `Penyerahan` that is not reversed, its count and its decisions cannot be corrected | `staging` BR45; user 2026-12-16 (A9) | service | implemented |
 
 ## Acceptance criteria
 
@@ -182,20 +182,20 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR22.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Quantity above net | A direct request hands over more than Dapat diserahkan | Refused; no stock posting | S10, BR15 | API test | planned |
-| AB2 | Parallel documents | Two `Penyerahan` of 982 for one lot run at the same time | One is saved, one is refused | D12–D14 | API test | planned |
-| AB3 | Double submit | The same `Penyerahan` is sent twice | One document and one stock posting | S11 | API test | planned |
-| AB4 | Cross-scope | An account without the PO category `read` key lists, opens, prints, or hands over a lot | Not listed, or refused | S05, S09 | API test | planned |
-| AB5 | Wrong warehouse | A request names another warehouse than the destination of the lot | Refused; the server reads the destination | S10, BR16 | API test | planned |
-| AB6 | Sample and `Penyerahan` together | A Goods Issue and a `Penyerahan` of one lot run at the same time | Their sum never goes above GOOD | D12–D14, BR12 | API test | planned |
-| AB7 | Release without a check | A request hands over a lot on HOLD or without a decision | Refused | BR14, BR15 | API test | planned |
-| AB8 | Correction during a `Penyerahan` | A decision correction and a `Penyerahan` of one lot run at the same time | One is refused; the balance stays correct | D12–D14, BR20 | API test | planned |
-| AB9 | Script in a name | An item or supplier name holds HTML | The prints show it as text | FS (print escaping) | FE UI test | planned |
-| AB10 | Old reservation | A request hands over GOOD that a draft of the old handover still reserves | Refused with the free quantity; no stock posting | BR12, D13 | API test | planned |
+| AB1 | Quantity above net | A direct request hands over more than Dapat diserahkan | Refused; no stock posting | S10, BR15 | API test | implemented |
+| AB2 | Parallel documents | Two `Penyerahan` of 982 for one lot run at the same time | One is saved, one is refused | D12–D14 | API test | implemented |
+| AB3 | Double submit | The same `Penyerahan` is sent twice | One document and one stock posting | S11 | API test | implemented |
+| AB4 | Cross-scope | An account without the PO category `read` key lists, opens, prints, or hands over a lot | Not listed, or refused | S05, S09 | API test | implemented |
+| AB5 | Wrong warehouse | A request names another warehouse than the destination of the lot | Refused; the server reads the destination | S10, BR16 | API test | implemented |
+| AB6 | Sample and `Penyerahan` together | A Goods Issue and a `Penyerahan` of one lot run at the same time | Their sum never goes above GOOD | D12–D14, BR12 | API test | implemented |
+| AB7 | Release without a check | A request hands over a lot on HOLD or without a decision | Refused | BR14, BR15 | API test | implemented |
+| AB8 | Correction during a `Penyerahan` | A decision correction and a `Penyerahan` of one lot run at the same time | One is refused; the balance stays correct | D12–D14, BR20 | API test | implemented |
+| AB9 | Script in a name | An item or supplier name holds HTML | The prints show it as text | FS (print escaping) | FE UI test | implemented |
+| AB10 | Old reservation | A request hands over GOOD that a draft of the old handover still reserves | Refused with the free quantity; no stock posting | BR12, D13 | API test | implemented |
 
 ## SOP decisions
 
-ARC decided these rows from the rules, the code, and the rule catalog. All are planned.
+ARC decided these rows from the rules, the code, and the rule catalog. All are implemented.
 
 | Topic | Decision | Rule |
 |---|---|---|

@@ -1,6 +1,6 @@
 # QC lot inspection (S2)
 
-Status: the quantity part (BR1–BR35, BR43) is implemented. The quality part (BR36–BR42, BR44–BR57) is planned
+Status: implemented (branch `feature/qc-lot-inspection`)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/purchase/` (`internal/`, `tracking/`), `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/purchase`, `/api/app/me/notifications`
 Plans: [quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)
@@ -198,12 +198,12 @@ No new permission key. The PO category keys are checked in the service (`qc.shar
 |---|---|---|---|---|
 | RM warehouse staff | Receive a shipment (`Terima Fisik`) | `qc:incoming:receive` and the PO category `read` and `receive` keys | PO categories of the role | implemented |
 | QC staff | Count a lot; Koreksi Hitung | `qc:incoming:count` and the PO category `read` and `receive` keys | PO categories of the role | implemented |
-| QC staff | Enter the baris cacat with photos and decide a lot | `qc:incoming:decide` and the PO category `read` key | PO categories of the role | planned |
-| QC reader | See the count lines, the baris cacat with photos, the recommendation, the BA HOLD, and "Riwayat" | `qc:incoming:read` and the PO category `read` key | PO categories of the role | planned |
-| QC staff | Upload the signed BA | `qc:incoming:decide` and the PO category `read` key | PO categories of the role | planned |
-| QC staff | Enter a Permintaan Sampel in the decision | as the decision, and `qc:issue:write` | PO categories of the role | planned |
+| QC staff | Enter the baris cacat with photos and decide a lot | `qc:incoming:decide` and the PO category `read` key | PO categories of the role | implemented |
+| QC reader | See the count lines, the baris cacat with photos, the recommendation, the BA HOLD, and "Riwayat" | `qc:incoming:read` and the PO category `read` key | PO categories of the role | implemented |
+| QC staff | Upload the signed BA | `qc:incoming:decide` and the PO category `read` key | PO categories of the role | implemented |
+| QC staff | Enter a Permintaan Sampel in the decision | as the decision, and `qc:issue:write` | PO categories of the role | implemented |
 | Purchasing | See the flags and the detail per shipment | `purchase:tracking:read` and the PO category `read` key | PO categories of the role | implemented |
-| Purchasing | See the baris cacat and open the photos in "Tindak Lanjut REJECT" | the read access of the PO detail, with the PO category `read` key | PO categories of the role | planned |
+| Purchasing | See the baris cacat and open the photos in "Tindak Lanjut REJECT" | the read access of the PO detail, with the PO category `read` key | PO categories of the role | implemented |
 | Purchasing (recipient) | Receive the bell | `purchase:tracking:write`, `purchase:tracking:read`, and the PO category `read` key | PO category of the count | implemented |
 
 ## Scope
@@ -278,37 +278,37 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR35 | After a saved count, an actor who may decide continues to "Keputusan Kualitas" of the counted lots. The count and the decision stay two separate saves | user 2026-12-15 ("setelah hitung kuantiti hitung kualitas") | page | implemented |
-| BR36 | A decision on a lot with a sampling plan needs one or more cacat sampel, or the tick "Tidak ada cacat", never both. The system adds the lines up to Jumlah cacat, at most n unit; QC does not type it. The quality sample is n unit, not the number of opened boxes | user 2026-12-15 (DEC6, DEC10); user 2026-12-16 (DEC14) | service, form | planned |
-| BR37 | Jumlah cacat at or below Ac recommends "Terima". At or above Re it recommends "HOLD" in red, with the text "Tahan lot. Setelah BA diunggah, sortir atau tolak seluruh lot" | user 2026-12-16; user 2026-12-16 (DEC28, replaces "Tolak seluruh lot"); `docs/product-context.md` → Ac / Re | pure calculation, page | planned |
-| BR38 | "Terima" fills REJECT with the sum of the baris cacat and GOOD with the rest of the undecided quantity. QC can change both. The reject reason is the list of baris cacat; QC types no second one | user 2026-12-16; user 2026-12-16 (DEC14, replaces A7) | service, form | planned |
-| BR39 | At or above Re, the first save can only be a HOLD. It stores the cacat sampel and changes no quantity and no stock. The HOLD holds the whole undecided quantity of the lot | user 2026-12-16 (DEC28) | service, form | planned |
-| BR40 | A decision against the recommendation needs a typed reason. Against "Terima": the total GOOD of the lot is above the lot quantity minus all baris cacat, or the whole lot is rejected. Against "HOLD": the total GOOD of the lot is above 0, also after sorting | user 2026-12-16 | service, form | planned |
-| BR41 | The decision stores the baris cacat, their photos, Jumlah cacat, the recommendation, and the typed reason with its sampling plan. They are never changed or deleted; a decision correction keeps them. "Riwayat" shows them | user 2026-12-16; sampling-standard BR12; S13 | service | planned |
-| BR42 | A lot without a sampling plan uses the same baris cacat and the same tick, with quantities in the unit of the lot. It has no n unit and no recommendation | sampling-standard BR13; user 2026-12-16 (DEC17) | service, form | planned |
-| BR44 | The first decision of a lot carries the cacat sampel. A later decision on the undecided rest shows them and does not ask for them again, unless the first decision was corrected. It can add cacat sortir | user 2026-12-16 (A8, DEC17) | service, form | planned |
-| BR45 | A baris cacat has a number of defective units above 0, a typed reason of at most 500 characters, and at least one photo (JPEG, PNG, or WebP). The number is whole for a lot with a sampling plan | user 2026-12-16 ("setiap cacat … alasan masing-masing"; DEC14, DEC16) | service, form | planned |
-| BR46 | A defective unit is in one baris cacat only, also with two defects. The reason then names both defects. The form tells QC this | user 2026-12-16 (DEC15) | form text | planned |
-| BR47 | Defects found while sorting are cacat sortir, with the fields of BR45. They add to REJECT, not to Jumlah cacat or the recommendation. The total REJECT of a lot is at most the sum of its baris cacat, except when the whole lot is rejected: then the cacat sampel are enough | user 2026-12-16 (DEC17) | service, form | planned |
-| BR48 | "Tindak Lanjut REJECT" on the PO detail shows the baris cacat of the decision with their reasons and photos | user 2026-12-16 (DEC14); catatan-term BR6 | service, page | planned |
+| BR36 | A decision on a lot with a sampling plan needs one or more cacat sampel, or the tick "Tidak ada cacat", never both. The system adds the lines up to Jumlah cacat, at most n unit; QC does not type it. The quality sample is n unit, not the number of opened boxes | user 2026-12-15 (DEC6, DEC10); user 2026-12-16 (DEC14) | service, form | implemented |
+| BR37 | Jumlah cacat at or below Ac recommends "Terima". At or above Re it recommends "HOLD" in red, with the text "Tahan lot. Setelah BA diunggah, sortir atau tolak seluruh lot" | user 2026-12-16; user 2026-12-16 (DEC28, replaces "Tolak seluruh lot"); `docs/product-context.md` → Ac / Re | pure calculation, page | implemented |
+| BR38 | "Terima" fills REJECT with the sum of the baris cacat and GOOD with the rest of the undecided quantity. QC can change both. The reject reason is the list of baris cacat; QC types no second one | user 2026-12-16; user 2026-12-16 (DEC14, replaces A7) | service, form | implemented |
+| BR39 | At or above Re, the first save can only be a HOLD. It stores the cacat sampel and changes no quantity and no stock. The HOLD holds the whole undecided quantity of the lot | user 2026-12-16 (DEC28) | service, form | implemented |
+| BR40 | A decision against the recommendation needs a typed reason. Against "Terima": the total GOOD of the lot is above the lot quantity minus all baris cacat, or the whole lot is rejected. Against "HOLD": the total GOOD of the lot is above 0, also after sorting | user 2026-12-16 | service, form | implemented |
+| BR41 | The decision stores the baris cacat, their photos, Jumlah cacat, the recommendation, and the typed reason with its sampling plan. They are never changed or deleted; a decision correction keeps them. "Riwayat" shows them | user 2026-12-16; sampling-standard BR12; S13 | service | implemented |
+| BR42 | A lot without a sampling plan uses the same baris cacat and the same tick, with quantities in the unit of the lot. It has no n unit and no recommendation | sampling-standard BR13; user 2026-12-16 (DEC17) | service, form | implemented |
+| BR44 | The first decision of a lot carries the cacat sampel. A later decision on the undecided rest shows them and does not ask for them again, unless the first decision was corrected. It can add cacat sortir | user 2026-12-16 (A8, DEC17) | service, form | implemented |
+| BR45 | A baris cacat has a number of defective units above 0, a typed reason of at most 500 characters, and at least one photo (JPEG, PNG, or WebP). The number is whole for a lot with a sampling plan | user 2026-12-16 ("setiap cacat … alasan masing-masing"; DEC14, DEC16) | service, form | implemented |
+| BR46 | A defective unit is in one baris cacat only, also with two defects. The reason then names both defects. The form tells QC this | user 2026-12-16 (DEC15) | form text | implemented |
+| BR47 | Defects found while sorting are cacat sortir, with the fields of BR45. They add to REJECT, not to Jumlah cacat or the recommendation. The total REJECT of a lot is at most the sum of its baris cacat, except when the whole lot is rejected: then the cacat sampel are enough | user 2026-12-16 (DEC17) | service, form | implemented |
+| BR48 | "Tindak Lanjut REJECT" on the PO detail shows the baris cacat of the decision with their reasons and photos | user 2026-12-16 (DEC14); catatan-term BR6 | service, page | implemented |
 
 ### HOLD and Berita Acara
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR49 | QC can also put a lot on HOLD without the recommendation, with a typed reason. This covers a lot without a sampling plan | user 2026-12-16 (A12) | service, form | planned |
-| BR50 | The screens call an undecided quantity "Belum diputuskan". "HOLD" names only a lot with an open HOLD | user 2026-12-16 (HOLD and RELEASE as results); user 2026-12-16 (A12) | page | planned |
-| BR51 | A HOLD creates one BA HOLD with its own number. QC can download it at once and later. It shows the number, date, PO, supplier, SJ number, item, lot, supplier batch, quantity, n unit, Ac / Re, Jumlah cacat, the baris cacat, and the signature boxes | user 2026-12-16 ("langsung keluar BA karena hold"); signatures: user 2026-12-16 (A14) | service, print | planned |
-| BR52 | QC uploads the signed BA to its HOLD: 1–5 files, each a PDF, JPEG, PNG, or WebP of at most 10 MiB | user 2026-12-16 ("kalo hold ada upload berita acara") | service, form | planned |
-| BR53 | A HOLD ends only after one or more BA files are uploaded. QC then sorts the lot, or rejects the whole lot (BR40, BR47). After that, no BA file can be deleted | user 2026-12-16 (DEC29) | service, form | planned |
-| BR57 | QC can correct a HOLD with a reason while no later decision of the lot is active. The lot is undecided again. The BA keeps its number and shows "Dibatalkan" | S13, as the decision correction today; user 2026-12-16 (A12) | service, form | planned |
+| BR49 | QC can also put a lot on HOLD without the recommendation, with a typed reason. This covers a lot without a sampling plan | user 2026-12-16 (A12) | service, form | implemented |
+| BR50 | The screens call an undecided quantity "Belum diputuskan". "HOLD" names only a lot with an open HOLD | user 2026-12-16 (HOLD and RELEASE as results); user 2026-12-16 (A12) | page | implemented |
+| BR51 | A HOLD creates one BA HOLD with its own number. QC can download it at once and later. It shows the number, date, PO, supplier, SJ number, item, lot, supplier batch, quantity, n unit, Ac / Re, Jumlah cacat, the baris cacat, and the signature boxes | user 2026-12-16 ("langsung keluar BA karena hold"); signatures: user 2026-12-16 (A14) | service, print | implemented |
+| BR52 | QC uploads the signed BA to its HOLD: 1–5 files, each a PDF, JPEG, PNG, or WebP of at most 10 MiB | user 2026-12-16 ("kalo hold ada upload berita acara") | service, form | implemented |
+| BR53 | A HOLD ends only after one or more BA files are uploaded. QC then sorts the lot, or rejects the whole lot (BR40, BR47). After that, no BA file can be deleted | user 2026-12-16 (DEC29) | service, form | implemented |
+| BR57 | QC can correct a HOLD with a reason while no later decision of the lot is active. The lot is undecided again. The BA keeps its number and shows "Dibatalkan" | S13, as the decision correction today; user 2026-12-16 (A12) | service, form | implemented |
 
 ### Permintaan Sampel
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR54 | "Keputusan Kualitas" has an optional section "Permintaan Sampel". Each line has the peminta (QC or Prodev), the penerima, a number above 0, and the keperluan | user 2026-12-16 (DEC30) | service, form | planned |
-| BR55 | The samples of a save are at most its GOOD. The decision and the samples are saved together or not at all. Each line becomes one Goods Issue that does not come back, so it lowers the quantity that QC can hand over | user 2026-12-16 ("hasil total yang sudah dikurangi"); no return: user 2026-12-16 (A13) | service | planned |
-| BR56 | The Goods Issue screen gets the purpose "Prodev". A later request, or a sample that comes back (loan), uses that screen | user 2026-12-16 (DEC30); enum today `SAMPLING`, `CUSTOMS`, `OTHER` | service, page | planned |
+| BR54 | "Keputusan Kualitas" has an optional section "Permintaan Sampel". Each line has the peminta (QC or Prodev), the penerima, a number above 0, and the keperluan | user 2026-12-16 (DEC30) | service, form | implemented |
+| BR55 | The samples of a save are at most its GOOD. The decision and the samples are saved together or not at all. Each line becomes one Goods Issue that does not come back, so it lowers the quantity that QC can hand over | user 2026-12-16 ("hasil total yang sudah dikurangi"); no return: user 2026-12-16 (A13) | service | implemented |
+| BR56 | The Goods Issue screen gets the purpose "Prodev". A later request, or a sample that comes back (loan), uses that screen | user 2026-12-16 (DEC30); enum today `SAMPLING`, `CUSTOMS`, `OTHER` | service, page | implemented |
 
 ### Release
 
@@ -423,23 +423,23 @@ QA scope: report needed: black box AC1–AC67, white box BR1–BR57.
 | AB2 | Skipped confirmation | A direct request counts above 110% without the confirmation | Refused; no stock posting | BR25 | API test | implemented |
 | AB3 | Double submit | The same count is sent twice, or in parallel | One count, one stock posting, one notification per recipient | S11 | API test | implemented |
 | AB4 | Parallel counts | Udara and Laut of one PO item are counted at the same time | Both deltas are in the coverage; the reason rule uses the committed remainder | D12–D14 | API test | implemented |
-| AB5 | Tampered recommendation | A client sends n unit, Ac, Re, Jumlah cacat, or the recommendation | 422 `VALIDATION_ERROR`; the server computes it | S10, BR36, BR37 | API test | planned |
+| AB5 | Tampered recommendation | A client sends n unit, Ac, Re, Jumlah cacat, or the recommendation | 422 `VALIDATION_ERROR`; the server computes it | S10, BR36, BR37 | API test | implemented |
 | AB6 | Hidden shortage | QC saves fewer opened boxes without telling anyone | Refused without a reason; "Riwayat" keeps the numbers | BR10 | API test | implemented |
 | AB7 | Cross-scope read | An account without the PO category read key opens the detail, the flags, or the bell row | Refused or not listed, as today | S05, S09 | API test | implemented |
 | AB8 | Negative stock | A correction lowers a count after the goods left the destination | Refused with the stock opname message; stock stays at 0 or above | arrival-document BR19 | API test | implemented |
-| AB9 | Partial save | The storage fails for one photo of a decision | No decision, no baris cacat, and no stock posting; the form keeps the entries | S19, BR41 | API test + FE UI test | planned |
-| AB10 | Wrong file | A PDF, or another file with a photo extension, is sent as a photo | 400; the server checks the file content | S19, BR45 | API test | planned |
-| AB11 | Foreign photo | A request links a photo of another lot or Incoming | Refused; nothing is saved | S05, BR45 | API test | planned |
-| AB12 | Photo read | An account without the PO category read key asks for a photo link | Refused; a link is short-lived | S05, S19, BR48 | API test | planned |
-| AB13 | Skipped BA | A direct request sorts or rejects a HOLD lot without a BA file | Refused; no stock posting | BR53, D12 | API test | planned |
-| AB14 | Foreign BA | A BA file is uploaded to, or read from, a HOLD of another Incoming or a PO category without its key | 404 or 403; nothing is saved | S05, S09 | API test | planned |
-| AB15 | Skipped HOLD | A direct request saves GOOD or REJECT at 9 of 80 without a HOLD | Refused; the server computes the recommendation | S10, BR39 | API test | planned |
-| AB16 | Sample above GOOD | A decision with samples and a Goods Issue of the same lot run at the same time | Their sum never goes above GOOD; one is refused | D12–D14, BR55 | API test | planned |
-| AB17 | BA deleted after the end | A request deletes the BA after the sort | Refused | BR53, S13 | API test | planned |
+| AB9 | Partial save | The storage fails for one photo of a decision | No decision, no baris cacat, and no stock posting; the form keeps the entries | S19, BR41 | API test + FE UI test | implemented |
+| AB10 | Wrong file | A PDF, or another file with a photo extension, is sent as a photo | 400; the server checks the file content | S19, BR45 | API test | implemented |
+| AB11 | Foreign photo | A request links a photo of another lot or Incoming | Refused; nothing is saved | S05, BR45 | API test | implemented |
+| AB12 | Photo read | An account without the PO category read key asks for a photo link | Refused; a link is short-lived | S05, S19, BR48 | API test | implemented |
+| AB13 | Skipped BA | A direct request sorts or rejects a HOLD lot without a BA file | Refused; no stock posting | BR53, D12 | API test | implemented |
+| AB14 | Foreign BA | A BA file is uploaded to, or read from, a HOLD of another Incoming or a PO category without its key | 404 or 403; nothing is saved | S05, S09 | API test | implemented |
+| AB15 | Skipped HOLD | A direct request saves GOOD or REJECT at 9 of 80 without a HOLD | Refused; the server computes the recommendation | S10, BR39 | API test | implemented |
+| AB16 | Sample above GOOD | A decision with samples and a Goods Issue of the same lot run at the same time | Their sum never goes above GOOD; one is refused | D12–D14, BR55 | API test | implemented |
+| AB17 | BA deleted after the end | A request deletes the BA after the sort | Refused | BR53, S13 | API test | implemented |
 
 ## SOP decisions
 
-ARC decided these rows from the rules, the code, and the rule catalog. All are planned.
+ARC decided these rows from the rules, the code, and the rule catalog. All are implemented.
 
 | Topic | Decision | Rule |
 |---|---|---|

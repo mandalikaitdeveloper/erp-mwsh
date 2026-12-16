@@ -1,6 +1,6 @@
 # QC lot inspection (S2) — Flow
 
-Status: the items of BR1–BR35 and BR43 are implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md)). Every other item is planned ([quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). The formulas are in [data.md](data.md#calculation-rules).
+Status: implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). The formulas are in [data.md](data.md#calculation-rules).
 
 ## Lot lifecycle
 
@@ -99,7 +99,10 @@ sequenceDiagram
 
 - The photos are stored before the locks, so a refused save deletes them. A crash between the two steps leaves an
   object without a row. Nobody can open it, and the arrival files accept the same risk today (L233).
-- A HOLD posts no stock and makes no reject follow-up (BR39).
+- A HOLD posts no stock and makes no reject follow-up (BR39). Its correction posts none either, so neither has a posting group.
+- A lot with an open HOLD takes no second HOLD, no new count, and no correction of its receive or count. A Goods Issue leaves its last undecided
+  unit in Gudang QC.
+- A decision from before an active HOLD can be corrected only after the correction of that HOLD.
 - The samples post after the decision, so they read its GOOD. A shortage rolls everything back (BR55).
 - When one photo fails to store, the others are deleted, and no transaction starts (AB9).
 - Two equal requests at the same time: one saves. The other finds the result under the locks, deletes its own photos,
@@ -143,6 +146,8 @@ shipment is still on the way. Today `Terima Fisik` refuses a PO with that status
 - A new shipment still needs an active PO (A4). A cancelled PO is still refused.
 
 ## Deploy
+
+- A decision that was sent before the deploy cannot be replayed after it, because the body changed from JSON to multipart. The old tab must reload.
 
 The two slices go live one after the other, quantity first.
 

@@ -3,7 +3,7 @@
 After the contract lock, the source of truth is `apps/api/prisma/schema.prisma` and the migrations of this
 change. The CHECK constraints and triggers live only in the migration SQL (L261).
 
-Status: the items of BR1–BR35 and BR43 are implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md)). Every other item is planned ([quality](../../../plans/2026-12-16-qc-lot-quality-release.md)).
+Status: implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)).
 
 ## Model
 
@@ -30,7 +30,7 @@ erDiagram
 | `QCCountBoxLine` | new | One baris isi: position, Isi per box, Jumlah box fisik, contents of its box sisa (empty without one) | BR1, BR5, BR13 |
 | `QCCountBoxFinding` | new | One baris temuan: number of boxes and contents. In a `KG` lot it is one weighed box, with its T and the mark "box sisa" | BR3, BR16–BR19 |
 | `QCDecision` | new columns | Jumlah cacat, the recommendation, the typed reason against it, and the link from a later decision to the decision with the cacat sampel. Also its result (decided or HOLD). A HOLD also stores its held quantity and the number of its BA HOLD | BR36, BR37, BR39–BR41, BR44, BR49, BR51 |
-| `QCLot` | new column | `quality_status`: HOLD, RELEASE, REJECT, or empty ([lot-release BR6](../lot-release/README.md#stock-in-gudang-qc)) | BR50 |
+| `QCLot` | new column | `quality_status`: HOLD, RELEASE, REJECT, or empty ([lot-release BR6](../lot-release/README.md#stock-in-gudang-qc)). It is empty again when the whole GOOD of a RELEASE lot comes back as undecided | BR50 |
 | `QCAttachment` | changed | A third owner: the decision of a HOLD. The new document type names the signed BA | BR52, BR53 |
 | `QCIssue` | new column | An optional link to the decision that made it | BR54, BR55 |
 | `QCDecisionDefect` | new | One baris cacat: position, source, number, reason | BR45, BR47 |

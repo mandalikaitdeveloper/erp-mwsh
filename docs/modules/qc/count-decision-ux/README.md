@@ -4,8 +4,8 @@
 
 Status: implemented, change 1 and change 2 (Koreksi Hitung, BR12–BR17) ([plan](../../../plans/2026-11-23-qc-count-decision-ux.md); branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md), flow: [flow.md](flow.md))
 
-Since 2026-12-16, [lot-inspection](../lot-inspection/README.md) replaces BR2–BR5, BR14, and BR16 with their acceptance criteria and abuse cases:
-the count comes from the boxes, and ERP no longer refuses a surplus above 10%. BR12, BR13, and BR15 of Koreksi Hitung stay.
+Since 2026-12-16, [lot-inspection](../lot-inspection/README.md) replaces BR2–BR5, BR8, BR9, BR14, and BR16 with their acceptance criteria and abuse cases:
+the count comes from the boxes, ERP no longer refuses a surplus above 10%, and a decision starts with the baris cacat. BR12, BR13, and BR15 of Koreksi Hitung stay.
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`); contract `packages/shared/src/qc/` (`incoming/`, `attachment/`); frontend `apps/web/src/features/qc/` (`incoming/`, `attachment/`)
 Base path: `/api/app/qc`
 Plans: [2026-11-23-qc-count-decision-ux](../../../plans/2026-11-23-qc-count-decision-ux.md)
@@ -138,8 +138,8 @@ Out of scope:
 | BR5 | A count needs a reason only when its actual quantity differs from the reference quantity | user 2026-11-23 | service (shared validator drops the rule) | replaced by [lot-inspection](../lot-inspection/README.md) BR12, BR24 |
 | BR6 | `Hitung Kuantitas` shows only when a received lot has no active count and no RECEIVE correction. The dialog lists only those lots | user 2026-11-23 | page | implemented |
 | BR7 | The API refuses a count on a lot that has an active count (409 `QC_LOT_ALREADY_COUNTED`). A changed count goes through `Koreksi` of the last count (BR12); the lot can be counted again when no active count remains | user 2026-11-23; `incoming.service.ts:1266` | service | implemented |
-| BR8 | In the decision dialog each lot has "Putuskan lot ini", off by default. A lot that is off is not sent and stays HOLD | user 2026-11-23 | form | implemented |
-| BR9 | When "Putuskan lot ini" is on, GOOD starts at HOLD and follows max(HOLD − REJECT, 0) until the user types GOOD. Remaining HOLD = HOLD − GOOD − REJECT is shown live. GOOD + REJECT may not exceed HOLD | user 2026-11-23; API `STOCK_INSUFFICIENT` | form, service | implemented |
+| BR8 | In the decision dialog each lot has "Putuskan lot ini", off by default. A lot that is off is not sent and stays HOLD | user 2026-11-23 | form | replaced by [lot-inspection](../lot-inspection/README.md) BR36, BR38: one save decides one lot, without the switch |
+| BR9 | When "Putuskan lot ini" is on, GOOD starts at HOLD and follows max(HOLD − REJECT, 0) until the user types GOOD. Remaining HOLD = HOLD − GOOD − REJECT is shown live. GOOD + REJECT may not exceed HOLD | user 2026-11-23; API `STOCK_INSUFFICIENT` | form, service | replaced by [lot-inspection](../lot-inspection/README.md) BR36, BR38, BR39, BR42 |
 | BR10 | Every QC attachment row (owners INCOMING, ISSUE, HANDOVER) has "Lihat" and "Unduh" for a reader. "Lihat" opens a preview dialog; "Unduh" saves the file | user 2026-11-23 | page | implemented |
 | BR12 | `Koreksi` of a count takes the new count result in the same step: "Sesuai SJ" or "Sesuai Diterima", or "Ada Selisih" with Kurang or Lebih (BR2–BR4). The API reverses the last count and records the new count in one transaction; when any part fails, nothing changes | user 2026-11-23 (QA run 2) | service, form | implemented |
 | BR13 | The Koreksi Hitung dialog has one required reason, "Alasan koreksi". It is the reason of the correction and, when the new result differs from the reference, the reason of the new count | user 2026-11-23 | form | implemented |
