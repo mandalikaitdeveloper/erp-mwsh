@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ComponentProps } from "react";
+import { flushSync } from "react-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseProdevBomDTO, ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
 import { ApiClientError } from "@/lib/api";
@@ -797,6 +798,34 @@ describe("projection modal, step 3 and save (AC10)", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Muat ulang" }));
         await waitFor(() => expect(fixtures.loadRows).toHaveBeenCalledTimes(2));
         expect(fixtures.loadRows).toHaveBeenLastCalledWith({ referenceGroupId: GROUP, abbreviation: "MAG", adoptGroupId: ADOPT });
+    });
+});
+
+describe("projection modal, Lanjut at the BOM step (QA Q2)", () => {
+    it("shows the period step on one native click and does not save", async () => {
+        renderModal();
+        await goToStep2();
+        fireEvent.click(button("Lanjut"));
+        await waitFor(() => expect((button("Lanjut") as HTMLButtonElement).disabled).toBe(false));
+        expect(currentStepText()).toContain("BOM");
+
+        // A user click runs outside `act`. The browser drains microtasks after each listener, so React commits the
+        // discrete update before the default action of the button. `flushSync` in a document listener does the same here.
+        const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+        const commitBeforeDefaultAction = () => flushSync(() => {});
+        actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+        document.addEventListener("click", commitBeforeDefaultAction);
+        try {
+            (button("Lanjut") as HTMLButtonElement).click();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        } finally {
+            document.removeEventListener("click", commitBeforeDefaultAction);
+            actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+        }
+
+        expect(fixtures.create).not.toHaveBeenCalled();
+        expect(await screen.findByText(/^Rencana:/)).toBeDefined();
+        expect(currentStepText()).toContain("Periode");
     });
 });
 
