@@ -74,9 +74,21 @@ One script moves the lots of BR5. It is not a migration and not a job. The opera
 
 A lot that QC decides before the script runs stays in the direct flow.
 
-Each later posting of a lot in the direct flow uses the FG of its receipt: count, correction, decision, and Goods Issue. Today these postings read the
-present pair, all through one helper (`directTargets`, `apps/api/src/modules/application/qc/internal/direct-stock.shared.ts:22`). Only this helper changes.
-A deleted FG is refused with `FG_PAIR_INVALID`, as today.
+### Paired FG of a lot in the direct flow
+
+Today each posting of such a lot reads the present pair, all through one helper (`directTargets`,
+`apps/api/src/modules/application/qc/internal/direct-stock.shared.ts:22`). From this change on:
+
+| Posting | FG |
+|---|---|
+| New: count, decision, Goods Issue | The FG of the receipt, from the stock movement of the receipt item |
+| Back: correction of a count or a decision, loan return, reversal of a Goods Issue or a return | The FG that the source posting used |
+
+- The stock movements in the posting group of the source name its FG. The count, the decision, and the return store this group. A Goods Issue has it on
+  its audit event `ISSUE_POSTED`.
+- The FG of the receipt wins when the group has it. Otherwise the only FG of the group in that warehouse is used. This happens only for a posting from
+  before the release (AC28). With two or more other FGs the answer is 409 `FG_PAIR_INVALID`, and nothing is posted.
+- A deleted FG is refused with `FG_PAIR_INVALID`, as today. The user restores that FG first.
 
 ## Deploy
 

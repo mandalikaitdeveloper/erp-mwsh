@@ -59,7 +59,7 @@ New or changed cases only.
 | 400 | `QC_DESTINATION_MISMATCH` | Lots of two warehouses, or a lot without a destination (AC15) |
 | 400 | `STOCK_INSUFFICIENT` | The warehouse no longer holds the quantity of a reversal (AC20) |
 | 400 | `QC_DOWNSTREAM_EXISTS` | A correction of a lot with a `Penyerahan`. The message names the document (AC21) |
-| 409 | `FG_PAIR_INVALID` | The Kertas Tester has no active paired FG |
+| 409 | `FG_PAIR_INVALID` | The Kertas Tester has no active paired FG. For a lot in the direct flow: the FG of its receipt or of its source posting is deleted or not clear ([flow.md](flow.md#paired-fg-of-a-lot-in-the-direct-flow)) |
 | 409 | `STALE_VERSION`, `IDEMPOTENCY_CONFLICT`, `STOCK_POSTING_CONFLICT` | As for the other QC writes |
 
 ## Contract changes
