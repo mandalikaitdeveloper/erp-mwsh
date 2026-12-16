@@ -104,6 +104,8 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | execute | T1 | claude:opus-5.5 | c8b1622b6 → cf0d13db7 | status rows edited by exact-text replace | 0 | PRD row "Item slice S4" `implemented` (#930, #951, three QA reports); BR47–BR49 `implemented` |
 | execute | T2 | claude:opus-5.5 + 12 read-only/apply subagents (claude:opus-5.5) | cf0d13db7 → 7b4f74833 | `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; `bun run check:workflow`; `bun run check:plan-gate` | 0 / 0 / 0 | 172 rows folded, every owner cites its id; `lessons: ok (2 active, 554 folded, 7 retired)`. Incident: the table cells used `<br>` as a line break and the replace script wrote it literally into 10 lines; fixed before the commit (one-step slip, no lesson) |
+| review r1 | T3 | codex:gpt-6-luna high | 3e0304dfb | Orca workers, 4 parallel slices (run `run_9330798bbcf5`) | 0 | s4 APPROVED; s1, s2, s3 REVISE: 7 findings (1 medium content L557, 6 Markdown artifacts), all accepted: `docs/reviews/2026-12-16-lessons-fold-design-r1.md` |
+| fix | T3 | claude:opus-5.5 | 3e0304dfb → 5b3837005 | exact-text fixes; `lessons.ts check` | 0 | `lessons: ok`; no doubled or escaped backtick in added lines |
 
 ## Record
 
