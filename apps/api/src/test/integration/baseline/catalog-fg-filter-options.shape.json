@@ -1,0 +1,10 @@
+{
+  "_comment": "S11 wire baseline (BR19) taken from real responses on the staging code before the S11 contract change (base 29dd74b3f). Frozen: edit by hand only, and only with an approved contract change. Status, keys, types, and null only; never values. A union such as number|null means the fixture holds rows of both kinds. An array shows as array.",
+  "status": 200,
+  "body": {
+    "data": { "categories": "array", "sizes": "array" },
+    "status": "string"
+  },
+  "category": { "name": "string", "slug": "string" },
+  "size": "number"
+}

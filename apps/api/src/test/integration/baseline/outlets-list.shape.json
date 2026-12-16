@@ -1,0 +1,18 @@
+{
+  "_comment": "S11 wire baseline (BR19) taken from real responses on the staging code before S11 (base 29dd74b3f). This endpoint stays unchanged through S11. Frozen: edit by hand only. Status, keys, types, and null only; never values. A union such as string|null means the fixture holds rows of both kinds. An array shows as array.",
+  "status": 200,
+  "body": {
+    "data": { "items": "array", "page": "number", "take": "number", "total": "number" },
+    "status": "string"
+  },
+  "item": {
+    "code": "string",
+    "name": "string",
+    "phone": "null|string",
+    "slug": "string",
+    "suppliers": "array",
+    "type": "string",
+    "updated_at": "string"
+  },
+  "nested": { "name": "string", "priority": "number", "slug": "string" }
+}

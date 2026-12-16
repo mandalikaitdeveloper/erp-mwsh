@@ -1,0 +1,20 @@
+{
+  "_comment": "S11 wire baseline (BR19) taken from a real response on the staging code before S11 (base 29dd74b3f). This endpoint stays unchanged through S11. Frozen: edit by hand only. Status, keys, types, and null only; never values. The row is the full warehouse of the fixture, so no nullable field is null. An array shows as array.",
+  "status": 200,
+  "body": {
+    "data": {
+      "address": "string",
+      "created_at": "string",
+      "latitude": "number",
+      "longitude": "number",
+      "name": "string",
+      "outlets": "array",
+      "slug": "string",
+      "stock_role": "string",
+      "type": "array",
+      "updated_at": "string"
+    },
+    "status": "string"
+  },
+  "nested": { "code": "string", "name": "string", "priority": "number", "slug": "string", "type": "string" }
+}
