@@ -596,3 +596,8 @@ Lesson ids on staging differ from main for these lessons:
 | L556 | 2026-12-14 | frontend | After a form stops editing a field, a stale reload keeps the saved value, not the buyer's old copy. | wizard, stale, reload, diff, charges, terms, financials | active |
 | L557 | 2026-12-14 | process | Run Codex CODE review slices at high effort, and tell the reviewer that reading any repo file is allowed. | codex, review, effort, medium, high, slice, blocked | active |
 | L558 | 2026-12-14 | backend | Before you report a missing validation, send the same body through the route; a direct service call skips validate(). | validate, route, service, schema, 400, defect, test | active |
+| L559 | 2026-12-16 | backend | Before a relation rename that keeps its target model, grep every caller of the old name; the typecheck stays green. | prisma, relation, rename, typecheck, caller, grep | active |
+| L560 | 2026-12-16 | process | Run the full API suite in an integration verify; a folder list misses cross-cutting tests such as middleware route lists. | integration, verify, suite, middleware, forbid-act-as, folders | active |
+| L561 | 2026-12-16 | frontend | Make every frontend worker run the full web gate before worker_done; layout and rbac tests live outside feature folders. | worker, web, gate, sidebar, layout, folders | active |
+| L562 | 2026-12-16 | process | Probe the storage before a live QA with uploads; on a refusal, run a local MinIO through env overrides. | qa, live, s3, minio, upload, storage | active |
+| L563 | 2026-12-16 | process | Give a second parallel backend worktree test:serial with its own database and REDIS_DB; the runner locks the 6380 test Redis. | parallel, worktree, test, redis, lock, serial | active |
