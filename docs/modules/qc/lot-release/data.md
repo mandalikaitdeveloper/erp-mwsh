@@ -1,0 +1,107 @@
+# Gudang QC, Penyerahan, and QC documents (S3) — Data
+
+After the contract lock, the source of truth is `apps/api/prisma/schema.prisma` and the migration of this change.
+Status of every item in this file: planned (no plan yet).
+
+## Model
+
+```mermaid
+erDiagram
+  qc_incomings ||--o{ qc_lots : "holds"
+  qc_lots ||--o{ qc_handover_items : "handed over by"
+  qc_handovers ||--|{ qc_handover_items : "lines"
+  warehouses ||--o{ qc_handovers : "source and destination"
+  finish_goods |o--o{ qc_handover_items : "paired FG that was posted"
+  qc_handovers ||--o{ qc_audit_events : "history"
+```
+
+| Model | Change | Holds | Rule |
+|---|---|---|---|
+| `QCLot` | new column `stock_place` | Where the undecided, GOOD, and REJECT stock of the lot is: Gudang QC, or its destination | BR1–BR3, BR5 |
+| `QCLot` | `handed_over_qty` in use again | The quantity of its `Penyerahan` without the reversed ones | BR12 |
+| `QCHandover`, `QCHandoverItem` | in use again, no new column | One `Penyerahan` and its lines | BR15–BR19 |
+
+`allocated_good_qty`, the approvals, and the revision of the old handover stay unused: a `Penyerahan` posts in one step (BR17).
+
+## Enums
+
+| Enum | Values | Change |
+|---|---|---|
+| `QCLotStockPlace` | `QC_WAREHOUSE`, `DESTINATION` | new |
+| `QCHandoverStatus` | in use: `RECEIVED`, `REVERSED` | no change. The screens say "Diserahkan" and "Dibatalkan" |
+
+`QCIncomingCoverageRule` does not change. New incomings stay `DIRECT`, so the PO Open quantity falls at `Terima Fisik` (BR2). From this change on, the
+rule names the PO coverage only. Each stock posting reads `stock_place` of the lot instead.
+
+## Normalization
+
+| Value | Stored or derived | Reason |
+|---|---|---|
+| Dapat diserahkan | `good_qty` of the lot. Issues, loans, and `Penyerahan` already lower it | One balance per lot, with the present CHECK `qc_lots_balance_check` |
+| Sudah diserahkan | stored on the lot, also derivable from the lines | The balance CHECK needs it |
+| Warehouse of a lot | stored at `Terima Fisik`, as today | BR16 |
+| Paired FG of a line | stored at the posting | A reversal must give back the same FG after the pair changed |
+| Number of labels, contents of the prints | derived at the print | Not a record |
+
+## Invariants
+
+| ID | Invariant | Database constraint | Old rows |
+|---|---|---|---|
+| I1 | A line has a quantity above 0, and a lot is once in a document | Present CHECK and unique key | keep |
+| I2 | Source and destination differ, and the source is the QC warehouse of the lot | Present CHECK and composite foreign keys | keep |
+| I3 | A posted document has who handed over, when, and its posting. Nobody confirms the receipt in the system | Changed CHECK `qc_handovers_receive_check`: it no longer requires `received_by_id` | valid |
+| I4 | A document is reversed at most once, with a reason | Present CHECK on the reversal fields, unique posting group | keep |
+| I5 | The handed over quantity never makes the GOOD of a lot negative | Present CHECK `qc_lots_balance_check` and the CHECKs on the lot quantities | keep |
+| I6 | A lot of the direct flow has no `Penyerahan` (BR5) | New CHECK on `qc_lots`: `DESTINATION` needs a handed over quantity of 0 | valid after the fill of the migration |
+
+Checked by the writer, under the lot row lock: the status RELEASE (BR14), one warehouse per document (BR15), and no correction with an active document (BR20).
+
+## Stock per step
+
+Lot of 1.000 for an RM warehouse, with REJECT 3, samples 15, and a `Penyerahan` of 982:
+
+| Step | Gudang QC HOLD | Gudang QC GOOD | Gudang QC REJECT | RM warehouse GOOD | PO Open |
+|---|---|---|---|---|---|
+| Before | 0 | 0 | 0 | 0 | 1.000 |
+| `Terima Fisik` 1.000 | 1.000 | 0 | 0 | 0 | 0 |
+| Count 1.000 | 1.000 | 0 | 0 | 0 | 0 |
+| Decision GOOD 997, REJECT 3 | 0 | 997 | 3 | 0 | 0 |
+| Samples 15 | 0 | 982 | 3 | 0 | 0 |
+| `Penyerahan` 982 | 0 | 0 | 3 | 982 | 0 |
+
+For an FG warehouse, the last step posts the paired FG there. Gudang QC always holds the RM.
+
+## Reads
+
+| Read | Change | Rule |
+|---|---|---|
+| "Di QC" per RM (`loadQcRmStock`) | The newest row up to the read month per RM, QC warehouse, and condition. Today: the exact month only | BR21 |
+| Kertas Tester in QC (`loadQcFgLotStock`) | The same newest row. The kind comes from the Incoming item, because a new incoming has none (`incoming.service.ts:444`) | BR4, handover-to-fg BR11 |
+| Forecast Open PO | none: it subtracts the not counted quantity for `COUNT` incomings only (`purchase.coverage.shared.ts:39`) | BR2 |
+| Operational RM stock | none: it leaves QC warehouses out | BR4 |
+| Lot list | one query for the page, with the newest decision of each lot for the order, and one for its count. A partial index on `quality_status` covers only the lots that are in Gudang QC now | BR13, D09 |
+
+Known limit: the RM stock list shows the rows of one month for every warehouse (`apps/api/src/modules/application/inventory/rm/stock/stock.service.ts:263`). Gudang QC
+has no stock opname, so a waiting lot leaves that list in a month without a posting. Its lot, "Di QC", and the `Penyerahan` list stay correct.
+
+## Delete strategy (D11)
+
+A `Penyerahan` is never deleted or changed. A reversal is the only change. Foreign keys use RESTRICT.
+
+## Migrations
+
+One data-preserving migration, `<timestamp>_qc_lot_release`:
+
+1. Add the enum and `stock_place`. Fill `DESTINATION` for the received lots of `DIRECT` incomings, and `QC_WAREHOUSE` for all others. Then make it
+   required, without a default.
+2. Change the CHECK of I3, and add the CHECK of I6 and the index of the lot list.
+
+The move of unchecked lots (BR5) is not in the migration. It posts stock through the ledger, so it is a separate step
+([flow.md](flow.md#release-step)).
+
+Test data: `qc_handovers` and `qc_handover_items` need a place in the global reset of the tests again.
+
+## Reference check
+
+`origin/staging` has `qc_penyerahan` and `qc_penyerahan_lines` for items. This change uses the older tables, so both schemas can exist in one database. The back-merge
+keeps one module and moves or drops the rows of the other (README W3).

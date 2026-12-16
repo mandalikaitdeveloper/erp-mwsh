@@ -2,9 +2,6 @@
 
 Status of every item in this file: planned (no plan yet). The formulas are in [data.md](data.md#calculation-rules).
 
-> Pending (2026-12-16): the state HOLD between the first save and the end of the hold (BR39, BR49–BR57) is not in the diagrams yet.
-> Their design follows after the new `Ready` ([README](README.md#ready)).
-
 ## Lot lifecycle
 
 The status of the Incoming does not change. This diagram shows one lot.
@@ -14,10 +11,15 @@ stateDiagram-v2
   [*] --> Received: Terima Fisik
   Received --> Counted: Hitung Kuantitas
   Counted --> Counted: Koreksi Hitung, no active decision
-  Counted --> Sampled: first decision, HOLD left
-  Counted --> Decided: first decision, HOLD 0
-  Sampled --> Sampled: later decision, HOLD left
-  Sampled --> Decided: later decision, HOLD 0
+  Counted --> Held: HOLD
+  Counted --> Sampled: first decision, a rest is undecided
+  Counted --> Decided: first decision, all decided
+  Held --> Sampled: BA uploaded, decision with a rest
+  Held --> Decided: BA uploaded, all decided
+  Held --> Counted: correction of the HOLD
+  Sampled --> Held: HOLD of the rest
+  Sampled --> Sampled: later decision, a rest is undecided
+  Sampled --> Decided: later decision, all decided
   Sampled --> Counted: correction of the first decision
   Decided --> Sampled: correction of a later decision
   Decided --> Counted: correction of the first decision
@@ -26,10 +28,14 @@ stateDiagram-v2
 
 | State | Rule |
 |---|---|
-| Counted | The next decision is a first decision: it needs cacat sampel or the tick (BR36) |
+| Counted | The next decision is a first decision: it needs cacat sampel or the tick (BR36). At or above Re it can only be a HOLD (BR39) |
+| Held | The stock does not move. The next decision needs a signed BA file (BR53). It is a later decision: "Sortir lot" or "Tolak seluruh lot" |
 | Sampled | The next decision is a later one: it reads the plan, Jumlah cacat, and recommendation of the first decision (BR44) |
-| After a correction of the first decision | The next decision is a first decision again. A later decision that is still active keeps its link to the corrected one |
-| Koreksi Hitung | Refused while the lot has GOOD or REJECT from a decision, as today |
+| After a correction of the decision that ended a HOLD | The lot is on HOLD again, with its BA files |
+| After a correction of the first decision | The next decision is a first decision again. A later decision that is still active keeps its link to the corrected one. A HOLD cannot be corrected before its later decisions (BR57) |
+| Koreksi Hitung | Refused while the lot has GOOD or REJECT from a decision, as today, and while it is on HOLD |
+
+An open HOLD also stops the `Penyerahan` of a GOOD part of the same lot (lot-release BR14).
 
 A correction never changes the lines or the photos of the old count or decision (BR13, BR41).
 
@@ -81,8 +87,10 @@ sequenceDiagram
     A->>S: delete the new photos
     A-->>W: error, the form keeps its entries
   else saved
-    A->>D: decision, plan, baris cacat, photos
-    A->>D: REJECT posting, reject follow-up, lot, audit event
+    A->>D: decision or HOLD with its BA number, plan, baris cacat, photos
+    A->>D: for a decided result: stock posting, reject follow-up
+    A->>D: one Goods Issue with its posting per sample
+    A->>D: lot with its quality status, audit event
     A->>D: COMMIT
     A-->>W: 201 with the Incoming
   end
@@ -90,6 +98,8 @@ sequenceDiagram
 
 - The photos are stored before the locks, so a refused save deletes them. A crash between the two steps leaves an
   object without a row. Nobody can open it, and the arrival files accept the same risk today (L233).
+- A HOLD posts no stock and makes no reject follow-up (BR39).
+- The samples post after the decision, so they read its GOOD. A shortage rolls everything back (BR55).
 - When one photo fails to store, the others are deleted, and no transaction starts (AB9).
 - Two equal requests at the same time: one saves. The other finds the result under the locks, deletes its own photos,
   and returns the first result.
@@ -98,6 +108,7 @@ sequenceDiagram
 
 - The order stays PO → shipment (only `Terima Fisik`) → Incoming → lot → sampling standards. This change adds no lock.
 - The PO lock serializes two counts of one PO item, so the second one reads the remainder after the first one (AB4).
+- The upload and the delete of a BA file lock the lot of the HOLD. A decision at the same time waits, then reads the files (AB13, AB17).
 - The request hash covers every new field and each photo. The same key with other content answers 409
   `IDEMPOTENCY_CONFLICT`, as today.
 - A replay writes no count, posting, photo, or notification (AB3).
@@ -108,6 +119,7 @@ sequenceDiagram
 |---|---|---|
 | `qc/incoming` count | `purchase/internal` coverage | PO remainder of BR24, PO status |
 | `qc/incoming` count | `notifyAccounts` (`apps/api/src/lib/notification.ts`) | BR34. The recipients and the excluded actor are those of the payment bell (termin-tracking BR31) |
+| `qc/incoming` decision | the Goods Issue posting, moved into `qc/internal` | BR55: the decision and `qc/issue` use one writer. No service imports another feature service |
 | `qc/incoming` arrival room | the new shipment room of `purchase/internal` | BR27: the Incoming of a shipment accepts what the shipment save accepts |
 | `purchase/tracking` reads | counts, box lines, and typed reasons of the linked Incoming | BR28–BR33 |
 | `purchase/po` detail and photo link | baris cacat and photos of the decision | BR48 |

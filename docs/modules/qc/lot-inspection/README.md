@@ -1,6 +1,6 @@
 # QC lot inspection (S2)
 
-Status: planned (rules of HOLD, BA, and samples added 2026-12-16; their design and the plan are not written yet)
+Status: planned (design written; no plan yet)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/purchase/` (`internal/`, `tracking/`), `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/purchase`, `/api/app/me/notifications`
 Plans: none yet
@@ -295,19 +295,19 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR49 | QC can also put a lot on HOLD without the recommendation, with a typed reason. This covers a lot without a sampling plan | ASSUMPTION A12 | service, form | planned |
-| BR50 | The screens call an undecided quantity "Belum diputuskan". "HOLD" names only a lot with an open HOLD | user 2026-12-16 (HOLD and RELEASE as results); ASSUMPTION A12 | page | planned |
-| BR51 | A HOLD creates one BA HOLD with its own number. QC can download it at once and later. It shows the number, date, PO, supplier, SJ number, item, lot, supplier batch, quantity, n unit, Ac / Re, Jumlah cacat, the baris cacat, and the signature boxes | user 2026-12-16 ("langsung keluar BA karena hold"); signatures: ASSUMPTION A14 | service, print | planned |
+| BR49 | QC can also put a lot on HOLD without the recommendation, with a typed reason. This covers a lot without a sampling plan | user 2026-12-16 (A12) | service, form | planned |
+| BR50 | The screens call an undecided quantity "Belum diputuskan". "HOLD" names only a lot with an open HOLD | user 2026-12-16 (HOLD and RELEASE as results); user 2026-12-16 (A12) | page | planned |
+| BR51 | A HOLD creates one BA HOLD with its own number. QC can download it at once and later. It shows the number, date, PO, supplier, SJ number, item, lot, supplier batch, quantity, n unit, Ac / Re, Jumlah cacat, the baris cacat, and the signature boxes | user 2026-12-16 ("langsung keluar BA karena hold"); signatures: user 2026-12-16 (A14) | service, print | planned |
 | BR52 | QC uploads the signed BA to its HOLD: 1–5 files, each a PDF, JPEG, PNG, or WebP of at most 10 MiB | user 2026-12-16 ("kalo hold ada upload berita acara") | service, form | planned |
 | BR53 | A HOLD ends only after one or more BA files are uploaded. QC then sorts the lot, or rejects the whole lot (BR40, BR47). After that, no BA file can be deleted | user 2026-12-16 (DEC29) | service, form | planned |
-| BR57 | QC can correct a HOLD with a reason while no later decision of the lot is active. The lot is undecided again. The BA keeps its number and shows "Dibatalkan" | S13, as the decision correction today; ASSUMPTION A12 | service, form | planned |
+| BR57 | QC can correct a HOLD with a reason while no later decision of the lot is active. The lot is undecided again. The BA keeps its number and shows "Dibatalkan" | S13, as the decision correction today; user 2026-12-16 (A12) | service, form | planned |
 
 ### Permintaan Sampel
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR54 | "Keputusan Kualitas" has an optional section "Permintaan Sampel". Each line has the peminta (QC or Prodev), the penerima, a number above 0, and the keperluan | user 2026-12-16 (DEC30) | service, form | planned |
-| BR55 | The samples of a save are at most its GOOD. The decision and the samples are saved together or not at all. Each line becomes one Goods Issue that does not come back, so it lowers the quantity that QC can hand over | user 2026-12-16 ("hasil total yang sudah dikurangi"); no return: ASSUMPTION A13 | service | planned |
+| BR55 | The samples of a save are at most its GOOD. The decision and the samples are saved together or not at all. Each line becomes one Goods Issue that does not come back, so it lowers the quantity that QC can hand over | user 2026-12-16 ("hasil total yang sudah dikurangi"); no return: user 2026-12-16 (A13) | service | planned |
 | BR56 | The Goods Issue screen gets the purpose "Prodev". A later request, or a sample that comes back (loan), uses that screen | user 2026-12-16 (DEC30); enum today `SAMPLING`, `CUSTOMS`, `OTHER` | service, page | planned |
 
 ### Release
@@ -457,6 +457,10 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | Receive on a completed PO | `Terima Fisik` of an existing Incoming accepts the status `RECEIVED` | BR26, AC55 |
 | Breaking contract | Count, decision, and notification change together with the web app. An open old tab must reload; it saves nothing wrong | H06 |
 | Background job | None: all writes are short | J02 |
+| HOLD storage | A HOLD is a decision with the result HOLD and no quantity. It reuses the sampling plan, the baris cacat, the photos, and the correction. An own table would copy all four | BR39, BR41 |
+| BA files | The QC attachments with a new owner. Upload, download, delete with a reason, and replay exist there | BR52, S19 |
+| Samples | Goods Issues made in the decision transaction, with one shared writer in `qc/internal` | BR55, A02 |
+| Lot status | Stored on the lot, because the `Penyerahan` list filters and pages by it. A CHECK ties it to the quantities | D12, lot-release BR6, BR13 |
 
 ## Coverage
 
@@ -465,7 +469,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | C1 | Problem and outcome | Clear | user 2026-12-15, 2026-12-16 |
 | C2 | Actors, permissions, scope | Clear | existing keys; A3 for the bell |
 | C3 | Scope and non-goals | Clear | A9 (two slices), A10 (worklist), DEC18 (defect types) |
-| C4 | Rules and examples | Clear | BR1–BR57, AC1–AC65. A11–A15 are assumptions |
+| C4 | Rules and examples | Clear | BR1–BR57, AC1–AC65. A11 is an assumption; A12–A15 are confirmed |
 | C5 | Data, lifecycle, delete strategy | Clear | posted counts and decisions never change (BR13, BR41, S13) |
 | C6 | States and transitions | Clear | HOLD starts and ends by BR39, BR49, BR53, BR57; A4 (Open quantity 0 through a surplus), A8 (second decision); the plan of a lot stays bound to what QC saw (simplify BR14) |
 | C7 | UX flow and list mode | Clear | user 2026-12-15 (form); no new list screen, the existing lists keep their mode |
@@ -542,6 +546,9 @@ ASSUMPTION, not yet confirmed by the user:
 
 - A11: in a `KG` lot with a box sisa or with two or more baris isi, QC picks the kind of box for each weight. The weight of a box
   sisa compares with the contents of the box sisa → BR16, BR18, BR19
+
+Confirmed by the user on 2026-12-16 (proposed as assumptions):
+
 - A12: QC can choose HOLD with a typed reason also without the recommendation, and can correct a HOLD until a later decision → BR49, BR50, BR57
 - A13: a sample in the decision form does not come back. A sample that comes back is a loan on the Goods Issue screen → BR55, BR56
 - A14: the BA HOLD has the signature boxes QC, Kepala QC, and Purchasing → BR51
@@ -615,7 +622,9 @@ Request of 2026-12-16 about the quality check:
 
 Ready: 2026-12-16, Kujangga (SA), with 48 rules, 54 examples, and no open assumption. The design added AC55 (an example of BR26) and the assumption A11.
 
-Reopened: 2026-12-16, for BR37, BR39, BR40, and BR49–BR57 (additional request). These rules wait for a new `Ready`, together with [lot-release](../lot-release/README.md#ready).
+Reopened: 2026-12-16, for BR37, BR39, BR40, and BR49–BR57 (additional request).
+Ready: 2026-12-16, Kujangga (SA), for the reopened rules, with 57 rules, 65 examples, and the assumption A11. The user confirmed A12–A15 one by
+one. See [lot-release](../lot-release/README.md#ready).
 
 ### Continue in another session
 
@@ -630,7 +639,8 @@ State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14�
 | 4 | Done: the user answered "Ya, Ready" on 2026-12-16 |
 | 5 | Done: `ui.md`, `api.md`, `data.md`, and `flow.md` |
 | 6 | Done: Codex DESIGN review round 1 (`REVISE`), and its fixes |
-| 7 | `Ready` for the reopened rules and for lot-release, their design, DESIGN review round 2, plan, start bundle, contract lock; then the two devices below |
+| 7 | Done: `Ready` for the reopened rules and for lot-release |
+| 8 | Their design, DESIGN review round 2, plan, start bundle, contract lock; then the two devices below |
 
 Prompt:
 
@@ -639,7 +649,7 @@ Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
 Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
 Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
 Baca juga docs/modules/qc/lot-release/README.md.
-Dasar branch adalah main. Mulai dari step 7.
+Dasar branch adalah main. Mulai dari step 8.
 ```
 
 - Only the open questions below are undecided.

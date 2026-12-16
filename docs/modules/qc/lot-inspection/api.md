@@ -9,9 +9,6 @@ Base contracts: [count-decision-ux](../count-decision-ux/api.md),
 
 Status of every item in this file: planned (no plan yet). No permission key is added.
 
-> Pending (2026-12-16): the endpoints and errors of HOLD, the BA, and the samples (BR39, BR49–BR57) are not here yet.
-> Their design follows after the new `Ready` ([README](README.md#ready)).
-
 ## Endpoints
 
 QC. The consumers are the screens of [ui.md](ui.md).
@@ -22,7 +19,11 @@ QC. The consumers are the screens of [ui.md](ui.md).
 | POST | `/api/app/qc/incoming/:slug/receive` | Compares each item with its own shipment (BR26) | `qc:incoming:receive` + PO category `read` and `receive` keys | 201, 200 on a replay | as today |
 | POST | `/api/app/qc/incoming/:slug/counts` | Counts one lot from its boxes (BR1–BR25) | `qc:incoming:count` + PO category `read` and `receive` keys | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
 | POST | `/api/app/qc/incoming/:slug/corrections` | A `COUNT` correction carries the new box entry (BR14) | `qc:incoming:count` + PO category `read` and `receive` keys; other kinds as today | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
-| POST | `/api/app/qc/incoming/:slug/decisions` | Decides one lot with its baris cacat and photos (BR36–BR47) | `qc:incoming:decide` + PO category `read` key | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
+| POST | `/api/app/qc/incoming/:slug/decisions` | Decides one lot, or puts it on HOLD, with its baris cacat, photos, and samples (BR36–BR47, BR49, BR54, BR55) | `qc:incoming:decide` + PO category `read` key; with samples also `qc:issue:write` | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 |
+| POST | `/api/app/qc/attachment/DECISION/:decisionSlug` | Uploads one signed BA of a HOLD (BR52) | `qc:incoming:decide` + PO category `read` key | as today | as today, and 400, 409, 413 of "Error cases" |
+| DELETE | `/api/app/qc/attachment/DECISION/:decisionSlug/:attachmentSlug` | Deletes a BA file with a reason (BR53) | same | as today | as today |
+| GET | `/api/app/qc/attachment/DECISION/:decisionSlug/:attachmentSlug/download` | Link of a BA file | `qc:incoming:read` + PO category `read` key | as today | as today |
+| POST | `/api/app/qc/issue` | Accepts the purpose `PRODEV` (BR56). Consumer: the existing Goods Issue dialog | as today | as today | as today |
 | GET | `/api/app/qc/incoming/:slug/defect-photos/:photoSlug` | New. Short-lived link of one photo. Consumer: Foto cacat dialog on the Incoming | `qc:incoming:read` + PO category `read` key | 200 | 401, 403, 404 |
 
 Purchasing and the bell:
@@ -88,6 +89,21 @@ The request changes from JSON to multipart, as `Terima Fisik` does. `decision_it
 - The server checks the file content, not the name or the sent type (S19). A PDF is refused.
 - Jumlah cacat, n unit, Ac, Re, and the recommendation in a request answer 422 (AB5).
 
+HOLD (BR39, BR49):
+
+- The item names its result: decided or HOLD. A HOLD sends no GOOD, REJECT, or samples. The server makes the BA number
+  (`BAH-<year><month>-<number>`, as the other QC numbers).
+- At or above Re, the first decision must be a HOLD. Otherwise the answer is 422 `QC_HOLD_REQUIRED` (AB15).
+- A HOLD without the recommendation HOLD needs the typed reason.
+- A decision of a lot on HOLD is a later decision. Without an active BA file the answer is 409 `QC_HOLD_BA_REQUIRED` (AB13).
+- A `DECISION` correction of a HOLD uses the present endpoint. It is refused while a later decision is active (BR57).
+
+Samples (BR54, BR55):
+
+- A decided result can have at most 10 samples. Each one has the peminta (QC or Prodev), the penerima, the number, and the keperluan.
+- The server makes one Goods Issue (`CONSUMPTION`) per sample in the same transaction. The keperluan is its purpose detail.
+- A decision with a sample that is not reversed cannot be corrected, as for every Goods Issue today. QC reverses the Goods Issue first.
+
 First and later decisions of a lot (BR44):
 
 - The first decision is the one without an active decision that has a Jumlah cacat. It needs cacat sampel or the
@@ -115,9 +131,11 @@ All changes are additive, except the two rows that say so.
 | Response | Change |
 |---|---|
 | Incoming, count | The lines with T, opened boxes, minimum, both reasons, and the automatic note. A count from before the release has no lines, and its note is the stored reason (BR43) |
+| Incoming, lot | `quality_status` (BR50) |
+| Incoming, decision | The result, the BA number, the signed BA files, and the number, peminta, and quantity of each sample |
 | Incoming, lot | The PO remainder for a surplus of this lot ([data.md](data.md#calculation-rules)), so that the form asks for the reason of BR24 at once |
 | Incoming, decision | The baris cacat with their photo slugs and names, Jumlah cacat, recommendation, typed reason, and the slug of the decision with the cacat sampel |
-| Incoming, sampling plan of a lot | With an active first decision and HOLD above 0: the stored plan of that decision without a key. Otherwise as today |
+| Incoming, sampling plan of a lot | With an active first decision and an undecided quantity: the stored plan of that decision without a key. Otherwise as today |
 | Tracking item | `quantity_flag` (`SURPLUS`, `SURPLUS_OVER_TOLERANCE`, `SHORTAGE`, or null) and `count_surplus_qty` |
 | Tracking row, delivery row | `quantity_flags`: the different flags of the items |
 | Tracking `follow_up` | Not additive: the value `EXCESS_SHIPPED` goes away. No component shows it, and `quantity_flag` replaces it |
@@ -142,6 +160,9 @@ New or changed cases only.
 | 400 | `VALIDATION_ERROR` | A decision that is not multipart, or without a readable `payload` |
 | 400 | `DOCUMENT_FILE_INVALID` | A photo that is not JPEG, PNG, or WebP (AB10). `details` names the part and the position |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | A photo above 10 MiB, or more than 100 MiB in total |
+| 422 | `QC_HOLD_REQUIRED` | GOOD or REJECT in the first decision at or above Re (BR39) |
+| 409 | `QC_HOLD_BA_REQUIRED` | A decision of a lot on HOLD without a BA file (BR53) |
+| 400, 409, 413 | `DOCUMENT_FILE_INVALID`, `QC_ATTACHMENT_LOCKED`, `DOCUMENT_FILE_TOO_LARGE` | A BA file of another type; a sixth file, or a delete after a later decision; a file above 10 MiB (BR52, BR53) |
 | 409 | `SAMPLING_PLAN_CHANGED` | As today. Also a later decision with a plan key or a version choice |
 | 400 | `STOCK_INSUFFICIENT` | As today: a lower count needs more GOOD stock than the destination holds (AB8) |
 
@@ -155,9 +176,10 @@ The count no longer answers 400 `QC_QUANTITY_MISMATCH` for a missing PO remainde
 | 2026-12-16 | Decision: JSON → multipart, one lot per request, baris cacat instead of a typed reject reason | yes. Consumer: the decision dialog, changed in the same change | none yet |
 | 2026-12-16 | Notification `payment` can be null | yes. Consumer: `notification-list.tsx`, changed in the same change | none yet |
 | 2026-12-16 | `follow_up` loses `EXCESS_SHIPPED` | no reader of the value; `tracking.labels.ts` changes in the same change | none yet |
+| 2026-12-16 | `QCIssuePurpose`, `QCAttachmentOwnerType`, and `QCAttachmentDocumentType` get a value | no: the label maps of the web app change in the same change | none yet |
 | 2026-12-16 | All other response changes | no: additive | none yet |
 
 An open tab with the old bundle: its count answers 422 and its decision answers 400, and nothing is saved. Its bell can
 fail on a new row. The user must reload the tab. The integration API has no QC Incoming or notification endpoint.
 
-The Postman collection changes with the count, the correction, the decision, and the two photo reads.
+The Postman collection changes with the count, the correction, the decision, the BA files, and the two photo reads.
