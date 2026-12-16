@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { seedHold } from "../incoming/incoming.decision-place.fixture.js";
-import { countBody, countItem, MATCHES_SJ } from "../incoming/incoming.count-body.fixture.js";
+import { countBody, countedAs, countItem, MATCHES_SJ } from "../incoming/incoming.count-body.fixture.js";
 import { decisionBody, decisionItem } from "../incoming/incoming.decision-body.fixture.js";
 import { receiveInDirectFlow, seedDirectScenario, seedWarehouse } from "../incoming/incoming.direct.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
@@ -146,5 +146,47 @@ describe("an older lot keeps its rules and a valid quality status (S2 I13)", () 
         await issueOf(lot.lotSlug, 4, { condition: "HOLD" });
         expect(await lotState(lot.lotSlug)).toMatchObject({ hold: 6, issued: 4 });
         expect(await qualityOf(lot)).toBe("HOLD");
+    });
+});
+
+describe("a lot of the old rule whose whole GOOD came back from a loan as HOLD", () => {
+    test("its active decision refuses a Koreksi Hitung and a receive correction (lot-release flow.md, Penyerahan)", async () => {
+        const lot = await seedCountedLot({ qty: 100, good: 100 });
+        await returnOf(await issueOf(lot.lotSlug, 100, { type: "LOAN" }), lot.lotSlug, 100);
+        const before = await lotState(lot.lotSlug);
+        expect(before).toMatchObject({ accepted: 100, good: 0, hold: 100, loan: 0 });
+        const incoming = await incomingService.detail(lot.incoming.slug, SYSTEM_ACTOR);
+        const current = incoming.items![0]!.lots[0]!;
+        const correction = { expected_version: incoming.version, expected_po_version: incoming.po.version, reason: "Salah hitung" };
+        const refused = { statusCode: 400, code: "QC_DOWNSTREAM_EXISTS" };
+
+        await expect(incomingService.correct(incoming.slug, {
+            ...correction, idempotency_key: crypto.randomUUID(), correction_kind: "COUNT", source_event_slug: current.counts.at(-1)!.slug,
+            count_items: [countItem(current, countedAs(90, "Kurang 10"))],
+        }, SYSTEM_ACTOR)).rejects.toMatchObject(refused);
+        await expect(incomingService.correct(incoming.slug, {
+            ...correction, idempotency_key: crypto.randomUUID(), correction_kind: "RECEIVE", source_event_slug: lot.lotSlug,
+        }, SYSTEM_ACTOR)).rejects.toMatchObject(refused);
+        expect(await lotState(lot.lotSlug)).toEqual(before);
+    });
+
+    test("QC works back: the return, the loan, the decision, and then the count", async () => {
+        const lot = await seedCountedLot({ qty: 100, good: 100 });
+        const loan = await issueOf(lot.lotSlug, 100, { type: "LOAN" });
+        const returned = await returnOf(loan, lot.lotSlug, 100);
+        const afterReturn = (await issueService.reverseReturn(loan.slug, returned.items![0]!.returns[0]!.slug, reversal(returned), SYSTEM_ACTOR)).issue;
+        await issueService.reverse(loan.slug, reversal(afterReturn), SYSTEM_ACTOR);
+        const correct = async (kind: "DECISION" | "COUNT") => {
+            const incoming = await incomingService.detail(lot.incoming.slug, SYSTEM_ACTOR);
+            const current = incoming.items![0]!.lots[0]!;
+            return incomingService.correct(incoming.slug, {
+                expected_version: incoming.version, expected_po_version: incoming.po.version, reason: "Salah", idempotency_key: crypto.randomUUID(), correction_kind: kind,
+                source_event_slug: (kind === "COUNT" ? current.counts : current.decisions).at(-1)!.slug,
+                ...(kind === "COUNT" && { count_items: [countItem(current, countedAs(90, "Kurang 10"))] }),
+            }, SYSTEM_ACTOR);
+        };
+        await correct("DECISION");
+        await correct("COUNT");
+        expect(await lotState(lot.lotSlug)).toMatchObject({ accepted: 90, good: 0, hold: 90, loan: 0 });
     });
 });
