@@ -482,7 +482,10 @@ In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-plac
 
 ### S10 — Outlet (migrate)
 
-In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+Rewritten at its discovery (2026-12-16): [outlet items README](../outlet/items/README.md) holds the scope, BR1–BR13, and
+the intended differences ID1–ID6. The outlet sales data are JSON files keyed by the product code, so ADR 0029 does not
+apply: only the master lookup moves to the FG item SKU. S10 also removes the old outlet stock and its key
+`outlet:stock:read`, and moves the outlet item stock to `/outlet/stock` (Decision 2026-12-08 item 4). The checklist below is history.
 
 - [ ] `outlet/safety-stock`, `outlet/stock`, `outlet/upload` (matches `product_code` to the FG code), `outlet/view`;
   `@erp/shared` `outlet/*`; web `outlet`.
