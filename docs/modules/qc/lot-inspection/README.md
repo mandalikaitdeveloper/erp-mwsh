@@ -58,23 +58,25 @@ UI words stay Indonesian. `docs/product-context.md` gets the new terms with the 
 
 ## Codebase findings
 
-Base branch (found 2026-12-16, after A1–A10):
-- The findings below come from `main` at `0fc278f2e`. `origin/staging` (`34b9e3894`) is 2.701 commits ahead
-  of it, and `main` is its ancestor.
-- On `staging`, every job branch except `hotfix/` starts from `staging` and targets it
-  (`docs/ai-development-flow.md` §2.0.1 there). `AGENTS.md` on `main` still says `main` only.
-- `staging` has PO and QC on items since 2026-12-16 (PR #951, `feature/item-s4-2-qc`). Its
-  rules are in `docs/modules/purchase/po-qc-items/README.md` (PQ = its BR numbers).
+Base branch (user 2026-12-16: `main`, DEC19):
+- The findings below come from `main` at `0fc278f2e`.
+- `origin/staging` (`34b9e3894`) is 2.701 commits ahead of `main`. It has PO and QC on items (PR #951). Its rules
+  are in `docs/modules/purchase/po-qc-items/README.md` there (PQ = its BR numbers).
+- The flow text on `staging` (§2.0.1) lets only the `staging` release and `hotfix/*` target `main`, with a
+  back-merge into `staging`. The text on `main` has no such rule, and feature PRs went into `main` until
+  2026-12-14 (PR #927).
+- Both versions change the same files. `incoming.service.ts` alone differs in 773 lines. So this change needs a
+  port to the item version when the two branches meet. The table lists what the port must handle.
 
-| PQ rule there | Effect on this README |
+| PQ rule on `staging` | Effect at the port |
 |---|---|
 | The three 10% guards are unchanged (`incoming.service.ts:860-862`, `:1164-1165`, `:1389-1390` there) | BR22–BR27 stay needed |
 | PQ BR14, BR38, BR40: `Terima Fisik` posts GOOD at the QC Warehouse; `Penyerahan` moves it to the main Warehouse | The stock of AC23 and AB8 is at the QC Warehouse, not at the destination |
 | PQ BR45: a count correction is refused while the lot has a `Penyerahan` | A new limit of BR14 |
 | PQ BR6–BR9: a PO line has its own unit, the item unit or a unit of its conversion; QC counts in the line unit | DEC7: a unit conversion exists there. BR16 reads the line unit |
 | PQ BR15: an FG item is whole, and an RM item has at most 2 decimals, in the item unit | A measured weight must pass this check (BR19) |
-| PQ BR16: the AQL lot quantity is in `PCS`, also when the line unit is not `PCS` | Open question: Jumlah cacat is in `PCS`, REJECT in the line unit (BR38) |
-| PQ BR3: old rows are hidden on `staging` | A6 and BR43 cover item lots only |
+| PQ BR16: the AQL lot quantity is in `PCS`, also when the line unit is not `PCS` | Jumlah cacat is in `PCS`, REJECT in the line unit (BR38): needs a user decision. On `main` a lot has one unit, so the case does not exist |
+| PQ BR3: old rows are hidden | A6 and BR43 cover item lots only |
 
 Quantity count:
 - Exists: the reference quantity is the SJ quantity for an item with one lot, else the received
@@ -167,9 +169,11 @@ Weak points (told to the user):
 - W3: a typing error in the number of boxes can multiply the stock. Guard: BR25.
 - W4: without a camera at the QC desk, QC cannot save a decision with a defect. User accepted it (DEC16).
 - W5: the system cannot detect a unit that is in two lines. Only the form text tells QC (BR46).
+- W6: a build on the old QC of `main` is done a second time for the item version. User kept `main` (DEC19).
 
-Recommendation: two slices. Slice 1 = quantity, surplus, and Purchasing (BR1–BR34, BR43), because
-the Purchasing flags replace the removed refusal. Slice 2 = quality (BR35–BR42, BR44–BR48).
+Recommendation: two slices. Slice 1 = quantity, surplus, and Purchasing (BR1–BR35, BR43), because
+the Purchasing flags replace the removed refusal. BR35 changes the count dialog, so it goes with slice 1.
+Slice 2 = quality (BR36–BR42, BR44–BR48).
 
 ## Actors and permissions
 
@@ -384,7 +388,7 @@ QA scope: report needed: black box AC1–AC54, white box BR1–BR48.
 | C1 | Problem and outcome | Clear | user 2026-12-15, 2026-12-16 |
 | C2 | Actors, permissions, scope | Clear | existing keys; A3 for the bell |
 | C3 | Scope and non-goals | Clear | A9 (two slices), A10 (worklist), DEC18 (defect types) |
-| C4 | Rules and examples | Partial: the lot unit that is not `PCS` (Open questions) | BR1–BR48, AC1–AC54 |
+| C4 | Rules and examples | Clear | BR1–BR48, AC1–AC54 |
 | C5 | Data, lifecycle, delete strategy | Clear | posted counts and decisions never change (BR13, BR41, S13) |
 | C6 | States and transitions | Clear | A4 (Open quantity 0 through a surplus), A8 (second decision); the plan of a lot stays bound to what QC saw (simplify BR14) |
 | C7 | UX flow and list mode | Clear | user 2026-12-15 (form); no new list screen, the existing lists keep their mode |
@@ -431,6 +435,8 @@ QA scope: report needed: black box AC1–AC54, white box BR1–BR48.
 - Q: Is a photo required? → A: yes, at least one per line (user; DEC16)
 - Q: Defects found while sorting? → A: also per line, without a change of the recommendation; a whole-lot reject needs the sample defects only (user; DEC17)
 - Q: Goods without AQL, for example `KG`? → A: the same list, without a recommendation (user; DEC17)
+- Q: Move this branch to the base `staging`? → A: no, the focus is `main` (user; DEC19)
+- Q: Can the quantity part be built on this device and the quality part on another device? → A: yes, after the contract lock (user plan; DEC20)
 - Roster: inline; positions SA, ARC, BE, FE, QA = Kujangga; doc and code reviewer `codex:gpt-6.1-sol`, effort high; contract, be, and fe executor = this session (`claude:opus-5-5`); finish = stop before push; GitHub tracking = no (user)
 
 Assumptions A1–A10, explained with examples and confirmed by the user on 2026-12-16 ("Setuju semua"):
@@ -470,6 +476,8 @@ Assumptions A1–A10, explained with examples and confirmed by the user on 2026-
 | DEC16 | At least one photo per baris cacat | An optional photo: a supplier claim can miss its proof. Cost: no camera, no save (W4) |
 | DEC17 | Cacat sortir are lines too, and a lot without AQL uses the same list | One reason for all sorted goods: it hides the defects that the sample did not show |
 | DEC18 | The reason is typed | A list of defect types: it allows a report per type, but needs its own master screen. Later |
+| DEC19 | The base of this branch is `main` | `staging`: its QC is on items already. Cost: the port of W6 |
+| DEC20 | Slice 1 is built on the first device, slice 2 on a second one, after one shared contract lock | Two separate contracts: both slices change `schema.prisma` and `packages/shared/src/qc/` |
 
 ### Original request
 
@@ -493,7 +501,7 @@ Ready: not yet. The Ready stop waits for the user (`feature-discovery` step 7).
 
 ### Continue in another session
 
-State on 2026-12-16: the discovery is written; A1–A10 and the baris cacat (DEC14–DEC18) are confirmed; no design, plan, or code exists. The branch is
+State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; no design, plan, or code exists. The branch is
 `feature/qc-lot-inspection`. This README holds every decision; the chat history is not needed.
 
 | Step | Action |
@@ -501,9 +509,9 @@ State on 2026-12-16: the discovery is written; A1–A10 and the baris cacat (DEC
 | 1 | `git fetch origin`, then `git switch feature/qc-lot-inspection` |
 | 2 | Set `git config user.email` to a registered address (`docs/team.md`), then run `bun run team:whoami` |
 | 3 | Start a new agent session in the repo and send the prompt below |
-| 4 | Ask the user to move the branch to the base `staging` (Codebase findings → Base branch). After a yes, merge `origin/staging`, start a new session, and update the findings, BR14, BR16, BR19, BR38, BR43, BR45, BR48, AC23, and AB8. Then ask the Ready question |
+| 4 | Ask the Ready question |
 | 5 | After a yes: write the date above, set the PRD row to `ready`, commit, and write the `ui.md` requirements (`feature-design` step 6 part A) |
-| 6 | Design, plan, Codex review, start bundle; then slice 1, then slice 2 |
+| 6 | Design of both slices, plan, Codex review, start bundle, contract lock; then the two devices below |
 
 Prompt:
 
@@ -511,17 +519,36 @@ Prompt:
 Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
 Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
 Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
-Mulai dari step 4: dasar branch dan pertanyaan yang masih terbuka.
+Dasar branch adalah main. Mulai dari step 4: tanya Ready ke saya.
 ```
 
-- Only the open questions below and the Ready question are undecided.
+- Only the Ready question and the open questions below are undecided.
 - The user approved the push of this draft on 2026-12-16. A later push needs a new approval.
 - The commit `c9700f829` and the IQC app repo exist only on the first device. The work does not need them.
 
+### Two devices
+
+The split starts after the contract lock (`docs/ai-development-flow.md` §6.2, §6.3), not before it.
+
+| Step | First device: quantity | Second device: quality |
+|---|---|---|
+| 1 | Ready, design, and plan of both slices. One contract lock: the migration and `packages/shared/src/qc/` for both. Push (with approval) | Wait |
+| 2 | Continue on `feature/qc-lot-inspection` | Create `feature/qc-lot-quality` from the contract SHA |
+| 3 | BR1–BR35, BR43 | BR36–BR42, BR44–BR48 |
+| 4 | PR into `main` first | After that merge: merge `main`, run the full verify, then the PR |
+
+| File | Quantity | Quality |
+|---|---|---|
+| `qc/incoming/incoming.service.ts` | `receive`, `recordCounts`, `postCounts`, `correctCount` | `recordDecisions`, `correctDecision` |
+| `apps/web/src/features/qc/incoming/components/` | the receive, count, and count correction dialogs | the decision dialog and `incoming-decision-*.tsx` |
+| `purchase/`, `notification` | coverage, tracking, bell | "Tindak Lanjut REJECT" on the PO detail |
+| Shared: `incoming-forms.ts`, `incoming-lots.tsx`, `incoming-detail.tsx`, the web `incoming.service.ts` | its own functions only | its own functions only |
+| `schema.prisma`, migrations, `packages/shared/` | the only writer, also after the lock | asks the first device for a change |
+
+Each device uses its own development database, `_test` database, and Redis.
+
 ## Open questions
 
-- Move this branch to the base `staging`? — owner: user, blocks: Ready
-- A lot whose line unit is not `PCS`: how do the baris cacat (`PCS`) fill REJECT (line unit)? — owner: user, blocks: Ready
 - How does an old web tab that still sends the old count body behave after the deploy? — owner: ARC, blocks: `api.md`
 - A remainder cancel and a shipment read different limits after a surplus (7.140 and 7.200 in AC30). How does the PO Tracking detail show both? — owner: ARC, blocks: `api.md`, `ui.md`
 - Does the production batch limit (`tracking.service.ts:1124`) also need BR27? — owner: ARC, blocks: `api.md`
