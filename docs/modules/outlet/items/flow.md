@@ -32,9 +32,9 @@ as a save made one moment before the Trash action.
 | Step | Part | Note |
 |---|---|---|
 | 1 | Contract lock | Change the Safety Stock `status` and `product_status` to the item statuses. Nothing is removed yet. The status type change is breaking for the web Safety Stock files; the web track adapts them (H06) |
-| 2 | Backend track | Move the upload, view, and Safety Stock lookups to `items`. Remove `outlet/stock/` and its mount `outletRoute.route("/stock", …)` (`outlet.route.ts:46`). Add the data-only role migration (data.md → Role key migration) |
+| 2 | Backend track | Move the upload, view, and Safety Stock lookups to `items`. Remove `outlet/stock/` and its mount `outletRoute.route("/stock", …)` (`outlet.route.ts:46`) |
 | 3 | Web track | Remove the old route `app/(application)/outlet/stock/index.tsx` and the feature `features/outlet/stock/` in the same task that moves the 8 route files from `outlet/item-stock/` to `outlet/stock/` (weak point 5); regenerate `routeTree.gen.ts`; update every `/outlet/item-stock` link (about 30 files); stop every use of `PERMISSIONS.outlet.stockRead` |
-| 4 | After both tracks | Remove `packages/shared/src/outlet/stock/` and `PERMISSIONS.outlet.stockRead` when no importer is left (`git grep` shows none). This order keeps each commit compiling |
+| 4 | After both tracks | Remove `packages/shared/src/outlet/stock/` and `PERMISSIONS.outlet.stockRead` when no importer is left (`git grep` shows none), and add the data-only role migration (data.md → Role key migration) in the same commit. The key leaves the roles only when its last route is gone. This order keeps each commit compiling |
 
 ## Cross-module edits
 
