@@ -15,6 +15,20 @@ describe("parseDiscontinueSearch", () => {
         expect(search).toEqual({ tab: "material", month: 3, year: 2027, page: 2, take: 50, search: "alkohol", sortBy: "total_need", order: "desc" });
     });
 
+    it("accepts the sort keys sku, name, total_need, and recommendation and refuses the removed code key", () => {
+        for (const sortBy of ["sku", "name", "total_need", "recommendation"]) {
+            expect(parseDiscontinueSearch({ sortBy }, NOW).sortBy).toBe(sortBy);
+        }
+        expect(() => parseDiscontinueSearch({ sortBy: "code" }, NOW)).toThrow();
+    });
+
+    it("sends the sku and name sort keys to the FG list and drops a material-only key", () => {
+        expect(toFgQuery(parseDiscontinueSearch({ sortBy: "sku" }, NOW)).sortBy).toBe("sku");
+        expect(toFgQuery(parseDiscontinueSearch({ sortBy: "name" }, NOW)).sortBy).toBe("name");
+        expect(toFgQuery(parseDiscontinueSearch({ sortBy: "total_need" }, NOW)).sortBy).toBeUndefined();
+        expect(toMaterialQuery(parseDiscontinueSearch({ sortBy: "recommendation" }, NOW)).sortBy).toBe("recommendation");
+    });
+
     it("keeps a page size of 500, the largest DataTable choice", () => {
         expect(parseDiscontinueSearch({ take: "500" }, NOW).take).toBe(500);
     });
@@ -29,12 +43,12 @@ describe("parseDiscontinueSearch", () => {
 describe("toReportColumnIds", () => {
     it("exports every report column before the table reports its visible columns", () => {
         expect(toReportColumnIds(undefined)).toEqual([
-            "rm_code", "rm_name", "uom", "stock", "in_qc", "open_po", "total_need", "recommendation", "work_order_status", "work_order_quantity", "note",
+            "sku", "name", "uom", "stock", "open_po", "total_need", "recommendation", "work_order_status", "work_order_quantity", "note",
         ]);
     });
 
-    it("maps the Work Order column to its two report keys and drops screen-only columns", () => {
-        expect(toReportColumnIds(["select", "rm_name", "work_order", "breakdown"])).toEqual(["rm_name", "work_order_status", "work_order_quantity"]);
+    it("maps the Work Order column to its two report keys and drops screen-only columns and the removed in_qc key", () => {
+        expect(toReportColumnIds(["select", "name", "in_qc", "work_order", "breakdown"])).toEqual(["name", "work_order_status", "work_order_quantity"]);
     });
 });
 

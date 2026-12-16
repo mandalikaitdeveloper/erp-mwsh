@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { AnchorFormSchema, formatAnchorQuantity, parseAnchorQuantity, toAnchorRequest, type AnchorFormValues } from "@/features/forecast/discontinue/anchor-form.schema";
 
-const values: AnchorFormValues = { fg_slug: "fg-aurora", month: 11, year: 2026, anchor_rm_slug: "rm-alkohol", quantity: "12,5" };
+const FG_ITEM_ID = "0b5f6a7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
+const ANCHOR_ITEM_ID = "1c6a7b8f-2d3e-4f40-9b0c-1d2e3f4a5b6c";
+const values: AnchorFormValues = { fg_item_id: FG_ITEM_ID, month: 11, year: 2026, anchor_item_id: ANCHOR_ITEM_ID, quantity: "12,5" };
 
 const messages = (input: AnchorFormValues): string[] => {
     const result = AnchorFormSchema.safeParse(input);
@@ -25,8 +27,8 @@ describe("AnchorFormSchema", () => {
         expect(messages(values)).toEqual([]);
     });
 
-    it("requires an RM", () => {
-        expect(messages({ ...values, anchor_rm_slug: "" })).toContain("RM wajib diisi");
+    it("requires a material item", () => {
+        expect(messages({ ...values, anchor_item_id: "" })).toContain("Material tidak valid");
     });
 
     it("requires a quantity", () => {
@@ -67,7 +69,7 @@ describe("formatAnchorQuantity", () => {
 });
 
 describe("toAnchorRequest", () => {
-    it("builds the wire body with a number quantity", () => {
-        expect(toAnchorRequest(values)).toEqual({ fg_slug: "fg-aurora", month: 11, year: 2026, anchor_rm_slug: "rm-alkohol", quantity: 12.5 });
+    it("builds the wire body of fg_item_id, anchor_item_id, month, year, and a number quantity", () => {
+        expect(toAnchorRequest(values)).toEqual({ fg_item_id: FG_ITEM_ID, month: 11, year: 2026, anchor_item_id: ANCHOR_ITEM_ID, quantity: 12.5 });
     });
 });

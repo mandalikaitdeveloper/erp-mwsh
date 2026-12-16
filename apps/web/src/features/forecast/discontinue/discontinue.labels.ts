@@ -15,11 +15,8 @@ type WorkOrderStatus = NonNullable<ResponseDiscontinueMaterialDTO["work_order"]>
 export const DISCONTINUE_SKIP_LABELS: Record<SkipCode, string> = {
     WORK_ORDER_APPROVED: "Work Order sudah disetujui",
     WORK_ORDER_HAS_PURCHASE_ALLOCATIONS: "Work Order sudah dialokasikan ke PO",
-    RM_PERIOD_FINALIZED: "Periode RM sudah difinalisasi",
+    ITEM_PERIOD_FINALIZED: "Periode material sudah difinalisasi",
 };
-
-/** The goods in QC that count as stock in the Discontinue supply (BR8). Same term in the table, the loss dialog, and the print. */
-export const DISCONTINUE_IN_QC_LABEL = "Di QC";
 
 export const DISCONTINUE_WORK_ORDER_STATUS_LABELS: Record<WorkOrderStatus, string> = {
     DRAFT: "Draft",

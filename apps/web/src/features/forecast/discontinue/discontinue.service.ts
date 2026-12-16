@@ -20,14 +20,14 @@ const BASE = "/forecast/discontinue";
 export const listFg = (params: QueryDiscontinueFgDTO): Promise<PaginatedResponse<ResponseDiscontinueFgDTO, QueryDiscontinueFgDTO>> =>
     apiFetch<PaginatedResponse<ResponseDiscontinueFgDTO, QueryDiscontinueFgDTO>>(`${BASE}/fg`, { searchParams: params });
 
-export const loss = (fgSlug: string, period: QueryDiscontinuePeriodDTO): Promise<ResponseDiscontinueLossDTO> =>
-    apiFetch<ResponseDiscontinueLossDTO>(`${BASE}/fg/${encodeURIComponent(fgSlug)}/loss`, { searchParams: period });
+export const loss = (fgItemId: string, period: QueryDiscontinuePeriodDTO): Promise<ResponseDiscontinueLossDTO> =>
+    apiFetch<ResponseDiscontinueLossDTO>(`${BASE}/fg/${encodeURIComponent(fgItemId)}/loss`, { searchParams: period });
 
 export const saveAnchor = (body: RequestDiscontinueAnchorSaveDTO): Promise<ResponseDiscontinueFgDTO> =>
     apiFetch<ResponseDiscontinueFgDTO>(`${BASE}/anchors`, { method: "PUT", json: body });
 
-export const resetAnchor = (fgSlug: string, period: QueryDiscontinuePeriodDTO): Promise<ResponseDiscontinueAnchorResetDTO> =>
-    apiFetch<ResponseDiscontinueAnchorResetDTO>(`${BASE}/anchors/${encodeURIComponent(fgSlug)}`, { method: "DELETE", searchParams: period });
+export const resetAnchor = (fgItemId: string, period: QueryDiscontinuePeriodDTO): Promise<ResponseDiscontinueAnchorResetDTO> =>
+    apiFetch<ResponseDiscontinueAnchorResetDTO>(`${BASE}/anchors/${encodeURIComponent(fgItemId)}`, { method: "DELETE", searchParams: period });
 
 export const listMaterials = (params: QueryDiscontinueMaterialDTO): Promise<PaginatedResponse<ResponseDiscontinueMaterialDTO, QueryDiscontinueMaterialDTO>> =>
     apiFetch<PaginatedResponse<ResponseDiscontinueMaterialDTO, QueryDiscontinueMaterialDTO>>(`${BASE}/materials`, { searchParams: params });

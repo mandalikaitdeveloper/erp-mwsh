@@ -81,7 +81,7 @@ type ReportOptions = {
     scope: "ALL" | "SELECTED";
     query: QueryDiscontinueMaterialDTO;
     columnIds: readonly string[];
-    selectedSlugs: readonly string[];
+    selectedIds: readonly string[];
 };
 
 export function buildDiscontinueMaterialReportRequest(options: ReportOptions): RequestDiscontinueMaterialReportDTO {
@@ -92,7 +92,7 @@ export function buildDiscontinueMaterialReportRequest(options: ReportOptions): R
         scope: options.scope,
         query,
         columns,
-        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedSlugs)] } : {}),
+        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
     });
 }
 

@@ -9,6 +9,9 @@ const apiFetchMock = vi.mocked(apiFetch);
 const apiFetchBlobMock = vi.mocked(apiFetchBlob);
 
 const IDEMPOTENCY_KEY = "6f1c2f6e-3f1b-4c58-9a6e-0f6b2d6a7c11";
+const FG_ITEM_ID = "0b5f6a7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
+const ANCHOR_ITEM_ID = "1c6a7b8f-2d3e-4f40-9b0c-1d2e3f4a5b6c";
+const MATERIAL_ITEM_ID = "2d7b8c90-3e4f-4051-8c1d-2e3f4a5b6c7d";
 
 afterEach(() => vi.resetAllMocks());
 
@@ -23,17 +26,17 @@ describe("forecast discontinue service transport", () => {
         ]);
     });
 
-    it("reads the loss check of one FG for the period", async () => {
+    it("reads the loss check of one FG item for the period", async () => {
         apiFetchMock.mockResolvedValueOnce({ rows: [], remaining_value: 0, purchase_value: 0, missing_prices: 0, anchor_valid: true });
 
-        await discontinueService.loss("fg-aurora", { month: 11, year: 2026 });
+        await discontinueService.loss(FG_ITEM_ID, { month: 11, year: 2026 });
 
         expect(apiFetchMock.mock.calls).toEqual([
-            ["/forecast/discontinue/fg/fg-aurora/loss", { searchParams: { month: 11, year: 2026 } }],
+            [`/forecast/discontinue/fg/${FG_ITEM_ID}/loss`, { searchParams: { month: 11, year: 2026 } }],
         ]);
     });
 
-    it("encodes a reserved character of the FG slug in the loss path", async () => {
+    it("encodes a reserved character of the FG item id in the loss path", async () => {
         apiFetchMock.mockResolvedValueOnce({ rows: [], remaining_value: 0, purchase_value: 0, missing_prices: 0, anchor_valid: true });
 
         await discontinueService.loss("fg/a?b#c", { month: 11, year: 2026 });
@@ -43,7 +46,7 @@ describe("forecast discontinue service transport", () => {
         ]);
     });
 
-    it("encodes a reserved character of the FG slug in the anchor reset path", async () => {
+    it("encodes a reserved character of the FG item id in the anchor reset path", async () => {
         apiFetchMock.mockResolvedValueOnce({ reset: true });
 
         await discontinueService.resetAnchor("fg/a?b#c", { month: 11, year: 2026 });
@@ -53,9 +56,9 @@ describe("forecast discontinue service transport", () => {
         ]);
     });
 
-    it("saves an anchor with PUT and the request body", async () => {
-        apiFetchMock.mockResolvedValueOnce({ fg_slug: "fg-aurora" });
-        const body = { fg_slug: "fg-aurora", month: 11, year: 2026, anchor_rm_slug: "rm-alkohol", quantity: 12.5 };
+    it("saves an anchor with PUT and the request body of item ids", async () => {
+        apiFetchMock.mockResolvedValueOnce({ item_id: FG_ITEM_ID });
+        const body = { fg_item_id: FG_ITEM_ID, month: 11, year: 2026, anchor_item_id: ANCHOR_ITEM_ID, quantity: 12.5 };
 
         await discontinueService.saveAnchor(body);
 
@@ -67,10 +70,10 @@ describe("forecast discontinue service transport", () => {
     it("resets an anchor with DELETE and the period as query params", async () => {
         apiFetchMock.mockResolvedValueOnce({ reset: true });
 
-        await discontinueService.resetAnchor("fg-aurora", { month: 11, year: 2026 });
+        await discontinueService.resetAnchor(FG_ITEM_ID, { month: 11, year: 2026 });
 
         expect(apiFetchMock.mock.calls).toEqual([
-            ["/forecast/discontinue/anchors/fg-aurora", { method: "DELETE", searchParams: { month: 11, year: 2026 } }],
+            [`/forecast/discontinue/anchors/${FG_ITEM_ID}`, { method: "DELETE", searchParams: { month: 11, year: 2026 } }],
         ]);
     });
 
@@ -101,8 +104,8 @@ describe("forecast discontinue service transport", () => {
         const body = {
             scope: "SELECTED" as const,
             query: { month: 11, year: 2026, search: "alkohol", sortBy: "total_need" as const, order: "desc" as const },
-            columns: ["rm_code" as const, "recommendation" as const],
-            selected_ids: ["rm-alkohol"],
+            columns: ["sku" as const, "recommendation" as const],
+            selected_ids: [MATERIAL_ITEM_ID],
         };
 
         const result = await discontinueService.exportMaterialReportCsv(body);
@@ -115,7 +118,7 @@ describe("forecast discontinue service transport", () => {
     });
 
     it("refuses a CSV report body that carries paging fields before any call", async () => {
-        const body = { scope: "ALL" as const, query: { month: 11, year: 2026, page: 2 }, columns: ["rm_code" as const] };
+        const body = { scope: "ALL" as const, query: { month: 11, year: 2026, page: 2 }, columns: ["sku" as const] };
 
         // reason: the strict report schema rejects `page`; the cast only builds the invalid input.
         await expect(discontinueService.exportMaterialReportCsv(body as unknown as Parameters<typeof discontinueService.exportMaterialReportCsv>[0])).rejects.toThrow();

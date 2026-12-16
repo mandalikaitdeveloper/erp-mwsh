@@ -31,6 +31,8 @@ import {
 } from "@/features/forecast/discontinue/use.discontinue-material";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ITEM_A = "2d7b8c90-3e4f-4051-8c1d-2e3f4a5b6c7d";
+const ITEM_B = "3e8c9da1-4f50-4162-9d2e-3f4a5b6c7d8e";
 
 function makeWrapper() {
     const store = createStore();
@@ -131,7 +133,7 @@ describe("useActionDiscontinueWorkOrderSave idempotency key (FS10)", () => {
 describe("useActionDiscontinueWorkOrderSave effects", () => {
     it("invalidates the feature root and the PO Candidate list with type all, and reports the counts", async () => {
         const { wrapper, qc, store } = makeWrapper();
-        saveMock().mockResolvedValueOnce({ created: 2, updated: 1, deleted: 3, skipped: [{ rm_slug: "rm-a", code: "WORK_ORDER_APPROVED" }], replayed: false });
+        saveMock().mockResolvedValueOnce({ created: 2, updated: 1, deleted: 3, skipped: [{ item_id: ITEM_A, sku: "RM-A", code: "ITEM_PERIOD_FINALIZED" }], replayed: false });
 
         const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
         await act(async () => { await result.current.mutateAsync({ month: 11, year: 2026 }); });
@@ -167,29 +169,29 @@ describe("buildDiscontinueMaterialReportRequest", () => {
     const query = { month: 11, year: 2026, page: 3, take: 50, search: "alkohol", sortBy: "total_need" as const, order: "desc" as const };
 
     it("drops paging and keeps the filter, the sort, and the known columns once", () => {
-        const request = buildDiscontinueMaterialReportRequest({ scope: "ALL", query, columnIds: ["select", "rm_code", "rm_code", "recommendation", "actions"], selectedSlugs: [] });
+        const request = buildDiscontinueMaterialReportRequest({ scope: "ALL", query, columnIds: ["select", "sku", "sku", "recommendation", "actions"], selectedIds: [] });
 
         expect(request).toEqual({
             scope: "ALL",
             query: { month: 11, year: 2026, search: "alkohol", sortBy: "total_need", order: "desc" },
-            columns: ["rm_code", "recommendation"],
+            columns: ["sku", "recommendation"],
         });
     });
 
-    it("sends the selected rm_slug values only for SELECTED", () => {
-        const request = buildDiscontinueMaterialReportRequest({ scope: "SELECTED", query, columnIds: ["rm_name"], selectedSlugs: ["rm-a", "rm-a", "rm-b"] });
+    it("sends the selected item UUIDs only for SELECTED", () => {
+        const request = buildDiscontinueMaterialReportRequest({ scope: "SELECTED", query, columnIds: ["name"], selectedIds: [ITEM_A, ITEM_A, ITEM_B] });
 
-        expect(request).toMatchObject({ scope: "SELECTED", selected_ids: ["rm-a", "rm-b"], columns: ["rm_name"] });
+        expect(request).toMatchObject({ scope: "SELECTED", selected_ids: [ITEM_A, ITEM_B], columns: ["name"] });
     });
 
     it("refuses a report without a known column", () => {
-        expect(() => buildDiscontinueMaterialReportRequest({ scope: "ALL", query, columnIds: ["select"], selectedSlugs: [] })).toThrow("Pilih minimal satu kolom laporan");
+        expect(() => buildDiscontinueMaterialReportRequest({ scope: "ALL", query, columnIds: ["select"], selectedIds: [] })).toThrow("Pilih minimal satu kolom laporan");
     });
 });
 
 describe("useActionDiscontinueMaterialReport", () => {
     const query = { month: 11, year: 2026, page: 1, take: 20, order: "asc" as const };
-    const options = { scope: "ALL" as const, query, columnIds: ["rm_code"], selectedSlugs: [] };
+    const options = { scope: "ALL" as const, query, columnIds: ["sku"], selectedIds: [] };
 
     it("downloads the CSV blob with the dataset filename and shows the success toast", async () => {
         const { wrapper, store } = makeWrapper();
@@ -200,7 +202,7 @@ describe("useActionDiscontinueMaterialReport", () => {
         await act(async () => { await result.current.exportCsv(options); });
 
         expect(vi.mocked(discontinueService.exportMaterialReportCsv).mock.calls).toEqual([
-            [{ scope: "ALL", query: { month: 11, year: 2026, order: "asc" }, columns: ["rm_code"] }],
+            [{ scope: "ALL", query: { month: 11, year: 2026, order: "asc" }, columns: ["sku"] }],
         ]);
         expect(vi.mocked(downloadTableReportCsv).mock.calls).toEqual([[blob, "discontinue-material.csv"]]);
         expect(store.get(notificationAtom).message).toBe("CSV berhasil diunduh");

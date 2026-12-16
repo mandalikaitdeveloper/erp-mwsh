@@ -58,7 +58,7 @@ describe("useDiscontinueTableState", () => {
     });
 
     it("resets the page, the search, and the sort when the tab changes", () => {
-        searchState = { ...base, search: "alkohol", sortBy: "code", order: "desc" };
+        searchState = { ...base, search: "alkohol", sortBy: "sku", order: "desc" };
         const { result } = renderHook(() => useDiscontinueTableState());
 
         act(() => { result.current.setTab("material"); });
@@ -76,16 +76,16 @@ describe("useDiscontinueTableState", () => {
     });
 
     it("flips the order of the active sort key and resets the page", () => {
-        searchState = { ...base, sortBy: "code", order: "asc" };
+        searchState = { ...base, sortBy: "sku", order: "asc" };
         const { result } = renderHook(() => useDiscontinueTableState());
 
-        act(() => { result.current.onSort("code"); });
+        act(() => { result.current.onSort("sku"); });
 
-        expect(lastSearch()).toEqual({ ...searchState, sortBy: "code", order: "desc", page: 1 });
+        expect(lastSearch()).toEqual({ ...searchState, sortBy: "sku", order: "desc", page: 1 });
     });
 
     it("sorts a new key ascending", () => {
-        searchState = { ...base, tab: "material", sortBy: "code", order: "desc" };
+        searchState = { ...base, tab: "material", sortBy: "sku", order: "desc" };
         const { result } = renderHook(() => useDiscontinueTableState());
 
         act(() => { result.current.onSort("recommendation"); });
