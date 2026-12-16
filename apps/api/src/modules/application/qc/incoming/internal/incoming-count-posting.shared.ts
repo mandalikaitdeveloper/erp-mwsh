@@ -12,7 +12,6 @@ import {
 import { ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
 import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
-import { classifyOverReceipt } from "../../../purchase/internal/purchase.coverage.utils.js";
 import {
     assertFgWholeQuantities,
     downstreamExists,
@@ -20,7 +19,6 @@ import {
     insufficientBalance,
     lockLots,
     qcNotFound,
-    quantityMismatch,
     refreshIncomingStatuses,
     staleVersion,
     stateInvalid,
@@ -236,19 +234,9 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
 
     // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a
     // LEGACY lot, the whole counted quantity of a COUNT lot's first count (BR4).
+    // Reversing a lower count raises the coverage. It always posts, also without a PO remainder (lot-inspection BR22).
     const delta = count.delta_qty.negated();
     const coverageDelta = incoming.coverage_rule === "COUNT" ? (count.receipt_correction?.delta_qty.negated() ?? new Prisma.Decimal(0)) : delta;
-    // Reversing a negative count raises coverage: it uses the count over-receipt guard (contract §7), and the
-    // mandatory correction reason is the over-receipt reason.
-    let overReceiptReason: string | null = null;
-    if (coverageDelta.gt(0)) {
-        const [line] = await loadSupplierCoverageForItems(tx, [lot.po_item_id]);
-        const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(line?.active_incoming_qty ?? 0).minus(line?.uncounted_received_qty ?? 0);
-        const check = classifyOverReceipt(remaining, coverageDelta, true);
-        if (check === "NO_REMAINING") throw quantityMismatch("Koreksi hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
-        if (check === "OVER_TOLERANCE") throw quantityMismatch("Koreksi hitung melebihi toleransi 10%");
-        if (check === "OVER_WITH_REASON") overReceiptReason = data.reason.trim();
-    }
     const postingGroupId = delta.isZero() ? null : crypto.randomUUID();
     const correctionId = crypto.randomUUID();
     await tx.qCIncomingCorrection.create({
@@ -275,7 +263,6 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
                 incoming_correction_id: correctionId,
                 reversal_of_id: count.receipt_correction!.id,
                 delta_qty: coverageDelta,
-                over_receipt_reason: overReceiptReason,
                 occurred_on: occurredOn.date,
                 created_by: actor.email,
             },

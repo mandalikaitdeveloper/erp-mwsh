@@ -259,28 +259,20 @@ describe("COUNT correction that reverses a negative count (Q12R CR-3)", () => {
         return { ctx, counted, correction };
     };
 
-    test("remainder 0: count 98, follow-up 2, the reversal +2 is refused and nothing changes", async () => {
-        const { ctx, counted, correction } = await countThenFollowUp(98, 2);
-        const before = await snapshot(ctx, counted);
-        await expect(incomingService.correct(counted.slug, correction, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
-        expect(await snapshot(ctx, counted)).toEqual(before);
-    });
-
-    test("over the tolerance: count 90, follow-up 1 (remainder 9), the reversal +10 is refused", async () => {
-        const { ctx, counted, correction } = await countThenFollowUp(90, 1);
-        const before = await snapshot(ctx, counted);
-        await expect(incomingService.correct(counted.slug, correction, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
-        expect(await snapshot(ctx, counted)).toEqual(before);
-    });
-
-    test("inside the tolerance: count 90, follow-up 0.5 (remainder 9.5), the reversal +10 posts with its reason as the over-receipt reason", async () => {
-        const { ctx, counted, correction } = await countThenFollowUp(90, 0.5);
-        const { incoming } = await incomingService.correct(counted.slug, correction, SYSTEM_ACTOR);
-        expect(lotOf(incoming)).toMatchObject({ accepted_qty: 100, hold_qty: 100 });
-        const reversal = await prisma.purchaseReceiptQuantityCorrection.findFirstOrThrow({ where: { po_id: ctx.po.po_id, reversal_of_id: { not: null } } });
-        expect(Number(reversal.delta_qty)).toBe(10);
-        expect(reversal.over_receipt_reason).toBe("Salah hitung");
-    });
+    for (const { name, actual, followUp, delta } of [
+        { name: "no PO remainder", actual: 98, followUp: 2, delta: 2 },
+        { name: "more than 10% above the PO remainder", actual: 90, followUp: 1, delta: 10 },
+    ]) {
+        test(`${name}: count ${actual}, follow-up ${followUp}, the reversal +${delta} posts (lot-inspection BR22)`, async () => {
+            const { ctx, counted, correction } = await countThenFollowUp(actual, followUp);
+            const { incoming } = await incomingService.correct(counted.slug, correction, SYSTEM_ACTOR);
+            expect(lotOf(incoming)).toMatchObject({ accepted_qty: 100, hold_qty: 100, counted_at: null });
+            const reversal = await prisma.purchaseReceiptQuantityCorrection.findFirstOrThrow({ where: { po_id: ctx.po.po_id, reversal_of_id: { not: null } } });
+            expect(Number(reversal.delta_qty)).toBe(delta);
+            // The reason of the correction is on the correction itself; a reversal is not a surplus of a count (BR24).
+            expect(reversal.over_receipt_reason).toBeNull();
+        });
+    }
 });
 
 describe("QC corrections on a lot that a RECEIVE correction cancelled (Q12R code review)", () => {

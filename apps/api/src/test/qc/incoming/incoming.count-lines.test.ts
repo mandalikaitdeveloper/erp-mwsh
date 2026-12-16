@@ -274,3 +274,73 @@ describe("a surplus (BR22-BR25)", () => {
         expect(await goodOf(po, warehouse)).toBe(9120);
     });
 });
+
+describe("Koreksi Hitung with the box entry (BR14, BR22, AB8)", () => {
+    const nine: Entry = { box_lines: [line(300, 30)], opened_box_count: 19 };
+    const correctionOf = (counted: IncomingView, entry: Entry | null): incomingService.CorrectIncomingInput => {
+        const lot = counted.items![0]!.lots[0]!;
+        return {
+            expected_version: counted.version, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT", source_event_slug: lot.counts.at(-1)!.slug, reason: "Salah hitung",
+            ...(entry && { count_items: [boxEntry(lot, entry)] }),
+        };
+    };
+    const correct = async (counted: IncomingView, entry: Entry | null): Promise<IncomingView> =>
+        (await incomingService.correct(counted.slug, correctionOf(counted, entry), SYSTEM_ACTOR)).incoming;
+
+    test("AC15: the count of AC4 corrected to 300 box @ 30 gives 9.000, and both counts stay with their lines", async () => {
+        const { po, warehouse, slug } = await receivedLotOf({ received: 9000 });
+        const counted = await count(slug, { ...nine, findings: [finding(28), finding(31)] });
+
+        const incoming = await correct(counted, nine);
+
+        expect(incoming.items![0]!.lots[0]!.counts.map((row) => [row.actual_qty, row.reversed])).toEqual([[8999, true], [9000, false]]);
+        expect(incoming.items![0]!.lots[0]).toMatchObject({ received_qty: 9000, accepted_qty: 9000 });
+        expect(await storedCount(slug)).toMatchObject({ actual: 9000, delta: 0, findings: [] });
+        expect(await prisma.qCCountBoxFinding.count({ where: { line: { count: { lot: { incoming: { slug } } } } } })).toBe(2);
+        expect(await goodOf(po, warehouse)).toBe(9000);
+        expect((await coverageOf(po)).open_qty.toNumber()).toBe(0);
+    });
+
+    test("AB8: a lower count after the goods left the destination is refused, and the stock stays at 0 or above", async () => {
+        const { po, warehouse, slug } = await receivedLotOf({ received: 9000 });
+        const counted = await count(slug, nine);
+        const destination = await prisma.warehouse.findUniqueOrThrow({ where: { slug: warehouse }, select: { id: true } });
+        await prisma.rMStock.updateMany({ where: { rm_id: po.rm_ids[0]!, location_id: destination.id, stock_condition: "GOOD" }, data: { qty: 10 } });
+        const before = await stateOf(po, slug);
+
+        await expect(correct(counted, { box_lines: [line(299, 30)], opened_box_count: 19 })).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+
+        expect(await stateOf(po, slug)).toEqual(before);
+        expect(await goodOf(po, warehouse)).toBe(10);
+        // A lower count that the stock can still give back passes.
+        await correct(counted, { ...nine, findings: [finding(20)] });
+        expect(await goodOf(po, warehouse)).toBe(0);
+    });
+
+    test("BR22: a low count corrected back after another shipment took the PO remainder", async () => {
+        // Udara counted 1.770 frees 30; Laut then arrives with those 30 more, so nothing of the PO is left.
+        const { po, warehouse, slug } = await receivedLotOf({ ordered: 9000, received: 1800 });
+        const counted = await count(slug, { box_lines: [line(59, 30)], opened_box_count: 9 });
+        const laut = await arrive(po, 7230, warehouse);
+        await receivePhysical(po, laut, 7230);
+
+        const incoming = await correct(await incomingOf(counted.slug), { box_lines: [line(60, 30)], opened_box_count: 9 });
+
+        expect(incoming.items![0]!.lots[0]).toMatchObject({ accepted_qty: 1800 });
+        const coverage = await coverageOf(po);
+        expect([coverage.supplier_received_qty.toNumber(), coverage.open_qty.toNumber()]).toEqual([9030, 0]);
+    });
+
+    test("a replacement without its confirmation or its reason rolls the reversal back", async () => {
+        const { po, slug } = await receivedLotOf({ received: 9000 });
+        const counted = await count(slug, { ...nine, findings: [finding(28)] });
+        const before = await stateOf(po, slug);
+
+        await expect(correct(counted, { box_lines: [line(301, 30)], opened_box_count: 19 })).rejects.toMatchObject(REASON_FIELD);
+        await expect(correct(counted, { box_lines: [line(3000, 30)], opened_box_count: 56, over_receipt_reason: "Supplier mengirim lebih" }))
+            .rejects.toMatchObject({ statusCode: 422, code: "QC_COUNT_CONFIRMATION_REQUIRED", details: { received_qty: 9000, counted_qty: 90_000 } });
+
+        expect(await stateOf(po, slug)).toEqual(before);
+    });
+});
