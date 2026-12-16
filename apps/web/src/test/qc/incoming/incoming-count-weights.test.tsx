@@ -86,6 +86,25 @@ describe("Hitung Kuantitas in KG: the weight of each opened box", () => {
     expect(breakdown()).toEqual([["Box normal", "19", "25", "475 KG"], ["Temuan", "1", "24,7", "24,7 KG"]]);
   });
 
+  it("one box that holds only the remainder compares its weight with the box sisa (AC57)", async () => {
+    openCount(countIncoming([countLot("a", 10)], "KG"));
+    type("Isi per Box", "25");
+    type("Jumlah Box Fisik", "1");
+    type("Jumlah Box Dibuka", "1");
+    expect(weightFields()).toHaveLength(1);
+    expect(dialog().queryByRole("combobox", { name: "Jenis box" })).toBeNull();
+    expect(dialogText()).toContain("Box sisa 10 KG, toleransi ±0,15 KG");
+
+    type("Berat Bersih Box 1", "9,9");
+    expect(dialogText()).toContain("Hasil hitung 10 KG · Selisih 0 KG");
+    click("Simpan Hitung");
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
+    expect(count.mock.calls[0]?.[1].count_items[0]).toMatchObject({
+      box_lines: [{ box_content_qty: 25, box_count: 1, has_remainder_box: true }], opened_box_count: 1,
+      weights: [{ line_position: 1, weight_qty: 9.9, is_remainder_box: true }],
+    });
+  });
+
   it("a shortage above 2 × T shows the strong warning at its field only (AC21)", () => {
     weigh(sixWith("24,40"));
     expect(dialogText()).toContain("Hasil hitung 499,4 KG");
@@ -135,6 +154,24 @@ describe("'Jenis box' (A11)", () => {
     click("Simpan Hitung");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(count.mock.calls[0]?.[1].count_items[0]?.weights?.at(-1)).toEqual({ line_position: 1, weight_qty: 15, is_remainder_box: true });
+  });
+
+  it("a second box sisa shows its error at the choice and takes the focus; another choice clears it", async () => {
+    weigh([], 490);
+    type("Jumlah Box Dibuka", "6");
+    for (let place = 1; place <= 6; place++) type(`Berat Bersih Box ${place}`, place >= 5 ? "15" : "25");
+    pick(kind(5)!, "Box sisa 15 KG");
+    pick(kind(6)!, "Box sisa 15 KG");
+    field("Berat Bersih Box 1").focus();
+    click("Simpan Hitung");
+
+    await waitFor(() => expect(kind(6)?.getAttribute("aria-invalid")).toBe("true"));
+    await waitFor(() => expect(document.activeElement).toBe(kind(6)));
+    expect(text(document.getElementById(kind(6)?.getAttribute("aria-describedby") ?? ""))).toBe("Box sisa hanya satu per baris isi");
+    expect(count).not.toHaveBeenCalled();
+
+    pick(kind(5)!, "Box isi 25 KG");
+    expect(kind(6)?.getAttribute("aria-invalid")).toBeNull();
   });
 
   it("asks again for a weight whose baris isi was removed, and blocks the save until then", async () => {

@@ -10,6 +10,7 @@ import { notificationAtom } from "@/shared/store";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
+import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { blankCountValues } from "@/features/qc/incoming/incoming-count-form.schema";
 import { useIncomingCountCommand, type CountCommand } from "@/features/qc/incoming/use.incoming-count";
 import { wireIncoming } from "../qc.fixtures";
@@ -55,6 +56,16 @@ describe("useIncomingCountCommand (FS10, FS12)", () => {
         expect(other).not.toHaveBeenCalled();
         expect(store.get(notificationAtom).title).toBe("Hitungan LOT-0001 tersimpan");
         expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS]));
+    });
+
+    it.each([{ name: "a count", sent: command }, { name: "a correction", sent: correction }])("$name makes the shipments of PO Delivery stale, so they show the new result (BR32)", async ({ sent }) => {
+        const { result, client } = mount();
+        const shipments = purchaseTrackingKeys.shipments("scope", "po-1", { page: 1, take: 10 });
+        client.setQueryData(shipments, { items: [] });
+
+        await act(async () => { await result.current.command.submit(sent); });
+
+        expect(client.getQueryState(shipments)?.isInvalidated).toBe(true);
     });
 
     it("the confirmation of BR25 is another body, so it gets another key (N6)", async () => {

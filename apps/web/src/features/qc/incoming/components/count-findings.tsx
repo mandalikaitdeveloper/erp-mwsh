@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { useFieldArray, type UseFormReturn } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,12 +7,13 @@ import { formatSignedQuantity } from "@/lib/utils";
 import { QC_COUNT_MAX_FINDINGS } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { QCFormError, qty } from "../../components/qc-ui";
 import type { CountFormReading, CountFormValues } from "../incoming-count-form.schema";
+import { useFocusAfterRender } from "../use.focus-after-render";
 import { COUNT_FIELD_CLASS } from "./count-box-lines";
 
 /** Baris temuan: opened boxes with other contents than "Isi per Box" (BR3). A lot in KG has weights instead. */
 export function CountFindings({ form, reading, unit }: { form: UseFormReturn<CountFormValues>; reading: CountFormReading; unit: string | null }) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "findings" });
-  const addButton = useRef<HTMLButtonElement>(null);
+  const [addButton, focusAddButton] = useFocusAfterRender<HTMLButtonElement>();
   const errors = form.formState.errors.findings;
   const lineCount = form.watch("box_lines").length;
   const lineOptions = Array.from({ length: lineCount }, (_line, index) => {
@@ -34,7 +34,8 @@ export function CountFindings({ form, reading, unit }: { form: UseFormReturn<Cou
               ? "grid grid-cols-2 items-start gap-3 sm:grid-cols-[1.4fr_1fr_1fr_minmax(5rem,auto)_auto]"
               : "grid grid-cols-2 items-start gap-3 sm:grid-cols-[1fr_1fr_minmax(7rem,auto)_auto]"}>
             {lineCount > 1 && (
-              <SelectForm name={`findings.${index}.line_position`} control={form.control} label="Temuan pada box isi" options={lineOptions} className="max-sm:col-span-2" error={error?.line_position} />
+              <SelectForm name={`findings.${index}.line_position`} control={form.control} label="Temuan pada box isi" options={lineOptions} className="max-sm:col-span-2"
+                triggerClassName={COUNT_FIELD_CLASS} error={error?.line_position} />
             )}
             <InputForm name={`findings.${index}.box_count`} control={form.control} label="Jumlah Box" inputMode="numeric" autoComplete="off" required
               className={COUNT_FIELD_CLASS} error={error?.box_count} />
@@ -44,7 +45,7 @@ export function CountFindings({ form, reading, unit }: { form: UseFormReturn<Cou
             <Button type="button" variant="ghost" size="icon" className="justify-self-end max-sm:size-11 sm:mt-5" aria-label={`Hapus temuan ${index + 1}`}
               onClick={() => {
                 remove(index);
-                addButton.current?.focus();
+                focusAddButton();
               }}>
               <Trash2 className="size-4" aria-hidden />
             </Button>

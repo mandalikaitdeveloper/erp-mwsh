@@ -11,7 +11,7 @@ import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
-import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { useQCMutation } from "./qc-mutation";
@@ -21,8 +21,9 @@ type Vars<T> = Omit<T, "idempotency_key">;
 
 // The hooks of the count and of the decision: use.incoming-count.ts and use.incoming-decide.ts.
 
-// Allocation, receipt, and count change the PO: detail, list, open lines, and RM planning (contract §13).
-export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all];
+// Allocation, receipt, and count change the PO: detail, list, open lines, RM planning (contract §13), and the shipments of
+// PO Tracking with their count result (lot-inspection BR32).
+export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all];
 export const incomingOwnKeys = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
 
 // enabled false (a closed picker dialog) sends no request.

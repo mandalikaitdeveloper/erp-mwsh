@@ -126,6 +126,28 @@ describe("useLotCommandRecovery (FS10, FS12, L472)", () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
+  it("a save queued offline is not sent for another user after the connection returns (FQ08)", async () => {
+    const { result, store, client } = await mountRecovery();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    try {
+      onlineManager.setOnline(false);
+      let queued: Promise<unknown> | undefined;
+      act(() => { queued = result.current.recovery.command.submit(body).catch(() => undefined); });
+      await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
+
+      act(() => store.set(currentUserAtom, testUser(["qc:incoming:read"], { id: "other" })));
+      await act(async () => {
+        onlineManager.setOnline(true);
+        await queued;
+      });
+
+      expect(send).not.toHaveBeenCalled();
+      expect(store.get(notificationAtom).title).toBe("");
+      expect(invalidate).not.toHaveBeenCalled();
+      expect(onCommit).not.toHaveBeenCalled();
+    } finally { onlineManager.setOnline(true); }
+  });
+
   it("a page that closes takes its queued save along: nothing is sent later", async () => {
     const { wrapper: Session, client } = signedIn();
     let submit: ((payload: Payload) => Promise<unknown>) | undefined;

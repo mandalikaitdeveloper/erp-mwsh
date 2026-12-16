@@ -30,6 +30,8 @@ export function CountWeights({ form, reading, unit }: { form: UseFormReturn<Coun
           const hintId = `weights.${index}.hint`;
           const warningId = `weights.${index}.warning`;
           const strong = reading.weightRows[index]?.is_strong_shortage ?? false;
+          const kindError = error?.line_position ?? error?.is_remainder_box;
+          const kindErrorId = `weights.${index}.line_position-error`;
           return (
             // The rows follow the number of opened boxes: their place is their identity.
             <div key={index} role="group" aria-label={`Box dibuka ${index + 1}`} className="flex flex-col gap-1.5 rounded-md border border-border p-3">
@@ -42,17 +44,18 @@ export function CountWeights({ form, reading, unit }: { form: UseFormReturn<Coun
                       if (!chosen) return;
                       setValue(`weights.${index}.line_position`, chosen.line_position, { shouldDirty: true });
                       setValue(`weights.${index}.is_remainder_box`, chosen.is_remainder_box, { shouldDirty: true });
-                      clearErrors(`weights.${index}.line_position`);
+                      // The choice of one box can settle the double box sisa that another box reports.
+                      clearErrors([`weights.${index}.line_position`, ...rows.map((_row, place) => `weights.${place}.is_remainder_box` as const)]);
                     }}>
-                    <SelectTrigger id={`weights.${index}.line_position`} className="w-full max-sm:h-11 max-sm:text-base" aria-invalid={error?.line_position ? true : undefined}
-                      aria-describedby={error?.line_position ? `weights.${index}.line_position-error` : undefined}>
+                    <SelectTrigger id={`weights.${index}.line_position`} className="w-full max-sm:h-11 max-sm:text-base" aria-invalid={kindError ? true : undefined}
+                      aria-describedby={kindError ? kindErrorId : undefined}>
                       <SelectValue placeholder="Pilih jenis box" />
                     </SelectTrigger>
                     <SelectContent>
                       {kinds.map((entry) => <SelectItem key={kindValue(entry)} value={kindValue(entry)}>{kindLabel(entry, unit)}</SelectItem>)}
                     </SelectContent>
                   </Select>
-                  {error?.line_position?.message && <p id={`weights.${index}.line_position-error`} role="alert" className="text-xs text-destructive">{error.line_position.message}</p>}
+                  {kindError?.message && <p id={kindErrorId} role="alert" className="text-xs text-destructive">{kindError.message}</p>}
                 </div>
               )}
               <InputForm name={`weights.${index}.weight_qty`} control={control} label={`Berat Bersih Box ${index + 1}`} inputMode="decimal" autoComplete="off" required

@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { useFieldArray, type UseFormReturn } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,13 +7,14 @@ import { QC_COUNT_MAX_BOX_LINES } from "@erp/shared/qc/incoming/incoming-count.s
 import { summarizeCountBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import { qty } from "../../components/qc-ui";
 import { removeBoxLine, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
+import { useFocusAfterRender } from "../use.focus-after-render";
 
 export const COUNT_FIELD_CLASS = "max-sm:h-11 max-sm:text-base";
 
 /** Baris isi: "Isi per Box" and "Jumlah Box Fisik" per line, with the box sisa of a single line (BR1, BR5). */
 export function CountBoxLines({ form, reading, unit }: { form: UseFormReturn<CountFormValues>; reading: CountFormReading; unit: string | null }) {
   const { fields, append } = useFieldArray({ control: form.control, name: "box_lines" });
-  const addButton = useRef<HTMLButtonElement>(null);
+  const [addButton, focusAddButton] = useFocusAfterRender<HTMLButtonElement>();
   const { errors } = form.formState;
   const several = fields.length > 1;
 
@@ -22,7 +22,7 @@ export function CountBoxLines({ form, reading, unit }: { form: UseFormReturn<Cou
     // One reset for the three lists. A `setValue` per list leaves an empty row behind, because the removed fields still
     // register themselves once.
     form.reset(removeBoxLine(form.getValues(), index), { keepDefaultValues: true, keepIsSubmitted: true });
-    addButton.current?.focus();
+    focusAddButton();
   };
 
   return (

@@ -4,6 +4,7 @@ import { QCFormError } from "../../components/qc-ui";
 import { blankCountValues } from "../incoming-count-form.schema";
 import { countLots } from "../incoming-count-forms";
 import type { CountRecovery } from "../use.incoming-count";
+import { useReturnFocusToPage } from "../use.return-focus";
 import { CountDoneDialog } from "./count-done-dialog";
 import { CountLotDialog } from "./count-lot-dialog";
 
@@ -16,6 +17,7 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFin
   /** A saved count closes the dialog. */
   onFinish: (lotSlug: string) => void;
 }) {
+  const returnFocus = useReturnFocusToPage(true);
   const all = countLots(incoming);
   const attempt = recovery.command.attempt;
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
@@ -38,7 +40,9 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFin
     setSlug(firstOpen);
   }, [shown, firstOpen, taken]);
 
-  if (open.length === 0) return <CountDoneDialog title="Hitung Kuantitas" message="Semua lot sudah dihitung." onClose={onClose} />;
+  if (open.length === 0) {
+    return <CountDoneDialog title="Hitung Kuantitas" message="Semua lot sudah dihitung." onClose={onClose} onCloseAutoFocus={returnFocus} />;
+  }
   if (!shown) return null;
   return (
     <CountLotDialog

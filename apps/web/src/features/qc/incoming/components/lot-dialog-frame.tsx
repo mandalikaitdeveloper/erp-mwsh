@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { QCDialogHeader, QCForm, QCLoading } from "../../components/qc-ui";
+import { focusOpenerOrTitle } from "../use.return-focus";
 
 const FIRST_FIELD = "input, textarea, [role=combobox], [role=radio], [role=checkbox]";
 
@@ -65,7 +66,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          returnFocus(opener.current);
+          focusOpenerOrTitle(opener.current);
         }}
       >
         <QCForm methods={methods} onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
@@ -102,18 +103,6 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
       </DialogContent>
     </Dialog>
   );
-}
-
-/** Radix returns the focus to a DialogTrigger only; these dialogs open from the page state. */
-function returnFocus(opener: Element | null) {
-  if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
-    opener.focus();
-    return;
-  }
-  const title = document.querySelector("h1");
-  if (!title) return;
-  title.tabIndex = -1;
-  title.focus();
 }
 
 type LotSaveActionsProps = {

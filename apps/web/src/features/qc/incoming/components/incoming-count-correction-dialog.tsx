@@ -3,6 +3,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { countStartValues } from "../incoming-count-form.schema";
 import { countLots } from "../incoming-count-forms";
 import type { CountRecovery } from "../use.incoming-count";
+import { useReturnFocusToPage } from "../use.return-focus";
 import { CountDoneDialog } from "./count-done-dialog";
 import { CountLotDialog } from "./count-lot-dialog";
 import type { IncomingCountCorrectionTarget } from "./incoming-history-row";
@@ -17,12 +18,16 @@ export function IncomingCountCorrectionDialog({ incoming, target, recovery, relo
   reload: () => Promise<boolean>;
   onClose: () => void;
 }) {
+  const returnFocus = useReturnFocusToPage(true);
   const lot = countLots(incoming).find((entry) => entry.slug === target.lotSlug);
   const count = (incoming.items ?? []).flatMap((item) => item.lots).find((entry) => entry.slug === target.lotSlug)?.counts
     .find((entry) => entry.slug === target.sourceSlug);
   // A kept attempt already reversed its own source when its first request landed.
   if (!lot || !count || (count.reversed && !recovery.command.attempt)) {
-    return <CountDoneDialog title="Koreksi Hitung" message="Hitung ini tidak tersedia atau sudah dikoreksi." onClose={onClose} />;
+    return (
+      <CountDoneDialog title="Koreksi Hitung" message="Hitung ini tidak tersedia atau sudah dikoreksi." onClose={onClose}
+        onCloseAutoFocus={returnFocus} />
+    );
   }
   return (
     <CountLotDialog

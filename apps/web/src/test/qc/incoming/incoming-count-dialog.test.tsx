@@ -108,7 +108,7 @@ describe("Hitung Kuantitas: the boxes of one lot", () => {
     expect(dialogText()).toContain("Hasil hitung 990 PCS · Selisih −10 PCS");
   });
 
-  it("counts a lot of one box that holds only the remainder (AC57)", () => {
+  it("counts a lot of one box that holds only the remainder (BR5)", () => {
     openCount(countIncoming([countLot("a", 10)]));
     enter("30", "1", "1");
     expect(dialogText()).toContain("Hasil hitung 10 PCS · Selisih 0 PCS");
@@ -221,6 +221,13 @@ describe("Hitung Kuantitas: what stops a save", () => {
     expect(await dialog().findByText("Alasan wajib diisi")).toBeDefined();
     expect(field(REASON_SURPLUS).getAttribute("aria-invalid")).toBe("true");
     expect(dialogText()).toContain("Hasil hitung 1.860 PCS");
+
+    type(REASON_SURPLUS, "Bonus supplier");
+    click("Simpan Hitung");
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(2));
+    const [first, second] = count.mock.calls.map(([, sent]) => sent);
+    expect(second?.count_items).toEqual([{ ...first?.count_items[0], over_receipt_reason: "Bonus supplier" }]);
+    expect(second?.idempotency_key).not.toBe(first?.idempotency_key);
   });
 });
 
@@ -314,6 +321,33 @@ describe("Hitung Kuantitas: several lots (AC16, BR15)", () => {
     expect(dialogText()).toContain("Semua lot sudah dihitung.");
     fireEvent.click(dialog().getAllByRole("button", { name: "Tutup" })[0]!);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("the last message gives the focus back to the button that opened the count, or to the page title", async () => {
+    const { open, show } = openCount(countIncoming([countLot("a", 9_000)]));
+    const closeMessage = () => {
+      expect(dialogText()).toContain("Semua lot sudah dihitung.");
+      click("Tutup");
+    };
+    const opener = screen.getByRole("button", { name: "Buka", hidden: true });
+    click("Batal");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Another user counts the only lot while the dialog is open, so the message replaces the form.
+    opener.focus();
+    open();
+    show(countIncoming([counted("a", 9_000)], "PCS", 4));
+    closeMessage();
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+
+    open();
+    closeMessage();
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+
+    opener.blur();
+    open();
+    closeMessage();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
   });
 });
 
