@@ -17,7 +17,7 @@ Before an option says a field or step is removed, check schema.prisma and the pr
 
 ## Guard
 
-none yet in a skill: the plan of item slice S9 adds this rule to `feature-discovery` step 6 next to L170 and L367 (`.agents/` is outside the plan gate before approval). This lesson file is the interim guard.
+`.agents/skills/feature-discovery/SKILL.md` step 6, the option line next to L170 and L367 (S9a T23).
 
 ## Evidence
 

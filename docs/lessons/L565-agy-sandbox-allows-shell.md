@@ -17,7 +17,7 @@ Probe AGY shell refusal too: a repo allow rule command(*) defeats --sandbox.
 
 ## Guard
 
-none yet in a skill: the plan of item slice S9 updates the AGY reviewer row of `orchestrator/references/transports.md` (shell probe, no-shell spec, `git status` check before and after). Until then each AGY review run uses a detached scratch checkout and a `git status` check.
+`.agents/skills/orchestrator/references/transports.md` §2, the AGY reviewer row (shell probe, no-shell spec, `git status` check; S9a T23); run rows in `docs/testing/agent-transport-probes.md`.
 
 ## Evidence
 

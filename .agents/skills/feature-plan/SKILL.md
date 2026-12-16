@@ -165,6 +165,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
+   List the expected caller errors from a typecheck of the draft lock, not from the module folders (L566).
    On Full with a frontend track and contract tasks, put the `contract` task first.
    When the schema changes, list the Prisma model and migration in `apps/api/prisma/` in that task.
    When the schema already fits, record the inspected model and the reason in the change brief (flow §6.2 step 1). A migration task that a worker owns runs in the two
