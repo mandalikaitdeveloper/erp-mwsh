@@ -21,7 +21,8 @@ import {
 import type { LockedPo } from "./incoming-arrival.shared.js";
 import type { KnownActiveStandard } from "./incoming-decision-view.shared.js";
 import { loadIncoming } from "./incoming-read.shared.js";
-import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "../incoming.schema.js";
+import { parseStoredIncoming } from "./incoming-stored-result.shared.js";
+import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
 
 // The row locks, the idempotency replay, and the PO status step that every Incoming write shares. Lock order on every
 // path: PO, shipment (when linked), Incoming, lots. Helpers take the client of the caller; only services import config/prisma.
@@ -95,7 +96,7 @@ async function loadReplay(client: QCClient, replay: QCReplay & { incoming_id: st
     });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(access.actor, row.po.supplier, access.action);
-    return { incoming: ResponseQCIncomingSchema.parse(replay.result), replayed: true };
+    return { incoming: parseStoredIncoming(replay.result), replayed: true };
 }
 
 /** Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result. */

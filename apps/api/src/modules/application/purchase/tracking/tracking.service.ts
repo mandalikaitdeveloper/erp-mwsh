@@ -19,6 +19,7 @@ import {
     addDays,
 } from "../internal/purchase-order.shared.js";
 import { distinctFlags, loadShortItemIds, quantityFlagOf, shipmentLotSelect, type QuantityFlag } from "./internal/tracking-quantity-flag.shared.js";
+import { parseStoredShipment } from "./internal/tracking-stored-result.shared.js";
 import { readProductionItemPage, readProductionItemTotals } from "./internal/production-items.shared.js";
 import {
     assertBatchTotal,
@@ -56,7 +57,6 @@ import {
     ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
-    ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
@@ -1310,7 +1310,7 @@ const executeShipmentSave = async (input: {
     if (input.read.length === 0) return executeCommand(input.command({ stored: [], incomingId }));
     const lookup = async () => {
         const replay = await findStoredResponse(prisma, input.known.id, { actor: input.actor, idempotencyKey: input.idempotencyKey, hash: input.hash });
-        return replay.found ? { result: ResponsePurchaseTrackingShipmentSchema.parse(replay.response), replayed: true, changed: false } : undefined;
+        return replay.found ? { result: parseStoredShipment(replay.response), replayed: true, changed: false } : undefined;
     };
     return withArrivalLock(arrivalLockKey(input.known.id, input.actor.id, input.idempotencyKey), {
         settled: lookup,
@@ -1417,7 +1417,7 @@ const runCreateShipment = async (
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
+            parse: parseStoredShipment,
             run: async (tx, po, identity) => {
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
@@ -1557,7 +1557,7 @@ const runUpdateShipment = async (
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
+            parse: parseStoredShipment,
             run: async (tx, po, identity) => {
                 if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
                 const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });

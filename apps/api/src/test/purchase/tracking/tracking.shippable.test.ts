@@ -315,6 +315,24 @@ describe("lot-inspection BR27: a count surplus does not lower the shippable quan
 
     expect(edited.shipment).toMatchObject({ revision: 2, items: [{ quantity: 100 }] });
   });
+
+  test("AC55: after a surplus completed the PO, the shipment on the way keeps its Incoming in step with an edit", async () => {
+    const po = await seedCountPo(1900);
+    const { incomingSlug } = await arriveShipmentOf(po, 1800, await seedCoverageWarehouse());
+    await receivePhysical(po, incomingSlug, 1800);
+    const { shipment } = await create(po, 100);
+    await countLot(incomingSlug, countedAs(1920, "Empat box lebih", "Supplier mengirim lebih"));
+    expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id } })).status).toBe("RECEIVED");
+
+    await patch(po, shipment.slug, 1, { sj_number: "SJ-LAUT-2", note: "Nomor SJ salah ketik" });
+    const lowered = await patch(po, shipment.slug, 2, { ...laut(po, 90), note: "Supplier mengirim 90" });
+
+    expect(lowered.shipment).toMatchObject({ revision: 3, items: [{ quantity: 90 }] });
+    const incoming = await prisma.qCIncoming.findFirstOrThrow({ where: { tracking_shipment: { slug: shipment.slug } }, include: { items: true } });
+    expect(incoming).toMatchObject({ status: "AWAITING_RECEIPT", sj_number: "SJ-LAUT-2" });
+    expect(incoming.items.map((item) => Number(item.allocated_qty))).toEqual([90]);
+    await expect(patch(po, shipment.slug, 3, { ...laut(po, 91), note: "Naik lagi" })).rejects.toMatchObject(refusal("items.0.quantity", 90));
+  });
 });
 
 describe("BR32: the detail returns shippable_qty", () => {

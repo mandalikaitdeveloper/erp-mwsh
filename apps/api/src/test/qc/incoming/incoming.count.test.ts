@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { TEST_STAFF_ID } from "../../setup.js";
 import { attachSjFile } from "../qc.fixture.js";
 import {
     balanceOf,
@@ -176,6 +177,37 @@ describe("QC count (QC-05, QC-06, QC-07)", () => {
             .rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
         await expect(incomingService.recordCounts(received.slug, countInput(first.incoming, MATCHES_SJ, { expected_version: 1 }), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
+    });
+});
+
+describe("the idempotency key belongs to one actor (S11, T08)", () => {
+    const OTHER_ACTOR = { ...SYSTEM_ACTOR, id: TEST_STAFF_ID, email: "staff.qc@test.local" };
+
+    test("two actors use the same key for a count and for its correction; each one gets its own effect and its own replay", async () => {
+        const [mine, other] = [await receivedLot(await seedQcContext({ ordered: [100] }), 100, 100), await receivedLot(await seedQcContext({ ordered: [100] }), 100, 100)];
+        const key = crypto.randomUUID();
+        const [myCount, otherCount] = [countInput(mine, countedAs(98), { idempotency_key: key }), countInput(other, countedAs(97), { idempotency_key: key })];
+
+        const first = await incomingService.recordCounts(mine.slug, myCount, SYSTEM_ACTOR);
+        const second = await incomingService.recordCounts(other.slug, otherCount, OTHER_ACTOR);
+
+        expect([first.replayed, second.replayed]).toEqual([false, false]);
+        expect(lotOf(second.incoming)).toMatchObject({ slug: lotOf(other).slug, accepted_qty: 97 });
+        expect(await incomingService.recordCounts(mine.slug, myCount, SYSTEM_ACTOR)).toEqual({ incoming: first.incoming, replayed: true });
+        expect(await incomingService.recordCounts(other.slug, otherCount, OTHER_ACTOR)).toEqual({ incoming: second.incoming, replayed: true });
+
+        const correctionKey = crypto.randomUUID();
+        const correctionOf = (counted: Received, quantity: number): incomingService.CorrectIncomingInput => ({
+            expected_version: counted.version, expected_po_version: counted.po.version, idempotency_key: correctionKey, correction_kind: "COUNT",
+            source_event_slug: lotOf(counted).counts[0]!.slug, reason: "Salah hitung", count_items: [countItem(lotOf(counted), countedAs(quantity))],
+        });
+        const [myFix, otherFix] = [correctionOf(first.incoming, 99), correctionOf(second.incoming, 96)];
+        const corrected = await incomingService.correct(mine.slug, myFix, SYSTEM_ACTOR);
+        const otherCorrected = await incomingService.correct(other.slug, otherFix, OTHER_ACTOR);
+
+        expect([lotOf(corrected.incoming).accepted_qty, lotOf(otherCorrected.incoming).accepted_qty]).toEqual([99, 96]);
+        expect(await incomingService.correct(other.slug, otherFix, OTHER_ACTOR)).toEqual({ incoming: otherCorrected.incoming, replayed: true });
+        expect(await prisma.qCCount.count({ where: { lot: { slug: { in: [lotOf(mine).slug, lotOf(other).slug] } } } })).toBe(4);
     });
 });
 

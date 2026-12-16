@@ -50,8 +50,8 @@ export async function lockPurchaseOrder(tx: QCClient, poId: string): Promise<Loc
 const RECEIVABLE_PO_STATUSES: readonly PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];
 
 /**
- * Terima Fisik of an existing Incoming: a count surplus of one shipment can complete the PO while another shipment is on
- * the way, and those goods still arrive (lot-inspection BR26). A new arrival needs an open PO.
+ * Terima Fisik or a shipment edit of an existing Incoming: a count surplus of one shipment can complete the PO while
+ * another shipment is on the way, and those goods still arrive (lot-inspection BR26). A new arrival needs an open PO.
  */
 export const ARRIVED_GOODS_PO_STATUSES: readonly PurchaseOrderStatus[] = [...RECEIVABLE_PO_STATUSES, "RECEIVED"];
 
@@ -437,7 +437,7 @@ export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingI
     if (existing.status !== "AWAITING_RECEIPT") throw stateInvalid("Incoming hanya dapat diubah sebelum diterima");
 
     const po = await lockPurchaseOrder(tx, input.poId);
-    assertReceivablePo(po);
+    assertReceivablePo(po, ARRIVED_GOODS_PO_STATUSES);
     const items = await resolvePoItems(tx, po.id, input.items.map((item) => item.po_item_slug));
     const requested = new Map(input.items.map((item) => [item.po_item_slug, item.quantity]));
     // No lot exists before the receive, so the item set is replaced (as the QC patch does). Done before the room

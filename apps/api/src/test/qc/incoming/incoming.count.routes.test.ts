@@ -143,7 +143,30 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(body.data.items![0]!.lots[0]!.counts[0]).toMatchObject({ delta_qty: 0, reason: null });
     });
 
-    test("AC9, AC12, AB1: a typed result, too many finding boxes, or two lots in the body give 422 and store nothing", async () => {
+    test("AC9, BR8: findings for 3 of 2 opened boxes give 422 at the opened boxes; 2 of 2 are counted", async () => {
+        const received = await receivedIncoming(ctx, tokens.local);
+        const lot = received.items![0]!.lots[0]!;
+        // A typed finding needs a lot that is not weighed (BR16).
+        await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: received.slug } }, data: { uom_snapshot: "PCS" } });
+        const withFindings = (box_count: number) => ({
+            ...countBody(received, [countItem(lot, countedAs(100))]),
+            count_items: [{
+                lot_slug: lot.slug, expected_lot_version: lot.version, box_lines: [{ box_content_qty: 25, box_count: 4, has_remainder_box: false }],
+                opened_box_count: 2, opened_box_reason: "Forklift rusak", findings: [{ line_position: 1, box_count, content_qty: 24 }],
+            }],
+        });
+
+        const refused = await send(tokens.local, "POST", `${BASE}/${received.slug}/counts`, withFindings(3));
+        expect(refused.status).toBe(422);
+        expect(((await refused.json()) as { details: Array<{ path: unknown }> }).details.map((issue) => issue.path)).toEqual([["count_items", 0, "opened_box_count"]]);
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(0);
+
+        const counted = await send(tokens.local, "POST", `${BASE}/${received.slug}/counts`, withFindings(2));
+        expect(counted.status).toBe(201);
+        expect(((await counted.json()) as { data: ResponseQCIncomingDTO }).data.items![0]!.lots[0]!.counts[0]).toMatchObject({ actual_qty: 98, delta_qty: -2 });
+    });
+
+    test("AC12, AB1: a typed result or two lots in the body give 422 and store nothing", async () => {
         const received = await receivedIncoming(ctx, tokens.local);
         const lot = received.items![0]!.lots[0]!;
         const line = { box_content_qty: 25, box_count: 4, has_remainder_box: false };
@@ -157,7 +180,6 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
             ["normal boxes", [{ ...valid, box_lines: [{ ...line, normal_box_count: 4 }] }]],
             ["contents of the box sisa", [{ ...valid, box_lines: [{ ...line, remainder_qty: 5 }] }]],
             ["T of a weighed box", [{ ...valid, opened_box_count: 1, weights: [{ line_position: 1, weight_qty: 25, is_remainder_box: false, tolerance_qty: 1 }] }]],
-            ["findings for 3 of 2 opened boxes", [{ ...valid, opened_box_count: 2, findings: [{ line_position: 1, box_count: 3, content_qty: 24 }] }]],
             ["two lots", [valid, valid]],
         ];
 
