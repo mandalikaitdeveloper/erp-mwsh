@@ -104,15 +104,47 @@ Notes (only decisions a skill template cannot show):
 | docs | ARC (orchestrator session) | `feature/item-s11-integration`, after the tracks merge | `docs/modules/integration/`, `docs/modules/README.md`, `docs/modules/item/slices-todo.md`, `docs/prd/README.md`, Postman collection | `apps/*/src/`, `packages/`, the plan's ledger (orchestrator only) |
 | qa | QA holder | `feature/item-s11-integration`, after the records commit | `docs/qa/2026-12-17-item-s11-integration.md`, its review records in `docs/reviews/` | `apps/`, `packages/`, `docs/modules/`, the plan's ledger (orchestrator only) |
 
-The plan's `## Ledger
-
+The plan's `## Ledger` has one writer: the orchestrator session (`orchestrator` → Rules). Tracks and QA report their
 rows; they do not edit the ledger.
+
 ## Execution Context
+
+- Execution mode: PENDING (start bundle)
+- Transport: `orca` (Orca terminal session, `ORCA_TERMINAL_HANDLE` set, `orca status` app running, 2026-12-17)
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort `medium` (BRIEF roster, 2026-12-17), parallel slices of at most 140 lines (L513)
+- Main executor (contract): PENDING (start bundle question)
+- Parallel executors: `be-catalog = claude:sonnet; be-stock = claude:sonnet; be (T7) = claude:sonnet; fe = claude:sonnet` (explicit user answer at the roster question, "Be sonnet de sonnet", 2026-12-17; not a default)
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = PENDING (start bundle question); be run shape = Orca worker, two parallel worktrees (user 2026-12-15); fe run shape = Orca worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`
+- Review cap: `5` (Full)
+- Finish: `push + draft PR + CI check` (PR into `staging`)
+- GitHub tracking: `yes`
+- Team mode: `team`
+- Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
+- QA report: `docs/qa/2026-12-17-item-s11-integration.md`
+- Contract SHA: PENDING
+- Fork SHA (track worktrees start here): PENDING
+- Base commit: PENDING
+- Environment per track: PENDING (`feature-execute` §2; Redis 6382 private as in S10; never `REDIS_DB` 2)
+
+## GitHub
+
+- Milestone: #84
+- Phase issues: SA #979 (closed at the SA hand-off), ARC #980, BE #981, FE #982, QA #983
+- Issues: PENDING (track issues after the plan approval)
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `e3899c196` → `b60cc8498` | SA hand-off note (README `## Ready`) | 0 | Every BR has an AC except BR13, BR17, BR18, BR20, BR21 (reasons in the note); every refusing rule has a negative AC |
 | DESIGN r1 | – | codex:gpt-6-luna medium (Orca, 2 slices) | `78161da43` | run `run_09835bba8f52` | 0 | A REVISE, B REVISE; 7 accepted (`docs/reviews/2026-12-17-item-s11-design-r1.md`); fixes `87a823852` |
 | DESIGN r2 | – | codex:gpt-6-luna medium (Orca, 2 slices) | `87a823852` | dispatches `ctx_ae43cf8b6550`, `ctx_98794f253c8a` | 0 | A REVISE, 1 high rejected with evidence; B truncated (L004) (`docs/reviews/2026-12-17-item-s11-design-r2.md`); fix `ca6244af6` |
 | DESIGN r3 | – | codex:gpt-6-luna medium (Orca A; cli B1, B2 after two Orca stops, L343) | `ca6244af6` | `ctx_c9fa232c3601`; `codex exec -s read-only` ×2 | 0 | A APPROVED, B2 APPROVED, B1 REVISE 2 accepted (`docs/reviews/2026-12-17-item-s11-design-r3.md`); fix `9414abfbd` |
 | DESIGN r4, r5 | – | codex:gpt-6-luna medium (cli) | `9414abfbd`, `cf8b2015e` | `codex exec -s read-only` | 0 | r4 REVISE: B1 fixes confirmed, 1 high rejected (planned names), wording `cf8b2015e`; r5 APPROVED. Process slip: r5 prompt derived with `sed` from r4 (L282 exists; checked by hand) |
 | PLAN r1 | – | codex:gpt-6-luna medium (cli, 2 slices) | `c6dea7bd1` | `codex exec -s read-only` ×2 | 0 | PA REVISE (BR13, BR21 evidence), PB REVISE (executor fields, QA report order); 4 accepted (`docs/reviews/2026-12-17-item-s11-plan-r1.md`) |
-| PLAN r2 | – | codex:gpt-6-luna medium (cli) | `85e10a23d` | `codex exec -s read-only` | 0 | APPROVED (delta) |
+| PLAN r2 | – | codex:gpt-6-luna medium (cli) | `85e10a23d` | `codex exec -s read-only` | 0 | APPROVED (delta; `docs/reviews/2026-12-17-item-s11-plan-r2.md`) |
 | self-review ARC | – | claude:claude-opus-5-5 | `85e10a23d` | plan checklist; `plan-checks.md` greps (N1, N3); `bun run check:workflow`; board render | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; ownership rows disjoint (PB confirmed); BR1–BR21 and AC1–AC26 mapped (BR17 Rollout only, BR21 evidence in T20); `check:workflow` 0 error |
