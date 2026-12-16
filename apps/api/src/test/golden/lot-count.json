@@ -1,0 +1,967 @@
+{
+  "calculation": "QC lot quantity from boxes",
+  "rules_doc": "docs/modules/qc/lot-inspection/README.md",
+  "note": "Hand-computed expected values of the approved table C1 to C26. Never copy a value from the implementation. A change needs a new change_reason and approved_on; never delete a case, retire it. Quantities are PCS unless a case has weights (KG).",
+  "inventory": [
+    {
+      "rule": "BR12 automatic note of a difference (text, so not in this set)",
+      "test": "packages/shared/src/qc/incoming/count-calculation.test.ts → automatic note (BR12)"
+    },
+    {
+      "rule": "BR17 the nine steps of OIML R 87:2016 Table 1 at and just above each limit",
+      "test": "packages/shared/src/qc/incoming/count-calculation.test.ts → tolerableDeficiency (BR17)"
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "ac": "AC1",
+      "rules": ["BR1", "BR6", "BR9"],
+      "tags": ["normal"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 9000,
+        "entry": {
+          "box_lines": [{"box_content_qty": 30, "box_count": 300, "has_remainder_box": false}],
+          "opened_box_count": 19,
+          "findings": [],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "300 × 30", "value": 9000, "rounding": "none" },
+        { "step": "9.000 − 9.000", "value": 0, "rounding": "none" },
+        { "step": "⌈√300⌉ + 1 = 18 + 1", "value": 19, "rounding": "up to a whole box" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 9000, "precision": 2 },
+        "difference_qty": { "value": 0, "precision": 2 },
+        "minimum_opened_box_count": { "value": 19, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C2",
+      "ac": "AC2",
+      "rules": ["BR1", "BR6"],
+      "tags": ["normal"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 4000,
+        "entry": {
+          "box_lines": [
+            { "box_content_qty": 30, "box_count": 100, "has_remainder_box": false },
+            { "box_content_qty": 50, "box_count": 20, "has_remainder_box": false }
+          ],
+          "opened_box_count": 12,
+          "findings": [{"line_position": 2, "box_count": 1, "content_qty": 48}],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "100 × 30", "value": 3000, "rounding": "none" },
+        { "step": "19 × 50 + 1 × 48", "value": 998, "rounding": "none" },
+        { "step": "3.000 + 998 − 4.000", "value": -2, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 3998, "precision": 2 },
+        "difference_qty": { "value": -2, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C3",
+      "ac": "AC4",
+      "rules": ["BR3", "BR4", "BR7"],
+      "tags": ["normal"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 9000,
+        "entry": {
+          "box_lines": [{"box_content_qty": 30, "box_count": 300, "has_remainder_box": false}],
+          "opened_box_count": 19,
+          "findings": [
+            { "line_position": 1, "box_count": 1, "content_qty": 28 },
+            { "line_position": 1, "box_count": 1, "content_qty": 31 }
+          ],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "300 − 2 finding boxes", "value": 298, "rounding": "none" },
+        { "step": "298 × 30 + 28 + 31", "value": 8999, "rounding": "none" },
+        { "step": "8.999 − 9.000", "value": -1, "rounding": "none" }
+      ],
+      "expected": {
+        "lines.0.normal_box_count": { "value": 298, "precision": 2 },
+        "counted_qty": { "value": 8999, "precision": 2 },
+        "difference_qty": { "value": -1, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C4",
+      "ac": "AC6",
+      "rules": ["BR5"],
+      "tags": ["boundary"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 1000,
+        "entry": {
+          "box_lines": [{"box_content_qty": 30, "box_count": 34, "has_remainder_box": true}],
+          "opened_box_count": 7,
+          "findings": [],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "remainder of 1.000 ÷ 30", "value": 10, "rounding": "none" },
+        { "step": "34 − 1 box sisa", "value": 33, "rounding": "none" },
+        { "step": "33 × 30 + 10", "value": 1000, "rounding": "none" }
+      ],
+      "expected": {
+        "lines.0.remainder_qty": { "value": 10, "precision": 2 },
+        "lines.0.normal_box_count": { "value": 33, "precision": 2 },
+        "counted_qty": { "value": 1000, "precision": 2 },
+        "difference_qty": { "value": 0, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C5",
+      "ac": "AC7",
+      "rules": ["BR5"],
+      "tags": ["boundary"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 1000,
+        "entry": {
+          "box_lines": [{"box_content_qty": 30, "box_count": 33, "has_remainder_box": false}],
+          "opened_box_count": 7,
+          "findings": [],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "33 × 30", "value": 990, "rounding": "none" },
+        { "step": "990 − 1.000", "value": -10, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 990, "precision": 2 },
+        "difference_qty": { "value": -10, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C6",
+      "ac": "AC7",
+      "rules": ["BR5"],
+      "tags": ["boundary"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 1000,
+        "entry": {
+          "box_lines": [{"box_content_qty": 30, "box_count": 33, "has_remainder_box": true}],
+          "opened_box_count": 7,
+          "findings": [],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "33 − 1 box sisa", "value": 32, "rounding": "none" },
+        { "step": "32 × 30 + 10", "value": 970, "rounding": "none" },
+        { "step": "970 − 1.000", "value": -30, "rounding": "none" }
+      ],
+      "expected": {
+        "lines.0.normal_box_count": { "value": 32, "precision": 2 },
+        "counted_qty": { "value": 970, "precision": 2 },
+        "difference_qty": { "value": -30, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C7-N1",
+      "ac": "AC10",
+      "rules": ["BR9"],
+      "tags": ["boundary"],
+      "subject": "minimumOpenedBoxes",
+      "inputs": { "total_box_count": 1 },
+      "intermediate": [
+        { "step": "⌈√1⌉ + 1", "value": 2, "rounding": "up to a whole box" },
+        { "step": "never more than 1", "value": 1, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 1, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C7-N2",
+      "ac": "AC10",
+      "rules": ["BR9"],
+      "tags": ["boundary"],
+      "subject": "minimumOpenedBoxes",
+      "inputs": { "total_box_count": 2 },
+      "intermediate": [
+        { "step": "⌈√2⌉ + 1", "value": 3, "rounding": "up to a whole box" },
+        { "step": "never more than 2", "value": 2, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 2, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C8-N20",
+      "ac": "AC10",
+      "rules": ["BR9"],
+      "tags": ["normal"],
+      "subject": "minimumOpenedBoxes",
+      "inputs": { "total_box_count": 20 },
+      "intermediate": [
+        { "step": "⌈√20⌉", "value": 5, "rounding": "up to a whole box" },
+        { "step": "5 + 1", "value": 6, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 6, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C8-N60",
+      "ac": "AC10",
+      "rules": ["BR9"],
+      "tags": ["normal"],
+      "subject": "minimumOpenedBoxes",
+      "inputs": { "total_box_count": 60 },
+      "intermediate": [
+        { "step": "⌈√60⌉", "value": 8, "rounding": "up to a whole box" },
+        { "step": "8 + 1", "value": 9, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 9, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C8-N240",
+      "ac": "AC10",
+      "rules": ["BR9"],
+      "tags": ["normal"],
+      "subject": "minimumOpenedBoxes",
+      "inputs": { "total_box_count": 240 },
+      "intermediate": [
+        { "step": "⌈√240⌉", "value": 16, "rounding": "up to a whole box" },
+        { "step": "16 + 1", "value": 17, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 17, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C8-N300",
+      "ac": "AC10",
+      "rules": ["BR9"],
+      "tags": ["normal"],
+      "subject": "minimumOpenedBoxes",
+      "inputs": { "total_box_count": 300 },
+      "intermediate": [
+        { "step": "⌈√300⌉", "value": 18, "rounding": "up to a whole box" },
+        { "step": "18 + 1", "value": 19, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 19, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C9-N1000000",
+      "ac": "AC10",
+      "rules": ["BR9"],
+      "tags": ["large_value"],
+      "subject": "minimumOpenedBoxes",
+      "inputs": { "total_box_count": 1000000 },
+      "intermediate": [
+        { "step": "⌈√1000000⌉", "value": 1000, "rounding": "up to a whole box" },
+        { "step": "1000 + 1", "value": 1001, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 1001, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C9-N1000001",
+      "ac": "AC10",
+      "rules": ["BR9"],
+      "tags": ["large_value"],
+      "subject": "minimumOpenedBoxes",
+      "inputs": { "total_box_count": 1000001 },
+      "intermediate": [
+        { "step": "⌈√1000001⌉", "value": 1001, "rounding": "up to a whole box" },
+        { "step": "1001 + 1", "value": 1002, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 1002, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C10-5",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["normal"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 5 },
+      "intermediate": [
+        { "step": "1,5% of 5.000 g, in g", "value": 75, "rounding": "none" },
+        { "step": "T in KG", "value": 0.075, "rounding": "up to a whole gram" }
+      ],
+      "expected": {
+        "value": { "value": 0.075, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C10-12",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["normal"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 12 },
+      "intermediate": [
+        { "step": "fixed from 10.000 g to 15.000 g, in g", "value": 150, "rounding": "none" },
+        { "step": "T in KG", "value": 0.15, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 0.15, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C10-25",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["normal"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 25 },
+      "intermediate": [
+        { "step": "1% of 25.000 g, in g", "value": 250, "rounding": "none" },
+        { "step": "T in KG", "value": 0.25, "rounding": "up to a whole gram" }
+      ],
+      "expected": {
+        "value": { "value": 0.25, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C11-0.05",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["boundary"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 0.05 },
+      "intermediate": [
+        { "step": "9% of 50 g, in g", "value": 4.5, "rounding": "none" },
+        { "step": "T in KG", "value": 0.0045, "rounding": "up to 0.1 g" }
+      ],
+      "expected": {
+        "value": { "value": 0.0045, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C11-1",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["boundary"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 1 },
+      "intermediate": [
+        { "step": "fixed from 500 g to 1.000 g, in g", "value": 15, "rounding": "none" },
+        { "step": "T in KG", "value": 0.015, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 0.015, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C11-10",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["boundary"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 10 },
+      "intermediate": [
+        { "step": "1,5% of 10.000 g, in g", "value": 150, "rounding": "none" },
+        { "step": "T in KG", "value": 0.15, "rounding": "up to a whole gram" }
+      ],
+      "expected": {
+        "value": { "value": 0.15, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C11-15",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["boundary"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 15 },
+      "intermediate": [
+        { "step": "fixed from 10.000 g to 15.000 g, in g", "value": 150, "rounding": "none" },
+        { "step": "T in KG", "value": 0.15, "rounding": "none" }
+      ],
+      "expected": {
+        "value": { "value": 0.15, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C12-0.17",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["rounding"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 0.17 },
+      "intermediate": [
+        { "step": "4,5% of 170 g, in g", "value": 7.65, "rounding": "none" },
+        { "step": "T in KG", "value": 0.0077, "rounding": "up to 0.1 g" }
+      ],
+      "expected": {
+        "value": { "value": 0.0077, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C12-1.23",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["rounding"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 1.23 },
+      "intermediate": [
+        { "step": "1,5% of 1.230 g, in g", "value": 18.45, "rounding": "none" },
+        { "step": "T in KG", "value": 0.019, "rounding": "up to a whole gram" }
+      ],
+      "expected": {
+        "value": { "value": 0.019, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C12-15.05",
+      "ac": "AC18",
+      "rules": ["BR17"],
+      "tags": ["rounding"],
+      "subject": "tolerableDeficiency",
+      "inputs": { "box_content_qty": 15.05 },
+      "intermediate": [
+        { "step": "1% of 15.050 g, in g", "value": 150.5, "rounding": "none" },
+        { "step": "T in KG", "value": 0.151, "rounding": "up to a whole gram" }
+      ],
+      "expected": {
+        "value": { "value": 0.151, "precision": 4 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C13",
+      "ac": "AC19",
+      "rules": ["BR18"],
+      "tags": ["boundary"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 500,
+        "entry": {
+          "box_lines": [{"box_content_qty": 25, "box_count": 20, "has_remainder_box": false}],
+          "opened_box_count": 6,
+          "findings": [],
+          "weights": [
+            { "line_position": 1, "weight_qty": 24.75, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false }
+          ]
+        }
+      },
+      "intermediate": [
+        { "step": "T of 25 KG", "value": 0.25, "rounding": "none" },
+        { "step": "25 − 24,75, at most T: the box counts as 25", "value": 0.25, "rounding": "none" },
+        { "step": "20 × 25", "value": 500, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 500, "precision": 2 },
+        "difference_qty": { "value": 0, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C14",
+      "ac": "AC20",
+      "rules": ["BR19"],
+      "tags": ["normal"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 500,
+        "entry": {
+          "box_lines": [{"box_content_qty": 25, "box_count": 20, "has_remainder_box": false}],
+          "opened_box_count": 6,
+          "findings": [],
+          "weights": [
+            { "line_position": 1, "weight_qty": 24.7, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false }
+          ]
+        }
+      },
+      "intermediate": [
+        { "step": "T of 25 KG", "value": 0.25, "rounding": "none" },
+        { "step": "25 − 24,70, more than T: the weight counts", "value": 0.3, "rounding": "none" },
+        { "step": "19 × 25 + 24,70", "value": 499.7, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 499.7, "precision": 2 },
+        "difference_qty": { "value": -0.3, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C15",
+      "ac": "AC20",
+      "rules": ["BR19"],
+      "tags": ["normal"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 500,
+        "entry": {
+          "box_lines": [{"box_content_qty": 25, "box_count": 20, "has_remainder_box": false}],
+          "opened_box_count": 6,
+          "findings": [],
+          "weights": [
+            { "line_position": 1, "weight_qty": 25.4, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false }
+          ]
+        }
+      },
+      "intermediate": [
+        { "step": "T of 25 KG", "value": 0.25, "rounding": "none" },
+        { "step": "25,40 − 25, more than T: the weight counts", "value": 0.4, "rounding": "none" },
+        { "step": "19 × 25 + 25,40", "value": 500.4, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 500.4, "precision": 2 },
+        "difference_qty": { "value": 0.4, "precision": 2 },
+        "lines.0.is_average_below": { "value": false }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C16",
+      "ac": "AC21",
+      "rules": ["BR20"],
+      "tags": ["normal"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 500,
+        "entry": {
+          "box_lines": [{"box_content_qty": 25, "box_count": 20, "has_remainder_box": false}],
+          "opened_box_count": 6,
+          "findings": [],
+          "weights": [
+            { "line_position": 1, "weight_qty": 24.4, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false }
+          ]
+        }
+      },
+      "intermediate": [
+        { "step": "2 × T", "value": 0.5, "rounding": "none" },
+        { "step": "25 − 24,40, more than 2 × T", "value": 0.6, "rounding": "none" },
+        { "step": "19 × 25 + 24,40", "value": 499.4, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 499.4, "precision": 2 },
+        "lines.0.findings.0.is_strong_shortage": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C17",
+      "ac": "AC21",
+      "rules": ["BR20"],
+      "tags": ["boundary"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 500,
+        "entry": {
+          "box_lines": [{"box_content_qty": 25, "box_count": 20, "has_remainder_box": false}],
+          "opened_box_count": 6,
+          "findings": [],
+          "weights": [
+            { "line_position": 1, "weight_qty": 24.5, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false }
+          ]
+        }
+      },
+      "intermediate": [
+        { "step": "2 × T", "value": 0.5, "rounding": "none" },
+        { "step": "25 − 24,50, not more than 2 × T", "value": 0.5, "rounding": "none" },
+        { "step": "19 × 25 + 24,50", "value": 499.5, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 499.5, "precision": 2 },
+        "lines.0.findings.0.is_strong_shortage": { "value": false }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C18",
+      "ac": "AC22",
+      "rules": ["BR21"],
+      "tags": ["rounding"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 500,
+        "entry": {
+          "box_lines": [{"box_content_qty": 25, "box_count": 20, "has_remainder_box": false}],
+          "opened_box_count": 6,
+          "findings": [],
+          "weights": [
+            { "line_position": 1, "weight_qty": 24.8, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 24.8, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 24.9, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 25, "is_remainder_box": false },
+            { "line_position": 1, "weight_qty": 24.8, "is_remainder_box": false }
+          ]
+        }
+      },
+      "intermediate": [
+        { "step": "sum of the six weights", "value": 149.3, "rounding": "none" },
+        { "step": "149,3 ÷ 6 = 24,8833…", "value": 24.88, "rounding": "down to 2 decimals" },
+        { "step": "each weight within T: 20 × 25", "value": 500, "rounding": "none" }
+      ],
+      "expected": {
+        "lines.0.average_weight_qty": { "value": 24.88, "precision": 2 },
+        "lines.0.is_average_below": { "value": true },
+        "counted_qty": { "value": 500, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C19",
+      "ac": "AC57",
+      "rules": ["BR5", "BR16", "BR18"],
+      "tags": ["boundary"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 10,
+        "entry": {
+          "box_lines": [{"box_content_qty": 25, "box_count": 1, "has_remainder_box": true}],
+          "opened_box_count": 1,
+          "findings": [],
+          "weights": [{"line_position": 1, "weight_qty": 9.9, "is_remainder_box": true}]
+        }
+      },
+      "intermediate": [
+        { "step": "remainder of 10 ÷ 25", "value": 10, "rounding": "none" },
+        { "step": "T of 10 KG", "value": 0.15, "rounding": "up to a whole gram" },
+        { "step": "10 − 9,9, at most T: the box sisa counts as 10", "value": 0.1, "rounding": "none" }
+      ],
+      "expected": {
+        "lines.0.findings.0.tolerance_qty": { "value": 0.15, "precision": 4 },
+        "counted_qty": { "value": 10, "precision": 2 },
+        "difference_qty": { "value": 0, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C20",
+      "ac": "AC11",
+      "rules": ["BR10", "BR21"],
+      "tags": ["missing_data"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 500,
+        "entry": {
+          "box_lines": [{"box_content_qty": 25, "box_count": 20, "has_remainder_box": false}],
+          "opened_box_count": 0,
+          "findings": [],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "20 × 25, no box was opened", "value": 500, "rounding": "none" },
+        { "step": "⌈√20⌉ + 1 = 5 + 1", "value": 6, "rounding": "up to a whole box" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 500, "precision": 2 },
+        "has_average": { "value": false },
+        "lines.0.is_average_below": { "value": false },
+        "minimum_opened_box_count": { "value": 6, "precision": 2 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C21",
+      "ac": "AC26",
+      "rules": ["BR25"],
+      "tags": ["large_value"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 7200,
+        "entry": {
+          "box_lines": [{"box_content_qty": 30, "box_count": 2400, "has_remainder_box": false}],
+          "opened_box_count": 50,
+          "findings": [],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "2.400 × 30", "value": 72000, "rounding": "none" },
+        { "step": "72.000 − 7.200", "value": 64800, "rounding": "none" },
+        { "step": "110% of 7.200", "value": 7920, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 72000, "precision": 2 },
+        "difference_qty": { "value": 64800, "precision": 2 },
+        "needs_confirmation": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C22-264",
+      "ac": "AC26",
+      "rules": ["BR25"],
+      "tags": ["boundary"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 7200,
+        "entry": {
+          "box_lines": [{"box_content_qty": 30, "box_count": 264, "has_remainder_box": false}],
+          "opened_box_count": 18,
+          "findings": [],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "264 × 30", "value": 7920, "rounding": "none" },
+        { "step": "110% of 7.200", "value": 7920, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 7920, "precision": 2 },
+        "needs_confirmation": { "value": false }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C22-265",
+      "ac": "AC26",
+      "rules": ["BR25"],
+      "tags": ["boundary"],
+      "subject": "summarizeCountBoxes",
+      "inputs": {
+        "received_qty": 7200,
+        "entry": {
+          "box_lines": [{"box_content_qty": 30, "box_count": 265, "has_remainder_box": false}],
+          "opened_box_count": 18,
+          "findings": [],
+          "weights": []
+        }
+      },
+      "intermediate": [
+        { "step": "265 × 30", "value": 7950, "rounding": "none" },
+        { "step": "110% of 7.200", "value": 7920, "rounding": "none" }
+      ],
+      "expected": {
+        "counted_qty": { "value": 7950, "precision": 2 },
+        "needs_confirmation": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C23",
+      "ac": "AC24",
+      "rules": ["BR24"],
+      "tags": ["normal"],
+      "subject": "surplusRemainder",
+      "inputs": {
+        "item": { "net_ordered_qty": 9000, "received_qty": 1800, "settled_missing_qty": 0, "waiting_incoming_qty": 7200, "uncounted_received_qty": 0, "own_difference_qty": 0 },
+        "surplus_qty": 60
+      },
+      "intermediate": [{"step": "9.000 − 1.800 − 7.200", "value": 0, "rounding": "none"}],
+      "expected": {
+        "remainder_qty": { "value": 0, "precision": 2 },
+        "needs_reason": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C24",
+      "ac": "AC25",
+      "rules": ["BR23"],
+      "tags": ["normal"],
+      "subject": "surplusRemainder",
+      "inputs": {
+        "item": { "net_ordered_qty": 9000, "received_qty": 1800, "settled_missing_qty": 0, "waiting_incoming_qty": 0, "uncounted_received_qty": 0, "own_difference_qty": 0 },
+        "surplus_qty": 60
+      },
+      "intermediate": [{"step": "9.000 − 1.800", "value": 7200, "rounding": "none"}],
+      "expected": {
+        "remainder_qty": { "value": 7200, "precision": 2 },
+        "needs_reason": { "value": false }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C25",
+      "ac": "AC58",
+      "rules": ["BR24"],
+      "tags": ["boundary"],
+      "subject": "surplusRemainder",
+      "inputs": {
+        "item": { "net_ordered_qty": 1000, "received_qty": 800, "settled_missing_qty": 200, "waiting_incoming_qty": 0, "uncounted_received_qty": 0, "own_difference_qty": 0 },
+        "surplus_qty": 10
+      },
+      "intermediate": [{"step": "1.000 − 800 − 200", "value": 0, "rounding": "none"}],
+      "expected": {
+        "remainder_qty": { "value": 0, "precision": 2 },
+        "needs_reason": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C26-60",
+      "ac": "AC25",
+      "rules": ["BR23", "BR24"],
+      "tags": ["boundary"],
+      "subject": "surplusRemainder",
+      "inputs": {
+        "item": { "net_ordered_qty": 9000, "received_qty": 1860, "settled_missing_qty": 0, "waiting_incoming_qty": 7140, "uncounted_received_qty": 0, "own_difference_qty": 60 },
+        "surplus_qty": 60
+      },
+      "intermediate": [{"step": "9.000 − 1.860 − 7.140 + the own 60", "value": 60, "rounding": "none"}],
+      "expected": {
+        "remainder_qty": { "value": 60, "precision": 2 },
+        "needs_reason": { "value": false }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    },
+    {
+      "id": "C26-61",
+      "ac": "AC25",
+      "rules": ["BR23", "BR24"],
+      "tags": ["boundary"],
+      "subject": "surplusRemainder",
+      "inputs": {
+        "item": { "net_ordered_qty": 9000, "received_qty": 1860, "settled_missing_qty": 0, "waiting_incoming_qty": 7140, "uncounted_received_qty": 0, "own_difference_qty": 60 },
+        "surplus_qty": 61
+      },
+      "intermediate": [{"step": "9.000 − 1.860 − 7.140 + the own 60", "value": 60, "rounding": "none"}],
+      "expected": {
+        "remainder_qty": { "value": 60, "precision": 2 },
+        "needs_reason": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table C1 to C26 of docs/plans/2026-12-16-qc-lot-quantity.md in the start bundle"
+    }
+  ]
+}

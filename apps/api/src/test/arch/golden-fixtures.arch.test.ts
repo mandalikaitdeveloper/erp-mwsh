@@ -259,6 +259,8 @@ describe("golden fixture shape check", () => {
         const files = readdirSync(GOLDEN_DIR).sort();
 
         expect(files).toEqual([
+            "lot-count.golden.test.ts",
+            "lot-count.json",
             "model-safety-stock.golden.test.ts",
             "model-safety-stock.json",
             "model-switch-margin.golden.test.ts",
