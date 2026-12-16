@@ -3,7 +3,7 @@
 Date: 2026-12-16 · Branch: `feature/item-s10-outlet` · Plan: [2026-12-16-item-s10-outlet](../plans/2026-12-16-item-s10-outlet.md)
 Modules: [outlet items](../modules/outlet/items/README.md)
 Head commit: `cb5722c7d` (the last code commit; later commits hold docs and review records only) · Team mode: team · QA holder: mikaeladityan.99@gmail.com
-Result: PASS (automated black box and white box) · Sign-off: mikaeladityan.99@gmail.com (QA), 2026-12-16 · Live browser QA: not run (see Open items)
+Result: PASS for the automated black box and white box; PENDING for the live browser QA (user decision, see Open items) · Sign-off: mikaeladityan.99@gmail.com (QA), 2026-12-16, scoped to the automated evidence
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
@@ -92,4 +92,4 @@ whole branch APPROVED at r2 (`docs/reviews/2026-12-16-item-s10-code-branch-r2.md
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: mikaeladityan.99@gmail.com, 2026-12-16.
+QA sign-off: mikaeladityan.99@gmail.com, 2026-12-16, for the automated evidence. Live browser QA: pending the user.
