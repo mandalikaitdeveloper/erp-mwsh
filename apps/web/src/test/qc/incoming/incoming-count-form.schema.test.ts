@@ -94,6 +94,15 @@ describe("readCountForm: lot that is not weighed", () => {
 });
 
 describe("readCountForm: KG lot", () => {
+  test("more opened boxes than weight fields shows its limit at Jumlah Box Dibuka, not at a hidden list", () => {
+    const opened = (count: number) => errorsOf(entry({
+      box_lines: [line("25", "600")], opened_box_count: String(count), weights: Array.from({ length: 500 }, () => weight("25")),
+    }), lot(15_000, { unit: "KG" }));
+
+    expect(opened(501)).toEqual({ opened_box_count: "Paling banyak 500 box dibuka untuk lot dengan satuan KG" });
+    expect(opened(500)).toEqual({});
+  });
+
   const kg = (received_qty: number) => lot(received_qty, { unit: "kg" });
   const boxes = (weights: CountFormValues["weights"], opened = String(weights.length)) =>
     entry({ box_lines: [line("25", "20")], opened_box_count: opened, weights, findings: [finding("1", "20")] });
@@ -174,7 +183,11 @@ describe("countFormPath", () => {
   test.each([
     ["count_items.0.findings.1.content_qty", "findings.1.content_qty"],
     ["count_items.0.opened_box_reason", "opened_box_reason"],
-    ["count_items.0.weights", "weights"],
+    ["count_items.0.box_lines.0.box_count", "box_lines.0.box_count"],
+    // No field shows an error of a whole list, so it becomes a form message.
+    ["count_items.0.box_lines", null],
+    ["count_items.0.findings", null],
+    ["count_items.0.weights", null],
     ["reason", "reason"],
     ["count_items.0.lot_slug", null],
     ["qty", null],

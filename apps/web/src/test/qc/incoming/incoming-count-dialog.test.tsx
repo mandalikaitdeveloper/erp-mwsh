@@ -231,6 +231,32 @@ describe("Hitung Kuantitas: what stops a save", () => {
   });
 });
 
+describe("Hitung Kuantitas: a server error without one field", () => {
+  const refuse = (path: string, message: string) => count.mockRejectedValueOnce(new ApiClientError(422, message, { code: "VALIDATION_ERROR", details: [{ path, message }] }));
+
+  it("shows an error of the whole list 'Isi box' at the top, and the next save clears it", async () => {
+    refuse("count_items.0.box_lines", "Hasil hitung melebihi 1.000.000.000");
+    openCount(countIncoming([countLot("a", 9_000)]));
+    enter("30", "300", "19");
+    click("Simpan Hitung");
+
+    expect(text(await dialog().findByRole("alert"))).toBe("Hasil hitung melebihi 1.000.000.000");
+    count.mockReturnValueOnce(new Promise(() => undefined));
+    click("Simpan Hitung");
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(2));
+    expect(dialog().queryByRole("alert")).toBeNull();
+  });
+
+  it("shows an error of the weights at the top when this lot has no weights on the screen", async () => {
+    refuse("count_items.0.weights", "Berat bersih wajib diisi untuk setiap box yang dibuka");
+    openCount(countIncoming([countLot("a", 9_000)]));
+    enter("30", "300", "19");
+    click("Simpan Hitung");
+
+    expect(text(await dialog().findByRole("alert"))).toBe("Berat bersih wajib diisi untuk setiap box yang dibuka");
+  });
+});
+
 describe("Hitung Kuantitas: the confirmation above 110% (AC26, BR25)", () => {
   const typed = () => {
     openCount(countIncoming([countLot("a", 7_200, { surplus_remainder_qty: 100_000 })]));

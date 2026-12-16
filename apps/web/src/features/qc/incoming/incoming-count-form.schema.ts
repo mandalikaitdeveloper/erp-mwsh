@@ -152,6 +152,10 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   });
   const lines = parsedLines.every((line) => line !== null) ? parsedLines : null;
   const opened = read(["opened_box_count"], values.opened_box_count, 0, "Jumlah box dibuka wajib diisi");
+  // The form has one weight field per opened box, up to the limit of the contract.
+  if (weighed && opened !== null && opened > QC_COUNT_MAX_WEIGHTS) {
+    issues.push({ path: ["opened_box_count"], message: `Paling banyak ${QC_COUNT_MAX_WEIGHTS} box dibuka untuk lot dengan satuan KG` });
+  }
   const kinds = lines ? weightKinds(lines, lot.received_qty) : [];
 
   const findings = keepRows(weighed ? [] : values.findings.map((row, index) => ({
@@ -243,10 +247,13 @@ export const countFormSchema = (lot: CountFormLot) => CountFormFieldsSchema.supe
 });
 
 const FORM_SECTIONS: ReadonlySet<string> = new Set(CountFormFieldsSchema.keyof().options);
+// No field shows an error of a whole list. Its section can also be hidden, for example the weights of a lot in PCS.
+const LISTS: ReadonlySet<string> = new Set(["box_lines", "findings", "weights"]);
 
 /** The form field of an error path of the server. Null: the form has no field for it, so its text is a form message. */
 export function countFormPath(path: string): FieldPath<CountFormValues> | null {
   const field = path.replace(/^count_items\.0\./, "");
+  if (LISTS.has(field)) return null;
   // reason: the section check above the cast keeps unknown names out; the rest of the path follows the request (FF03).
   return FORM_SECTIONS.has(field.split(".")[0]!) ? field as FieldPath<CountFormValues> : null;
 }

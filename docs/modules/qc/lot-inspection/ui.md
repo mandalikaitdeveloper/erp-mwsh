@@ -136,7 +136,7 @@ Hasil hitung 998 · Selisih −2 | Simpan & Lanjut @success | Simpan | Batal @mu
 | Jumlah diterima | `received_qty` with unit | – | same | AC1 |
 | Baris isi: Isi per Box, Jumlah Box Fisik | typed; the line total | Tambah Isi Lain; remove a line when two or more exist | same | AC1, AC2 |
 | Box sisa (checkbox) | shows with one baris isi and a remainder; on at first. Hint: "Isinya berbeda? Hapus centang, lalu catat sebagai temuan." The hint does not show in a `KG` lot | off: no such box | same | AC6, AC7 |
-| Jumlah Box Dibuka | typed; hint "Minimal 7 dari 34 box" | – | same | AC3, AC10 |
+| Jumlah Box Dibuka | typed; hint "Minimal 7 dari 34 box"; at most 500 for a lot in `KG` | – | same | AC3, AC10 |
 | Alasan box dibuka kurang dari minimal | shows below the minimum; at most 500 characters | – | same | AC11 |
 | Temuan: Jumlah Box, Isi Sebenarnya | typed; the effect per line. With two or more baris isi: the select "Temuan pada box isi" | Tambah Temuan; remove a line | same | AC2, AC4, AC5 |
 | Berat bersih (unit `KG`, instead of Temuan) | one field per opened box; hint with T; strong warning at the field; average warning. With a box sisa or two or more baris isi: the select "Jenis box" per weight (A11) | – | same | AC17–AC22 |
@@ -311,7 +311,7 @@ N/A: no new list screen. `/purchase/delivery` and the tab `Riwayat` keep their m
 
 | Form | Fields | Checks before the request | Server errors mapped | Status |
 |---|---|---|---|---|
-| Hitung Kuantitas | baris isi, box sisa, opened boxes, findings or weights, reasons | BR1–BR3, BR8, BR10, BR16, BR24, BR25 | 422 details → the field of the line; 409 → form message and a fresh read; entries stay | implemented |
+| Hitung Kuantitas | baris isi, box sisa, opened boxes, findings or weights, reasons | BR1–BR3, BR8, BR10, BR16, BR24, BR25 | 422 details → the field of the line, or a form message for an error of a whole list; 409 → form message and a fresh read; entries stay | implemented |
 | Koreksi Hitung | the same, and Alasan Koreksi | the same, BR14 | the same; stock opname message (AB8) → form message | implemented |
 | Unggah BA | 1–5 files | type and size (BR52) | 400, 413 → at the file; 409 `QC_ATTACHMENT_LOCKED` → form message and a fresh read | planned |
 | Keputusan Kualitas | result, cacat sampel, tick, cacat sortir, photos, action, GOOD, REJECT, reasons, samples, Catatan | BR36, BR39, BR40, BR45, BR47, BR49, BR54, BR55 | 422 details → the field of the line; a refused photo → its line; 413 → form message; 409 `SAMPLING_PLAN_CHANGED` as today; 409 `QC_HOLD_BA_REQUIRED` → the HOLD state of the dialog | planned |
