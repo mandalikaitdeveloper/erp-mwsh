@@ -372,6 +372,22 @@ describe("projection writes with prodev:manage", () => {
     expect(log.description).toContain(NEW_SKU);
   });
 
+  test("S26: a control character in a new SKU never reaches the create or Trash log line", async () => {
+    const world = await createWorld();
+    const dirty = itemSku("CTL\tX");
+    const body = { ...world.body, members: [{ ...world.body.members[0]!, sku: dirty }] };
+
+    const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: tokens.manage, body })));
+    const createLog = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "CREATE" }, orderBy: { id: "desc" } });
+    await call("DELETE", `/projections/${created.id}`, { token: tokens.manage });
+    const deleteLog = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "DELETE" }, orderBy: { id: "desc" } });
+
+    expect(createLog.description).toContain(dirty.replace("\t", ""));
+    expect(createLog.description).not.toContain("\t");
+    expect(deleteLog.description).toContain(`moved to Trash: ${dirty.replace("\t", "")}`);
+    expect(deleteLog.description).not.toContain("\t");
+  });
+
   test("adoption returns 201 with the adopted group id and flag", async () => {
     const world = await createWorld();
 

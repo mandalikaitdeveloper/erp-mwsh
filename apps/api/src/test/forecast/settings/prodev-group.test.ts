@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import prisma from "../../../config/prisma.js";
 import * as settingsService from "../../../modules/application/forecast/settings/settings.service.js";
 import * as finishService from "../../../modules/application/prodev/projection/finish.service.js";
-import { ACTOR, PRDV, cleanupProdev, createFg, createGroup, createRmItem, pinSalesHistoryMonths } from "../../prodev/prodev.fixtures.js";
+import { ACTOR, PRDV, cleanupProdev, createFg, createFgItem, createGroup, createRmItem, itemSku, pinSalesHistoryMonths } from "../../prodev/prodev.fixtures.js";
 import { seedProjection } from "../../prodev/prodev.seed.js";
 
 // S9a T12, BR14, AC28: the Forecast Settings guard reads the item members of an OPEN Projection, and the delete of a
@@ -87,6 +87,48 @@ describe("BR14: the group of an OPEN Projection is hidden and refused", () => {
 
     expect(await listedNames()).toEqual([GROUP_NAME, `${GROUP_NAME} Ref`]);
     expect(await settingsService.getGroup(groupId)).toMatchObject({ id: groupId, name: GROUP_NAME });
+  });
+});
+
+describe("BR14, BR20, D14: a member write of Settings takes the item row lock before the membership read", () => {
+  test("a group create waits on a held item lock and then sees the new OPEN membership: 409", async () => {
+    const { projection } = await seedOpenProjection();
+    const reference = await createFgItem({ sku: itemSku("LKREF"), name: `${PRDV} Lock Ref`, status: "ACTIVE" });
+    const target = await createFgItem({ sku: itemSku("LKTGT"), name: `${PRDV} Lock Target`, status: "ACTIVE" });
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let held!: () => void;
+    const heldSignal = new Promise<void>((resolve) => { held = resolve; });
+    // A Prodev write: it holds the row of the target item and has not yet committed the membership.
+    const prodevWrite = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${target.id} FOR UPDATE`;
+      held();
+      await released;
+      await tx.prodevProjectionMember.create({
+        data: { projection_id: projection.id, item_id: target.id, item_type: "FG", reference_item_id: reference.id, reference_item_type: "FG" },
+      });
+    }, { maxWait: 10_000, timeout: 30_000 });
+    await heldSignal;
+
+    let settled = false;
+    const settingsWrite = settingsService.createGroup(
+      { name: "PRDV Grp Lock", members: [{ item_id: target.id, role: "SINGLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 0 }] },
+      PERMISSIONS,
+      ACTOR,
+    ).then(() => { settled = true; }, () => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const waited = !settled;
+    release();
+    await prodevWrite;
+    await settingsWrite;
+
+    expect(waited).toBe(true);
+    await expect(settingsService.createGroup(
+      { name: "PRDV Grp Lock", members: [{ item_id: target.id, role: "SINGLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 0 }] },
+      PERMISSIONS,
+      ACTOR,
+    )).rejects.toMatchObject({ statusCode: 409, message: "Item dikelola Prodev" });
+    expect((await memberParam(target.id).catch(() => null))?.forecast_group_id ?? null).toBeNull();
   });
 });
 
