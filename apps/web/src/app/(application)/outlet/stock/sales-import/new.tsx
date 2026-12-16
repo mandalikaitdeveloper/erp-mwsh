@@ -4,7 +4,7 @@ import { OutletSalesImportPage } from "@/features/warehouse/stock/outlet-sales/c
 import { validateOutletSalesImportSearch } from "@/features/warehouse/stock/outlet-sales/outlet-sales-state";
 import { PERMISSIONS } from "@/shared/permissions";
 
-export const Route = createFileRoute("/(application)/outlet/item-stock/sales-import/new")({
+export const Route = createFileRoute("/(application)/outlet/stock/sales-import/new")({
     // The wizard needs the read key and the import key at every step (FS01, BR94). The API answers 403 for a user without them.
     beforeLoad: ({ context }) => {
         requirePermission(context.store, PERMISSIONS.outlet.itemStockRead);

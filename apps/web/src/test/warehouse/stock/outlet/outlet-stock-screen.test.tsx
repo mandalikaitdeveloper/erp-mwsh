@@ -71,7 +71,7 @@ describe("Stok Item Outlet, tab Daftar (AC159)", () => {
 
     it("links the SKU to the Kartu Stok of the outlet", () => {
         renderScreen();
-        expect(screen.getByRole("link", { name: "GOR-30" }).getAttribute("href")).toBe("/outlet/item-stock/00000000-0000-4000-8000-000000000001?outlet=otl-tp");
+        expect(screen.getByRole("link", { name: "GOR-30" }).getAttribute("href")).toBe("/outlet/stock/00000000-0000-4000-8000-000000000001?outlet=otl-tp");
     });
 
     it("shows CSV and Print PDF with the read key and sends the filters of the URL", () => {

@@ -66,7 +66,7 @@ test("AC32: Outlet detail shows the supplying Warehouses as links with Prioritas
 });
 
 // AC15. Until T13 moves the route, "Lihat Stok" opens the item stock screen path that exists now (plan N5).
-const STOCK_HREF = "/outlet/item-stock?outlet=out-1";
+const STOCK_HREF = "/outlet/stock?outlet=out-1";
 const stockOutlet: ResponseOutletDTO = { ...outlet, slug: "out-1", code: "OUT-1", name: "Outlet Satu" };
 
 test("AC15: the page has no stock card and shows Lihat Stok with outlet:read and outlet:item-stock:read", () => {

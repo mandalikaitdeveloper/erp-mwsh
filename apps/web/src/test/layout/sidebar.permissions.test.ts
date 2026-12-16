@@ -76,7 +76,6 @@ const GATED = [
     "Gudang",
     "Daftar Outlet",
     "Stok Outlet",
-    "Stok Item Outlet",
     "Suppliers",
     "Pengaturan Forecast",
     "Struktur Organisasi",
@@ -178,7 +177,7 @@ describe("sidebar permission filtering", () => {
             Purchasing: ["Approval PO", "Pesanan Pembelian", "PO Tracking", "PO Delivery", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
-            "Outlet and Sales": ["Stok Outlet", "Stok Item Outlet", "Sales", "Barang Datang"],
+            "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
             Administrasi: ["Manajemen User", "Struktur Organisasi", "Pengaturan System", "Integrasi API", "Log Aktivitas"],
         };
         for (const [label, titles] of Object.entries(topLevel)) {
@@ -855,49 +854,27 @@ describe("Integrasi API sidebar item", () => {
     });
 });
 
-describe("outlet stock menu", () => {
-    it("shows the Outlet and Sales group and Stok Outlet for a stock-only user", () => {
-        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.stockRead]));
+describe("outlet stock menu (AC14, BR10)", () => {
+    it("shows one Stok Outlet entry in the Outlet and Sales group for a user with outlet:item-stock:read", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.itemStockRead]));
         const titles = titlesOf(groups);
         expect(groupNamed(groups, "Outlet and Sales")?.items.map((item) => item.title)).toEqual(["Stok Outlet"]);
         expect(titles.has("Stok Outlet")).toBe(true);
+        expect(titles.has("Stok Item Outlet")).toBe(false);
         expect(titles.has("Daftar Outlet")).toBe(false);
     });
 
-    it("hides Stok Outlet without outlet:stock:read", () => {
-        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.read])));
+    it("hides Stok Outlet without outlet:item-stock:read, also for a user with the other item stock keys", () => {
+        const keys = [PERMISSIONS.outlet.read, PERMISSIONS.outlet.itemStockWrite, PERMISSIONS.outlet.itemStockReturn, PERMISSIONS.outlet.itemStockTransfer];
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys)));
         expect(titles.has("Stok Outlet")).toBe(false);
     });
 
-    it("links Stok Outlet to /outlet/stock", () => {
-        const [item] = itemsOf(SIDEBAR_GROUPS, "Stok Outlet");
-        expect(item?.url).toBe("/outlet/stock");
-    });
-});
-
-describe("outlet item stock menu (S7f, BR84, BR85)", () => {
-    it("shows Stok Item Outlet after Stok Outlet only with outlet:item-stock:read", () => {
-        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.stockRead, PERMISSIONS.outlet.itemStockRead]));
-        expect(groupNamed(groups, "Outlet and Sales")?.items.map((item) => item.title)).toEqual(["Stok Outlet", "Stok Item Outlet"]);
-        const only = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.itemStockRead]));
-        expect(groupNamed(only, "Outlet and Sales")?.items.map((item) => item.title)).toEqual(["Stok Item Outlet"]);
-    });
-
-    it("hides Stok Item Outlet for a user with the other three item stock keys but not read", () => {
-        const keys = [PERMISSIONS.outlet.itemStockWrite, PERMISSIONS.outlet.itemStockReturn, PERMISSIONS.outlet.itemStockTransfer, PERMISSIONS.outlet.stockRead];
-        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys)));
-        expect(titles.has("Stok Item Outlet")).toBe(false);
-        expect(titles.has("Stok Outlet")).toBe(true);
-    });
-
-    it("keeps the old Stok Outlet and its key unchanged (BR84)", () => {
-        const [stock] = itemsOf(SIDEBAR_GROUPS, "Stok Outlet");
-        expect(stock).toEqual(expect.objectContaining({ url: "/outlet/stock", perm: PERMISSIONS.outlet.stockRead }));
-    });
-
-    it("links Stok Item Outlet to /outlet/item-stock with the read key", () => {
-        const [item] = itemsOf(SIDEBAR_GROUPS, "Stok Item Outlet");
-        expect(item).toEqual(expect.objectContaining({ url: "/outlet/item-stock", perm: PERMISSIONS.outlet.itemStockRead }));
+    it("links the one Stok Outlet entry to /outlet/stock with the read key and has no Stok Item Outlet entry", () => {
+        const stock = itemsOf(SIDEBAR_GROUPS, "Stok Outlet");
+        expect(stock).toHaveLength(1);
+        expect(stock[0]).toEqual(expect.objectContaining({ url: "/outlet/stock", perm: PERMISSIONS.outlet.itemStockRead }));
+        expect(itemsOf(SIDEBAR_GROUPS, "Stok Item Outlet")).toHaveLength(0);
     });
 });
 

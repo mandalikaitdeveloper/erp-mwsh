@@ -142,7 +142,7 @@ export function OutletTransferForm({ transfer }: { transfer?: ResponseStockTrans
         form.reset(data);
         setSaved(true);
         setNotification({ title: "Retur Outlet", message: OUTLET_RETURN_DRAFT_SAVED });
-        await navigate({ to: "/outlet/item-stock/transfer/$slug", params: { slug: response.slug }, ignoreBlocker: true });
+        await navigate({ to: "/outlet/stock/transfer/$slug", params: { slug: response.slug }, ignoreBlocker: true });
     };
     const save = async (data: OutletReturnFormValues) => {
         pendingSave.current = { data };
@@ -167,8 +167,8 @@ export function OutletTransferForm({ transfer }: { transfer?: ResponseStockTrans
     useEffect(() => { const failure = edit.firstSendFailure ?? edit.postReplayRejection; if (failure) edit.acknowledge(failure.key); }, [edit.firstSendFailure, edit.postReplayRejection, edit.acknowledge]);
     const busy = create.isSaving || edit.isSaving;
     const backLink = transfer
-        ? <Link to="/outlet/item-stock/transfer/$slug" params={{ slug: transfer.slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>
-        : <Link to="/outlet/item-stock" search={OUTLET_TRANSFER_TAB_SEARCH}><ObjectPageBackLink>Kembali ke Stok Item Outlet</ObjectPageBackLink></Link>;
+        ? <Link to="/outlet/stock/transfer/$slug" params={{ slug: transfer.slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>
+        : <Link to="/outlet/stock" search={OUTLET_TRANSFER_TAB_SEARCH}><ObjectPageBackLink>Kembali ke Stok Item Outlet</ObjectPageBackLink></Link>;
 
     return (
         <TransferFormPage
@@ -236,8 +236,8 @@ export function OutletTransferForm({ transfer }: { transfer?: ResponseStockTrans
                     <div className="flex flex-wrap justify-end gap-2">
                         <Button asChild type="button" variant="outline">
                             {transfer
-                                ? <Link to="/outlet/item-stock/transfer/$slug" params={{ slug: transfer.slug }}>Batal</Link>
-                                : <Link to="/outlet/item-stock" search={OUTLET_TRANSFER_TAB_SEARCH}>Batal</Link>}
+                                ? <Link to="/outlet/stock/transfer/$slug" params={{ slug: transfer.slug }}>Batal</Link>
+                                : <Link to="/outlet/stock" search={OUTLET_TRANSFER_TAB_SEARCH}>Batal</Link>}
                         </Button>
                         <Can perm={PERMISSIONS.outlet.itemStockTransfer}>
                             {uncertain

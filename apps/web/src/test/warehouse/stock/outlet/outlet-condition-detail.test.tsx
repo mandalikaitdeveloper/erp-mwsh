@@ -39,7 +39,7 @@ describe("OutletConditionDetailScreen", () => {
         expect(screen.getByText("Good 3 ke 2")).toBeTruthy();
         expect(screen.getByText("Return 0 ke 1")).toBeTruthy();
         expect(screen.queryByText(/Lampiran/)).toBeNull();
-        expect(screen.getByRole("link", { name: /Kembali ke Stok Item Outlet/ }).getAttribute("href")).toContain("/outlet/item-stock");
+        expect(screen.getByRole("link", { name: /Kembali ke Stok Item Outlet/ }).getAttribute("href")).toContain("/outlet/stock");
     });
 
     it("shows Balik Dokumen only for a posted move with the return key", () => {

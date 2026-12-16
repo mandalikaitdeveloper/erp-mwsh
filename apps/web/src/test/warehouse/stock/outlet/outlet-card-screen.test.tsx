@@ -34,7 +34,7 @@ describe("OutletCardScreen (Kartu Stok of an outlet)", () => {
         expect(screen.getByText("GOR-30 · Gor 30")).toBeTruthy();
         expect(screen.getByTestId("card-summary").textContent).toBe("Saldo awal 1 · Masuk 2 · Keluar 0 · Saldo akhir 3");
         expect(screen.getByText("Hitung ulang")).toBeTruthy();
-        expect(screen.getByRole("link", { name: /Kembali ke Stok Item Outlet/ }).getAttribute("href")).toContain("/outlet/item-stock");
+        expect(screen.getByRole("link", { name: /Kembali ke Stok Item Outlet/ }).getAttribute("href")).toContain("/outlet/stock");
     });
 
     it("reads with the outlet of the URL and the GOOD condition by default", () => {

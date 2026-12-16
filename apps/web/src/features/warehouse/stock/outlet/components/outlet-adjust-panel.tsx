@@ -71,7 +71,7 @@ export function OutletAdjustPanel({ row, outcome, onClose, onSaved }: OutletAdju
 
     const failureMessage = outcome.status === "failure" && outcome.error !== null && !(outcome.error instanceof ApiClientError) ? FAILED_SAVE_MESSAGE : null;
     // The Kartu Stok shows what the server holds: the user checks it before a resend (the outcome layer has no read to check here).
-    const checkData = () => { window.open(`/outlet/item-stock/${encodeURIComponent(row.item.id)}?outlet=${encodeURIComponent(row.outlet.slug)}`, "_blank", "noopener,noreferrer"); };
+    const checkData = () => { window.open(`/outlet/stock/${encodeURIComponent(row.item.id)}?outlet=${encodeURIComponent(row.outlet.slug)}`, "_blank", "noopener,noreferrer"); };
 
     return (
         <OutletPanelShell

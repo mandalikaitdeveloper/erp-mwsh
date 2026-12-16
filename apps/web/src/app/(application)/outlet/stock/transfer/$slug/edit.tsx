@@ -5,7 +5,7 @@ import { TransferRouteError } from "@/features/warehouse/transfer/components/tra
 import { transferQueries } from "@/features/warehouse/transfer/transfer.queries";
 import { PERMISSIONS } from "@/shared/permissions";
 
-export const Route = createFileRoute("/(application)/outlet/item-stock/transfer/$slug/edit")({
+export const Route = createFileRoute("/(application)/outlet/stock/transfer/$slug/edit")({
     // Changing a Retur draft needs the transfer key of outlet item stock (FS01).
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.itemStockTransfer),
     loader: ({ context, params }) => context.queryClient.query({ ...transferQueries.detail(params.slug), staleTime: "static" }),

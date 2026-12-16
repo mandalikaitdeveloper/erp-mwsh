@@ -125,7 +125,7 @@ export function OutletTransferDetail({ slug }: { slug: string }) {
             {(reductionRefreshFailed || receiptRefreshFailed) && <MutationOutcomeNotice description="Transfer tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void query.refetch().then((result) => { if (!result.isError) { setReductionRefreshFailed(false); setReceiptRefreshFailed(false); } })} />}
             <ObjectPageHeader
                 navigationLabel="Bagian Transfer Outlet"
-                backLink={<Link to="/outlet/item-stock" search={OUTLET_TRANSFER_TAB_SEARCH}><ObjectPageBackLink>Kembali ke Stok Item Outlet</ObjectPageBackLink></Link>}
+                backLink={<Link to="/outlet/stock" search={OUTLET_TRANSFER_TAB_SEARCH}><ObjectPageBackLink>Kembali ke Stok Item Outlet</ObjectPageBackLink></Link>}
                 title={transfer.document_number}
                 statuses={<StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill>}
                 subtitle={`${ends.source.name} → ${ends.destination.name}${direction ? ` · ${OUTLET_DIRECTION_LABELS[direction]}` : ""}`}
@@ -134,7 +134,7 @@ export function OutletTransferDetail({ slug }: { slug: string }) {
                 actions={(
                     <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 md:w-auto">
                         <Can perm={PERMISSIONS.outlet.itemStockTransfer}>
-                            {isReturnDraft && <Button size="sm" variant="outline" asChild><Link to="/outlet/item-stock/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button>}
+                            {isReturnDraft && <Button size="sm" variant="outline" asChild><Link to="/outlet/stock/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button>}
                             {isReturnDraft && hasReducibleReservation(transfer.items) && <Button size="sm" variant="outline" onClick={() => setReduceOpen(true)}>Kurangi reservasi</Button>}
                             {isReturnDraft && <Button size="sm" variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button>}
                             {isReturnDraft && <Button size="sm" onClick={() => { setSendRefusal(null); setDialog("send"); }}>Kirim</Button>}

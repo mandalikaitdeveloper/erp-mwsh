@@ -88,7 +88,7 @@ export function OutletDetail({ slug }: { slug: string }) {
                         )}
                         {stockLinkSlug && (
                             <Button asChild variant="outline" size="sm" className="self-start">
-                                <Link to="/outlet/item-stock" search={{ outlet: stockLinkSlug }}>
+                                <Link to="/outlet/stock" search={{ outlet: stockLinkSlug }}>
                                     Lihat Stok
                                 </Link>
                             </Button>

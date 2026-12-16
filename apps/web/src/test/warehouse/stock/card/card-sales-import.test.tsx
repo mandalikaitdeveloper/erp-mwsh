@@ -33,7 +33,7 @@ describe("Kartu Stok of an outlet, reference of a sales import (BR96)", () => {
         renderScreen();
         const row = screen.getByRole("row", { name: /Penjualan outlet/ });
         const link = within(row).getByRole("link", { name: "IPO-202612-00001" });
-        expect(link.getAttribute("href")).toBe("/outlet/item-stock/sales-import/ipo-202612-00001");
+        expect(link.getAttribute("href")).toBe("/outlet/stock/sales-import/ipo-202612-00001");
         expect(within(row).getByText("Tanggal Penjualan 05 Des 2026")).toBeTruthy();
     });
 

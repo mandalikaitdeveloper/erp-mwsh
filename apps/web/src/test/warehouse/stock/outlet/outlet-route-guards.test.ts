@@ -3,16 +3,16 @@ import { QueryClient } from "@tanstack/react-query";
 import { isRedirect } from "@tanstack/react-router";
 import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
-import { Route as ListRoute } from "@/app/(application)/outlet/item-stock/index";
-import { Route as CardRoute } from "@/app/(application)/outlet/item-stock/$itemId";
-import { Route as ConditionRoute } from "@/app/(application)/outlet/item-stock/condition/$slug";
-import { Route as NewReturnRoute } from "@/app/(application)/outlet/item-stock/transfer/new";
-import { Route as TransferRoute } from "@/app/(application)/outlet/item-stock/transfer/$slug/index";
-import { Route as EditReturnRoute } from "@/app/(application)/outlet/item-stock/transfer/$slug/edit";
+import { Route as ListRoute } from "@/app/(application)/outlet/stock/index";
+import { Route as CardRoute } from "@/app/(application)/outlet/stock/$itemId";
+import { Route as ConditionRoute } from "@/app/(application)/outlet/stock/condition/$slug";
+import { Route as NewReturnRoute } from "@/app/(application)/outlet/stock/transfer/new";
+import { Route as TransferRoute } from "@/app/(application)/outlet/stock/transfer/$slug/index";
+import { Route as EditReturnRoute } from "@/app/(application)/outlet/stock/transfer/$slug/edit";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 
-// CODE review fe r1, a-F1 (FQ04): each route under /outlet/item-stock has a guard test. The key follows the screen:
+// CODE review fe r1, a-F1 (FQ04): each route under /outlet/stock has a guard test. The key follows the screen:
 // the read key opens a page; the transfer key opens the form that changes a Retur draft (FS01, the API is the authority).
 const { itemStockRead: read, itemStockTransfer: transfer } = PERMISSIONS.outlet;
 

@@ -71,7 +71,7 @@ describe("Stok Item Outlet, tab Transfer", () => {
         const cells = within(kiriman).getAllByRole("cell").map((cell) => cell.textContent);
         expect(cells.slice(0, 5)).toEqual(["TRF-2612-0007", "Kiriman", "Pusat SBY", "Outlet Tunjungan Plaza", "Dalam Perjalanan"]);
         expect(within(screen.getByRole("row", { name: /TRF-2612-0008/ })).getByText("Retur")).toBeTruthy();
-        expect(screen.getByRole("link", { name: "TRF-2612-0007" }).getAttribute("href")).toBe("/outlet/item-stock/transfer/trf-0007");
+        expect(screen.getByRole("link", { name: "TRF-2612-0007" }).getAttribute("href")).toBe("/outlet/stock/transfer/trf-0007");
     });
 
     it("shows Buat Retur as the one primary action only with the transfer key", () => {
@@ -80,7 +80,7 @@ describe("Stok Item Outlet, tab Transfer", () => {
         cleanup();
         api.granted = new Set([PERMISSIONS.outlet.itemStockRead, PERMISSIONS.outlet.itemStockTransfer]);
         renderTab();
-        expect(screen.getByRole("link", { name: "Buat Retur" }).getAttribute("href")).toBe("/outlet/item-stock/transfer/new");
+        expect(screen.getByRole("link", { name: "Buat Retur" }).getAttribute("href")).toBe("/outlet/stock/transfer/new");
     });
 
     it("filters by direction and writes the filter into the URL with the page back to 1", async () => {

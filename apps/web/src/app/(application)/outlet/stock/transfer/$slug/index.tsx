@@ -5,7 +5,7 @@ import { TransferRouteError } from "@/features/warehouse/transfer/components/tra
 import { transferQueries } from "@/features/warehouse/transfer/transfer.queries";
 import { PERMISSIONS } from "@/shared/permissions";
 
-export const Route = createFileRoute("/(application)/outlet/item-stock/transfer/$slug/")({
+export const Route = createFileRoute("/(application)/outlet/stock/transfer/$slug/")({
     // The page needs the read key; its actions need the transfer key (FS01, the API is the authority).
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.itemStockRead),
     loader: ({ context, params }) => context.queryClient.query({ ...transferQueries.detail(params.slug), staleTime: "static" }),

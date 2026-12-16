@@ -6,7 +6,6 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 import { outletQueries } from "@/features/outlet/outlet.queries";
-import { outletStockQueries } from "@/features/outlet/stock/stock.queries";
 import { viewQueries } from "@/features/outlet/view/view.queries";
 import { loaderOutcome, recordingQueryClient } from "@/test/lib/loader-probe";
 
@@ -17,7 +16,6 @@ import { Route as OutletListRoute } from "@/app/(application)/outlet/index";
 import { Route as OutletDetailRoute } from "@/app/(application)/outlet/$slug/index";
 import { Route as BardatRoute } from "@/app/(application)/outlet/bardat/index";
 import { Route as SalesRoute } from "@/app/(application)/outlet/sales/index";
-import { Route as OutletStockRoute } from "@/app/(application)/outlet/stock/index";
 
 type Store = ReturnType<typeof createStore>;
 type LoaderRoute = { options: { loader?: unknown; validateSearch?: unknown; pendingComponent?: unknown; errorComponent?: unknown } };
@@ -66,29 +64,6 @@ describe("Outlet list loader (route 22)", () => {
         expect(queryClient.queries).toHaveLength(1);
         expect(queryClient.queries[0]?.queryKey).toEqual(outletQueries.list(search).queryKey);
         expect(queryClient.queries[0]?.staleTime).toBe("static");
-    });
-});
-
-describe("Outlet stock list loader (route 24)", () => {
-    it("starts the stock list query for the user and returns at once", async () => {
-        const queryClient = recordingQueryClient();
-        const search = validate(OutletStockRoute, { search: "alpha" }) as Parameters<typeof outletStockQueries.list>[1];
-
-        const outcome = await loaderOutcome(() => runLoader(OutletStockRoute, { queryClient, store: makeStore(makeUser([])), search }));
-
-        expect(outcome).toBe("resolved");
-        expect(queryClient.queries).toHaveLength(1);
-        expect(queryClient.queries[0]?.queryKey).toEqual(outletStockQueries.list("u1", search).queryKey);
-        expect(queryClient.queries[0]?.staleTime).toBe("static");
-    });
-
-    it("starts no query without a user (BR4: the key needs the user id)", async () => {
-        const queryClient = recordingQueryClient();
-        const search = validate(OutletStockRoute, {});
-
-        await runLoader(OutletStockRoute, { queryClient, store: makeStore(null), search });
-
-        expect(queryClient.queries).toHaveLength(0);
     });
 });
 

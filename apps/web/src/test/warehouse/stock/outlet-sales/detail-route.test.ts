@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
-import { Route } from "@/app/(application)/outlet/item-stock/sales-import/$slug";
+import { Route } from "@/app/(application)/outlet/stock/sales-import/$slug";
 
 const { itemStockRead, itemStockSalesImport, itemStockTransfer, itemStockWrite } = PERMISSIONS.outlet;
 
