@@ -30,9 +30,14 @@ const row = (over: Record<string, unknown> = {}) => ({
     ...over,
 });
 
+const REF = "upw-ref";
+
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: REF } });
+    await prisma.unit.deleteMany({ where: { slug: REF } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: 9942 } });
 }
 
 async function preparedWithInvalid() {
@@ -57,7 +62,12 @@ function sessionFor(prepared: Awaited<ReturnType<typeof prepareUpload>>, uploadI
 beforeAll(async () => {
     await cleanup();
     await prisma.outlet.create({ data: { code: OUT, slug: "upw-out", name: "Preview Outlet" } });
-    await prisma.finishGood.create({ data: { code: FG, slug: "upw-fg", name: "Preview FG" } });
+    const [category, unit, size] = await Promise.all([
+        prisma.itemCategory.upsert({ where: { slug: REF }, update: {}, create: { slug: REF, name: "UPW REF" } }),
+        prisma.unit.upsert({ where: { slug: REF }, update: {}, create: { slug: REF, name: "UPW REF UNIT" } }),
+        prisma.finishGoodSize.upsert({ where: { size: 9942 }, update: {}, create: { size: 9942 } }),
+    ]);
+    await prisma.item.create({ data: { sku: FG, type: "FG", name: "Preview FG", category_id: category.id, unit_id: unit.id, size_id: size.id, gender: "WOMEN", updated_by: PREFIX } });
 });
 
 afterAll(cleanup);

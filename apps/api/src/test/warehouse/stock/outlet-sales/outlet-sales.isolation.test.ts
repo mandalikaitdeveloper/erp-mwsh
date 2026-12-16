@@ -10,7 +10,8 @@ import { redisClient } from "../../../../config/redis.js";
 import { detail as safetyStockDetail } from "../../../../modules/application/outlet/safety-stock/safety-stock.service.js";
 import { preview as oldUploadPreview } from "../../../../modules/application/outlet/upload/upload.service.js";
 import { previewSessionKey } from "../../../../modules/application/outlet/upload/upload.shared.js";
-import { cleanupSalesImport, clearSalesImportRedis, codeOf, postGoodAt, postSalesImportThroughWorker, seedFgItems, seedOutlets } from "./outlet-sales.fixture.js";
+import { newItem } from "../stock.fixture.js";
+import { cleanupSalesImport,clearSalesImportRedis, codeOf, postGoodAt, postSalesImportThroughWorker, seedFgItems, seedOutlets } from "./outlet-sales.fixture.js";
 
 // S7g isolation (README BR95, AC176; review r1 PLAN F1). The item sales import feeds no old stock, no old sales JSON file, and no
 // outlet safety stock. Each side is read from its own storage before and after the import, so a write that crosses over fails the test.
@@ -63,6 +64,9 @@ beforeEach(async () => {
     await clearSalesImportRedis();
     outlets = await seedOutlets(P, ["tp", "gc"]);
     items = await seedFgItems(P, ["GOR-30"]);
+    // After T7 the old upload reads FG items by SKU: an FG item with the SKU OLD_FG lets the old preview match its rows.
+    await prisma.item.deleteMany({ where: { sku: OLD_FG } });
+    await newItem("FG", OLD_FG, "OSI old FG item");
     await postGoodAt(outlets.tp!.id, items["GOR-30"]!, 10);
     await postGoodAt(outlets.gc!.id, items["GOR-30"]!, 5);
     // The old FG has its own code and its own stock rows at the outlet (BR21: no link to the item).
@@ -75,6 +79,7 @@ beforeEach(async () => {
 });
 afterAll(async () => {
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: P.toUpperCase() } } });
+    await prisma.item.deleteMany({ where: { sku: OLD_FG } });
     await cleanupSalesImport(P);
     await clearSalesImportRedis();
     if (previousRoot === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;

@@ -40,7 +40,7 @@ async function cleanup() {
 beforeAll(async () => {
     tokens.super = await token(ALL_PERMS, true, TEST_SUPERADMIN_ID);
     tokens.none = await token([]);
-    tokens.outletRead = await token([PERMISSIONS.outlet.stockRead, PERMISSIONS.inventory.fgStockRead]);
+    tokens.outletRead = await token([PERMISSIONS.outlet.read, PERMISSIONS.inventory.fgStockRead]);
     tokens.rejectOnly = await token([PERMISSIONS.inventory.fgStockReject]);
     tokens.reverseOnly = await token([PERMISSIONS.inventory.fgStockRead, PERMISSIONS.inventory.fgStockReverseReject]);
     tokens.readNoReject = await token(ALL_PERMS.filter((key) => key !== PERMISSIONS.inventory.fgStockReject));

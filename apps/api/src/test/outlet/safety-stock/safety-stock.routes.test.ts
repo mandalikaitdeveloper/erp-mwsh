@@ -59,7 +59,12 @@ beforeAll(async () => {
     await mkdir(join(root, "sales"));
     await writeFile(join(root, "sales/2026-11.json"), JSON.stringify(rows));
     await prisma.outlet.create({ data: { code: `${prefix}A`, slug: "ossr-a", name: "Toko Rute" } });
-    await prisma.finishGood.create({ data: { code: `${prefix}FG-1`, slug: "ossr-fg-1", name: "FG Rute", status: "ACTIVE" } });
+    const [category, unit, size] = await Promise.all([
+        prisma.itemCategory.upsert({ where: { slug: "ossr-ref" }, update: {}, create: { slug: "ossr-ref", name: "OSSR REF" } }),
+        prisma.unit.upsert({ where: { slug: "ossr-ref" }, update: {}, create: { slug: "ossr-ref", name: "OSSR REF UNIT" } }),
+        prisma.finishGoodSize.upsert({ where: { size: 9945 }, update: {}, create: { size: 9945 } }),
+    ]);
+    await prisma.item.create({ data: { sku: `${prefix}FG-1`, type: "FG", name: "FG Rute", category_id: category.id, unit_id: unit.id, size_id: size.id, gender: "WOMEN", updated_by: prefix } });
     sales = await token(["outlet:sales:read"]);
     upload = await token(["outlet:sales:upload", "outlet:bardat:upload"]);
     bardat = await token(["outlet:bardat:read"]);
@@ -69,7 +74,10 @@ afterAll(async () => {
     if (previousRoot === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
     else process.env.OUTLET_JSON_STORAGE_DIR = previousRoot;
     await prisma.outlet.deleteMany({ where: { code: { startsWith: prefix } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: prefix } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: "ossr-ref" } });
+    await prisma.unit.deleteMany({ where: { slug: "ossr-ref" } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: 9945 } });
     await rm(root, { recursive: true, force: true });
 });
 
@@ -84,6 +92,14 @@ test("both endpoints require outlet:sales:read: anonymous 401, upload-only and b
 test("invalid query is rejected with 422 for unsupported levels, empty status and bad months", async () => {
     for (const query of ["month=11&year=2026&service_level=82", "month=13&year=2026", "month=11&year=2026&status=", "month=11&year=2026&take=101"]) {
         expect((await get(`?${query}`, sales)).status).toBe(422);
+    }
+});
+
+test("AC8: a status outside the item statuses is rejected with 422 on both endpoints", async () => {
+    for (const path of ["", "/summary"]) {
+        for (const status of ["FAVOURITE", "PENDING", "ACTIVE,FAVOURITE"]) {
+            expect((await get(`${path}?month=11&year=2026&status=${status}`, sales)).status).toBe(422);
+        }
     }
 });
 
