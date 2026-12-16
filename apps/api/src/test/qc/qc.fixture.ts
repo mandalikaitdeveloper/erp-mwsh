@@ -48,11 +48,15 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.purchaseRejectFollowup.deleteMany();
         await tx.qCIncomingCorrection.deleteMany();
         // The sampling guards refuse a row delete, and a plan row restricts its decision (plan N2, data.md → Data rules).
+        // The count lines do the same with their count (lot-inspection data.md → I10).
         // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision delete.
         await tx.$executeRaw`
             TRUNCATE TABLE "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
-              "qc_sampling_standard_events", "qc_sampling_standards"`;
+              "qc_sampling_standard_events", "qc_sampling_standards",
+              "qc_count_box_findings", "qc_count_box_lines"`;
         await tx.qCDecision.deleteMany();
+        // A count difference restricts its count (L290). The notifications of payments stay.
+        await tx.notification.deleteMany({ where: { count_id: { not: null } } });
         await tx.qCCount.deleteMany();
         await tx.qCLot.deleteMany();
         await tx.qCIncomingItem.deleteMany();
@@ -176,6 +180,28 @@ export const seedCountCorrection = async (
         },
     });
     return { incoming_id: incoming.id, lot_id: lot.id, count_id: count.id, correction_id: correction.id };
+};
+
+/** Adds one baris isi with one baris temuan to a seeded count. The rows refuse a delete: run `cleanupQcRows` after it. */
+export const seedCountBoxes = async (countId: string): Promise<void> => {
+    await prisma.qCCountBoxLine.create({
+        data: { count_id: countId, position: 1, box_content_qty: 30, box_count: 3, findings: { create: { position: 1, box_count: 1, content_qty: 28 } } },
+    });
+};
+
+/** Adds the count-difference notification of one account to a seeded count (lot-inspection BR34). Returns its slug. */
+export const seedCountNotification = async (input: {
+    count_id: string; po_id: string; account_id: string; category?: string; slug?: string; created_at?: Date;
+}): Promise<string> => {
+    const row = await prisma.notification.create({
+        data: {
+            slug: input.slug ?? `ntf-qc-${crypto.randomUUID()}`, account_id: input.account_id, type: "QC_COUNT_DIFFERENCE",
+            po_id: input.po_id, count_id: input.count_id, category: input.category ?? "LOCAL",
+            ...(input.created_at && { created_at: input.created_at }),
+        },
+        select: { slug: true },
+    });
+    return row.slug;
 };
 
 /** Reverses one seeded count correction once through a COUNT Incoming correction. */

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
-import { resetDatabase } from "./setup.js";
+import { seedDecisionFixture } from "./qc/sampling-standard/sampling-standard.fixture.js";
+import { seedCountBoxes, seedCountNotification } from "./qc/qc.fixture.js";
+import { resetDatabase, TEST_STAFF_ID } from "./setup.js";
 
 describe("resetDatabase", () => {
     test("removes anchor groups and their items before the raw materials they restrict", async () => {
@@ -129,6 +131,21 @@ describe("resetDatabase", () => {
         expect(await prisma.stockTransferItem.count()).toBe(0);
         expect(await prisma.stockTransfer.count()).toBe(0);
         expect(await prisma.rawMaterial.count({ where: { barcode: "RESET-TRF-RM" } })).toBe(0);
+    });
+
+    test("removes a QC count with its baris isi, its baris temuan, and its notification", async () => {
+        const fixture = await seedDecisionFixture();
+        const count = await prisma.qCCount.findFirstOrThrow({ where: { lot_id: fixture.lot_id }, select: { id: true } });
+        await seedCountBoxes(count.id);
+        await seedCountNotification({ count_id: count.id, po_id: fixture.po_id, account_id: TEST_STAFF_ID });
+
+        await resetDatabase();
+
+        expect(await prisma.qCCountBoxFinding.count()).toBe(0);
+        expect(await prisma.qCCountBoxLine.count()).toBe(0);
+        expect(await prisma.notification.count()).toBe(0);
+        expect(await prisma.qCCount.count()).toBe(0);
+        expect(await prisma.purchaseOrder.count()).toBe(0);
     });
 
     test("puts the singleton forecast settings back to the schema defaults", async () => {
