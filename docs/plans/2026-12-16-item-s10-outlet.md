@@ -100,7 +100,7 @@ rows; they do not edit the ledger.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution). Start bundle approved by the user on 2026-12-16 with "Lanjut hingga push pr" after the DESIGN (r3) and PLAN (r2) reviews closed APPROVED; read as approval of the module docs and this plan, mode 1, and the roster of 2026-12-16 (memory rule: "hingga PR push" = no further questions)
 - Transport: `orca` (Orca chat session: parent `orca-provider-exec`, `orca status` app running, 2026-12-16)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
@@ -123,9 +123,10 @@ rows; they do not edit the ledger.
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #83
+- Phase issues: SA #968 (closed at the SA hand-off), ARC #969, BE #970, FE #971, QA #972
+- Issues: contract #973, be #974, fe #975, docs #976
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`)
 
 ## Ledger
 
@@ -137,3 +138,6 @@ rows; they do not edit the ledger.
 | DESIGN r3 | – | codex:gpt-6-luna low (Orca) | `27a3c1585` | delta round, dispatch `ctx_45d72d091d71` | 0 | APPROVED (`docs/reviews/2026-12-16-item-s10-design-r3.md`) |
 | self-review ARC | – | claude:claude-opus-5-5 | `27a3c1585` | plan checklist, `plan-checks.md` greps (N1, N3), `bun run check:workflow`, board render | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; ownership rows disjoint; BR1–BR13 and AC1–AC18 mapped (AC17 in T16, AC18 by the unchanged S8 suite in the final verify); `check:workflow` 0 error |
 | PLAN r1 | – | codex:gpt-6-luna low (Orca, 2 slices) | `fe4fa821e` | run `run_80da7ba40561` | 0 | PA REVISE, PB REVISE; 2 accepted, 1 rejected with evidence (`docs/reviews/2026-12-16-item-s10-plan-r1.md`) |
+| PLAN r2 | – | codex:gpt-6-luna low (Orca) | `3582f0d9d` | delta round, dispatch `ctx_94af11135c6e` | 0 | APPROVED (`docs/reviews/2026-12-16-item-s10-plan-r2.md`) |
+| start bundle | – | user | `3582f0d9d` | "Lanjut hingga push pr" | – | Design and plan approved, mode 1; GitHub milestone #83, issues #968–#976 |
+| O3 readiness | – | claude:claude-opus-5-5 | – | probes table `docs/testing/agent-transport-probes.md` rows 2026-12-16 (Sonnet Orca), 2026-12-05 (AGY Orca reviewer); Codex luna in use this run | 0 | No new probe needed; Redis 6382 started; DBs `flamboyan_s10_{contract,be}` and `_test` created |
