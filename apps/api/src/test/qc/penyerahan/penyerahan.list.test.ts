@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { Client } from "pg";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
     QueryQCPenyerahanLotSchema,
     QueryQCPenyerahanSchema,
@@ -10,6 +9,7 @@ import {
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
+import { statementsOf } from "../../fixtures/statements.js";
 import { seedBaFiles, seedDecisionCorrection, seedHold } from "../incoming/incoming.decision-place.fixture.js";
 import { cleanupQcIncoming, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
@@ -29,16 +29,6 @@ const numbersOf = async (query: Record<string, string> = {}, actor = SYSTEM_ACTO
 /** The newest decision of a lot gets this time, so the order does not follow the insert order. */
 const decidedAt = (lot: WaitingLot, time: string) => prisma.$executeRaw`
     UPDATE qc_decisions SET created_at = ${new Date(time)} WHERE lot_id = ${lot.lotId}::uuid`;
-
-const queriesOf = async (run: () => Promise<unknown>): Promise<number> => {
-    const spy = spyOn(Client.prototype, "query");
-    try {
-        await run();
-        return spy.mock.calls.length;
-    } finally {
-        spy.mockRestore();
-    }
-};
 
 describe("Siap Diserahkan", () => {
     test("AC12: a HOLD lot and a RELEASE lot with GOOD left are listed; a REJECT lot and an undecided lot are not", async () => {
@@ -211,9 +201,9 @@ test("D09: each read uses the same number of queries for one row and for three",
     const first = await seedWaitingLot({ qty: 10, good: 10 });
     const document = await seedDocument([first]);
     const reads = async (slug: string) => ({
-        lots: await queriesOf(() => lotsOf()),
-        documents: await queriesOf(() => documentsOf()),
-        detail: await queriesOf(() => penyerahanService.detail(slug, SYSTEM_ACTOR)),
+        lots: await statementsOf(() => lotsOf()),
+        documents: await statementsOf(() => documentsOf()),
+        detail: await statementsOf(() => penyerahanService.detail(slug, SYSTEM_ACTOR)),
     });
     const single = await reads(document.slug);
     const more = [await seedWaitingLot({ qty: 10, good: 10, beside: first }), await seedHeldLot({ qty: 10 })];

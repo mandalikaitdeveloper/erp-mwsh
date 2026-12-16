@@ -2,10 +2,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
-import * as stockLedger from "../../../lib/stock-ledger.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { statementsOf } from "../../fixtures/statements.js";
 import { lotState } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { countBody, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
@@ -65,21 +65,15 @@ describe("samples of a decision", () => {
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 0, issued: 997 });
     });
 
-    test("D09: ten samples take one posting and one lot change, and each one has its own posting group that QC can reverse alone", async () => {
+    test("ten samples change the lot once, and each one has its own posting group that QC can reverse alone", async () => {
         const lot = await seedSampledLot(observer);
         const lotRow = () => prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } });
         const before = await lotRow();
         const quantities = Array.from({ length: 10 }, (_, index) => index + 1);
         const request = await requestOf(lot, { ...AC44, samples: quantities.map((qty) => sampleOf(qty)) });
-        const post = spyOn(stockLedger, "postStockEntries");
-        try {
-            await decide(lot, request);
-            // One posting of the decision, and one of all its samples.
-            expect(post.mock.calls.map(([, entries]) => entries.length)).toEqual([3, 10]);
-        } finally {
-            post.mockRestore();
-        }
+        await decide(lot, request);
 
+        // One change of the lot by the decision, and one by all its samples.
         expect((await lotRow()).version).toBe(before.version + 2);
         const issues = await issuesOf((await decisionsOf(lot.lot_ids[0]!))[0]!.id);
         expect(issues.map((issue) => Number(issue.items[0]!.issued_qty))).toEqual(quantities);
@@ -95,6 +89,17 @@ describe("samples of a decision", () => {
         expect((await issuesOf(issues[0]!.decision_id!)).map((issue) => issue.status)).toEqual(quantities.map((qty) => (qty === 4 ? "REVERSED" : "POSTED")));
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 946, issued: 51 });
         expect(await balanceOf(lot.rm_ids[0]!, lot.qc_warehouse_id, "GOOD", jakartaPeriod())).toBe(946);
+    });
+
+    test("D09 T09: ten samples take as many statements as two", async () => {
+        const statements: number[] = [];
+        for (const count of [2, 10]) {
+            await cleanupPlanIncoming();
+            const lot = await seedSampledLot(observer);
+            const request = await requestOf(lot, { ...AC44, samples: Array.from({ length: count }, () => sampleOf(1)) });
+            statements.push(await statementsOf(() => decide(lot, request)));
+        }
+        expect(statements[1]).toBe(statements[0]!);
     });
 
     test("N6: a decision that waits for its numbers holds no stock row yet", async () => {
