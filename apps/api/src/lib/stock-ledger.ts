@@ -15,6 +15,8 @@ export type StockPostingEntry = {
     delta: Prisma.Decimal.Value;
     // Movement idempotency key of this entry; requires context.idempotency_scope.
     idempotency_key?: string;
+    // One posting can write several documents: this entry then has the group and the reason of its own document.
+    document?: { posting_group_id: string; reason: string };
 };
 
 // "allow" lets only an FG GOOD balance go negative (integration stock documents, BR11).
@@ -408,8 +410,8 @@ async function insertMovements(
                 qty: delta.abs(),
                 qty_before: before,
                 qty_after: after,
-                reason: context.reason,
-                posting_group_id: context.posting_group_id,
+                reason: entry.document?.reason ?? context.reason,
+                posting_group_id: entry.document?.posting_group_id ?? context.posting_group_id,
                 condition_document_id: context.condition_document_id ?? null,
                 correction_of_id: context.correction_of_id ?? null,
                 idempotency_scope: context.idempotency_scope ?? context.idempotency?.scope ?? null,

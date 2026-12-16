@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
+import * as stockLedger from "../../../lib/stock-ledger.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -62,6 +63,38 @@ describe("samples of a decision", () => {
         const lot = await seedSampledLot(observer);
         await decide(lot, await requestOf(lot, { ...AC44, samples: [sampleOf(990), sampleOf(7)] }));
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 0, issued: 997 });
+    });
+
+    test("D09: ten samples take one posting and one lot change, and each one has its own posting group that QC can reverse alone", async () => {
+        const lot = await seedSampledLot(observer);
+        const lotRow = () => prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } });
+        const before = await lotRow();
+        const quantities = Array.from({ length: 10 }, (_, index) => index + 1);
+        const request = await requestOf(lot, { ...AC44, samples: quantities.map((qty) => sampleOf(qty)) });
+        const post = spyOn(stockLedger, "postStockEntries");
+        try {
+            await decide(lot, request);
+            // One posting of the decision, and one of all its samples.
+            expect(post.mock.calls.map(([, entries]) => entries.length)).toEqual([3, 10]);
+        } finally {
+            post.mockRestore();
+        }
+
+        expect((await lotRow()).version).toBe(before.version + 2);
+        const issues = await issuesOf((await decisionsOf(lot.lot_ids[0]!))[0]!.id);
+        expect(issues.map((issue) => Number(issue.items[0]!.issued_qty))).toEqual(quantities);
+        const events = await prisma.qCAuditEvent.findMany({ where: { event_type: "ISSUE_POSTED", issue_id: { in: issues.map((issue) => issue.id) } } });
+        const groupOf = new Map(events.map((event) => [event.issue_id, event.posting_group_id!]));
+        expect(new Set(groupOf.values()).size).toBe(10);
+        const movements = await prisma.stockMovement.findMany({ where: { posting_group_id: { in: [...groupOf.values()] } } });
+        expect(issues.map((issue) => movements.filter((row) => row.posting_group_id === groupOf.get(issue.id)).map((row) => [row.type, Number(row.qty), row.reason])))
+            .toEqual(issues.map((issue, index) => [["OUT", index + 1, `QC Goods Issue ${issue.issue_number}`]]));
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 942, issued: 55 });
+
+        await reverseIssue(issues[3]!);
+        expect((await issuesOf(issues[0]!.decision_id!)).map((issue) => issue.status)).toEqual(quantities.map((qty) => (qty === 4 ? "REVERSED" : "POSTED")));
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 946, issued: 51 });
+        expect(await balanceOf(lot.rm_ids[0]!, lot.qc_warehouse_id, "GOOD", jakartaPeriod())).toBe(946);
     });
 
     test("N6: a decision that waits for its numbers holds no stock row yet", async () => {

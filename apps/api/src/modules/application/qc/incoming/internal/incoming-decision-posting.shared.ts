@@ -3,7 +3,7 @@ import { lotQualityStatus, type LotDecision } from "@erp/shared/qc/incoming/deci
 import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
 import { postDirectStock, storedFgs } from "../../internal/direct-stock.shared.js";
 import type { StoredFgs } from "../../internal/fg-pair.shared.js";
-import { destinationTargets, ledgerEntry, postGoodsIssue } from "../../internal/goods-issue.shared.js";
+import { destinationTargets, ledgerEntry, postGoodsIssueBatch } from "../../internal/goods-issue.shared.js";
 import { toQty, type BusinessDate, type LockedLot, type QCActor, type QCClient } from "../../internal/qc.shared.js";
 import { invalidQcWarehouse } from "./incoming-arrival.shared.js";
 import { loadDecisionHistory } from "./incoming-decision-rules.shared.js";
@@ -69,22 +69,20 @@ export type DecisionSample = { purpose: QCIssuePurpose; recipient_name: string; 
 
 /**
  * One permanent Goods Issue per sample of "Permintaan Sampel" (BR54, BR55), in the transaction of the decision. `lot` is the lot
- * after the decision. The caller took the numbers before its first posting (N6). The samples are at most 10, and each one is its
- * own document with its own posting group, so the writer runs once per sample (D09 exemption, plan note N17).
+ * after the decision. The caller took the numbers before its first posting (N6). One batch writes all samples, and each one is
+ * its own document with its own posting group.
  */
 export async function postDecisionSamples(
     tx: QCClient, lot: LockedLot, samples: readonly DecisionSample[],
     { numbers, decision_id, occurredOn, actor }: { numbers: readonly string[]; decision_id: string; occurredOn: BusinessDate; actor: QCActor },
 ): Promise<void> {
-    let current = lot;
-    for (const [index, sample] of samples.entries()) {
-        const qty = new Prisma.Decimal(sample.qty);
-        await postGoodsIssue(tx, {
+    if (samples.length === 0) return;
+    await postGoodsIssueBatch(tx, samples.map((sample, index) => ({
+        document: {
             issue_number: numbers[index]!, decision_id, type: "CONSUMPTION", purpose: sample.purpose, purpose_detail: sample.purpose_detail,
             occurred_on: occurredOn.date, recipient_name: sample.recipient_name, custodian_location: null, due_date: null,
             reason: `Permintaan sampel dari keputusan lot ${lot.lot_code}`, notes: null,
-        }, [{ lot: current, expected_version: current.version, source_condition: "GOOD", qty }], { period: occurredOn.period, actor });
-        // The writer moved the GOOD of this locked lot and raised its version.
-        current = { ...current, good_qty: current.good_qty.minus(qty), version: current.version + 1 };
-    }
+        },
+        lines: [{ lot, expected_version: lot.version, source_condition: "GOOD", qty: new Prisma.Decimal(sample.qty) }],
+    })), { period: occurredOn.period, actor });
 }

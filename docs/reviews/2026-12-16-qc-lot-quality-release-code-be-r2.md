@@ -13,6 +13,7 @@ Every accepted finding of round 1 is closed. The delta has no new defect.
 
 ## The last finding
 
-- **r2a-1, r2b-1 (medium, D09), both the old be3-1:** `incoming-decision-posting.shared.ts:80` awaits `postGoodsIssue` once per sample.
+- **r2a-1, r2b-1 (medium, D09), both the old be3-1:** `incoming-decision-posting.shared.ts:80` awaited `postGoodsIssue` once per sample.
   BR55 gives each sample its own document and posting group, so each one can be reversed alone. A decision has at most 10 samples.
-  The reviewer (r2b) accepts an explicit exemption from D09 as an answer. The user approved it on 2026-12-16 (plan note N17). Closed.
+  Accepted and fixed: one batch writes all samples, and each one keeps its document and posting group (plan note N17).
+  The new test failed before the fix: ten samples made ten postings, and now they make one.

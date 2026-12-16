@@ -123,18 +123,23 @@ export type GoodsIssueDocument = {
 };
 export type GoodsIssueLine = { lot: LockedLot; expected_version: number; source_condition: StockCondition; qty: Prisma.Decimal };
 
+export type GoodsIssueInput = { document: GoodsIssueDocument; lines: readonly GoodsIssueLine[] };
+
 /**
- * Checks the lines, posts their stock, and writes the Goods Issue with its items, the lot balances, and its audit event.
+ * Checks the lines, posts their stock, and writes each Goods Issue with its items, the lot balances, and its audit event.
+ * One call writes every document with one statement per table (D09), and each document has its own posting group, so that it can
+ * be reversed alone. All lines take their stock from one warehouse. A lot raises its version once per call.
  * The caller refreshes the status of the Incoming documents.
  */
-export async function postGoodsIssue(
+async function postGoodsIssues(
     tx: QCClient,
-    document: GoodsIssueDocument,
-    lines: readonly GoodsIssueLine[],
+    issues: readonly GoodsIssueInput[],
     context: { period: Date; actor: QCActor; idempotency?: QCIdempotency },
-): Promise<{ id: string }> {
+): Promise<Array<{ id: string }>> {
     const { actor, period } = context;
+    const lines = issues.flatMap((issue) => issue.lines);
     const targets = await destinationTargets(tx, lines.map(({ lot }) => lot));
+    const taken = new Map<string, Prisma.Decimal>();
     for (const { lot, expected_version, source_condition, qty } of lines) {
         const target = targets.get(lot.id);
         // A4: a DIRECT lot issues GOOD only; its undecided quantity waits for the QC decision.
@@ -147,10 +152,14 @@ export async function postGoodsIssue(
         if (lot.version !== expected_version) throw staleVersion();
         // Kertas Tester (FG lot) rule: an FG lot moves in whole units only.
         assertFgWholeQuantities(destinationKind(lot), [qty]);
-        if (qty.gt(freeOf(lot, source_condition))) {
+        // The documents of one call can take from the same balance, so the check adds them up.
+        const key = `${lot.id}|${source_condition}`;
+        const total = (taken.get(key) ?? ZERO).plus(qty);
+        taken.set(key, total);
+        if (total.gt(freeOf(lot, source_condition))) {
             throw insufficientBalance(target ? DIRECT_STOCK_SHORT_MESSAGE : `Saldo ${source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);
         }
-        if (source_condition === "HOLD") assertHoldRemains(lot, qty);
+        if (source_condition === "HOLD") assertHoldRemains(lot, total);
     }
     if (targets.size > 0) {
         // A Goods Issue at a destination takes GOOD from one warehouse; the header keeps the QC warehouse of its first lot.
@@ -159,38 +168,53 @@ export async function postGoodsIssue(
     } else if (new Set(lines.map((line) => line.lot.qc_warehouse_id)).size !== 1) {
         throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang QC");
     }
-    const qcWarehouseId = lines[0]!.lot.qc_warehouse_id;
+    if (targets.size === 0) await assertQcWarehouse(tx, lines[0]!.lot.qc_warehouse_id);
 
-    if (targets.size === 0) await assertQcWarehouse(tx, qcWarehouseId);
-    const postingGroupId = crypto.randomUUID();
-    const entries = lines.map(({ lot, source_condition, qty }) => ledgerEntry(lot, source_condition, period, qty.negated(), targets));
-    const ledgerContext = { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Goods Issue ${document.issue_number}` };
+    const rows = issues.map((issue) => ({
+        ...issue,
+        id: crypto.randomUUID(),
+        qc_warehouse_id: issue.lines[0]!.lot.qc_warehouse_id,
+        posting: { posting_group_id: crypto.randomUUID(), reason: `QC Goods Issue ${issue.document.issue_number}` },
+    }));
+    const entries = rows.flatMap(({ lines: own, posting }) => own.map(({ lot, source_condition, qty }) => ({
+        ...ledgerEntry(lot, source_condition, period, qty.negated(), targets), document: posting,
+    })));
+    const ledgerContext = { ...rows[0]!.posting, actor: actor.email };
     if (targets.size > 0) await postDirectStock(tx, entries, ledgerContext);
     else await postStockEntries(tx, entries, ledgerContext);
-    const issue = await tx.qCIssue.create({
-        data: {
-            ...document,
-            slug: `qcg-${crypto.randomUUID()}`,
-            qc_warehouse_id: qcWarehouseId,
-            created_by: actor.email,
-            created_by_id: actor.id,
-        },
-        select: { id: true },
-    });
-    await tx.qCIssueItem.createMany({
-        data: lines.map(({ lot, source_condition, qty }) => ({
-            slug: `qcgi-${crypto.randomUUID()}`, issue_id: issue.id, lot_id: lot.id, qc_warehouse_id: qcWarehouseId,
-            source_condition, issued_qty: qty,
+    await tx.qCIssue.createMany({
+        data: rows.map(({ id, qc_warehouse_id, document }) => ({
+            ...document, id, qc_warehouse_id, slug: `qcg-${crypto.randomUUID()}`, created_by: actor.email, created_by_id: actor.id,
         })),
     });
-    await applyLotChanges(tx, lines.map(({ lot, source_condition, qty }) => ({
+    await tx.qCIssueItem.createMany({
+        data: rows.flatMap(({ id, qc_warehouse_id, lines: own }) => own.map(({ lot, source_condition, qty }) => ({
+            slug: `qcgi-${crypto.randomUUID()}`, issue_id: id, lot_id: lot.id, qc_warehouse_id, source_condition, issued_qty: qty,
+        }))),
+    });
+    await applyLotChanges(tx, rows.flatMap(({ document, lines: own }) => own.map(({ lot, source_condition, qty }) => ({
         lotId: lot.id,
         ...conditionChange(source_condition, qty.negated()),
         ...(document.type === "LOAN" ? { loan: qty } : { issued: qty }),
+    }))));
+    await writeAuditEvents(tx, rows.map(({ id, document, lines: own, posting }) => ({
+        event_type: "ISSUE_POSTED", owner: { issue_id: id }, actor, ...(context.idempotency && { idempotency: context.idempotency }), posting_group_id: posting.posting_group_id,
+        payload: { type: document.type, purpose: document.purpose, items: own.map(({ lot, source_condition, qty }) => ({ lot: lot.lot_code, condition: source_condition, qty: qty.toFixed(2) })), ...storedFgs(targets) },
     })));
-    await writeAuditEvents(tx, [{
-        event_type: "ISSUE_POSTED", owner: { issue_id: issue.id }, actor, ...(context.idempotency && { idempotency: context.idempotency }), posting_group_id: postingGroupId,
-        payload: { type: document.type, purpose: document.purpose, items: lines.map(({ lot, source_condition, qty }) => ({ lot: lot.lot_code, condition: source_condition, qty: qty.toFixed(2) })), ...storedFgs(targets) },
-    }]);
-    return issue;
+    return rows.map(({ id }) => ({ id }));
 }
+
+/** One Goods Issue of the user. Its audit event carries the idempotency key. */
+export async function postGoodsIssue(
+    tx: QCClient,
+    document: GoodsIssueDocument,
+    lines: readonly GoodsIssueLine[],
+    context: { period: Date; actor: QCActor; idempotency: QCIdempotency },
+): Promise<{ id: string }> {
+    const [issue] = await postGoodsIssues(tx, [{ document, lines }], context);
+    return issue!;
+}
+
+/** The Goods Issues that one command writes together. The command owns the idempotency key. */
+export const postGoodsIssueBatch = (tx: QCClient, issues: readonly GoodsIssueInput[], context: { period: Date; actor: QCActor }) =>
+    postGoodsIssues(tx, issues, context);
