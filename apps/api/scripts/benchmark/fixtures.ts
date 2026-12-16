@@ -27,6 +27,10 @@ export const BENCH_PERMISSIONS = [
 export const ROW_STEP_SECONDS = 6;
 const ROLE_PREFIX = "bench";
 const SKEW_POWER = 7;
+const BENCH_ITEM_CATEGORY_SLUG = "bench-item-category";
+const BENCH_UNIT_SLUG = "bench-unit";
+/** A size value that no real size uses; `finish_good_sizes.size` is unique. */
+const BENCH_SIZE = 987_654;
 const FIXTURE_TABLES = ["logging_activities", "stock_movements", "fg_stocks", "fg_issuances"] as const;
 /** Bench issuance channels (ADR 0020 §1, ASSUMPTION A1): the import file uses all of them. */
 export const BENCH_CHANNEL_COUNT = 25;
@@ -209,6 +213,23 @@ async function loadParents(pool: Pool, resolved: Resolved, anchor: Date): Promis
            FROM generate_series(0, $1::int - 1) AS i
          ON CONFLICT DO NOTHING`, [resolved.finishGoods, anchor],
     );
+    // One FG item per benchmark FG, with the finish_goods code as its SKU: the outlet upload (BR1) matches
+    // product codes against live FG item SKUs. One batched INSERT per table, no per-row query (D09).
+    await pool.query(
+        `INSERT INTO item_categories (slug, name) VALUES ($1, $2) ON CONFLICT (slug) DO NOTHING`, [BENCH_ITEM_CATEGORY_SLUG, "Bench Category"],
+    );
+    await pool.query(`INSERT INTO units (slug, name) VALUES ($1, $2) ON CONFLICT (slug) DO NOTHING`, [BENCH_UNIT_SLUG, "Bench Unit"]);
+    await pool.query(`INSERT INTO finish_good_sizes (size) VALUES ($1) ON CONFLICT (size) DO NOTHING`, [BENCH_SIZE]);
+    await pool.query(
+        `INSERT INTO items (id, sku, type, name, category_id, unit_id, size_id, gender, created_at, updated_at)
+         SELECT 'bench-item-' || lpad(g.i::text, 4, '0'), 'BENCH-FG-' || lpad(g.i::text, 4, '0'), 'FG'::"ItemType",
+                'Bench FG ' || g.i, c.id, u.id, z.id, 'UNISEX'::"GENDER", $2::timestamptz, $2::timestamptz
+           FROM generate_series(0, $1::int - 1) AS g(i),
+                (SELECT id FROM item_categories WHERE slug = $3) c,
+                (SELECT id FROM units WHERE slug = $4) u,
+                (SELECT id FROM finish_good_sizes WHERE size = $5::int) z
+         ON CONFLICT DO NOTHING`, [resolved.finishGoods, anchor, BENCH_ITEM_CATEGORY_SLUG, BENCH_UNIT_SLUG, BENCH_SIZE],
+    );
     await pool.query(
         `INSERT INTO warehouses (id, slug, name, type, created_at, updated_at)
          SELECT 'bench-loc-' || lpad(i::text, 3, '0'), 'bench-wh-' || lpad(i::text, 3, '0'), 'Bench Warehouse ' || i,
@@ -332,6 +353,10 @@ export async function removeFixtures(target: BenchTarget): Promise<void> {
     const { cleanupRbacFixtures } = await import("../../src/test/fixtures/rbac.js");
     const pool = new Pool({ connectionString: target.databaseUrl, max: 1 });
     try {
+        await pool.query("DELETE FROM items WHERE id LIKE 'bench-item-%'");
+        await pool.query("DELETE FROM item_categories WHERE slug = $1", [BENCH_ITEM_CATEGORY_SLUG]);
+        await pool.query("DELETE FROM units WHERE slug = $1", [BENCH_UNIT_SLUG]);
+        await pool.query("DELETE FROM finish_good_sizes WHERE size = $1", [BENCH_SIZE]);
         await pool.query("DELETE FROM finish_goods WHERE id LIKE 'bench-fg-%'");
         await pool.query("DELETE FROM warehouses WHERE id LIKE 'bench-loc-%'");
         await pool.query("DELETE FROM outlets WHERE id LIKE 'bench-loc-%'");
