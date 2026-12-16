@@ -232,6 +232,9 @@ export const ResponseItemSchema = z.object({
     lead_time: z.number(),
     safety_percentage: z.number(),
   }).optional(),
+  // S9a BR14, N2: the OPEN Prodev Projection that manages this FG item, null when none. Optional so the lock stays
+  // additive (L212, H06); absent for RM items.
+  prodev_projection: z.object({ id: z.guid(), name: z.string() }).nullable().optional(),
   version: z.number().int(),
   updated_by: z.string().nullable(),
   created_at: zDate,

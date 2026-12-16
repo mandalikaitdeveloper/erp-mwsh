@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS,
   DISCONTINUE_WORK_ORDER_SKIP_CODES,
+  DISCONTINUE_MATERIAL_SORT_KEYS,
   ParamDiscontinueFgSchema,
   QueryDiscontinueFgSchema,
   QueryDiscontinueMaterialReportSchema,
@@ -44,7 +45,7 @@ describe("FG list query (BR1, D5 paged)", () => {
     }
   });
 
-  test("sorts only by code or name, asc or desc (D05)", () => {
+  test("sorts only by sku or name, asc or desc (D05)", () => {
     expect(QueryDiscontinueFgSchema.parse({ ...base, sortBy: "name", order: "desc" })).toMatchObject({ sortBy: "name", order: "desc" });
     for (const patch of [{ sortBy: "created_at" }, { sortBy: "id; DROP TABLE x" }, { order: "up" }]) {
       expect(ok(QueryDiscontinueFgSchema, { ...base, ...patch })).toBe(false);
@@ -58,15 +59,15 @@ describe("FG list query (BR1, D5 paged)", () => {
 });
 
 describe("FG param", () => {
-  test("fg_slug is 1 to 150 characters", () => {
-    expect(ParamDiscontinueFgSchema.parse({ fg_slug: " fg-a " })).toEqual({ fg_slug: "fg-a" });
-    expect(ok(ParamDiscontinueFgSchema, { fg_slug: "" })).toBe(false);
-    expect(ok(ParamDiscontinueFgSchema, { fg_slug: "x".repeat(151) })).toBe(false);
+  test("fg_item_id is an item UUID (S9b ID6)", () => {
+    expect(ParamDiscontinueFgSchema.parse({ fg_item_id: "00000000-0000-4000-8000-000000000001" })).toEqual({ fg_item_id: "00000000-0000-4000-8000-000000000001" });
+    expect(ok(ParamDiscontinueFgSchema, { fg_item_id: "" })).toBe(false);
+    expect(ok(ParamDiscontinueFgSchema, { fg_item_id: "fg-a" })).toBe(false);
   });
 });
 
 describe("anchor save body (BR4, D2)", () => {
-  const body = { fg_slug: "fg-a", month: 11, year: 2026, anchor_rm_slug: "rm-a", quantity: 1250.5 };
+  const body = { fg_item_id: "00000000-0000-4000-8000-000000000001", month: 11, year: 2026, anchor_item_id: "00000000-0000-4000-8000-000000000002", quantity: 1250.5 };
 
   test("accepts a valid body", () => {
     expect(RequestDiscontinueAnchorSaveSchema.parse(body)).toEqual(body);
@@ -87,14 +88,14 @@ describe("anchor save body (BR4, D2)", () => {
     }
   });
 
-  test("slugs are required and bounded", () => {
-    for (const patch of [{ fg_slug: "" }, { fg_slug: "x".repeat(151) }, { anchor_rm_slug: "" }, { anchor_rm_slug: "x".repeat(256) }]) {
+  test("item ids are required UUIDs", () => {
+    for (const patch of [{ fg_item_id: "" }, { fg_item_id: "fg-a" }, { anchor_item_id: "" }, { anchor_item_id: "rm-a" }]) {
       expect(ok(RequestDiscontinueAnchorSaveSchema, { ...body, ...patch })).toBe(false);
     }
   });
 
   test("is strict: the client cannot send created_by, the equivalent FG, or ids (S10)", () => {
-    for (const extra of [{ created_by: "x" }, { equivalent_fg: 3 }, { fg_id: "id" }, { anchor_rm_id: "id" }]) {
+    for (const extra of [{ created_by: "x" }, { equivalent_fg: 3 }, { fg_id: "id" }, { anchor_rm_id: "id" }, { fg_slug: "fg-a" }]) {
       expect(ok(RequestDiscontinueAnchorSaveSchema, { ...body, ...extra })).toBe(false);
     }
   });
@@ -102,9 +103,9 @@ describe("anchor save body (BR4, D2)", () => {
 
 describe("FG row response", () => {
   const row = {
-    fg_slug: "fg-a", fg_code: "FG-A", fg_name: "FG A",
-    anchor: { rm_slug: "rm-a", rm_name: "RM A", quantity: 100, equivalent_fg: 4, valid: true },
-    recipe_rms: [{ rm_slug: "rm-a", rm_code: null, rm_name: "RM A", uom: "KG", effective_quantity: 25 }],
+    item_id: "00000000-0000-4000-8000-000000000001", sku: "FG-A", name: "FG A",
+    anchor: { item_id: "00000000-0000-4000-8000-000000000002", sku: "RM-A", name: "RM A", uom: "KG", quantity: 100, equivalent_fg: 4, valid: true },
+    recipe_materials: [{ item_id: "00000000-0000-4000-8000-000000000002", sku: "RM-A", name: "RM A", item_type: "RM", uom: "KG", effective_quantity: 25 }],
   };
 
   test("parses a row with and without an anchor", () => {
@@ -120,7 +121,7 @@ describe("FG row response", () => {
 
 describe("loss response (BR6, BR7)", () => {
   const lossRow = {
-    rm_slug: "rm-a", rm_code: "B-1", rm_name: "RM A", uom: "KG",
+    item_id: "00000000-0000-4000-8000-000000000002", sku: "B-1", name: "RM A", item_type: "RM", uom: "KG",
     stock: 10, open_po: 5, need: 25, need_to_buy: 10, remaining: 0,
     unit_price: 1500, remaining_value: 0, purchase_value: 15000,
   };
@@ -130,10 +131,9 @@ describe("loss response (BR6, BR7)", () => {
     expect(ResponseDiscontinueLossSchema.parse(loss).rows).toHaveLength(1);
   });
 
-  test("in_qc is optional on a loss row and non-negative (BR8)", () => {
+  test("a loss row has no in_qc: stock is the live GOOD total with QC (S9b ID2)", () => {
     expect(ok(ResponseDiscontinueLossSchema, loss)).toBe(true);
-    expect(ResponseDiscontinueLossSchema.parse({ ...loss, rows: [{ ...lossRow, in_qc: 4 }] }).rows[0]?.in_qc).toBe(4);
-    expect(ok(ResponseDiscontinueLossSchema, { ...loss, rows: [{ ...lossRow, in_qc: -1 }] })).toBe(false);
+    expect(ResponseDiscontinueLossSchema.parse({ ...loss, rows: [{ ...lossRow, in_qc: 4 }] }).rows[0]).not.toHaveProperty("in_qc");
   });
 
   test("a row without a price has null price and null values (BR7)", () => {
@@ -163,8 +163,9 @@ describe("material list query (BR8, D5 paged)", () => {
     expect(QueryDiscontinueMaterialSchema.parse(base)).toEqual({ month: 11, year: 2026, page: 1, take: 20, order: "asc" });
   });
 
-  test("sorts only by code, name, total_need, or recommendation (D05)", () => {
-    for (const sortBy of ["code", "name", "total_need", "recommendation"]) {
+  test("sorts only by sku, name, total_need, or recommendation (D05)", () => {
+    expect(ok(QueryDiscontinueMaterialSchema, { ...base, sortBy: "code" })).toBe(false);
+    for (const sortBy of ["sku", "name", "total_need", "recommendation"]) {
       expect(ok(QueryDiscontinueMaterialSchema, { ...base, sortBy })).toBe(true);
     }
     expect(ok(QueryDiscontinueMaterialSchema, { ...base, sortBy: "stock" })).toBe(false);
@@ -179,9 +180,9 @@ describe("material list query (BR8, D5 paged)", () => {
 
 describe("material row response (BR8)", () => {
   const row = {
-    rm_slug: "rm-a", rm_code: null, rm_name: "RM A", uom: null,
+    item_id: "00000000-0000-4000-8000-000000000002", sku: "RM-A", name: "RM A", item_type: "RM", uom: null,
     stock: 10, open_po: 0, total_need: 30.5, recommendation: 20.5,
-    breakdown: [{ fg_slug: "fg-a", fg_code: "FG-A", fg_name: "FG A", need: 30.5 }],
+    breakdown: [{ item_id: "00000000-0000-4000-8000-000000000001", sku: "FG-A", name: "FG A", need: 30.5 }],
     work_order: { id: 7, status: "DRAFT", quantity: 20.5, version: 2 },
   };
 
@@ -190,10 +191,8 @@ describe("material row response (BR8)", () => {
     expect(ResponseDiscontinueMaterialSchema.parse({ ...row, work_order: null }).work_order).toBeNull();
   });
 
-  test("in_qc is optional on a material row and non-negative (BR8)", () => {
-    expect(ResponseDiscontinueMaterialSchema.parse(row).in_qc).toBeUndefined();
-    expect(ResponseDiscontinueMaterialSchema.parse({ ...row, in_qc: 3 }).in_qc).toBe(3);
-    expect(ok(ResponseDiscontinueMaterialSchema, { ...row, in_qc: -1 })).toBe(false);
+  test("a material row has no in_qc (S9b ID2)", () => {
+    expect(ResponseDiscontinueMaterialSchema.parse(row)).not.toHaveProperty("in_qc");
   });
 
   test("note is optional and nullable (rm-notes BR1, H06)", () => {
@@ -233,14 +232,14 @@ describe("Work Order save body (BR9, S11)", () => {
   });
 
   test("is strict: the client cannot send quantities or rows; the server recomputes them (S10)", () => {
-    for (const extra of [{ rows: [] }, { quantity: 5 }, { rm_slug: "rm-a" }, { status: "APPROVED" }]) {
+    for (const extra of [{ rows: [] }, { quantity: 5 }, { item_id: "x" }, { status: "APPROVED" }]) {
       expect(ok(RequestDiscontinueWorkOrderSaveSchema, { ...body, ...extra })).toBe(false);
     }
   });
 });
 
 describe("Work Order save response (BR9)", () => {
-  const result = { created: 1, updated: 2, deleted: 0, skipped: [{ rm_slug: "rm-a", code: "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS" }], replayed: false };
+  const result = { created: 1, updated: 2, deleted: 0, skipped: [{ item_id: "00000000-0000-4000-8000-000000000002", sku: "RM-A", code: "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS" }], replayed: false };
 
   test("parses counts, skipped rows with a code, and replayed", () => {
     expect(ResponseDiscontinueWorkOrderSaveSchema.parse(result).skipped).toHaveLength(1);
@@ -248,8 +247,8 @@ describe("Work Order save response (BR9)", () => {
   });
 
   test("skip codes are a closed list", () => {
-    expect([...DISCONTINUE_WORK_ORDER_SKIP_CODES]).toEqual(["WORK_ORDER_APPROVED", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS", "RM_PERIOD_FINALIZED"]);
-    expect(ok(ResponseDiscontinueWorkOrderSaveSchema, { ...result, skipped: [{ rm_slug: "rm-a", code: "OTHER" }] })).toBe(false);
+    expect([...DISCONTINUE_WORK_ORDER_SKIP_CODES]).toEqual(["WORK_ORDER_APPROVED", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS", "ITEM_PERIOD_FINALIZED"]);
+    expect(ok(ResponseDiscontinueWorkOrderSaveSchema, { ...result, skipped: [{ item_id: "00000000-0000-4000-8000-000000000002", sku: "RM-A", code: "OTHER" }] })).toBe(false);
   });
 
   test("counts are non-negative integers", () => {
@@ -271,7 +270,7 @@ describe("material report request (BR12, S18)", () => {
 
   test("both scopes need the query, because the period picks the material view", () => {
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL" })).toBe(false);
-    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "SELECTED", selected_ids: ["rm-a"] })).toBe(false);
+    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "SELECTED", selected_ids: ["00000000-0000-4000-8000-000000000002"] })).toBe(false);
   });
 
   test("the report query needs month and year as JSON numbers", () => {
@@ -280,22 +279,22 @@ describe("material report request (BR12, S18)", () => {
     expect(ok(QueryDiscontinueMaterialReportSchema, { ...query, sortBy: "stock" })).toBe(false);
   });
 
-  test("SELECTED takes 1 or more unique rm_slug values", () => {
-    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "SELECTED", query, selected_ids: ["rm-a", "rm-b"] })).toBe(true);
+  test("SELECTED takes 1 or more unique item UUIDs (S9b BR14)", () => {
+    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "SELECTED", query, selected_ids: ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"] })).toBe(true);
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "SELECTED", query, selected_ids: [] })).toBe(false);
-    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "SELECTED", query, selected_ids: ["rm-a", "rm-a"] })).toBe(false);
-    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, selected_ids: ["rm-a"] })).toBe(false);
+    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "SELECTED", query, selected_ids: ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000002"] })).toBe(false);
+    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, selected_ids: ["00000000-0000-4000-8000-000000000002"] })).toBe(false);
   });
 
   test("columns come from DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS and are unique", () => {
     expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS).toContain("recommendation");
-    expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.indexOf("in_qc")).toBe(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.indexOf("stock") + 1);
-    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "in_qc"] })).toBe(true);
+    expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.indexOf("open_po")).toBe(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.indexOf("stock") + 1);
+    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["sku", "in_qc"] })).toBe(false);
     // rm-notes A1: the "Catatan" column of the material CSV, last in the display order.
     expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.at(-1)).toBe("note");
-    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "recommendation"] })).toBe(true);
+    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["sku", "recommendation"] })).toBe(true);
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["unknown"] })).toBe(false);
-    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "rm_code"] })).toBe(false);
+    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["sku", "sku"] })).toBe(false);
   });
 });
 
@@ -307,11 +306,48 @@ describe("barrel", () => {
 });
 
 describe("anchor quantity decimal message (BR10, AC16)", () => {
-  const body = { fg_slug: "fg-a", month: 11, year: 2026, anchor_rm_slug: "rm-a", quantity: 1 };
+  const body = { fg_item_id: "00000000-0000-4000-8000-000000000001", month: 11, year: 2026, anchor_item_id: "00000000-0000-4000-8000-000000000002", quantity: 1 };
 
   test("refuses one decimal too many with the same message and accepts six decimals", () => {
     const tooLong = RequestDiscontinueAnchorSaveSchema.safeParse({ ...body, quantity: 1.1234567 });
     expect(tooLong.error?.issues.map((issue) => issue.message)).toContain("Kuantitas maksimal 6 angka desimal");
     expect(RequestDiscontinueAnchorSaveSchema.safeParse({ ...body, quantity: 1.123456 }).success).toBe(true);
+  });
+});
+
+describe("S9b discontinue contract on items (BR4, BR14, ID2, ID6)", () => {
+  const FG = "00000000-0000-4000-8000-000000000001";
+  const MAT = "00000000-0000-4000-8000-000000000002";
+  test("the FG item is a path param and the anchor body names items by id", () => {
+    expect(ParamDiscontinueFgSchema.safeParse({ fg_item_id: FG }).success).toBe(true);
+    expect(ParamDiscontinueFgSchema.safeParse({ fg_slug: "x" }).success).toBe(false);
+    expect(RequestDiscontinueAnchorSaveSchema.safeParse({ fg_item_id: FG, anchor_item_id: MAT, month: 1, year: 2027, quantity: 10 }).success).toBe(true);
+    expect(RequestDiscontinueAnchorSaveSchema.safeParse({ fg_slug: "x", anchor_rm_slug: "y", month: 1, year: 2027, quantity: 10 }).success).toBe(false);
+  });
+  test("an FG row carries the anchor with sku, uom, equivalent_fg, valid and the recipe materials", () => {
+    const row = {
+      item_id: FG, sku: "KTP-X", name: "Kertas Tester",
+      anchor: { item_id: MAT, sku: "KA-0.6MM", name: "Kertas Absorb", uom: "KG", quantity: 10, equivalent_fg: 2320, valid: true },
+      recipe_materials: [{ item_id: MAT, sku: "KA-0.6MM", name: "Kertas Absorb", item_type: "RM", uom: "KG", effective_quantity: 0.0043 }],
+    };
+    expect(ResponseDiscontinueFgSchema.safeParse(row).success).toBe(true);
+  });
+  test("loss and material rows have no in_qc and name items by id (ID2)", () => {
+    const material = { item_id: MAT, sku: "KA-0.6MM", name: "Kertas Absorb", item_type: "RM", uom: "KG", stock: 1, open_po: 0, total_need: 2, recommendation: 1, breakdown: [{ item_id: FG, sku: "KTP-X", name: "Kertas Tester", need: 2 }], work_order: null };
+    expect(ResponseDiscontinueMaterialSchema.safeParse(material).success).toBe(true);
+    expect(ResponseDiscontinueMaterialSchema.parse({ ...material, in_qc: 3 })).not.toHaveProperty("in_qc");
+  });
+  test("skip codes and report keys use items (BR9, BR14)", () => {
+    expect(DISCONTINUE_WORK_ORDER_SKIP_CODES).toContain("ITEM_PERIOD_FINALIZED");
+    expect(DISCONTINUE_WORK_ORDER_SKIP_CODES).not.toContain("RM_PERIOD_FINALIZED");
+    expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.slice(0, 2)).toEqual(["sku", "name"]);
+    expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS).not.toContain("in_qc");
+    expect(DISCONTINUE_MATERIAL_SORT_KEYS).toEqual(["sku", "name", "total_need", "recommendation"]);
+    expect(ResponseDiscontinueWorkOrderSaveSchema.safeParse({ created: 0, updated: 0, deleted: 0, skipped: [{ item_id: MAT, sku: "KA-0.6MM", code: "ITEM_PERIOD_FINALIZED" }], replayed: false }).success).toBe(true);
+  });
+  test("report selected ids are item UUIDs", () => {
+    const base = { scope: "SELECTED", query: { month: 1, year: 2027 }, columns: ["sku"] };
+    expect(RequestDiscontinueMaterialReportSchema.safeParse({ ...base, selected_ids: [MAT] }).success).toBe(true);
+    expect(RequestDiscontinueMaterialReportSchema.safeParse({ ...base, selected_ids: ["rm-slug"] }).success).toBe(false);
   });
 });

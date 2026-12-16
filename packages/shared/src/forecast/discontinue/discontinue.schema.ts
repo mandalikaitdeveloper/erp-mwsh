@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RMWorkOrderStatus } from "../../enums.js";
+import { ITEM_TYPE, RMWorkOrderStatus } from "../../enums.js";
 import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { createReportRequestSchema } from "../../report/report.schema.js";
@@ -10,8 +10,10 @@ import { ResponseRmNoteSchema } from "../rm/note.schema.js";
 const MAX_ANCHOR_QUANTITY = 999_999_999;
 const ANCHOR_QUANTITY_DECIMALS = 6;
 
-const fgSlug = z.string().trim().min(1, "FG wajib diisi").max(150, "Slug FG maksimal 150 karakter");
-const rmSlug = z.string().trim().min(1, "RM wajib diisi").max(255, "Slug RM maksimal 255 karakter");
+// S9b (ID6): FG items and materials are named by their item id; items have no slug (fg-items ID6).
+const fgItemId = z.guid("FG tidak valid");
+const materialItemId = z.guid("Material tidak valid");
+const itemRef = { item_id: z.guid(), sku: z.string(), name: z.string() };
 
 const bodyMonth = z.number("Bulan harus berupa angka").int("Bulan tidak valid").min(1, "Bulan tidak valid").max(12, "Bulan tidak valid");
 const bodyYear = z.number("Tahun harus berupa angka").int("Tahun tidak valid").min(2000, "Tahun tidak valid").max(2100, "Tahun tidak valid");
@@ -27,8 +29,8 @@ const order = z.enum(["asc", "desc"]).default("asc");
 const quantity = z.number().finite().nonnegative();
 const nullableAmount = z.number().finite().nonnegative().nullable();
 
-export const DISCONTINUE_FG_SORT_KEYS = ["code", "name"] as const;
-export const DISCONTINUE_MATERIAL_SORT_KEYS = ["code", "name", "total_need", "recommendation"] as const;
+export const DISCONTINUE_FG_SORT_KEYS = ["sku", "name"] as const;
+export const DISCONTINUE_MATERIAL_SORT_KEYS = ["sku", "name", "total_need", "recommendation"] as const;
 
 // Period of the loss check and of the anchor reset (query `month`, `year`).
 export const QueryDiscontinuePeriodSchema = z.object({
@@ -37,7 +39,7 @@ export const QueryDiscontinuePeriodSchema = z.object({
 });
 export type QueryDiscontinuePeriodDTO = z.infer<typeof QueryDiscontinuePeriodSchema>;
 
-export const ParamDiscontinueFgSchema = z.object({ fg_slug: fgSlug });
+export const ParamDiscontinueFgSchema = z.object({ fg_item_id: fgItemId });
 export type ParamDiscontinueFgDTO = z.infer<typeof ParamDiscontinueFgSchema>;
 
 // FG list (BR1): paged (D5); sort from a whitelist (D05).
@@ -52,24 +54,22 @@ export const QueryDiscontinueFgSchema = withListWindow(z.object({
 }));
 export type QueryDiscontinueFgDTO = z.infer<typeof QueryDiscontinueFgSchema>;
 
-// One row of the FG list, and the response of the anchor save.
-// An invalid anchor (BR5) keeps its quantity, has `valid: false`, and `equivalent_fg: 0`.
+// One row of the FG list (an FG item), and the response of the anchor save.
+// An invalid anchor (BR5) keeps its quantity, has `valid: false`, and `equivalent_fg: 0`; it names its material with
+// SKU and unit, so it still shows when the material left the recipe. `quantity` is in the anchor item's stock unit (BR4).
 export const ResponseDiscontinueFgSchema = z.object({
-  fg_slug: z.string(),
-  fg_code: z.string(),
-  fg_name: z.string(),
+  ...itemRef,
   anchor: z.object({
-    rm_slug: z.string(),
-    rm_name: z.string(),
+    ...itemRef,
+    uom: z.string().nullable(),
     quantity,
     equivalent_fg: quantity,
     valid: z.boolean(),
   }).nullable(),
-  // The anchor picker options: the counted recipe RMs of the FG (BR2, BR3).
-  recipe_rms: z.array(z.object({
-    rm_slug: z.string(),
-    rm_code: z.string().nullable(),
-    rm_name: z.string(),
+  // The anchor picker options: the counted recipe materials of the FG item, in their stock unit (BR2, BR3).
+  recipe_materials: z.array(z.object({
+    ...itemRef,
+    item_type: z.enum(ITEM_TYPE),
     uom: z.string().nullable(),
     effective_quantity: quantity,
   })),
@@ -78,10 +78,10 @@ export type ResponseDiscontinueFgDTO = z.infer<typeof ResponseDiscontinueFgSchem
 
 // Anchor save (BR4): an upsert on (FG, month, year). The server computes the equivalent FG (S10).
 export const RequestDiscontinueAnchorSaveSchema = z.object({
-  fg_slug: fgSlug,
+  fg_item_id: fgItemId,
   month: bodyMonth,
   year: bodyYear,
-  anchor_rm_slug: rmSlug,
+  anchor_item_id: materialItemId,
   quantity: z.number("Kuantitas harus berupa angka")
     .finite("Kuantitas harus berupa angka")
     .gt(0, "Kuantitas harus lebih dari 0")
@@ -93,15 +93,14 @@ export type RequestDiscontinueAnchorSaveDTO = z.input<typeof RequestDiscontinueA
 export const ResponseDiscontinueAnchorResetSchema = z.object({ reset: z.literal(true) });
 export type ResponseDiscontinueAnchorResetDTO = z.infer<typeof ResponseDiscontinueAnchorResetSchema>;
 
-// Loss check per FG (BR6). A row without a valid IDR price has null price and values (BR7).
+// Loss check per FG item (BR6). Stock is the live GOOD total with QC, so no `in_qc` field (ID2).
+// A row without a valid IDR price has null price and values (BR7).
 export const ResponseDiscontinueLossSchema = z.object({
   rows: z.array(z.object({
-    rm_slug: z.string(),
-    rm_code: z.string().nullable(),
-    rm_name: z.string(),
+    ...itemRef,
+    item_type: z.enum(ITEM_TYPE),
     uom: z.string().nullable(),
     stock: quantity,
-    in_qc: quantity.optional(),
     open_po: quantity,
     need: quantity,
     need_to_buy: quantity,
@@ -130,29 +129,25 @@ export const QueryDiscontinueMaterialSchema = withListWindow(z.object({
 export type QueryDiscontinueMaterialDTO = z.infer<typeof QueryDiscontinueMaterialSchema>;
 
 export const ResponseDiscontinueMaterialSchema = z.object({
-  rm_slug: z.string(),
-  rm_code: z.string().nullable(),
-  rm_name: z.string(),
+  ...itemRef,
+  item_type: z.enum(ITEM_TYPE),
   uom: z.string().nullable(),
   stock: quantity,
-  in_qc: quantity.optional(),
   open_po: quantity,
   total_need: quantity,
   recommendation: quantity,
   breakdown: z.array(z.object({
-    fg_slug: z.string(),
-    fg_code: z.string(),
-    fg_name: z.string(),
+    ...itemRef,
     need: quantity,
   })),
-  // The Discontinue Work Order of the RM and month, or null.
+  // The Discontinue Work Order of the item and month, or null.
   work_order: z.object({
     id: z.number().int().positive(),
     status: z.enum(RMWorkOrderStatus),
     quantity,
     version: z.number().int().positive(),
   }).nullable(),
-  // Additive (rm-notes BR1): the note of this RM for the view's month; null = none.
+  // Additive (rm-notes BR1): the item note for the view's month; null = none (S9b BR12).
   note: ResponseRmNoteSchema.nullable().optional(),
 });
 export type ResponseDiscontinueMaterialDTO = z.infer<typeof ResponseDiscontinueMaterialSchema>;
@@ -169,7 +164,7 @@ export type RequestDiscontinueWorkOrderSaveDTO = z.input<typeof RequestDiscontin
 export const DISCONTINUE_WORK_ORDER_SKIP_CODES = [
   "WORK_ORDER_APPROVED",
   "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",
-  "RM_PERIOD_FINALIZED",
+  "ITEM_PERIOD_FINALIZED",
 ] as const;
 
 export const ResponseDiscontinueWorkOrderSaveSchema = z.object({
@@ -177,7 +172,8 @@ export const ResponseDiscontinueWorkOrderSaveSchema = z.object({
   updated: z.number().int().nonnegative(),
   deleted: z.number().int().nonnegative(),
   skipped: z.array(z.object({
-    rm_slug: z.string(),
+    item_id: z.guid(),
+    sku: z.string(),
     code: z.enum(DISCONTINUE_WORK_ORDER_SKIP_CODES),
   })),
   replayed: z.boolean(),
@@ -186,17 +182,16 @@ export type ResponseDiscontinueWorkOrderSaveDTO = z.infer<typeof ResponseDiscont
 
 // Material CSV report (BR12). Same keys as the export columns, in the default display order.
 export const DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS = [
-  "rm_code",
-  "rm_name",
+  "sku",
+  "name",
   "uom",
   "stock",
-  "in_qc",
   "open_po",
   "total_need",
   "recommendation",
   "work_order_status",
   "work_order_quantity",
-  // rm-notes A1: the note of the RM and the view's month ("Catatan").
+  // rm-notes A1: the note of the item and the view's month ("Catatan").
   "note",
 ] as const;
 
@@ -210,9 +205,9 @@ export const QueryDiscontinueMaterialReportSchema = z.object({
 }).strict();
 export type QueryDiscontinueMaterialReportDTO = z.infer<typeof QueryDiscontinueMaterialReportSchema>;
 
-// SELECTED ids are rm_slug values. Both scopes need the query: the period picks the material view.
+// SELECTED ids are item UUIDs (S9b BR14). Both scopes need the query: the period picks the material view.
 export const RequestDiscontinueMaterialReportSchema = createReportRequestSchema(
-  rmSlug,
+  materialItemId,
   QueryDiscontinueMaterialReportSchema,
   z.enum(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS),
 ).superRefine((request, context) => {

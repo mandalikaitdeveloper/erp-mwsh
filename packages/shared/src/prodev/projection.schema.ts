@@ -3,8 +3,8 @@ import { zPaginated } from "../lib/paginated.js";
 import { zDate, withListWindow } from "../lib/boundary.js";
 import { GenderEnumSchema, ProdevProjectionStatusEnumSchema } from "../enums.js";
 import {
-  MAX_PRODEV_BOM_ITEMS, MAX_PRODEV_MEMBERS, prodevBomItemRequest, prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug,
-  prodevGroupAbbreviation, prodevListPageFields, prodevRole, prodevSalesMonth, prodevSearch, prodevVersion,
+  MAX_PRODEV_BOM_ITEMS, MAX_PRODEV_MEMBERS, prodevBomItemRequest, prodevBomItemResponse, prodevGroupAbbreviation,
+  prodevItemId, prodevItemRef, prodevListPageFields, prodevRole, prodevSalesMonth, prodevSearch, prodevSku, prodevVersion,
 } from "./prodev.fields.js";
 
 export const ParamProdevProjectionSchema = z.object({ id: z.guid("Proyeksi tidak valid") });
@@ -19,21 +19,22 @@ export const QueryProdevProjectionSchema = withListWindow(z.object({
 }));
 export type QueryProdevProjectionDTO = z.infer<typeof QueryProdevProjectionSchema>;
 
+// S9a BR7, ID7: the member recipe is an item recipe, at most 100 lines.
 const prodevMemberBom = z.array(prodevBomItemRequest, { message: "BOM wajib berupa daftar bahan" })
-  .min(1, "BOM minimal punya 1 bahan baku")
-  .max(MAX_PRODEV_BOM_ITEMS, "BOM maksimal 200 bahan baku per FG");
+  .min(1, "BOM minimal punya 1 bahan")
+  .max(MAX_PRODEV_BOM_ITEMS, `BOM maksimal ${MAX_PRODEV_BOM_ITEMS} bahan per FG`);
 
-// A member never carries its role: the server resolves it from the FG (BR1, S10). An adopted FG is named by
-// `fg_slug`; a new FG by `code` only, and the server copies every other attribute (BR23, AB15). No `fg_created` (AB19).
+// A member never carries its role: the server resolves it from the item (BR1, S10). An adopted FG item is named by
+// `item_id`; a new FG item by `sku` only, and the server copies every other attribute (S9a BR3, AB1). No `fg_created`.
 export const RequestProdevProjectionMemberSchema = z.union([
   z.object({
-    fg_slug: prodevFgSlug,
-    reference_fg_slug: prodevFgSlug,
+    item_id: prodevItemId,
+    reference_item_id: prodevItemId,
     bom: prodevMemberBom,
   }).strict(),
   z.object({
-    code: prodevFgCode,
-    reference_fg_slug: prodevFgSlug,
+    sku: prodevSku,
+    reference_item_id: prodevItemId,
     bom: prodevMemberBom,
   }).strict(),
 ]);
@@ -66,16 +67,17 @@ const requestProjectionShape = {
     .max(MAX_PRODEV_MEMBERS, "Maksimal 20 FG per Proyeksi"),
 };
 
-// Two new FG with one code: an issue on every row that shares it (BR24).
+// Two new FG items with one SKU: an issue on every row that shares it (S9a BR4).
 const refuseEqualCodes = (body: { members: RequestProdevProjectionMemberDTO[] }, ctx: z.RefinementCtx) => {
   const rows = new Map<string, number[]>();
   body.members.forEach((member, index) => {
-    if (!("code" in member)) return;
-    rows.set(member.code, [...(rows.get(member.code) ?? []), index]);
+    if (!("sku" in member)) return;
+    const sku = member.sku.trim();
+    rows.set(sku, [...(rows.get(sku) ?? []), index]);
   });
   for (const indexes of rows.values()) {
     if (indexes.length < 2) continue;
-    for (const index of indexes) ctx.addIssue({ code: "custom", path: ["members", index, "code"], message: "Kode FG sama dengan baris lain" });
+    for (const index of indexes) ctx.addIssue({ code: "custom", path: ["members", index, "sku"], message: "SKU sama dengan baris lain" });
   }
 };
 
@@ -88,17 +90,17 @@ export const RequestUpdateProdevProjectionSchema = z.object({ ...requestProjecti
 export type RequestUpdateProdevProjectionDTO = z.input<typeof RequestUpdateProdevProjectionSchema>;
 
 export const ResponseProdevProjectionMemberSchema = z.object({
-  ...prodevFgRef,
+  ...prodevItemRef,
   role: prodevRole,
-  reference_fg_slug: z.string(),
-  reference_fg_code: z.string().nullable(),
-  reference_fg_name: z.string(),
+  reference_item_id: z.guid(),
+  reference_sku: z.string(),
+  reference_name: z.string(),
   fg_created: z.boolean(),
 });
 export type ResponseProdevProjectionMemberDTO = z.infer<typeof ResponseProdevProjectionMemberSchema>;
 
 // One schema for the list item and the detail (H01). `members`, `default_abbreviation`, and `gender` are detail only.
-// `default_abbreviation`: the text after the first `-` in the lowest member code, null without a `-` (BR24).
+// `default_abbreviation`: the text after the first `-` in the lowest member SKU, null without a `-` (BR4).
 // `gender`: the majority gender of the members; a tie is UNISEX (BR24).
 export const ResponseProdevProjectionSchema = z.object({
   id: z.guid(),
@@ -137,7 +139,7 @@ export type ResponseProdevProjectionDeleteDTO = z.infer<typeof ResponseProdevPro
 
 export const ResponseProdevSalesSchema = z.object({
   members: z.array(z.object({
-    ...prodevFgRef,
+    ...prodevItemRef,
     months: z.array(prodevSalesMonth).max(12),
   })),
 });
@@ -145,7 +147,7 @@ export type ResponseProdevSalesDTO = z.infer<typeof ResponseProdevSalesSchema>;
 
 export const ResponseProdevBomSchema = z.object({
   members: z.array(z.object({
-    ...prodevFgRef,
+    ...prodevItemRef,
     items: z.array(prodevBomItemResponse),
   })),
 });

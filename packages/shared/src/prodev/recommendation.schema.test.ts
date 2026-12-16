@@ -25,14 +25,14 @@ describe("Recommendation list query", () => {
 });
 
 describe("Recommendation corrections request (BR7, BR22)", () => {
-  const row = { rm_slug: "rm-a", quantity: 150, reason: "Tambahan sampel", version: 0 };
-  const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ ...row, rm_slug: `rm-${index}` }));
+  const row = { item_id: "00000000-0000-4000-8000-000000000001", quantity: 150, reason: "Tambahan sampel", version: 0 };
+  const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ ...row, item_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}` }));
   const ok = (body: unknown) => RequestProdevCorrectionsSchema.safeParse(body).success;
 
   test("accepts a set row, a clear row (quantity null), and an optional reason", () => {
     expect(ok({ rows: [row] })).toBe(true);
     expect(ok({ rows: [{ ...row, quantity: null, version: 3 }] })).toBe(true);
-    expect(ok({ rows: [{ rm_slug: "rm-a", quantity: 1, version: 0 }] })).toBe(true);
+    expect(ok({ rows: [{ item_id: "00000000-0000-4000-8000-000000000001", quantity: 1, version: 0 }] })).toBe(true);
     expect(ok({ rows: [{ ...row, reason: null }] })).toBe(true);
   });
 
@@ -48,9 +48,9 @@ describe("Recommendation corrections request (BR7, BR22)", () => {
     expect(ok({ rows: [{ ...row, version: 1.5 }] })).toBe(false);
   });
 
-  test("rejects a duplicate RM, a negative or 3-decimal quantity, and long strings", () => {
+  test("rejects a duplicate item, a negative or 3-decimal quantity, and long strings", () => {
     expect(ok({ rows: [row, row] })).toBe(false);
-    for (const patch of [{ quantity: -1 }, { quantity: 1.005 }, { quantity: "5" }, { reason: "x".repeat(501) }, { rm_slug: "" }, { rm_slug: "x".repeat(151) }]) {
+    for (const patch of [{ quantity: -1 }, { quantity: 1.005 }, { quantity: "5" }, { reason: "x".repeat(501) }, { item_id: "" }, { item_id: "rm-a" }]) {
       expect(ok({ rows: [{ ...row, ...patch }] })).toBe(false);
     }
   });
@@ -65,7 +65,7 @@ describe("Recommendation corrections request (BR7, BR22)", () => {
 
 describe("Recommendation responses (BR5, BR6, BR7)", () => {
   const item = {
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+    item_id: "00000000-0000-4000-8000-000000000001", sku: "RM-A", name: "RM A", item_type: "RM", uom: "KG",
     monthly_need: [{ year: 2027, month: 3, quantity: 40.5 }, { year: 2027, month: 4, quantity: 30 }],
     need_quantity: 70.5, safety_quantity: 10, target_quantity: 80.5,
     correction: { quantity: 150, reason: null, version: 1, updated_by: "a@b.c", updated_at: "2026-11-05T00:00:00.000Z" },
@@ -95,8 +95,22 @@ describe("Recommendation responses (BR5, BR6, BR7)", () => {
   });
 
   test("corrections response lists the saved rows with their new versions", () => {
-    const saved = { items: [{ rm_slug: "rm-a", quantity: null, reason: null, version: 2 }] };
+    const saved = { items: [{ item_id: "00000000-0000-4000-8000-000000000001", quantity: null, reason: null, version: 2 }] };
     expect(ResponseProdevCorrectionsSchema.parse(saved).items[0]?.version).toBe(2);
-    expect(ResponseProdevCorrectionsSchema.safeParse({ items: [{ rm_slug: "rm-a", quantity: 1, reason: null, version: 0 }] }).success).toBe(false);
+    expect(ResponseProdevCorrectionsSchema.safeParse({ items: [{ item_id: "00000000-0000-4000-8000-000000000001", quantity: 1, reason: null, version: 0 }] }).success).toBe(false);
+  });
+});
+
+describe("S9a recommendation contract on items (BR10, ID5)", () => {
+  const ITEM = "00000000-0000-4000-8000-000000000001";
+  test("corrections are rows by item id, and a repeated item fails", () => {
+    expect(RequestProdevCorrectionsSchema.safeParse({ rows: [{ item_id: ITEM, quantity: 150, version: 0 }] }).success).toBe(true);
+    expect(RequestProdevCorrectionsSchema.safeParse({ rows: [{ item_id: ITEM, quantity: 1, version: 0 }, { item_id: ITEM, quantity: 2, version: 0 }] }).success).toBe(false);
+    expect(RequestProdevCorrectionsSchema.safeParse({ rows: [{ rm_slug: "x", quantity: 1, version: 0 }] }).success).toBe(false);
+  });
+  test("a recommendation row names the component item with its type and unit", () => {
+    const row = { item_id: ITEM, sku: "KA-0.6MM", name: "Kertas Absorb", item_type: "RM", uom: "KG", monthly_need: [], need_quantity: 1, safety_quantity: 0, target_quantity: 1, correction: null, approved_quantity: 0, recommendation_quantity: 1, work_orders: [] };
+    expect(ResponseProdevRecommendationSchema.safeParse(row).success).toBe(true);
+    expect(ResponseProdevRecommendationSchema.safeParse({ ...row, item_type: "WIP" }).success).toBe(false);
   });
 });
