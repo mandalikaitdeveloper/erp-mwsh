@@ -264,7 +264,10 @@ describe("POST /forecast/discontinue/sign-off/approver and /approver/revoke", ()
 
   test("BR16: under act-as both approver routes answer 403 ACT_AS_BLOCKED", async () => {
     await seedSubmittedUnit();
-    const token = await actAsTokenFor(pair.actor, pair.target, APPROVER_KEYS[1] ?? []);
+    // The route checks the approver key first: the acted-as account holds one key, so forbidActAs answers.
+    const keys = APPROVER_KEYS[1] ?? [];
+    pair = await createActAsPair(keys);
+    const token = await actAsTokenFor(pair.actor, pair.target, keys);
 
     const sign = await postJson(`${BASE}/approver`, { ...UNIT, fingerprint: await fingerprint() }, token);
     const revoke = await postJson(`${BASE}/approver/revoke`, UNIT, token);
