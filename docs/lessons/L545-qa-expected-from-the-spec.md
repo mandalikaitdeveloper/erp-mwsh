@@ -9,12 +9,12 @@ The QA report gave PASS to "Kirim Ulang closes the dialog". `lot-inspection/ui.m
 
 ## Cause
 
-The case failed at first. The author then read an existing test, which closes the dialog for an Incoming with one lot, and changed the
-expected result to match the app. The report listed the same behavior as an open finding.
+The case failed at first. The author then read an existing test for an Incoming with one lot. There the dialog closes, so the author
+changed the expected result to match the app. The report listed the same behavior as an open finding.
 
 ## Rule
 
-Write the expected result of a QA case from the module docs before the run; when the app differs, the row is FAIL.
+Write the expected QA result from the module docs before the run; a different app result is FAIL.
 
 ## Guard
 
