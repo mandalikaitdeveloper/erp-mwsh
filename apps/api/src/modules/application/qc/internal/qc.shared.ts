@@ -12,7 +12,7 @@ import type { RequestUser } from "../../../../types/index.js";
 // Helpers take the caller's Prisma.TransactionClient; only services import config/prisma.
 
 export type QCClient = Prisma.TransactionClient;
-export type QCActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system">;
+export type QCActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system" | "act">;
 
 // ─── Errors (contract §12) ───────────────────────────────────────────────────
 export const qcNotFound = (message = "Dokumen QC tidak ditemukan") => new NotFoundError(message, "QC_DOCUMENT_NOT_FOUND");

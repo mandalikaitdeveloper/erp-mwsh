@@ -8,11 +8,9 @@ import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
 import { ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
-import {
-    type ParamQCIncomingDTO,
-    type QueryQCIncomingDTO,
-    type QueryQCIncomingSamplingPlansDTO,
-} from "./incoming.schema.js";
+import type { ParamQCIncomingDTO, QueryQCIncomingDTO } from "./incoming.schema.js";
+import * as incomingCountService from "./incoming.count.service.js";
+import * as incomingReceiveService from "./incoming.receive.service.js";
 import * as incomingService from "./incoming.service.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
@@ -24,18 +22,11 @@ export const listHandler = async (c: QCContext) => {
 
 // FS01-B1: Terima Fisik destinations (BR14). The route guard is qc:incoming:receive.
 export const listDestinationWarehousesHandler = async (c: QCContext) =>
-    sendSuccess(c, await incomingService.listDestinationWarehouses(), 200);
+    sendSuccess(c, await incomingReceiveService.listDestinationWarehouses(), 200);
 
 export const detailHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     return sendSuccess(c, await incomingService.detail(slug, c.get("user")), 200);
-};
-
-// sampling-standard-simplify BR12: the plans of one PUBLISHED version for the version choice of "Keputusan Kualitas".
-export const samplingPlansHandler = async (c: QCContext) => {
-    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const query = getValidated<QueryQCIncomingSamplingPlansDTO>(c, "query");
-    return sendSuccess(c, await incomingService.samplingPlans(slug, query, c.get("user")), 200);
 };
 
 // Receipt flow BR12, AB5: an arrival starts from a Tracking shipment ("Tandai Tiba"). This route stays only to refuse
@@ -73,7 +64,7 @@ export const receiveHandler = async (c: QCContext) => {
         invalidMessage: "Data penerimaan tidak valid",
     });
     const sjFiles = filesOf(parts[QC_INCOMING_RECEIVE_SJ_FILES_FIELD], QC_INCOMING_RECEIVE_SJ_FILES_FIELD);
-    const { incoming, replayed } = await incomingService.receive(slug, { ...payload, sj_files: sjFiles }, c.get("user"));
+    const { incoming, replayed } = await incomingReceiveService.receive(slug, { ...payload, sj_files: sjFiles }, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE",
         `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${withoutControlChars(incoming.sj_number ?? "-")}`);
@@ -82,8 +73,8 @@ export const receiveHandler = async (c: QCContext) => {
 
 export const countHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const body = getValidated<incomingService.CountIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingService.recordCounts(slug, body, c.get("user"));
+    const body = getValidated<incomingCountService.CountIncomingInput>(c, "json");
+    const { incoming, replayed } = await incomingCountService.recordCounts(slug, body, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE", `Counted QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.count_items.length} lot`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
@@ -96,14 +87,5 @@ export const correctionHandler = async (c: QCContext) => {
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE",
         `Corrected QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.correction_kind} ${body.source_event_slug} (${body.reason})`);
-    return sendSuccess(c, { ...incoming, replayed }, 201);
-};
-
-export const decisionHandler = async (c: QCContext) => {
-    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const body = getValidated<incomingService.DecideIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingService.recordDecisions(slug, body, c.get("user"));
-    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
-    await logActivity(c, "CREATE", `Decided QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.decision_items.length} lot`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };

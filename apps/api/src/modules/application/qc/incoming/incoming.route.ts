@@ -10,7 +10,6 @@ import { multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js
 import {
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
-    QueryQCIncomingSamplingPlansSchema,
     QueryQCIncomingSchema,
     RequestQCIncomingSchema,
     validateQCIncomingRequest,
@@ -20,14 +19,13 @@ import {
     correctionHandler,
     countHandler,
     createHandler,
-    decisionHandler,
     detailHandler,
     listDestinationWarehousesHandler,
     listHandler,
     receiveHandler,
-    samplingPlansHandler,
     updateHandler,
 } from "./incoming.controller.js";
+import incomingDecisionRoute from "./incoming.decision.route.js";
 
 const incomingRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -51,10 +49,6 @@ const CountIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, count_items: true })
     .required({ expected_version: true, expected_po_version: true, count_items: true })
     .superRefine(validateQCIncomingRequest);
-const DecideIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, idempotency_key: true, decision_items: true })
-    .required({ expected_version: true, decision_items: true })
-    .superRefine(validateQCIncomingRequest);
 // RECEIVE and COUNT corrections change the supplier coverage, so they carry the PO version.
 const CorrectIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, correction_kind: true, source_event_slug: true, reason: true, count_items: true })
@@ -69,9 +63,8 @@ const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
 
-// S06 (QA Q6): the largest decision body is about 1.7 MB: 100 decision lots, each with a slug of 255, a reason of 500,
-// and its own note of 2,000 characters, every character an escaped control character (6 bytes). The other writes are
-// smaller. The 2 MiB limit keeps a margin above that. A larger body is refused with 413 before it is parsed.
+// S06 (QA Q6): the largest body of these writes is smaller than a decision body (incoming.decision.route.ts), so the
+// 2 MiB limit keeps a margin. A larger body is refused with 413 before it is parsed.
 const INCOMING_MAX_BODY_BYTES = 2 * 1024 * 1024;
 const incomingBodyLimit = bodyLimit({
     maxSize: INCOMING_MAX_BODY_BYTES,
@@ -83,15 +76,6 @@ incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBody
 // FS01-B1: static path, registered before `/:slug`. Guard is the receive key only (BR14, S01).
 incomingRoute.get("/destination-warehouses", requirePerm(PERMISSIONS.qc.incomingReceive), listDestinationWarehousesHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
-// sampling-standard-simplify api.md: the choose key and the read key; the service checks the PO category grant (S05).
-incomingRoute.get(
-    "/:slug/sampling-plans",
-    requirePerm(PERMISSIONS.qc.incomingRead),
-    requirePerm(PERMISSIONS.qc.incomingSamplingChoose),
-    validate("param", ParamQCIncomingSchema),
-    validate("query", QueryQCIncomingSamplingPlansSchema),
-    samplingPlansHandler,
-);
 incomingRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.qc.incomingCreate),
@@ -127,14 +111,6 @@ incomingRoute.post(
     countHandler,
 );
 incomingRoute.post(
-    "/:slug/decisions",
-    requirePerm(PERMISSIONS.qc.incomingDecide),
-    validate("param", ParamQCIncomingSchema),
-    incomingBodyLimit,
-    validate("json", DecideIncomingSchema),
-    decisionHandler,
-);
-incomingRoute.post(
     "/:slug/corrections",
     // BR15: the gate is the union; the service checks the key of the correction kind before any write.
     requireAnyPerm(PERMISSIONS.qc.incomingCorrect, PERMISSIONS.qc.incomingCount),
@@ -143,5 +119,8 @@ incomingRoute.post(
     validate("json", CorrectIncomingSchema),
     correctionHandler,
 );
+
+// The decision part has its own route file: the plans of a chosen version and the quality decisions.
+incomingRoute.route("/", incomingDecisionRoute);
 
 export default incomingRoute;
