@@ -23,8 +23,9 @@ The upload execute keeps its locks: the Redis preview-session lease, the period 
 lookup, and replaces the file atomically. A difference from the preview stops the save with 409 and leaves the active file
 as it was (BR2, `upload.service.ts:167-178`). No new lock is added, and no lock is taken on `items`: an item that goes
 to Trash after the check and before the write is the same race as today with `finish_goods`. Its effect is bounded:
-the file holds codes only, so the row stays in the file, the grid still shows its name (BR3), and Safety Stock excludes
-it (BR4). No data is lost or wrong.
+the file holds codes only, so the row stays in the file. The grid still shows its name, because the grid lookup
+reads items in Trash too (BR3, data.md → Lookup rules). Safety Stock excludes it (BR4). The stored file stays the same
+as a save made one moment before the Trash action.
 
 ## Removal of the old outlet stock (BR9–BR12)
 
