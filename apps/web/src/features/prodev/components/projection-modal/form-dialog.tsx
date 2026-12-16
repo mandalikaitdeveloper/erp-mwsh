@@ -225,7 +225,7 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
                                     Kembali
                                 </Button>
                             )}
-                            {/* Distinct keys: one reused <button> would turn into type=submit before the browser runs the click default action (QA Q2). */}
+                            {/* Distinct keys: a reused DOM node would turn into type=submit before the browser runs the click default action (QA Q2). */}
                             {step < LAST_STEP ? (
                                 <Button key="next" type="button" disabled={!stepValid || loadingRows} onClick={() => void goNext()}>
                                     {loadingRows ? "Memuat..." : "Lanjut"}

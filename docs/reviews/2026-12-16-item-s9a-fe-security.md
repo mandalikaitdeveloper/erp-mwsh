@@ -9,6 +9,8 @@ Status: PASS
 
 Re-review: after CODE review round 1, `use.bom-copy.ts` keeps a request generation per row, so only the latest copy of a row writes its result and clears its loading mark; no new endpoint, mutation, token, or input path; `test:logic src/test/prodev` 168 pass (2 new, RED first); `test:ui` of the T19 list 199 pass (3 new unit-select cases); `check:conventions` 0 error; the web type check shows errors only in the S9b `features/forecast/discontinue/` tests
 
+Re-review: after the live QA fixes (Q1–Q3), the Projection modal gives "Lanjut" and "Simpan" distinct `key`s (QA Q2), `useProdevProjection` gives an inactive list observer its own query key (QA Q3), and the item FG status, Others, and Trash hooks show the `ApiClientError` message of a 409 "Item dikelola Prodev" (QA Q1, text from the backend, no raw error text); no new endpoint, token, storage, redirect, or input path; the API is unchanged; `test:ui src/test/prodev src/test/item/fg` 200 pass; `test:logic` of the same paths 388 pass (4 new, RED first); web `typecheck` exit 0; `verify-greps --include-ui` no hit
+
 ## Entry points reviewed: 9
 
 | Entry point | Chain | Permission (ui.md and api.md) |
