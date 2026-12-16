@@ -3,8 +3,10 @@ import type { PurchaseOrderCategoryDTO, QCAttachmentDocumentTypeDTO, QCDestinati
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
+import { mapCountBoxes } from "../../qc/incoming/internal/incoming-count-view.shared.js";
 import { shipmentRoomQty, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { batchNosInDelivery, shippableByBatches, summarizeBatches, type BatchFacts } from "./internal/production-batch.shared.js";
+import { distinctFlags, quantityFlagOf, type ShipmentLotRow } from "./internal/tracking-quantity-flag.shared.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_CHANGE_OPERATION,
@@ -147,6 +149,8 @@ export type TrackingFacts = {
     // The batches of each PO Item by batch number (production batches plan).
     batches: ReadonlyMap<string, readonly TrackingBatchRow[]>;
     coverage: ReadonlyMap<string, SupplierCoverageRow>;
+    // PO items with a counted shipment below its shipped quantity (lot-inspection BR30).
+    shortItemIds: ReadonlySet<string>;
 };
 
 export const emptyFacts = (): TrackingFacts => ({
@@ -160,6 +164,7 @@ export const emptyFacts = (): TrackingFacts => ({
     productions: new Map(),
     batches: new Map(),
     coverage: new Map(),
+    shortItemIds: new Set(),
 });
 
 /**
@@ -260,6 +265,8 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             open_qty: toQty(quantities.open),
             shippable_qty: toQty(shippableByBatches({ room: shippable, net: quantities.net, finished: totals.finished_qty })),
             production: production ? toProduction(item.slug, production) : null,
+            quantity_flag: quantityFlagOf(po.status, facts.coverage.get(item.id), { shippable, short: facts.shortItemIds.has(item.id) }),
+            count_surplus_qty: toQty(facts.coverage.get(item.id)?.count_surplus_qty ?? ZERO),
             paired_fg: pairedFgOf(item.rm),
             batches: batches.map((batch) => toBatch(batch, inDelivery.has(batch.batch_no))),
             finished_qty: toQty(totals.finished_qty),
@@ -302,7 +309,6 @@ export const buildRow = (po: TrackingPoRow, facts: TrackingFacts, now: Date): Re
     if (active) {
         if (overdue !== null) followUp.push("OVERDUE_ARRIVAL");
         if ([...facts.productions.values()].some((production) => production.blocker_note !== null)) followUp.push("PRODUCTION_BLOCKER");
-        if (items.some((item) => (item.excess_shipped_qty ?? 0) > 0)) followUp.push("EXCESS_SHIPPED");
     }
     return {
         slug: po.slug,
@@ -321,6 +327,7 @@ export const buildRow = (po: TrackingPoRow, facts: TrackingFacts, now: Date): Re
         overdue_days: overdue,
         missing_eta: active && facts.hasOpenWithoutEta,
         follow_up: followUp,
+        quantity_flags: distinctFlags(items.map((item) => item.quantity_flag)),
         totals: buildTotals(po, facts),
     };
 };
@@ -379,6 +386,8 @@ export type TrackingIncomingRow = {
         destination_kind: QCDestinationKindDTO | null;
         destination_warehouse: { slug: string; name: string } | null;
         po_item: { slug: string };
+        // Only a read loads the lots; a save answers without the count result.
+        lots?: ShipmentLotRow[];
     }>;
     attachments?: Array<{ slug: string; original_name: string; document_type: QCAttachmentDocumentTypeDTO; size_bytes: number }>;
 };
@@ -435,8 +444,36 @@ const itemDestinationOf = (
 };
 
 /**
+ * Count result of one item in one shipment (lot-inspection BR32, BR33): null before Terima Fisik. Hasil hitung and Selisih
+ * (Hasil hitung − Dikirim) stay null until every active lot is counted.
+ */
+const countResultOf = (
+    shippedQty: Prisma.Decimal,
+    lots: readonly ShipmentLotRow[],
+): NonNullable<ResponsePurchaseTrackingShipmentDTO["items"][number]["count_result"]> => {
+    const sum = (pick: (lot: ShipmentLotRow) => Prisma.Decimal): Prisma.Decimal => lots.reduce((total, lot) => total.plus(pick(lot)), ZERO);
+    const counted = lots.length > 0 && lots.every((lot) => lot.counted_at !== null) ? sum((lot) => lot.accepted_qty) : null;
+    return {
+        received_qty: toQty(sum((lot) => lot.received_qty)),
+        counted_qty: nullableQty(counted),
+        difference_qty: nullableQty(counted && counted.minus(shippedQty)),
+        lots: lots.flatMap((lot) => {
+            const count = lot.counts[0];
+            return count
+                ? [{
+                    lot_code: lot.lot_code,
+                    note: mapCountBoxes(count).note ?? null,
+                    opened_box_reason: count.opened_box_reason,
+                    over_receipt_reason: count.receipt_correction?.over_receipt_reason ?? null,
+                }]
+                : [];
+        }),
+    };
+};
+
+/**
  * `arrivalRoom` (PO item slug → shipment room, lot-inspection BR27) adds `arrival_room_qty` to every item for the Tandai Tiba
- * dialog. Write paths that return their own result leave it out.
+ * dialog and the count result of the shipment. Write paths that return their own result leave both out.
  */
 export const toShipment = (
     poSlug: string,
@@ -478,16 +515,22 @@ export const toShipment = (
     })),
     // arrived_on is the ATA, the receive date of Terima Fisik (BR16); the web locks the sheet on it (BR6).
     is_received: row.arrived_on !== null,
-    items: row.items.map((item) => ({
-        po_item_slug: item.po_item.slug,
-        rm_code: item.po_item.rm_code_snapshot,
-        rm_name: item.po_item.rm_name_snapshot,
-        unit: item.po_item.rm_uom_snapshot,
-        quantity: toQty(item.quantity),
-        ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
-        paired_fg: pairedFgOf(item.po_item.rm),
-        destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
-    })),
+    items: row.items.map((item) => {
+        const lots = row.qc_incoming?.items?.find((entry) => entry.po_item.slug === item.po_item.slug)?.lots;
+        return {
+            po_item_slug: item.po_item.slug,
+            rm_code: item.po_item.rm_code_snapshot,
+            rm_name: item.po_item.rm_name_snapshot,
+            unit: item.po_item.rm_uom_snapshot,
+            quantity: toQty(item.quantity),
+            ...(arrivalRoom && {
+                arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO),
+                count_result: row.arrived_on !== null && lots ? countResultOf(item.quantity, lots) : null,
+            }),
+            paired_fg: pairedFgOf(item.po_item.rm),
+            destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
+        };
+    }),
     created_by: row.created_by,
     updated_by: row.updated_by,
     created_at: row.created_at,

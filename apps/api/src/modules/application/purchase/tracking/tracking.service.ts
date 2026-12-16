@@ -18,6 +18,7 @@ import {
     supplierFromLockedPo,
     addDays,
 } from "../internal/purchase-order.shared.js";
+import { distinctFlags, loadShortItemIds, quantityFlagOf, shipmentLotSelect, type QuantityFlag } from "./internal/tracking-quantity-flag.shared.js";
 import { readProductionItemPage, readProductionItemTotals } from "./internal/production-items.shared.js";
 import {
     assertBatchTotal,
@@ -191,6 +192,17 @@ const shipmentSelect = {
     },
 } satisfies Prisma.PurchaseTrackingShipmentSelect;
 
+/** A read adds the lots and their counts (lot-inspection BR32). A save does not need them. */
+const shipmentReadSelect = {
+    ...shipmentSelect,
+    qc_incoming: {
+        select: {
+            ...shipmentSelect.qc_incoming.select,
+            items: { select: { ...shipmentSelect.qc_incoming.select.items.select, lots: shipmentLotSelect } },
+        },
+    },
+} satisfies Prisma.PurchaseTrackingShipmentSelect;
+
 const isTrackedStatus = (status: string): status is TrackingPoRow["status"] =>
     (PURCHASE_TRACKING_STATUS as readonly string[]).includes(status);
 
@@ -241,10 +253,12 @@ type MutableFacts = {
     productions: Map<string, TrackingProductionRow>;
     batches: Map<string, TrackingBatchRow[]>;
     coverage: Map<string, SupplierCoverageRow>;
+    shortItemIds: ReadonlySet<string>;
 };
 const mutableFacts = (): MutableFacts => ({
     hasShipments: false, shippedByItem: new Map(), openShippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false,
     latestArrivedOn: null, remark: null, productions: new Map(), batches: new Map(), coverage: new Map(),
+    shortItemIds: new Set(),
 });
 
 /**
@@ -278,7 +292,7 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
     if (poIds.length === 0) return facts;
     const inPos = { in: [...poIds] };
     // Sequential on purpose: one transaction connection runs one query at a time (concurrent queries on a single pg
-    // client are deprecated), and the five reads stay a fixed number per page.
+    // client are deprecated), and the reads stay a fixed number per page.
     const coverage = await loadSupplierCoverage(db, poIds);
     const shipped = await db.purchaseTrackingShipmentItem.groupBy({
         by: ["po_id", "po_item_id"],
@@ -301,6 +315,8 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
     // Production batches by item (production batches plan).
     const batchRows = await db.purchaseTrackingProductionBatch.findMany({ where: { po_id: inPos }, orderBy: [{ po_item_id: "asc" }, { batch_no: "asc" }] });
     const remarks = await db.purchaseTrackingPoRemark.findMany({ where: { po_id: inPos } });
+    const shortItemIds = await loadShortItemIds(db, poIds);
+    for (const entry of facts.values()) entry.shortItemIds = shortItemIds;
     for (const row of remarks) {
         const entry = facts.get(row.po_id);
         if (entry) entry.remark = row;
@@ -462,6 +478,23 @@ const deliveryFlags = (
     return { status: lateDays !== null && lateDays > 0 ? "LATE" : "IN_TRANSIT", late_days: lateDays };
 };
 
+/** Quantity flag per PO item of a page of shipments (lot-inspection BR31), in three queries: the same facts as the PO detail. */
+const loadItemFlags = async (db: Db, pos: ReadonlyArray<{ id: string; status: string }>): Promise<Map<string, QuantityFlag | null>> => {
+    const statusByPo = new Map(pos.map((po) => [po.id, po.status]));
+    const poIds = [...statusByPo.keys()];
+    if (poIds.length === 0) return new Map();
+    const coverage = await loadSupplierCoverage(db, poIds);
+    const openShipped = new Map((await loadOpenShippedByItem(db, { poIds })).map((row) => [row.po_item_id, row.quantity]));
+    const shortItemIds = await loadShortItemIds(db, poIds);
+    return new Map(coverage.map((row) => [
+        row.po_item_id,
+        quantityFlagOf(statusByPo.get(row.po_id) ?? "", row, {
+            shippable: shippableQty(row, openShipped.get(row.po_item_id)),
+            short: shortItemIds.has(row.po_item_id),
+        }),
+    ]));
+};
+
 /**
  * One row per shipment of the PO in the tracking scope. The tab, the search, the page and its count come from one snapshot.
  * The category scope applies before the page and the count (S01, S05, AB4).
@@ -500,11 +533,12 @@ export const listDeliveries = async (
             take,
             select: {
                 slug: true, transport_method: true, reference: true, shipped_on: true, eta_date: true, transit_days: true, arrived_on: true,
-                po: { select: { slug: true, po_number: true, status: true, supplier: { select: { slug: true, name: true, source: true, is_fragrance: true } } } },
-                _count: { select: { items: true } },
+                po: { select: { id: true, slug: true, po_number: true, status: true, supplier: { select: { slug: true, name: true, source: true, is_fragrance: true } } } },
+                items: { select: { po_item_id: true } },
             },
         });
         const total = await db.purchaseTrackingShipment.count({ where });
+        const flags = await loadItemFlags(db, rows.map((row) => row.po));
         return {
             items: rows.map((row): ResponsePurchaseTrackingDeliveryDTO => {
                 // BR34: ATA − ETA; a stored legacy ETA without transit days counts (no extra query).
@@ -524,7 +558,8 @@ export const listDeliveries = async (
                     status: row.po.status as ResponsePurchaseTrackingDeliveryDTO["po"]["status"],
                     supplier: { slug: row.po.supplier.slug, name: row.po.supplier.name },
                 },
-                item_count: row._count.items,
+                item_count: row.items.length,
+                quantity_flags: distinctFlags(row.items.map((item) => flags.get(item.po_item_id))),
                 ...deliveryFlags(row, today),
                 arrival_deviation_days: arrival?.days ?? null,
                 arrival_status: arrival?.status ?? null,
@@ -563,7 +598,7 @@ export const listShipments = async (
         const po = await findScopedPo(db, poSlug, actor);
         const where: Prisma.PurchaseTrackingShipmentWhereInput = { po_id: po.id };
         const rows = await db.purchaseTrackingShipment.findMany({
-            where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
+            where, select: shipmentReadSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
         });
         const total = await db.purchaseTrackingShipment.count({ where });
         const room = shipmentRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id]));
@@ -579,7 +614,7 @@ export const getShipment = async (
 ): Promise<ResponsePurchaseTrackingShipmentDTO> => {
     return readSnapshot(async (db) => {
         const po = await findScopedPo(db, poSlug, actor);
-        const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
+        const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentReadSelect });
         if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
         return toShipment(po.slug, po.status, row, now, shipmentRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id])));
     });

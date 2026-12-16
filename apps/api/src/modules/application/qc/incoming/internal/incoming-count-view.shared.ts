@@ -7,13 +7,19 @@ import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
 // The count part of an Incoming lot: what the detail loads for it and how it answers it. The decision part is in
 // incoming-decision-view.shared.ts. incoming-read.shared.ts joins the two parts, so a change to one part stays in its file.
 
+/** The baris isi of a count with their findings: what the automatic note needs. */
+export const countBoxInclude = {
+    orderBy: { position: "asc" },
+    include: { findings: { orderBy: { position: "asc" } } },
+} satisfies Prisma.QCCount$box_linesArgs;
+
 export const countLotInclude = {
     counts: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
             corrections: { select: { id: true } },
             receipt_correction: { select: { over_receipt_reason: true } },
-            box_lines: { orderBy: { position: "asc" }, include: { findings: { orderBy: { position: "asc" } } } },
+            box_lines: countBoxInclude,
         },
     },
 } satisfies Prisma.QCLotInclude;
@@ -45,7 +51,7 @@ export const lotSurplusRemainder = (
  * The stored boxes of a count with what count-calculation.ts derives from them (BR12, BR18-BR21). Nothing derived is stored,
  * so the detail and the save always agree. A count from before the boxes has no lines, and its note is its typed reason (BR43).
  */
-function mapCountBoxes(count: CountRow): Pick<LotResponse["counts"][number], "note" | "box_lines"> {
+export function mapCountBoxes(count: Pick<CountRow, "reason" | "expected_qty" | "box_lines">): Pick<LotResponse["counts"][number], "note" | "box_lines"> {
     if (count.box_lines.length === 0) return { note: count.reason, box_lines: [] };
     const { note, lines } = summarizeCountBoxes(count.box_lines.map((line) => ({
         position: line.position,
