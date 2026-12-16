@@ -419,14 +419,14 @@ QA scope: report needed: black box AC1–AC67, white box BR1–BR57.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Tampered total | A client sends a counted quantity, a Selisih, or normal boxes next to the lines | 422 `VALIDATION_ERROR`; the server computes them | S10, BR11 | API test | planned |
-| AB2 | Skipped confirmation | A direct request counts above 110% without the confirmation | Refused; no stock posting | BR25 | API test | planned |
-| AB3 | Double submit | The same count is sent twice, or in parallel | One count, one stock posting, one notification per recipient | S11 | API test | planned |
-| AB4 | Parallel counts | Udara and Laut of one PO item are counted at the same time | Both deltas are in the coverage; the reason rule uses the committed remainder | D12–D14 | API test | planned |
+| AB1 | Tampered total | A client sends a counted quantity, a Selisih, or normal boxes next to the lines | 422 `VALIDATION_ERROR`; the server computes them | S10, BR11 | API test | implemented |
+| AB2 | Skipped confirmation | A direct request counts above 110% without the confirmation | Refused; no stock posting | BR25 | API test | implemented |
+| AB3 | Double submit | The same count is sent twice, or in parallel | One count, one stock posting, one notification per recipient | S11 | API test | implemented |
+| AB4 | Parallel counts | Udara and Laut of one PO item are counted at the same time | Both deltas are in the coverage; the reason rule uses the committed remainder | D12–D14 | API test | implemented |
 | AB5 | Tampered recommendation | A client sends n unit, Ac, Re, Jumlah cacat, or the recommendation | 422 `VALIDATION_ERROR`; the server computes it | S10, BR36, BR37 | API test | planned |
-| AB6 | Hidden shortage | QC saves fewer opened boxes without telling anyone | Refused without a reason; "Riwayat" keeps the numbers | BR10 | API test | planned |
-| AB7 | Cross-scope read | An account without the PO category read key opens the detail, the flags, or the bell row | Refused or not listed, as today | S05, S09 | API test | planned |
-| AB8 | Negative stock | A correction lowers a count after the goods left the destination | Refused with the stock opname message; stock stays at 0 or above | arrival-document BR19 | API test | planned |
+| AB6 | Hidden shortage | QC saves fewer opened boxes without telling anyone | Refused without a reason; "Riwayat" keeps the numbers | BR10 | API test | implemented |
+| AB7 | Cross-scope read | An account without the PO category read key opens the detail, the flags, or the bell row | Refused or not listed, as today | S05, S09 | API test | implemented |
+| AB8 | Negative stock | A correction lowers a count after the goods left the destination | Refused with the stock opname message; stock stays at 0 or above | arrival-document BR19 | API test | implemented |
 | AB9 | Partial save | The storage fails for one photo of a decision | No decision, no baris cacat, and no stock posting; the form keeps the entries | S19, BR41 | API test + FE UI test | planned |
 | AB10 | Wrong file | A PDF, or another file with a photo extension, is sent as a photo | 400; the server checks the file content | S19, BR45 | API test | planned |
 | AB11 | Foreign photo | A request links a photo of another lot or Incoming | Refused; nothing is saved | S05, BR45 | API test | planned |
