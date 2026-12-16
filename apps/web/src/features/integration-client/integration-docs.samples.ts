@@ -23,7 +23,7 @@ curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
 
 # Stok outlet saat ini (scope integration:outlet-stock:read)
 curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
-  "${baseUrl}/outlets/<code-outlet>/stock?fg_codes=FG-001,FG-002"
+  "${baseUrl}/outlets/<code-outlet>/stock?fg_codes=GOR-30,GOR-50"
 
 # Daftar outlet dan detail satu outlet (scope integration:outlet:read)
 curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
@@ -46,14 +46,18 @@ const ERP_API_KEY = process.env.ERP_API_KEY;
 if (!ERP_API_KEY) throw new Error("ERP_API_KEY belum di-set di env server");
 
 type Resource = "finished-goods" | "outlets";
-type CatalogItem = { slug: string; code: string; updated_at: string; deleted_at: string | null; [field: string]: unknown };
+// Finished goods rows have no slug: the key is code (the item SKU). Outlet rows keep slug as the key.
+type CatalogItem = { slug?: string; code: string; updated_at: string; deleted_at: string | null; [field: string]: unknown };
 type Page = { items: CatalogItem[]; next_cursor: string | null; server_time: string };
 
 // --- Implementasikan dengan database backend Anda (Postgres, MySQL, dll.) ---
 declare function loadWatermark(resource: Resource): Promise<string | null>;
 declare function saveWatermark(resource: Resource, serverTime: string): Promise<void>;
-declare function upsertBySlug(resource: Resource, item: CatalogItem): Promise<void>; // deleted_at terisi = sembunyikan/hapus
-declare function deactivateMissing(resource: Resource, seenSlugs: Set<string>): Promise<void>;
+declare function upsertByKey(resource: Resource, key: string, item: CatalogItem): Promise<void>; // deleted_at terisi = sembunyikan/hapus
+declare function deactivateMissing(resource: Resource, seenKeys: Set<string>): Promise<void>;
+
+// Kunci upsert: finished goods = code (kode SKU item), outlet = slug.
+const keyOf = (resource: Resource, item: CatalogItem): string => (resource === "finished-goods" ? item.code : item.slug!);
 
 async function erpGet(path: string, attempt = 1): Promise<Page> {
   const res = await fetch(\`\${ERP_BASE_URL}\${path}\`, {
@@ -85,8 +89,9 @@ export async function syncCatalog(resource: Resource, mode: "full" | "incrementa
     const page = await erpGet(\`/catalog/\${resource}?\${params}\`);
     nextWatermark ??= page.server_time; // server_time halaman PERTAMA
     for (const item of page.items) {
-      await upsertBySlug(resource, item); // idempoten per slug
-      seen.add(item.slug);
+      const key = keyOf(resource, item);
+      await upsertByKey(resource, key, item); // idempoten per kunci
+      seen.add(key);
     }
     cursor = page.next_cursor;
   } while (cursor);
