@@ -1,6 +1,6 @@
 # QC lot inspection (S2)
 
-Status: planned (design in progress: `ui.md` written; no plan yet)
+Status: planned (design written; no plan yet)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/purchase/` (`internal/`, `tracking/`), `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/purchase`, `/api/app/me/notifications`
 Plans: none yet
@@ -27,7 +27,7 @@ Purchasing about each shortage and surplus.
 - Who has it: QC staff, RM warehouse staff, Purchasing staff.
 - Outcome: each count shows its boxes and findings; the stock equals the counted goods;
   Purchasing sees the actual condition; each decision keeps its defects with a reason and a photo.
-- Success signal: AC1–AC54 pass.
+- Success signal: AC1–AC55 pass.
 - Non-goals: defect classes and special-level tests (phase 2, DEC10); a list of defect types and a
   report per type (DEC18); a unit conversion from roll to
   PCS (user 2026-12-16: later); boxes with mixed items; a projection of findings to unopened
@@ -254,13 +254,13 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR28 | PO Tracking shows "Ada kelebihan" when the received quantity of a PO item is above its net ordered quantity | user 2026-12-16 (DEC13) | service, page | planned |
+| BR28 | Purchasing sees "Ada kelebihan" when the received quantity of a PO item is above its net ordered quantity | user 2026-12-16 (DEC13) | service, page | planned |
 | BR29 | Above 110% of the net ordered quantity the flag reads "Kelebihan lebih dari 10%" instead | user 2026-12-16 (DEC11, DEC13) | service, page | planned |
-| BR30 | PO Tracking shows "Ada kekurangan" for a PO item when all of these hold: a counted shipment is short, the item has no surplus in total, and the item still has a shippable quantity | user 2026-12-16 (total per item; cleared by a follow-up shipment or a closed remainder) | service, page | planned |
-| BR31 | The flags show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (DEC13); tracking BR17 | service, page | planned |
-| BR32 | The PO Tracking detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (DEC13) | service, page | planned |
+| BR30 | Purchasing sees "Ada kekurangan" for a PO item when all of these hold: a counted shipment is short, the item has no surplus in total, and the item still has a shippable quantity | user 2026-12-16 (total per item; cleared by a follow-up shipment or a closed remainder) | service, page | planned |
+| BR31 | The flags show on the item cards of PO Tracking and PO Delivery, in the PO Delivery list, and in the tab `Riwayat` of PO Tracking. They show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (DEC13); tracking BR17 | service, page | planned |
+| BR32 | The PO Delivery detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (DEC13) | service, page | planned |
 | BR33 | A shipment that QC did not count shows "Belum dihitung" and no Selisih, and it never counts as short | user 2026-12-16 (DEC13) | service, page | planned |
-| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Tracking detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | planned |
+| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Delivery detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | planned |
 
 ### Quality
 
@@ -296,7 +296,9 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | count-decision-ux BR14, BR16 | The over-receipt reason stays; the 10% refusal ends (BR22–BR25) |
 | arrival-document BR17 | "A surplus follows the over-receipt guard" becomes BR22–BR25 |
 | sampling-standard-simplify BR12, BR13 (one choice for the dialog) | The choice belongs to the shown lot, and the next lot starts with it (`ui.md` D6) |
+| sampling-standard-simplify BR12 (version choice at each decision) | A later decision of a lot keeps the plan of its first decision (BR44) |
 | tracking BR17, BR31 | The excess flag reads the received quantity (BR28–BR31); a surplus does not lower the shippable quantity (BR27) |
+| `Terima Fisik` needs an active PO | An existing Incoming can also be received on a completed PO (BR26, AC55) |
 | notification README, Purpose | The bell serves a second event (BR34) |
 
 arrival-document BR19 stays: a count decrease that needs more GOOD stock than the destination holds
@@ -306,7 +308,7 @@ is refused with the stock opname message.
 
 Setup P: a PO for KARTU GARANSI, unit `PCS`, net ordered 9.000, with the shipments "Udara" 1.800
 and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
-`/purchase/tracking` (Tracking). With A11, the detail of AC34, AC35, AC37, and AC38 is on `/purchase/delivery/$poSlug`.
+`/purchase/tracking` (Tracking). Delivery is `/purchase/delivery/$poSlug`.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
@@ -339,15 +341,15 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 | AC27 | BR25 | Given the count of AC26 in a direct request without the confirmation, then the API refuses it and nothing changes | - | API test |
 | AC28 | BR26 | Given AC23 is saved, when the warehouse receives Laut 7.200, then it is saved without a reason | Incoming | API test + FE UI test |
 | AC29 | BR26 | Given Laut 7.200, when the warehouse receives 7.300 without a reason, then the reason field shows an error; with a reason it is saved. 7.920 with a reason is saved, and 7.921 is refused | Incoming | API test |
-| AC30 | BR27 | Given setup P without Laut and Udara counted as 1.860, when Purchasing records Laut 7.200, then it is saved. 7.201 is refused with "Kuantitas melebihi sisa yang dapat dikirim (7200)" | Tracking | API test |
+| AC30 | BR27 | Given setup P without Laut and Udara counted as 1.860, when Purchasing records Laut 7.200, then it is saved. 7.201 is refused with "Kuantitas melebihi sisa yang dapat dikirim (7200)" | Delivery | API test |
 | AC31 | BR28, BR31 | Given Udara counted as 1.860 and Laut as 7.200, when the PO is completed, then the list shows "Ada kelebihan" | Tracking | API test + FE UI test |
 | AC32 | BR29 | Given received 9.900, then the flag is "Ada kelebihan". Given received 9.930 (Udara 2.730, Laut 7.200), then it is "Kelebihan lebih dari 10%" | Tracking | API test |
-| AC33 | BR30 | Given Udara counted as 1.760 and Laut 7.200 on the way, then the item shows "Ada kekurangan". After a follow-up shipment of 40, the flag is gone | Tracking | API test |
-| AC34 | BR30 | Given the shortage of 40 of AC33 and no follow-up, when Purchasing closes the remainder, then the flag is gone and the detail still shows −40 | Tracking | API test |
-| AC35 | BR28, BR30 | Given Udara counted +60 and Laut −30, then the list shows only "Ada kelebihan", and the detail shows +60 and −30 | Tracking | API test + FE UI test |
+| AC33 | BR30 | Given Udara counted as 1.760 and Laut 7.200 on the way, then the item shows "Ada kekurangan". After a follow-up shipment of 40, the flag is gone | Tracking, Delivery | API test |
+| AC34 | BR30 | Given the shortage of 40 of AC33 and no follow-up, when Purchasing closes the remainder, then the flag is gone and the detail still shows −40 | Tracking, Delivery | API test |
+| AC35 | BR28, BR30 | Given Udara counted +60 and Laut −30, then the list shows only "Ada kelebihan", and the detail shows +60 and −30 | Tracking, Delivery | API test + FE UI test |
 | AC36 | BR31 | Given setup P is cancelled before any receive, then no flag shows | Tracking | API test |
-| AC37 | BR32 | Given AC23 is saved, when Purchasing opens the detail, then Udara shows Dikirim 1.800, Diterima 1.800, Hasil hitung 1.860, Selisih +60, and the typed reason | Tracking | API test + FE UI test |
-| AC38 | BR33 | Given Udara counted as 1.800 and Laut on the way, then Laut shows "Belum dihitung" and no "Ada kekurangan" shows | Tracking | API test |
+| AC37 | BR32 | Given AC23 is saved, when Purchasing opens the detail, then Udara shows Dikirim 1.800, Diterima 1.800, Hasil hitung 1.860, Selisih +60, and the typed reason | Delivery | API test + FE UI test |
+| AC38 | BR33 | Given Udara counted as 1.800 and Laut on the way, then Laut shows "Belum dihitung" and no "Ada kekurangan" shows | Delivery | API test |
 | AC39 | BR34 | Given AC23 is saved, then each recipient has one unread notification with the PO number, "Udara", and KARTU GARANSI +60. A repeat of the same request adds none | topbar bell | API test + FE UI test |
 | AC40 | BR34 | Given a count with Selisih 0, or an account without the PO category read key, then no notification is created for it | - | API test |
 | AC41 | BR35 | Given a user with the count and decide keys, when the count is saved, then "Keputusan Kualitas" opens for the counted lots. Without the decide key it does not open. When the decision fails, the count stays saved | Incoming | FE UI test + QA black box |
@@ -364,8 +366,9 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 | AC52 | BR46, BR37 | Given 7 defective units in the sample of AC42, one of them leaking and crooked, when QC enters 6 "Bocor" and 1 "Bocor dan miring", then the form shows 7 of 80 and "Terima" | Incoming | FE UI test + QA black box |
 | AC53 | BR47, BR40 | Given 9 cacat sampel in the lot of AC42, when QC adds the cacat sortir 51 "Tutup bocor" with a photo and the reason "Sudah disortir", then the recommendation still shows 9 of 80, and REJECT 60 and GOOD 940 are saved. REJECT 60 without the cacat sortir is refused | Incoming | API test + FE UI test |
 | AC54 | BR48 | Given the decision of AC44, when Purchasing opens the PO detail, then "Tindak Lanjut REJECT" shows 2 "Tutup bocor" and 1 "Cetakan miring", and each photo opens | PO detail | API test + FE UI test |
+| AC55 | BR26, BR28 | Given a PO of 1.900 with Udara 1.800 and Laut 100, and Udara counted as 1.920 with a typed reason, then the PO is complete. When the warehouse receives Laut 100, then it is saved without a reason, and the item shows "Ada kelebihan" | Incoming, Delivery | API test |
 
-QA scope: report needed: black box AC1–AC54, white box BR1–BR48.
+QA scope: report needed: black box AC1–AC55, white box BR1–BR48.
 
 ## Abuse cases
 
@@ -386,7 +389,26 @@ QA scope: report needed: black box AC1–AC54, white box BR1–BR48.
 
 ## SOP decisions
 
-`feature-design` fills this table.
+ARC decided these rows from the rules, the code, and the rule catalog. All are planned.
+
+| Topic | Decision | Rule |
+|---|---|---|
+| Delete strategy | Count lines, baris cacat, and photos are never changed or deleted; a trigger refuses it | D11, S13 |
+| Lots per request | One lot per count and per decision. It matches DEC22, and one save gives one notification | S11, BR34 |
+| Server values | The server computes every quantity, the minimum, T, Jumlah cacat, and the recommendation. The strict body refuses them | S10 |
+| One calculation | Form, API, and reads call one set of pure functions in `@erp/shared` | S10, BR6 |
+| Photo storage | Own rows below the baris cacat, not `QCAttachment`. Those can be deleted, belong to a whole Incoming, and stop at 30 files | S13, S19 |
+| Photo upload | In the same multipart request as the decision, as `Terima Fisik`. A separate upload leaves photos without a decision | S19, AB9 |
+| Photo limits | 1–5 per baris cacat, 30 per decision, 10 MiB each. The browser sends a copy of at most 2.000 px | S22 |
+| Photos after a decision correction | The form starts with the lines and photos of the corrected decision. QC keeps, changes, or removes them | BR41, AB11, as DEC23 |
+| Plan of a later decision | It keeps the plan of the decision with the cacat sampel. Jumlah cacat fits only that sample size | BR44 |
+| Scope | A missing PO category key answers 403, as the same screens do today. A photo of another document answers 404 | S05 |
+| Locks | No new lock. The PO lock makes two counts of one PO item wait for each other | D12–D14 |
+| Shippable quantity | The count surplus is added before the limit of the finished batches, so the batch limit needs no own rule | BR27 |
+| Remainder cancel | It keeps its limit (Open). After AC30 it is 7.140, while 7.200 can be shipped. The shipment sheet explains the difference | BR27 |
+| Receive on a completed PO | `Terima Fisik` of an existing Incoming accepts the status `RECEIVED` | BR26, AC55 |
+| Breaking contract | Count, decision, and notification change together with the web app. An open old tab must reload; it saves nothing wrong | H06 |
+| Background job | None: all writes are short | J02 |
 
 ## Coverage
 
@@ -395,16 +417,16 @@ QA scope: report needed: black box AC1–AC54, white box BR1–BR48.
 | C1 | Problem and outcome | Clear | user 2026-12-15, 2026-12-16 |
 | C2 | Actors, permissions, scope | Clear | existing keys; A3 for the bell |
 | C3 | Scope and non-goals | Clear | A9 (two slices), A10 (worklist), DEC18 (defect types) |
-| C4 | Rules and examples | Clear | BR1–BR48, AC1–AC54 |
+| C4 | Rules and examples | Clear | BR1–BR48, AC1–AC55. A11 is an assumption |
 | C5 | Data, lifecycle, delete strategy | Clear | posted counts and decisions never change (BR13, BR41, S13) |
 | C6 | States and transitions | Clear | A4 (Open quantity 0 through a surplus), A8 (second decision); the plan of a lot stays bound to what QC saw (simplify BR14) |
 | C7 | UX flow and list mode | Clear | user 2026-12-15 (form); no new list screen, the existing lists keep their mode |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB12 |
 | C9 | Integrations and background work | Clear | photos use the existing object storage (`apps/api/src/lib/s3.ts`); no job or sheet changes; the bell row is written in the count transaction |
-| C10 | Non-functional, privacy, compliance | Clear | existing limit of 100 lots per count; photos show goods and open through a short-lived link; no new export; photo limits: ARC |
+| C10 | Non-functional, privacy, compliance | Clear | one lot per count and per decision (`api.md`); photos show goods, lose their place data, and open through a short-lived link; no new export; photo limits: `api.md` |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; the replaced rules table |
 | C12 | Terminology | Clear | Terms |
-| C13 | Completion signal | Clear | AC1–AC54 |
+| C13 | Completion signal | Clear | AC1–AC55 |
 
 ## Clarifications
 
@@ -466,10 +488,12 @@ Assumptions A1–A10, explained with examples and confirmed by the user on 2026-
 - Q: What does Koreksi Hitung start with? → A: the previous count (user; DEC23)
 - Q: Leave with unsaved entries? → A: a warning first (user; DEC24)
 - Q: Design source? → A: use the `sap-fiori` skill for the design and the UX (user; DEC25)
-- ASSUMPTION A11 (waits for the user): the detail per shipment (BR32, BR33) and the click on the bell
-  (BR34) are on PO Delivery, because PO Tracking has no shipment list since 2026-12-13. The flags
-  (BR28–BR31) show on the item cards of both pages, in the list of PO Delivery, and in the tab
-  `Riwayat` of PO Tracking.
+- Q: The detail per shipment and the click on the bell: PO Delivery or PO Tracking? → A: PO Delivery (user; DEC26)
+
+ASSUMPTION, not yet confirmed by the user:
+
+- A11: in a `KG` lot with a box sisa or with two or more baris isi, QC picks the kind of box for each weight. The weight of a box
+  sisa compares with the contents of the box sisa → BR16, BR18, BR19
 
 ### Decision log
 
@@ -502,6 +526,7 @@ Assumptions A1–A10, explained with examples and confirmed by the user on 2026-
 | DEC23 | Koreksi Hitung starts with the lines of the last count | An empty form |
 | DEC24 | A dialog with unsaved entries asks before it closes | No question, as DS-O05 says for a dialog |
 | DEC25 | SAP Fiori decides the patterns and the UX. The ERP keeps Poppins, its palette, and shadcn/ui (`AGENTS.md`) | SAP colors and controls: they need their own design-system change |
+| DEC26 | The detail per shipment and the target of the bell are on PO Delivery | PO Tracking: since 2026-12-13 its page has no shipment list |
 
 ### Original request
 
@@ -521,11 +546,11 @@ Request of 2026-12-16 about the quality check:
 
 ## Ready
 
-Ready: 2026-12-16, Kujangga (SA), with 48 rules, 54 examples, and no open assumption
+Ready: 2026-12-16, Kujangga (SA), with 48 rules, 54 examples, and no open assumption. The design added AC55 (an example of BR26) and the assumption A11
 
 ### Continue in another session
 
-State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; `ui.md` is written; A11 waits for the user; no plan or code exists. The branch is
+State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; `ui.md`, `api.md`, `data.md`, and `flow.md` are written; no plan or code exists. The branch is
 `feature/qc-lot-inspection`. This README holds every decision; the chat history is not needed.
 
 | Step | Action |
@@ -534,8 +559,8 @@ State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14�
 | 2 | Set `git config user.email` to a registered address (`docs/team.md`), then run `bun run team:whoami` |
 | 3 | Start a new agent session in the repo and send the prompt below |
 | 4 | Done: the user answered "Ya, Ready" on 2026-12-16 |
-| 5 | Done: `ui.md`. Next: the answer to A11, then `api.md`, `data.md`, and `flow.md` |
-| 6 | Design of both slices, plan, Codex review, start bundle, contract lock; then the two devices below |
+| 5 | Done: `ui.md`, `api.md`, `data.md`, and `flow.md` |
+| 6 | Codex DESIGN review, plan, start bundle, contract lock; then the two devices below |
 
 Prompt:
 
@@ -543,7 +568,7 @@ Prompt:
 Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
 Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
 Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
-Dasar branch adalah main. Ready sudah disetujui. Mulai dari step 5: tanya A11, lalu tulis api.md, data.md, dan flow.md dari ui.md.
+Dasar branch adalah main. Ready sudah disetujui. Mulai dari step 6: review desain oleh Codex, lalu plan.
 ```
 
 - Only the open questions below are undecided.
@@ -574,10 +599,6 @@ Each device uses its own development database, `_test` database, and Redis.
 
 ## Open questions
 
-- A11: do the shipment detail and the bell open PO Delivery? Default: yes — owner: user, blocks: `api.md`
-- A `KG` lot can have a box sisa or two baris isi. Which contents does an opened box compare with? Default: QC picks the kind of box per weight; the box sisa compares with its own contents — owner: user, blocks: `api.md`
-- How does an old web tab that still sends the old count body behave after the deploy? — owner: ARC, blocks: `api.md`
-- A remainder cancel and a shipment read different limits after a surplus (7.140 and 7.200 in AC30). How does the PO Tracking detail show both? — owner: ARC, blocks: `api.md`, `ui.md`
-- Does the production batch limit (`tracking.service.ts:1124`) also need BR27? — owner: ARC, blocks: `api.md`
-- Photo limits: files per baris cacat, files and bytes per decision, and a smaller copy made in the browser? — owner: ARC, blocks: `api.md`
-- A decision correction keeps the old lines and photos. Can the new decision reuse them without a new upload? — owner: ARC, blocks: `api.md`, `ui.md`
+- A11: which contents does the weight of an opened box compare with? The design uses the default of A11 — owner: user, blocks: nothing
+- A surplus that the warehouse finds at `Terima Fisik` lowers the shippable quantity. A surplus that QC finds in the count does not
+  (BR27). Should both behave the same? Default: no change, as BR27 says — owner: user, blocks: nothing

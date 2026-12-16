@@ -1,0 +1,133 @@
+# QC lot inspection (S2) — Flow
+
+Status of every item in this file: planned (no plan yet). The formulas are in [data.md](data.md#calculation-rules).
+
+## Lot lifecycle
+
+The status of the Incoming does not change. This diagram shows one lot.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Received: Terima Fisik
+  Received --> Counted: Hitung Kuantitas
+  Counted --> Counted: Koreksi Hitung, no active decision
+  Counted --> Sampled: first decision, HOLD left
+  Counted --> Decided: first decision, HOLD 0
+  Sampled --> Sampled: later decision, HOLD left
+  Sampled --> Decided: later decision, HOLD 0
+  Sampled --> Counted: correction of the first decision
+  Decided --> Sampled: correction of a later decision
+  Decided --> Counted: correction of the first decision
+  Decided --> [*]
+```
+
+| State | Rule |
+|---|---|
+| Counted | The next decision is a first decision: it needs cacat sampel or the tick (BR36) |
+| Sampled | The next decision is a later one: it reads the plan, Jumlah cacat, and recommendation of the first decision (BR44) |
+| After a correction of the first decision | The next decision is a first decision again. A later decision that is still active keeps its link to the corrected one |
+| Koreksi Hitung | Refused while the lot has GOOD or REJECT from a decision, as today |
+
+A correction never changes the lines or the photos of the old count or decision (BR13, BR41).
+
+## Save a count
+
+```mermaid
+sequenceDiagram
+  participant W as Web
+  participant A as API
+  participant D as PostgreSQL
+  W->>A: POST counts, one lot, box entry, idempotency key
+  A->>A: validate the shape, look for a replay
+  A->>D: BEGIN, lock PO, Incoming, lot
+  A->>D: read coverage after the locks
+  A->>A: compute quantity, minimum, T, PO remainder
+  alt a rule refuses
+    A-->>W: 422 with the field, or the confirmation code
+  else saved
+    A->>D: count, lines, findings
+    A->>D: stock posting and quantity correction when the difference is not 0
+    A->>D: lot, Incoming status, PO status, audit event
+    A->>D: one notification per recipient when the Selisih is not 0
+    A->>D: COMMIT
+    A-->>W: 201 with the Incoming
+  end
+```
+
+- A Koreksi Hitung reverses the last count first, then runs the same save in the same transaction. The PO remainder is
+  read after the reversal. A refusal rolls both back.
+- A Koreksi Hitung sends a notification only when its new Selisih is not 0 and differs from the old one (A3, BR34).
+- The reversal of a lower count raises the PO coverage. It is no longer refused for a missing PO remainder (BR22).
+
+## Save a decision
+
+```mermaid
+sequenceDiagram
+  participant W as Web
+  participant A as API
+  participant S as Object storage
+  participant D as PostgreSQL
+  W->>W: make smaller copies of the photos
+  W->>A: POST decisions, payload and photos
+  A->>A: check sizes, scope, content, hash, replay
+  A->>S: store the new photos
+  A->>D: BEGIN, lock PO, Incoming, lot, sampling standards
+  A->>A: first or later decision, plan, Jumlah cacat, recommendation
+  alt a rule or a write refuses
+    A->>D: ROLLBACK
+    A->>S: delete the new photos
+    A-->>W: error, the form keeps its entries
+  else saved
+    A->>D: decision, plan, baris cacat, photos
+    A->>D: REJECT posting, reject follow-up, lot, audit event
+    A->>D: COMMIT
+    A-->>W: 201 with the Incoming
+  end
+```
+
+- The photos are stored before the locks, so a refused save deletes them. A crash between the two steps leaves an
+  object without a row. Nobody can open it, and the arrival files accept the same risk today (L233).
+- When one photo fails to store, the others are deleted, and no transaction starts (AB9).
+- Two equal requests at the same time: one saves. The other finds the result under the locks, deletes its own photos,
+  and returns the first result.
+
+## Locks and replays
+
+- The order stays PO → shipment (only `Terima Fisik`) → Incoming → lot → sampling standards. This change adds no lock.
+- The PO lock serializes two counts of one PO item, so the second one reads the remainder after the first one (AB4).
+- The request hash covers every new field and each photo. The same key with other content answers 409
+  `IDEMPOTENCY_CONFLICT`, as today.
+- A replay writes no count, posting, photo, or notification (AB3).
+
+## Cross-module calls
+
+| Caller | Calls | Why |
+|---|---|---|
+| `qc/incoming` count | `purchase/internal` coverage | PO remainder of BR24, PO status |
+| `qc/incoming` count | `notifyAccounts` (`apps/api/src/lib/notification.ts`) | BR34. The recipients and the excluded actor are those of the payment bell (termin-tracking BR31) |
+| `qc/incoming` arrival room | the new shipment room of `purchase/internal` | BR27: the Incoming of a shipment accepts what the shipment save accepts |
+| `purchase/tracking` reads | counts, box lines, and typed reasons of the linked Incoming | BR28–BR33 |
+| `purchase/po` detail and photo link | baris cacat and photos of the decision | BR48 |
+
+The last two read through `purchase/internal/`, as the reject follow-up does today. No service imports another feature
+service.
+
+Each list read uses a fixed number of queries for its page: one for the coverage, one for the open shipments, and one for
+the count results (D09).
+
+## Terima Fisik and a completed PO
+
+A count surplus can bring the Open quantity of the whole PO to 0. The PO is then `RECEIVED` while another
+shipment is still on the way. Today `Terima Fisik` refuses a PO with that status, so the goods could not be received.
+
+- `Terima Fisik` of an existing Incoming accepts the PO status `RECEIVED` too (BR26, AC55).
+- A new shipment still needs an active PO (A4). A cancelled PO is still refused.
+
+## Deploy
+
+1. Run both migrations, then restart the API and the web app.
+2. A lot that waits for its count opens the new form (BR43).
+3. A lot with a decision from before the release and HOLD left asks for the cacat sampel at its next decision.
+4. Tell the users to reload open tabs ([api.md](api.md#contract-changes)).
+
+No background job and no queue changes.
