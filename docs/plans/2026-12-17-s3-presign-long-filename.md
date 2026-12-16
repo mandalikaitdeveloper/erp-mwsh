@@ -6,7 +6,7 @@ Modules: [qc](../modules/qc/README.md), purchase (PO term document), inventory (
 ## Brief
 
 - Goal: Opening or downloading a stored file with a long or non-Latin name returns 500.
-- Expected result: The download returns 200 with a presigned URL. The browser file name keeps the extension and is shortened only when it is too long.
+- Expected result: The download returns 200 with a presigned URL. The browser file name keeps the extension (the suffix from the last dot, at most 16 characters, dot not first) and is shortened only when it is too long. A name without such an extension is trimmed from its end.
 - Non-goals: No rename of stored `original_name` values. No change to upload rules, the wire contract, or the S3 bucket.
 
 ## Design

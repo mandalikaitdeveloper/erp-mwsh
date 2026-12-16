@@ -73,6 +73,21 @@ describe("buildContentDisposition", () => {
         expect(header).toContain("filename*=UTF-8''zzz");
     });
 
+    test("trims a suffix longer than 16 characters from its end, because it is part of the name", () => {
+        const name = `Laporan.${"Bulanan Desember 2026 versi final ".repeat(10)}`;
+        const header = buildContentDisposition("inline", name, "lampiran");
+        expect(queryLength(header)).toBeLessThanOrEqual(512);
+        expect(header).toStartWith(`${PREFIX("inline")}Laporan.Bulanan%20Desember`);
+        expect(() => presign(header)).not.toThrow();
+    });
+
+    test("trims a long name that starts with its only dot from its end", () => {
+        const header = buildContentDisposition("inline", `.${"x".repeat(600)}`, "lampiran");
+        expect(queryLength(header)).toBeLessThanOrEqual(512);
+        expect(header).toStartWith(`${PREFIX("inline")}.xxx`);
+        expect(() => presign(header)).not.toThrow();
+    });
+
     test("never splits a multi-byte character", () => {
         for (const name of [`${"清".repeat(300)}.pdf`, `${"😀".repeat(300)}.pdf`, `${"é".repeat(300)}.pdf`]) {
             const header = buildContentDisposition("inline", name, "lampiran");

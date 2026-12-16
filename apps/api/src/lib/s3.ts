@@ -39,6 +39,8 @@ export async function deleteObject(key: string): Promise<void> {
  */
 export const CONTENT_DISPOSITION_QUERY_LIMIT = 512;
 
+// A real document or image extension is short (.pdf, .jpeg, .xlsx). A longer suffix after the last dot is
+// part of the name (for example "Laporan.Bulanan Desember 2026"), so it is trimmed like the rest of the name.
 const MAX_EXTENSION_LENGTH = 16;
 
 // Length of a header after Bun encodes it for the presigned query string.
@@ -55,7 +57,9 @@ const encodeRfc5987 = (value: string): string =>
 /**
  * Builds a Content-Disposition header with an RFC 5987 `filename*`. The encoding keeps quotes, CR/LF,
  * and other control characters in the file name out of the header. When the header is too long for
- * Bun to sign, characters leave the end of the base name (by code point); the extension stays.
+ * Bun to sign, characters leave the end of the base name (by code point); the extension stays. The
+ * extension is the suffix from the last dot, when that dot is not the first character and the suffix
+ * has at most MAX_EXTENSION_LENGTH characters. A name without such an extension is trimmed from its end.
  */
 export function buildContentDisposition(
     disposition: "inline" | "attachment",
