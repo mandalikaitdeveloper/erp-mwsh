@@ -8,8 +8,9 @@ import { logger } from "../../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../../lib/prisma-errors.js";
 import { deleteObject, presignUrl, putObject } from "../../../../../../lib/s3.js";
 import { nextStockDocumentNumber } from "../../../../../../lib/stock-document-number.js";
+import { integrationManagedLocationError } from "../../../../../../lib/integration-managed-location.js";
 import {
-    integrationManagedLocationError, lockOutletsForStockWrite, lockStockWarehouse, postStockEntries, stockRequestHash,
+    lockOutletsForStockWrite, lockStockWarehouse, postStockEntries, stockRequestHash,
 } from "../../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";

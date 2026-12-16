@@ -77,9 +77,8 @@ export async function lockStockWarehouse(tx: Prisma.TransactionClient, locationI
 // Outlets that an integration client writes stock at (docs/modules/integration/stock-document BR4, BR6, BR20).
 // The outlet lock is level 2 of the lock order above, like the warehouse lock: call it before any FG row lock.
 
-// BR6: ERP FG adjust and reject refuse an outlet that an integration client writes.
-export const integrationManagedLocationError = () =>
-    new ConflictError("Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.", "STOCK_LOCATION_INTEGRATION_MANAGED");
+// BR6: ERP FG adjust and reject refuse an outlet that an integration client writes. The error lives in
+// lib/integration-managed-location.ts (S11, N4, A03): the callers import it from there.
 
 /**
  * Locks the outlet rows FOR SHARE in id order, then answers the active client id per outlet (null = free).

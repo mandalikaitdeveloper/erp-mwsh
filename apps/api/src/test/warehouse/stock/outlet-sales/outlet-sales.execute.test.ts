@@ -225,9 +225,10 @@ describe("execute (AC164 route part, L358, J03)", () => {
         expect(await dataOf(retry)).toEqual({ import_id, state: "QUEUED" });
     });
 
-    test("AC174: an outlet that an integration client manages is accepted at the execute", async () => {
-        await assignIntegrationClient(P, outlets.tp!.id);
+    // S11 (BR16): the execute checks no outlet (L142). An assignment after a clean preview is decided by the worker, not here.
+    test("AC25: an outlet assigned after a clean preview is still accepted at the execute", async () => {
         const { import_id } = await previewOf([`${code("tp")},${P}GOR-30,3`]);
+        await assignIntegrationClient(P, outlets.tp!.id);
 
         expect((await executeRoute({ import_id }, await tokenFor([KEY]))).status).toBe(202);
     });

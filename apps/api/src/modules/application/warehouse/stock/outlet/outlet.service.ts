@@ -4,6 +4,7 @@ import { addPeriodMonths } from "@erp/shared/lib/period-month";
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { integrationManagedLocationError } from "../../../../../lib/integration-managed-location.js";
 import { assertItemStockCovers, lockItemStockItems, lockItemStockOutlets, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
@@ -64,10 +65,17 @@ import type {
 
 // Outlet item stock (docs/modules/warehouse/item-stock/api.md → S7f delta; flow.md → S7f; README BR76, BR81, BR82, BR84; ADR 0028).
 // An outlet is the second location kind of item stock: FG items, GOOD and RETURN only. The reads use the item stock tables, the outlet
-// table, and the item table only (BR21, BR87): the old outlet stock and the integration link never join in. An outlet that an
-// integration client manages is listed and writable here (BR84).
+// table, and the item table only (BR21, BR87): the old outlet stock never joins in. An outlet that an integration client manages is listed
+// here, but its adjust and condition writes are refused (S11 BR16; it replaces BR84).
 
-const decimalOf = (text: string | undefined): Prisma.Decimal => new Prisma.Decimal(text ?? 0);
+// The advice read of the managed-outlet guard (BR16): no lock, so it only orders the refusal before the shortage check. The writers
+// repeat the check on the row that lockItemStockOutlets returns.
+async function assertOutletNotManaged(tx: Prisma.TransactionClient, outletId: string): Promise<void> {
+    const active = await tx.integrationStockLocation.findFirst({ where: { outlet_id: outletId, removed_at: null }, select: { id: true } });
+    if (active) throw integrationManagedLocationError();
+}
+
+const decimalOf =(text: string | undefined): Prisma.Decimal => new Prisma.Decimal(text ?? 0);
 
 // One row of the list. `return_available_qty` is RETURN minus its Dipesan, never below 0 (BR78). Total is GOOD plus RETURN.
 const listItemOf = (row: OutletStockRow): ResponseItemStockOutletItemDTO => {
@@ -240,6 +248,8 @@ export async function adjust(body: RequestItemStockOutletAdjustDTO, actor: Outle
             if (!outlet) throw outletNotFound();
             // Only a live outlet takes item stock (BR76).
             if (outlet.deleted_at) throw outletInvalid();
+            // BR16: an outlet that an integration client writes takes no ERP adjust. Read after the share lock (L381).
+            if (outlet.integration_client_id !== null) throw integrationManagedLocationError();
             assertFgItem(item);
             const { sku } = await tx.item.findUniqueOrThrow({ where: { id: body.item_id }, select: { sku: true } });
 
@@ -358,6 +368,8 @@ export async function createCondition(body: RequestItemStockOutletConditionDTO, 
         const outlet = await tx.outlet.findUnique({ where: { slug: body.outlet_slug }, select: { id: true, deleted_at: true } });
         if (!outlet) throw outletNotFound();
         if (outlet.deleted_at) throw outletInvalid();
+        // BR16 first: a managed outlet answers 409, never a shortage 400 (advice read; the locked check below decides).
+        await assertOutletNotManaged(tx, outlet.id);
         await assertItemStockCovers(tx, [{ item_id: body.item_id, item_type: "FG", outlet_id: outlet.id, stock_condition: "GOOD", delta: -body.qty }]);
         return null;
     }, READ_TX);
@@ -377,6 +389,8 @@ export async function createCondition(body: RequestItemStockOutletConditionDTO, 
 
             if (!outlet) throw outletNotFound();
             if (outlet.deleted_at) throw outletInvalid();
+            // BR16: refused at a managed outlet, read after the share lock (L381).
+            if (outlet.integration_client_id !== null) throw integrationManagedLocationError();
             assertFgItem(item);
 
             // The server sets the actor, the status, and the version. The conditions are fixed by the route (BR80).
@@ -466,6 +480,8 @@ export async function reverseCondition(slug: string, body: RequestItemStockOutle
         assertOutletReversible(target, body.expected_version);
         if (target.outlet.deleted_at) throw outletInvalid();
         if (target.item.deleted_at) throw itemNotFound();
+        // BR16 first: a managed outlet answers 409, never a shortage 400 (advice read; the locked check below decides).
+        await assertOutletNotManaged(tx, target.outlet_id);
         await assertItemStockCovers(tx, [{
             item_id: target.item_id,
             item_type: "FG",
@@ -502,6 +518,8 @@ export async function reverseCondition(slug: string, body: RequestItemStockOutle
             });
             assertOutletReversible(original, body.expected_version);
             if (!outlet || outlet.deleted_at) throw outletInvalid();
+            // BR16: the reversal of a move made before the assignment is refused too (AC22), read after the share lock (L381).
+            if (outlet.integration_client_id !== null) throw integrationManagedLocationError();
             if (!item || item.deleted_at) throw itemNotFound();
 
             const reversal = await tx.itemStockConditionDocument.create({

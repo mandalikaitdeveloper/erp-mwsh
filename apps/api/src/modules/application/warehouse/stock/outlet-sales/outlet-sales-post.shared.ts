@@ -60,7 +60,7 @@ const nextDocumentNumber = async (tx: Prisma.TransactionClient, now: Date): Prom
     return `${prefix}${String(next).padStart(5, "0")}`;
 };
 
-// Steps 4: a missing or trashed outlet, then a missing, trashed, or non-FG item, each with the rows that name it.
+// Steps 4: a missing or trashed outlet, an outlet of an integration client (S11), then a missing, trashed, or non-FG item, each with the rows that name it.
 const assertLiveTargets = async (tx: Prisma.TransactionClient, valid: ValidEntry[]): Promise<void> => {
     const outlets = new Map((await lockItemStockOutlets(tx, valid.map((entry) => entry.outlet_id))).map((row) => [row.id, row]));
     const badOutlets = valid.filter((entry) => outlets.get(entry.outlet_id)?.deleted_at !== null);
@@ -69,6 +69,12 @@ const assertLiveTargets = async (tx: Prisma.TransactionClient, valid: ValidEntry
             failedRowOf(entry, outlets.has(entry.outlet_id)
                 ? ITEM_STOCK_SALES_IMPORT_ROW_TEXT.OUTLET_IN_TRASH(entry.outlet_code)
                 : ITEM_STOCK_SALES_IMPORT_ROW_TEXT.OUTLET_UNKNOWN(entry.outlet_code)))));
+    }
+    // BR16: read after the share lock, so an assignment that a client save committed first is seen (L381). The job ends FAILED, nothing posts.
+    const managed = valid.filter((entry) => outlets.get(entry.outlet_id)?.integration_client_id != null);
+    if (managed.length > 0) {
+        throw new SalesImportRefusal(ITEM_STOCK_SALES_IMPORT_FAILED_REASON.STOCK_LOCATION_INTEGRATION_MANAGED, byRow(managed.map((entry) =>
+            failedRowOf(entry, ITEM_STOCK_SALES_IMPORT_ROW_TEXT.OUTLET_MANAGED))));
     }
     const items = new Map((await lockItemStockItems(tx, valid.map((entry) => entry.item_id))).map((row) => [row.id, row]));
     const badItems = valid.filter((entry) => {

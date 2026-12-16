@@ -1,15 +1,17 @@
-import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { flushRedis } from "../setup.js";
 import {
-    FIXED_NOW, ISD, type IsdFixture, cleanupStockDocumentFixture, cleanupStockDocumentRows, createStockDocumentFixture,
-    rawStockDocument, stockLine,
+    FIXED_NOW, ISD, SEED_QTY, type IsdFixture, cleanupStockDocumentFixture, cleanupStockDocumentRows, createStockDocumentFixture,
+    rawStockDocument, seedStock, stockLine,
 } from "./stock-document/stock-document.fixture.js";
 
 // S11 wire baseline (BR19) of POST /api/integration/v1/stock-documents, taken on the `staging` code:
-// an applied document, a replayed document, and a 422 for an unknown FG code.
+// an applied document, a replayed document, and a 422 for an unknown FG code. T13 (S11 BR19) keeps the three shape files unchanged:
+// ID7–ID11 change values and refusals (a 400 STOCK_INSUFFICIENT is a new error case, tested in the routes test), not these shapes.
+// The fixture now holds item stock (seedStock), so the applied sale does not meet a shortage.
 // The JSON files are frozen and edited by hand only; this test never writes them.
 // It compares status, keys, types, and null-ness, never values. An array shows as "array".
 
@@ -53,6 +55,10 @@ beforeAll(async () => {
     fx = await createStockDocumentFixture();
     await flushRedis();
 });
+beforeEach(async () => {
+    await cleanupStockDocumentRows();
+    await seedStock(fx);
+});
 afterEach(async () => {
     await cleanupStockDocumentRows();
     await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "integration:it_isd" } } });
@@ -82,6 +88,18 @@ describe("stock document wire baseline (S11 BR19)", () => {
         expect(status).toBe(expected.status);
         expect(shapeOf(body)).toEqual(expected.body);
         expect((body.data as { status: string }).status).toBe("replayed");
+    });
+
+    test("400 for a shortage (ID8) has the STOCK_INSUFFICIENT envelope and one detail per refused line", async () => {
+        const expected = readBaseline<Baseline422>("stock-document-400");
+        const { status, body } = await send(rawStockDocument({ lines: [stockLine(ISD.fg[0], -(SEED_QTY + 1))] }));
+
+        expect(status).toBe(expected.status);
+        expect(body.code).toBe("STOCK_INSUFFICIENT");
+        expect(shapeOf(body)).toEqual(expected.body);
+        const details = body.details as unknown[];
+        expect(details).toHaveLength(1);
+        for (const detail of details) expect(shapeOf(detail)).toEqual(expected.detail);
     });
 
     test("422 for an unknown FG code keeps its status, envelope, and detail item", async () => {

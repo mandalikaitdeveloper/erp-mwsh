@@ -178,13 +178,16 @@ describe("preview: file checks and the form (AC165)", () => {
         expect(noFile.status).toBe(400);
     });
 
-    test("an outlet that an integration client manages is accepted (BR94, BR84)", async () => {
+    // S11 (BR16, AC25) replaces BR84 here: the preview answers 200 and marks the row of a managed outlet as an error row.
+    test("an outlet that an integration client manages answers 200 with an error row (BR16)", async () => {
         await assignIntegrationClient(P, outlets.tp!.id);
 
         const res = await upload(validFile(), await tokenFor([KEY]));
 
         expect(res.status).toBe(200);
-        expect((await dataOf(res)).counts).toEqual({ valid: 1, skipped: 0, error: 0 });
+        const data = await dataOf(res);
+        expect(data.counts).toEqual({ valid: 0, skipped: 0, error: 1 });
+        expect((data.rows as Array<{ message: string }>)[0]!.message).toBe("Outlet dikelola client integrasi");
     });
 
     test("AB42: a cell that starts like a formula is shown as text in the row and never executed by the server", async () => {

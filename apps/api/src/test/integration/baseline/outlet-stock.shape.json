@@ -1,5 +1,5 @@
 {
-  "_comment": "S11 wire baseline (BR19) taken from real responses on the staging code before the S11 contract change (base 29dd74b3f). Frozen: edit by hand only, and only with an approved contract change. Status, keys, types, and null only; never values. A union such as string|null means the fixture holds rows of both kinds. An array shows as array.",
+  "_comment": "S11 wire baseline (BR19) taken from real responses on the staging code before the S11 contract change (base 29dd74b3f). Frozen: edit by hand only, and only with an approved contract change. T12 (S11 BR19) removed the item key fg_slug (ID5) and nothing else; ID6 (qty = GOOD + RETURN) is a value, not a shape. Status, keys, types, and null only; never values. A union such as string|null means the fixture holds rows of both kinds. An array shows as array.",
   "page_with_cursor": {
     "status": 200,
     "body": {
@@ -12,7 +12,7 @@
       },
       "status": "string"
     },
-    "item": { "fg_code": "string", "fg_name": "string", "fg_slug": "string", "qty": "number", "updated_at": "string" }
+    "item": { "fg_code": "string", "fg_name": "string", "qty": "number", "updated_at": "string" }
   },
   "last_page": {
     "status": 200,
@@ -39,7 +39,7 @@
       },
       "status": "string"
     },
-    "item": { "fg_code": "string", "fg_name": "string", "fg_slug": "string", "qty": "number", "updated_at": "null|string" }
+    "item": { "fg_code": "string", "fg_name": "string", "qty": "number", "updated_at": "null|string" }
   },
   "empty_outlet": {
     "status": 200,
