@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { BadRequestError } from "../../../lib/errors.js";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../../lib/table-report.js";
+import { REPORT_MAX_ROWS } from "@erp/shared/report/report.schema";
 import { RequestDiscontinueMaterialReportSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
-import { buildMaterialReportCsv, reportCsv } from "../../../modules/application/forecast/discontinue/material/material.service.js";
+import { MATERIAL_REPORT_TX_OPTIONS, buildMaterialReportCsv, loadMaterialRows, reportCsv } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import {
   ACTOR, PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemRm, createPrismaCallCounter, itemSku, itemUnit, setItemAnchor, setItemRecipe,
 } from "./discontinue.fixtures.js";
@@ -101,6 +103,46 @@ describe("AC16 material CSV on items", () => {
     expect(RequestDiscontinueMaterialReportSchema.safeParse({ ...base, selected_ids: ["fdisc-rm-slug"] }).success).toBe(false);
     expect(RequestDiscontinueMaterialReportSchema.safeParse({ ...base, selected_ids: [crypto.randomUUID()], columns: ["in_qc"] }).success).toBe(false);
     expect(RequestDiscontinueMaterialReportSchema.safeParse({ ...base, selected_ids: [crypto.randomUUID()], columns: ["sku", "name"] }).success).toBe(true);
+  });
+
+  test("Y1, S22: loadMaterialRows reads at most the cap + 1 anchor rows and Work Orders, and refuses a month over the cap", async () => {
+    // Two anchored FG items and one Work Order: a lowered cap of 1 proves the bound without 50,000 rows.
+    const first = await seed();
+    const second = await createItemFg("R2");
+    await setItemRecipe(second.id, [{ componentId: first.a.id, quantity: 1 }]);
+    await setItemAnchor(second, first.a, 5);
+
+    await expect(loadMaterialRows(prisma, PERIOD, 1)).rejects.toBeInstanceOf(BadRequestError);
+    await expect(loadMaterialRows(prisma, PERIOD, 1)).rejects.toThrow("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+    await expect(loadMaterialRows(prisma, PERIOD, 2)).resolves.toHaveLength(2);
+
+    // The default cap is the report cap, and both reads carry a `take` of cap + 1.
+    const takes: Record<string, unknown> = {};
+    const recordTake = <M extends object>(model: M, name: string): M =>
+      new Proxy(model, {
+        get(target, property, receiver): unknown {
+          const value: unknown = Reflect.get(target, property, receiver);
+          if (property !== "findMany" || typeof value !== "function") return value;
+          return (args: { take?: number }) => { takes[name] = args.take; return Reflect.apply(value, target, [args]); };
+        },
+      });
+    const recording = new Proxy(prisma, {
+      get(target, property, receiver): unknown {
+        const value: unknown = Reflect.get(target, property, receiver);
+        if (property === "discontinueAnchor" || property === "rMWorkOrder") return recordTake(value as object, String(property));
+        return value;
+      },
+    });
+    await loadMaterialRows(recording, PERIOD);
+    expect(takes).toEqual({ discontinueAnchor: REPORT_MAX_ROWS + 1, rMWorkOrder: REPORT_MAX_ROWS + 1 });
+  });
+
+  test("Y2, S22: the report transaction ends before the 60 s request timeout", async () => {
+    // reportCsv passes this object to prisma.$transaction. 10 s wait + 45 s run = 55 s, below the 60 s Hono timeout.
+    expect(MATERIAL_REPORT_TX_OPTIONS.timeout).toBe(REPORT_TX_TIMEOUT_MS);
+    expect(MATERIAL_REPORT_TX_OPTIONS.maxWait).toBe(REPORT_TX_MAX_WAIT_MS);
+    expect(MATERIAL_REPORT_TX_OPTIONS.maxWait + MATERIAL_REPORT_TX_OPTIONS.timeout).toBe(55_000);
+    expect(MATERIAL_REPORT_TX_OPTIONS.isolationLevel).toBe("RepeatableRead");
   });
 
   test("AB4, S18 on real rows: ALL over 50,000 is 400 before any row read; SELECTED 50,000 succeeds", async () => {

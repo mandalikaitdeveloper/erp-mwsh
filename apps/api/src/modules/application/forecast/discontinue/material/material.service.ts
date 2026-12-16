@@ -1,7 +1,8 @@
 import { Prisma, type ItemType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
-import { assertReportSize, assertSelectedMembership } from "../../../../../lib/table-report.js";
+import { REPORT_MAX_ROWS } from "@erp/shared/report/report.schema";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, assertReportSize, assertSelectedMembership } from "../../../../../lib/table-report.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
@@ -44,27 +45,39 @@ type NeedEntry = ItemInfo & { total: Prisma.Decimal; breakdown: ResponseDisconti
 
 const ZERO = new Prisma.Decimal(0);
 
+/** Same 400 as `assertReportSize`, with a cap the caller can lower (a read holds at most `maxRows + 1` rows). */
+const assertWithinMaxRows = (rowCount: number, maxRows: number): void => {
+    if (rowCount > maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+};
+
 /**
  * BR8: every material row of one month, unsorted. The needs of every valid anchor of a Discontinue FG item are
  * summed per component item; an item with a Discontinue item Work Order of the month is a row even without a need,
  * so the save can remove that DRAFT. Old anchors (`fg_id`) and old Work Orders (`rm_id`) never match (ADR 0029, AB3).
  * Six batched reads whatever the item counts (N5): anchors, recipes, Work Orders, stock, Open PO, notes.
- * The anchor count is bounded by the Discontinue FG item count.
+ * S22, D10: the anchor read and the Work Order read take at most `maxRows + 1` rows. A month above `maxRows`
+ * is a 400 (the report size error), never a silent cut.
+ * @throws BadRequestError when the month has more than `maxRows` anchors or Work Orders.
  */
-export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promise<MaterialRow[]> => {
+export const loadMaterialRows = async (db: DiscontinueDb, period: Period, maxRows: number = REPORT_MAX_ROWS): Promise<MaterialRow[]> => {
     const anchorRows = await db.discontinueAnchor.findMany({
         where: { month: period.month, year: period.year, item: DISCONTINUE_FG_WHERE },
         select: { ...ANCHOR_SELECT, item: { select: { id: true, sku: true, name: true } } },
         orderBy: [{ item: { sku: "asc" } }, { id: "asc" }],
+        take: maxRows + 1,
     });
+    assertWithinMaxRows(anchorRows.length, maxRows);
     const anchors = anchorRows.filter(hasKey("item_id")).filter(hasKey("anchor_item_id")).filter(hasKey("item"));
     const [recipes, workOrderRows] = await Promise.all([
         loadDiscontinueRecipes(db, anchors.map((anchor) => anchor.item_id)),
         db.rMWorkOrder.findMany({
             where: { source: "DISCONTINUE", month: period.month, year: period.year, item_id: { not: null } },
             select: { id: true, item_id: true, item_type: true, status: true, quantity: true, version: true, item: { select: { sku: true, name: true, type: true, unit: { select: { name: true } } } } },
+            orderBy: { id: "asc" },
+            take: maxRows + 1,
         }),
     ]);
+    assertWithinMaxRows(workOrderRows.length, maxRows);
     const workOrders = workOrderRows.filter(hasKey("item_id")).filter(hasKey("item"));
 
     const needs = new Map<string, NeedEntry>();
@@ -394,9 +407,16 @@ export const buildMaterialReportCsv = async (db: DiscontinueDb, request: Request
     return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
 };
 
+/** S22: wait 10 s + run 45 s = 55 s, below the 60 s request timeout, so no query outlives the answer. */
+export const MATERIAL_REPORT_TX_OPTIONS = {
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    maxWait: REPORT_TX_MAX_WAIT_MS,
+    timeout: REPORT_TX_TIMEOUT_MS,
+};
+
 /** BR14 in one read-only RepeatableRead transaction, so every read sees one snapshot. */
 export const reportCsv = (request: RequestDiscontinueMaterialReportDTO): Promise<Buffer> =>
     prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         return buildMaterialReportCsv(tx, request);
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
+    }, MATERIAL_REPORT_TX_OPTIONS);
