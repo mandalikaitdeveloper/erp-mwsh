@@ -24,9 +24,34 @@ const validRow = (over: Record<string, unknown> = {}) => ({
     ...over,
 });
 
+const FG_LEGACY = `${PREFIX}FG-LEGACY`;
+const RM_A = `${PREFIX}RM-A`;
+const REF = "upv-ref";
+
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: REF } });
+    await prisma.unit.deleteMany({ where: { slug: REF } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: 9941 } });
+}
+
+// S10 BR1: the product code of an upload row is the SKU of an FG item that is not in Trash.
+async function seedItems() {
+    const [category, unit, size] = await Promise.all([
+        prisma.itemCategory.upsert({ where: { slug: REF }, update: {}, create: { slug: REF, name: "UPV REF" } }),
+        prisma.unit.upsert({ where: { slug: REF }, update: {}, create: { slug: REF, name: "UPV REF UNIT" } }),
+        prisma.finishGoodSize.upsert({ where: { size: 9941 }, update: {}, create: { size: 9941 } }),
+    ]);
+    const base = { category_id: category.id, unit_id: unit.id, updated_by: PREFIX };
+    const fg = (sku: string, extra: object = {}) => ({ ...base, sku, type: "FG" as const, name: `Upload ${sku}`, size_id: size.id, gender: "WOMEN" as const, ...extra });
+    await prisma.item.createMany({ data: [
+        fg(FG_A),
+        fg(FG_B, { status: "DISCONTINUE" }),
+        fg(FG_DEL, { deleted_at: new Date() }),
+        { ...base, sku: RM_A, type: "RM" as const, name: "Upload RM" },
+    ] });
 }
 
 beforeAll(async () => {
@@ -36,11 +61,9 @@ beforeAll(async () => {
     await prisma.outlet.create({
         data: { code: OUT_DEL, slug: "upv-out-del", name: "Upload Outlet Deleted", deleted_at: new Date() },
     });
-    await prisma.finishGood.create({ data: { code: FG_A, slug: "upv-fg-a", name: "Upload FG A" } });
-    await prisma.finishGood.create({ data: { code: FG_B, slug: "upv-fg-b", name: "Upload FG B" } });
-    await prisma.finishGood.create({
-        data: { code: FG_DEL, slug: "upv-fg-del", name: "Upload FG Deleted", deleted_at: new Date() },
-    });
+    await seedItems();
+    // A legacy finish_goods row without an item must not count as a product.
+    await prisma.finishGood.create({ data: { code: FG_LEGACY, slug: "upv-fg-legacy", name: "Upload FG Legacy" } });
 });
 
 afterAll(cleanup);
@@ -123,6 +146,53 @@ describe("prepareUpload structural validation", () => {
         expect(prepared.invalid).toHaveLength(4);
         expect(prepared.invalid[0]!.reasons.join(" ")).toContain(`${PREFIX}MISSING`);
         expect(prepared.invalid.map((row) => row.row_number)).toEqual([2, 3, 4, 5]);
+    });
+
+    test("AC1: accepts a DISCONTINUE FG item whose SKU equals the product code", async () => {
+        const prepared = await prepareUpload("SALES", fileOf([validRow({ outlet_code: OUT_A, product_code: FG_B })]));
+        expect(prepared.summary.valid_rows).toBe(1);
+        expect(prepared.invalid).toHaveLength(0);
+    });
+
+    test("AC2: a finish_goods row without an item is invalid", async () => {
+        const prepared = await prepareUpload("BARDAT", fileOf([
+            validRow({ product_code: FG_A }),
+            validRow({ product_code: FG_LEGACY, date: "2026-04-02" }),
+        ], "bardat.json"));
+        expect(prepared.summary.valid_rows).toBe(1);
+        expect(prepared.invalid.map((row) => row.reasons)).toEqual([[`Produk '${FG_LEGACY}' tidak ditemukan`]]);
+    });
+
+    test("AC3: an RM item SKU and an FG item in Trash are invalid", async () => {
+        const prepared = await prepareUpload("SALES", fileOf([
+            validRow({ product_code: FG_A }),
+            validRow({ product_code: RM_A, date: "2026-04-02" }),
+            validRow({ product_code: FG_DEL, date: "2026-04-03" }),
+        ]));
+        expect(prepared.summary.valid_rows).toBe(1);
+        expect(prepared.invalid.map((row) => row.reasons)).toEqual([
+            [`Produk '${RM_A}' tidak ditemukan`], [`Produk '${FG_DEL}' tidak ditemukan`],
+        ]);
+    });
+
+    test("D09: looks up many distinct codes in batches of 1000, not one query per code", async () => {
+        const codes = Array.from({ length: 2500 }, (_, index) => `${PREFIX}BULK-${index}`);
+        // The delegate keeps `findMany` as a plain property, so a wrapper counts the calls that the service makes.
+        const delegate = prisma.item as unknown as { findMany: (...args: unknown[]) => unknown };
+        const original = delegate.findMany;
+        let calls = 0;
+        delegate.findMany = (...args) => { calls += 1; return original.apply(delegate, args); };
+        try {
+            const prepared = await prepareUpload("SALES", fileOf([
+                validRow({ product_code: FG_A }),
+                ...codes.map((code) => validRow({ product_code: code })),
+            ]));
+            expect(prepared.summary.valid_rows).toBe(1);
+            expect(prepared.invalid).toHaveLength(2500);
+            expect(calls).toBe(3);
+        } finally {
+            delegate.findMany = original;
+        }
     });
 
     test("summarizes counts, totals, filename and output hash over the compact rows", async () => {

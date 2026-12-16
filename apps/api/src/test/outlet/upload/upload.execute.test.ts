@@ -48,9 +48,14 @@ const activeBytes = async (kind: "SALES" | "BARDAT", year: number, month: number
 
 const sha = (bytes: string) => createHash("sha256").update(Buffer.from(bytes)).digest("hex");
 
+const REF = "upx-ref";
+
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: REF } });
+    await prisma.unit.deleteMany({ where: { slug: REF } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: 9943 } });
     const keys = await redisClient.keys("outlet:json:*");
     if (keys.length > 0) await redisClient.del(...keys);
 }
@@ -60,7 +65,12 @@ beforeAll(async () => {
     process.env.OUTLET_JSON_STORAGE_DIR = storageRoot;
     await cleanup();
     await prisma.outlet.create({ data: { code: OUT, slug: "upx-out", name: "Execute Outlet" } });
-    await prisma.finishGood.create({ data: { code: FG, slug: "upx-fg", name: "Execute FG" } });
+    const [category, unit, size] = await Promise.all([
+        prisma.itemCategory.upsert({ where: { slug: REF }, update: {}, create: { slug: REF, name: "UPX REF" } }),
+        prisma.unit.upsert({ where: { slug: REF }, update: {}, create: { slug: REF, name: "UPX REF UNIT" } }),
+        prisma.finishGoodSize.upsert({ where: { size: 9943 }, update: {}, create: { size: 9943 } }),
+    ]);
+    await prisma.item.create({ data: { sku: FG, type: "FG", name: "Execute FG", category_id: category.id, unit_id: unit.id, size_id: size.id, gender: "WOMEN", updated_by: PREFIX } });
 });
 
 afterAll(async () => {
@@ -101,12 +111,25 @@ describe("execute", () => {
         await execute("SALES", { upload_id: first.upload_id }, ACTOR);
         const next = await preview("SALES", file, ACTOR);
         const committed = await activeBytes("SALES", 2026, 10);
-        await prisma.finishGood.update({ where: { code: FG }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { sku: FG }, data: { deleted_at: new Date() } });
         try {
             await expect(execute("SALES", { upload_id: next.upload_id }, ACTOR)).rejects.toThrow(ConflictError);
             expect(await activeBytes("SALES", 2026, 10)).toBe(committed);
         } finally {
-            await prisma.finishGood.update({ where: { code: FG }, data: { deleted_at: null } });
+            await prisma.item.update({ where: { sku: FG }, data: { deleted_at: null } });
+        }
+    });
+
+    test("AC4: an item sent to Trash after the preview refuses the save with 409 and keeps the file", async () => {
+        const dto = await preview("SALES", fileOf([row({ date: "2026-11-02", quantity: 3 })]), ACTOR);
+        await prisma.item.update({ where: { sku: FG }, data: { deleted_at: new Date() } });
+        try {
+            await expect(execute("SALES", { upload_id: dto.upload_id }, ACTOR)).rejects.toMatchObject({
+                statusCode: 409, message: "Master berubah sejak preview, buat preview ulang",
+            });
+            expect(await activeBytes("SALES", 2026, 11)).toBeNull();
+        } finally {
+            await prisma.item.update({ where: { sku: FG }, data: { deleted_at: null } });
         }
     });
 

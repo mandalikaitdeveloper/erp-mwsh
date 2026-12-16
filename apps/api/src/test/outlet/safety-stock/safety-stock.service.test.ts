@@ -8,11 +8,10 @@ import { detail, summary } from "../../../modules/application/outlet/safety-stoc
 import { jakartaToday } from "../../../modules/application/outlet/safety-stock/safety-stock.utils.js";
 
 const prefix = "OSS-";
-const categorySlug = "oss-category";
+const otherCategorySlug = "oss-other";
 const itemRefSlug = "oss-item";
 const ITEM_SIZE = 9931;
 let root = "";
-let categoryId = 0;
 const previousRoot = process.env.OUTLET_JSON_STORAGE_DIR;
 
 // November 2026 owns four weeks (2–8, 9–15, 16–22, 23–29 Nov) and needs no neighbor files.
@@ -24,6 +23,7 @@ const novRows = [
     { outlet_code: `${prefix}B`, product_code: `${prefix}FG-1`, date: "2026-11-05", quantity: 0 },
     { outlet_code: `${prefix}A`, product_code: `${prefix}FG-2`, date: "2026-11-04", quantity: 7 },
     { outlet_code: `${prefix}A`, product_code: `${prefix}FG-3`, date: "2026-11-04", quantity: 3 },
+    { outlet_code: `${prefix}A`, product_code: `${prefix}FG-4`, date: "2026-11-04", quantity: 5 },
     { outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`, date: "2026-11-30", quantity: 4 },
 ];
 
@@ -40,22 +40,26 @@ beforeAll(async () => {
         { code: `${prefix}B`, slug: "oss-b", name: "Toko B" },
         { code: `${prefix}DEL`, slug: "oss-del", name: "Toko Tutup", deleted_at: new Date() },
     ] });
-    const category = await prisma.finishGoodCategory.upsert({ where: { slug: categorySlug }, update: {}, create: { slug: categorySlug, name: "OSS Category" } });
-    categoryId = category.id;
-    await prisma.finishGood.createMany({ data: [
-        { code: `${prefix}FG-1`, slug: "oss-fg-1", name: "FG Satu", status: "ACTIVE", category_id: categoryId },
-        { code: `${prefix}FG-2`, slug: "oss-fg-2", name: "FG Dua", status: "DISCONTINUE" },
-        { code: `${prefix}FG-3`, slug: "oss-fg-3", name: "FG Tiga", status: "ACTIVE", is_others: true, deleted_at: new Date() },
-    ] });
-    // S8 BR9: the Forecast reads FG items. The outlet sales code `OSS-FG-1` is the item SKU.
-    const [itemCategory, itemUnit, itemSize] = await Promise.all([
+    // S10 BR4: Safety Stock reads FG items. The outlet sales code is the item SKU.
+    const [itemCategory, otherCategory, itemUnit, itemSize] = await Promise.all([
         prisma.itemCategory.upsert({ where: { slug: itemRefSlug }, update: {}, create: { slug: itemRefSlug, name: "OSS ITEM" } }),
+        prisma.itemCategory.upsert({ where: { slug: otherCategorySlug }, update: {}, create: { slug: otherCategorySlug, name: "OSS OTHER" } }),
         prisma.unit.upsert({ where: { slug: itemRefSlug }, update: {}, create: { slug: itemRefSlug, name: "OSS ITEM UNIT" } }),
         prisma.finishGoodSize.upsert({ where: { size: ITEM_SIZE }, update: {}, create: { size: ITEM_SIZE } }),
     ]);
-    const item = await prisma.item.create({
-        data: { sku: `${prefix}FG-1`, type: "FG", name: "FG Satu", category_id: itemCategory.id, unit_id: itemUnit.id, size_id: itemSize.id, gender: "WOMEN", updated_by: prefix },
+    const fg = (code: string, name: string, extra: object = {}) => ({
+        sku: `${prefix}${code}`, type: "FG" as const, name, category_id: itemCategory.id, unit_id: itemUnit.id, size_id: itemSize.id, gender: "WOMEN" as const, updated_by: prefix, ...extra,
     });
+    await prisma.item.createMany({ data: [
+        fg("FG-1", "FG Satu"),
+        fg("FG-2", "FG Dua", { status: "DISCONTINUE", category_id: otherCategory.id }),
+        fg("FG-3", "FG Tiga", { is_others: true, deleted_at: new Date() }),
+        fg("FG-4", "FG Empat", { status: "NEW_LAUNCHING", is_others: true, category_id: otherCategory.id }),
+        // An RM item and a legacy finish_goods row never match a sales code (BR4).
+        { sku: `${prefix}RM-1`, type: "RM" as const, name: "RM Satu", category_id: itemCategory.id, unit_id: itemUnit.id, updated_by: prefix },
+    ] });
+    await prisma.finishGood.create({ data: { code: `${prefix}FG-LEGACY`, slug: "oss-fg-legacy", name: "FG Legacy" } });
+    const item = await prisma.item.findUniqueOrThrow({ where: { sku: `${prefix}FG-1` } });
     await prisma.finishGoodForecastParam.create({ data: { item_id: item.id, item_type: "FG" } });
 });
 
@@ -71,7 +75,7 @@ afterAll(async () => {
     await prisma.unit.deleteMany({ where: { slug: itemRefSlug } });
     await prisma.finishGoodSize.deleteMany({ where: { size: ITEM_SIZE } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: categorySlug } });
+    await prisma.itemCategory.deleteMany({ where: { slug: otherCategorySlug } });
     await rm(root, { recursive: true, force: true });
 });
 
@@ -106,7 +110,7 @@ test("detail includes discontinued FG only when the status filter asks for it", 
 });
 
 test("category and outlet filters apply to detail, while summary ignores the outlet filter explicitly", async () => {
-    const byCategory = await detail(query({ category_slug: categorySlug }));
+    const byCategory = await detail(query({ category_slug: itemRefSlug }));
     expect(new Set(byCategory.data.map((row) => row.product_code))).toEqual(new Set([`${prefix}FG-1`]));
     const byOutlet = await detail(query({ outlet_code: `${prefix}B` }));
     expect(byOutlet.data.map((row) => row.outlet_code)).toEqual([`${prefix}B`]);
@@ -131,11 +135,69 @@ test("unknown and soft-deleted FG codes are excluded and counted", async () => {
     const extra = [...novRows, { outlet_code: `${prefix}A`, product_code: `${prefix}MISSING`, date: "2026-11-06", quantity: 1 }];
     await writeFile(join(orphanDir, "2026-11.json"), JSON.stringify(extra));
     try {
-        const result = await detail(query({ status: "ACTIVE,FAVOURITE,DISCONTINUE,NEW_LAUNCHING,PENDING", include_others: "true" }));
+        const result = await detail(query({ status: "ACTIVE,NEW_LAUNCHING,DISCONTINUE", include_others: "true" }));
         expect(result.excluded_unknown_products).toBe(2);
         expect(result.data.some((row) => row.product_code === `${prefix}MISSING`)).toBe(false);
+        expect(result.data.some((row) => row.product_code === `${prefix}FG-3`)).toBe(false);
     } finally {
         await writeFile(join(orphanDir, "2026-11.json"), JSON.stringify(novRows));
+    }
+});
+
+test("AC6: an RM item SKU and a finish_goods row without an item are excluded and counted", async () => {
+    const extra = [...novRows,
+        { outlet_code: `${prefix}A`, product_code: `${prefix}RM-1`, date: "2026-11-06", quantity: 1 },
+        { outlet_code: `${prefix}A`, product_code: `${prefix}FG-LEGACY`, date: "2026-11-06", quantity: 1 },
+    ];
+    await writeFile(join(root, "sales", "2026-11.json"), JSON.stringify(extra));
+    try {
+        const result = await detail(query({ status: "ACTIVE,NEW_LAUNCHING,DISCONTINUE" }));
+        // FG-3 (Trash), RM-1, and FG-LEGACY.
+        expect(result.excluded_unknown_products).toBe(3);
+        expect(result.data.map((row) => row.product_code)).not.toContain(`${prefix}RM-1`);
+        expect(result.data.map((row) => row.product_code)).not.toContain(`${prefix}FG-LEGACY`);
+    } finally {
+        await writeFile(join(root, "sales", "2026-11.json"), JSON.stringify(novRows));
+    }
+});
+
+test("AC7: the default shows ACTIVE only; the status groups come first before a desc product code sort", async () => {
+    expect((await detail(query())).data.map((row) => row.product_code)).toEqual([`${prefix}FG-1`, `${prefix}FG-1`]);
+    const all = await detail(query({ status: "ACTIVE,NEW_LAUNCHING,DISCONTINUE", sortBy: "product_code", order: "desc" }));
+    // By code alone the desc order would be FG-4, FG-2, FG-1.
+    expect([...new Set(all.data.map((row) => row.product_code))]).toEqual([`${prefix}FG-1`, `${prefix}FG-4`, `${prefix}FG-2`]);
+    const grouped = await summary(query({ status: "ACTIVE,NEW_LAUNCHING,DISCONTINUE", sortBy: "product_code", order: "desc" }));
+    expect(grouped.data.map((row) => row.product_status)).toEqual(["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"]);
+});
+
+test("AC9: the category filter uses the item category slug", async () => {
+    const status = "ACTIVE,NEW_LAUNCHING,DISCONTINUE";
+    const first = await detail(query({ status, category_slug: itemRefSlug }));
+    expect(new Set(first.data.map((row) => row.product_code))).toEqual(new Set([`${prefix}FG-1`]));
+    const second = await detail(query({ status, category_slug: otherCategorySlug }));
+    expect(new Set(second.data.map((row) => row.product_code))).toEqual(new Set([`${prefix}FG-2`, `${prefix}FG-4`]));
+});
+
+test("AC10: include_others=false hides items with is_others", async () => {
+    const status = "ACTIVE,NEW_LAUNCHING,DISCONTINUE";
+    const shown = await detail(query({ status, include_others: "true" }));
+    expect(shown.data.map((row) => row.product_code)).toContain(`${prefix}FG-4`);
+    const hidden = await detail(query({ status, include_others: "false" }));
+    expect(hidden.data.map((row) => row.product_code)).not.toContain(`${prefix}FG-4`);
+    expect(hidden.data.map((row) => row.product_code)).toContain(`${prefix}FG-2`);
+});
+
+test("D09: master lookups use one batch per 1000 codes, not one query per code", async () => {
+    // The delegate keeps `findMany` as a plain property, so a wrapper counts the calls that the service makes.
+    const delegate = prisma.item as unknown as { findMany: (...args: unknown[]) => unknown };
+    const original = delegate.findMany;
+    let calls = 0;
+    delegate.findMany = (...args) => { calls += 1; return original.apply(delegate, args); };
+    try {
+        await detail(query());
+        expect(calls).toBe(1);
+    } finally {
+        delegate.findMany = original;
     }
 });
 
