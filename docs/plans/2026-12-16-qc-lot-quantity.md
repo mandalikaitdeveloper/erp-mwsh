@@ -19,8 +19,8 @@ Sister plan: [qc-lot-quality-release](2026-12-16-qc-lot-quality-release.md) (qua
 | Phase | First device, this plan | Second device, sister plan |
 |---|---|---|
 | 1 | T39, T4, T5, T7, T8, T40, T9, T10, T20–T22. The commit after T10 and T22 is the Fork SHA | waits |
-| 2 | Creates `feature/qc-lot-quality` from the Fork SHA, runs the contract tasks of the sister plan, and pushes both branches (with approval of the user) | waits |
-| 3 | T11–T19, T23–T38, then the PR into `main` | clones or fetches, then the tasks of its plan before the merge point |
+| 2 | Creates `feature/qc-lot-quality` after the Fork SHA and pushes both branches (approved by the user, 2026-12-16) | waits |
+| 3 | T11–T19, T23–T38, then the PR into `main` | clones or fetches, runs the contract tasks of its plan first, then the tasks before the merge point |
 | 4 | after the merge: back-merge PR from `main` into `staging` | merges `origin/main`, then the rest of its plan, then its PR |
 
 After the Fork SHA, no file has a writer on both devices. `## Ownership` names the files of this device, and N8 names the files that nobody changes until the merge.
@@ -254,3 +254,4 @@ Before the Fork SHA only this device works, so T8–T10, T20–T22, and T40 can 
 | fe | T20 | claude:opus-5-5 | the T10 commit → the T20 commit | `apps/web test:ui src/test/me/notification` | not closed | RED: 4 fail, then 1 for the tab. GREEN: 19 pass. Deferred: `apps/web typecheck` (it closes the N2 error of `notification-list.tsx`) |
 | fe | T21 | claude:opus-5-5 | the T20 commit → the T21 commit | `apps/web test:logic src/test/qc` | not closed | 485 pass, the same number as before the split. Baseline of `test:ui src/test/qc` before the split: 611 tests, 8 fail with timeouts while another type check ran; the rerun on a quiet machine is open. New shared files: `incoming-request.ts`, `qc-form.ts` (`round2`), `components/incoming-history-row.tsx`, `render-incoming-hook.tsx` (N8). `incoming.queries.ts` and the dialog files changed imports only. Deferred: `test:ui src/test/qc`, `check:conventions`, `apps/web typecheck` |
 | fe | T22 | claude:opus-5-5 | the T21 commit → the T22 commit | `apps/web test` on the four new test files | not closed | RED: no module found. GREEN: 64 pass; without the release of a queued save its test fails, so the test proves it. The guard and the recovery stand on `usePanelGuard` and `useCommandOutcome`. A new number parser, because each existing one reads `1.2` as 1,2. Deferred: `apps/web typecheck`, a look in the browser (T23, T24) |
+| fork | – | claude:opus-5-5 | 6a8d35ac6 | – | – | The user approved the push of this branch and of `feature/qc-lot-quality`. The lock of the sister plan moved to the second device |

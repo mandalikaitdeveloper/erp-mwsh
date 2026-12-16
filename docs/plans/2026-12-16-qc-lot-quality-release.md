@@ -23,7 +23,7 @@ The merge of the quantity slice into `main` is the merge point. Its PR comes fir
 
 | Phase | Tasks | Where |
 |---|---|---|
-| Lock | T47, T4, T5, T9 | First device, in a second worktree on `feature/qc-lot-quality`. Then push, with approval of the user |
+| Lock | T47, T4, T5, T9 | Second device, as its first tasks (user, 2026-12-16; the plan first gave them to the first device). Then push, with approval of the user |
 | Before the merge point | T10, T48, T11–T20, T27–T35, T49 | Second device |
 | Merge point | T6, as soon as the quantity PR is on `main` and T10 and T27 are done | Second device |
 | After the merge point | T21, T22, T7, T23–T26, T36–T46 | Second device. T21–T24 and T36 change files that the first device wrote until then |
@@ -213,9 +213,9 @@ Paths start at the repo root; `incoming/` is `apps/api/src/modules/application/q
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | ARC holder (`PENDING` after T9) | T4, T5, T47: first device, second worktree; then the second device. `feature/qc-lot-quality` | `apps/api/prisma/` (T4, T7), `apps/api/src/test/migration/`, `apps/api/src/test/setup.ts` (T4), `docs/DESIGN.md` and `docs/design.rules.json` (T47), `apps/api/src/test/qc/sampling-standard/sampling-standard.database.test.ts` (T4), `packages/shared/src/qc/` without the count files, `packages/shared/src/purchase/po/reject-followup/`, `packages/shared/src/rbac/`, `packages/shared/src/enums.ts` (T4) | `apps/web/`, `apps/api/src/modules/` |
-| be | BE holder (`PENDING`) | second device, same branch | `incoming/incoming.decision.{service,route,controller}.ts`, `incoming/internal/{incoming-decision*,incoming-multipart}.shared.ts`, `apps/api/src/modules/application/qc/{internal,issue,attachment,penyerahan}/`, `apps/api/src/modules/application/qc/qc.route.ts`, `purchase/internal/reject-followup.shared.ts`, `purchase/po/reject-followup/`, `forecast/internal/forecast.stock.shared.ts`, `apps/api/scripts/release-qc-lots.ts`, `apps/api/package.json` (T24), `apps/api/src/test/scripts/release-qc-lots.test.ts`, `apps/api/src/test/setup.reset.test.ts`, `apps/api/src/test/golden/`, `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, `apps/api/src/test/qc/{attachment,issue,penyerahan}/`, `apps/api/src/test/qc/qc.fixture.ts`, `apps/api/src/test/forecast/`, `apps/api/src/test/purchase/po/*reject-followup*`, and in `apps/api/src/test/qc/incoming/` the files `incoming.{decision*,sampling*,direct-qc,direct-sampling,direct-lot-destination,fg,reject-followup}*` and `incoming.direct.fixture.ts`. After T6 also every file of T21–T23 and N9, and `apps/api/src/test/qc/qc-flow.fixture.ts` | `packages/`, `apps/api/prisma/`. Before T6: every file of the first device (sister plan → Ownership) |
-| fe | FE holder (`PENDING`) | same | `web-incoming/` files with `decision`, `defect`, or `decide` in the name, `web-incoming/prints/`, `web-incoming/components/{incoming-lot-status,incoming-sampling-plan,lot-documents-menu,lot-label-dialog,po-qc-coverage}.tsx`, `apps/web/src/features/qc/{components,issue,attachment,penyerahan}/`, the reject follow-up files and `po.service.ts` in `apps/web/src/features/purchase/po/`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/app/(application)/qc/penyerahan/`, `apps/web/src/routeTree.gen.ts`, the two column files of T49, the matching tests, `apps/web/src/test/arch/palette.arch.test.ts`. After T6 also the files of T36 | `apps/api/`, `packages/`. Before T6: every file of the first device |
+| contract | ARC holder (`claude:opus-5-5`) | second device, `feature/qc-lot-quality` | `apps/api/prisma/` (T4, T7), `apps/api/src/test/migration/`, `apps/api/src/test/setup.ts` (T4), `docs/DESIGN.md` and `docs/design.rules.json` (T47), `apps/api/src/test/qc/sampling-standard/sampling-standard.database.test.ts` (T4), `packages/shared/src/qc/` without the count files, `packages/shared/src/purchase/po/reject-followup/`, `packages/shared/src/rbac/`, `packages/shared/src/enums.ts` (T4) | `apps/web/`, `apps/api/src/modules/` |
+| be | BE holder (`claude:opus-5-5`) | second device, same branch | `incoming/incoming.decision.{service,route,controller}.ts`, `incoming/internal/{incoming-decision*,incoming-multipart}.shared.ts`, `apps/api/src/modules/application/qc/{internal,issue,attachment,penyerahan}/`, `apps/api/src/modules/application/qc/qc.route.ts`, `purchase/internal/reject-followup.shared.ts`, `purchase/po/reject-followup/`, `forecast/internal/forecast.stock.shared.ts`, `apps/api/scripts/release-qc-lots.ts`, `apps/api/package.json` (T24), `apps/api/src/test/scripts/release-qc-lots.test.ts`, `apps/api/src/test/setup.reset.test.ts`, `apps/api/src/test/golden/`, `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, `apps/api/src/test/qc/{attachment,issue,penyerahan}/`, `apps/api/src/test/qc/qc.fixture.ts`, `apps/api/src/test/forecast/`, `apps/api/src/test/purchase/po/*reject-followup*`, and in `apps/api/src/test/qc/incoming/` the files `incoming.{decision*,sampling*,direct-qc,direct-sampling,direct-lot-destination,fg,reject-followup}*` and `incoming.direct.fixture.ts`. After T6 also every file of T21–T23 and N9, and `apps/api/src/test/qc/qc-flow.fixture.ts` | `packages/`, `apps/api/prisma/`. Before T6: every file of the first device (sister plan → Ownership) |
+| fe | FE holder (`claude:opus-5-5`) | same | `web-incoming/` files with `decision`, `defect`, or `decide` in the name, `web-incoming/prints/`, `web-incoming/components/{incoming-lot-status,incoming-sampling-plan,lot-documents-menu,lot-label-dialog,po-qc-coverage}.tsx`, `apps/web/src/features/qc/{components,issue,attachment,penyerahan}/`, the reject follow-up files and `po.service.ts` in `apps/web/src/features/purchase/po/`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/app/(application)/qc/penyerahan/`, `apps/web/src/routeTree.gen.ts`, the two column files of T49, the matching tests, `apps/web/src/test/arch/palette.arch.test.ts`. After T6 also the files of T36 | `apps/api/`, `packages/`. Before T6: every file of the first device |
 | docs | ARC holder | same, after T39 | `docs/modules/`, `docs/prd/README.md` (quality row and S3 row), `docs/product-context.md`, the Postman collection, this ledger | `apps/*/src/`, `packages/` |
 | qa | QA holder | same, after T42 | `docs/qa/<date>-qc-lot-release.md`, its review records, this ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -227,8 +227,10 @@ Paths start at the repo root; `incoming/` is `apps/api/src/modules/application/q
 - Orchestrator: `none`
 - Doc author: `claude:opus-5-5`
 - Doc reviewer: `codex:gpt-6.1-sol`, effort `high`; fallback `agy:gemini-4-neon-high`
-- Main executor (contract): T4, T5, and T47 `claude:opus-5-5` (first device, ARC); T6, T7, T40 `PENDING` (second device)
-- Parallel executors: `be = PENDING; fe = PENDING` (second device)
+- Main executor (contract): `claude:opus-5-5` (second device, ARC): T4–T7, T9, T40, T47
+- Parallel executors: `be = claude:opus-5-5; fe = claude:opus-5-5` (second device; user, 2026-12-16)
+- Start on the second device: check out `feature/qc-lot-quality`, do the setup of N12, then run T47, T4, T5, and T9 in this order, and after them T10
+- Deferred checks: as in the sister plan, the user asked on 2026-12-16 to run the tests after all work is done. A ledger row names each check that did not run. All of them must be green before the CODE review and before a PR
 - Code reviewer: `codex:gpt-6.1-sol`, effort `high`; fallback `agy:gemini-4-neon-high`
 - Review cap: 5 per stage, then one round that only checks fixes
 - Finish: stop before push
@@ -239,7 +241,7 @@ Paths start at the repo root; `incoming/` is `apps/api/src/modules/application/q
 - Golden fixture approval: the user (Kujangga), 2026-12-16, the table D1–D17 of commit `f971562bb`
 - Contract SHA: `PENDING` (after T4, T5, and T47)
 - Fork SHA (start of this branch): `6a8d35ac6` (from the sister plan). Its shared tasks T9, T10, and T20–T22 have open checks: see `Deferred checks` in the sister plan. The first device runs them and fixes what they find in its own files
-- Base commit: `PENDING`
+- Base commit: the head of `feature/qc-lot-quality` at its first push
 - Environment per track: `PENDING` (N12)
 
 ## Ledger
@@ -253,3 +255,4 @@ Paths start at the repo root; `incoming/` is `apps/api/src/modules/application/q
 | review PLAN r1 | – | codex:gpt-6.1-sol high | 5fcbc24dc → 9e5341d7d | `codex exec -s read-only` | 0 | REVISE, P1–P9 accepted and fixed in both plans; `docs/reviews/2026-12-16-qc-lot-inspection-plan-r1.md` |
 | review PLAN r2 | – | codex:gpt-6.1-sol high | 9e5341d7d → 4d2c4c003 | `codex exec -s read-only` | 0 | APPROVED, P10 (low) fixed after it: the track label of one task; `docs/reviews/2026-12-16-qc-lot-inspection-plan-r2.md` |
 | start-bundle | – | user | f971562bb | design, both plans, mode, golden tables | 0 | approved, mode 1; the executors of the second device stay `PENDING` and block this plan until the user names them |
+| executors | – | user | 22068383b | – | – | The user named `claude:opus-5-5` for all tracks of the second device, gave T47, T4, T5, and T9 to it, and approved the first push of both branches |
