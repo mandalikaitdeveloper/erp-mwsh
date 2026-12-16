@@ -25,7 +25,7 @@ import {
     type IncomingResult,
     type Outcome,
 } from "./internal/incoming-lock.shared.js";
-import { postCount, type CountIncomingInput, type CountItemInput } from "./internal/incoming-count-posting.shared.js";
+import { notifyCountDifference, postCount, type CountIncomingInput, type CountItemInput } from "./internal/incoming-count-posting.shared.js";
 
 // QC Incoming, count part: the counts of the lots and their supplier coverage. The count correction (Koreksi Hitung) stands in
 // internal/incoming-count-posting.shared.ts. Lock order: incoming.service.ts.
@@ -78,8 +78,10 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         // BR7: a lot with an active count is never counted again. The user corrects the last count first.
         if (lot.counted_at !== null) throw lotAlreadyCounted(lot.lot_code);
 
-        const { coverageMoved } = await postCount({ tx, incoming, po, actor, occurredOn, idempotency }, item, lot);
-        if (coverageMoved) await updatePurchaseOrderCoverage(tx, po.id, data.expected_po_version, actor.email);
+        const context = { tx, incoming, po, actor, occurredOn, idempotency };
+        const posted = await postCount(context, item, lot);
+        await notifyCountDifference(context, posted);
+        if (posted.coverageMoved) await updatePurchaseOrderCoverage(tx, po.id, data.expected_po_version, actor.email);
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };

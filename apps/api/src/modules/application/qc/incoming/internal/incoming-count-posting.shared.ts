@@ -9,8 +9,11 @@ import {
     type CountBoxLine,
     type CountSummary,
 } from "@erp/shared/qc/incoming/count-calculation";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ValidationError } from "../../../../../lib/errors.js";
+import { notifyAccounts } from "../../../../../lib/notification.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
+import { PURCHASE_ORDER_PERMISSIONS } from "../../../purchase/internal/purchase-order.shared.js";
 import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     assertFgWholeQuantities,
@@ -18,6 +21,7 @@ import {
     hasDownstream,
     insufficientBalance,
     lockLots,
+    purchaseCategoryOf,
     qcNotFound,
     refreshIncomingStatuses,
     staleVersion,
@@ -130,13 +134,37 @@ async function createCount(
     return id;
 }
 
+type PostedCount = { countId: string; differenceQty: number; coverageMoved: boolean };
+
+/**
+ * BR34: tells Purchasing about the Selisih of a saved count, one unread row per recipient, in the transaction of the count.
+ * The recipients are those of the payment bell. The actor never receives, and in act-as neither does the person behind it.
+ * A correction passes the Selisih of the count it replaces: the same result tells Purchasing nothing new.
+ */
+export async function notifyCountDifference(
+    { tx, po, actor }: CountPostingContext,
+    { countId, differenceQty }: PostedCount,
+    replacedDifferenceQty = 0,
+): Promise<void> {
+    if (differenceQty === 0 || differenceQty === replacedDifferenceQty) return;
+    const category = purchaseCategoryOf(po);
+    await notifyAccounts(tx, {
+        type: "QC_COUNT_DIFFERENCE",
+        po_id: po.id,
+        source: { count_id: countId },
+        category,
+        required_keys: [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.trackingRead, PURCHASE_ORDER_PERMISSIONS[category].read],
+        excluded_account_ids: actor.act === undefined ? [actor.id] : [actor.id, actor.act.id],
+    });
+}
+
 /**
  * The count checks and postings shared by a count request and the replacement of a Koreksi Hitung: box rules, surplus
  * reason (BR24), confirmation above 110% (BR25), count and line rows, coverage row, stock posting, lot update, and audit.
  * A surplus is always posted: no PO remainder and no tolerance refuses it (BR22). The caller holds the PO, Incoming, and
  * lot locks, passes the freshly locked lot, and moves the PO version.
  */
-export async function postCount(context: CountPostingContext, item: CountItemInput, lot: LockedLot): Promise<{ coverageMoved: boolean }> {
+export async function postCount(context: CountPostingContext, item: CountItemInput, lot: LockedLot): Promise<PostedCount> {
     const { tx, incoming, po, actor, occurredOn, idempotency } = context;
     // A count needs the whole custody in HOLD; decisions, issues, and loans block it.
     if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
@@ -199,7 +227,7 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
         ...(idempotency && { idempotency }),
         payload: { delta_qty: delta.toFixed(2) },
     }]);
-    return { coverageMoved: !coverageDelta.isZero() };
+    return { countId, differenceQty: summary.difference_qty, coverageMoved: !coverageDelta.isZero() };
 }
 
 /** Reverses the last count of a lot and, with a replacement (BR12), records the new count. Returns true when the coverage moved. */
@@ -302,6 +330,8 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
     // BR12: the replacement runs the shared count checks on the lot as the reversal left it, in this transaction.
     // Any refusal throws here and rolls the reversal back with it.
     const [reversed] = await lockLots(tx, [lot.id]);
-    const posted = await postCount({ tx, incoming, po, actor, occurredOn }, replacement[0], reversed!);
+    const context: CountPostingContext = { tx, incoming, po, actor, occurredOn };
+    const posted = await postCount(context, replacement[0], reversed!);
+    await notifyCountDifference(context, posted, toQty(count.delta_qty));
     return !coverageDelta.isZero() || posted.coverageMoved;
 }
