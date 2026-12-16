@@ -131,7 +131,7 @@ describe("Serahkan (AC14, AC16, AC17)", () => {
   });
 
   it("a stock opname shows its message in the form", async () => {
-    create.mockRejectedValue(refused(409, "WAREHOUSE_FROZEN", "Kandangan sedang stock opname SO-1."));
+    create.mockRejectedValue(refused(409, "STOCK_WAREHOUSE_FROZEN", "Kandangan sedang stock opname SO-1."));
     openPage(QC_STAFF);
     const dialog = await openRow();
     send(dialog);
@@ -261,7 +261,7 @@ describe("close and lost answer (DS-O05, DS-M07, FS12)", () => {
   });
 
   // Each of these can pass later without a new lot version, so the first request can still commit.
-  it.each([[409, "WAREHOUSE_FROZEN"], [400, "FG_PAIR_INVALID"], [400, "WAREHOUSE_ARCHIVED"], [400, "WAREHOUSE_STOCK_ROLE_INVALID"]])("a %i %s does not end the uncertainty", async (status, code) => {
+  it.each([[409, "STOCK_WAREHOUSE_FROZEN"], [400, "FG_PAIR_INVALID"], [400, "WAREHOUSE_ARCHIVED"], [400, "WAREHOUSE_STOCK_ROLE_INVALID"]])("a %i %s does not end the uncertainty", async (status, code) => {
     create.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refused(status, code, "Belum bisa diserahkan."));
     openPage(QC_STAFF);
     const dialog = await openRow();

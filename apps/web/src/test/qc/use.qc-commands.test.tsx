@@ -90,7 +90,7 @@ describe.each(CASES)("$name (FS10, FS12, FQ08)", ({ hook, send, target, body, to
   it("a 429, a general 422, and a stock opname leave the result unknown; a stale version ends it", async () => {
     const page = await mount();
     send.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal(429, "RATE_LIMITED")).mockRejectedValueOnce(refusal(422, "VALIDATION_ERROR"))
-      .mockRejectedValueOnce(refusal(409, "WAREHOUSE_FROZEN")).mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
+      .mockRejectedValueOnce(refusal(409, "STOCK_WAREHOUSE_FROZEN")).mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
     await page.act(() => page.own().command.submit(body));
     for (let call = 1; call <= 3; call += 1) {
       await page.act(() => page.own().command.resend());

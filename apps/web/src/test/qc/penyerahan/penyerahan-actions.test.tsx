@@ -121,7 +121,7 @@ it("DS-M07 Escape asks before it leaves an unknown reversal, and Kembali keeps t
 
 it("FS12 an answer that proves nothing stays readable, and an already cancelled document ends the attempt", async () => {
   const { dialog } = await lose();
-  reverse.mockRejectedValueOnce(new ApiClientError(409, "Kandangan sedang stock opname SO-1.", { code: "WAREHOUSE_FROZEN" }));
+  reverse.mockRejectedValueOnce(new ApiClientError(409, "Kandangan sedang stock opname SO-1.", { code: "STOCK_WAREHOUSE_FROZEN" }));
   fireEvent.click(dialog.getByRole("button", { name: "Kirim Ulang" }));
   expect(await dialog.findByText(/Kandangan sedang stock opname SO-1\./)).toBeTruthy();
   expect(dialog.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
