@@ -3,7 +3,7 @@ import { BadRequestError, ConflictError, ValidationError } from "../../../../../
 import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
 import { warehouseDestinationKind } from "../../../../../lib/warehouse-destination.js";
 import { isActivePairFg } from "../../internal/destination-warehouse.shared.js";
-import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverageForItems, shipmentRoomQty } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     arrivalDocumentRequired,
     nextQcNumbers,
@@ -255,14 +255,23 @@ export async function resolveReceiveDestinations(tx: QCClient, rows: readonly Re
 }
 
 /**
- * Arrival room per PO item: supplier open minus the active arrivals minus the received but not yet counted quantity
- * of COUNT lots (BR5). A quantity above the room is refused, never clamped (AC6).
+ * Shipment room per PO item (lot-inspection BR27): the Incoming of a shipment accepts what the shipment save accepts. A
+ * quantity above the room is refused, never clamped (AC6). `previous` holds the quantities of the edited Incoming by PO
+ * item id: a kept or lowered quantity passes, as in the shipment save, also when a surplus took the Open quantity to 0.
  */
-async function assertArrivalRoom(tx: QCClient, items: readonly ResolvedPoItem[], requested: ReadonlyMap<string, Prisma.Decimal>): Promise<void> {
+async function assertArrivalRoom(
+    tx: QCClient,
+    items: readonly ResolvedPoItem[],
+    requested: ReadonlyMap<string, Prisma.Decimal>,
+    previous: ReadonlyMap<string, Prisma.Decimal> = new Map(),
+): Promise<void> {
     const coverage = new Map((await loadSupplierCoverageForItems(tx, items.map((item) => item.id))).map((row) => [row.po_item_id, row]));
     for (const item of items) {
-        const room = arrivalRoomQty(coverage.get(item.id));
-        if (requested.get(item.slug)!.greaterThan(room)) {
+        const quantity = requested.get(item.slug)!;
+        const before = previous.get(item.id);
+        if (before && quantity.lessThanOrEqualTo(before)) continue;
+        const room = shipmentRoomQty(coverage.get(item.id));
+        if (quantity.greaterThan(room)) {
             throw new ValidationError(
                 `Kuantitas ${item.rm_name_snapshot}${item.rm_code_snapshot ? ` (${item.rm_code_snapshot})` : ""} melebihi sisa yang dapat tiba (${toQty(room)})`,
                 { po_item_slug: item.slug, room_qty: toQty(room) },
@@ -408,7 +417,8 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
  * - an AWAITING_RECEIPT incoming: its items, destinations, and SJ fields follow the shipment, the new files are added,
  *   and `version` goes up by one, so a receive that read the old version answers 409 STALE_VERSION;
  * - any other status: 400 QC_STATE_INVALID before any write (the shipment is posted, BR6).
- * The own quantity of the incoming leaves the room check: the items are replaced first, in the same transaction.
+ * The own quantity of the incoming leaves the room check: the items are replaced first, in the same transaction. A kept
+ * or lowered quantity needs no room.
  */
 export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingInput): Promise<{ incoming: ArrivalIncoming; created: boolean }> {
     const [existing] = await tx.$queryRaw<Array<{ id: string; status: QCIncomingStatus }>>`
@@ -426,8 +436,9 @@ export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingI
     const requested = new Map(input.items.map((item) => [item.po_item_slug, item.quantity]));
     // No lot exists before the receive, so the item set is replaced (as the QC patch does). Done before the room
     // check, so the active quantity of this incoming does not count against itself.
+    const previous = await tx.qCIncomingItem.findMany({ where: { incoming_id: existing.id }, select: { po_item_id: true, allocated_qty: true } });
     await tx.qCIncomingItem.deleteMany({ where: { incoming_id: existing.id } });
-    await assertArrivalRoom(tx, items, requested);
+    await assertArrivalRoom(tx, items, requested, new Map(previous.map((row) => [row.po_item_id, row.allocated_qty])));
     const destinations = await resolveArrivalDestinations(tx, {
         items,
         destinationSlug: input.destination_warehouse_slug,

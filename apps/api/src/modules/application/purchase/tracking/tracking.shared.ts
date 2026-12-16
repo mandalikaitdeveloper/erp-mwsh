@@ -3,7 +3,7 @@ import type { PurchaseOrderCategoryDTO, QCAttachmentDocumentTypeDTO, QCDestinati
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
-import { arrivalRoomQty, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
+import { shipmentRoomQty, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { batchNosInDelivery, shippableByBatches, summarizeBatches, type BatchFacts } from "./internal/production-batch.shared.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -163,13 +163,13 @@ export const emptyFacts = (): TrackingFacts => ({
 });
 
 /**
- * Shippable quantity of a PO Item (BR31): the arrival room of the receipt flow minus the quantities of the other
+ * Shippable quantity of a PO Item (BR31): the shipment room (lot-inspection BR27) minus the quantities of the other
  * shipments of that PO Item that have not arrived, never below zero. One rule for the detail read and the write check.
  */
 export const shippableQty = (
-    coverage: Parameters<typeof arrivalRoomQty>[0],
+    coverage: Parameters<typeof shipmentRoomQty>[0],
     otherOpenShipped: Prisma.Decimal | undefined,
-): Prisma.Decimal => positive(arrivalRoomQty(coverage).minus(otherOpenShipped ?? ZERO));
+): Prisma.Decimal => positive(shipmentRoomQty(coverage).minus(otherOpenShipped ?? ZERO));
 
 export const categoryOfPo = (po: Pick<TrackingPoRow, "supplier">): PurchaseOrderCategoryDTO =>
     derivePurchaseOrderCategory(po.supplier);
@@ -240,9 +240,9 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
         const batches = facts.batches.get(item.id) ?? [];
         const totals = summarizeBatches(batches, quantities.net);
         // PB-BR3: the BR31 room minus the quantity that is not finished yet.
-        const arrivalRoom = shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id));
+        const shippable = shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id));
         // PB-BR7: the quantity that left production (net minus the BR31 room) fills the finished batches in batch number order.
-        const inDelivery = batchNosInDelivery(batches, positive(quantities.net.minus(arrivalRoom)));
+        const inDelivery = batchNosInDelivery(batches, positive(quantities.net.minus(shippable)));
         return {
             slug: item.slug,
             rm: { slug: item.rm.slug, code: item.rm_code_snapshot, name: item.rm_name_snapshot, uom: item.rm_uom_snapshot },
@@ -258,7 +258,7 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             // The other two of the four quantities, from the same coverage row (BR15).
             in_qc_qty: toQty(facts.coverage.get(item.id)?.hold_qty ?? ZERO),
             open_qty: toQty(quantities.open),
-            shippable_qty: toQty(shippableByBatches({ room: arrivalRoom, net: quantities.net, finished: totals.finished_qty })),
+            shippable_qty: toQty(shippableByBatches({ room: shippable, net: quantities.net, finished: totals.finished_qty })),
             production: production ? toProduction(item.slug, production) : null,
             paired_fg: pairedFgOf(item.rm),
             batches: batches.map((batch) => toBatch(batch, inDelivery.has(batch.batch_no))),
@@ -404,13 +404,13 @@ export type TrackingShipmentRow = {
     }>;
 };
 
-/** Arrival room (BR5) of each PO item by slug, from the one coverage source. */
-export const arrivalRoomBySlug = (
+/** Shipment room (lot-inspection BR27) of each PO item by slug, from the one coverage source. */
+export const shipmentRoomBySlug = (
     items: ReadonlyArray<{ id: string; slug: string }>,
     coverage: readonly SupplierCoverageRow[],
 ): Map<string, Prisma.Decimal> => {
     const byItemId = new Map(coverage.map((row) => [row.po_item_id, row]));
-    return new Map(items.map((item) => [item.slug, arrivalRoomQty(byItemId.get(item.id))]));
+    return new Map(items.map((item) => [item.slug, shipmentRoomQty(byItemId.get(item.id))]));
 };
 
 /** The download route of an incoming document; the web asks it for the short-lived signed link. */
@@ -435,7 +435,7 @@ const itemDestinationOf = (
 };
 
 /**
- * `arrivalRoom` (PO item slug → arrival room, BR5) adds `arrival_room_qty` to every item for the Tandai Tiba
+ * `arrivalRoom` (PO item slug → shipment room, lot-inspection BR27) adds `arrival_room_qty` to every item for the Tandai Tiba
  * dialog. Write paths that return their own result leave it out.
  */
 export const toShipment = (

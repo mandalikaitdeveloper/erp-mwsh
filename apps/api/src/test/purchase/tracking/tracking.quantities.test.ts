@@ -14,6 +14,24 @@ afterEach(cleanupCoverage);
 
 const FOUR = { shipped_qty: 600, in_qc_qty: 580, received_qty: 580, open_qty: 420 };
 
+describe("lot-inspection BR27: the remainder cancel keeps the arrival room", () => {
+    test("with a count surplus of 60 the cancel stops at Open 7.140, not at the shippable 7.200", async () => {
+        const po = await seedCountPo(9000);
+        const { incomingSlug } = await arriveShipmentOf(po, 1800, await seedCoverageWarehouse());
+        await receivePhysical(po, incomingSlug, 1800);
+        await countLot(incomingSlug, countedAs(1860, "Dua box lebih"));
+        const cancel = async (qty: number) => poService.cancelPurchaseOrder(po.po_slug, {
+            expected_version: (await poService.detail(po.po_slug, SYSTEM_ACTOR)).version, reason: "Sisa batal",
+            cancellations: [{ item_slug: po.po_item_slugs[0]!, cancel_qty: qty, allocation_cancellations: [], manual_cancel_qty: qty }],
+        }, SYSTEM_ACTOR, SYSTEM_ACTOR.email);
+
+        await expect(cancel(7141)).rejects.toThrow("Qty pembatalan melebihi sisa outstanding");
+        const cancelled = await cancel(7140);
+
+        expect(cancelled.item_quantities?.[po.po_item_slugs[0]!]).toMatchObject({ received_qty: 1860, open_qty: 0 });
+    });
+});
+
 describe("AC20: the four quantities are equal on the three reads", () => {
     test("after AC5 each read shows Dikirim 600, Dalam QC 580, Diterima 580, Open 420", async () => {
         const po = await seedCountPo(1000);

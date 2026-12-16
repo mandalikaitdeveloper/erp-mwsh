@@ -18,8 +18,9 @@ export const ARRIVER = trackingActor(
 
 const seededPos: TrackingPoFixture[] = [];
 
-export const seedCountPo = async (ordered: number): Promise<TrackingPoFixture> => {
-    const po = await seedTrackingPo({ quantities: [ordered] });
+/** One PO item per quantity. The arrive, receive, and count helpers below act on the first item. */
+export const seedCountPo = async (...ordered: number[]): Promise<TrackingPoFixture> => {
+    const po = await seedTrackingPo({ quantities: ordered });
     seededPos.push(po);
     return po;
 };
