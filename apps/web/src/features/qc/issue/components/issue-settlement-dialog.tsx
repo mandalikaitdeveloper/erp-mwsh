@@ -68,7 +68,7 @@ export function IssueSettlementDialog({ open, onOpenChange, issue }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <QCDialogHeader icon={FileCheck2} title="Selesaikan Pinjaman" description="Sisa pinjaman dicatat sebagai pemakaian. Saldo QC tidak berkurang lagi." />
+        <QCDialogHeader icon={FileCheck2} title="Selesaikan Pinjaman" description="Sisa pinjaman dicatat sebagai pemakaian. Jumlah ini keluar dari REJECT di Gudang QC." />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           <IssueEventRows items={items} control={form.control} errors={errors} />
           <TextareaForm name="reason" control={form.control} label="Alasan penyelesaian" maxLength={500} error={errors.reason} />

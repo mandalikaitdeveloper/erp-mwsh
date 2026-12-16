@@ -2,7 +2,7 @@ import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } fro
 import { PurchaseOrderChangeType, PurchaseOrderSource, PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
-import { compareRatio, formatRatio, parseRatio, quantityInItemUnit, unitOptionsFor, type ConversionTreeInput, type Ratio, type RatioText } from "@erp/shared/lib/unit-ratio";
+import { compareRatio, parseRatio, quantityInItemUnit, unitOptionsFor, type ConversionTreeInput, type Ratio, type RatioText } from "@erp/shared/lib/unit-ratio";
 import { isPurchaseOrderDateAllowed, resolvePurchaseOrderDateRule, type PurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { PURCHASE_ORDER_ERROR_CODE, type PurchaseOrderChargeBreakdownDTO, type PurchaseOrderChargeInputSchema } from "@erp/shared/purchase/po/po.schema";
@@ -460,29 +460,7 @@ export const lineItemIdentity = (
 
 const addRatios = (a: Ratio, b: Ratio): Ratio => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });
 
-/** An exact decimal of a ratio; call it only after the BR15 scale check of `itemUnitQuantity`. */
-const toDecimal = (ratio: Ratio): Prisma.Decimal => new Prisma.Decimal(ratio.n.toString()).div(ratio.d.toString());
-
-/**
- * BR15: the item-unit quantity (quantity × n ÷ d) is whole for an FG item and has at most 2 decimals for an RM
- * item. A quantity whose conversion breaks this is refused with 422; nothing is rounded. Returns the exact value.
- */
-export const itemUnitQuantity = (
-    item: Pick<PurchasableItem, "type" | "unit">,
-    quantity: number | string,
-    ratio: RatioText,
-    lineUnitName: string,
-    path: Array<string | number>,
-): Prisma.Decimal => {
-    const exact = quantityInItemUnit(quantity, ratio);
-    const scale = item.type === "FG" ? 1n : 100n;
-    if ((exact.n * scale) % exact.d !== 0n) {
-        const rule = item.type === "FG" ? "bilangan bulat" : "paling banyak 2 desimal";
-        const message = `Jumlah ${quantity} ${lineUnitName} = ${formatRatio(exact)} ${item.unit.name}; jumlah dalam satuan item harus ${rule}`;
-        throw new ValidationError(message, [{ path, message }]);
-    }
-    return toDecimal(exact);
-};
+// BR15 (the item-unit quantity check) moved to `lib/item-unit-quantity.ts` (S4-2b N8); the PO callers import it from there.
 
 /** BR6, BR8: ordered quantity = manual quantity (line unit) + allocated quantity (item unit), compared exactly in the item unit. */
 export const orderedEqualsManualPlusAllocated = (

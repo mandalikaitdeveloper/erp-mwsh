@@ -5,11 +5,12 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { seedLinkedIncoming } from "./incoming.direct.fixture.js";
-import { cleanupQcIncoming, LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { cleanupDirectScenario, seedLinkedIncoming } from "./incoming.direct.fixture.js";
+import { LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // bun test --serial src/test/qc/incoming/incoming.shipment-guard.test.ts
 // shipment-arrival BR8, BR10, BR20 / AC12, AC14, AC26 / X5: QC PATCH and cancel refuse an incoming linked to a shipment.
+// S4-2b T11: the incoming comes from the item shipment save (item PO, main RM Warehouse, Q).
 const BASE = "/api/app/qc/incoming";
 const MESSAGE = "Dokumen QC ini dibuat dari pengiriman PO Tracking. Ubah dari PO Tracking.";
 let token = "";
@@ -19,8 +20,8 @@ beforeAll(async () => {
         sub: TEST_STAFF_ID, role: "staff", perms: [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.incomingCancel, ...LOCAL_PURCHASE_KEYS], is_system: false, email: "staff@test.local",
     });
 });
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+beforeEach(cleanupDirectScenario);
+afterEach(cleanupDirectScenario);
 
 const send = (method: "PATCH" | "POST", path: string, body: unknown, bearer: string | null = token) =>
     app.request(path, {
@@ -63,7 +64,7 @@ describe("AC12 BR8 X5: QC PATCH of a linked incoming", () => {
         const linked = await seedLinkedIncoming();
         const before = await prisma.qCAuditEvent.count({ where: { incoming: { slug: linked.incoming.slug } } });
 
-        await expect(incomingService.update(linked.incoming.slug, { expected_version: linked.incoming.version, idempotency_key: crypto.randomUUID(), notes: "x" }, SYSTEM_ACTOR))
+        await expect(incomingService.refuseEdit(linked.incoming.slug, SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "INCOMING_FROM_SHIPMENT" });
 
         expect(await prisma.qCAuditEvent.count({ where: { incoming: { slug: linked.incoming.slug } } })).toBe(before);
@@ -89,7 +90,8 @@ describe("AC14 BR10: QC cancel of a linked incoming", () => {
         expect(stored.tracking_shipment_id).toBe(linked.shipment.id);
         expect(Number(stored.items[0]!.allocated_qty)).toBe(60);
         const shipment = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: linked.shipment.id } });
-        expect(shipment.revision).toBe(linked.shipment.revision + 1);
+        // The shipment stays as the fixture left it: the refusal writes nothing (the revision is the one read after the seed).
+        expect(shipment.revision).toBe(linked.shipment.revision);
         expect(shipment.arrived_on).toBeNull();
     });
 

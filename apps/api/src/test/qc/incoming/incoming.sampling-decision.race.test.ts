@@ -24,7 +24,7 @@ import {
     planKeysOf,
     publishNamedVersion,
     publishPlanVersion,
-    renameRmUnit,
+    renameItemUnit,
     seedPlanIncoming,
     versionTwoRanges,
     wireOf,
@@ -67,7 +67,7 @@ const holdRowLock = async (lock: Statement) => {
 type SourceChange = [label: string, change: (seeded: SeededPlanIncoming) => Promise<unknown>];
 const SOURCE_CHANGES: SourceChange[] = [
     ["case one: another session makes version 2 active", () => publishPlanVersion(observer, 2, { ranges: versionTwoRanges(), as_default: true })],
-    ["case two: the RM unit name changes from PCS to ROLL, with an empty uom_snapshot", (seeded) => renameRmUnit(seeded.rm_ids[0]!, "ROLL")],
+    ["case two: the unit name of the item changes from PCS to ROLL (units by id, BR16), with an empty uom_snapshot", (seeded) => renameItemUnit(seeded.item_ids[0]!, "ROLL")],
 ];
 
 describe("T15.11 plan check after the lot locks (N3)", () => {
@@ -103,10 +103,11 @@ describe("T15.12 two equal sends (N3)", () => {
         await publishPlanVersion(observer, 1);
         const seeded = await seedPlanIncoming([pcsItem(countedLot("10000"))], { hold_balance: true });
         const [key] = await planKeysOf(seeded);
-        const request = await decisionRequestOf(seeded, [{ lot: 0, good: 10_000, sampling_plan_key: key! }]);
-        // The legacy receipt of the fixture has its own movements; only the movements after this point belong to the sends.
-        const movementsWhere = { entity_type: "RM" as const, entity_id: { in: seeded.rm_ids } };
-        const earlier = (await prisma.stockMovement.findMany({ where: movementsWhere, select: { id: true } })).map(({ id }) => id);
+        // A REJECT part, so the decision posts stock: GOOD out and REJECT in at Q, in the one group of the decision (BR14, BR32).
+        const request = await decisionRequestOf(seeded, [{ lot: 0, good: 9_000, reject: 1_000, sampling_plan_key: key! }]);
+        // The GOOD balance of the fixture has its own movement; only the movements after this point belong to the sends.
+        const movementsWhere = { item_id: { in: seeded.item_ids } };
+        const earlier = (await prisma.itemStockMovement.findMany({ where: movementsWhere, select: { id: true } })).map(({ id }) => id);
         const holder = await holdRowLock(sql`SELECT "id" FROM "qc_incomings" WHERE "id" = ${seeded.id}::uuid FOR UPDATE`);
         try {
             const first = settle(incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR));
@@ -122,9 +123,9 @@ describe("T15.12 two equal sends (N3)", () => {
             if (!two.ok) throw two.error;
             expect([one.value.replayed, two.value.replayed]).toEqual([false, true]);
             expect(wireOf(two.value.incoming)).toEqual(wireOf(one.value.incoming));
-            const movements = await prisma.stockMovement.findMany({ where: { ...movementsWhere, id: { notIn: earlier } }, select: { posting_group_id: true } });
+            const movements = await prisma.itemStockMovement.findMany({ where: { ...movementsWhere, id: { notIn: earlier } }, select: { posting_group_id: true } });
             const decisions = await prisma.qCDecision.findMany({ where: { incoming_id: seeded.id }, select: { posting_group_id: true } });
-            // One posting set: HOLD out and GOOD in, in the one posting group of the one decision.
+            // One posting set: GOOD out and REJECT in at Q, in the one posting group of the one decision.
             expect(movements).toHaveLength(2);
             expect(decisions).toHaveLength(1);
             expect([...new Set(movements.map((movement) => movement.posting_group_id))]).toEqual([decisions[0]!.posting_group_id]);

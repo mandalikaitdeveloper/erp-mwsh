@@ -20,13 +20,15 @@ export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah
 // A count names a lot with an active count. The user corrects the last count first (BR7).
 export const lotAlreadyCounted = (lotCode: string) =>
     new ConflictError(`Lot ${lotCode} sudah dihitung. Koreksi hitung terakhir untuk menghitung ulang.`, "QC_LOT_ALREADY_COUNTED");
+// A receive, count, or decision correction of a lot with a `Penyerahan` that is not reversed (BR45).
+export const lotHandedOver = (lotCode: string) =>
+    new ConflictError(`Lot ${lotCode} sudah diserahkan ke gudang utama. Balik Penyerahan terlebih dahulu.`, "QC_LOT_HANDED_OVER");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
 export const postingConflict = () => new ConflictError("Posting QC bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
 export const stateInvalid = (message: string) => new BadRequestError(message, "QC_STATE_INVALID");
 export const quantityMismatch = (message: string) => new BadRequestError(message, "QC_QUANTITY_MISMATCH");
 export const downstreamExists = (message: string) => new BadRequestError(message, "QC_DOWNSTREAM_EXISTS");
 export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukupi") => new BadRequestError(message, "STOCK_INSUFFICIENT");
-export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
 // Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
 export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
@@ -128,6 +130,8 @@ const NUMBER_TARGETS = {
     QCI: { table: Prisma.raw("qc_incomings"), column: Prisma.raw("incoming_number") },
     LOT: { table: Prisma.raw("qc_lots"), column: Prisma.raw("lot_code") },
     QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
+    // S4-2b: the `Penyerahan` number, set at the submit (BR43).
+    QCP: { table: Prisma.raw("qc_penyerahan"), column: Prisma.raw("penyerahan_number") },
 } as const;
 export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
 
@@ -276,53 +280,55 @@ export const toQcAttachment = (row: AttachmentRow, ownerVersion?: number): Respo
 });
 
 // ─── Lots and Incoming status ────────────────────────────────────────────────
-/** Locks lots in id order (lock order: PO, Incoming, lots, documents, balances) and returns their current rows. */
-export async function lockLots(tx: QCClient, ids: readonly string[]) {
+/**
+ * Locks the lots in id order (lock order: PO, Incoming, lots, documents, balances) and returns their current rows (S4-2b, BR3):
+ * rows with `item_id` set. The caller holds the PO and the incoming locks first. Old rows (RM key) are not read.
+ */
+export async function lockItemLots(tx: QCClient, ids: readonly string[]) {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return [];
     await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
-    // N4: the legacy QC path serves old rows (rm_id set) only; the guard keeps rm_id non-null in the type.
     const lots = await tx.qCLot.findMany({
-        where: { id: { in: unique }, rm_id: { not: null } },
+        where: { id: { in: unique }, item_id: { not: null } },
         include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true, coverage_rule: true } } },
         orderBy: { id: "asc" },
     });
-    return lots.flatMap((lot) => (lot.rm_id === null ? [] : [{ ...lot, rm_id: lot.rm_id }]));
+    return lots.flatMap((lot) => (lot.item_id === null || lot.item_type === null ? [] : [{ ...lot, item_id: lot.item_id, item_type: lot.item_type }]));
 }
 
-/**
- * N4: the legacy QC path serves old rows only. A row of an item (no RM link) cannot exist before S4-2 (BR22),
- * so a null here breaks that rule: throw a plain Error. errorHandler logs it once and answers the generic 500.
- */
-export function oldRowOf<T>(value: T | null | undefined): T {
-    if (value === null || value === undefined) {
-        throw new Error("QC_OLD_ROW_EXPECTED: legacy QC path reached a row without an RM link");
-    }
-    return value;
-}
+/** What `qcItemFields` reads from the PO line of a QC row: the item with its unit, the line unit, and the frozen factor (BR8). */
+export const qcItemLineSelect = {
+    unit: { select: { id: true, name: true } },
+    item_unit_ratio_n: true,
+    item_unit_ratio_d: true,
+    item: { select: { id: true, sku: true, name: true, type: true, unit: { select: { id: true, name: true } } } },
+} satisfies Prisma.PurchaseOrderItemSelect;
+export type QcItemLine = Prisma.PurchaseOrderItemGetPayload<{ select: typeof qcItemLineSelect }>;
 
 /**
- * README handover-to-fg BR6: a lot of an FG incoming becomes FG stock, which is whole, so every
- * quantity that moves it must be whole. No silent rounding.
+ * BR29, AC35: the item fields of an incoming item, a lot, or a lot reference: the item, the line unit, the frozen factor, the
+ * item unit, and `qty` in the item unit (qty × n ÷ d, 2 decimals). `qty` is in the line unit. A line without its item or its
+ * factor is a broken row: a plain Error (the generic 500).
  */
-export function assertFgWholeQuantities(kind: QCDestinationKind | null,quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
-    if (kind !== "FG") return;
-    if (quantities.some((value) => !new Prisma.Decimal(value).isInteger())) {
-        throw new ValidationError(
-            "Lot Kertas Tester ke gudang FG wajib berjumlah bulat",
-            [{ path: ["qty"], message: "Jumlah harus bilangan bulat" }],
-            422,
-            "QC_FG_QTY_NOT_WHOLE",
-        );
+export function qcItemFields(line: QcItemLine, qty: Prisma.Decimal.Value) {
+    if (line.item === null || line.unit === null || line.item_unit_ratio_n === null || line.item_unit_ratio_d === null) {
+        throw new Error("QC_ITEM_LINE_EXPECTED: item QC path reached a PO line without item, unit, or factor");
     }
+    const ratio = { n: line.item_unit_ratio_n.toFixed(), d: line.item_unit_ratio_d.toFixed() };
+    return {
+        item: { id: line.item.id, sku: line.item.sku, name: line.item.name, type: line.item.type },
+        unit: { id: line.unit.id, name: line.unit.name },
+        item_unit_ratio: ratio,
+        item_unit: { id: line.item.unit.id, name: line.item.unit.name },
+        item_unit_qty: toQty(new Prisma.Decimal(qty).mul(ratio.n).div(ratio.d)),
+    };
 }
-export type LockedLot = Awaited<ReturnType<typeof lockLots>>[number];
 
 /**
  * Custody outside HOLD (decision, Goods Issue, loan, allocation, or a handover made before the handover was removed) blocks a
  * recount or a correction. `handed_over_qty` is a dormant column: it stays 0 on every new lot and keeps its value on an old lot.
  */
-export const hasDownstream = (lot: Pick<LockedLot, "good_qty" | "reject_qty" | "issued_permanent_qty" | "loan_outstanding_qty" | "handed_over_qty" | "allocated_good_qty">): boolean =>
+export const hasDownstream = (lot: Pick<LockedItemLot,"good_qty" | "reject_qty" | "issued_permanent_qty" | "loan_outstanding_qty" | "handed_over_qty" | "allocated_good_qty">): boolean =>
     [lot.good_qty, lot.reject_qty, lot.issued_permanent_qty, lot.loan_outstanding_qty, lot.handed_over_qty, lot.allocated_good_qty]
         .some((value) => new Prisma.Decimal(value).gt(0));
 
@@ -375,14 +381,16 @@ export async function refreshIncomingStatuses(tx: QCClient, incomingIds: readonl
     }
 }
 
-/** Locks the Incoming documents of the lots, then the lots (issue and status paths keep the global lock order). */
-export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly string[]): Promise<LockedLot[]> {
+export type LockedItemLot = Awaited<ReturnType<typeof lockItemLots>>[number];
+
+/** Locks the Incoming documents of the lots, then the item lots (S4-2b, BR3; issue and status paths keep the global lock order). Old lots are not read. */
+export async function lockItemLotsWithIncomings(tx: QCClient, lotIds: readonly string[]): Promise<LockedItemLot[]> {
     const unique = [...new Set(lotIds)];
     if (unique.length === 0) return [];
     const owners = await tx.qCLot.findMany({ where: { id: { in: unique } }, select: { incoming_id: true } });
     const incomingIds = [...new Set(owners.map((owner) => owner.incoming_id))].sort();
     await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ANY(${incomingIds}::uuid[]) ORDER BY id FOR UPDATE`;
-    return lockLots(tx, unique);
+    return lockItemLots(tx, unique);
 }
 
 /**
@@ -412,19 +420,17 @@ export const lotReferenceSelect = {
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
         },
     },
-    incoming_item: {
-        select: {
-            uom_snapshot: true,
-            po_item: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true } } } } } },
-        },
-    },
+    // S4-2b: an item lot reference reads the item key (BR29); `item_id` tells the two apart. The accepted quantity gives the item-unit quantity.
+    item_id: true,
+    accepted_qty: true,
+    incoming_item: { select: { po_item: { select: qcItemLineSelect } } },
 } satisfies Prisma.QCLotSelect;
 export type LotReferenceRow = Prisma.QCLotGetPayload<{ select: typeof lotReferenceSelect }>;
 
+/** BR29: no `rm`, `fg`, `uom`, or paired FG on an item lot; the identity is the item fields. An old lot is never read (BR3). */
 export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
-    const incomingItem = oldRowOf(lot.incoming_item);
-    const poItem = oldRowOf(incomingItem.po_item);
-    const rmRow = oldRowOf(poItem.rm);
+    const line = lot.incoming_item?.po_item;
+    if (lot.item_id === null || !line) throw new Error("QC_ITEM_LINE_EXPECTED: item lot without its PO line");
     return {
         slug: lot.slug,
         lot_code: lot.lot_code,
@@ -435,18 +441,10 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
         po_slug: lot.incoming.po.slug,
         po_number: lot.incoming.po.po_number,
         sj_number: receivedSjOf(lot.incoming).sj_number,
-        rm: {
-            slug: rmRow.slug,
-            code: poItem.rm_code_snapshot ?? rmRow.barcode,
-            name: poItem.rm_name_snapshot || rmRow.name,
-            uom: incomingItem.uom_snapshot ?? rmRow.unit?.name ?? null,
-        },
         qc_warehouse: lot.incoming.qc_warehouse,
         destination_warehouse: lot.incoming.destination_warehouse,
         destination_kind: lot.incoming.destination_kind ?? undefined,
-        fg: lot.incoming.destination_kind === "FG" && rmRow.paired_fg
-            ? { code: rmRow.paired_fg.code, name: rmRow.paired_fg.name }
-            : null,
+        ...qcItemFields(line, lot.accepted_qty),
     };
 };
 

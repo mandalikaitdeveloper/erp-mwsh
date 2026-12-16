@@ -20,7 +20,7 @@ import { Provider } from "jotai";
 import type { ReactNode } from "react";
 import { MakeQueryClient } from "@/lib/query";
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
 import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
@@ -66,7 +66,7 @@ it.each(["account", "act-as", "grants", "returning grants"])(
     "T40.2 shows only loading data after changing %s", async (change) => {
         const { store, client, wrapper } = signedIn();
         const stop = watchIncomingScope(client, store);
-        const first = ResponseQCIncomingSchema.parse(wireIncoming);
+        const first = ResponseQCIncomingDetailSchema.parse(wireIncoming);
         const reader = store.get(currentUserAtom)!;
         vi.mocked(incomingService.detail).mockResolvedValueOnce(first).mockImplementation(() => new Promise(() => {}));
         const frames: { data: typeof first | undefined; loading: boolean }[] = [];
@@ -102,7 +102,7 @@ it.each(["account", "act-as", "grants", "returning grants"])(
 
 it("T40.3 shares the active detail between the real loader and the mounted page hook", async () => {
     const { store, client, wrapper } = signedIn();
-    const row = ResponseQCIncomingSchema.parse(wireIncoming);
+    const row = ResponseQCIncomingDetailSchema.parse(wireIncoming);
     const prefix = ["qc.incoming", "detail", row.slug];
     client.setQueryData([...prefix, "other-scope"], { ...row, version: row.version + 1 });
     vi.mocked(incomingService.detail).mockResolvedValueOnce(row);
@@ -129,7 +129,7 @@ describe("incoming READ hooks", () => {
 
     it("useIncomingDetail fetches the detail for a slug", async () => {
         const { wrapper } = signedIn();
-        vi.mocked(incomingService.detail).mockResolvedValueOnce(ResponseQCIncomingSchema.parse(wireIncoming));
+        vi.mocked(incomingService.detail).mockResolvedValueOnce(ResponseQCIncomingDetailSchema.parse(wireIncoming));
 
         const { result } = renderHook(() => useIncomingDetail("inc-1"), { wrapper });
 
@@ -602,7 +602,7 @@ it.each(["online", "queued offline"])("T24.3 identity changes before %s resend s
 });
 it("T24.2 paused refresh preserves the confirmed response without another decision", async () => {
     const { wrapper, store, client } = signedIn();
-    const row = ResponseQCIncomingSchema.parse(wireIncoming);
+    const row = ResponseQCIncomingDetailSchema.parse(wireIncoming);
     const refresh = vi.fn();
     const result = renderHook(() => ({ command: useIncomingDecide(row.slug, refresh), detail: useIncomingDetail(row.slug) }), { wrapper }).result;
     await waitFor(() => expect(result.current.detail.isSuccess).toBe(true));

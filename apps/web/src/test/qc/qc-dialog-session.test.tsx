@@ -20,9 +20,9 @@ import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as issueService from "@/features/qc/issue/issue.service";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { IssueDetailPage } from "@/features/qc/issue/components/issue-detail";
-import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema, type ResponseQCIncomingDetailDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { wireIncoming, wireIssue } from "./qc.fixtures";
+import { wireIncoming, wireIssue, wireItemFields } from "./qc.fixtures";
 import { setupQueryClient } from "./qc.render";
 
 // The Radix checkbox measures its size; jsdom has no ResizeObserver.
@@ -50,6 +50,8 @@ const openDialog = () => screen.queryByRole("dialog") ?? screen.getByRole("alert
 const dialogTitle = () => within(openDialog()).getByRole("heading").textContent;
 
 const wireLot = (slug: string, counted: boolean) => ({
+    ...wireItemFields(),
+    item_unit_qty: 50,
     slug,
     lot_code: slug.toUpperCase(),
     version: 2,
@@ -74,7 +76,8 @@ const wireLot = (slug: string, counted: boolean) => ({
 const wireItem = (slug: string, lot: ReturnType<typeof wireLot>) => ({
     slug,
     po_item_slug: `po-${slug}`,
-    rm: { slug: `rm-${slug}`, code: slug.toUpperCase(), name: `Bahan ${slug}`, uom: "KG" },
+    ...wireItemFields({ sku: slug.toUpperCase(), name: `Bahan ${slug}` }),
+    item_unit_qty: 50,
     sj_qty: 50,
     allocated_qty: 50,
     received_qty: 50,
@@ -87,7 +90,7 @@ describe("IncomingDetailPage dialog session", () => {
     beforeEach(() => getDefaultStore().set(currentUserAtom, testUser(["qc:incoming:read"])));
     afterEach(() => getDefaultStore().set(currentUserAtom, null));
     // lot-1 is counted, so Keputusan Kualitas is open to the officer; lot-2 still waits for its count.
-    const incoming: ResponseQCIncomingDTO = ResponseQCIncomingSchema.parse({
+    const incoming: ResponseQCIncomingDetailDTO = ResponseQCIncomingDetailSchema.parse({
         ...wireIncoming,
         items: [wireItem("item-1", wireLot("lot-1", true)), wireItem("item-2", wireLot("lot-2", false))],
         timeline: [],
@@ -96,7 +99,7 @@ describe("IncomingDetailPage dialog session", () => {
 
     it("keeps Keputusan Kualitas open when a count from a closed Hitung Kuantitas completes", async () => {
         vi.mocked(incomingService.detail).mockResolvedValue(incoming);
-        const count = pending<ResponseQCIncomingDTO>();
+        const count = pending<ResponseQCIncomingDetailDTO>();
         vi.mocked(incomingService.count).mockReturnValueOnce(count.promise);
         const { wrapper } = setupQueryClient();
         render(<IncomingDetailPage slug="inc-1" />, { wrapper });
@@ -115,12 +118,12 @@ describe("IncomingDetailPage dialog session", () => {
     });
 
     it("reloads after a recount conflict and sends only the lot that remains uncounted on retry", async () => {
-        const first = ResponseQCIncomingSchema.parse({
+        const first = ResponseQCIncomingDetailSchema.parse({
             ...wireIncoming,
             items: [wireItem("item-1", wireLot("lot-1", false)), wireItem("item-2", wireLot("lot-2", false))],
             timeline: [], attachments: [],
         });
-        const refreshed = ResponseQCIncomingSchema.parse({
+        const refreshed = ResponseQCIncomingDetailSchema.parse({
             ...wireIncoming,
             items: [wireItem("item-1", wireLot("lot-1", true)), wireItem("item-2", wireLot("lot-2", false))],
             timeline: [], attachments: [],

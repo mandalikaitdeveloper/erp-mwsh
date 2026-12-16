@@ -5,6 +5,7 @@ import { ApiClientError } from "@/lib/api";
 import { QueryItemStockTabSchema, type QueryItemStockTabDTO, type ResponseItemStockTabDTO } from "@erp/shared/warehouse/stock/tab/tab.schema";
 import { WarehouseItemStockTabSection } from "@/features/warehouse/stock/tab/components/tab-section";
 import { PERMISSIONS } from "@/shared/permissions";
+import { formatQuantity } from "@/lib/utils";
 
 // Only the query hook is replaced. The table state hook stays real, so the URL patch logic runs (FD04).
 const hooks = vi.hoisted(() => ({ useWarehouseItemStockTab: vi.fn() }));
@@ -278,4 +279,34 @@ it("requests the shared default group and sorts SKU on successive clicks", () =>
     view.rerender(<WarehouseItemStockTabSection slug={SLUG} query={{ ...query, sortBy: "sku" }} navigate={navigate} />);
     fireEvent.click(screen.getByRole("button", { name: /^SKU$/i }));
     expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: "sku", sortOrder: "desc" }));
+});
+
+describe("tab Stok at Gudang QC: SKU, name with chip, GOOD, REJECT, Tersedia 0 (AC63, BR37)", () => {
+    // Q holds GOOD that is decided but not yet handed over, and REJECT that waits for an exit. Nothing is available (BR37).
+    const Q_FG = {
+        ...FG_ROW, sku: "KTP-GOR", name: "KETUPAT GORGEOUS", good_qty: 100, good_reserved_qty: 0, good_available_qty: 0,
+        reject_qty: 100, reject_reserved_qty: 0, return_qty: 0, return_reserved_qty: 0, total_qty: 200,
+    };
+    const Q_RM = { ...RM_ROW, sku: "SHR-10", name: "SHRINK 10", good_qty: 1400, good_reserved_qty: 0, good_available_qty: 0, hold_qty: 0, reject_qty: 100, total_qty: 1500 };
+
+    it("shows an FG item: SKU, name with the chip FG, Good 100, Tersedia 0, Gudang Reject 100", () => {
+        state({ data: answer([Q_FG]) });
+        renderSection();
+        const row = screen.getByRole("row", { name: /KTP-GOR/ });
+        const cells = Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent?.trim());
+        expect(cells[0]).toBe("KTP-GOR");
+        expect(cells[1]).toBe("KETUPAT GORGEOUS" + "FG");
+        // Good Saldo, Dipesan, Tersedia, then Gudang Reject Saldo and Dipesan.
+        expect(cells.slice(2, 7)).toEqual(["100", "0", "0", "100", "0"]);
+    });
+
+    it("shows an RM item with two decimals: Good 1.400, Tersedia 0, Reject 100, and the chip RM", () => {
+        state({ data: answer([Q_RM]) });
+        renderSection({ ...QUERY, item_type: "RM" });
+        const row = screen.getByRole("row", { name: /SHR-10/ });
+        const cells = Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent?.trim());
+        expect(cells[1]).toBe("SHRINK 10" + "RM");
+        expect(cells.slice(2, 6)).toEqual([formatQuantity(1400), "0", "0", formatQuantity(100)]);
+        expect(screen.getByTestId("stock-summary").textContent).toContain("Reject");
+    });
 });

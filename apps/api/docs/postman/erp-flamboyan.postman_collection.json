@@ -283,6 +283,10 @@
     {
       "key": "notification_slug",
       "value": ""
+    },
+    {
+      "key": "qc_release_slug",
+      "value": ""
     }
   ],
   "item": [
@@ -3702,6 +3706,39 @@
               }
             },
             {
+              "name": "Locations Item Stock FG (Pemusnahan, purpose=disposal)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/locations?purpose=disposal",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock",
+                    "fg",
+                    "locations"
+                  ],
+                  "query": [
+                    {
+                      "key": "purpose",
+                      "value": "disposal"
+                    }
+                  ]
+                },
+                "description": "Same lookup with purpose=disposal: adds the QC Warehouse to the STANDARD Warehouses. Only the disposal form sends it (BR50). Needs warehouse:item-stock:fg:read."
+              }
+            },
+            {
               "name": "Adjust Item Stock FG",
               "request": {
                 "method": "POST",
@@ -4659,6 +4696,355 @@
               ]
             },
             {
+              "name": "Pemusnahan RM (Gudang QC)",
+              "description": "RM disposal of REJECT stock: request, change, cancel, approve (S7e, ADR 0027).",
+              "item": [
+                {
+                  "name": "Riwayat Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal?search=DSP&status=WAITING_APPROVAL&page=1&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal"
+                      ],
+                      "query": [
+                        {
+                          "key": "search",
+                          "value": "DSP",
+                          "disabled": true
+                        },
+                        {
+                          "key": "status",
+                          "value": "WAITING_APPROVAL",
+                          "disabled": true
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    },
+                    "description": "Riwayat Pemusnahan (paged). Needs rm:read and rm:dispose or rm:approve-dispose. Status: WAITING_APPROVAL, APPROVED, or CANCELLED."
+                  }
+                },
+                {
+                  "name": "Pilihan Item Pemusnahan RM",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/item-options?location_slug=gudang-qc&search=GOR&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "item-options"
+                      ],
+                      "query": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-qc"
+                        },
+                        {
+                          "key": "search",
+                          "value": "GOR",
+                          "disabled": true
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    },
+                    "description": "RM items with REJECT Sisa above 0 at one Warehouse. Needs rm:dispose. take is at most 100."
+                  }
+                },
+                {
+                  "name": "Buat Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"location_slug\": \"gudang-qc\",\n  \"occurred_on\": \"{{reject_occurred_on}}\",\n  \"reason\": \"Rusak tidak layak\",\n  \"notes\": \"Opsional\",\n  \"lines\": [\n    {\n      \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n      \"qty\": 1.5\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    },
+                    "description": "Request a disposal at the QC Warehouse (BR47); a line takes up to 2 decimals in the item unit of RM REJECT stock. Status becomes WAITING_APPROVAL. Needs rm:dispose. 201 new; 200 replayed."
+                  }
+                },
+                {
+                  "name": "Detail Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}"
+                      ]
+                    },
+                    "description": "One disposal: header, lines with REJECT on hand and reserved, approval and cancel data, and attachments. Needs rm:read."
+                  }
+                },
+                {
+                  "name": "Ubah Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"occurred_on\": \"{{reject_occurred_on}}\",\n  \"reason\": \"Rusak tidak layak\",\n  \"notes\": \"Opsional\",\n  \"lines\": [\n    {\n      \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n      \"qty\": 3\n    }\n  ]\n}"
+                    },
+                    "description": "Changes a WAITING_APPROVAL disposal. Replaces the lines and moves the reservation. Needs rm:dispose and expected_version."
+                  }
+                },
+                {
+                  "name": "Batal Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}/cancel",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}",
+                        "cancel"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"reason\": \"Salah input\"\n}"
+                    },
+                    "description": "Cancels a WAITING_APPROVAL disposal. Status becomes CANCELLED. Needs rm:dispose and expected_version."
+                  }
+                },
+                {
+                  "name": "Setujui Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}/approve",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}",
+                        "approve"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1\n}"
+                    },
+                    "description": "Approves a disposal with an attachment. Posts the movements. Needs rm:approve-dispose. Not allowed in an act-as session."
+                  }
+                },
+                {
+                  "name": "Upload Attachment Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}/attachments",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}",
+                        "attachments"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "title",
+                          "value": "Bukti pemusnahan",
+                          "type": "text"
+                        },
+                        {
+                          "key": "idempotency_key",
+                          "value": "{{$guid}}",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    },
+                    "description": "Adds one file to a disposal. Allowed only while WAITING_APPROVAL. multipart/form-data with file, title, and idempotency_key. Needs rm:dispose."
+                  }
+                },
+                {
+                  "name": "Download Attachment Pemusnahan Item Stock RM",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/disposal/{{item_stock_disposal_slug}}/attachments/{{item_stock_disposal_attachment_slug}}/download",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "stock",
+                        "fg",
+                        "disposal",
+                        "{{item_stock_disposal_slug}}",
+                        "attachments",
+                        "{{item_stock_disposal_attachment_slug}}",
+                        "download"
+                      ]
+                    },
+                    "description": "A presigned download link for one file of a disposal. Answers { url, expires_at }. Needs rm:read and rm:dispose or rm:approve-dispose."
+                  }
+                }
+              ]
+            },
+            {
               "name": "Report CSV Item Stock FG (Daftar)",
               "request": {
                 "method": "POST",
@@ -5012,6 +5398,39 @@
                   ]
                 },
                 "description": "Lookup of the live STANDARD Warehouses (no QC, no \"Dalam Perjalanan\", no Trash). Needs warehouse:item-stock:rm:read. More than 500 Warehouses answers 400 STOCK_LOCATIONS_TOO_MANY."
+              }
+            },
+            {
+              "name": "Locations Item Stock RM (Pemusnahan, purpose=disposal)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/locations?purpose=disposal",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock",
+                    "rm",
+                    "locations"
+                  ],
+                  "query": [
+                    {
+                      "key": "purpose",
+                      "value": "disposal"
+                    }
+                  ]
+                },
+                "description": "Same lookup with purpose=disposal: adds the QC Warehouse to the STANDARD Warehouses. Only the disposal form sends it (BR50). Needs warehouse:item-stock:rm:read."
               }
             },
             {
@@ -8059,6 +8478,48 @@
               ]
             },
             "description": "Full next set of Outlets this FINISH_GOODS Warehouse supplies (ux-flow BR8-BR12, BR25). Needs warehouse:read, warehouse:update, outlet:update. A new Outlet gets this Warehouse as its last priority; primary_outlet_slugs (each also in outlet_slugs) makes this Warehouse priority 1. Errors: 400 WAREHOUSE_OUTLET_SUPPLY_INVALID, 413, 422."
+          },
+          "response": []
+        },
+        {
+          "name": "Set Main Warehouse (Gudang Utama)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"main_kind\": \"RAW_MATERIAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/main",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "warehouse",
+                "gudang-jakarta-pusat",
+                "main"
+              ]
+            },
+            "description": "Sets the main mark of one Warehouse type (warehouse supply BR9-BR13). main_kind is RAW_MATERIAL (Gudang Utama RM) or FINISH_GOODS (Gudang Utama FG). The mark moves from its current holder to this Warehouse in one transaction. Needs warehouse:update and warehouse:read, scope Semua gudang. The Warehouse response carries main_kind (null or the type). Errors: 409 WAREHOUSE_HAS_SUPPLY, 409 WAREHOUSE_MAIN_LOCKED (on PUT and DELETE of a holder), 409 CONFLICT, 422 WAREHOUSE_MAIN_INVALID."
           },
           "response": []
         },
@@ -19563,7 +20024,7 @@
                     }
                   ]
                 },
-                "description": "Creates a shipment for an active PO. Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422. Send transit_days (0–365); the server sets shipped_on to today (Asia/Jakarta) on create, keeps it on update, and computes eta_date (termin-tracking S3, S3-B). A body with eta_date or shipped_on is 422. Every save needs at least one document and a destination warehouse (422 at documents / destination_warehouse_slug), and only production-finished items (422 at items.<i>.quantity) (S3-C).",
+                "description": "Creates a shipment for an active PO. Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422. Send transit_days (0–365); shipped_on is optional on create (absent = today, Asia/Jakarta; termin-tracking BR39) and eta_date is computed (termin-tracking S3, S3-B). A body with eta_date is 422. Every save needs at least one document and a destination warehouse (422 at documents / destination_warehouse_slug), and only production-finished items (422 at items.<i>.quantity) (S3-C).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -19701,6 +20162,61 @@
                   "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n    \"po_slug\": \"po-2026-001\",\n    \"transport_method\": \"SEA\",\n    \"reference\": \"SHIP-001\",\n    \"shipped_on\": null,\n    \"eta_date\": \"2026-11-30T00:00:00.000Z\",\n    \"arrived_on\": null,\n    \"is_shipped\": false,\n    \"overdue_days\": null,\n    \"missing_eta\": false,\n    \"revision\": 1,\n    \"items\": [\n      {\n        \"po_item_slug\": \"po-item-1\",\n        \"rm_code\": \"RM-01\",\n        \"rm_name\": \"Materials\",\n        \"unit\": \"KG\",\n        \"quantity\": 1.25\n      }\n    ],\n    \"created_by\": \"buyer@example.com\",\n    \"updated_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-11-18T08:00:00.000Z\",\n    \"updated_at\": \"2026-11-18T08:00:00.000Z\"\n  }\n}"
                 }
               ]
+            },
+            {
+              "name": "Create shipment of an item PO (shipped_on, QC incoming at the QC Warehouse)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "shipments"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ]
+                },
+                "description": "Shipment save of a PO whose lines are items (po-qc-items BR27, BR13, BR34, BR39; plan S4-2b T8, T43). The save creates the QC incoming of the item lines, received at the one QC Warehouse; the destination is the main RM Warehouse, or the main FG Warehouse for an FG item line that picks it (the destination_warehouse_slug must name a main holder, else 422 QC_DESTINATION_NOT_ALLOWED). While the main Warehouse that the save needs has no holder, the save answers 409 WAREHOUSE_MAIN_NOT_SET ('Gudang utama belum diatur') and stores nothing. shipped_on is optional: absent = today (Asia/Jakarta); a day after today or before the PO date answers 422 at shipped_on. A PO with old rm_id lines answers 404 (BR28). The error QC_ITEM_FLOW_PENDING is retired. Multipart: part payload (JSON) plus 0-5 files in sj_files and packing_list_files. Requires purchase:tracking:read, purchase:tracking:write, qc:incoming:create, and the PO category read and receive grants. Errors: 400, 401, 403, 404, 409, 413, 422.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-ITEM-001\",\n  \"transit_days\": 21,\n  \"shipped_on\": \"{{qc_today}}\",\n  \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-ITEM-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{tracking_po_item_slug}}\",\n      \"quantity\": 10\n    }\n  ]\n}"
+                    },
+                    {
+                      "key": "sj_files",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "packing_list_files",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                }
+              },
+              "response": []
             },
             {
               "name": "Update shipment",
@@ -24587,6 +25103,128 @@
               "response": []
             },
             {
+              "name": "Release QC loan return to Good (Lepas ke Good)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/releases",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "releases"
+                  ]
+                },
+                "description": "Moves returned REJECT at the QC Warehouse to GOOD of an FG or RM item (BR48). LOAN issue only. Requires qc:issue:release plus the category key. releases[] sits per issue line. 201 new, 200 replay; 401, 403, 404; 409 STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 QC_RELEASE_QTY_INVALID, QC_ITEM_UNIT_QTY_INVALID; 400 STOCK_INSUFFICIENT.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"issue_item_slug\": \"{{qc_issue_item_slug}}\",\n  \"qty\": 0.6,\n  \"reason\": \"Lolos pengecekan ulang\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug);",
+                      "if (item && item.releases && item.releases.length) pm.collectionVariables.set(\"qc_release_slug\", item.releases[item.releases.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Reverse QC release (Balik Lepas ke Good)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/releases/{{qc_release_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "releases",
+                    "{{qc_release_slug}}",
+                    "reverse"
+                  ]
+                },
+                "description": "Reverses one release, once and whole (BR48). Requires qc:issue:reverse plus the category key. 201 new, 200 replay; 401, 403, 404; 409 QC_RELEASE_ALREADY_REVERSED, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 400 STOCK_INSUFFICIENT.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Salah catat rilis\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug);",
+                      "if (item && item.releases && item.releases.length) pm.collectionVariables.set(\"qc_release_slug\", item.releases[item.releases.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
               "name": "Reverse QC Goods Issue",
               "request": {
                 "method": "POST",
@@ -25678,6 +26316,208 @@
               "response": []
             }
           ]
+        },
+        {
+          "name": "Penyerahan",
+          "item": [
+            {
+              "name": "List Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan?page=1&take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "Lists Penyerahan documents (po-qc-items BR38, BR40, AC67). The system creates each DRAFT after a QC GOOD decision on an item lot; no create route exists. Requires qc:penyerahan:read. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Query: page, take (1-500; the screen sends 50), status (DRAFT, POSTED, REVERSED), destination_kind, search (number, incoming number, PO number). Order: created_at desc. Errors: 401, 403, 422."
+              }
+            },
+            {
+              "name": "Detail Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/:penyerahan_slug",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    ":penyerahan_slug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "penyerahan_slug",
+                      "value": "{{qc_penyerahan_slug}}"
+                    }
+                  ]
+                },
+                "description": "Detail of one Penyerahan with lines (lot, item identity, remaining_good_qty, qty, item_unit_qty) and version. Requires qc:penyerahan:read. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Errors: 401, 403, 404."
+              }
+            },
+            {
+              "name": "Submit Penyerahan (Ajukan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/:penyerahan_slug/submit",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    ":penyerahan_slug",
+                    "submit"
+                  ],
+                  "variable": [
+                    {
+                      "key": "penyerahan_slug",
+                      "value": "{{qc_penyerahan_slug}}"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\",\n  \"lines\": [\n    {\n      \"line_slug\": \"{{penyerahan_line_slug}}\",\n      \"qty\": 10\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Ajukan: posts GOOD out at the QC Warehouse and GOOD in at the main Warehouse of the destination type, in one step, with no approval (BR38, BR40, BR41). Requires qc:penyerahan:submit; refused in an act-as session. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Body: expected_version, idempotency_key (UUID), lines[] (1-200, unique line_slug, qty > 0, 2 decimals, line unit). A line left out goes to a new DRAFT. Same key and payload replay the first document; the same key with another payload answers 409 IDEMPOTENCY_CONFLICT. Errors: 400 (body, STOCK_INSUFFICIENT), 401, 403, 404, 409 STALE_VERSION, QC_PENYERAHAN_STATE_INVALID, WAREHOUSE_MAIN_NOT_SET, STOCK_WAREHOUSE_FROZEN, IDEMPOTENCY_CONFLICT, 422 QC_PENYERAHAN_QTY_INVALID, QC_ITEM_UNIT_QTY_INVALID."
+              }
+            },
+            {
+              "name": "Reverse Penyerahan (Balik)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/:penyerahan_slug/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    ":penyerahan_slug",
+                    "reverse"
+                  ],
+                  "variable": [
+                    {
+                      "key": "penyerahan_slug",
+                      "value": "{{qc_penyerahan_slug}}"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Salah pilih lot\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Balik: reverses a POSTED Penyerahan once, whole, with a reason (BR42). Posts GOOD out at the main Warehouse and GOOD in at the QC Warehouse. Requires qc:penyerahan:reverse; refused in an act-as session. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Body: expected_version, idempotency_key, reason (1-500). Errors: 400 (body, STOCK_INSUFFICIENT when GOOD Tersedia at the main Warehouse is short), 401, 403, 404, 409 STALE_VERSION, QC_PENYERAHAN_STATE_INVALID (not POSTED, a second reversal), STOCK_WAREHOUSE_FROZEN, IDEMPOTENCY_CONFLICT."
+              }
+            },
+            {
+              "name": "Print data Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/:penyerahan_slug/print-data",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    ":penyerahan_slug",
+                    "print-data"
+                  ],
+                  "variable": [
+                    {
+                      "key": "penyerahan_slug",
+                      "value": "{{qc_penyerahan_slug}}"
+                    }
+                  ]
+                },
+                "description": "Data for the Cetak sheet with QC and receiver signature boxes (BR43). Requires qc:penyerahan:read. Every request also needs the PO category key (purchase:po:<category>:read, :receive for the submit, :reverse for the reverse; S05). Errors: 401, 403, 404, 409 QC_PENYERAHAN_STATE_INVALID for a DRAFT."
+              }
+            }
+          ]
         }
       ]
     },
@@ -26563,8 +27403,48 @@
                     "fg",
                     "{{item_id}}"
                   ]
+                },
+                "description": "Moves the item to Trash. 409 ITEM_HAS_OPEN_PURCHASE while an open document names it (po-qc-items BR30): a PO line of a DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED PO; a QC incoming item in AWAITING_RECEIPT, QUANTITY_CHECK, or QUALITY_CHECK; a LOAN goods issue in POSTED or PARTIALLY_RETURNED; a line of an open Penyerahan DRAFT. The item stays live. "
+              },
+              "response": [
+                {
+                  "name": "Conflict (open purchase or QC document)",
+                  "originalRequest": {
+                    "method": "DELETE",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/item/fg/{{item_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "item",
+                        "fg",
+                        "{{item_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Item masih dipakai dokumen pembelian atau QC yang belum selesai\",\n  \"code\": \"ITEM_HAS_OPEN_PURCHASE\"\n}"
                 }
-              }
+              ]
             },
             {
               "name": "Trash with Recipe Delete",
@@ -27165,8 +28045,48 @@
                     "rm",
                     "{{item_id}}"
                   ]
+                },
+                "description": "Moves the item to Trash. 409 ITEM_HAS_OPEN_PURCHASE while an open document names it (po-qc-items BR30): a PO line of a DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED PO; a QC incoming item in AWAITING_RECEIPT, QUANTITY_CHECK, or QUALITY_CHECK; a LOAN goods issue in POSTED or PARTIALLY_RETURNED; a line of an open Penyerahan DRAFT. The item stays live. "
+              },
+              "response": [
+                {
+                  "name": "Conflict (open purchase or QC document)",
+                  "originalRequest": {
+                    "method": "DELETE",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/item/rm/{{item_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "item",
+                        "rm",
+                        "{{item_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Item masih dipakai dokumen pembelian atau QC yang belum selesai\",\n  \"code\": \"ITEM_HAS_OPEN_PURCHASE\"\n}"
                 }
-              }
+              ]
             },
             {
               "name": "Restore",

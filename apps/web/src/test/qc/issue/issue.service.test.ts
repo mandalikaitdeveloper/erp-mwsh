@@ -62,6 +62,26 @@ describe("issueService reads", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/qc/issue/iss%201");
         expect(res.updated_at).toBeInstanceOf(Date);
     });
+
+    // BR29, AC35: a lot of an item arrival carries the item identity and no `rm` field.
+    it("T23 detail reads the item identity of the lot reference and the issue line, without an RM field", async () => {
+        const lot = wireIssue.items[0]!.lot;
+        const itemLot = {
+            ...lot,
+            item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" },
+            unit: { id: 12, name: "ROLL" },
+            item_unit_ratio: { n: "500", d: "1" },
+            item_unit: { id: 3, name: "PCS" },
+        };
+        apiFetchMock.mockResolvedValueOnce({ ...wireIssue, items: [{ ...wireIssue.items[0], lot: itemLot, item_unit_qty: 2500 }] });
+
+        const res = await issueService.detail("iss-1");
+
+        const line = res.items?.[0];
+        expect(line?.lot).toMatchObject({ item: { sku: "SHR-10" }, unit: { name: "ROLL" }, item_unit: { name: "PCS" } });
+        expect(line?.lot).not.toHaveProperty("rm");
+        expect(line?.item_unit_qty).toBe(2500);
+    });
 });
 
 describe("issueService mutations", () => {
@@ -101,6 +121,67 @@ describe("issueService mutations", () => {
 
         expect(error).toBeInstanceOf(ApiClientError);
         expect(error).toMatchObject({ status: 502 });
+    });
+});
+
+// S4-2c (BR48, api.md → Release): the exact calls of the release and its reversal.
+describe("issueService release", () => {
+    const releaseBody: Parameters<typeof issueService.releaseIssue>[1] = {
+        expected_version: 1,
+        idempotency_key: KEY_1,
+        issue_item_slug: "iss-item-1",
+        qty: 0.6,
+        reason: "Sampel layak pakai",
+    };
+    const reverseReleaseBody: Parameters<typeof issueService.reverseIssueRelease>[2] = {
+        expected_version: 2,
+        idempotency_key: KEY_1,
+        reason: "Salah lepas",
+    };
+
+    it("releaseIssue POSTs /qc/issue/:slug/releases with the contract body and parses the response", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIssue);
+
+        const res = await issueService.releaseIssue("iss 1", releaseBody);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/issue/iss%201/releases", { method: "POST", json: releaseBody }]]);
+        expect(res.created_at).toBeInstanceOf(Date);
+    });
+
+    it("reverseIssueRelease POSTs /qc/issue/:slug/releases/:event_slug/reverse with the contract body", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIssue);
+
+        await issueService.reverseIssueRelease("iss-1", "rel/1", reverseReleaseBody);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/issue/iss-1/releases/rel%2F1/reverse", { method: "POST", json: reverseReleaseBody }]]);
+    });
+
+    it("parses released_qty on the line and releases[] on the line (AC62)", async () => {
+        const line = {
+            ...wireIssue.items[0],
+            released_qty: 0.6,
+            releases: [
+                { slug: "rel-1", qty: 0.6, reason: "Layak", occurred_on: "2026-12-15", created_by: "QC", created_at: "2026-12-15T01:00:00.000Z", reversed_by: null, reversed_at: null, reverse_reason: null },
+            ],
+        };
+        apiFetchMock.mockResolvedValueOnce({ ...wireIssue, items: [line] });
+
+        const res = await issueService.releaseIssue("iss-1", releaseBody);
+
+        expect(res.items?.[0]?.released_qty).toBe(0.6);
+        expect(res.items?.[0]?.releases?.[0]?.created_at).toBeInstanceOf(Date);
+    });
+
+    it("propagates 422 QC_RELEASE_QTY_INVALID and 409 QC_RELEASE_ALREADY_REVERSED unchanged", async () => {
+        apiFetchMock
+            .mockRejectedValueOnce(new ApiClientError(422, "Melebihi", { code: "QC_RELEASE_QTY_INVALID" }))
+            .mockRejectedValueOnce(new ApiClientError(409, "Sudah dibalik", { code: "QC_RELEASE_ALREADY_REVERSED" }));
+
+        const first = await issueService.releaseIssue("iss-1", releaseBody).catch((e: unknown) => e);
+        const second = await issueService.reverseIssueRelease("iss-1", "rel-1", reverseReleaseBody).catch((e: unknown) => e);
+
+        expect(first).toMatchObject({ status: 422, body: { code: "QC_RELEASE_QTY_INVALID" } });
+        expect(second).toMatchObject({ status: 409, body: { code: "QC_RELEASE_ALREADY_REVERSED" } });
     });
 });
 

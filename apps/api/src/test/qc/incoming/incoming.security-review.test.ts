@@ -6,17 +6,15 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import {
-    cleanupQcIncoming,
     createInput,
     fakeS3Storage,
     jakartaDate,
     LOCAL_PURCHASE_KEYS,
     pdfFile,
     QC_INCOMING_KEYS,
-    seedQcContext,
-    SYSTEM_ACTOR,
-    type QcContext,
 } from "./incoming.fixture.js";
+import { cleanupDirectScenario } from "./incoming.direct.fixture.js";
+import { seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.security-review.test.ts
 // Be security review of po-arrival-document-open-po (2026-12-10): BE-SEC-01 (control characters in the activity log) and
@@ -24,7 +22,7 @@ import {
 
 const BASE = "/api/app/qc/incoming";
 let localToken = "";
-let ctx: QcContext;
+let ctx: ItemQcContext;
 
 beforeAll(async () => {
     localToken = await encryptAccess({
@@ -33,10 +31,12 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-    await cleanupQcIncoming();
-    ctx = await seedQcContext({ ordered: [100] });
+    await cleanupDirectScenario();
+    // The shipment save stores its Surat Jalan file through the test fake, not the network.
+    fakeS3Storage();
+    ctx = await seedItemQcContext({ ordered: [100] });
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupDirectScenario);
 
 const receiveForm = (payloadText: string): FormData => {
     // The file store stays on the test fake, as in the other receive suites.
@@ -47,11 +47,11 @@ const receiveForm = (payloadText: string): FormData => {
     return form;
 };
 
-const receivePayload = (sjNumber: string) => ({
+const receivePayload = (sjNumber: string, versions: { incoming: number; po: number }) => ({
     sj_number: sjNumber,
     sj_date: jakartaDate(),
-    expected_version: 1,
-    expected_po_version: 1,
+    expected_version: versions.incoming,
+    expected_po_version: versions.po,
     idempotency_key: crypto.randomUUID(),
     received_on: jakartaDate(),
     items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
@@ -62,13 +62,14 @@ const activityRowsContaining = (text: string) =>
 
 describe("BE-SEC-01: user text in the activity log keeps no control character", () => {
     test("BE-SEC-01: a receive with a line break in the SJ number logs one line without the break", async () => {
-        const incoming = await incomingService.create(createInput(ctx), SYSTEM_ACTOR).then((result) => result.incoming);
+        // The shipment save leaves out the SJ fields (BR1), so the receive stores the SJ data of its payload.
+        const incoming = await shipToQc(ctx, 60, { sj_number: null, sj_date: null });
         const path = `${BASE}/${incoming.slug}/receive`;
 
         const res = await app.request(path, {
             method: "POST",
             headers: { Authorization: `Bearer ${localToken}` },
-            body: receiveForm(JSON.stringify(receivePayload("SJ-LOG\nFORGED"))),
+            body: receiveForm(JSON.stringify(receivePayload("SJ-LOG\nFORGED", { incoming: incoming.version, po: incoming.po.version }))),
         });
 
         expect(res.status).toBe(201);

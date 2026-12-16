@@ -249,7 +249,15 @@ export const ResponseItemStockCardSchema = zPaginated(ResponseItemStockCardMovem
 });
 export type ResponseItemStockCardDTO = z.infer<typeof ResponseItemStockCardSchema>;
 
-// Live STANDARD Warehouses for the filter, the panels, and the import page.
+// S4-2c (plan N3, po-qc-items api.md → Disposal Warehouse picker): purpose=disposal adds the live QC Warehouse; only the
+// disposal form sends it. Without it the list stays STANDARD only (BR50).
+export const ITEM_STOCK_LOCATION_PURPOSES = ["disposal"] as const;
+export const QueryItemStockLocationsSchema = z.object({
+  purpose: z.enum(ITEM_STOCK_LOCATION_PURPOSES).optional(),
+});
+export type QueryItemStockLocationsDTO = z.infer<typeof QueryItemStockLocationsSchema>;
+
+// Live STANDARD Warehouses for the filter, the panels, and the import page (and the QC Warehouse for purpose=disposal).
 export const ResponseItemStockLocationsSchema = z.object({ locations: z.array(locationRef) });
 export type ResponseItemStockLocationsDTO = z.infer<typeof ResponseItemStockLocationsSchema>;
 

@@ -36,6 +36,7 @@ import {
     useActionItemStockSummaryReport,
     useFormItemStockAdjust,
     useItemStockList,
+    useItemStockLocations,
     useItemStockTableState,
     type ItemStockAdjustTarget,
 } from "@/features/warehouse/stock/stock/use.stock";
@@ -122,6 +123,29 @@ describe("item stock list READ", () => {
         renderHook(() => useItemStockList("fg", query), { wrapper: Wrapper });
         await waitFor(() => expect(service.list).toHaveBeenCalledTimes(1));
         expect(service.list).toHaveBeenCalledWith("fg", query);
+    });
+});
+
+// S4-2c (plan N3): the disposal form asks for purpose=disposal; the default lookup sends no purpose.
+describe("item stock locations READ", () => {
+    it("calls the service with the type only by default, and with purpose=disposal for the disposal form", async () => {
+        const { store, Wrapper } = setup();
+        vi.mocked(service.locations).mockResolvedValue({ locations: [] });
+        store.set(currentUserAtom, user("u1", [RM_READ]));
+        renderHook(() => useItemStockLocations("rm"), { wrapper: Wrapper });
+        renderHook(() => useItemStockLocations("rm", "disposal"), { wrapper: Wrapper });
+        await waitFor(() => expect(service.locations).toHaveBeenCalledTimes(2));
+        expect(vi.mocked(service.locations).mock.calls).toEqual([["rm"], ["rm", "disposal"]]);
+    });
+
+    it("stays idle without the read key of the type", async () => {
+        const { store, Wrapper } = setup();
+        store.set(currentUserAtom, user("u1", [FG_READ]));
+        const hook = renderHook(() => useItemStockLocations("rm", "disposal"), { wrapper: Wrapper });
+        await act(async () => {
+            await hook.result.current.refetch();
+        });
+        expect(service.locations).not.toHaveBeenCalled();
     });
 });
 

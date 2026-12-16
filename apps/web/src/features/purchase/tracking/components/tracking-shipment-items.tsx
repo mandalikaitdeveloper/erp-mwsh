@@ -35,7 +35,8 @@ export type TrackingShipmentItemsProps = {
 export function TrackingShipmentItems({ control, items, liveItems, savedShipment, rowSlugs, isStale, disabled, destinations }: TrackingShipmentItemsProps) {
     // Only an FG item line has a destination of its own (BR13); the column shows when one exists.
     const showDestination = destinations !== null && items.some(isFinishedGoodsLine);
-    const rowOptions = destinations === null ? [] : [...destinations.rmOptions.filter((option) => option.value === destinations.shipmentDestination), ...destinations.fgOptions];
+    // S4-2a (BR13, AC46): the lookup lists the main Warehouses only, so an FG item line picks the main FG Warehouse.
+    const rowOptions = destinations === null ? [] : [...destinations.fgOptions];
     return (
         <Table>
             <TableHeader>

@@ -1,8 +1,6 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
-    PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
-    PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingProductionItemListSchema,
     ResponsePurchaseTrackingShipmentSchema,
@@ -10,10 +8,8 @@ import {
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import * as s3Lib from "../../../lib/s3.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { fakeS3Storage, pdfFile } from "../../qc/incoming/incoming.fixture.js";
 import {
     ALL_CATEGORY_READ,
     TRACKING_READER,
@@ -25,34 +21,23 @@ import {
     seedShipment,
     seedItemTrackingPo,
 } from "./tracking.fixture.js";
-import { SHIPPER, cleanupShipping, destinationFor, finishProduction } from "./tracking.shipping.fixture.js";
+import { cleanupShipping, finishProduction } from "./tracking.shipping.fixture.js";
 
 // S4-1 T13: PO Tracking and the Delivery lists on item lines. BR3 (old rows hidden), BR18 and AC19 (item fields on the
-// tracking item, the shipment item, and the production row; no RM field), BR26 and AC32 (Delivery production row),
-// BR22 and AC23 (a shipment save with a document or a destination on an item PO is refused with 409 until S4-2).
+// tracking item, the shipment item, and the production row; no RM field), BR26 and AC32 (Delivery production row).
+// The shipment save of an item PO (BR22 in S4-1, BR27 and AC33 since S4-2) is tested in `tracking.item-arrival.test.ts`.
 // bun test --serial src/test/purchase/tracking/tracking.item-lines.test.ts
 const BASE = "/api/app/purchase/tracking";
 const P = PERMISSIONS.purchase;
 const NOW = new Date("2027-03-10T05:00:00.000Z");
 const RM_FIELDS = ["rm", "rm_code", "rm_name", "rm_slug", "paired_fg", "uom"] as const;
 
-fakeS3Storage();
-const putSpy = spyOn(s3Lib, "putObject");
-const deleteSpy = spyOn(s3Lib, "deleteObject");
-
-const tokens = { reader: "", shipper: "" };
+const tokens = { reader: "" };
 const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", is_system: false, email: "staff@test.local", perms });
 beforeAll(async () => {
     tokens.reader = await token([P.trackingRead, ...ALL_CATEGORY_READ]);
-    tokens.shipper = await token(SHIPPER.perms);
 });
-beforeEach(async () => {
-    await cleanupTracking();
-    putSpy.mockReset();
-    putSpy.mockImplementation(async () => {});
-    deleteSpy.mockReset();
-    deleteSpy.mockImplementation(async () => {});
-});
+beforeEach(cleanupTracking);
 afterEach(cleanupTracking);
 afterEach(cleanupShipping);
 
@@ -232,79 +217,6 @@ describe("Delivery production row of an item line (BR26, AC32)", () => {
     });
 });
 
-describe("a shipment save on an item PO is refused until S4-2 (BR22, AC23)", () => {
-    const multipart = (payload: Record<string, unknown>, withFile: boolean): FormData => {
-        const form = new FormData();
-        form.set(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(payload));
-        if (withFile) form.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, pdfFile("sj.pdf", "ac23"));
-        return form;
-    };
-    // A STANDARD destination warehouse and the QC_INCOMING warehouse of the shipping fixture; `cleanupShipping` removes them.
-    const destination = (): Promise<string> => destinationFor(crypto.randomUUID());
-
-    test("AC23: a new shipment with a Surat Jalan file and a destination answers 409 QC_ITEM_FLOW_PENDING and stores nothing", async () => {
-        const po = await seedItemTrackingPo({ quantities: [10] });
-        await finishProduction(po.po_slug);
-        const payload = {
-            idempotency_key: crypto.randomUUID(), transport_method: "SEA", destination_warehouse_slug: await destination(),
-            items: [{ po_item_slug: po.po_item_slugs[0], quantity: 4 }],
-        };
-
-        const response = await app.request(`${BASE}/${po.po_slug}/shipments`, { method: "POST", headers: { Authorization: `Bearer ${tokens.shipper}` }, body: multipart(payload, true) });
-
-        expect(response.status).toBe(409);
-        expect(await response.json()).toMatchObject({
-            success: false, code: "QC_ITEM_FLOW_PENDING", message: "Pengiriman PO item belum bisa disimpan sampai alur QC item tersedia (S4-2).",
-        });
-        expect(putSpy).not.toHaveBeenCalled();
-        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
-        expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
-        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
-    });
-
-    test("AC23: an update save of an existing shipment with a new document gets the same 409 and changes nothing", async () => {
-        const po = await seedItemTrackingPo({ quantities: [10] });
-        const shipment = await seedShipment(po, { shipped_on: day("2027-03-01"), items: [{ index: 0, qty: 4 }] });
-        const payload = { idempotency_key: crypto.randomUUID(), expected_revision: 1, destination_warehouse_slug: await destination(), sj_number: "SJ-1" };
-
-        const response = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, { method: "PATCH", headers: { Authorization: `Bearer ${tokens.shipper}` }, body: multipart(payload, true) });
-
-        expect(response.status).toBe(409);
-        expect(await response.json()).toMatchObject({ code: "QC_ITEM_FLOW_PENDING" });
-        expect(putSpy).not.toHaveBeenCalled();
-        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
-        expect(stored.revision).toBe(1);
-        expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
-    });
-
-    test("the 409 comes before the document checks: a destination without a file, and SJ data alone, are 409 too", async () => {
-        const po = await seedItemTrackingPo({ quantities: [10] });
-        await finishProduction(po.po_slug);
-        const create = (extra: Record<string, unknown>) => trackingService.createShipment(po.po_slug, {
-            idempotency_key: crypto.randomUUID(), transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 4 }], ...extra,
-        }, SHIPPER, NOW);
-
-        await expect(create({ destination_warehouse_slug: await destination() })).rejects.toMatchObject({ statusCode: 409, code: "QC_ITEM_FLOW_PENDING" });
-        await expect(create({ sj_number: "SJ-9" })).rejects.toMatchObject({ statusCode: 409, code: "QC_ITEM_FLOW_PENDING" });
-        await expect(trackingService.createShipment(po.po_slug, {
-            idempotency_key: crypto.randomUUID(), transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 4 }],
-            destination_warehouse_slug: await destination(),
-        }, SHIPPER, NOW, { sj_files: [pdfFile("sj.pdf", "x")] })).rejects.toMatchObject({ code: "QC_ITEM_FLOW_PENDING" });
-        expect(putSpy).not.toHaveBeenCalled();
-        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
-    });
-
-    test("a shipment save of an old-row PO keeps its legacy path (the old QC flow enters through it until S12)", async () => {
-        const old = await seedTrackingPo({ quantities: [10] });
-        await finishProduction(old.po_slug);
-        const slug = await destination();
-
-        const outcome = await trackingService.createShipment(old.po_slug, {
-            idempotency_key: crypto.randomUUID(), transport_method: "SEA", destination_warehouse_slug: slug,
-            items: [{ po_item_slug: old.po_item_slugs[0]!, quantity: 4 }],
-        }, SHIPPER, NOW, { sj_files: [pdfFile("sj.pdf", "legacy")] });
-
-        expect(outcome.shipment.items[0]).toMatchObject({ rm_code: expect.any(String), quantity: 4 });
-        expect(await prisma.qCIncoming.count({ where: { po_id: old.po_id } })).toBe(1);
-    });
-});
+// L234: the four cases of "a shipment save on an item PO is refused until S4-2 (BR22, AC23)" retire with BR22 (S4-2 removes the
+// 409 `QC_ITEM_FLOW_PENDING`). AC33 in `tracking.item-arrival.test.ts` replaces them: the same save now passes and creates the
+// incoming at Q. The legacy old-row save case retires with BR28 (AC34 there: the old-row save answers 404).

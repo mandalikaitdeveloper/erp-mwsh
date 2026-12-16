@@ -1,4 +1,4 @@
-import { describe, test, expect, afterEach } from "bun:test";
+import { describe, test, expect, afterEach, beforeEach } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
 import * as scopedWarehouseService from "../../modules/application/warehouse/warehouse.service.js";
@@ -7,8 +7,13 @@ import * as outletService from "../../modules/application/outlet/outlet.service.
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../modules/application/qc/issue/issue.service.js";
-import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
-import { seedCountedLot, type CountedLot } from "../qc/qc-flow.fixture.js";
+import { cleanupQcIncoming, fakeS3Storage, jakartaDate, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
+import { demoteQcWarehouse } from "../fixtures/qc-warehouse.js";
+import { cleanupQcCoverageWarehouses } from "../qc/qc.fixture.js";
+import { cleanupQcItemFixture, clearMainWarehouse, seedAwaitingItemIncoming, seedCountedItemLot, type CountedItemLot } from "../qc/qc-item.fixture.js";
+import { cleanupReceiptFixtures } from "../purchase/receipt/receipt.fixtures.js";
+import { cleanupTracking } from "../purchase/tracking/tracking.fixture.js";
+import { cleanupShipping } from "../purchase/tracking/tracking.shipping.fixture.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
 
 const ACTOR = "wh.test@test.local";
@@ -176,6 +181,9 @@ describe("warehouse stock_role (S05)", () => {
         await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
     }
     afterEach(cleanupRole);
+    // These tests give the QC_INCOMING role to a new or changed row, so an earlier file's QC Warehouse gives it up (BR35).
+    // A second QC_INCOMING row is refused with 409 WAREHOUSE_QC_INCOMING_EXISTS: that service rule is T9 and is tested there.
+    beforeEach(demoteQcWarehouse);
 
     test("create persists QC_INCOMING for a RAW_MATERIAL warehouse and STANDARD by default", async () => {
         const qc = await warehouseService.create({ name: "WH-TEST-Role QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" }, ACTOR);
@@ -238,20 +246,31 @@ describe("warehouse stock_role (S05)", () => {
 });
 
 describe("warehouse guard for active QC documents (Q04)", () => {
-    afterEach(cleanupQcIncoming);
+    // The one QC Warehouse goes too: these tests trash it, and a trashed QC row would make `clean` answer 409 later.
+    // S4-2b T19: the QC seeds are item rows (shipment save, then the lot), the old incoming create service is gone (BR28).
+    fakeS3Storage();
+    afterEach(async () => {
+        await cleanupQcIncoming();
+        await cleanupTracking();
+        await cleanupShipping();
+        await cleanupQcItemFixture();
+        await cleanupReceiptFixtures();
+        await cleanupQcCoverageWarehouses();
+    });
 
     test("a QC warehouse with an Incoming keeps its role and cannot be archived while the Incoming is active", async () => {
-        const ctx = await seedQcContext({ ordered: [10] });
-        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
+        const { ctx, incoming, version } = await seedAwaitingItemIncoming({ unlinked: true });
         await expect(warehouseService.update(ctx.qcWarehouse.slug, { stock_role: "STANDARD" }, ACTOR))
             .rejects.toMatchObject({ code: "WAREHOUSE_STOCK_ROLE_LOCKED", statusCode: 400 });
         await expect(warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR))
             .rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
-        // The RM destination of an active Incoming cannot be archived either.
+        // Retired clause (L234): "the RM destination of an active Incoming answers WAREHOUSE_QC_DOCUMENT_ACTIVE" proved the old
+        // Incoming `destination_warehouse_id`. An item Incoming names the main holder (BR13, BR34), and the S4-2a main guard
+        // refuses to archive the holder (409 WAREHOUSE_MAIN_LOCKED), so the destination stays protected by that rule.
         await expect(warehouseService.softDelete(ctx.destination.slug, ACTOR))
-            .rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
+            .rejects.toMatchObject({ code: "WAREHOUSE_MAIN_LOCKED", statusCode: 409 });
 
-        await incomingService.cancel(incoming.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
+        await incomingService.cancel(incoming.slug, { expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
         expect(await warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
         // History stays: the role remains locked after the Incoming is cancelled.
         await expect(warehouseService.update(ctx.qcWarehouse.slug, { stock_role: "STANDARD" }, ACTOR))
@@ -259,9 +278,8 @@ describe("warehouse guard for active QC documents (Q04)", () => {
     });
 
     test("clean returns 409 with the slugs of trashed warehouses that QC documents reference (SEC-QC-06)", async () => {
-        const ctx = await seedQcContext({ ordered: [10] });
-        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
-        await incomingService.cancel(incoming.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
+        const { ctx, incoming, version } = await seedAwaitingItemIncoming({ unlinked: true });
+        await incomingService.cancel(incoming.slug, { expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
         await warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR);
 
         const error = await warehouseService.clean(ACTOR).catch((err: unknown) => err);
@@ -277,7 +295,7 @@ describe("warehouse guard for active QC documents (Q04)", () => {
         expect(warehouseService.softDelete(slug, ACTOR)).rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
     // Removes the other guard conditions, so only the document under test can block the archive. The whole
     // accepted quantity moves to the permanent issue column, so the lot balance check stays valid.
-    const isolateDocument = async (lot: CountedLot) => {
+    const isolateDocument = async (lot: CountedItemLot) => {
         const { accepted_qty } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId }, select: { accepted_qty: true } });
         await prisma.qCLot.update({
             where: { id: lot.lotId },
@@ -287,9 +305,11 @@ describe("warehouse guard for active QC documents (Q04)", () => {
     };
 
     test("a QC lot balance blocks the archive of its QC and destination warehouses after the Incoming is complete", async () => {
-        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const lot = await seedCountedItemLot({ qty: 10, good: 10 });
         expect(lot.incoming.status).toBe("INSPECTION_COMPLETED");
         await archiveRefused(lot.ctx.qcWarehouse.slug);
+        // W1 is the main holder (S4-2a): the main guard answers first, so the mark leaves it for this case.
+        await clearMainWarehouse("RAW_MATERIAL");
         await archiveRefused(lot.ctx.destination.slug);
         // A permanent issue of the whole GOOD balance leaves no QC stock.
         await issueService.create({
@@ -300,7 +320,7 @@ describe("warehouse guard for active QC documents (Q04)", () => {
     });
 
     test("an open LOAN blocks the archive of its QC warehouse", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         const { issue } = await issueService.create({
             type: "LOAN", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", custodian_location: "Lab R&D", due_date: jakartaDate(7),
             idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD", qty: 4 }],

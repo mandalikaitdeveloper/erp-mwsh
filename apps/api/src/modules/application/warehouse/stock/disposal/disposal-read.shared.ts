@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ItemType } from "@prisma/client";
 import type {
     QueryItemStockDisposalDTO,
     QueryItemStockDisposalItemOptionDTO,
@@ -28,6 +28,9 @@ type DisposalHeader = {
     lines: Array<{ qty: Prisma.Decimal }>;
 };
 
+// RM quantities carry 2 decimals: a float sum or difference is rounded back (D07). FG quantities stay whole.
+export const roundQty = (value: number): number => new Prisma.Decimal(value).toDecimalPlaces(2).toNumber();
+
 const headerOf = (row: DisposalHeader): ResponseItemStockDisposalListItemDTO => ({
     slug: row.slug,
     document_number: row.document_number,
@@ -35,7 +38,7 @@ const headerOf = (row: DisposalHeader): ResponseItemStockDisposalListItemDTO => 
     version: row.version,
     location: { slug: row.warehouse.slug, name: row.warehouse.name },
     line_count: row.lines.length,
-    total_qty: row.lines.reduce((sum, line) => sum + Number(line.qty), 0),
+    total_qty: roundQty(row.lines.reduce((sum, line) => sum + Number(line.qty), 0)),
     occurred_on: row.occurred_on.toISOString().slice(0, 10),
     reason: row.reason,
     notes: row.notes,
@@ -44,8 +47,10 @@ const headerOf = (row: DisposalHeader): ResponseItemStockDisposalListItemDTO => 
 });
 
 // The search text matches the document number (api.md → S7e delta, Endpoints). Prisma escapes the pattern.
-export function disposalListWhere(query: Pick<QueryItemStockDisposalDTO, "search" | "status">): Prisma.ItemStockDisposalWhereInput {
+export function disposalListWhere(query: Pick<QueryItemStockDisposalDTO, "search" | "status">, itemType: ItemType = "FG"): Prisma.ItemStockDisposalWhereInput {
     return {
+        // Each route set shows the documents of its own item type only (S4-2c N2).
+        item_type: itemType,
         ...(query.status ? { status: query.status } : {}),
         ...(query.search ? { document_number: { contains: query.search, mode: "insensitive" } } : {}),
     };
@@ -118,10 +123,11 @@ export async function readDisposalDocument(client: DisposalReadClient, documentI
     };
 }
 
-// The item picker of the disposal form (api.md → Endpoints): FG items with REJECT Sisa above 0 at the Warehouse. One query.
+// The item picker of the disposal form (api.md → Endpoints): items of the route's type with REJECT Sisa above 0 at the Warehouse. One query.
 export async function disposalItemOptions(
     client: DisposalReadClient,
     query: QueryItemStockDisposalItemOptionDTO,
+    itemType: ItemType = "FG",
 ): Promise<ResponseItemStockDisposalItemOptionDTO[]> {
     const pattern = query.search ? `%${escapeLike(query.search)}%` : null;
     const searchWhere = pattern ? Prisma.sql`AND (i.sku ILIKE ${pattern} OR i.name ILIKE ${pattern})` : Prisma.empty;
@@ -133,7 +139,7 @@ export async function disposalItemOptions(
         WHERE w.slug = ${query.location_slug}
           AND w.deleted_at IS NULL
           AND b.stock_condition = 'REJECT'
-          AND i.type = 'FG'
+          AND i.type = ${itemType}::"ItemType"
           AND i.deleted_at IS NULL
           AND b.qty > b.reserved_qty
           ${searchWhere}
@@ -149,7 +155,7 @@ export async function disposalItemOptions(
             name: row.name,
             reject_qty: onHand,
             reject_reserved_qty: reserved,
-            reject_available_qty: onHand - reserved,
+            reject_available_qty: roundQty(onHand - reserved),
         };
     });
 }

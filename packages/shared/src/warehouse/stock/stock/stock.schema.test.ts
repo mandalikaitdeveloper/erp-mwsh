@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { addPeriodMonths, currentPeriodMonth } from "../../../lib/period-month.ts";
 import {
+  ITEM_STOCK_LOCATION_PURPOSES,
   ITEM_STOCK_REPORT_COLUMN_KEYS,
   ITEM_STOCK_SORT_KEYS,
   ITEM_STOCK_SUMMARY_MAX_MONTHS,
@@ -8,6 +9,7 @@ import {
   ITEM_STOCK_SUMMARY_SORT_KEYS,
   ParamItemStockCardSchema,
   QueryItemStockCardSchema,
+  QueryItemStockLocationsSchema,
   QueryItemStockSchema,
   QueryItemStockSummarySchema,
   RequestAdjustItemStockFgSchema,
@@ -466,6 +468,16 @@ describe("response schemas", () => {
   test("locations response", () => {
     expect(ResponseItemStockLocationsSchema.safeParse({ locations: [{ slug: "gfg-sby", name: "Gudang FG Surabaya" }] }).success).toBe(true);
     expect(ResponseItemStockLocationsSchema.safeParse({ locations: [{ slug: "gfg-sby" }] }).success).toBe(false);
+  });
+
+  // S4-2c T4 (plan N3, api.md → Disposal Warehouse picker): purpose=disposal adds the QC Warehouse; no purpose keeps STANDARD only.
+  test("locations query takes an optional purpose with the one value disposal", () => {
+    expect(QueryItemStockLocationsSchema.parse({})).toEqual({});
+    expect(QueryItemStockLocationsSchema.parse({ purpose: "disposal" })).toEqual({ purpose: "disposal" });
+    for (const bad of ["adjust", "transfer", "", "DISPOSAL"]) {
+      expect(QueryItemStockLocationsSchema.safeParse({ purpose: bad }).success, bad).toBe(false);
+    }
+    expect(ITEM_STOCK_LOCATION_PURPOSES).toEqual(["disposal"]);
   });
 
   test("adjust response carries the movement with created_at and replayed", () => {

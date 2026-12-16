@@ -1,5 +1,7 @@
 # QC Incoming — arrival document and forecast Open PO at physical receipt
 
+> 2026-12-15 (S4-2 scope addition, discovery, Ready PENDING): for item lines, [po-qc-items](../../purchase/po-qc-items/README.md) overrides BR12–BR15 (destination = the main RM or main FG Warehouse; `Terima Fisik` posts GOOD at the QC Warehouse, and the new `Penyerahan` moves it to the destination) and BR17–BR19 (the QC Warehouse replaces the destination). BR16 holds; BR21 holds with the QC Warehouse as the stock location. Old `rm_id` rows keep this flow (po-qc-items BR3). Status of this revision note: implemented for the receipt, count, decision, goods issue, and `Penyerahan` parts ([S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)); release, disposal, and opname at the QC Warehouse stay planned ([S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md)).
+>
 > 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
 
 Status: implemented, parts A and B (`docs/plans/2026-12-10-po-arrival-document-open-po.md`, branch `bugfix/po-arrival-document-open-po`)

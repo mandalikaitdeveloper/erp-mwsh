@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, FileCheck2, Paperclip, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowLeft, FileCheck2, PackageCheck, Paperclip, RotateCcw, Undo2 } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,12 +11,15 @@ import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QueryQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { useIssueDetail, useIssueReverse, useIssueReverseReturn, useIssueReverseSettlement } from "../use.issue";
-import { loanOverdue } from "../issue-forms";
+import { canReleaseLine, loanOverdue, releasableQty } from "../issue-forms";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "@/features/qc/components/qc-labels";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
-import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate, qty } from "@/features/qc/components/qc-ui";
+import { QCItemName, QCItemQty, qcQty, qcSku } from "@/features/qc/components/qc-item-display";
+import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate } from "@/features/qc/components/qc-ui";
 import { todayInJakarta } from "@/features/qc/qc-form";
+import { IssueReleaseDialog } from "./issue-release-dialog";
+import { IssueReleaseReverseDialog, IssueReleaseSection, type ReleaseTarget } from "./issue-release-section";
 import { IssueReturnDialog } from "./issue-return-dialog";
 import { IssueSettlementDialog } from "./issue-settlement-dialog";
 
@@ -31,6 +34,8 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [eventTarget, setEventTarget] = useState<EventTarget | null>(null);
+  const [releaseItemSlug, setReleaseItemSlug] = useState<string | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<ReleaseTarget | null>(null);
   const reverse = useIssueReverse(issue.slug);
   const reverseReturn = useIssueReverseReturn(issue.slug);
   const reverseSettlement = useIssueReverseSettlement(issue.slug);
@@ -40,6 +45,7 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
   const openLoan = active && issue.type === "LOAN" && issue.summary.outstanding_qty > 0;
   const canReverseEvent = active && has(PERMISSIONS.qc.issueReverse);
   const overdue = loanOverdue({ ...issue, outstanding_qty: issue.summary.outstanding_qty }, todayInJakarta());
+  const releasable = has(PERMISSIONS.qc.issueRelease) ? items.filter((item) => canReleaseLine(issue, item)) : [];
   const attachments = (issue.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const close = (open: boolean) => {
     if (!open) setDialog(null);
@@ -103,7 +109,7 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <QCStat label="Keluar" value={issue.summary.issued_qty} />
-        <QCStat label="Kembali (HOLD)" value={issue.summary.returned_qty} />
+        <QCStat label="Kembali (REJECT)" value={issue.summary.returned_qty} />
         <QCStat label="Diselesaikan" value={issue.summary.settled_qty} />
         <QCStat label="Outstanding" value={issue.summary.outstanding_qty} tone={issue.summary.outstanding_qty > 0 ? "text-warning" : "text-foreground"} />
       </div>
@@ -127,7 +133,8 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
                 {items.map((item) => (
                   <TableRow key={item.slug}>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">
-                      {item.lot.rm.name}
+                      <span className="block font-mono text-xs font-bold">{qcSku(item.lot)}</span>
+                      <QCItemName row={item.lot} />
                       <span className="block font-mono text-[10px] text-muted-foreground">{item.lot.lot_code}</span>
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs">
@@ -141,18 +148,18 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
                       <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · SJ {item.lot.sj_number}</span>
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.source_condition}</TableCell>
-                    <TableCell className={num}>{qty(item.issued_qty, item.lot.rm.uom)}</TableCell>
-                    <TableCell className={num}>{qty(item.returned_qty)}</TableCell>
-                    <TableCell className={num}>{qty(item.settled_qty)}</TableCell>
-                    <TableCell className={`${num} font-bold`}>{qty(item.outstanding_qty)}</TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.issued_qty} /></TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.returned_qty} /></TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.settled_qty} /></TableCell>
+                    <TableCell className={`${num} font-bold`}><QCItemQty row={item.lot} value={item.outstanding_qty} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
           {items.flatMap((item) => [
-            ...item.returns.map((event) => ({ item, event, kind: "return" as const, text: `Kembali ${qty(event.qty, item.lot.rm.uom)}${event.notes ? ` · ${event.notes}` : ""}` })),
-            ...item.settlements.map((event) => ({ item, event, kind: "settlement" as const, text: `Diselesaikan ${qty(event.qty, item.lot.rm.uom)} · ${event.reason}` })),
+            ...item.returns.map((event) => ({ item, event, kind: "return" as const, text: `Kembali ${qcQty(item.lot, event.qty)}${event.notes ? ` · ${event.notes}` : ""}` })),
+            ...item.settlements.map((event) => ({ item, event, kind: "settlement" as const, text: `Diselesaikan ${qcQty(item.lot, event.qty)} · ${event.reason}` })),
           ]).map(({ item, event, kind, text }) => (
             <div key={event.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-1.5 text-xs">
               <span>
@@ -167,6 +174,16 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
               )}
             </div>
           ))}
+          {releasable.map((item) => (
+            <div key={item.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-1.5 text-xs">
+              <span>
+                <span className="font-mono">{item.lot.lot_code}</span> · belum dilepas <span className="font-bold">{qcQty(item.lot, releasableQty(item))}</span>
+              </span>
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" aria-label={`Lepas ke Good lot ${item.lot.lot_code}`} onClick={() => setReleaseItemSlug(item.slug)}>
+                <PackageCheck className="mr-1 size-3.5" aria-hidden /> Lepas ke Good
+              </Button>
+            </div>
+          ))}
           {(issue.corrections ?? []).map((correction) => (
             <p key={correction.slug} className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
               Koreksi {QC_ISSUE_CORRECTION_KIND[correction.kind]} {formatBusinessDate(correction.occurred_on)}: {correction.reason} · {correction.created_by}
@@ -174,6 +191,8 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
           ))}
         </CardContent>
       </Card>
+
+      <IssueReleaseSection issue={issue} canReverse={canReverseEvent} onReverse={setReleaseTarget} />
 
       <Card className="rounded-md border-border shadow-none">
         <CardHeader className="flex flex-row items-center justify-between gap-2">
@@ -202,6 +221,8 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
 
       <IssueReturnDialog open={dialog === "return"} onOpenChange={close} issue={issue} />
       <IssueSettlementDialog open={dialog === "settle"} onOpenChange={close} issue={issue} />
+      <IssueReleaseDialog open={releaseItemSlug !== null} onOpenChange={(open) => { if (!open) setReleaseItemSlug(null); }} issue={issue} itemSlug={releaseItemSlug} />
+      <IssueReleaseReverseDialog issue={issue} target={releaseTarget} onClose={() => setReleaseTarget(null)} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="ISSUE" ownerSlug={issue.slug} ownerVersion={issue.version} />
       <QCReasonDialog
         open={dialog === "reverse"}

@@ -5,6 +5,7 @@ import prisma from "../../../config/prisma.js";
 import * as tabService from "../../../modules/application/warehouse/stock/tab/tab.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
 import {
     cleanupItemStock, findRow, newItem, newWarehouse, postStock, restoreItem, setReserved, trashItem,
 } from "./stock.fixture.js";
@@ -266,7 +267,7 @@ describe("item stock tab service (Dipesan, Tersedia, Kurang; BR51, BR55)", () =>
     const R = "itr-";
     const PRD = `${R}grm-prd`;
     const KDN = `${R}grm-kdn`;
-    const QCW = `${R}grm-qc`;
+    let QCW = QC_WAREHOUSE_SLUG; // the one QC Warehouse (BR35); beforeAll sets the slug ensureQcWarehouse returns
     const SKU = { aaa: `${R}FO-AAA`, short: `${R}FO-SHORT`, hold: `${R}FO-HOLD`, qc: `${R}FO-QC` };
     const ids: Record<string, string> = {};
     const warehouses: Record<string, string> = {};
@@ -280,7 +281,9 @@ describe("item stock tab service (Dipesan, Tersedia, Kurang; BR51, BR55)", () =>
         await cleanupItemStock(R);
         warehouses.prd = await newWarehouse({ slug: PRD, name: "ITR Produksi", types: ["RAW_MATERIAL"] });
         warehouses.kdn = await newWarehouse({ slug: KDN, name: "ITR Kedung", types: ["RAW_MATERIAL"] });
-        warehouses.qcw = await newWarehouse({ slug: QCW, name: "ITR QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        const qcRow = await ensureQcWarehouse();
+        QCW = qcRow.slug;
+        warehouses.qcw = qcRow.id;
         for (const [key, sku] of Object.entries(SKU)) ids[key] = await newItem("RM", sku, `${R}${key}`);
 
         // AC110: GOOD 10, Dipesan 8, REJECT 3 at the first Warehouse. The second Warehouse holds its own GOOD 6, Dipesan 1.
@@ -329,6 +332,26 @@ describe("item stock tab service (Dipesan, Tersedia, Kurang; BR51, BR55)", () =>
         const row = findRow((await tabService.readTab(QCW, tabQuery({ search: R }), ALL)).items, SKU.qc);
 
         expect(row).toMatchObject({ good_qty: 5, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
+    });
+
+    // S4-2c T12 (BR37, AC63): the stock tab of Q shows GOOD and REJECT per item and Tersedia 0, also with a REJECT reservation
+    // (a disposal draft, BR47, BR50) and with GOOD and REJECT of both item types.
+    test("BR37: Q shows GOOD and REJECT per item, and Tersedia 0 for both, with a REJECT reservation of a disposal draft", async () => {
+        const shr = await newItem("RM", `${R}SHR-10`, `${R}shr`);
+        const ktp = await newItem("FG", `${R}KTP-GOR`, `${R}ktp`);
+        await postStock(warehouses.qcw!, [
+            { itemId: shr, itemType: "RM", delta: 1400 },
+            { itemId: shr, itemType: "RM", condition: "REJECT", delta: 100 },
+            { itemId: ktp, itemType: "FG", delta: 100 },
+        ]);
+        await prisma.itemStockBalance.updateMany({ where: { item_id: shr, warehouse_id: warehouses.qcw!, stock_condition: "REJECT" }, data: { reserved_qty: 40 } });
+
+        const items = (await tabService.readTab(QCW, tabQuery({ search: R }), ALL)).items;
+
+        expect(findRow(items, `${R}SHR-10`)).toMatchObject({
+            item_type: "RM", good_qty: 1400, reject_qty: 100, good_available_qty: 0, reject_available_qty: 0, total_qty: 1500,
+        });
+        expect(findRow(items, `${R}KTP-GOR`)).toMatchObject({ item_type: "FG", good_qty: 100, reject_qty: 0, good_available_qty: 0, reject_available_qty: 0 });
     });
 
     test("an item with no stock in the Warehouse shows 0 in the three values when include_zero lists it", async () => {

@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as planServiceModule from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameListItemSchema, ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, systemActor, trackResultRows, type Person } from "./fixtures.js";
 
 // These tests check the rows, the summary, and the detail fields. The system actor only adds `next_steps` to them;
@@ -17,7 +18,7 @@ const PREFIX = "sopl";
 const WH = "sopl-wh-";
 const all: WarehouseScope = { all: true };
 const people = {} as Record<"planner" | "pj" | "otherPj" | "noWrite" | "wrongScope", Person>;
-const ids = { gfg: "", gfg2: "", gfg3: "", qc: "", fg1: "", fg2: "", fg3: "" };
+const ids = { gfg: "", gfg2: "", gfg3: "", qc: "", qcSlug: "", fg1: "", fg2: "", fg3: "" };
 
 async function clean() {
     await cleanupOpnames(WH);
@@ -32,7 +33,9 @@ beforeAll(async () => {
     ids.gfg = (await prisma.warehouse.create({ data: { slug: `${WH}gfg`, name: "SOPL GFG", type: ["FINISH_GOODS"] } })).id;
     ids.gfg2 = (await prisma.warehouse.create({ data: { slug: `${WH}gfg2`, name: "SOPL GFG2", type: ["FINISH_GOODS"] } })).id;
     ids.gfg3 = (await prisma.warehouse.create({ data: { slug: `${WH}gfg3`, name: "SOPL GFG3", type: ["FINISH_GOODS"] } })).id;
-    ids.qc = (await prisma.warehouse.create({ data: { slug: `${WH}qc`, name: "SOPL QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
+    const qcRow = await ensureQcWarehouse();
+    ids.qc = qcRow.id;
+    ids.qcSlug = qcRow.slug;
     ids.fg1 = (await prisma.finishGood.create({ data: { code: "SOPL-A", slug: "sopl-a", name: "Alpha" } })).id;
     ids.fg2 = (await prisma.finishGood.create({ data: { code: "SOPL-B", slug: "sopl-b", name: "Beta" } })).id;
     ids.fg3 = (await prisma.finishGood.create({ data: { code: "SOPL-C", slug: "sopl-c", name: "Gamma" } })).id;
@@ -77,9 +80,12 @@ describe("plan create", () => {
         expect(opname.slug).toBe(opname.document_number.toLowerCase());
     });
 
-    test("refuses a QC_INCOMING Warehouse with 400 and writes no plan (AC1)", async () => {
-        await expect(create(input({ warehouse_slug: `${WH}qc` }))).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
-        expect(await prisma.stockOpname.count({ where: { warehouse: { slug: { startsWith: WH } } } })).toBe(0);
+    // S4-2c (BR49, N8): the QC Warehouse takes an ITEM plan like a STANDARD one. IN_TRANSIT stays refused (transfer.cross-module test).
+    test("accepts the QC_INCOMING Warehouse: a PLANNED ITEM plan at Q (BR49)", async () => {
+        const { opname } = await create(input({ warehouse_slug: ids.qcSlug }));
+
+        expect(opname).toMatchObject({ status: "PLANNED", stock_domain: "ITEM" });
+        expect(await prisma.stockOpname.count({ where: { warehouse_id: ids.qc } })).toBe(1);
     });
 
     test("refuses a deleted Warehouse with 400", async () => {
@@ -555,8 +561,8 @@ describe("plan PJ options", () => {
         expect((await planService.pjOptions({ warehouse: `${WH}gfg`, search: "sopl-pj" }, all)).map((o) => o.id)).toEqual([people.pj.id]);
     });
 
-    test("answers 404 outside the scope and an empty list for a QC_INCOMING Warehouse", async () => {
+    test("answers 404 outside the scope and the eligible PJ list for the QC_INCOMING Warehouse (BR49)", async () => {
         await expect(planService.pjOptions({ warehouse: `${WH}gfg` }, { all: false, slugs: [`${WH}gfg2`] })).rejects.toMatchObject({ statusCode: 404 });
-        expect(await planService.pjOptions({ warehouse: `${WH}qc` }, all)).toEqual([]);
+        expect((await planService.pjOptions({ warehouse: ids.qcSlug, search: "sopl-pj" }, all)).map((o) => o.id)).toEqual([people.pj.id]);
     });
 });

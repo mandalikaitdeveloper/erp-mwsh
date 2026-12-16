@@ -10,12 +10,13 @@ import {
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   ResponseQCIncomingListSchema,
   ResponseQCIncomingSamplingPlansSchema,
-  ResponseQCIncomingSchema,
+  ResponseQCIncomingDetailSchema,
   type QCIncomingCountItemInputDTO,
   type QCIncomingDecisionItemInputDTO,
   type QCIncomingItemInputDTO,
   type QueryQCIncomingDTO,
   type RequestQCIncomingDTO,
+  type ResponseQCIncomingDetailDTO,
   type ResponseQCIncomingDTO,
   type ResponseQCIncomingSamplingPlansDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
@@ -25,8 +26,8 @@ const BASE = "/qc/incoming";
 const INVALID = "Respons QC Incoming tidak valid. Coba lagi.";
 
 const path = (slug: string, action?: string): string => `${BASE}/${encodeURIComponent(slug)}${action ? `/${action}` : ""}`;
-const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"): Promise<ResponseQCIncomingDTO> =>
-  parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(url, { method, json: body }), INVALID);
+const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"): Promise<ResponseQCIncomingDetailDTO> =>
+  parseQCResponse(ResponseQCIncomingDetailSchema, await apiFetch<unknown>(url, { method, json: body }), INVALID);
 
 export const list = async (
   query: Partial<QueryQCIncomingDTO> = {},
@@ -37,8 +38,8 @@ export const list = async (
 export const destinationWarehouses = async (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
   parseQCResponse(ResponsePurchaseTrackingDestinationWarehouseListSchema, await apiFetch<unknown>(`${BASE}/destination-warehouses`), INVALID);
 
-export const detail = async (slug: string, isCurrent: () => boolean): Promise<ResponseQCIncomingDTO> =>
-  parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug), { isCurrent }), INVALID);
+export const detail = async (slug: string, isCurrent: () => boolean): Promise<ResponseQCIncomingDetailDTO> =>
+  parseQCResponse(ResponseQCIncomingDetailSchema, await apiFetch<unknown>(path(slug), { isCurrent }), INVALID);
 
 // The plan of each decidable lot from one PUBLISHED version that the user chose (sampling-standard-simplify BR12).
 export const samplingPlans = async (slug: string, standard: string, isCurrent: () => boolean): Promise<ResponseQCIncomingSamplingPlansDTO> =>
@@ -54,7 +55,7 @@ export const edit = (
   body: Pick<RequestQCIncomingDTO, "idempotency_key" | "sj_number" | "sj_date" | "qc_warehouse_slug" | "notes">
     & Required<Pick<RequestQCIncomingDTO, "expected_version">>
     & { items?: Array<Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "sj_qty">>> },
-): Promise<ResponseQCIncomingDTO> => post(path(slug), body, "PATCH");
+): Promise<ResponseQCIncomingDetailDTO> => post(path(slug), body, "PATCH");
 
 // One multipart request (arrival-document api.md): part `payload` holds the JSON text, then one `sj_files` part per file.
 // The route requires sj_number and sj_date (BR4); the form in the receive dialog enforces them, so both stay optional here.
@@ -69,13 +70,13 @@ export const receive = async (
       sj_files?: readonly QCFileSelection[];
     },
   isCurrent?: () => boolean,
-): Promise<ResponseQCIncomingDTO> => {
+): Promise<ResponseQCIncomingDetailDTO> => {
   const { sj_files = [], ...payload } = body;
   const formData = new FormData();
   formData.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify(payload));
   for (const { file } of sj_files) formData.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, file);
   return parseQCResponse(
-    ResponseQCIncomingSchema,
+    ResponseQCIncomingDetailSchema,
     await apiFetch<unknown>(path(slug, "receive"), {
       method: "POST",
       formData,
@@ -91,7 +92,7 @@ export const count = (
   body: Pick<RequestQCIncomingDTO, "idempotency_key">
     & Required<Pick<RequestQCIncomingDTO, "expected_version" | "expected_po_version">>
     & { count_items: QCIncomingCountItemInputDTO[] },
-): Promise<ResponseQCIncomingDTO> => post(path(slug, "counts"), body);
+): Promise<ResponseQCIncomingDetailDTO> => post(path(slug, "counts"), body);
 
 export const decide = (
   slug: string,
@@ -99,9 +100,9 @@ export const decide = (
     & Required<Pick<RequestQCIncomingDTO, "expected_version">>
     & { decision_items: QCIncomingDecisionItemInputDTO[] },
   isCurrent: () => boolean,
-): Promise<ResponseQCIncomingDTO> => apiFetch<unknown>(path(slug, "decisions"), {
+): Promise<ResponseQCIncomingDetailDTO> => apiFetch<unknown>(path(slug, "decisions"), {
   method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true,
-}).then(result => parseQCResponse(ResponseQCIncomingSchema, result, INVALID));
+}).then(result => parseQCResponse(ResponseQCIncomingDetailSchema, result, INVALID));
 
 // RECEIVE and COUNT corrections need expected_po_version; the API rejects them without it.
 export const correct = (
@@ -109,9 +110,9 @@ export const correct = (
   body: Pick<RequestQCIncomingDTO, "idempotency_key" | "expected_po_version">
     & Required<Pick<RequestQCIncomingDTO, "expected_version" | "correction_kind" | "source_event_slug" | "reason">>
     & { count_items?: QCIncomingCountItemInputDTO[] },
-): Promise<ResponseQCIncomingDTO> => post(path(slug, "corrections"), body);
+): Promise<ResponseQCIncomingDetailDTO> => post(path(slug, "corrections"), body);
 
 export const cancel = (
   slug: string,
   body: Pick<RequestQCIncomingDTO, "idempotency_key"> & Required<Pick<RequestQCIncomingDTO, "expected_version" | "reason">>,
-): Promise<ResponseQCIncomingDTO> => post(path(slug, "cancel"), body);
+): Promise<ResponseQCIncomingDetailDTO> => post(path(slug, "cancel"), body);

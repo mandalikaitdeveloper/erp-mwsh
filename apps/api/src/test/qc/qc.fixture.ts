@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
+import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../fixtures/qc-warehouse.js";
 
 // BR3 (arrival-document): a receive needs one active Surat Jalan file. A legacy fixture incoming has none, so each
 // suite that receives it calls this helper after the create. It inserts the row only; no S3 call happens.
@@ -40,6 +41,8 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.qCIssueCorrection.deleteMany();
         await tx.qCReturn.deleteMany();
         await tx.qCLoanSettlement.deleteMany();
+        // S4-2c T8: a release row restricts its issue line (the order of `resetDatabase()`, T29).
+        await tx.qCIssueRelease.deleteMany();
         await tx.qCIssueItem.deleteMany();
         await tx.qCIssue.deleteMany();
         await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
@@ -54,12 +57,18 @@ export const cleanupQcRows = async (): Promise<void> => {
               "qc_sampling_standard_events", "qc_sampling_standards"`;
         await tx.qCDecision.deleteMany();
         await tx.qCCount.deleteMany();
+        // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document; TRUNCATE fires
+        // no row trigger (the order of `resetDatabase()`, T42).
+        await tx.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;
         await tx.qCLot.deleteMany();
         await tx.qCIncomingItem.deleteMany();
         await tx.qCIncoming.deleteMany();
     }, { timeout: 60_000 });
 };
 
+// S4-2b T11: `seedCountCorrection` below writes OLD rows (`rm_id`, no `item_id`): it serves the old receipt endpoints and the
+// coverage readers of old rows (BR3, plan N5). An item twin (`seedItemUncountedLot` of `incoming.coverage.fixture.ts`, the item
+// receipt of `po-item-qc.fixture.ts`) serves the item suites; the callers outside this task move with T15 and T19.
 const FIXTURE_ACTOR = "qc-coverage-fixture@test.local";
 
 export type CoverageReceiptTarget = {
@@ -90,15 +99,8 @@ export const seedCountCorrection = async (
     tag = crypto.randomUUID().slice(0, 8),
 ): Promise<SeededCountCorrection> => {
     const delta = new Prisma.Decimal(actualQty).minus(target.received_qty);
-    const qcWarehouse = await prisma.warehouse.create({
-        data: {
-            slug: `qc-cov-wh-${tag}`,
-            name: `QC Coverage ${tag}`,
-            type: ["RAW_MATERIAL"],
-            stock_role: "QC_INCOMING",
-            updated_by: FIXTURE_ACTOR,
-        },
-    });
+    // The one QC Warehouse (BR35, warehouses_one_qc_incoming_key): every fixture incoming shares it.
+    const qcWarehouse = await ensureQcWarehouse();
     const receipt = await prisma.purchaseReceipt.findUniqueOrThrow({ where: { id: target.receipt_id }, select: { receipt_date: true } });
     const incoming = await prisma.qCIncoming.create({
         data: {
@@ -208,9 +210,9 @@ export const seedCountCorrectionReversal = async (seeded: SeededCountCorrection,
     });
 };
 
-/** Removes the QC warehouses that seedCountCorrection created. */
+/** Removes the one QC warehouse that ensureQcWarehouse created for seedCountCorrection. Call it after cleanupQcRows. */
 export const cleanupQcCoverageWarehouses = async (): Promise<void> => {
-    const warehouses = await prisma.warehouse.findMany({ where: { slug: { startsWith: "qc-cov-wh-" } }, select: { id: true } });
+    const warehouses = await prisma.warehouse.findMany({ where: { slug: QC_WAREHOUSE_SLUG }, select: { id: true } });
     await prisma.rMStock.deleteMany({ where: { location_id: { in: warehouses.map(({ id }) => id) } } });
-    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "qc-cov-wh-" } } });
+    await prisma.warehouse.deleteMany({ where: { slug: QC_WAREHOUSE_SLUG } });
 };

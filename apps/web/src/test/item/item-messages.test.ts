@@ -20,7 +20,7 @@ describe("Indonesian item panel texts (DS-O05, BR9, BR11)", () => {
 });
 
 describe("trashActiveWorkText, the refused Trash of an item with open stock work (W4-F1)", () => {
-  it.each(["ITEM_HAS_ACTIVE_OPNAME", "ITEM_HAS_ACTIVE_TRANSFER"])("returns the server message of a 409 %s", (code) => {
+  it.each(["ITEM_HAS_ACTIVE_OPNAME", "ITEM_HAS_ACTIVE_TRANSFER", "ITEM_HAS_OPEN_PURCHASE"])("returns the server message of a 409 %s", (code) => {
     const error = new ApiClientError(409, "Alasan dari server", { success: false, code, message: "Alasan dari server" });
 
     expect(trashActiveWorkText(error)).toBe("Alasan dari server");

@@ -1,8 +1,9 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
-import type { QueryQCIssueDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
+import type { QueryQCIssueDTO, RequestQCIssueReleaseDTO, RequestQCIssueReleaseReverseDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
+import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
 import * as issueService from "./issue.service";
 import { issueQueries, qcIssueKeys } from "./issue.queries";
@@ -71,6 +72,26 @@ export function useIssueReverseReturn(slug: string) {
     mutationFn: ({ event_slug, ...body }, idempotency_key) => issueService.reverseReturn(slug, event_slug, { ...body, idempotency_key }),
     invalidates: () => moved(slug),
     alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => reloadOwn(slug),
+  });
+}
+
+// A release moves REJECT to GOOD at the QC Warehouse. The lot remaining GOOD changes, so the Incoming detail and the
+// Penyerahan DRAFT sync reload too (BR40, BR48). The hook owns the idempotency_key (useQCMutation).
+const released = (slug: string) => [...own(slug), qcPenyerahanKeys.all];
+
+export function useActionReleaseIssue(slug: string) {
+  return useQCMutation<ResponseQCIssueDTO, Vars<RequestQCIssueReleaseDTO>>({
+    mutationFn: (body, idempotency_key) => issueService.releaseIssue(slug, { ...body, idempotency_key }),
+    invalidates: () => released(slug),
+    reloads: () => reloadOwn(slug),
+  });
+}
+
+export function useActionReverseIssueRelease(slug: string) {
+  return useQCMutation<ResponseQCIssueDTO, Vars<RequestQCIssueReleaseReverseDTO> & { event_slug: string }>({
+    mutationFn: ({ event_slug, ...body }, idempotency_key) => issueService.reverseIssueRelease(slug, event_slug, { ...body, idempotency_key }),
+    invalidates: () => released(slug),
     reloads: () => reloadOwn(slug),
   });
 }

@@ -102,9 +102,21 @@ describe("permission scope hierarchy", () => {
             "qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish", "qc:incoming:sampling-choose",
         ]));
         expect(qcItems.map((item) => item.key)).not.toContain("qc:sampling-standard:manage");
-        expect(qcItems).toHaveLength(16);
+        // S4-2b: the three Penyerahan keys have their own scope (T27).
+        for (const key of ["qc:penyerahan:read", "qc:penyerahan:submit", "qc:penyerahan:reverse"]) {
+            expect(classifyPermission(permission(key))).toMatchObject({
+                id: "qc-penyerahan",
+                label: "QC — Penyerahan",
+                breadcrumb: ["QC", "Penyerahan"],
+            });
+            expect(qcItems.map((item) => item.key)).toContain(key);
+        }
+        // S4-2c: the release key sits in the Goods Issue scope by its prefix (T15).
+        expect(classifyPermission(permission("qc:issue:release"))).toMatchObject({ id: "qc-issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"] });
+        expect(qcItems.map((item) => item.key)).toContain("qc:issue:release");
+        expect(qcItems).toHaveLength(20);
         const scopes = getPermissionScopes(qcItems);
-        expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-sampling-standard"]);
+        expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-penyerahan", "qc-sampling-standard"]);
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
     });
 
@@ -321,9 +333,12 @@ describe("Gudang — Stok Item scope before the Gudang catch-all (N4, BR33)", ()
         "warehouse:item-stock:fg:approve-dispose",
         "warehouse:item-stock:rm:read",
         "warehouse:item-stock:rm:write",
+        // S4-2c: RM disposal at the QC Warehouse (BR47).
+        "warehouse:item-stock:rm:dispose",
+        "warehouse:item-stock:rm:approve-dispose",
     ];
 
-    test("one scope 'Gudang — Stok Item' holds the ten item stock keys and no other key", () => {
+    test("one scope 'Gudang — Stok Item' holds the twelve item stock keys and no other key", () => {
         const scopes = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("warehouse:item-stock:")));
         expect(scopes.map((scope) => scope.id)).toEqual(["warehouse-item-stock"]);
         expect(scopes[0]).toMatchObject({ label: "Gudang — Stok Item", module: "warehouse" });

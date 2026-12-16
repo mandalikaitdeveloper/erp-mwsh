@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RMStockQuantitySchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 import { ItemStockLineSchema } from "@erp/shared/warehouse/stock/item-line.schema";
 
 /** The quantity of a line is text in the form and a number on the wire. The messages match the condition panel. */
@@ -32,3 +33,24 @@ export const itemFormLine = z.strictObject({
 });
 export type ItemFormLine = z.input<typeof itemFormLine>;
 export interface ItemLinesFormValues { lines: ItemFormLine[] }
+
+/** An RM quantity is text with at most 2 decimals, a comma or a dot (AC61, BR47). The server checks the unit again. */
+export const rmQtyText = z.string().trim().superRefine((value, ctx) => {
+    if (!/^\d+(?:[.,]\d+)?$/.test(value)) {
+        ctx.addIssue({ code: "custom", message: "Jumlah harus berupa angka" });
+        return;
+    }
+    if (qtyNumber(value) === 0) {
+        ctx.addIssue({ code: "custom", message: "Jumlah harus lebih dari 0" });
+        return;
+    }
+    const result = RMStockQuantitySchema.safeParse(qtyNumber(value));
+    if (!result.success) for (const issue of result.error.issues) ctx.addIssue({ code: "custom", message: issue.message });
+});
+
+/** The wire number of a quantity text: the comma is the decimal mark too. */
+export function qtyNumber(text: string): number {
+    return Number(text.trim().replace(",", "."));
+}
+
+export const rmItemFormLine = itemFormLine.extend({ qty: rmQtyText });

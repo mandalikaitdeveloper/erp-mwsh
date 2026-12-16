@@ -570,12 +570,9 @@ const PurchaseOrderReceiptSummarySchema = z.object({
     z.object({
       slug: z.string(),
       po_item_slug: z.string(),
-      rm: z.object({
-        slug: z.string(),
-        code: z.string().nullable(),
-        name: z.string(),
-        uom: z.string().nullable(),
-      }),
+      // S4-2 (BR29, AC35): the item identity; item_unit_qty is qty in the item unit. No rm object; the old receipt
+      // endpoints keep it in purchase/receipt/receipt.schema.ts.
+      ...purchaseItemLineFields,
       type: z.enum(PurchaseReceiptType),
       qty: z.number().nonnegative(),
       missing_qty: z.number().nonnegative(),

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useFieldArray, useForm, type FieldPath } from "react-hook-form";
 import { useNavigate } from "@tanstack/react-router";
-import { PackageMinus, Plus, Trash2 } from "lucide-react";
+import { PackageMinus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
@@ -11,20 +11,17 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCIssuePurpose, QCIssueType, type QCIssuePurposeDTO, type QCIssueTypeDTO } from "@erp/shared/enums";
-import {
-  QCIssueSourceConditionSchema,
-  RequestQCIssueSchema,
-  validateQCIssueRequest,
-  type QCIssueSourceConditionDTO,
-} from "@erp/shared/qc/issue/issue.schema";
+import { RequestQCIssueSchema, validateQCIssueRequest } from "@erp/shared/qc/issue/issue.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingDetail, useIncomingList } from "@/features/qc/incoming/use.incoming";
 import { useIssueCreate } from "../use.issue";
-import { buildIssueItems, issueLotAvailable, type IssueRow } from "../issue-forms";
+import { buildIssueItems, issueGoodCapMessage, type IssueRow } from "../issue-forms";
+import { itemQtyStep } from "@/features/qc/incoming/incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "@/features/qc/qc-form";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { ISSUE_PURPOSE, ISSUE_TYPE } from "@/features/qc/components/qc-labels";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
+import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
+import { QCItemIdentity, qcItemUnitText, qcQty } from "@/features/qc/components/qc-item-display";
 
 type Values = {
   type: QCIssueTypeDTO;
@@ -38,7 +35,9 @@ type Values = {
   notes: string;
   rows: IssueRow[];
 };
-type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number] & { rmName: string; uom: string | null };
+type IncomingItem = NonNullable<ResponseQCIncomingDTO["items"]>[number];
+// A counted lot with the incoming item row that carries its identity and units (BR29).
+type Lot = IncomingItem["lots"][number] & { line: IncomingItem };
 
 // Same picks as the create route; the API rechecks balances, allocations, and the count rule.
 const IssueCheckSchema = RequestQCIssueSchema
@@ -59,8 +58,6 @@ const pathMapper = (wireRows: readonly number[]) => (path: string): FieldPath<Va
 
 const TYPE_OPTIONS = QCIssueType.map((value) => ({ value, label: ISSUE_TYPE[value] }));
 const PURPOSE_OPTIONS = QCIssuePurpose.map((value) => ({ value, label: ISSUE_PURPOSE[value] }));
-// Goods Issue takes GOOD or HOLD stock only; REJECT stays in QC custody.
-const CONDITION_OPTIONS = QCIssueSourceConditionSchema.options.map((value) => ({ value, label: value }));
 
 const blank = (): Values => ({
   type: "LOAN",
@@ -77,15 +74,11 @@ const blank = (): Values => ({
 
 // Goods Issue starts after the quantity count (spec A3): only counted lots are offered.
 const countedLots = (incoming: ResponseQCIncomingDTO | undefined): Lot[] =>
-  (incoming?.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at !== null).map((lot) => ({ ...lot, rmName: item.rm.name, uom: item.rm.uom })));
+  (incoming?.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at !== null).map((lot) => ({ ...lot, line: item })));
 
-// One row per counted lot. The row starts on the condition that has a free balance.
-// It starts on HOLD when both conditions or neither condition has a free balance.
-const startCondition = (lot: Lot): QCIssueSourceConditionDTO =>
-  issueLotAvailable(lot, "GOOD") > 0 && issueLotAvailable(lot, "HOLD") <= 0 ? "GOOD" : "HOLD";
-
+// One row per counted lot. A goods issue of an item lot takes the remaining GOOD only (BR33, BR39).
 const lotRows = (lots: readonly Lot[]): IssueRow[] =>
-  lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: startCondition(lot), qty: null }));
+  lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: "GOOD", qty: null }));
 
 export function IssueDialog({ open, onOpenChange, incomingSlug }: {
   open: boolean;
@@ -129,6 +122,18 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
     const versions = new Map(lots.map((lot) => [lot.slug, lot.version]));
     const current = input.rows.map((row) => ({ ...row, expected_lot_version: versions.get(row.lot_slug) ?? row.expected_lot_version }));
     const { items, wireRows } = buildIssueItems(current);
+    // AC43: the quantity of a lot stays within its remaining GOOD. The API rechecks under lock (STOCK_INSUFFICIENT).
+    const lotBySlug = new Map(lots.map((lot) => [lot.slug, lot]));
+    let overCap = false;
+    current.forEach((row, index) => {
+      const lot = lotBySlug.get(row.lot_slug);
+      const message = lot ? issueGoodCapMessage(lot.free_good_qty, row.qty, lot.line.unit?.name ?? null) : null;
+      if (message) {
+        form.setError(`rows.${index}.qty`, { type: "validate", message });
+        overCap = true;
+      }
+    });
+    if (overCap) return;
     const body = {
       type: input.type,
       purpose: input.purpose,
@@ -164,7 +169,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
         <QCDialogHeader
           icon={PackageMinus}
           title="Catat Pengeluaran QC"
-          description="Pemakaian permanen atau pinjaman mengurangi saldo fisik QC. Sisa supplier PO tidak berubah."
+          description="Pemakaian permanen atau pinjaman memindahkan sisa GOOD lot ke REJECT di Gudang QC. Sisa supplier PO tidak berubah."
         />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
           {!incomingSlug && (
@@ -213,23 +218,15 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
             {rows.fields.map((field, index) => {
               const lot = lots.find((entry) => entry.slug === field.lot_slug);
               if (!lot) return null;
-              const condition = values.rows[index]?.source_condition ?? "HOLD";
               return (
-                <div key={field.id} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_8rem_9rem_auto] md:items-end">
+                <div key={field.id} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_9rem_auto] md:items-end">
                   <div className="text-xs">
-                    <p className="text-sm font-bold text-foreground">{lot.rmName} · <span className="font-mono">{lot.lot_code}</span></p>
-                    <p className="text-muted-foreground">
-                      HOLD {qty(lot.hold_qty)} · GOOD bebas {qty(lot.free_good_qty)} · REJECT {qty(lot.reject_qty)} · tersedia {condition}{" "}
-                      {qty(issueLotAvailable(lot, condition), lot.uom)}
-                    </p>
+                    <p className="text-sm font-bold text-foreground"><QCItemIdentity row={lot.line} /> · <span className="font-mono">{lot.lot_code}</span></p>
+                    <p className="text-muted-foreground">Sisa GOOD {qcQty(lot.line, lot.free_good_qty)}</p>
+                    {qcItemUnitText(lot.line, lot.free_good_qty) && <span className="block text-muted-foreground">{qcItemUnitText(lot.line, lot.free_good_qty)}</span>}
                   </div>
-                  <SelectForm name={`rows.${index}.source_condition`} control={form.control} label="Kondisi" options={CONDITION_OPTIONS} error={errors.rows?.[index]?.source_condition} />
-                  <InputForm name={`rows.${index}.qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah" />
+                  <InputForm name={`rows.${index}.qty`} control={form.control} type="number" step={itemQtyStep(lot.line)} min="0" blankNumberValue={null} label="Jumlah" error={errors.rows?.[index]?.qty} />
                   <div className="flex gap-1">
-                    <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Tambah kondisi lain lot ${lot.lot_code}`}
-                      onClick={() => rows.insert(index + 1, { lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: condition === "HOLD" ? "GOOD" : "HOLD", qty: null })}>
-                      <Plus className="size-4" aria-hidden />
-                    </Button>
                     <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Hapus baris lot ${lot.lot_code}`} onClick={() => rows.remove(index)}>
                       <Trash2 className="size-4" aria-hidden />
                     </Button>

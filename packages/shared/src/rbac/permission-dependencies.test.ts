@@ -237,7 +237,10 @@ describe("warehouse item stock dependencies", () => {
             "warehouse:item-stock:fg:reject", "warehouse:item-stock:fg:return", "warehouse:item-stock:fg:reverse-reject",
             "warehouse:item-stock:fg:write",
         ]);
-        expect(permissionDependents("warehouse:item-stock:rm:read")).toEqual(["warehouse:item-stock:rm:write"]);
+        // S4-2c T4 (BR47): the RM disposal keys depend on the RM read key.
+        expect(permissionDependents("warehouse:item-stock:rm:read").sort()).toEqual([
+            "warehouse:item-stock:rm:approve-dispose", "warehouse:item-stock:rm:dispose", "warehouse:item-stock:rm:write",
+        ]);
     });
 
     test("a role with a write key and no read key of its type misses exactly that read key", () => {

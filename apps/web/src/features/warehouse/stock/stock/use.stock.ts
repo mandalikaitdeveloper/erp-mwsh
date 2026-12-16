@@ -7,6 +7,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import type {
     QueryItemStockDTO,
+    QueryItemStockLocationsDTO,
     QueryItemStockSummaryDTO,
     RequestItemStockReportDTO,
     RequestItemStockSummaryReportDTO,
@@ -49,9 +50,10 @@ export function useItemStockSummary(type: ItemStockType, query: QueryItemStockSu
 }
 
 // 3. READ — Warehouse lookup of the filter and the adjust panel
-export function useItemStockLocations(type: ItemStockType) {
+// `purpose="disposal"` is for the disposal form only: it adds the QC Warehouse (S4-2c). Every other caller sends none.
+export function useItemStockLocations(type: ItemStockType, purpose?: QueryItemStockLocationsDTO["purpose"]) {
     const { scope, allowed } = useItemStockReader(type);
-    const options = itemStockQueries.locations(scope, type);
+    const options = itemStockQueries.locations(scope, type, purpose);
     return useQuery({ ...options, queryFn: allowed ? options.queryFn : skipToken });
 }
 

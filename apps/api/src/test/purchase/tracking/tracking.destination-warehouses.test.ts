@@ -5,11 +5,13 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.destination-warehouses.test.ts
-// GET /api/app/purchase/tracking/destination-warehouses: Tandai Tiba destinations (part B, BR12, BR13, AC29, server part).
-// The list holds active STANDARD warehouses of type RAW_MATERIAL (kind RM) or FINISH_GOODS (kind FG). It needs
+// GET /api/app/purchase/tracking/destination-warehouses: Tandai Tiba destinations (BR12, BR13 reader part, AC46).
+// The list holds the live main Warehouses only (main_kind set, at most two); kind comes from main_kind. It needs
 // purchase:tracking:write and qc:incoming:create (401, 403). Replaces GET /purchase/tracking/qc-warehouses.
 const ENDPOINT = "/api/app/purchase/tracking/destination-warehouses";
 const PREFIX = "tdw-";
@@ -30,7 +32,9 @@ beforeAll(async () => {
     tokens.none = await token([]);
 });
 
+// The list reads the main marks of the whole table, so each test starts with no holder.
 const cleanup = async () => {
+    await prisma.warehouse.updateMany({ where: { main_kind: { not: null } }, data: { main_kind: null } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 };
 beforeEach(cleanup);
@@ -49,10 +53,8 @@ const seed = (
             deleted_at: over.deleted ? new Date() : null,
             updated_by: "destination-warehouses-fixture@test.local",
         },
-        select: { slug: true, name: true },
+        select: { id: true, slug: true, name: true },
     });
-
-const mine = <T extends { slug: string }>(data: T[]): T[] => data.filter((option) => option.slug.startsWith(PREFIX));
 
 describe("GET /destination-warehouses: 401 and 403", () => {
     test("401 without a token", async () => {
@@ -69,65 +71,73 @@ describe("GET /destination-warehouses: 401 and 403", () => {
     });
 });
 
-describe("GET /destination-warehouses: 200 (AC29, server part)", () => {
-    test("AC29: lists the active RM and FG STANDARD warehouses with their kind, and no QC, IN_TRANSIT or deleted warehouse", async () => {
-        const rm = await seed("A gudang RM");
-        const fg = await seed("B gudang FG", { type: ["FINISH_GOODS"] });
-        await seed("QC gudang", { stock_role: "QC_INCOMING" });
+describe("GET /destination-warehouses: 200 (AC46, BR13 reader part)", () => {
+    test("AC46: lists the two main Warehouses only, with kind from main_kind (W1 main RM, F1 main FG, W2, F2, Q live)", async () => {
+        const w1 = await seed("A gudang W1");
+        const f1 = await seed("B gudang F1", { type: ["FINISH_GOODS"] });
+        await seed("C gudang W2");
+        await seed("D gudang F2", { type: ["FINISH_GOODS"] });
+        await ensureQcWarehouse();
         await seed("Dihapus", { deleted: true });
         const inTransit = await ensureSystemWarehouse();
+        await setMainWarehouse("RAW_MATERIAL", w1.id);
+        await setMainWarehouse("FINISH_GOODS", f1.id);
 
         const response = await get(tokens.both);
 
         expect(response.status).toBe(200);
         const data = ResponsePurchaseTrackingDestinationWarehouseListSchema.parse((await response.json() as { data: unknown }).data);
-        expect(mine(data)).toEqual([
-            { slug: rm.slug, name: `${PREFIX}A gudang RM`, kind: "RM" },
-            { slug: fg.slug, name: `${PREFIX}B gudang FG`, kind: "FG" },
+        expect(data).toEqual([
+            { slug: w1.slug, name: `${PREFIX}A gudang W1`, kind: "RM" },
+            { slug: f1.slug, name: `${PREFIX}B gudang F1`, kind: "FG" },
         ]);
         expect(data.map((option) => option.slug)).not.toContain(inTransit.slug);
         for (const option of data) expect(Object.keys(option).sort()).toEqual(["kind", "name", "slug"]);
     });
 
-    test("AC29: a STANDARD warehouse with both types is listed as RM", async () => {
+    test("AC46: a holder with both types takes its kind from main_kind, not from its type list", async () => {
         const both = await seed("Dua tipe", { type: ["RAW_MATERIAL", "FINISH_GOODS"] });
+        await setMainWarehouse("FINISH_GOODS", both.id);
 
         const data = ResponsePurchaseTrackingDestinationWarehouseListSchema.parse(
             (await (await get(tokens.both)).json() as { data: unknown }).data,
         );
 
-        expect(mine(data)).toEqual([{ slug: both.slug, name: `${PREFIX}Dua tipe`, kind: "RM" }]);
+        expect(data).toEqual([{ slug: both.slug, name: `${PREFIX}Dua tipe`, kind: "FG" }]);
     });
 
-    test("AC29: caps the list at 100 rows, sorted by name", async () => {
-        const names = Array.from({ length: 101 }, (_, index) => `${PREFIX}${String(index).padStart(3, "0")}`);
-        await prisma.warehouse.createMany({
-            data: names.map((name) => ({
-                slug: name,
-                name,
-                type: ["RAW_MATERIAL" as const],
-                stock_role: "STANDARD" as const,
-                updated_by: "destination-warehouses-fixture@test.local",
-            })),
-        });
+    test("AC46: one holder only (the RM mark) lists one option", async () => {
+        const w1 = await seed("A gudang W1");
+        await seed("B gudang W2");
+        await setMainWarehouse("RAW_MATERIAL", w1.id);
 
-        const response = await get(tokens.both);
+        const data = ResponsePurchaseTrackingDestinationWarehouseListSchema.parse(
+            (await (await get(tokens.both)).json() as { data: unknown }).data,
+        );
 
-        expect(response.status).toBe(200);
-        const data = ResponsePurchaseTrackingDestinationWarehouseListSchema.parse((await response.json() as { data: unknown }).data);
-        expect(data).toHaveLength(100);
-        const names100 = mine(data).map((option) => option.name);
-        expect(names100).toEqual([...names100].sort());
+        expect(data).toEqual([{ slug: w1.slug, name: `${PREFIX}A gudang W1`, kind: "RM" }]);
     });
 
-    test("AC29: answers an empty array when no destination warehouse is active", async () => {
+    test("AC46: answers an empty array when no Warehouse holds a mark", async () => {
+        await seed("A gudang W1");
         await seed("Dihapus", { deleted: true });
-        await seed("QC saja", { stock_role: "QC_INCOMING" });
+        await ensureQcWarehouse();
 
         const response = await get(tokens.both);
 
         expect(response.status).toBe(200);
         const data = ResponsePurchaseTrackingDestinationWarehouseListSchema.parse((await response.json() as { data: unknown }).data);
-        expect(mine(data)).toEqual([]);
+        expect(data).toEqual([]);
+    });
+
+    test("AC46: a trashed holder cannot exist (CHECK warehouses_main_kind_check)", async () => {
+        const w1 = await seed("A gudang W1");
+        await setMainWarehouse("RAW_MATERIAL", w1.id);
+
+        await expect(
+            (async () => {
+                await prisma.warehouse.update({ where: { slug: w1.slug }, data: { deleted_at: new Date() } });
+            })(),
+        ).rejects.toThrow();
     });
 });

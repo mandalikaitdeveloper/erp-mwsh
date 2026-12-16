@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
-import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema, type ResponseQCIncomingDetailDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { wireIncoming } from "@/test/qc/qc.fixtures";
+import { wireIncoming, wireItemFields } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
@@ -30,7 +30,7 @@ import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incomin
 import type { ReactNode } from "react";
 
 // The page owns the receive attempt (FS12-1): the host holds the slot and the real hook, as the incoming page does.
-function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingDTO; onOpenChange: (open: boolean) => void }): ReactNode {
+function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingDetailDTO; onOpenChange: (open: boolean) => void }): ReactNode {
   const slot = useIncomingReceiveSlot();
   const receive = useIncomingReceive(incoming.slug, slot);
   return <IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={incoming} receive={receive} reload={async () => true} />;
@@ -57,7 +57,8 @@ const storedSj = attachmentOf("sj-0123", "Surat Jalan SJ-01", "SURAT_JALAN");
 const item = {
   slug: "item-a",
   po_item_slug: "po-item-a",
-  rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
+  ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "KG" }),
+  item_unit_qty: 0,
   sj_qty: 100,
   allocated_qty: 100,
   received_qty: 0,
@@ -67,7 +68,7 @@ const item = {
 };
 
 // The AC1 arrival: Packing List only, no SJ number, no SJ date.
-const plOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const plOnlyIncoming = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
   sj_number: null,
@@ -79,7 +80,7 @@ const plOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.par
 });
 
 // The AC2 arrival: a stored Surat Jalan with SJ-01 and 2026-12-08.
-const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const storedSjIncoming = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
   sj_number: "SJ-01",
@@ -91,7 +92,7 @@ const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.p
 });
 
 const dialog = () => within(screen.getByRole("dialog"));
-const submit = () => fireEvent.click(dialog().getByRole("button", { name: /^Terima ke (HOLD|gudang tujuan)$/ }));
+const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
 const chooseFile = (name: string) => {
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error("file input not rendered");
@@ -209,7 +210,7 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
 
   it("AC19: lists every stored document, the SJ and the Packing List, with the SJ data prefilled", () => {
     const { wrapper } = setupQueryClient();
-    const both = ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, packingList] });
+    const both = ResponseQCIncomingDetailSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, packingList] });
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={both} />, { wrapper });
 
     expect(dialog().getByText("sj-0123.pdf")).toBeDefined();
@@ -223,7 +224,7 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
   it("does not list a deleted document", () => {
     const { wrapper } = setupQueryClient();
     const deleted = { ...packingList, deleted_at: new Date("2026-12-09T03:00:00.000Z") };
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, deleted] })} />, { wrapper });
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={ResponseQCIncomingDetailSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, deleted] })} />, { wrapper });
     expect(dialog().queryByText("att-pl.pdf")).toBeNull();
   });
 
@@ -275,19 +276,19 @@ const destinationSelect = async (label: string): Promise<HTMLSelectElement> => {
   return select;
 };
 
-const directIncoming = (coverage_rule: "DIRECT" | "LEGACY" = "DIRECT"): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const directIncoming = (coverage_rule: "DIRECT" | "LEGACY" = "DIRECT"): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...storedSjIncoming(),
   coverage_rule,
   items: [directItem],
 });
 
 describe("IncomingReceiveDialog destination per item (AC32)", () => {
-  it("AC32: shows the stored destination of each item in the Tujuan select, with the note for a DIRECT arrival", async () => {
+  it("AC32: shows the stored destination of each item in the Tujuan select, with the note that the goods go into Gudang QC (BR14)", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
 
     expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-a");
-    expect(dialog().getByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeTruthy();
+    expect(dialog().getByText(/Masuk ke Gudang QC/)).toBeTruthy();
   });
 
   it("AC32: QC changes RM-1 to Gudang RM B and the receive sends that destination for the item", async () => {
@@ -316,22 +317,15 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
     expect(receiveMock.mock.calls[0]?.[1].items[0]).not.toHaveProperty("destination_warehouse_slug");
   });
 
-  it("AC32: an old-flow incoming keeps the HOLD text and shows no destination note or select", async () => {
-    const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming("LEGACY")} />, { wrapper });
-
-    expect(dialog().getByText(/Barang masuk HOLD di/)).toBeTruthy();
-    expect(dialog().queryByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeNull();
-    expect(dialog().queryByLabelText("Tujuan Bahan A")).toBeNull();
-  });
+  // The old-flow case (no select, HOLD text) retires with BR3 and BR14: an old row is hidden, and every receive names Gudang QC.
 });
 
 describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => {
   // The paired item keeps its RM destination and may move to an FG warehouse (BR13, BR14).
-  const pairedIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+  const pairedIncoming = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
     ...storedSjIncoming(),
     coverage_rule: "DIRECT",
-    items: [{ ...directItem, paired_fg: { slug: "fg-kt-1", name: "FG KT-1" } }],
+    items: [{ ...directItem, ...wireItemFields({ sku: "RM-A", name: "Bahan A", type: "FG", unit: "KG" }) }],
   });
 
   it("AC31: only a Kertas Tester item offers FG warehouses in its Tujuan select", async () => {
@@ -396,24 +390,21 @@ describe("BRB-F1: a destination rejection of a resend", () => {
 
     expect(await dialog().findByText(message)).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
-    expect((dialog().getByRole("button", { name: "Terima ke gudang tujuan" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
-describe("QA-B: DIRECT wording of the receive submit", () => {
-  it("QA-B: a DIRECT receive submits as Terima ke gudang tujuan", async () => {
+// The DIRECT-to-destination wording retires with BR14: every receive posts at Gudang QC and submits as Terima ke Gudang QC.
+describe("BR14: the receive submit wording", () => {
+  it("every receive submits as Terima ke Gudang QC, DIRECT or not", async () => {
     const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+    const { unmount } = render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
     await destinationSelect("Tujuan Bahan A");
-    expect(dialog().getByRole("button", { name: "Terima ke gudang tujuan" })).toBeTruthy();
-    expect(dialog().queryByRole("button", { name: "Terima ke HOLD" })).toBeNull();
-  });
-
-  it("QA-B: a COUNT receive keeps Terima ke HOLD", () => {
-    const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
-    expect(dialog().getByRole("button", { name: "Terima ke HOLD" })).toBeTruthy();
+    expect(dialog().getByRole("button", { name: "Terima ke Gudang QC" })).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Terima ke gudang tujuan" })).toBeNull();
+    unmount();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
+    expect(dialog().getByRole("button", { name: "Terima ke Gudang QC" })).toBeTruthy();
   });
 });

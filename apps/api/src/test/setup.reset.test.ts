@@ -2,8 +2,99 @@ import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
 import { createItem } from "../modules/application/item/item.service.js";
 import { resetDatabase } from "./setup.js";
+import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt } from "./purchase/po/po-item-qc.fixture.js";
+
+type ItemPo = Awaited<ReturnType<typeof seedItemOrderedPo>>;
+type ItemReceipt = Awaited<ReturnType<typeof seedItemReceipt>>;
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+// A completed QC incoming at the QC Warehouse with one item lot of 10 (accepted = good + handed over).
+async function seedItemLot(tx: Tx, po: ItemPo, receipt: ItemReceipt, tag: string, handedOverQty: number) {
+    const line = await tx.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.po_item_ids[0]! }, select: { item_id: true, item_type: true } });
+    const incoming = await tx.qCIncoming.create({ data: {
+        slug: `reset-pyr-in-${tag}`, incoming_number: `QCI-RESET-${tag}`, po_id: po.po_id, qc_warehouse_id: po.qc_warehouse_id,
+        coverage_rule: "COUNT", sj_number: `SJ-${tag}`, sj_date: new Date(), status: "INSPECTION_COMPLETED",
+        received_on: new Date(), receipt_id: receipt.receipt_id, created_by: "reset@test.local", created_by_id: "reset",
+    } });
+    const incomingItem = await tx.qCIncomingItem.create({ data: {
+        slug: `reset-pyr-ii-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: po.po_item_ids[0]!,
+        item_id: line.item_id, item_type: line.item_type, sj_qty: 10, received_qty: 10, destination_kind: "RM",
+        destination_warehouse_id: po.warehouse_id,
+    } });
+    const lot = await tx.qCLot.create({ data: {
+        slug: `reset-pyr-lot-${tag}`, lot_code: `LOT-RESET-${tag}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id,
+        po_item_id: po.po_item_ids[0]!, item_id: line.item_id, item_type: line.item_type, qc_warehouse_id: po.qc_warehouse_id,
+        receipt_item_id: receipt.receipt_item_id, received_qty: 10, accepted_qty: 10, good_qty: 10 - handedOverQty,
+        handed_over_qty: handedOverQty,
+    } });
+    return { incoming, lot };
+}
 
 describe("resetDatabase", () => {
+    // S4-2b T42 (N1, L144, L290): a posted Penyerahan line restricts its lot, and its header restricts the incoming and
+    // the main Warehouse. The delete guards refuse a row delete of a posted header or line, so the reset truncates both.
+    test("removes a POSTED Penyerahan and its posted line before the lots, incomings, and Warehouses", async () => {
+        const po = await seedItemOrderedPo([10]);
+        const receipt = await seedItemReceipt(po, { qty: 10 });
+        const tag = crypto.randomUUID().slice(0, 8);
+        await prisma.$transaction(async (tx) => {
+            const { incoming, lot } = await seedItemLot(tx, po, receipt, tag, 3);
+            const penyerahan = await tx.qCPenyerahan.create({ data: {
+                slug: `reset-pyr-${tag}`, penyerahan_number: `QCP-RESET-${tag}`, status: "POSTED", incoming_id: incoming.id,
+                qc_warehouse_id: po.qc_warehouse_id, destination_kind: "RM", destination_warehouse_id: po.warehouse_id,
+                submitted_by: "reset@test.local", submitted_by_id: "reset", submitted_at: new Date(),
+            } });
+            await tx.qCPenyerahanLine.create({ data: {
+                slug: `reset-pyr-line-${tag}`, penyerahan_id: penyerahan.id, lot_id: lot.id, qc_warehouse_id: po.qc_warehouse_id,
+                qty: 3, posting_group_id: crypto.randomUUID(),
+            } });
+        });
+        expect(await prisma.qCPenyerahan.count({ where: { status: "POSTED" } })).toBe(1);
+        expect(await prisma.qCPenyerahanLine.count({ where: { posting_group_id: { not: null } } })).toBe(1);
+
+        await expect(resetDatabase()).resolves.toBeUndefined();
+
+        expect(await prisma.qCPenyerahanLine.count()).toBe(0);
+        expect(await prisma.qCPenyerahan.count()).toBe(0);
+        expect(await prisma.qCLot.count()).toBe(0);
+        expect(await prisma.qCIncoming.count()).toBe(0);
+    });
+
+    // S4-2c T29 (data.md → Migration notes (S4-2), L290): a release row restricts its issue line, so the reset deletes
+    // qc_issue_releases before qc_issue_items inside the QC transaction.
+    test("removes an issue release row before the issue line it restricts", async () => {
+        // The fixture caches unit ids; the reset of the test above removed those units, and its cleanup clears the cache.
+        await cleanupItemQcPos();
+        const po = await seedItemOrderedPo([10]);
+        const receipt = await seedItemReceipt(po, { qty: 10 });
+        const tag = crypto.randomUUID().slice(0, 8);
+        await prisma.$transaction(async (tx) => {
+            // LOAN 1, returned 1, released 1: the lot is back to 10 GOOD.
+            const { lot } = await seedItemLot(tx, po, receipt, tag, 0);
+            const issue = await tx.qCIssue.create({ data: {
+                slug: `reset-iss-${tag}`, issue_number: `QCG-RESET-${tag}`, type: "LOAN", purpose: "SAMPLING", status: "RETURNED",
+                qc_warehouse_id: po.qc_warehouse_id, occurred_on: new Date(), recipient_name: "Lab QC",
+                created_by: "reset@test.local", created_by_id: "reset",
+            } });
+            const issueItem = await tx.qCIssueItem.create({ data: {
+                slug: `reset-iss-item-${tag}`, issue_id: issue.id, lot_id: lot.id, qc_warehouse_id: po.qc_warehouse_id,
+                source_condition: "GOOD", issued_qty: 1, returned_qty: 1, released_qty: 1,
+            } });
+            await tx.qCIssueRelease.create({ data: {
+                slug: `reset-rel-${tag}`, issue_id: issue.id, issue_item_id: issueItem.id, qty: 1, reason: "Layak pakai",
+                posting_group_id: crypto.randomUUID(), occurred_on: new Date(), created_by: "reset@test.local", created_by_id: "reset",
+            } });
+        });
+        expect(await prisma.qCIssueRelease.count()).toBe(1);
+
+        await expect(resetDatabase()).resolves.toBeUndefined();
+
+        expect(await prisma.qCIssueRelease.count()).toBe(0);
+        expect(await prisma.qCIssueItem.count()).toBe(0);
+        expect(await prisma.qCIssue.count()).toBe(0);
+        expect(await prisma.qCLot.count()).toBe(0);
+    });
+
     test("removes anchor groups and their items before the raw materials they restrict", async () => {
         const anchor = await prisma.rawMaterial.create({
             data: { barcode: "RESET-ANCHOR", slug: "reset-anchor", name: "Reset anchor", is_others: false },

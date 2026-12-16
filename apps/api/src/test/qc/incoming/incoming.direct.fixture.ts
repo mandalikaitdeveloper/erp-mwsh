@@ -1,108 +1,99 @@
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage, type SupplierCoverageRow } from "../../../lib/purchase-coverage/coverage.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { givePairUnit } from "../../fixtures/pair-unit.js";
-import { day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
-import { jakartaDate, jakartaPeriod, KT_FG_PREFIX, QC_WAREHOUSE_PREFIX, saveShipmentDocuments, seedQcWarehouse, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { itemBalance } from "../../fixtures/transfer.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { cleanupTracking, day, seedItemTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
+import { cleanupShipping } from "../../purchase/tracking/tracking.shipping.fixture.js";
+import { addFgLine, cleanupQcItemFixture, seedMainWarehouses, shipItemPo } from "../qc-item.fixture.js";
+import { cleanupQcIncoming, jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
-// Part B fixtures (BR14–BR20): PO-B has RM-1 (ordered 100 kg) and KT-1 (ordered 50 pcs, a Kertas Tester with the FG pair FG-1).
-// The shipment save sends RM-1 to Gudang RM A and KT-1 to Gudang FG A. Shared by the DIRECT receive and QC suites.
+// S4-2b T11: the part B scenario on ITEM rows (BR13, BR14). Item PO: an RM item (100 ordered, 60 shipped) and an FG item (`KTP-GOR`
+// style, 50 ordered and shipped). The shipment save sends the RM item to the main RM Warehouse W1 and the FG item to the main FG
+// Warehouse F1 (the FG option). `Terima Fisik` posts GOOD at the QC Warehouse Q, never at the destination (BR14); the destination
+// is the target of the later `Penyerahan` (S4-2b T16). The Kertas Tester pair scenario served old rows only and retired (BR28).
+// Shared by the receive and QC suites. Clean up with `cleanupDirectScenario`.
 
-export const DIRECT_WRITER = "direct-receive@test.local";
 export const tag = () => crypto.randomUUID().slice(0, 8);
 
-export const seedWarehouse = (name: string, type: Array<"RAW_MATERIAL" | "FINISH_GOODS">) =>
-    prisma.warehouse.create({
-        data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: `${name} ${tag()}`, type, stock_role: "STANDARD", updated_by: DIRECT_WRITER },
-        select: { id: true, slug: true },
-    });
-
-// A Kertas Tester: the RM gets an active FG pair (handover-to-fg BR2, 1:1). The code keeps the prefix the fixture cleanup removes.
-export const seedKertasTester = async (rmId: string): Promise<string> => {
-    const t = tag();
-    const fg = await prisma.finishGood.create({
-        data: { code: `${KT_FG_PREFIX}${t}`, slug: `${KT_FG_PREFIX}${t}`.toLowerCase(), name: `FG Kertas Tester ${t}`, status: "ACTIVE", updated_by: DIRECT_WRITER },
-        select: { id: true },
-    });
-    await prisma.rawMaterial.update({ where: { id: rmId }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
-    return fg.id;
-};
-
-export const fgBalance = async (fgId: string, locationId: string, condition: "GOOD" | "REJECT" = "GOOD"): Promise<number> => {
-    const row = await prisma.fGStock.findUnique({
-        where: { fg_stock_period_unique: { fg_id: fgId, location_id: locationId, stock_condition: condition, period_month: jakartaPeriod() } },
-        select: { qty: true },
-    });
-    return row?.qty ?? 0;
+/** The cleanup order of every item incoming suite: QC rows, tracking and shipping rows, the item fixture warehouses, then Q again. */
+export const cleanupDirectScenario = async (): Promise<void> => {
+    await cleanupQcIncoming();
+    await cleanupTracking();
+    await cleanupShipping();
+    await cleanupQcItemFixture();
+    await ensureQcWarehouse();
 };
 
 export const seedDirectScenario = async () => {
-    const po: TrackingPoFixture = await seedTrackingPo({ quantities: [100, 50] });
-    const ktFgId = await seedKertasTester(po.rm_ids[1]!);
-    const gudangRmA = await seedWarehouse("Gudang RM A", ["RAW_MATERIAL"]);
-    const gudangRmB = await seedWarehouse("Gudang RM B", ["RAW_MATERIAL"]);
-    const gudangFgA = await seedWarehouse("Gudang FG A", ["FINISH_GOODS"]);
-    const qcWarehouse = await seedQcWarehouse();
-    const shipment = await seedShipment(po, {
-        reference: `SJ-SUP-${tag()}`,
-        shipped_on: day("2026-11-10"),
-        items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }],
+    const warehouses = await seedMainWarehouses();
+    const po = await seedItemTrackingPo({ quantities: [100] });
+    const fgLine = await addFgLine(po, 50);
+    const { incoming: row, outcome } = await shipItemPo(po, {
+        destination: warehouses.w1.slug,
+        items: [
+            { po_item_slug: po.po_item_slugs[0]!, quantity: 60 },
+            { po_item_slug: fgLine.po_item_slug, quantity: 50, destination_warehouse_slug: warehouses.f1.slug },
+        ],
     });
-    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, {
-        destination_warehouse_slug: gudangRmA.slug,
-        sj_number: `SJ-${tag()}`,
-        sj_date: jakartaDate(),
-        destinations: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA.slug }],
-    });
-    const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
-    return { po, ktFgId, gudangRmA, gudangRmB, gudangFgA, qcWarehouse, incoming };
+    await prisma.qCIncoming.update({ where: { id: row.id }, data: { sj_number: `SJ-${tag()}`, sj_date: new Date(`${jakartaDate()}T00:00:00.000Z`) } });
+    const incoming = await incomingService.detail(row.slug, SYSTEM_ACTOR);
+    // Index 0 is the RM item (SHR), index 1 the FG item.
+    const itemIds = [po.item_ids[0]!, fgLine.item_id];
+    const poItemIds = [po.po_item_ids[0]!, fgLine.po_item_id];
+    const poItemSlugs = [po.po_item_slugs[0]!, fgLine.po_item_slug];
+    const shipment = await prisma.purchaseTrackingShipment.findFirstOrThrow({ where: { slug: outcome.shipment.slug } });
+    return { po, fgLine, ...warehouses, qcWarehouse: warehouses.qc, incoming, itemIds, poItemIds, poItemSlugs, shipment };
 };
 export type Scenario = Awaited<ReturnType<typeof seedDirectScenario>>;
 
-/** Receive rows by PO item index; `destination` is the QC change of BR14 (a warehouse slug). */
+/** Receive rows by item index (0 the RM item, 1 the FG item); `destination` is the QC change of BR13 (a main Warehouse slug). */
 export const receiveRequest = (s: Scenario, rows: Array<{ index: number; qty: number; destination?: string }>, key = crypto.randomUUID()) => ({
     expected_version: s.incoming.version,
     expected_po_version: s.incoming.po.version,
     idempotency_key: key,
     received_on: jakartaDate(),
     items: rows.map((row) => ({
-        po_item_slug: s.po.po_item_slugs[row.index]!,
+        po_item_slug: s.poItemSlugs[row.index]!,
         received_qty: row.qty,
         ...(row.destination !== undefined && { destination_warehouse_slug: row.destination }),
     })),
 });
 
-export const movementsOf = (entityId: string, locationId: string) =>
-    prisma.stockMovement.count({ where: { entity_type: { in: ["RM", "FG"] }, entity_id: entityId, location_id: locationId, stock_condition: "GOOD" } });
+/** Count of GOOD movements of one item at one Warehouse in the item ledger. */
+export const movementsOf = (itemId: string, warehouseId: string, condition: "GOOD" | "HOLD" | "REJECT" = "GOOD") =>
+    prisma.itemStockMovement.count({ where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: condition } });
+
+/** The live item balance as a number (a missing row reads as zero). */
+export const qtyAt = async (itemId: string, warehouseId: string, condition: "GOOD" | "HOLD" | "REJECT" = "GOOD"): Promise<number> =>
+    (await itemBalance(itemId, warehouseId, condition)).qty;
 
 export const openQtyOf = async (s: Scenario, index: number): Promise<number> => {
     const rows = await loadSupplierCoverage(prisma, [s.po.po_id]);
-    const row = rows.find((line: SupplierCoverageRow) => line.po_item_id === s.po.po_item_ids[index]);
+    const row = rows.find((line: SupplierCoverageRow) => line.po_item_id === s.poItemIds[index]);
     return Number(row?.open_qty ?? -1);
 };
 
 /**
- * One shipment of 60 kg linked to an AWAITING_RECEIPT incoming (shipment-arrival BR8, BR10, BR20). It is made through the
- * shipment save with a document (BR2). `arrived_on` stays empty until Terima Fisik (BR16), as for a shipment that the
- * migration cleared.
+ * One shipment of 60 (item PO, RM item) linked to an AWAITING_RECEIPT incoming (shipment-arrival BR8, BR10, BR20), made through the
+ * real shipment save with a Surat Jalan file (BR2, S4-2b T8). The ship date, ETA, and SJ date are set on the rows after the save,
+ * because the item save sets the ship date from today (BR39 input is T43). `arrived_on` stays empty until Terima Fisik (BR16).
  */
 export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_date?: Date | null; sj_date?: string } = {}) => {
-    const po: TrackingPoFixture = await seedTrackingPo({ quantities: [100] });
-    const destination = await seedWarehouse("Gudang RM", ["RAW_MATERIAL"]);
-    await seedQcWarehouse();
-    const shipment = await seedShipment(po, {
-        reference: `SJ-SUP-${tag()}`,
-        shipped_on: over.shipped_on === undefined ? day("2026-11-10") : over.shipped_on,
-        ...(over.eta_date !== undefined && { eta_date: over.eta_date }),
-        items: [{ index: 0, qty: 60 }],
+    const warehouses = await seedMainWarehouses();
+    const po = await seedItemTrackingPo({ quantities: [100] });
+    const { incoming: row, outcome } = await shipItemPo(po, { destination: warehouses.w1.slug, items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }] });
+    const shipmentRow = await prisma.purchaseTrackingShipment.findFirstOrThrow({ where: { slug: outcome.shipment.slug }, select: { id: true } });
+    const shipment = await prisma.purchaseTrackingShipment.update({
+        where: { id: shipmentRow.id },
+        data: {
+            shipped_on: over.shipped_on === undefined ? day("2026-11-10") : over.shipped_on,
+            ...(over.eta_date !== undefined && { eta_date: over.eta_date }),
+        },
     });
-    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, {
-        destination_warehouse_slug: destination.slug,
-        sj_number: `SJ-${tag()}`,
-        sj_date: over.sj_date ?? jakartaDate(),
-    });
-    const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
-    return { po, shipment, destination, incoming };
+    await prisma.qCIncoming.update({ where: { id: row.id }, data: { sj_number: `SJ-${tag()}`, sj_date: new Date(`${over.sj_date ?? jakartaDate()}T00:00:00.000Z`) } });
+    const incoming = await incomingService.detail(row.slug, SYSTEM_ACTOR);
+    return { po, shipment, destination: warehouses.w1, warehouses, incoming };
 };
 
 export const receiveLinked = (linked: Awaited<ReturnType<typeof seedLinkedIncoming>>, receivedOn: string, key = crypto.randomUUID()) => ({

@@ -15,7 +15,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
-import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDetailDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
 import { incomingStatusView } from "../incoming-status";
 import { IncomingShipmentHint } from "./incoming-shipment-hint";
@@ -33,6 +33,7 @@ import {
   formatBusinessDate, formatSjDate, formatSjNumber,
 } from "@/features/qc/components/qc-ui";
 import { IncomingLotHistory, IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
+import { IncomingPenyerahanSection } from "./incoming-penyerahan-section";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
@@ -44,7 +45,7 @@ import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 type Dialog = "receive" | "count" | "cancel" | "attach" | "issue" | "sj" | null;
 
 function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLanded, decisionOpen, allowDecision, openDecision, resend }: {
-  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; recovery: DecisionRecovery;
+  incoming: ResponseQCIncomingDetailDTO; listSearch: QueryQCIncomingDTO; recovery: DecisionRecovery;
   receive: ReturnType<typeof useIncomingReceive>;
   // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
   receiveLanded: boolean;
@@ -212,7 +213,10 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
                 <FileText aria-hidden /> Lihat SJ
               </Button>}
             </CardHeader>
-            <CardContent><IncomingLots items={items} direct={direct} /></CardContent>
+            <CardContent className="space-y-5">
+              <IncomingLots items={items} direct={direct} />
+              <IncomingPenyerahanSection rows={incoming.penyerahan} />
+            </CardContent>
           </Card>
           {canIssue && (
             <Button type="button" size="sm" variant="outline" onClick={() => setDialog("issue")}>

@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { Prisma, type ItemType, type MovementEntityType, type StockDomain, type StockOpnameStatus } from "@prisma/client";
+import { Prisma, type ItemType, type MovementEntityType, type StockDomain, type StockOpnameStatus, type WarehouseStockRole } from "@prisma/client";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -26,7 +26,12 @@ export const isActiveStatus = (status: StockOpnameStatus): boolean => (ACTIVE_ST
 export const opnameNotFound = () => new NotFoundError("Stock opname tidak ditemukan");
 export const warehouseNotFound = () => new NotFoundError("Gudang tidak ditemukan");
 export const warehouseInvalid = () =>
-    new BadRequestError("Stock opname hanya untuk gudang STANDARD yang aktif", "STOCK_OPNAME_WAREHOUSE_INVALID");
+    new BadRequestError("Stock opname hanya untuk gudang STANDARD atau Gudang QC yang aktif", "STOCK_OPNAME_WAREHOUSE_INVALID");
+/**
+ * The Warehouse roles an opname accepts: STANDARD, and the QC Warehouse (po-qc-items BR49, S4-2c). The system Warehouse
+ * "Dalam Perjalanan" (IN_TRANSIT) stays refused. At the QC Warehouse the opname counts GOOD only and lists the items with a balance.
+ */
+export const isOpnameWarehouseRole = (role: WarehouseStockRole): boolean => role === "STANDARD" || role === "QC_INCOMING";
 export const statusConflict = (message: string) => new ConflictError(message, "STOCK_OPNAME_STATUS_CONFLICT");
 /** A LEGACY opname refuses the actions that exist for an ITEM opname only (api.md rule 3, A30). No shared error-code list exists (plan decision q). */
 export const domainInvalid = (message: string) => new ConflictError(message, "STOCK_OPNAME_DOMAIN_INVALID");

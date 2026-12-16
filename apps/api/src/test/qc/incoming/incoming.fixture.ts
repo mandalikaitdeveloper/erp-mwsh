@@ -12,6 +12,7 @@ import { cleanupReceiptFixtures, RECEIPT_PREFIX, seedOrderedPo, type OrderedPoFi
 import { cleanupQcRows } from "../qc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 
 // QC Incoming test support: a receivable PO (receipt fixtures) plus QC_INCOMING warehouses.
 export const QC_WAREHOUSE_PREFIX = "qcin-tst-wh-";
@@ -38,19 +39,9 @@ export type QcContext = {
     destination: { id: string; slug: string };
 };
 
-export const seedQcWarehouse = async (tag = crypto.randomUUID().slice(0, 8)): Promise<{ id: string; slug: string }> => {
-    const warehouse = await prisma.warehouse.create({
-        data: {
-            slug: `${QC_WAREHOUSE_PREFIX}${tag}`,
-            name: `QC Incoming ${tag}`,
-            type: ["RAW_MATERIAL"],
-            stock_role: "QC_INCOMING",
-            updated_by: "qc-fixture@test.local",
-        },
-        select: { id: true, slug: true },
-    });
-    return warehouse;
-};
+// Exactly one QC_INCOMING row can exist (BR35, warehouses_one_qc_incoming_key): every call returns that row.
+// A test that needs a second QC Warehouse asserts the refusal instead (S4-2a T8).
+export const seedQcWarehouse = async (): Promise<{ id: string; slug: string }> => ensureQcWarehouse();
 
 /** A receivable LOCAL PO (version 1) and one QC_INCOMING warehouse. */
 export const seedQcContext = async (input: {
@@ -195,7 +186,7 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
 
 /**
  * An incoming WITH a Surat Jalan file, made through the shipment save (plan N4): one shipment of `qty` per PO item, then
- * `saveShipmentDocuments` with S3 faked. The LEGACY fixture path without files stays `incomingService.create` (BR12).
+ * `saveShipmentDocuments` with S3 faked. The LEGACY incoming create service is gone (S4-2b T20, BR12).
  */
 export const createArrivalWithFile = async (
     ctx: QcContext,
@@ -229,7 +220,14 @@ export const createArrivalWithFile = async (
     return { incoming, shipment, arrival };
 };
 
-export const createInput = (ctx: QcContext, overrides: Partial<{
+/** The body of the refused `POST /qc/incoming` (AB5). It reads only these context fields, so an item context (`qc-item.fixture.ts`) fits too. */
+export type CreateInputContext = {
+    po: Pick<QcContext["po"], "po_slug" | "version" | "po_item_slugs">;
+    qcWarehouse: { slug: string };
+    destination: { slug: string };
+};
+
+export const createInput = (ctx: CreateInputContext, overrides: Partial<{
     sj_number: string;
     sj_date: string;
     qc_warehouse_slug: string;

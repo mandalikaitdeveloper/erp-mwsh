@@ -10,16 +10,10 @@ import type {
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, day, seedItemTrackingPo, seedProduction, seedShipment, seedTrackingPo as seedOldRowPo, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
+import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, day, seedItemTrackingPo, seedProduction, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
 
-// Two PO flavors (S4-1 T13): the production writes and the Delivery list use item POs (BR3 hides an old-row PO from them); the
-// shipment save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO), so a `describe` of shipment saves
-// sets the old-row flavor in its own `beforeEach`.
-let seedFlavor: "item" | "old" = "item";
-const seedTrackingPo = (input: Parameters<typeof seedOldRowPo>[0]): Promise<TrackingPoFixture> => (seedFlavor === "item" ? seedItemTrackingPo(input) : seedOldRowPo(input));
-beforeEach(() => { seedFlavor = "item"; });
-const oldRowShipments = () => beforeEach(() => { seedFlavor = "old"; });
+// S4-2b T9: every PO of this file is an item PO (BR3 hides an old-row PO; the shipment save answers 404 for it, BR28).
 
 // bun test --serial src/test/purchase/tracking/tracking.server-dates.test.ts
 // Covers AC50–AC53 and BR35 (termin-tracking S3 amendment B): the system sets the production start, the ATA, and the ship date.
@@ -58,7 +52,7 @@ const setProduction = (po: TrackingPoFixture, body: RequestPurchaseTrackingProdu
     trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, body, WRITER, now);
 /** An item auto-started by a payment on 2027-03-05 with 30 days (ETA 2027-04-04). */
 const seedStarted = async () => {
-    const po = await seedTrackingPo({ quantities: [100] });
+    const po = await seedItemTrackingPo({ quantities: [100] });
     await seedProduction(po, 0, {
         planned_start_date: day("2027-03-05"), actual_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30,
     });
@@ -67,7 +61,7 @@ const seedStarted = async () => {
 
 describe("production start (BR35: AC50)", () => {
     test("AC50: the first save with 30 days on 2027-03-10 sets the start and the actual start to that day and the ETA to 2027-04-09", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const { production: result } = await setProduction(po, production({ production_days: 30 }), at("2027-03-10"));
 
@@ -76,7 +70,7 @@ describe("production start (BR35: AC50)", () => {
     });
 
     test("today is the Jakarta day: 2027-03-01T17:30Z is 2027-03-02 in WIB", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const { production: result } = await setProduction(po, production({ production_days: 30 }), new Date("2027-03-01T17:30:00.000Z"));
 
@@ -84,7 +78,7 @@ describe("production start (BR35: AC50)", () => {
     });
 
     test("a save without days sets no start", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const { production: result } = await setProduction(po, production(), at("2027-03-10"));
 
@@ -100,7 +94,7 @@ describe("production start (BR35: AC50)", () => {
     });
 
     test("a row with a start and an empty actual start takes the start as the actual start", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30 });
 
         const { production: result } = await setProduction(po, production({ expected_revision: 1, production_days: 30, blocker_note: "Tunda" }), at("2027-03-10"));
@@ -152,7 +146,7 @@ describe("Tandai Selesai and Batalkan Selesai (BR35: AC51, A21, A22)", () => {
     });
 
     test("today before the start answers 422 at finished and stores nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         await seedProduction(po, 0, { planned_start_date: day("2027-05-01"), actual_start_date: day("2027-05-01"), planned_finish_date: day("2027-05-31"), production_days: 30 });
 
         await expect(setProduction(po, production({ expected_revision: 1, production_days: 30, finished: true }), at("2027-04-07")))
@@ -176,9 +170,8 @@ describe("Tandai Selesai and Batalkan Selesai (BR35: AC51, A21, A22)", () => {
 });
 
 describe("shipment ship date (BR35: AC53)", () => {
-    oldRowShipments();
     test("AC53: a shipment added on 2027-03-01 with 35 days has ship date 2027-03-01 and ETA 2027-04-05; editing the days later keeps the ship date", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const { shipment } = await createShipmentDoc(po.po_slug, createBody(po, { transit_days: 35 }), WRITER, at("2027-03-01"));
         expect(shipment).toMatchObject({ shipped_on: day("2027-03-01"), eta_date: day("2027-04-05"), transit_days: 35, is_shipped: true });
 
@@ -188,7 +181,7 @@ describe("shipment ship date (BR35: AC53)", () => {
     });
 
     test("the ship date is the Jakarta day: 2027-03-01T17:30Z is 2027-03-02 in WIB", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const { shipment } = await createShipmentDoc(po.po_slug, createBody(po, { transit_days: 35 }), WRITER, new Date("2027-03-01T17:30:00.000Z"));
 
@@ -196,7 +189,7 @@ describe("shipment ship date (BR35: AC53)", () => {
     });
 
     test("a shipment without days is shipped today with an empty ETA", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const { shipment } = await createShipmentDoc(po.po_slug, createBody(po), WRITER, at("2027-03-01"));
 
@@ -204,7 +197,7 @@ describe("shipment ship date (BR35: AC53)", () => {
     });
 
     test("a legacy planned shipment keeps an empty ship date, and days stay refused (422 at transit_days)", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const planned = await seedShipment(po, { items: [{ index: 0, qty: 10 }] });
 
         await expect(updateShipmentDoc(po.po_slug, planned.slug, update(1, { transit_days: 10 }), WRITER, at("2027-03-01")))
@@ -227,7 +220,7 @@ describe("removed date fields answer 422 (BR35: AC52)", () => {
         ["actual_finish_date", "2027-04-07"],
         ["planned_finish_date", "2027-04-04"],
     ])("AC52: a production request with %s answers 422 and stores nothing", async (field, value) => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const response = await send("PUT", `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, { ...production({ production_days: 30 }), [field]: value });
 
@@ -236,12 +229,14 @@ describe("removed date fields answer 422 (BR35: AC52)", () => {
         expect(await changeCount(po.po_id)).toBe(0);
     });
 
-    test("AC52: a shipment create and update with shipped_on answer 422 and store nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+    // BR39 (L234): the shipment part of AC52 (shipped_on refused) is superseded; the ship date rules are in
+    // tracking.ship-date.test.ts (AC59–AC61). `eta_date` stays refused on a shipment request.
+    test("AC52 (BR39): a shipment create and update with eta_date answer 422 and store nothing", async () => {
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2027-01-01"), items: [{ index: 0, qty: 10 }] });
 
-        const created = await send("POST", `/${po.po_slug}/shipments`, { ...createBody(po, { transit_days: 10 }), shipped_on: "2027-03-01" });
-        const updated = await send("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { ...update(1, { note: "x" }), shipped_on: "2027-03-02" });
+        const created = await send("POST", `/${po.po_slug}/shipments`, { ...createBody(po, { transit_days: 10 }), eta_date: "2027-03-01" });
+        const updated = await send("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { ...update(1, { note: "x" }), eta_date: "2027-03-02" });
 
         expect([created.status, updated.status]).toEqual([422, 422]);
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(1);

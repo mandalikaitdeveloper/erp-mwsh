@@ -13,7 +13,7 @@ import {
     seedCountPo,
     seedCoverageWarehouse,
 } from "../../qc/incoming/incoming.coverage.fixture.js";
-import type { TrackingPoFixture } from "../tracking/tracking.fixture.js";
+import type { ItemTrackingPoFixture as TrackingPoFixture } from "../tracking/tracking.fixture.js";
 
 // Receipt flow T6 support: one COUNT incoming of a 1000-unit PO item, 600 arrived and received, 580 counted, then a
 // decision of 550 GOOD and 30 REJECT by DECIDER. The REJECT creates one PENDING follow-up (BR6).

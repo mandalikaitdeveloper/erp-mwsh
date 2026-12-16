@@ -32,14 +32,18 @@ export async function createPerson(prefix: string, key: string, perms: string[])
 export const actorOf = (person: Person): OpnameActor => ({ id: person.id, email: person.email, is_system: false, perms: person.perms });
 export const systemActor: OpnameActor = { id: TEST_SUPERADMIN_ID, email: "superadmin@test.local", is_system: true, perms: [] };
 
-/** Removes the opname rows of the warehouses with `slugPrefix`: item movements of an opname post, corrections, decisions, and lines first. */
+/**
+ * Removes the opname rows of the warehouses with `slugPrefix` and of the one QC Warehouse (BR35, `ensureQcWarehouse`):
+ * item movements of an opname post, corrections, decisions, and lines first.
+ */
 export async function cleanupOpnames(slugPrefix: string): Promise<void> {
-    const where = { stock_opname: { warehouse: { slug: { startsWith: slugPrefix } } } };
+    const warehouse = { OR: [{ slug: { startsWith: slugPrefix } }, { stock_role: "QC_INCOMING" as const }] };
+    const where = { stock_opname: { warehouse } };
     await prisma.itemStockMovement.deleteMany({ where });
     await prisma.stockOpnameCountCorrection.deleteMany({ where });
     await prisma.stockOpnameDecision.deleteMany({ where });
     await prisma.stockOpnameItem.deleteMany({ where });
-    await prisma.stockOpname.deleteMany({ where: { warehouse: { slug: { startsWith: slugPrefix } } } });
+    await prisma.stockOpname.deleteMany({ where: { warehouse } });
 }
 
 export { cleanupRbacFixtures };

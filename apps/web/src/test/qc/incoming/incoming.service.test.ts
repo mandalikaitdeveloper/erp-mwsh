@@ -94,6 +94,35 @@ describe("incomingService reads", () => {
         expect(res.updated_at).toBeInstanceOf(Date);
     });
 
+    // BR29, AC35: an item arrival carries the item identity and no RM or FG identity; the detail adds penyerahan[] (BR40).
+    it("T23 detail reads the item identity of the incoming item and the lot, and penyerahan[], without an RM or FG field", async () => {
+        const item = { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" };
+        const identity = { item, unit: { id: 12, name: "ROLL" }, item_unit_ratio: { n: "500", d: "1" }, item_unit: { id: 3, name: "PCS" }, item_unit_qty: 1500 };
+        const lot = {
+            slug: "lot-1", lot_code: "LOT-0001", version: 2, supplier_batch: null, receipt_item_slug: "rcp-item-1",
+            received_qty: 3, accepted_qty: 3, counted_at: null, good_qty: 3, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0,
+            free_good_qty: 3, permanent_issue_qty: 0, outstanding_loan_qty: 0, counts: [], decisions: [], corrections: [], ...identity,
+        };
+        const penyerahan = {
+            slug: "pyr-a", penyerahan_number: null, status: "DRAFT", destination_kind: "RM", destination_warehouse: null,
+            line_count: 1, submitted_at: null, submitted_by: null,
+        };
+        apiFetchMock.mockResolvedValueOnce({
+            ...wireIncoming,
+            items: [{ slug: "item-1", po_item_slug: "po-item-1", sj_qty: 3, allocated_qty: 0, received_qty: 3, accepted_qty: 3, difference_qty: 0, lots: [lot], ...identity }],
+            penyerahan: [penyerahan],
+        });
+
+        const res = await incomingService.detail("inc-1", () => true);
+
+        const first = res.items?.[0];
+        expect(first).toMatchObject({ item: { sku: "SHR-10" }, unit: { name: "ROLL" }, item_unit: { name: "PCS" }, item_unit_qty: 1500 });
+        expect(first?.lots[0]).toMatchObject({ item: { sku: "SHR-10" }, unit: { name: "ROLL" }, item_unit_qty: 1500 });
+        expect(first).not.toHaveProperty("rm");
+        expect(first?.lots[0]).not.toHaveProperty("paired_fg");
+        expect(res.penyerahan).toEqual([{ ...penyerahan, submitted_at: null }]);
+    });
+
     it("T16 sampling-plans reads the plans of one chosen version with the guard (AC14)", async () => {
         apiFetchMock.mockResolvedValueOnce(samplingPlans);
 

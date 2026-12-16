@@ -4,12 +4,14 @@ import { zDate, zListTake, zQueryNumber, withListWindow } from "../../../lib/bou
 import { zPaginated } from "../../../lib/paginated.js";
 import {
   FGStockBalanceQuantitySchema,
+  RMStockBalanceQuantitySchema,
+  RMStockQuantitySchema,
   StockBusinessDateSchema,
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
 } from "../../../inventory/stock-condition/stock-condition.schema.js";
-import { ITEM_STOCK_DOCUMENT_MAX_LINES, ItemStockLinesSchema, refuseDuplicateItemLines } from "../item-line.schema.js";
+import { ITEM_STOCK_DOCUMENT_MAX_LINES, ItemStockLineSchema, ItemStockLinesSchema, refuseDuplicateItemLines } from "../item-line.schema.js";
 import { ResponseItemStockDisposalAttachmentSchema } from "./disposal-attachment.schema.js";
 
 // Disposal of FG reject stock: a request, a change while waiting, a cancel, and an approval (ADR 0027).
@@ -141,3 +143,55 @@ export const ResponseItemStockDisposalSchema = z.strictObject({
   replayed: z.boolean().optional(),
 });
 export type ResponseItemStockDisposalDTO = z.infer<typeof ResponseItemStockDisposalSchema>;
+
+// ─── RM disposal at the QC Warehouse (S4-2c, po-qc-items BR47, api.md → RM disposal contract) ─────────────
+// The RM schemas extend the unrefined FG bases (L397) and replace the quantity fields: RMStockQuantitySchema for a
+// request (> 0, at most 2 decimals, item unit), RMStockBalanceQuantitySchema for a response. The FG schemas do not change.
+const rmLines = z
+  .array(ItemStockLineSchema.extend({ qty: RMStockQuantitySchema }))
+  .min(1, "Isi minimal satu barang")
+  .max(ITEM_STOCK_DOCUMENT_MAX_LINES, "Maksimal 100 barang");
+
+export const RequestItemStockRmDisposalSchema = RequestItemStockDisposalBaseSchema.extend({ lines: rmLines }).superRefine((value, ctx) => {
+  refuseDuplicateItemLines(value.lines, ctx);
+});
+export type RequestItemStockRmDisposalDTO = z.input<typeof RequestItemStockRmDisposalSchema>;
+
+export const RequestItemStockRmDisposalUpdateSchema = RequestItemStockDisposalUpdateBaseSchema.extend({ lines: rmLines }).superRefine((value, ctx) => {
+  refuseDuplicateItemLines(value.lines, ctx);
+});
+export type RequestItemStockRmDisposalUpdateDTO = z.input<typeof RequestItemStockRmDisposalUpdateSchema>;
+
+export const ResponseItemStockRmDisposalItemOptionSchema = ResponseItemStockDisposalItemOptionSchema.extend({
+  reject_qty: RMStockBalanceQuantitySchema,
+  reject_reserved_qty: RMStockBalanceQuantitySchema,
+  reject_available_qty: RMStockBalanceQuantitySchema,
+});
+export type ResponseItemStockRmDisposalItemOptionDTO = z.infer<typeof ResponseItemStockRmDisposalItemOptionSchema>;
+
+export const ResponseItemStockRmDisposalListItemSchema = ResponseItemStockDisposalListItemSchema.extend({
+  total_qty: RMStockBalanceQuantitySchema,
+});
+export type ResponseItemStockRmDisposalListItemDTO = z.infer<typeof ResponseItemStockRmDisposalListItemSchema>;
+
+export const ResponseItemStockRmDisposalListSchema = zPaginated(ResponseItemStockRmDisposalListItemSchema).strict();
+export type ResponseItemStockRmDisposalListDTO = z.infer<typeof ResponseItemStockRmDisposalListSchema>;
+
+const rmDisposalLine = disposalLine.extend({
+  qty: RMStockBalanceQuantitySchema,
+  reserved_qty: RMStockBalanceQuantitySchema,
+  reject_qty: RMStockBalanceQuantitySchema,
+  reject_reserved_qty: RMStockBalanceQuantitySchema,
+});
+
+export const ResponseItemStockRmDisposalDocumentSchema = ResponseItemStockDisposalDocumentSchema.extend({
+  total_qty: RMStockBalanceQuantitySchema,
+  lines: z.array(rmDisposalLine),
+});
+export type ResponseItemStockRmDisposalDocumentDTO = z.infer<typeof ResponseItemStockRmDisposalDocumentSchema>;
+
+export const ResponseItemStockRmDisposalSchema = z.strictObject({
+  document: ResponseItemStockRmDisposalDocumentSchema,
+  replayed: z.boolean().optional(),
+});
+export type ResponseItemStockRmDisposalDTO = z.infer<typeof ResponseItemStockRmDisposalSchema>;

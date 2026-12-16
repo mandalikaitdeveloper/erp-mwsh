@@ -42,7 +42,8 @@ export function WarehouseSupplyDialog({ open, warehouse, onOpenChange }: Props) 
     }, [open, warehouse.slug]);
 
     const filteredOptions = useMemo(() => (optionsQuery.data?.items ?? []).filter((option) =>
-        option.slug !== warehouse.slug && option.deleted_at == null && option.stock_role === "STANDARD",
+        // BR12: a main Warehouse never receives supply, so it is not offered.
+        option.slug !== warehouse.slug && option.deleted_at == null && option.stock_role === "STANDARD" && option.main_kind == null,
     ).sort((left, right) => left.name.localeCompare(right.name)), [optionsQuery.data, warehouse]);
 
     const fieldName = "supplies_to_warehouse_slugs";

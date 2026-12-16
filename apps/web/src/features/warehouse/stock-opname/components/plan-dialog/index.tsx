@@ -4,7 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { format } from "date-fns";
-import { ClipboardList, Loader2 } from "lucide-react";
+import { AlertTriangle, ClipboardList, Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
     Dialog,
     DialogContent,
@@ -24,7 +25,7 @@ import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { handleApiFormError } from "@/lib/utils/error";
 import { formatQuantity } from "@/lib/utils";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { useWarehouse } from "@/features/warehouse/use.warehouse";
+import { useOpnameWarehouses } from "@/features/warehouse/stock-opname/use.opname-warehouses";
 import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import {
     useActionCreateStockOpnamePlan,
@@ -62,16 +63,8 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
     const createAction = useActionCreateStockOpnamePlan(createSlot);
     const updateAction = useActionUpdateStockOpnamePlan(opname?.slug ?? "", updateSlot);
     const action = isEdit ? updateAction : createAction;
-    const { warehouses, isLoading: warehousesLoading } = useWarehouse(
-        open
-            ? {
-                  stock_role: "STANDARD",
-                  take: 100,
-                  sortBy: "name",
-                  sortOrder: "asc",
-              }
-            : undefined,
-    );
+    // STANDARD Warehouses plus "Gudang QC" (AC63).
+    const { warehouses, isLoading: warehousesLoading, isError: warehousesError, refetch: refetchWarehouses } = useOpnameWarehouses(open);
 
     const initialDate = opname?.scheduled_on ?? todayYmd();
 
@@ -112,7 +105,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         pjSearch.trim() || undefined,
     );
 
-    const standardWarehouses = warehouses?.items ?? [];
+    const standardWarehouses = warehouses;
     const warehouseOptions = useMemo<Option[]>(() => {
         const list = standardWarehouses.map((w) => ({
             value: w.slug,
@@ -238,6 +231,18 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
                             />
                         )}
 
+                        {warehousesError && (
+                            <Alert variant="destructive">
+                                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                                <AlertDescription className="flex items-center justify-between gap-2">
+                                    <span>Daftar gudang gagal dimuat. Gudang QC mungkin tidak tampil. Coba lagi.</span>
+                                    <Button type="button" variant="outline" size="xs" onClick={() => void refetchWarehouses()}>
+                                        Coba lagi
+                                    </Button>
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
                         <SelectForm
                             name="warehouse_slug"
                             control={form.control}
@@ -302,7 +307,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
                                     Kirim Ulang
                                 </Button>
                             ) : (
-                                <Button type="submit" variant="success" disabled={action.isSaving}>
+                                <Button type="submit" variant="success" disabled={action.isSaving || warehousesError}>
                                     {action.isSaving ? (
                                         <>
                                             <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />

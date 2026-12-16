@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getDefaultStore } from "jotai";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
 import type { ReactNode } from "react";
 
 const navigate = vi.fn();
@@ -90,6 +93,7 @@ const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     created_at: new Date("2026-01-01"),
     updated_at: new Date("2026-01-02"),
     deleted_at: null,
+    main_kind: null,
     outlets: [],
 };
 
@@ -172,6 +176,20 @@ describe("WarehouseDetail", () => {
         expect(await screen.findByText("Jl. Industri No. 1")).toBeDefined();
         expect(screen.getByText("-6.2088, 106.8456")).toBeDefined();
         expect(screen.getByText("admin@erp.local")).toBeDefined();
+    });
+
+    it("AC23: Hapus of a main Warehouse answers 409 WAREHOUSE_MAIN_LOCKED with the toast Pindahkan gudang utama dulu", async () => {
+        const store = getDefaultStore();
+        store.set(errorAtom, { message: "", details: [] });
+        vi.mocked(warehouseService.softDelete).mockRejectedValue(new ApiClientError(409, "Konflik", { code: "WAREHOUSE_MAIN_LOCKED", message: "Konflik" }));
+        renderDetail({ ...BASE_WAREHOUSE, main_kind: "FINISH_GOODS" });
+
+        fireEvent.click(await screen.findByRole("button", { name: "Hapus" }));
+        const dialog = await screen.findByRole("dialog", { name: "Hapus gudang Gudang Pusat?" });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Pindahkan gudang utama dulu"));
+        expect(navigate).not.toHaveBeenCalled();
     });
 
     it("shows the empty outlet group on the Jaringan Pasokan tab", async () => {
@@ -321,10 +339,11 @@ describe("WarehouseDetail", () => {
         expect(screen.queryByRole("tab", { name: "Stock Opname" })).toBeNull();
     });
 
-    it("hides the tab Stock Opname for a QC_INCOMING Warehouse (AC29)", async () => {
+    it("shows the tab Stock Opname and hides Transfer Stok for a QC_INCOMING Warehouse (AC63, AC64)", async () => {
         renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" });
         expect(await screen.findByRole("tab", { name: "Jaringan Pasokan" })).toBeDefined();
-        expect(screen.queryByRole("tab", { name: "Stock Opname" })).toBeNull();
+        expect(screen.getByRole("tab", { name: "Stock Opname" })).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Transfer Stok" })).toBeNull();
     });
 
     it("hides the tab Stock Opname without warehouse:opname:read and does not mount its section (AC29)", async () => {

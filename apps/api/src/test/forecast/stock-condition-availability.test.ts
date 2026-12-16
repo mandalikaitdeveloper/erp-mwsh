@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import { updateManualRmForecast, updateSafetyRatioRm } from "../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
+import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { itemPlanningFixture } from "./rm/fixtures/item-planning.fixture.js";
 
 // ST-08: forecast and planning use GOOD on operational (non-QC) warehouses only.
@@ -35,7 +36,7 @@ beforeAll(async () => {
     ids.rm = rm.id;
     ids.rmSlug = rm.slug;
     ids.std = (await prisma.warehouse.create({ data: { slug: "sca-wh-std", name: "SCA Standard", type: ["RAW_MATERIAL"] } })).id;
-    ids.qc = (await prisma.warehouse.create({ data: { slug: "sca-wh-qc", name: "SCA QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
+    ids.qc = (await ensureQcWarehouse()).id;
     await prisma.rMStock.createMany({ data: [
         { rm_id: rm.id, location_id: ids.std, stock_condition: "GOOD", period_month: OCTOBER, qty: new Prisma.Decimal(50) },
         { rm_id: rm.id, location_id: ids.std, stock_condition: "HOLD", period_month: OCTOBER, qty: new Prisma.Decimal(10) },
@@ -85,7 +86,7 @@ describe("RM forecast and planning readers", () => {
             await itemFixture.setStock(item.id, "RM", 50);
             await itemFixture.setStock(item.id, "RM", 10, "HOLD");
             await itemFixture.setStock(item.id, "RM", 5, "REJECT");
-            const qc = await prisma.warehouse.create({ data: { slug: "sca-item-wh-qc", name: "SCA ITEM QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+            const qc = await ensureQcWarehouse();
             await prisma.itemStockBalance.create({ data: { item_id: item.id, item_type: "RM", warehouse_id: qc.id, stock_condition: "GOOD", qty: 20 } });
             await prisma.rMForecast.create({
                 data: { item_id: item.id, item_type: "RM", month: 10, year: 2026, base_forecast: 100, final_forecast: 100, forecast_for: OCTOBER, generated_in: OCTOBER, is_actionable: true, updated_by: ACTOR },

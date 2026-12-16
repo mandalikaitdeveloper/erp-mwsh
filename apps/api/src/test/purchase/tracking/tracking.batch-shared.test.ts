@@ -12,7 +12,7 @@ import {
     summarizeBatches,
     type BatchFacts,
 } from "../../../modules/application/purchase/tracking/production-batch.shared.js";
-import { cleanupTracking, day, seedTrackingPo } from "./tracking.fixture.js";
+import { cleanupTracking, day, seedItemTrackingPo } from "./tracking.fixture.js";
 
 // Rules of the production batches (PB-BR2, PB-BR3, PB-BR5, PB-BR7, PB-BR9) as pure functions, and the recompute of the item level
 // summary row inside a transaction. The pure part needs no database.
@@ -190,7 +190,7 @@ describe("recompute of the item summary row (PB-BR5)", () => {
         });
 
     test("creates the summary row for the first batch and updates it on the next, with a revision that rises", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         await insert(po, { batch_no: 1, quantity: dec(600), planned_start_date: day("2026-12-14"), planned_finish_date: day("2026-12-21"), production_days: 7, stage: "IN_PRODUCTION" });
         const first = await prisma.$transaction((tx) => recomputeItemSummary(tx, { po_id: po.po_id, po_item_id: po.po_item_ids[0]!, email: "buyer@test.local" }));
         expect(first).toMatchObject({ stage: "IN_PRODUCTION", production_days: 7, updated_by: "buyer@test.local" });
@@ -203,7 +203,7 @@ describe("recompute of the item summary row (PB-BR5)", () => {
     });
 
     test("with no batch left the summary row is removed, so the item has no production", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const only = await insert(po, { quantity: dec(1000), planned_start_date: day("2026-12-14") });
         await prisma.$transaction((tx) => recomputeItemSummary(tx, { po_id: po.po_id, po_item_id: po.po_item_ids[0]!, email: "buyer@test.local" }));
         await prisma.purchaseTrackingProductionBatch.delete({ where: { id: only.id } });

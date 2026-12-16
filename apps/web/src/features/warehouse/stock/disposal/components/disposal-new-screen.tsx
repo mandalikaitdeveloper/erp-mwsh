@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useSetAtom } from "jotai";
-import type { ResponseItemStockDisposalDTO } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
+import type { ResponseItemStockDisposalDTO, ResponseItemStockRmDisposalDTO } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,14 @@ import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { adjustOutcomeDescription } from "@/features/warehouse/stock/stock/components/stock-adjust-form";
 import { LeaveGuard } from "./leave-guard";
-import { useItemStockLocations } from "@/features/warehouse/stock/stock/use.stock";
 import { applyDisposalRejection } from "../disposal-errors";
-import { DisposalFormSchema, toDisposalRequest, type DisposalFormValues } from "../disposal-form.schema";
+import { disposalFormSchema, toDisposalRequest, type DisposalFormValues } from "../disposal-form.schema";
 import { validateDisposalSearch } from "../disposal-search";
 import { DISPOSAL_SAVED_MESSAGE } from "../disposal-view";
-import { useActionDisposalFG } from "../use.disposal";
+import { DISPOSAL_PATHS } from "../disposal.labels";
+import type { ItemStockType } from "../disposal.service";
+import { useActionDisposalFG, useActionDisposalRM } from "../use.disposal";
+import { useDisposalLocations } from "../use.disposal-locations";
 import { DisposalForm } from "./disposal-form";
 
 const TOO_MANY_REQUESTS = "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.";
@@ -29,13 +31,20 @@ const TOO_MANY_REQUESTS = "Terlalu banyak permintaan. Tunggu sebentar, lalu coba
  * once (A31), without a confirmation, because the stock does not move until the approval. One hook instance holds one
  * idempotency key per page open (FS10).
  */
-export function DisposalNewScreen() {
+export function DisposalNewScreen({ type = "fg" }: { type?: ItemStockType }) {
+    // One hook per type; only the hook of this type runs, so only one idempotency slot exists.
+    // The key remounts the body on a type change, so the two hooks never mix their order at one position.
+    return type === "rm" ? <DisposalNewBody key="rm" type="rm" useOutcome={useActionDisposalRM} /> : <DisposalNewBody key="fg" type="fg" useOutcome={useActionDisposalFG} />;
+}
+
+function DisposalNewBody({ type, useOutcome }: { type: ItemStockType; useOutcome: typeof useActionDisposalFG }) {
     usePageTitle("Buat Pemusnahan");
     const navigate = useNavigate();
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-    const form = useForm<DisposalFormValues>({ resolver: zodResolver(DisposalFormSchema), defaultValues: { location_slug: "", occurred_on: today, reason: "", notes: "", lines: [] } });
-    const outcome = useActionDisposalFG();
-    const locations = useItemStockLocations("fg");
+    const form = useForm<DisposalFormValues>({ resolver: zodResolver(disposalFormSchema(type)), defaultValues: { location_slug: "", occurred_on: today, reason: "", notes: "", lines: [] } });
+    const outcome = useOutcome();
+    const locations = useDisposalLocations(type);
+    const paths = DISPOSAL_PATHS[type];
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
     const [message, setMessage] = useState<string | null>(null);
@@ -58,11 +67,11 @@ export function DisposalNewScreen() {
         outcome.acknowledge(rejection.key);
     }, [rejection?.key]);
 
-    const finish = (response: ResponseItemStockDisposalDTO) => {
+    const finish = (response: ResponseItemStockDisposalDTO | ResponseItemStockRmDisposalDTO) => {
         setCommitted(true);
         leaving.current = true;
         setNotification({ title: "Pemusnahan", message: DISPOSAL_SAVED_MESSAGE });
-        void navigate({ to: "/warehouse/stock/fg/disposal/$slug", params: { slug: response.document.slug } });
+        void navigate({ to: paths.document, params: { slug: response.document.slug } });
     };
     const save = useSingleFlight(async (values: DisposalFormValues) => {
         if (busy || uncertain) return;
@@ -88,14 +97,14 @@ export function DisposalNewScreen() {
     const locationOptions = (locations.data?.locations ?? []).map((item) => ({ value: item.slug, label: item.name }));
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
-            <Link to="/warehouse/stock/fg/disposal" search={validateDisposalSearch({})} className="text-sm text-primary">Kembali ke Pemusnahan</Link>
+            <Link to={paths.list} search={validateDisposalSearch({})} className="text-sm text-primary">Kembali ke Pemusnahan</Link>
             <h1 className="text-2xl font-bold">Buat Pemusnahan</h1>
             <LeaveGuard shouldBlock={() => !leaving.current && (isDirty || uncertain || outcome.isSaving)} uncertain={uncertain} subject="pemusnahan" />
             <Form methods={form} onSubmit={form.handleSubmit((values) => save(values))} noValidate className="flex flex-col gap-5">
                 {uncertain && (
                     <MutationOutcomeNotice title="Status penyimpanan belum pasti"
                         description={adjustOutcomeDescription(null, outcome.error instanceof ApiClientError && outcome.error.status === 429 ? null : outcome.error)}
-                        actionLabel="Periksa Data" onAction={() => { window.open("/warehouse/stock/fg/disposal", "_blank", "noopener,noreferrer"); }} />
+                        actionLabel="Periksa Data" onAction={() => { window.open(paths.list, "_blank", "noopener,noreferrer"); }} />
                 )}
                 {message && <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>}
                 {outcome.status === "failure" && outcome.error !== null && !(outcome.error instanceof ApiClientError) && (
@@ -105,9 +114,9 @@ export function DisposalNewScreen() {
                     <Alert variant="destructive"><AlertDescription>Daftar gudang gagal dimuat. Coba lagi.
                         <Button type="button" variant="outline" size="sm" onClick={() => void locations.refetch()}>Coba Lagi</Button></AlertDescription></Alert>
                 )}
-                <DisposalForm locations={locationOptions} locationsLoading={locations.isLoading} locationLocked={false} today={today} disabled={uncertain || busy} />
+                <DisposalForm locations={locationOptions} locationsLoading={locations.isLoading} locationLocked={false} today={today} disabled={uncertain || busy} type={type} />
                 <div className="flex justify-end gap-2">
-                    <Button asChild variant="outline"><Link to="/warehouse/stock/fg/disposal" search={validateDisposalSearch({})}>Batal</Link></Button>
+                    <Button asChild variant="outline"><Link to={paths.list} search={validateDisposalSearch({})}>Batal</Link></Button>
                     {uncertain ? (
                         outcome.canResend && <Button type="button" variant="success" disabled={busy} onClick={() => void resend()}>{busy ? "Menyimpan..." : "Kirim Ulang"}</Button>
                     ) : (

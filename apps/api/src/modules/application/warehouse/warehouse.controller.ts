@@ -4,7 +4,7 @@ import { getValidated, hasPerm } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
 import * as warehouseService from "./warehouse.service.js";
 import { resolveWarehouseScope, supplyActivityLines } from "./warehouse.shared.js";
-import type { RequestWarehouseDTO, UpdateWarehouseDTO, QueryWarehouseDTO, ParamWarehouseDTO } from "./warehouse.schema.js";
+import type { RequestWarehouseDTO, RequestWarehouseMainDTO, UpdateWarehouseDTO, QueryWarehouseDTO, ParamWarehouseDTO } from "./warehouse.schema.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const scopeOf = (c: Context) => resolveWarehouseScope(c.get("user") as RequestUser);
@@ -39,7 +39,20 @@ export const updateHandler = async (c: Context) => {
     return sendSuccess(c, data, 200);
 };
 
-export const softDeleteHandler = async (c: Context) => {
+export const setMainHandler = async (c: Context) => {
+    const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
+    const body       = getValidated<RequestWarehouseMainDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { data, previous, changed } = await warehouseService.setMain(slug, body, actorEmail, scopeOf(c));
+    // S02: one row for the new holder and one for the old holder, with the mark before and after. A repeat move writes none.
+    if (changed) {
+        await logActivity(c, "UPDATE", `Warehouse #${slug}: main_kind null -> ${body.main_kind}`);
+        if (previous) await logActivity(c, "UPDATE", `Warehouse #${previous.slug}: main_kind ${body.main_kind} -> null`);
+    }
+    return sendSuccess(c, data, 200);
+};
+
+export const softDeleteHandler =async (c: Context) => {
     const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
     const data       = await warehouseService.softDelete(slug, actorEmail, scopeOf(c));

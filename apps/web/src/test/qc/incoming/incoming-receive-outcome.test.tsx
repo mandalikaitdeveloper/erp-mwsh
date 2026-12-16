@@ -4,7 +4,7 @@ import { Provider } from "jotai";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema, type ResponseQCIncomingDetailDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { ApiClientError } from "@/lib/api";
 import { actAsOwnUserAtom, actAsTokenAtom } from "@/features/auth/auth.store";
@@ -14,7 +14,7 @@ import * as service from "@/features/qc/incoming/incoming.service";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
+import { wireIncoming, wireItemFields } from "../qc.fixtures";
 
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
@@ -42,7 +42,7 @@ const storedSj: ResponseQCAttachmentDTO = {
   deleted_at: null,
 };
 
-const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const awaitingReceipt = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
   sj_number: "SJ-001",
@@ -52,7 +52,8 @@ const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.pa
   items: [{
     slug: "item-1",
     po_item_slug: "po-item-1",
-    rm: { slug: "rm", code: "RM", name: "Bahan", uom: "KG" },
+    ...wireItemFields({ sku: "RM", name: "Bahan", unit: "KG" }),
+    item_unit_qty: 0,
     sj_qty: 100,
     allocated_qty: 100,
     received_qty: 0,
@@ -64,7 +65,7 @@ const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.pa
   attachments: [storedSj],
 });
 
-const received = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+const received = (): ResponseQCIncomingDetailDTO => ResponseQCIncomingDetailSchema.parse({
   ...awaitingReceipt(),
   status: "QUANTITY_CHECK",
   received_on: "2026-12-10",
@@ -90,7 +91,7 @@ function page() {
 }
 
 const dialog = () => within(screen.getByRole("dialog"));
-const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
 const resendButton = () => dialog().getByRole("button", { name: "Kirim Ulang" });
 const openReceive = async () => fireEvent.click(await screen.findByRole("button", { name: "Terima Fisik" }));
 const sjNumberInput = () => dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement;
@@ -170,7 +171,7 @@ describe("FS12-1: receive outcome on the incoming detail page", () => {
     await waitFor(() => expect(isReadOnly()).toBe(false));
     expect(dialog().queryByText(uncertainTitle)).toBeNull();
     expect(sjNumberInput().value).toBe("SJ-001");
-    expect((dialog().getByRole("button", { name: "Terima ke HOLD" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("FS12-1: a lost answer keeps the receive read-only, and Kirim Ulang resends the same key, body, and files", async () => {
@@ -183,7 +184,7 @@ describe("FS12-1: receive outcome on the incoming detail page", () => {
 
     expect(await dialog().findByText(uncertainTitle)).toBeDefined();
     expect(isReadOnly()).toBe(true);
-    expect(dialog().queryByRole("button", { name: "Terima ke HOLD" })).toBeNull();
+    expect(dialog().queryByRole("button", { name: "Terima ke Gudang QC" })).toBeNull();
 
     fireEvent.click(resendButton());
 

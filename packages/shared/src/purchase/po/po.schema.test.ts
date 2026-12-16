@@ -416,7 +416,7 @@ describe("Purchase Order shared contract", () => {
       created_by: "warehouse@test.local", created_at: new Date("2026-08-11T08:00:00.000Z"),
       items: [{
         slug: "receipt-item-a", po_item_slug: "po-item-a",
-        rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+        ...ITEM_LINE_FIELDS,
         type: "RECEIPT" as const,
         qty: 10,
         missing_qty: 2,
@@ -439,6 +439,35 @@ describe("Purchase Order shared contract", () => {
       is_reversible: false,
       created_by: "warehouse@test.local",
     });
+  });
+
+  // S4-2b T32 (BR29, AC35): a receipt row of an item line carries the required item identity and no rm object. The old
+  // receipt endpoints keep rm in purchase/receipt/receipt.schema.ts.
+  test("AC35: a PO detail receipt row carries the item identity without rm", () => {
+    const row = {
+      slug: "receipt-item-i", po_item_slug: "po-item-i", type: "RECEIPT" as const, qty: 3, missing_qty: 0,
+      over_receipt_reason: null, reversal_reason: null, reversal_of_item_slug: null, reversed_by_item_slug: null,
+      is_reversible: false, created_by: "qc@test.local", created_at: new Date("2026-12-15T03:00:00.000Z"),
+      item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" as const },
+      unit: { id: 12, name: "ROLL" }, item_unit_ratio: { n: "500", d: "1" }, item_unit: { id: 3, name: "PCS" }, item_unit_qty: 1500,
+    };
+    const receipt = {
+      slug: "receipt-i", receipt_number: "RCV-202612-0001", type: "RECEIPT" as const, warehouse: { slug: "gudang-qc", name: "Gudang QC" },
+      receipt_date: new Date("2026-12-15T00:00:00.000Z"), original_receipt_slug: null,
+      created_by: "qc@test.local", created_at: new Date("2026-12-15T03:00:00.000Z"), items: [row],
+    };
+    const element = ResponsePurchaseOrderSchema.shape.receipts.unwrap().element;
+    const parsed = element.parse({ ...receipt, items: [{ ...row, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" } }] }).items[0];
+    expect(parsed).not.toHaveProperty("rm");
+    expect("rm" in element.shape.items.element.shape).toBe(false);
+    for (const key of ["item", "unit", "item_unit_ratio", "item_unit", "item_unit_qty"] as const) {
+      const { [key]: _field, ...without } = row;
+      expect(element.safeParse({ ...receipt, items: [without] }).success, key).toBe(false);
+    }
+    expect(parsed?.item.sku).toBe("SHR-10");
+    expect(parsed?.unit).toEqual({ id: 12, name: "ROLL" });
+    expect(parsed?.item_unit_qty).toBe(1500);
+    expect(element.safeParse({ ...receipt, items: [{ ...row, item_unit_ratio: { n: "1.5", d: "1" } }] }).success).toBe(false);
   });
 
   test("parses a full PO detail response with typed timeline", () => {
@@ -1099,7 +1128,7 @@ describe("QC supplier coverage summary on PO responses (additive)", () => {
       warehouse: { slug: "gudang-qc", name: "Gudang QC" }, receipt_date: new Date("2026-10-05T00:00:00.000Z"),
       original_receipt_slug: null, created_by: "qc@test.local", created_at: new Date("2026-10-05T02:00:00.000Z"),
       items: [{
-        slug: "receipt-item-a", po_item_slug: "poi-qc", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "receipt-item-a", po_item_slug: "poi-qc", ...ITEM_LINE_FIELDS,
         type: "RECEIPT" as const, qty: 100, missing_qty: 0, over_receipt_reason: null, reversal_reason: null,
         reversal_of_item_slug: null, reversed_by_item_slug: null, is_reversible: false,
         created_by: "qc@test.local", created_at: new Date("2026-10-05T02:00:00.000Z"),

@@ -198,6 +198,7 @@ describe("Migration 20261016043000_inventory_stock_condition: public schema", ()
       "stock_movements_fg_condition_check",
       "stock_movements_no_return_check",
       "warehouses_in_transit_type_check",
+      "warehouses_main_kind_check",
       "warehouses_opname_tolerance_pct_check",
       "warehouses_qc_incoming_type_check",
     ]);

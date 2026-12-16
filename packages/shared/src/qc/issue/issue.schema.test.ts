@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {
   ParamQCIssueSchema,
+  QC_ISSUE_RELEASE_ERROR_CODE,
   QCIssueSourceConditionSchema,
   QueryQCIssueSchema,
+  RequestQCIssueReleaseReverseSchema,
+  RequestQCIssueReleaseSchema,
   RequestQCIssueSchema,
   ResponseQCIssueListSchema,
   ResponseQCIssueSchema,
@@ -105,8 +108,11 @@ describe("RequestQCIssueSchema", () => {
 const lotReference = {
   slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: null, version: 4,
   incoming_slug: "incoming-a", incoming_number: "QCI-202610-0001", po_slug: "po-a", po_number: "PO-202610-0001",
-  sj_number: "SJ-001", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+  sj_number: "SJ-001",
   qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
+  // S4-2b T32 (BR29, AC35): the item identity is required; item_unit_qty is the lot accepted quantity in the item unit.
+  item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" },
+  unit: { id: 12, name: "ROLL" }, item_unit_ratio: { n: "500", d: "1" }, item_unit: { id: 3, name: "PCS" }, item_unit_qty: 5000,
 };
 
 const issue = {
@@ -124,9 +130,10 @@ describe("ResponseQCIssueSchema", () => {
       ...issue,
       items: [{
         slug: "issue-item-a", lot: lotReference, source_condition: "HOLD",
-        issued_qty: 5, returned_qty: 2, settled_qty: 1, outstanding_qty: 2,
+        issued_qty: 5, returned_qty: 2, settled_qty: 1, outstanding_qty: 2, item_unit_qty: 2500,
         returns: [{ slug: "return-a", qty: 2, notes: null, occurred_on: "2026-10-08", created_by: "qc@test.local", created_at: "2026-10-08T02:00:00.000Z", reversed: false }],
         settlements: [{ slug: "settlement-a", qty: 1, reason: "Habis dipakai", occurred_on: "2026-10-09", created_by: "qc@test.local", created_at: "2026-10-09T02:00:00.000Z", reversed: false }],
+        released_qty: 0, releases: [],
       }],
       corrections: [],
       timeline: [],
@@ -139,15 +146,126 @@ describe("ResponseQCIssueSchema", () => {
   test("still parses a historic item that took REJECT stock", () => {
     const item = {
       slug: "issue-item-r", lot: lotReference, source_condition: "REJECT", issued_qty: 1, returned_qty: 0, settled_qty: 0, outstanding_qty: 0,
-      returns: [], settlements: [],
+      item_unit_qty: 500, returns: [], settlements: [], released_qty: 0, releases: [],
     };
     expect(ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0]?.source_condition).toBe("REJECT");
+  });
+
+  // S4-2b T32 (BR29, AC35): the lot reference carries the required item identity with its item_unit_qty, and the issue line
+  // its own item_unit_qty; the rm object is gone.
+  test("AC35: an item lot reference has no rm object; the issue line shows item_unit_qty", () => {
+    const item = {
+      slug: "issue-item-i", lot: lotReference, source_condition: "GOOD", issued_qty: 1, returned_qty: 0, settled_qty: 0,
+      outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [], released_qty: 0, releases: [],
+    };
+    const parsed = ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0];
+    expect(parsed?.lot).not.toHaveProperty("rm");
+    expect(parsed?.lot.item.sku).toBe("SHR-10");
+    expect(parsed?.lot.item_unit).toEqual({ id: 3, name: "PCS" });
+    expect(parsed?.lot.item_unit_qty).toBe(5000);
+    expect(parsed?.item_unit_qty).toBe(500);
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...item, item_unit_qty: -1 }] }).success).toBe(false);
+  });
+
+  test("T32: the issue line item_unit_qty and the lot reference item fields are required; rm is dropped", () => {
+    const item = {
+      slug: "issue-item-i", lot: lotReference, source_condition: "GOOD", issued_qty: 1, returned_qty: 0, settled_qty: 0,
+      outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [], released_qty: 0, releases: [],
+    };
+    const { item_unit_qty: _qty, ...withoutQty } = item;
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [withoutQty] }).success).toBe(false);
+    for (const key of ["item", "unit", "item_unit_ratio", "item_unit", "item_unit_qty"] as const) {
+      const { [key]: _field, ...lot } = lotReference;
+      expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...item, lot }] }).success, key).toBe(false);
+    }
+    const withRm = { ...item, lot: { ...lotReference, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" } } };
+    expect(ResponseQCIssueSchema.parse({ ...issue, items: [withRm] }).items?.[0]?.lot).not.toHaveProperty("rm");
   });
 
   test("rejects a response without the loan summary or with a negative outstanding quantity", () => {
     const { summary: _summary, ...withoutSummary } = issue;
     expect(ResponseQCIssueSchema.safeParse(withoutSummary).success).toBe(false);
     expect(ResponseQCIssueSchema.safeParse({ ...issue, summary: { ...issue.summary, outstanding_qty: -1 } }).success).toBe(false);
+  });
+});
+
+// S4-2c T4 (BR48, api.md → New endpoints (S4-2)): "Lepas ke Good" and its reversal.
+describe("RequestQCIssueReleaseSchema and RequestQCIssueReleaseReverseSchema (BR48)", () => {
+  const release = { expected_version: 3, idempotency_key: KEY, issue_item_slug: "issue-item-a", qty: 1.25, reason: "Barang layak pakai" };
+
+  test("a release needs the issue line, a quantity above 0 with 2 decimals, a reason, a version, and a key", () => {
+    expect(RequestQCIssueReleaseSchema.safeParse(release).success).toBe(true);
+    for (const field of ["issue_item_slug", "qty", "reason", "expected_version", "idempotency_key"] as const) {
+      const { [field]: _omitted, ...rest } = release;
+      expect(issuePaths(RequestQCIssueReleaseSchema.safeParse(rest)), field).toContain(field);
+    }
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, qty: 0 }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, qty: -1 }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, qty: 1.255 }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, reason: "   " }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, reason: "a\u0000b" }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, issue_item_slug: "" }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, idempotency_key: "not-a-uuid" }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, expected_version: 0 }).success).toBe(false);
+  });
+
+  test("a release refuses server-owned fields", () => {
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, occurred_on: "2026-12-15" }).success).toBe(false);
+    expect(RequestQCIssueReleaseSchema.safeParse({ ...release, created_by: "spoof@test.local" }).success).toBe(false);
+  });
+
+  test("the reversal needs a version, a key, and a reason", () => {
+    const reverse = { expected_version: 4, idempotency_key: KEY, reason: "Salah lepas" };
+    expect(RequestQCIssueReleaseReverseSchema.safeParse(reverse).success).toBe(true);
+    for (const field of ["expected_version", "idempotency_key", "reason"] as const) {
+      const { [field]: _omitted, ...rest } = reverse;
+      expect(issuePaths(RequestQCIssueReleaseReverseSchema.safeParse(rest)), field).toContain(field);
+    }
+    expect(RequestQCIssueReleaseReverseSchema.safeParse({ ...reverse, reason: " " }).success).toBe(false);
+    expect(RequestQCIssueReleaseReverseSchema.safeParse({ ...reverse, qty: 1 }).success).toBe(false);
+  });
+
+  test("the release error codes", () => {
+    expect(QC_ISSUE_RELEASE_ERROR_CODE).toEqual({
+      QC_RELEASE_QTY_INVALID: "QC_RELEASE_QTY_INVALID",
+      QC_RELEASE_ALREADY_REVERSED: "QC_RELEASE_ALREADY_REVERSED",
+      QC_RELEASE_EXISTS: "QC_RELEASE_EXISTS",
+    });
+  });
+});
+
+describe("ResponseQCIssueSchema release fields (BR48, L246)", () => {
+  const line = {
+    slug: "issue-item-a", lot: lotReference, source_condition: "GOOD", issued_qty: 5, returned_qty: 2, settled_qty: 0,
+    outstanding_qty: 3, item_unit_qty: 2500, returns: [], settlements: [], released_qty: 0, releases: [],
+  };
+  // ui.md → Section "Rilis ke Good": releases[] per issue line, as returns[] and settlements[] (items[] is detail only).
+  const releaseRow = {
+    slug: "release-a", qty: 1.5, reason: "Layak pakai", occurred_on: "2026-12-15",
+    created_by: "qc@test.local", created_at: "2026-12-15T02:00:00.000Z",
+    reversed_by: null, reversed_at: null, reverse_reason: null,
+  };
+
+  // S4-2c T21: both tracks fill the release fields, so the final contract makes them required.
+  test("released_qty and releases[] on an issue line are required", () => {
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [line] }).success).toBe(true);
+    for (const key of ["released_qty", "releases"] as const) {
+      const { [key]: _field, ...withoutField } = line;
+      expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [withoutField] }).success, key).toBe(false);
+    }
+    const parsed = ResponseQCIssueSchema.parse({ ...issue, items: [{ ...line, released_qty: 1.5, releases: [releaseRow] }] });
+    expect(parsed.items?.[0]?.released_qty).toBe(1.5);
+    expect(parsed.items?.[0]?.releases?.[0]?.created_at).toBeInstanceOf(Date);
+    expect(parsed.items?.[0]?.releases?.[0]?.reversed_at).toBeNull();
+  });
+
+  test("a reversed release carries its reversal fields; bad quantities fail", () => {
+    const reversed = { ...releaseRow, reversed_by: "qc@test.local", reversed_at: "2026-12-16T02:00:00.000Z", reverse_reason: "Salah" };
+    expect(ResponseQCIssueSchema.parse({ ...issue, items: [{ ...line, releases: [reversed] }] }).items?.[0]?.releases?.[0]?.reversed_at)
+      .toBeInstanceOf(Date);
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...line, released_qty: -1 }] }).success).toBe(false);
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...line, released_qty: 1.255 }] }).success).toBe(false);
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...line, releases: [{ ...releaseRow, qty: 1.255 }] }] }).success).toBe(false);
   });
 });
 

@@ -1,16 +1,20 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
+import { errorAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
 import { WarehouseFormDialog } from "@/features/warehouse/components/warehouse-form-dialog";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 // Radix Checkbox inside a <form> measures itself with ResizeObserver, which jsdom lacks.
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
+const mutations = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn() }));
 vi.mock("@/features/warehouse/use.warehouse", () => ({
     useWarehouseForm: () => ({
-        create: { mutateAsync: vi.fn(), isPending: false },
-        update: { mutateAsync: vi.fn(), isPending: false },
+        create: { mutateAsync: mutations.create, isPending: false },
+        update: { mutateAsync: mutations.update, isPending: false },
     }),
 }));
 
@@ -27,6 +31,7 @@ const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     created_at: new Date("2026-01-01"),
     updated_at: new Date("2026-01-02"),
     deleted_at: null,
+    main_kind: null,
     outlets: [],
 };
 
@@ -39,6 +44,67 @@ function renderEdit(warehouse: ResponseWarehouseDTO) {
 
 afterEach(() => {
     cleanup();
+    vi.clearAllMocks();
+});
+
+describe("WarehouseFormDialog: a main Warehouse keeps its type and role (supply BR13, AC23)", () => {
+    it("AC23: 409 WAREHOUSE_MAIN_LOCKED on a role edit shows the toast Pindahkan gudang utama dulu and keeps the dialog open", async () => {
+        const store = getDefaultStore();
+        store.set(errorAtom, { message: "", details: [] });
+        mutations.update.mockRejectedValue(new ApiClientError(409, "Konflik", { code: "WAREHOUSE_MAIN_LOCKED", message: "Konflik" }));
+        const onOpenChange = vi.fn();
+        render(<WarehouseFormDialog open={true} onOpenChange={onOpenChange} warehouse={{ ...BASE_WAREHOUSE, main_kind: "FINISH_GOODS" }} />);
+        fireEvent.click(screen.getByRole("radio", { name: "QC Incoming" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Pindahkan gudang utama dulu"));
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("AC23: 409 WAREHOUSE_MAIN_LOCKED on a type edit shows the same toast", async () => {
+        const store = getDefaultStore();
+        store.set(errorAtom, { message: "", details: [] });
+        mutations.update.mockRejectedValue(new ApiClientError(409, "Konflik", { code: "WAREHOUSE_MAIN_LOCKED", message: "Konflik" }));
+        render(<WarehouseFormDialog open={true} onOpenChange={vi.fn()} warehouse={{ ...BASE_WAREHOUSE, main_kind: "FINISH_GOODS" }} />);
+        fireEvent.click(screen.getByRole("checkbox", { name: "Raw Material" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "Finished Goods" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Pindahkan gudang utama dulu"));
+    });
+});
+
+const QC_EXISTS_MESSAGE = "Gudang QC sudah ada";
+const qcExistsError = () => new ApiClientError(409, QC_EXISTS_MESSAGE, { code: "WAREHOUSE_QC_INCOMING_EXISTS", message: QC_EXISTS_MESSAGE });
+
+describe("WarehouseFormDialog: one QC Warehouse (po-qc-items BR35, AC47)", () => {
+    it("AC47: 409 WAREHOUSE_QC_INCOMING_EXISTS on a create shows Gudang QC sudah ada under Peran Stok and keeps the dialog open", async () => {
+        mutations.create.mockRejectedValue(qcExistsError());
+        const onOpenChange = vi.fn();
+        render(<WarehouseFormDialog open={true} onOpenChange={onOpenChange} />);
+        fireEvent.change(screen.getByLabelText(/^Nama Gudang/), { target: { value: "Gudang QC Dua" } });
+        fireEvent.click(screen.getByRole("checkbox", { name: "Raw Material" }));
+        fireEvent.click(screen.getByRole("radio", { name: "QC Incoming" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
+
+        const message = await screen.findByText(QC_EXISTS_MESSAGE);
+        const roleGroup = document.getElementById("warehouse-stock-role-label")?.parentElement;
+        expect(roleGroup?.contains(message)).toBe(true);
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("AC47: 409 WAREHOUSE_QC_INCOMING_EXISTS on an edit shows Gudang QC sudah ada under Peran Stok and keeps the dialog open", async () => {
+        mutations.update.mockRejectedValue(qcExistsError());
+        const onOpenChange = vi.fn();
+        render(<WarehouseFormDialog open={true} onOpenChange={onOpenChange} warehouse={BASE_WAREHOUSE} />);
+        fireEvent.click(screen.getByRole("radio", { name: "QC Incoming" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        const message = await screen.findByText(QC_EXISTS_MESSAGE);
+        const roleGroup = document.getElementById("warehouse-stock-role-label")?.parentElement;
+        expect(roleGroup?.contains(message)).toBe(true);
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
 });
 
 describe("WarehouseFormDialog (F6)", () => {

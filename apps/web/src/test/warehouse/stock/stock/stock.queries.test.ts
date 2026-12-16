@@ -84,6 +84,18 @@ describe("item stock query functions", () => {
         expect(vi.mocked(stockService.list).mock.calls).toEqual([]);
     });
 
+    it("keeps the disposal Warehouse lookup apart from the default lookup and sends the purpose", async () => {
+        const plain = itemStockQueries.locations("acc-a", "fg").queryKey;
+        const disposal = itemStockQueries.locations("acc-a", "fg", "disposal").queryKey;
+        expect(disposal).not.toEqual(plain);
+        // The reader of the stock keys skips key[3] "locations"; the purpose key keeps that position.
+        expect(disposal.slice(0, 4)).toEqual(plain);
+        vi.mocked(stockService.locations).mockResolvedValueOnce({ locations: [] });
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await client.query(itemStockQueries.locations("acc-a", "rm", "disposal"));
+        expect(vi.mocked(stockService.locations).mock.calls).toEqual([["rm", "disposal"]]);
+    });
+
     it("runs the Warehouse lookup through the service with the type only", async () => {
         vi.mocked(stockService.locations).mockResolvedValueOnce({ locations: [] });
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

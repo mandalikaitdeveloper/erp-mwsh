@@ -10,6 +10,7 @@ import type {
     ParamItemStockCardDTO,
     QueryItemStockCardDTO,
     QueryItemStockDTO,
+    QueryItemStockLocationsDTO,
     QueryItemStockSummaryDTO,
     RequestItemStockReportDTO,
     RequestItemStockSummaryReportDTO,
@@ -52,7 +53,8 @@ export const createStockHandlers = (itemType: ItemType) => ({
         return sendSuccess(c, data, 200);
     },
     locations: async (c: Context) => {
-        const data = await stockService.locations();
+        const query = getValidated<QueryItemStockLocationsDTO>(c, "query");
+        const data = await stockService.locations(query.purpose);
         c.header("Cache-Control", "no-store");
         return sendSuccess(c, data, 200);
     },

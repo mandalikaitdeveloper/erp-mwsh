@@ -160,6 +160,7 @@ describe("useActionRmItem", () => {
     it.each([
         ["ITEM_HAS_ACTIVE_OPNAME", "Item masih dipakai stock opname yang belum selesai"],
         ["ITEM_HAS_ACTIVE_TRANSFER", "Item masih dipakai transfer stok yang belum selesai"],
+        ["ITEM_HAS_OPEN_PURCHASE", "Item masih dipakai dokumen pembelian yang belum selesai"],
     ])("a refused trash with %s shows the server reason without Coba lagi (W4-F1)", async (code, message) => {
         vi.mocked(rmService.trash).mockRejectedValueOnce(new ApiClientError(409, message, { success: false, code, message }));
         const { result, store } = setup(() => useActionRmItem());

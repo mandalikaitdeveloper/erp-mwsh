@@ -5,6 +5,7 @@ import { redisClient } from "../../../../config/redis.js";
 import { execute, getStatus, preview } from "../../../../modules/application/warehouse/stock/import/import.service.js";
 import { getItemStockImportQueue } from "../../../../modules/application/warehouse/stock/import/queue/item-stock-import.queue.js";
 import { processItemStockImportJob } from "../../../../modules/application/warehouse/stock/import/queue/item-stock-import.worker.js";
+import { demoteQcWarehouse } from "../../../fixtures/qc-warehouse.js";
 import { cleanupItemStock } from "../stock.fixture.js";
 import {
     clearImportRedis,
@@ -188,6 +189,8 @@ describe("worker row checks (AC86 non-race part, AC69, BR43, BR45)", () => {
 
     test("a Warehouse that is not STANDARD fails every row with the Warehouse text (BR45)", async () => {
         const importId = await runImport(ALL_THREE, async () => {
+            // The Warehouse takes the role, so a QC Warehouse of an earlier file of the run gives it up (BR35).
+            await demoteQcWarehouse();
             await prisma.warehouse.update({ where: { id: warehouseId }, data: { stock_role: "QC_INCOMING" } });
         });
 

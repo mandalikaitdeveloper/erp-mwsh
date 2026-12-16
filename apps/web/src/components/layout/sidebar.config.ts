@@ -42,6 +42,7 @@ import {
   Rocket,
   BarChart3,
   ListChecks,
+  Handshake,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { WAREHOUSE_READ_BASE, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
@@ -425,6 +426,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/qc/issue",
         icon: PackageSearch,
         perm: PERMISSIONS.qc.issueRead,
+      },
+      {
+        title: "Penyerahan",
+        url: "/qc/penyerahan",
+        icon: Handshake,
+        perm: PERMISSIONS.qc.penyerahanRead,
       },
       {
         title: "Standar Sampling",

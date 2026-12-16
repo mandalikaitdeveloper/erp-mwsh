@@ -126,12 +126,12 @@ export function permanentDeleteRefusalText(error: unknown, sku: string, noun: st
 }
 
 /**
- * The server reason of a refused Trash (409 ITEM_HAS_ACTIVE_OPNAME or ITEM_HAS_ACTIVE_TRANSFER). The reply names the open
- * opname or transfer, so no retry text follows. Undefined means another error: the caller shows its own text.
+ * The server reason of a refused Trash (409 ITEM_HAS_ACTIVE_OPNAME, ITEM_HAS_ACTIVE_TRANSFER, or ITEM_HAS_OPEN_PURCHASE, AC66). The reply names the open
+ * opname, transfer, or purchase document, so no retry text follows. Undefined means another error: the caller shows its own text.
  */
 export function trashActiveWorkText(error: unknown): string | undefined {
   const code = apiErrorCode(error);
-  if (code !== "ITEM_HAS_ACTIVE_OPNAME" && code !== "ITEM_HAS_ACTIVE_TRANSFER") return undefined;
+  if (code !== "ITEM_HAS_ACTIVE_OPNAME" && code !== "ITEM_HAS_ACTIVE_TRANSFER" && code !== "ITEM_HAS_OPEN_PURCHASE") return undefined;
   return error instanceof ApiClientError ? error.message : undefined;
 }
 

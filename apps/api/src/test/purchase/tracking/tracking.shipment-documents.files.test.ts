@@ -16,8 +16,10 @@ import * as trackingService from "../../../modules/application/purchase/tracking
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import { arrivalLockKey } from "../../../modules/application/qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { fakeS3Storage, pdfFile } from "../../qc/incoming/incoming.fixture.js";
-import { cleanupTracking, day, seedShipment, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupTracking, day, seedShipment, trackingActor, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { seedFinishedPo } from "./tracking.shipping.fixture.js";
 
 // BR37: only a finished item ships, so every PO of this file has its production finished.
@@ -55,12 +57,13 @@ const deleteSpy = spyOn(s3Lib, "deleteObject");
 
 const cleanup = async () => {
     await cleanupTracking();
+    await prisma.warehouse.updateMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX }, main_kind: { not: null } }, data: { main_kind: null } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX } } });
 };
 beforeEach(async () => {
     await cleanup();
     // The incoming needs one active QC_INCOMING warehouse for its QC documents.
-    await createWarehouse("QC_INCOMING", "QC Files base");
+    await ensureQcWarehouse();
     putSpy.mockReset();
     putSpy.mockImplementation(async () => {});
     deleteSpy.mockReset();
@@ -72,8 +75,12 @@ const createWarehouse = async (stockRole: "STANDARD" | "QC_INCOMING", name?: str
     const tag = crypto.randomUUID().slice(0, 8);
     const warehouse = await prisma.warehouse.create({
         data: { slug: `${QC_WAREHOUSE_PREFIX}${tag}`, name: name ?? `Files ${tag}`, type: ["RAW_MATERIAL"], stock_role: stockRole, updated_by: "sdf-fixture@test.local" },
-        select: { slug: true },
+        select: { id: true, slug: true },
     });
+    // The first STANDARD warehouse of a test is the main RM Warehouse, the only destination of an RM item (BR13, BR34).
+    if (stockRole === "STANDARD" && !(await prisma.warehouse.findFirst({ where: { main_kind: "RAW_MATERIAL" }, select: { id: true } }))) {
+        await setMainWarehouse("RAW_MATERIAL", warehouse.id);
+    }
     return warehouse.slug;
 };
 
@@ -176,7 +183,7 @@ describe("the save stores the files with the incoming (AC1, AC5, AB2, BR2)", () 
         const sjOnly = await setup();
 
         await save(packing.po, packing.shipment.slug, { idempotency_key: key(), expected_revision: 1, destination_warehouse_slug: packing.warehouse }, { sj_files: [], packing_list_files: [pdfFile("pl.pdf")] });
-        await save(sjOnly.po, sjOnly.shipment.slug, { idempotency_key: key(), expected_revision: 1, destination_warehouse_slug: sjOnly.warehouse }, { sj_files: [pdfFile("sj.pdf")] });
+        await save(sjOnly.po, sjOnly.shipment.slug, { idempotency_key: key(), expected_revision: 1, destination_warehouse_slug: packing.warehouse }, { sj_files: [pdfFile("sj.pdf")] });
 
         const [packingIncoming] = await incomingsOf(packing.po);
         const [sjIncoming] = await incomingsOf(sjOnly.po);
@@ -383,14 +390,18 @@ describe("a failure after the store deletes every stored object (BR2, T07)", () 
         expect(await prisma.qCAttachment.count()).toBe(0);
     });
 
-    test("a failed transaction (a destination that is not a STANDARD RM warehouse) deletes every stored object and leaves no incoming", async () => {
+    test("a destination that is not the main RM warehouse is refused before any object is stored and leaves no incoming", async () => {
         const { po, shipment } = await setup();
-        const qcWarehouse = await createWarehouse("QC_INCOMING", "QC as destination");
+        // The one QC Warehouse (BR35) as the destination. Since S4-2b (BR13) the destination check runs before the store and
+        // answers QC_DESTINATION_NOT_ALLOWED: an RM item goes to the main RM holder only. The stock-role refusal
+        // WAREHOUSE_STOCK_ROLE_INVALID inside the transaction is replaced (L234); a refusal after the store still removes every
+        // object (the storage failure and the revision tests of this block prove it).
+        const qcWarehouse = (await ensureQcWarehouse()).slug;
 
-        await expect(save(po, shipment.slug, saveBody(qcWarehouse), twoFiles())).rejects.toMatchObject({ statusCode: 422, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
+        await expect(save(po, shipment.slug, saveBody(qcWarehouse), twoFiles())).rejects.toMatchObject({ statusCode: 422, code: "QC_DESTINATION_NOT_ALLOWED" });
 
-        expect(putSpy).toHaveBeenCalledTimes(2);
-        sameKeys(putSpy, deleteSpy);
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(deleteSpy).not.toHaveBeenCalled();
         expect(await incomingsOf(po)).toHaveLength(0);
         expect(await prisma.qCAttachment.count()).toBe(0);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);

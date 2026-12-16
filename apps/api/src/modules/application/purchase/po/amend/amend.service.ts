@@ -19,7 +19,8 @@ import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchas
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
 import { amendRequestKey, findDecisionReplay, storeDecisionRequest } from "../../internal/purchase-request-replay.shared.js";
 import { assertNoActivePoLineForItem } from "../po.service.js";
-import { findUnitLockedLineIds, itemUnitQuantity, purchasableItemSelect, resolveLineRatio, toPurchasableItem, type PurchasableItem } from "../../internal/purchase-order.shared.js";
+import { itemUnitQuantity } from "../../../../../lib/item-unit-quantity.js";
+import { findUnitLockedLineIds, purchasableItemSelect, resolveLineRatio, toPurchasableItem, type PurchasableItem } from "../../internal/purchase-order.shared.js";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
 
 /** BR6, BR8: the unit a line has after the amend, with its frozen ratio. `changed`: the amend moves the line to it (BR24). */

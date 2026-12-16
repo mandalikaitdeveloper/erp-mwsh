@@ -29,7 +29,7 @@ import {
     recomputeItemSummary,
     shippableByBatches,
 } from "./production-batch.shared.js";
-import { lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
+import { lockArrivalShipment, resolveItemArrivalDestinations, resolveItemLines, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {
     arrivalFilesHash,
     checkArrivalFiles,
@@ -54,7 +54,7 @@ import {
     ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
-    TrackingShipmentSaveResultSchema,
+    ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
@@ -81,7 +81,6 @@ import {
     type ResponsePurchaseTrackingRemarkDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
-    type TrackingShipmentSaveResultDTO,
 } from "./tracking.schema.js";
 import {
     arrivalRoomBySlug,
@@ -101,7 +100,6 @@ import {
     toProduction,
     toQty,
     trackingCapabilities,
-    toSavedShipment,
     toShipment,
     type ShipmentAllocation,
     type TrackingFacts,
@@ -182,8 +180,6 @@ const shipmentSelect = {
                 select: {
                     slug: true,
                     ...lineIdentitySelect,
-                    // An old row (the legacy path) keeps its paired FG; an item line has no `rm`.
-                    rm: { select: { paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
                 },
             },
         },
@@ -632,7 +628,7 @@ export const listChanges = async (
 export type ProductionResult = { production: ResponsePurchaseTrackingProductionDTO; replayed: boolean };
 /** `changed` is true when the save wrote a journal row; the activity log follows it (BE-SEC-03). */
 /** The save result may hold old-row lines of the legacy save (N14) until S4-2. */
-export type ShipmentResult = { shipment: TrackingShipmentSaveResultDTO; replayed: boolean; changed: boolean };
+export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean; changed: boolean };
 
 // Local codes: the shared PURCHASE_TRACKING_ERROR_CODE has no arrival entry yet (the contract lock owns that file).
 const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
@@ -641,8 +637,6 @@ const staleRevision = (): ConflictError =>
     new ConflictError("Data PO Tracking sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
 const notEditable = (): ConflictError =>
     new ConflictError("Status Purchase Order tidak mengizinkan perubahan PO Tracking", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
-const itemFlowPending = (): ConflictError =>
-    new ConflictError("Pengiriman PO item belum bisa disimpan sampai alur QC item tersedia (S4-2).", PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING);
 const reasonRequired = (message: string): ValidationError =>
     new ValidationError(message, undefined, 422, PURCHASE_TRACKING_ERROR_CODE.REASON_REQUIRED);
 
@@ -669,7 +663,7 @@ type Command<T> = {
     actor: Actor;
     idempotencyKey: string;
     hash: string;
-    /** BR3: the command refuses a PO with an old line (404). The shipment save does not set it (N14). */
+    /** BR3: the command refuses a PO with an old line (404). Every command sets it since S4-2 (BR28 closed the old-row save). */
     itemLinesOnly?: boolean;
     /** Extra grants of the command, checked after the category scope and before a replay is returned. */
     authorize?: (category: PurchaseOrderCategoryDTO) => void;
@@ -1180,8 +1174,35 @@ const touchesIncoming = (body: ShipmentSaveFields, fileCount: number): boolean =
     body.sj_date !== undefined ||
     (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined);
 
+/** The FG options of a request, each with its request row (`index`) for the error path `items.N.destination_warehouse_slug`. */
 const overridesOf = (items: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug?: string | undefined }>) =>
-    items.flatMap((row) => (row.destination_warehouse_slug === undefined ? [] : [{ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug }]));
+    items.flatMap((row, index) => (row.destination_warehouse_slug === undefined ? [] : [{ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug, index }]));
+
+/**
+ * The FG options of an edit: the stored ones of the incoming, replaced by the ones of the request, for the items that the save
+ * leaves (`finalSlugs`, in the order of the request when it sends items). The pre-check and the transaction use it both.
+ */
+const editedOverrides = (
+    finalSlugs: readonly string[],
+    stored: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug: string }>,
+    requested: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug?: string | undefined }> | undefined,
+) => {
+    const overrides = new Map(stored.map((row) => [row.po_item_slug, row.destination_warehouse_slug]));
+    for (const row of overridesOf(requested ?? [])) overrides.set(row.po_item_slug, row.destination_warehouse_slug);
+    return finalSlugs.flatMap((slug, index) => (overrides.has(slug) ? [{ po_item_slug: slug, destination_warehouse_slug: overrides.get(slug)!, index }] : []));
+};
+
+/**
+ * BR13, BR34, BR35 before any file is stored (S01, X1): Q exists and the destinations name the main Warehouses. It reads without
+ * locks and only refuses what the current state already refuses; the transaction runs the same check under the locks (BE-SEC-02).
+ */
+const precheckDestinations = async (
+    poId: string,
+    input: { slugs: readonly string[]; destination: string; overrides: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug: string; index?: number }> },
+): Promise<void> => {
+    const items = await resolveItemLines(prisma, poId, input.slugs);
+    await resolveItemArrivalDestinations(prisma, { items, destinationSlug: input.destination, overrides: input.overrides });
+};
 
 const fieldRefused = (fields: ReadonlyArray<{ path: string[]; message: string }>): ValidationError =>
     new ValidationError("Validasi gagal", fields.map((field) => ({ code: "custom", ...field })), 422);
@@ -1207,6 +1228,14 @@ const resolveTransit = (stored: TransitState, body: { shipped_on?: string | null
     return { shipped_on, transit_days, eta_date: cleared ? null : stored.eta_date };
 };
 const NO_TRANSIT: TransitState = { shipped_on: null, eta_date: null, transit_days: null };
+
+const SHIP_DATE_AFTER_TODAY = "Tanggal kirim tidak boleh setelah hari ini.";
+const SHIP_DATE_BEFORE_PO = "Tanggal kirim tidak boleh sebelum tanggal PO.";
+/** BR39: a ship date is not after today (Asia/Jakarta) and not before the PO date (`po_date`). 422 at `shipped_on`. */
+const assertShipDateRange = (shippedOn: Date, range: { today: Date; poDate: Date }): void => {
+    if (shippedOn.getTime() > range.today.getTime()) throw fieldRefused([{ path: ["shipped_on"], message: SHIP_DATE_AFTER_TODAY }]);
+    if (shippedOn.getTime() < range.poDate.getTime()) throw fieldRefused([{ path: ["shipped_on"], message: SHIP_DATE_BEFORE_PO }]);
+};
 
 /**
  * BR36 (S3-C): every shipment save leaves at least one active document and a destination warehouse, so every shipment
@@ -1273,9 +1302,10 @@ const prepareShipmentFiles = async (
         }
         throw error;
     }
+    // BR28 (S4-2): the save serves item POs only. A PO with an old line answers 404 here, before any file is read or stored.
     const known = await prisma.purchaseOrder.findFirst({
-        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
-        select: { id: true, supplier: { select: { source: true, is_fragrance: true } }, items: { where: { item_id: { not: null } }, take: 1, select: { id: true } } },
+        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)), ...itemPoOnly },
+        select: { id: true, supplier: { select: { source: true, is_fragrance: true } } },
     });
     if (!known) throw poNotFound();
     const direct = touchesIncoming(body, entries.length);
@@ -1283,9 +1313,6 @@ const prepareShipmentFiles = async (
         ? await prisma.qCIncoming.findFirst({ where: { po_id: known.id, tracking_shipment: { slug: shipmentSlug } }, select: { id: true } })
         : null;
     if (direct || linked) assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
-    // BR22 (S4-1): a save that creates or changes the QC incoming of a PO with item lines waits for S4-2. It runs before the
-    // termin-tracking document checks and before any object is stored: the files below are read and hashed, never stored.
-    if (direct && known.items.length > 0) throw itemFlowPending();
     return { known, read: await readArrivalFiles(entries) };
 };
 
@@ -1304,13 +1331,13 @@ const executeShipmentSave = async (input: {
     read: readonly ArrivalFile[];
     /** Refuses, without locks, what the current state already refuses; the transaction repeats every check (BE-SEC-02). */
     precheck: () => Promise<void>;
-    command: (files: SaveCommandInput) => Command<TrackingShipmentSaveResultDTO>;
-}): Promise<{ result: TrackingShipmentSaveResultDTO; replayed: boolean; changed: boolean }> => {
+    command: (files: SaveCommandInput) => Command<ResponsePurchaseTrackingShipmentDTO>;
+}): Promise<{ result: ResponsePurchaseTrackingShipmentDTO; replayed: boolean; changed: boolean }> => {
     const incomingId = crypto.randomUUID();
     if (input.read.length === 0) return executeCommand(input.command({ stored: [], incomingId }));
     const lookup = async () => {
         const replay = await findStoredResponse(prisma, input.known.id, { actor: input.actor, idempotencyKey: input.idempotencyKey, hash: input.hash });
-        return replay.found ? { result: TrackingShipmentSaveResultSchema.parse(replay.response), replayed: true, changed: false } : undefined;
+        return replay.found ? { result: ResponsePurchaseTrackingShipmentSchema.parse(replay.response), replayed: true, changed: false } : undefined;
     };
     return withArrivalLock(arrivalLockKey(input.known.id, input.actor.id, input.idempotencyKey), {
         settled: lookup,
@@ -1363,7 +1390,7 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         },
     });
     if (!row) return null;
-    // The incoming of a shipment save is a legacy-flow row (BR22): every item names its PO item.
+    // N9: the incoming of a shipment save has item rows only (BR28); each names its PO item through the item relation `po_item`.
     const items = row.items.flatMap(({ po_item, ...item }) => (po_item === null ? [] : [{ ...item, po_item }]));
     const warehouseOf = new Map(items.map((item) => [item.po_item.slug, item.destination_warehouse?.slug]));
     return {
@@ -1372,7 +1399,7 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         sj_number: row.sj_number,
         sj_date: row.sj_date,
         documents: row._count.attachments,
-        // The shipment default: the warehouse of the RM items. A Kertas Tester item keeps its own FG warehouse (BR13).
+        // The shipment default: the warehouse of the RM-kind items. An FG item with the FG option keeps its own FG warehouse (BR13).
         defaultDestination: items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
         warehouseOf,
         fgOverrides: items.flatMap((item) =>
@@ -1394,10 +1421,11 @@ const runCreateShipment = async (
     const sjNumber = trimmedOrNull(body.sj_number) ?? null;
     const { known, read } = await prepareShipmentFiles(poSlug, null, body, actor, files);
     const direct = touchesIncoming(body, read.length);
-    // BR35: the ship date is the day the shipment is created (Asia/Jakarta). A document needs a ship date: a create always has one.
-    const shippedToday = jakartaDay(now);
+    // BR39: the ship date is the sent date, else the day the shipment is created (Asia/Jakarta). A create always has one.
+    const today = jakartaDay(now);
+    const shippedDay = body.shipped_on === undefined ? today : dayOrNull(body.shipped_on) ?? today;
     const hash = hashRequest({
-        action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference,
+        action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
         transit_days: body.transit_days ?? null, items: canonicalItems(body.items), note: note ?? null,
         sj_number: sjNumber, sj_date: body.sj_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
         destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
@@ -1406,24 +1434,29 @@ const runCreateShipment = async (
         known, actor, idempotencyKey: body.idempotency_key, hash, read,
         // The files exist here, so the transaction runs the same two checks with `stored.length > 0`.
         precheck: async () => {
-            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
+            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true, po_date: true } });
             assertEditable(po, { allowCompleted: false, reason: note });
-            resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedToday), transit_days: body.transit_days });
+            assertShipDateRange(shippedDay, { today, poDate: po.po_date });
+            resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedDay), transit_days: body.transit_days });
             assertDocumentFields({ documents: read.length, destination: body.destination_warehouse_slug });
             // BR37 runs before any file is stored: a refused save uploads nothing. The transaction repeats it under the lock.
             await assertProductionFinished(prisma, { items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)), requested: body.items });
+            // BR13, BR34, BR35: Q and the main destinations, before the first object is stored. The destination is set (BR36 check above).
+            await precheckDestinations(known.id, { slugs: body.items.map((row) => row.po_item_slug), destination: body.destination_warehouse_slug!, overrides: overridesOf(body.items) });
         },
         command: ({ stored, incomingId }) => ({
             poSlug,
+            itemLinesOnly: true,
             actor,
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => TrackingShipmentSaveResultSchema.parse(value),
+            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
             run: async (tx, po, identity) => {
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
-                const transit = resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedToday), transit_days: body.transit_days });
+                assertShipDateRange(shippedDay, { today, poDate: po.po_date });
+                const transit = resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedDay), transit_days: body.transit_days });
                 // BR36: every shipment leaves with a document and a destination. BR37: only finished items ship.
                 assertDocumentFields({ documents: stored.length, destination: body.destination_warehouse_slug });
                 const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
@@ -1482,8 +1515,8 @@ const runCreateShipment = async (
 };
 
 /** The save response: the shipment DTO plus whether this save created the incoming (api.md). */
-const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingCreated: boolean): TrackingShipmentSaveResultDTO => ({
-    ...toSavedShipment(po.slug, po.status, row, now),
+const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingCreated: boolean): ResponsePurchaseTrackingShipmentDTO => ({
+    ...toShipment(po.slug, po.status, row, now),
     incoming_created: incomingCreated,
 });
 
@@ -1515,6 +1548,7 @@ const runUpdateShipment = async (
     const hash = hashRequest({
         action: "SHIPMENT_UPDATE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
         transport_method: transport ?? null, reference: reference ?? null, reference_set: reference !== undefined,
+        shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
         transit_days: body.transit_days ?? null, transit_days_set: body.transit_days !== undefined,
         items: canonicalItems(body.items), note: note ?? null,
         sj_number: sjNumber ?? null, sj_number_set: sjNumber !== undefined, sj_date: body.sj_date ?? null, sj_date_set: body.sj_date !== undefined,
@@ -1525,7 +1559,7 @@ const runUpdateShipment = async (
         // The checks of the transaction that need no lock, in the same order and with the same codes. The files exist
         // here, so a received shipment is always refused and a document is always kept (BE-SEC-02).
         precheck: async () => {
-            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
+            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true, po_date: true } });
             if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
             const existing = await prisma.purchaseTrackingShipment.findFirst({
                 where: { slug: shipmentSlug, po_id: known.id },
@@ -1537,29 +1571,41 @@ const runUpdateShipment = async (
             if (body.expected_revision !== existing.revision) throw staleRevision();
             if (existing.arrived_on !== null || (incoming !== null && incoming.status !== "AWAITING_RECEIPT")) throw alreadyReceived();
             const { shipped_on: shippedOn, eta_date: etaDate } = resolveTransit(existing, body);
+            // BR39: a changed ship date stays inside the range; a stored date that this save leaves alone is not checked again.
+            if (body.shipped_on !== undefined && shippedOn !== null && !sameDay(shippedOn, existing.shipped_on)) {
+                assertShipDateRange(shippedOn, { today: jakartaDay(now), poDate: po.po_date });
+            }
             assertDateChangeNote(note, {
                 shippedChanged: !sameDay(shippedOn, existing.shipped_on), shippedBefore: existing.shipped_on,
                 etaChanged: !sameDay(etaDate, existing.eta_date), etaBefore: existing.eta_date,
             });
             // The files exist here: the save leaves the kept documents plus these (BR36).
             assertDocumentFields({ documents: (incoming?.documents ?? 0) + read.length, destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
+            const storedItems = await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: existing.id }, select: { quantity: true, po_item: { select: { slug: true } } } });
             // BR37 before any file is stored: only an item that is new or raised needs a finished batch.
             if (body.items) {
-                const stored = await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: existing.id }, select: { quantity: true, po_item: { select: { slug: true } } } });
                 await assertProductionFinished(prisma, {
                     items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)),
                     requested: body.items,
-                    previous: new Map(stored.map((row) => [row.po_item.slug, row.quantity])),
+                    previous: new Map(storedItems.map((row) => [row.po_item.slug, row.quantity])),
                 });
             }
+            // BR13, BR34, BR35: Q and the main destinations of the items that the save leaves, before the first object is stored.
+            const finalSlugs = body.items ? body.items.map((row) => row.po_item_slug) : storedItems.map((row) => row.po_item.slug);
+            await precheckDestinations(known.id, {
+                slugs: finalSlugs,
+                destination: (body.destination_warehouse_slug ?? incoming?.defaultDestination)!,
+                overrides: editedOverrides(finalSlugs, incoming?.fgOverrides ?? [], body.items),
+            });
         },
         command: ({ stored, incomingId }) => ({
             poSlug,
+            itemLinesOnly: true,
             actor,
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => TrackingShipmentSaveResultSchema.parse(value),
+            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
             run: async (tx, po, identity) => {
                 if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
                 const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });
@@ -1616,6 +1662,10 @@ const runUpdateShipment = async (
                 // status past AWAITING_RECEIPT is the same fact (the sync refuses such an incoming too).
                 if (received && (!sameAllocations || shippedChanged || etaChanged || transitChanged || destinationChanged || sjChanged || stored.length > 0)) {
                     throw alreadyReceived();
+                }
+                // BR39: a changed ship date stays inside the range; a stored date that this save leaves alone is not checked again.
+                if (body.shipped_on !== undefined && shippedOn !== null && shippedChanged) {
+                    assertShipDateRange(shippedOn, { today: jakartaDay(now), poDate: po.po_date });
                 }
                 assertDateChangeNote(note, { shippedChanged, shippedBefore: existing.shipped_on, etaChanged, etaBefore: existing.eta_date });
                 // BR36: a save leaves at least one active document and a destination. A received shipment is locked (BR6): its
@@ -1674,14 +1724,12 @@ const runUpdateShipment = async (
                 const finalItems: Array<{ po_item_slug: string; quantity: Prisma.Decimal }> = body.items
                     ? body.items.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) }))
                     : previousAllocations;
-                const overrides = new Map((incoming?.fgOverrides ?? []).map((row) => [row.po_item_slug, row.destination_warehouse_slug]));
-                for (const row of overridesOf(body.items ?? [])) overrides.set(row.po_item_slug, row.destination_warehouse_slug);
                 const sync = !syncNeeded ? null : await syncShipmentIncoming(tx, {
                     poId: po.id,
                     shipment: { id: existing.id, slug: existing.slug, reference: reference === undefined ? existing.reference : reference },
                     items: finalItems,
                     destination_warehouse_slug: destination!,
-                    destination_overrides: finalItems.flatMap((row) => (overrides.has(row.po_item_slug) ? [{ po_item_slug: row.po_item_slug, destination_warehouse_slug: overrides.get(row.po_item_slug)! }] : [])),
+                    destination_overrides: editedOverrides(finalItems.map((row) => row.po_item_slug), incoming?.fgOverrides ?? [], body.items),
                     sj_number: sjNumber === undefined ? incoming?.sj_number ?? null : sjNumber,
                     sj_date: body.sj_date === undefined ? (incoming?.sj_date ? incoming.sj_date.toISOString().slice(0, 10) : null) : body.sj_date,
                     shipped_on_set: null,

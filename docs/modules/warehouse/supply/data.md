@@ -2,7 +2,8 @@
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. Every item below is implemented
-(plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`).
+(plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`), except the section
+[Main mark (S4-2)](#main-mark-s4-2), which is implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)).
 
 ## Model
 
@@ -66,3 +67,41 @@ Changed models:
   fails BR3 of the transfer.
 - `resetDatabase()` deletes `warehouse_supplies` before `warehouses` (`apps/api/src/test/setup.ts`,
   L144).
+
+## Main mark (S4-2)
+
+Status: implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)), phase P1, migration M1 `warehouse_main_mark_qc_guard`
+([po-qc-items data.md](../../purchase/po-qc-items/data.md)). README BR9–BR13.
+
+Decision: one nullable column `warehouses.main_kind WarehouseType`, not two flags.
+
+| Option | Holds "one mark per Warehouse" (BR9) | Holds "one holder per mark" | Move |
+|---|---|---|---|
+| **`main_kind WarehouseType?` + partial unique (chosen)** | Yes, by the shape: one column has one value | Partial unique on `main_kind` | Clear the old holder, set the new one |
+| `is_main_rm`, `is_main_fg` booleans | Needs a CHECK `NOT (is_main_rm AND is_main_fg)` | Two partial uniques | Same, on two columns |
+
+Reason: the user said a Warehouse is main for one type only ("not both"). One column makes the second mark impossible
+without an extra CHECK, and the type list `WarehouseType` already names the two marks.
+
+| Model (table) | Change | Constraint | Status |
+|---|---|---|---|
+| `Warehouse` (`warehouses`) | `main_kind WarehouseType NULL` (no default; M1 writes no value, BR11) | Partial unique `warehouses_one_main_per_kind_key` on `(main_kind) WHERE main_kind IS NOT NULL` (Prisma `@@unique([main_kind], where: raw(...))`, as `warehouses_one_in_transit_key`, `schema.prisma:932`). CHECK `warehouses_main_kind_check`: `main_kind IS NULL OR (stock_role = 'STANDARD' AND deleted_at IS NULL AND main_kind = ANY("type"))` | implemented ([S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md)) |
+
+The CHECK is the backstop of BR9 and BR13: a soft delete, a role change, or a type removal of a holder fails with
+SQLSTATE 23514 when the service check is missed. The service answers first with 409 `WAREHOUSE_MAIN_LOCKED`
+([api.md](api.md#main-mark-s4-2)).
+
+Data rules (S4-2):
+
+- At most one Warehouse holds each mark, and a Warehouse holds at most one mark (partial unique, column shape).
+- A holder is live, `STANDARD`, and has the type of its mark (CHECK).
+- A holder is never the receiving side of a `warehouse_supplies` row (BR12). A CHECK cannot read another table, so the
+  service checks it under the row locks of both writes ([flow.md](flow.md#main-mark-move-s4-2)).
+- After the first set, a mark has a holder at all times: no endpoint clears a mark without a new holder (BR10).
+- L137 grep: no seed, script, or fixture writes `main_kind` (new column). Test fixtures that need a main Warehouse set
+  it through one helper.
+- `resetDatabase()` deletes Warehouses after their references (`apps/api/src/test/setup.ts:195-199`); the new column
+  needs no new step.
+
+Delete strategy (D11, S4-2): a holder cannot go to the trash (BR13, 409 `WAREHOUSE_MAIN_LOCKED`). A restore brings
+back no mark: M1 allows no mark on a trashed row, so a trashed row has none.

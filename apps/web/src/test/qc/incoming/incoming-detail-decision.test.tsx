@@ -4,7 +4,7 @@ import { Provider } from "jotai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ResponseQCIncomingSchema, type QCSamplingPlanLiveDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingDetailSchema, type QCSamplingPlanLiveDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError } from "@/lib/api";
 import { jotaiStore } from "@/lib/store";
 import { errorAtom, notificationAtom } from "@/shared/store";
@@ -16,7 +16,7 @@ import * as standardService from "@/features/qc/sampling-standard/sampling-stand
 import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
+import { wireIncoming, wireItemFields } from "../qc.fixtures";
 
 vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(),
@@ -40,10 +40,10 @@ const saved = "Keputusan tersimpan. Data terbaru gagal dimuat.";
 const uncertain = "Status penyimpanan belum pasti";
 const originalDetail = service.detail;
 function detail(hold = 150, lot = "LOT-PRIVATE") {
-  return ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [{
-    slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm", code: "RM", name: "Bahan", uom: "Pcs" },
+  return ResponseQCIncomingDetailSchema.parse({ ...wireIncoming, items: [{
+    slug: "item-1", po_item_slug: "po-item-1", ...wireItemFields({ sku: "RM", name: "Bahan", unit: "Pcs" }), item_unit_qty: 150,
     sj_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
-    lots: [{ slug: "lot-1", lot_code: lot, version: 2, supplier_batch: null, receipt_item_slug: "receipt-1", received_qty: 150,
+    lots: [{ ...wireItemFields({ sku: "RM", name: "Bahan", unit: "Pcs" }), item_unit_qty: 150, slug: "lot-1", lot_code: lot, version: 2, supplier_batch: null, receipt_item_slug: "receipt-1", received_qty: 150,
       accepted_qty: 150, counted_at: "2026-10-17T12:00:00.000Z", good_qty: 150 - hold, hold_qty: hold, reject_qty: 0,
       allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
       sampling_plan: hold ? { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ROLL-PRIVATE", plan_key: key } : undefined,

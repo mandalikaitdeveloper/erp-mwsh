@@ -10,7 +10,12 @@ import {
 } from "../../purchase/receipt/receipt.fixtures.js";
 import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { cleanupQcIncoming } from "../../qc/incoming/incoming.fixture.js";
-import { seedCountedLot } from "../../qc/qc-flow.fixture.js";
+import { cleanupQcCoverageWarehouses } from "../../qc/qc.fixture.js";
+import { cleanupQcItemFixture, ledgerAtQ, seedCountedItemLot } from "../../qc/qc-item.fixture.js";
+import { cleanupTracking } from "../../purchase/tracking/tracking.fixture.js";
+import { cleanupShipping } from "../../purchase/tracking/tracking.shipping.fixture.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { fakeS3Storage } from "../../qc/incoming/incoming.fixture.js";
 import { flushRedis } from "../../setup.js";
 import type { RequestUser } from "../../../types/index.js";
 import {
@@ -82,6 +87,8 @@ async function itemQty(itemId: string, warehouseId: string): Promise<number> {
     return row ? Number(row.qty) : 0;
 }
 
+fakeS3Storage();
+
 // Totals of both ledgers. A write that moves the other side changes these numbers.
 async function itemTotals(): Promise<{ qty: number; movements: number }> {
     const [sum, movements] = await Promise.all([
@@ -127,6 +134,10 @@ async function cleanup(): Promise<void> {
     const warehouses = await prisma.warehouse.findMany({ where: { slug: { startsWith: P } }, select: { id: true } });
     const outlets = await prisma.outlet.findMany({ where: { slug: { startsWith: P } }, select: { id: true } });
     await cleanupQcIncoming();
+    await cleanupTracking();
+    await cleanupShipping();
+    await cleanupQcItemFixture();
+    await ensureQcWarehouse();
     await cleanupReceiptFixtures();
     await cleanupIntegrationClients();
     await prisma.outletWarehouse.deleteMany({ where: { outlet: { slug: { startsWith: P } } } });
@@ -171,14 +182,19 @@ describe("AC22: item stock and old FG stock keep separate balances (BR21, BR30, 
         expect(await oldQty(fgId, sbyId)).toBe(12);
     });
 
-    test("a PO receipt and a QC posting leave item stock unchanged and post old stock (AC18, AC22)", async () => {
+    // S4-2b T19 (BR14): the old assertion (a QC posting writes old stock) retired with its rule. A QC posting of an item
+    // lot now writes the item ledger at the QC Warehouse, and the old ledger stays unchanged.
+    test("a QC posting of an item lot posts item stock at Q and leaves old stock unchanged (AC22, BR14)", async () => {
         const itemsBefore = await itemTotals();
         const oldBefore = await oldMovements();
 
-        await seedCountedLot({ qty: 10, good: 6, reject: 2 });
+        const lot = await seedCountedItemLot({ qty: 10, good: 6, reject: 2 });
 
-        expect(await oldMovements()).toBeGreaterThan(oldBefore);
-        expect(await itemTotals()).toEqual(itemsBefore);
+        expect(await oldMovements()).toBe(oldBefore);
+        const itemsAfter = await itemTotals();
+        expect(itemsAfter.movements).toBeGreaterThan(itemsBefore.movements);
+        expect(await ledgerAtQ(lot, "GOOD")).toBeGreaterThan(0);
+        expect(await ledgerAtQ(lot, "REJECT")).toBe(2);
     });
 
     test("a PO receipt refused after the QC cutover and a legacy receipt with its reversal leave item stock unchanged (AC22)", async () => {
@@ -251,6 +267,16 @@ describe("AC39: the Warehouse type keeps its other jobs (BR32)", () => {
     });
 
     test("QC_INCOMING needs the RAW_MATERIAL type; with it the Warehouse is created", async () => {
+        // Only one QC_INCOMING row can exist (BR35). The earlier tests of this file made the one QC Warehouse
+        // through `ensureQcWarehouse`; remove it, so the route creates the only one. The refusal of a second
+        // one (409 WAREHOUSE_QC_INCOMING_EXISTS) is a service rule of the warehouse tests.
+        // S4-2b T19: the item lot of the AC22 case left its receipt at Q, so the item flow rows go first.
+        await cleanupQcIncoming();
+        await cleanupTracking();
+        await cleanupShipping();
+        await cleanupQcItemFixture();
+        await cleanupReceiptFixtures();
+        await cleanupQcCoverageWarehouses();
         const token = await tokenWith(["warehouse:read", "warehouse:create"]);
         const create = (type: "FINISH_GOODS" | "RAW_MATERIAL", name: string) => app.request("/api/app/warehouse", {
             method: "POST",

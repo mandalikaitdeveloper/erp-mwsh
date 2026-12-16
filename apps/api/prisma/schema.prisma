@@ -893,6 +893,9 @@ model Warehouse {
   stock_role           WarehouseStockRole @default(STANDARD)
   // Copied into each new stock opname plan (BR4). CHECK warehouses_opname_tolerance_pct_check, 0 to 100.
   opname_tolerance_pct Decimal            @default(0) @db.Decimal(5, 2)
+  // Main Warehouse mark of one type (docs/modules/warehouse/supply/data.md, Main mark). Only POST /:slug/main writes it.
+  // CHECK warehouses_main_kind_check: a holder is live, STANDARD, and has the type of its mark.
+  main_kind            WarehouseType?
   address              String?
   latitude             Decimal?           @db.Decimal(9, 6)
   longitude            Decimal?           @db.Decimal(9, 6)
@@ -913,6 +916,7 @@ model Warehouse {
   stock_opnames                    StockOpname[]
   qc_handovers_as_source           QCHandover[]     @relation("QCHandoverSourceWarehouse")
   qc_handovers_as_destination      QCHandover[]     @relation("QCHandoverDestinationWarehouse")
+  qc_penyerahan_as_destination     QCPenyerahan[]   @relation("QCPenyerahanDestinationWarehouse")
 
   stock_transfers_as_source      StockTransfer[] @relation("StockTransferSourceWarehouse")
   stock_transfers_as_destination StockTransfer[] @relation("StockTransferDestinationWarehouse")
@@ -930,6 +934,10 @@ model Warehouse {
 
   // At most one system row with the IN_TRANSIT role (ADR 0009).
   @@unique([stock_role], where: raw("stock_role = 'IN_TRANSIT'"), map: "warehouses_one_in_transit_key")
+  // At most one QC Warehouse, live and trashed rows (po-qc-items BR35). M1 runs a DO pre-check before this index.
+  @@unique([stock_role], where: raw("stock_role = 'QC_INCOMING'"), map: "warehouses_one_qc_incoming_key")
+  // At most one holder per main mark (supply BR9).
+  @@unique([main_kind], where: raw("main_kind IS NOT NULL"), map: "warehouses_one_main_per_kind_key")
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
   @@index([updated_at])
@@ -2146,8 +2154,8 @@ model PurchaseOrderItem {
   receipts    PurchaseReceiptItem[]
   changes     PurchaseOrderChange[]
 
-  qc_incoming_items            QCIncomingItem[]                    @relation("QCIncomingItemPOItemRM")
-  qc_incoming_items_by_item    QCIncomingItem[]                    @relation("QCIncomingItemPOItemItem")
+  qc_incoming_items_rm         QCIncomingItem[]                    @relation("QCIncomingItemPOItemRM")
+  qc_incoming_items            QCIncomingItem[]                    @relation("QCIncomingItemPOItemItem")
   receipt_quantity_corrections PurchaseReceiptQuantityCorrection[]
   reject_followups             PurchaseRejectFollowup[]
   tracking_production          PurchaseTrackingProduction?
@@ -2609,26 +2617,31 @@ model PurchaseReceipt {
 }
 
 model PurchaseReceiptItem {
-  id                  String              @id @default(uuid())
-  slug                String              @unique @db.VarChar(255)
-  receipt_id          String
-  po_id               String
-  po_item_id          String
-  type                PurchaseReceiptType
-  qty                 Decimal             @db.Decimal(18, 2)
-  missing_qty         Decimal             @default(0) @db.Decimal(18, 2)
-  over_receipt_reason String?             @db.VarChar(500)
-  reversal_of_item_id String?             @unique
-  reversal_reason     String?             @db.VarChar(500)
-  stock_movement_id   Int?                @unique
-  created_by          String              @db.VarChar(100)
-  created_at          DateTime            @default(now())
+  id                     String              @id @default(uuid())
+  slug                   String              @unique @db.VarChar(255)
+  receipt_id             String
+  po_id                  String
+  po_item_id             String
+  type                   PurchaseReceiptType
+  qty                    Decimal             @db.Decimal(18, 2)
+  missing_qty            Decimal             @default(0) @db.Decimal(18, 2)
+  over_receipt_reason    String?             @db.VarChar(500)
+  reversal_of_item_id    String?             @unique
+  reversal_reason        String?             @db.VarChar(500)
+  stock_movement_id      Int?                @unique
+  // S4-2 item rows: the one item ledger movement of this row (one posting group per row, BR32). CHECK
+  // purchase_receipt_items_movement_one_check (num_nonnulls(stock_movement_id, item_stock_movement_id) <= 1) is
+  // hand-written SQL in the migration (D13).
+  item_stock_movement_id Int?                @unique
+  created_by             String              @db.VarChar(100)
+  created_at             DateTime            @default(now())
 
-  receipt        PurchaseReceipt      @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_receipt_po_id_fkey")
-  po_item        PurchaseOrderItem    @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_po_item_po_id_fkey")
-  reversal_of    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal", fields: [reversal_of_item_id], references: [id], onDelete: Restrict)
-  reversed_by    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal")
-  stock_movement StockMovement?       @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
+  receipt             PurchaseReceipt      @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_receipt_po_id_fkey")
+  po_item             PurchaseOrderItem    @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_po_item_po_id_fkey")
+  reversal_of         PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal", fields: [reversal_of_item_id], references: [id], onDelete: Restrict)
+  reversed_by         PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal")
+  stock_movement      StockMovement?       @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
+  item_stock_movement ItemStockMovement?   @relation(fields: [item_stock_movement_id], references: [id], onDelete: Restrict)
 
   // At most one lot per receipt item (unique qc_lots.receipt_item_id).
   qc_lots                QCLot[]
@@ -3432,6 +3445,19 @@ enum QCAuditEventType {
   HANDOVER_REVERSED
   ATTACHMENT_ADDED
   ATTACHMENT_DELETED
+  // S4-2 Penyerahan (BR43): owner incoming_id, source_type 'QC_PENYERAHAN', source_id, lot_id.
+  PENYERAHAN_POSTED
+  PENYERAHAN_REVERSED
+  // S4-2 release "Lepas ke Good" (BR48, M3): owner issue_id, one event per release and per reversal.
+  ISSUE_RELEASED
+  ISSUE_RELEASE_REVERSED
+}
+
+// S4-2 Penyerahan (po-qc-items data.md, Penyerahan tables): one step, no approval, no cancel (BR40, BR42).
+enum QCPenyerahanStatus {
+  DRAFT
+  POSTED
+  REVERSED
 }
 
 // QC sampling standard (docs/modules/qc/sampling-standard/data.md).
@@ -3510,6 +3536,7 @@ model QCIncoming {
   corrections  QCIncomingCorrection[]
   attachments  QCAttachment[]
   audit_events QCAuditEvent[]
+  penyerahan   QCPenyerahan[]
 
   @@unique([id, po_id])
   // Target of the composite shipment key: the arrival and its shipment stay in one PO.
@@ -3552,13 +3579,13 @@ model QCIncomingItem {
   updated_at               DateTime           @updatedAt
 
   incoming              QCIncoming         @relation(fields: [incoming_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incoming_items_incoming_po_id_fkey")
-  po_item               PurchaseOrderItem? @relation("QCIncomingItemPOItemRM", fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
+  po_item_rm            PurchaseOrderItem? @relation("QCIncomingItemPOItemRM", fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
   // Item rows: the incoming item carries the item of its PO line. MATCH SIMPLE: a NULL item_id skips it.
-  po_item_by_item       PurchaseOrderItem? @relation("QCIncomingItemPOItemItem", fields: [po_item_id, po_id, item_id], references: [id, po_id, item_id], onDelete: Restrict, map: "qc_incoming_items_po_item_item_fkey")
+  po_item               PurchaseOrderItem? @relation("QCIncomingItemPOItemItem", fields: [po_item_id, po_id, item_id], references: [id, po_id, item_id], onDelete: Restrict, map: "qc_incoming_items_po_item_item_fkey")
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
   item                  Item?              @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  lots                  QCLot[]            @relation("QCLotIncomingItemRM")
-  lots_by_item          QCLot[]            @relation("QCLotIncomingItemItem")
+  lots_rm               QCLot[]            @relation("QCLotIncomingItemRM")
+  lots                  QCLot[]            @relation("QCLotIncomingItemItem")
   destination_warehouse Warehouse?         @relation("QCIncomingItemDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
 
   @@unique([incoming_id, po_item_id])
@@ -3607,13 +3634,13 @@ model QCLot {
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
-  incoming              QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
-  incoming_item         QCIncomingItem?     @relation("QCLotIncomingItemRM", fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
+  incoming         QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
+  incoming_item_rm QCIncomingItem?     @relation("QCLotIncomingItemRM", fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
   // Item rows: the lot carries the item of its incoming item. MATCH SIMPLE: a NULL item_id skips it.
-  incoming_item_by_item QCIncomingItem?     @relation("QCLotIncomingItemItem", fields: [incoming_item_id, incoming_id, po_item_id, item_id], references: [id, incoming_id, po_item_id, item_id], onDelete: Restrict, map: "qc_lots_incoming_item_item_fkey")
+  incoming_item    QCIncomingItem?     @relation("QCLotIncomingItemItem", fields: [incoming_item_id, incoming_id, po_item_id, item_id], references: [id, incoming_id, po_item_id, item_id], onDelete: Restrict, map: "qc_lots_incoming_item_item_fkey")
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
-  item                  Item?               @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  receipt_item          PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
+  item             Item?               @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  receipt_item     PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
 
   counts              QCCount[]
   decisions           QCDecision[]
@@ -3621,6 +3648,7 @@ model QCLot {
   reject_followups    PurchaseRejectFollowup[]
   issue_items         QCIssueItem[]
   handover_items      QCHandoverItem[]
+  penyerahan_lines    QCPenyerahanLine[]
   audit_events        QCAuditEvent[]
 
   @@unique([id, incoming_id])
@@ -3850,22 +3878,30 @@ model QCIssue {
 
 // outstanding loan = issued_qty - returned_qty - settled_qty.
 model QCIssueItem {
-  id               String         @id @default(uuid()) @db.Uuid
-  slug             String         @unique @db.VarChar(255)
-  issue_id         String         @db.Uuid
-  lot_id           String         @db.Uuid
-  qc_warehouse_id  String         @db.VarChar(255)
-  source_condition StockCondition
-  issued_qty       Decimal        @db.Decimal(18, 2)
-  returned_qty     Decimal        @default(0) @db.Decimal(18, 2)
-  settled_qty      Decimal        @default(0) @db.Decimal(18, 2)
-  created_at       DateTime       @default(now())
-  updated_at       DateTime       @updatedAt
+  id                       String         @id @default(uuid()) @db.Uuid
+  slug                     String         @unique @db.VarChar(255)
+  issue_id                 String         @db.Uuid
+  lot_id                   String         @db.Uuid
+  qc_warehouse_id          String         @db.VarChar(255)
+  source_condition         StockCondition
+  issued_qty               Decimal        @db.Decimal(18, 2)
+  returned_qty             Decimal        @default(0) @db.Decimal(18, 2)
+  settled_qty              Decimal        @default(0) @db.Decimal(18, 2)
+  // S4-2 item lines: one posting group per issue line (BR32), GOOD to REJECT at the QC Warehouse, and its reversal.
+  // Old rows keep NULL; their group stays on the audit event.
+  posting_group_id         String?        @unique @db.Uuid
+  reverse_posting_group_id String?        @unique @db.Uuid
+  // S4-2 release (BR48, M3): returned quantity released REJECT to GOOD at the QC Warehouse; the release is its only writer.
+  // CHECK qc_issue_items_release_check (released_qty >= 0 AND released_qty <= returned_qty) is hand-written in M3.
+  released_qty             Decimal        @default(0) @db.Decimal(18, 2)
+  created_at               DateTime       @default(now())
+  updated_at               DateTime       @updatedAt
 
   issue       QCIssue            @relation(fields: [issue_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_issue_items_issue_warehouse_fkey")
   lot         QCLot              @relation(fields: [lot_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_issue_items_lot_warehouse_fkey")
   returns     QCReturn[]
   settlements QCLoanSettlement[]
+  releases    QCIssueRelease[]
 
   @@unique([issue_id, lot_id, source_condition])
   @@unique([id, issue_id])
@@ -3881,7 +3917,8 @@ model QCReturn {
   issue_item_id    String   @db.Uuid
   qty              Decimal  @db.Decimal(18, 2)
   notes            String?  @db.VarChar(2000)
-  posting_group_id String   @db.Uuid
+  // Null on an item LOAN return: it posts no stock (BR33). Old rows keep their value.
+  posting_group_id String?  @db.Uuid
   occurred_on      DateTime @db.Date
   created_by       String   @db.VarChar(100)
   created_by_id    String   @db.VarChar(36)
@@ -3898,16 +3935,18 @@ model QCReturn {
 
 // Settles outstanding loan quantity as consumption; QC stock does not change a second time.
 model QCLoanSettlement {
-  id            String   @id @default(uuid()) @db.Uuid
-  slug          String   @unique @db.VarChar(255)
-  issue_id      String   @db.Uuid
-  issue_item_id String   @db.Uuid
-  qty           Decimal  @db.Decimal(18, 2)
-  reason        String   @db.VarChar(500)
-  occurred_on   DateTime @db.Date
-  created_by    String   @db.VarChar(100)
-  created_by_id String   @db.VarChar(36)
-  created_at    DateTime @default(now())
+  id               String   @id @default(uuid()) @db.Uuid
+  slug             String   @unique @db.VarChar(255)
+  issue_id         String   @db.Uuid
+  issue_item_id    String   @db.Uuid
+  qty              Decimal  @db.Decimal(18, 2)
+  reason           String   @db.VarChar(500)
+  // S4-2 item lines: the settlement removes REJECT at the QC Warehouse (BR33). Old rows keep NULL (no stock).
+  posting_group_id String?  @unique @db.Uuid
+  occurred_on      DateTime @db.Date
+  created_by       String   @db.VarChar(100)
+  created_by_id    String   @db.VarChar(36)
+  created_at       DateTime @default(now())
 
   issue_item  QCIssueItem         @relation(fields: [issue_item_id, issue_id], references: [id, issue_id], onDelete: Restrict, map: "qc_loan_settlements_issue_item_fkey")
   corrections QCIssueCorrection[]
@@ -3916,6 +3955,34 @@ model QCLoanSettlement {
   @@index([issue_item_id])
   @@index([issue_id, created_at])
   @@map("qc_loan_settlements")
+}
+
+// S4-2 release "Lepas ke Good" (po-qc-items data.md, BR48, M3): returned LOAN goods from REJECT to GOOD at the QC Warehouse.
+// Item lines only. Never deleted; reversed once, whole, by the reversal fields on the row.
+// CHECKs (M3): qty > 0; reason not blank; reversal fields all null or all set.
+model QCIssueRelease {
+  id                       String    @id @default(uuid()) @db.Uuid
+  slug                     String    @unique @db.VarChar(255)
+  issue_id                 String    @db.Uuid
+  issue_item_id            String    @db.Uuid
+  qty                      Decimal   @db.Decimal(18, 2)
+  reason                   String    @db.VarChar(500)
+  posting_group_id         String    @unique @db.Uuid
+  occurred_on              DateTime  @db.Date
+  created_by               String    @db.VarChar(100)
+  created_by_id            String    @db.VarChar(36)
+  created_at               DateTime  @default(now())
+  reversed_by              String?   @db.VarChar(100)
+  reversed_by_id           String?   @db.VarChar(36)
+  reversed_at              DateTime?
+  reverse_reason           String?   @db.VarChar(500)
+  reverse_posting_group_id String?   @unique @db.Uuid
+
+  issue_item QCIssueItem @relation(fields: [issue_item_id, issue_id], references: [id, issue_id], onDelete: Restrict, map: "qc_issue_releases_issue_item_fkey")
+
+  @@index([issue_item_id])
+  @@index([issue_id, created_at])
+  @@map("qc_issue_releases")
 }
 
 // Reverses the issue, one return, or one settlement, once.
@@ -4015,6 +4082,79 @@ model QCHandoverItem {
   @@index([lot_id])
   @@index([fg_id])
   @@map("qc_handover_items")
+}
+
+// S4-2 Penyerahan: GOOD of item lots from the QC Warehouse of the incoming to the main Warehouse of one type
+// (po-qc-items data.md, Penyerahan tables). The system keeps one DRAFT per incoming and destination type; the submit
+// sets the number and the Warehouse (BR40, BR44); the reverse runs once, whole (BR42). Hand-written SQL in the
+// migration (D13): CHECKs qc_penyerahan_draft_check, qc_penyerahan_submit_check, qc_penyerahan_reversal_check,
+// qc_penyerahan_warehouses_check, qc_penyerahan_version_check; the deferred constraint trigger qc_penyerahan_state_guard;
+// the BEFORE DELETE trigger qc_penyerahan_delete_guard (a POSTED or REVERSED row is never deleted, D11).
+model QCPenyerahan {
+  id                       String             @id @default(uuid()) @db.Uuid
+  slug                     String             @unique @db.VarChar(255)
+  // Null in DRAFT; prefix QCP, set at submit.
+  penyerahan_number        String?            @unique @db.VarChar(30)
+  status                   QCPenyerahanStatus @default(DRAFT)
+  version                  Int                @default(1)
+  incoming_id              String             @db.Uuid
+  // The QC Warehouse of the incoming (FK pair with qc_incomings).
+  qc_warehouse_id          String             @db.VarChar(255)
+  destination_kind         QCDestinationKind
+  // Null in DRAFT; the main Warehouse of the type that the submit posted to (BR44).
+  destination_warehouse_id String?            @db.VarChar(255)
+  submitted_by             String?            @db.VarChar(100)
+  submitted_by_id          String?            @db.VarChar(36)
+  submitted_at             DateTime?
+  reversed_by              String?            @db.VarChar(100)
+  reversed_by_id           String?            @db.VarChar(36)
+  reversed_at              DateTime?
+  reverse_reason           String?            @db.VarChar(500)
+  created_at               DateTime           @default(now())
+  updated_at               DateTime           @updatedAt
+
+  incoming              QCIncoming         @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_penyerahan_incoming_warehouse_fkey")
+  destination_warehouse Warehouse?         @relation("QCPenyerahanDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  lines                 QCPenyerahanLine[]
+
+  // Target of the line key: each line stays on the QC Warehouse of its document.
+  @@unique([id, qc_warehouse_id])
+  // One open DRAFT per QC incoming and destination type (BR40).
+  @@unique([incoming_id, destination_kind], where: raw("status = 'DRAFT'"), map: "qc_penyerahan_one_draft_key")
+  @@index([status, created_at])
+  @@index([incoming_id])
+  @@index([destination_warehouse_id, created_at])
+  @@index([created_at])
+  @@index([penyerahan_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_penyerahan_penyerahan_number_trgm_idx")
+  @@map("qc_penyerahan")
+}
+
+// One lot of a Penyerahan, in the line unit of its PO line. No item, unit, or item-unit quantity is stored: the lot and
+// the PO line carry them (BR8). qty, posting_group_id, and reverse_posting_group_id stay null while the document is a
+// DRAFT. Hand-written SQL (D13): CHECKs qc_penyerahan_lines_qty_check, qc_penyerahan_lines_posting_check,
+// qc_penyerahan_lines_reverse_check; the deferred constraint trigger qc_penyerahan_state_guard checks each line against
+// its header.
+model QCPenyerahanLine {
+  id                       String   @id @default(uuid()) @db.Uuid
+  slug                     String   @unique @db.VarChar(255)
+  penyerahan_id            String   @db.Uuid
+  lot_id                   String   @db.Uuid
+  qc_warehouse_id          String   @db.VarChar(255)
+  // Line unit; null in DRAFT. The submit is its only writer.
+  qty                      Decimal? @db.Decimal(18, 2)
+  // One posting group per line (BR32): GOOD out at the QC Warehouse, GOOD in at the main Warehouse.
+  posting_group_id         String?  @unique @db.Uuid
+  reverse_posting_group_id String?  @unique @db.Uuid
+  created_at               DateTime @default(now())
+  updated_at               DateTime @updatedAt
+
+  // Cascade: a DRAFT line goes with its DRAFT. qc_penyerahan_delete_guard refuses a delete of a posted header.
+  penyerahan QCPenyerahan @relation(fields: [penyerahan_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Cascade, map: "qc_penyerahan_lines_penyerahan_warehouse_fkey")
+  lot        QCLot        @relation(fields: [lot_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_penyerahan_lines_lot_warehouse_fkey")
+
+  @@unique([penyerahan_id, lot_id])
+  @@index([lot_id])
+  @@map("qc_penyerahan_lines")
 }
 
 // Immutable approval record per handover revision and stage, with an actor snapshot and server time.
@@ -4670,6 +4810,9 @@ model ItemStockMovement {
   disposal           ItemStockDisposal?          @relation(fields: [disposal_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   sales_import       ItemStockSalesImport?       @relation(fields: [sales_import_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  // S4-2: the QC receipt row that posted this movement (unique purchase_receipt_items.item_stock_movement_id).
+  purchase_receipt_item PurchaseReceiptItem?
+
   @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
   @@unique([posting_group_id, item_id, outlet_id, stock_condition])
   @@unique([idempotency_scope, idempotency_key])
@@ -4838,7 +4981,8 @@ model ItemStockOutletReturnLine {
   @@map("item_stock_outlet_return_lines")
 }
 
-// Disposal "Pemusnahan" of FG REJECT with approval (item-stock data.md, S7e; README BR70). Never deleted; cancelled or approved.
+// Disposal "Pemusnahan" of REJECT with approval (item-stock data.md, S7e; README BR70). Never deleted; cancelled or approved.
+// S4-2 (po-qc-items data.md, BR47, M3): FG at a STANDARD or the QC Warehouse, RM at the QC Warehouse only (service rule).
 // CHECKs (migration 2): reason not blank; approval fields set only and always when APPROVED; cancel fields only and always when CANCELLED.
 model ItemStockDisposal {
   id                        String                  @id @default(uuid()) @db.Uuid
@@ -4846,6 +4990,8 @@ model ItemStockDisposal {
   document_number           String                  @unique @db.VarChar(30)
   version                   Int                     @default(1)
   status                    ItemStockDisposalStatus @default(WAITING_APPROVAL)
+  // S4-2 (M3): the type of the document; rows before M3 are FG. The composite FK of the lines pins each line to it.
+  item_type                 ItemType                @default(FG)
   warehouse_id              String
   occurred_on               DateTime                @db.Date
   reason                    String                  @db.VarChar(500)
@@ -4870,6 +5016,8 @@ model ItemStockDisposal {
   attachments ItemStockDocumentAttachment[]
 
   @@unique([idempotency_scope, idempotency_key], map: "item_stock_disposals_idempotency_key")
+  // S4-2 (M3): target of the composite FK (disposal_id, item_type) of ItemStockDisposalLine.
+  @@unique([id, item_type])
   @@index([warehouse_id, created_at])
   @@index([status, created_at])
   @@index([created_at])
@@ -4878,8 +5026,9 @@ model ItemStockDisposal {
   @@map("item_stock_disposals")
 }
 
-// One FG item line of a disposal. reserved_qty = qty while WAITING_APPROVAL, 0 after approval or cancel.
-// CHECKs (migration 2): item_type FG, qty > 0 and whole, reserved_qty >= 0, whole, and <= qty.
+// One item line of a disposal. reserved_qty = qty while WAITING_APPROVAL, 0 after approval or cancel.
+// S4-2 (M3): the composite FK (disposal_id, item_type) pins the line type to the document type (replaces the FK on disposal_id).
+// CHECKs (M3 replaces migration 2): qty > 0, whole for FG; reserved_qty >= 0, <= qty, whole for FG. RM keeps 2 decimals (column scale).
 model ItemStockDisposalLine {
   id           String   @id @default(uuid()) @db.Uuid
   disposal_id  String   @db.Uuid
@@ -4890,7 +5039,7 @@ model ItemStockDisposalLine {
   created_at   DateTime @default(now())
   updated_at   DateTime @updatedAt
 
-  disposal ItemStockDisposal @relation(fields: [disposal_id], references: [id], onDelete: Cascade)
+  disposal ItemStockDisposal @relation(fields: [disposal_id, item_type], references: [id, item_type], onDelete: Cascade)
   item     Item              @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([disposal_id, item_id])

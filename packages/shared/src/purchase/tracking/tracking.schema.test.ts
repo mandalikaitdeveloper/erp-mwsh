@@ -800,8 +800,8 @@ describe("S4-1: item identity on tracking rows", () => {
     for (const key of ["rm_code", "rm_name", "paired_fg"]) expect(shipment).not.toHaveProperty(key);
   });
 
-  test("names the BR22 error code QC_ITEM_FLOW_PENDING", () => {
-    expect(PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING).toBe("QC_ITEM_FLOW_PENDING");
+  test("S4-2b T32 (BR27): the BR22 error code QC_ITEM_FLOW_PENDING is retired", () => {
+    expect("QC_ITEM_FLOW_PENDING" in PURCHASE_TRACKING_ERROR_CODE).toBe(false);
   });
 });
 
@@ -997,11 +997,18 @@ describe("S3 amendment B: requests without client dates (BR35, AC52, T53)", () =
     }
   });
 
-  test("AC52: the shipment requests refuse shipped_on", () => {
-    const update = { idempotency_key: KEY, expected_revision: 1, transit_days: 10 };
-    for (const value of ["2027-03-01", null]) {
+  test("AC59 (BR39, supersedes the AC52 refusal): the shipment requests take an optional business-day shipped_on", () => {
+    const update = { idempotency_key: KEY, expected_revision: 1 };
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, shipped_on: "2027-03-05" }).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse({ ...shipment, shipped_on: "2027-03-05" }).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse(shipment).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, shipped_on: "2027-03-07" }).success).toBe(true);
+  });
+
+  test("AC60 (BR39): shipped_on refuses null and a value that is not a business day", () => {
+    const update = { idempotency_key: KEY, expected_revision: 1 };
+    for (const value of [null, "2027-13-01", "05/03/2027", ""]) {
       expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, shipped_on: value }).success).toBe(false);
-      expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse({ ...shipment, shipped_on: value }).success).toBe(false);
       expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, shipped_on: value }).success).toBe(false);
     }
   });

@@ -265,6 +265,7 @@ describe("PUT /warehouse/:slug/outlet-supplies: success and activity log", () =>
         expect(res.status).toBe(200);
         const parsed = ResponseWarehouseSchema.safeParse((await res.json() as { data: unknown }).data);
         expect(parsed.success).toBe(true);
+        expect(parsed.data?.main_kind).toBeNull();
         expect(parsed.data?.outlets?.map((o) => [o.slug, o.priority])).toEqual([[o1.slug, 1], [o2.slug, 3]]);
         expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`, `${PREFIX}sby:3`]);
 

@@ -4,6 +4,8 @@ import * as countService from "../../../modules/application/warehouse/stock-opna
 import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import { COUNT_CSV_MAX_BYTES, parseCountedQty } from "../../../modules/application/warehouse/stock-opname/count/count-csv.utils.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, month, systemActor, type Person } from "./fixtures.js";
 
 const PREFIX = "socn";
@@ -32,7 +34,7 @@ beforeAll(async () => {
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.fgWh = (await prisma.warehouse.create({ data: { slug: `${WH}fg`, name: "SOCN FG", type: ["FINISH_GOODS"] } })).id;
     ids.rmWh = (await prisma.warehouse.create({ data: { slug: `${WH}rm`, name: "SOCN RM", type: ["RAW_MATERIAL"] } })).id;
-    ids.qcWh = (await prisma.warehouse.create({ data: { slug: `${WH}qc`, name: "SOCN QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
+    ids.qcWh = (await ensureQcWarehouse()).id;
     ids.f1 = (await prisma.finishGood.create({ data: { code: "SOCN-F1", slug: "socn-f1", name: "Fiksi Satu" } })).id;
     ids.f2 = (await prisma.finishGood.create({ data: { code: "SOCN-F2", slug: "socn-f2", name: "Fiksi Dua" } })).id;
     ids.f3 = (await prisma.finishGood.create({ data: { code: "SOCN-F3", slug: "socn-f3", name: "Fiksi Tiga" } })).id;
@@ -143,13 +145,19 @@ describe("start (BR6-BR9)", () => {
     expect(await prisma.stockOpnameItem.count({ where: { stock_opname_id: second.id } })).toBe(0);
   });
 
-  test("answers 409 for a status other than PLANNED, 404 outside the scope, and 400 for a QC_INCOMING Warehouse", async () => {
+  // S4-2c (BR49): the QC Warehouse is accepted now; only the system Warehouse "Dalam Perjalanan" stays refused.
+  test("answers 409 for a status other than PLANNED, 404 outside the scope, and 400 for the IN_TRANSIT Warehouse", async () => {
     const counting = await plan({ status: "COUNTING" });
-    const planned = await plan({ warehouseId: ids.qcWh });
+    const transit = await ensureSystemWarehouse();
+    const planned = await plan({ warehouseId: transit.id });
 
-    await expect(countService.start(counting.slug, pj(), all, NOV20)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
-    await expect(countService.start(counting.slug, pj(), { all: false, slugs: [`${WH}rm`] }, NOV20)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(countService.start(planned.slug, pj(), all, NOV20)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
+    try {
+      await expect(countService.start(counting.slug, pj(), all, NOV20)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
+      await expect(countService.start(counting.slug, pj(), { all: false, slugs: [`${WH}rm`] }, NOV20)).rejects.toMatchObject({ statusCode: 404 });
+      await expect(countService.start(planned.slug, pj(), all, NOV20)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
+    } finally {
+      await prisma.stockOpname.delete({ where: { id: planned.id } });
+    }
   });
 });
 

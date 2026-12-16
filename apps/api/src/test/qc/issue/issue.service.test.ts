@@ -5,13 +5,17 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
 import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
-import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
-import { seedLotInCategory } from "../qc-category.fixture.js";
-import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
+import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupDirectScenario } from "../incoming/incoming.direct.fixture.js";
+import { ledgerAtQ, lotState, seedCountedItemLot, type CountedItemLot as CountedLot } from "../qc-item.fixture.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+// S4-2b T15: the goods issue suite moves from old-row lots (RM key, RM HOLD ledger) to item lots at the QC Warehouse Q. The
+// lot columns and the response assertions stay. The item ledger holds no HOLD at Q (an undecided lot is GOOD there), so the old
+// `holdOf` ledger assertions read GOOD at Q (BR33). Retired clause (L234): "a return goes to HOLD in the ledger" proved the RM HOLD
+// balance; a return moves no stock in the item ledger (AC42), so the cases assert that GOOD and REJECT stay.
+beforeEach(cleanupDirectScenario);
+afterEach(cleanupDirectScenario);
 
 const issueInput = (lot: CountedLot, input: { type: "CONSUMPTION" | "LOAN"; qty: number; condition?: "GOOD" | "HOLD" | "REJECT"; version?: number; key?: string }) => ({
     type: input.type,
@@ -23,11 +27,12 @@ const issueInput = (lot: CountedLot, input: { type: "CONSUMPTION" | "LOAN"; qty:
     items: [{ lot_slug: lot.lotSlug, expected_lot_version: input.version ?? 2, source_condition: input.condition ?? "HOLD", qty: input.qty }],
 });
 
-const holdOf = (lot: CountedLot) => balanceOf(lot.ctx.po.rm_ids[0]!, lot.ctx.qcWarehouse.id, "HOLD", jakartaPeriod());
+/** GOOD at Q in the item ledger: the old HOLD balance of an undecided lot lives here (no HOLD at Q). */
+const holdOf = (lot: CountedLot) => ledgerAtQ(lot, "GOOD");
 
 describe("Goods Issue CONSUMPTION (QC-10)", () => {
     test("sampling 2 of a PO that received 100 lowers QC stock and keeps the PO RECEIVED", async () => {
-        const lot = await seedCountedLot({ qty: 100 });
+        const lot = await seedCountedItemLot({ qty: 100 });
         const { issue, replayed } = await issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 2 }), SYSTEM_ACTOR);
         expect(replayed).toBe(false);
         expect(issue).toMatchObject({ type: "CONSUMPTION", purpose: "SAMPLING", status: "POSTED", version: 1, reason: "Sampel uji" });
@@ -45,7 +50,7 @@ describe("Goods Issue CONSUMPTION (QC-10)", () => {
     });
 
     test("an issue cannot exceed the free balance or use a lot that is not counted yet", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         await expect(issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 11 }), SYSTEM_ACTOR)).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT", statusCode: 400 });
         await expect(issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 1, version: 1 }), SYSTEM_ACTOR)).rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
         // Reverse the count: the lot is in quantity check again (spec A3: issue after the count).
@@ -58,7 +63,7 @@ describe("Goods Issue CONSUMPTION (QC-10)", () => {
     });
 
     test("GOOD that is allocated is not free for an issue (QC-14)", async () => {
-        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const lot = await seedCountedItemLot({ qty: 10, good: 10 });
         // An allocation reserves 8 GOOD (written directly).
         await prisma.qCLot.update({ where: { id: lot.lotId }, data: { allocated_good_qty: 8 } });
         await expect(issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 3, condition: "GOOD", version: 3 }), SYSTEM_ACTOR))
@@ -70,7 +75,7 @@ describe("Goods Issue CONSUMPTION (QC-10)", () => {
 
     // Review r1 F1 (user decision 19 October 2026): REJECT stock stays in QC custody, also for a caller that skips the route schema.
     test("an issue from REJECT stock is refused and changes nothing", async () => {
-        const lot = await seedCountedLot({ qty: 10, reject: 5 });
+        const lot = await seedCountedItemLot({ qty: 10, reject: 5 });
         const before = await lotState(lot.lotSlug);
         await expect(issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 1, condition: "REJECT", version: before.version }), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "QC_ISSUE_CONDITION_INVALID", statusCode: 400 });
@@ -79,7 +84,7 @@ describe("Goods Issue CONSUMPTION (QC-10)", () => {
     });
 
     test("two concurrent issues never spend the same lot quantity (QC-14, QC-22)", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         const results = await Promise.allSettled([
             issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 7 }), SYSTEM_ACTOR),
             issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 7 }), SYSTEM_ACTOR),
@@ -94,8 +99,8 @@ describe("Goods Issue CONSUMPTION (QC-10)", () => {
 });
 
 describe("Goods Issue LOAN, returns, and settlements (QC-11, QC-12, QC-13)", () => {
-    test("a loan keeps outstanding; partial return goes to HOLD; settlement does not debit QC twice", async () => {
-        const lot = await seedCountedLot({ qty: 100, good: 90 });
+    test("a loan keeps outstanding; a partial return stays REJECT at Q; a settlement removes only the settled REJECT", async () => {
+        const lot = await seedCountedItemLot({ qty: 100, good: 90 });
         const { issue } = await issueService.create(issueInput(lot, { type: "LOAN", qty: 10, condition: "GOOD", version: 3 }), SYSTEM_ACTOR);
         expect(issue).toMatchObject({ type: "LOAN", status: "POSTED", custodian_location: "Lab R&D", due_date: jakartaDate(7) });
         expect(issue.summary).toMatchObject({ issued_qty: 10, outstanding_qty: 10 });
@@ -108,9 +113,10 @@ describe("Goods Issue LOAN, returns, and settlements (QC-11, QC-12, QC-13)", () 
         }, SYSTEM_ACTOR)).issue;
         expect(returned.status).toBe("PARTIALLY_RETURNED");
         expect(returned.items?.[0]).toMatchObject({ returned_qty: 4, outstanding_qty: 6 });
-        // A return goes to HOLD, never back to GOOD (spec A6).
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 80, hold: 14, loan: 6 });
-        expect(await holdOf(lot)).toBe(14);
+        // Retired clause (L234): "a return goes to HOLD" (spec A6) proved the RM HOLD balance. In the item flow a returned quantity
+        // stays REJECT at Q and moves no stock (BR33, AC42): GOOD 90 and REJECT 10 of the issue stay.
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 80, hold: 10, reject: 4, loan: 6 });
+        expect([await holdOf(lot), await ledgerAtQ(lot, "REJECT")]).toEqual([90, 10]);
 
         await expect(issueService.recordSettlements(issue.slug, {
             expected_version: returned.version, idempotency_key: crypto.randomUUID(), reason: "Habis dipakai",
@@ -123,10 +129,9 @@ describe("Goods Issue LOAN, returns, and settlements (QC-11, QC-12, QC-13)", () 
         expect(settled.status).toBe("SETTLED");
         expect(settled.items?.[0]).toMatchObject({ issued_qty: 10, returned_qty: 4, settled_qty: 6, outstanding_qty: 0 });
         expect(settled.items?.[0]?.settlements[0]).toMatchObject({ qty: 6, reason: "Habis dipakai", reversed: false });
-        // Settlement moves the loan to permanent issue; the QC balance does not change a second time.
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 80, hold: 14, loan: 0, issued: 6 });
-        expect(await holdOf(lot)).toBe(14);
-        expect(await balanceOf(lot.ctx.po.rm_ids[0]!, lot.ctx.qcWarehouse.id, "GOOD", jakartaPeriod())).toBe(80);
+        // Settlement moves the loan to permanent issue and removes the settled 6 from REJECT at Q; GOOD does not change a second time (BR33).
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 80, hold: 10, reject: 4, loan: 0, issued: 6 });
+        expect([await holdOf(lot), await ledgerAtQ(lot, "REJECT")]).toEqual([90, 4]);
         await expect(issueService.recordReturns(issue.slug, {
             expected_version: settled.version, idempotency_key: crypto.randomUUID(),
             event_items: [{ issue_item_slug: itemSlug, qty: 1, expected_lot_version: 6 }],
@@ -134,7 +139,7 @@ describe("Goods Issue LOAN, returns, and settlements (QC-11, QC-12, QC-13)", () 
     });
 
     test("full return makes the loan RETURNED; returns and settlements apply to LOAN only", async () => {
-        const lot = await seedCountedLot({ qty: 20 });
+        const lot = await seedCountedItemLot({ qty: 20 });
         const consumption = (await issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 1 }), SYSTEM_ACTOR)).issue;
         await expect(issueService.recordReturns(consumption.slug, {
             expected_version: 1, idempotency_key: crypto.randomUUID(),
@@ -150,7 +155,7 @@ describe("Goods Issue LOAN, returns, and settlements (QC-11, QC-12, QC-13)", () 
     });
 
     test("an outstanding loan keeps the Incoming in QUALITY_CHECK until it is returned or settled", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         const loan = (await issueService.create(issueInput(lot, { type: "LOAN", qty: 2 }), SYSTEM_ACTOR)).issue;
         const detail = await incomingService.detail(lot.incoming.slug, SYSTEM_ACTOR);
         const counted = detail.items![0]!.lots[0]!;
@@ -169,7 +174,7 @@ describe("Goods Issue LOAN, returns, and settlements (QC-11, QC-12, QC-13)", () 
 
 describe("Goods Issue reversals (Q07 Langkah 3)", () => {
     test("an issue with an active return cannot be reversed; after the return reversal it can", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         const loan = (await issueService.create(issueInput(lot, { type: "LOAN", qty: 6 }), SYSTEM_ACTOR)).issue;
         const returned = (await issueService.recordReturns(loan.slug, {
             expected_version: 1, idempotency_key: crypto.randomUUID(),
@@ -192,7 +197,7 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
     });
 
     test("(code-be r1 F2) a reversed LOAN shows outstanding 0 on the reverse, detail, and list responses; history stays", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         const loan = (await issueService.create(issueInput(lot, { type: "LOAN", qty: 6 }), SYSTEM_ACTOR)).issue;
         expect(loan.summary.outstanding_qty).toBe(6);
         const reversed = (await issueService.reverse(loan.slug, { expected_version: loan.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR)).issue;
@@ -211,39 +216,34 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
         expectReversed(list.items[0]!);
     });
 
-    test("a return reversal needs the returned HOLD to be free; a settlement reversal reopens the loan without stock", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+    // Retired clause (L234): "a return reversal needs the returned HOLD to be free" proved that a returned quantity went to HOLD, where
+    // a decision could take it. A returned quantity now stays REJECT at Q (BR33, AC42), and no decision reaches it before the REJECT
+    // exits of S4-2c, so the clause has no setup. The return reversal itself is proved in `issue.item.test.ts` (BR33).
+    test("a settlement reversal reopens the loan and puts the settled REJECT back at Q", async () => {
+        const lot = await seedCountedItemLot({ qty: 10 });
         const loan = (await issueService.create(issueInput(lot, { type: "LOAN", qty: 10 }), SYSTEM_ACTOR)).issue;
         const returned = (await issueService.recordReturns(loan.slug, {
             expected_version: 1, idempotency_key: crypto.randomUUID(),
             event_items: [{ issue_item_slug: loan.items![0]!.slug, qty: 5, expected_lot_version: 3 }],
         }, SYSTEM_ACTOR)).issue;
-        // The returned HOLD is decided GOOD, so it is not free any more.
-        const detail = await incomingService.detail(lot.incoming.slug, SYSTEM_ACTOR);
-        const counted = detail.items![0]!.lots[0]!;
-        await incomingService.recordDecisions(lot.incoming.slug, {
-            expected_version: detail.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: counted.slug, expected_lot_version: counted.version, good_qty: 5, reject_qty: 0 }],
-        }, SYSTEM_ACTOR);
-        await expect(issueService.reverseReturn(loan.slug, returned.items![0]!.returns[0]!.slug, { expected_version: returned.version, idempotency_key: crypto.randomUUID(), reason: "Salah" }, SYSTEM_ACTOR))
-            .rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
 
         const settled = (await issueService.recordSettlements(loan.slug, {
             expected_version: returned.version, idempotency_key: crypto.randomUUID(), reason: "Hilang",
             event_items: [{ issue_item_slug: loan.items![0]!.slug, qty: 5, expected_lot_version: (await lotState(lot.lotSlug)).version }],
         }, SYSTEM_ACTOR)).issue;
-        const holdBefore = await holdOf(lot);
+        // The loan of 10 posted GOOD −10, REJECT +10; the settlement of 5 removed 5 REJECT.
+        expect([await holdOf(lot), await ledgerAtQ(lot, "REJECT")]).toEqual([0, 5]);
         const reopened = (await issueService.reverseSettlement(loan.slug, settled.items![0]!.settlements[0]!.slug, {
             expected_version: settled.version, idempotency_key: crypto.randomUUID(), reason: "Ternyata ada",
         }, SYSTEM_ACTOR)).issue;
         expect(reopened.status).toBe("PARTIALLY_RETURNED");
         expect(reopened.items?.[0]).toMatchObject({ settled_qty: 0, outstanding_qty: 5 });
         expect(await lotState(lot.lotSlug)).toMatchObject({ loan: 5, issued: 0 });
-        expect(await holdOf(lot)).toBe(holdBefore);
+        expect([await holdOf(lot), await ledgerAtQ(lot, "REJECT")]).toEqual([0, 10]);
     });
 
     test("(Q12R CR-4) a reversal into an archived QC warehouse is refused with 409 and changes nothing", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         const consumed = (await issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 10 }), SYSTEM_ACTOR)).issue;
         // The archive guard allows it: the lot has no balance and no open loan.
         await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, "admin@test.local", { all: true });
@@ -256,7 +256,8 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
 });
 
 describe("Goods Issue with two conditions of one lot (Q12R code review)", () => {
-    const ledger = (lot: CountedLot, condition: "GOOD" | "HOLD") => balanceOf(lot.ctx.po.rm_ids[0]!, lot.ctx.qcWarehouse.id, condition, jakartaPeriod());
+    // The item ledger holds GOOD and REJECT at Q only; a HOLD line of the lot draws from GOOD there (BR33).
+    const ledger = async (lot: CountedLot) => [await ledgerAtQ(lot, "GOOD"), await ledgerAtQ(lot, "REJECT")];
     const twoConditions = async (lot: CountedLot, type: "CONSUMPTION" | "LOAN", good: number, hold: number) => {
         const version = (await lotState(lot.lotSlug)).version;
         const input = issueInput(lot, { type, qty: good, condition: "GOOD", version });
@@ -264,31 +265,32 @@ describe("Goods Issue with two conditions of one lot (Q12R code review)", () => 
     };
 
     test("a loan, its returns, and a consumption reversal keep the lot balances equal to the ledger", async () => {
-        const lot = await seedCountedLot({ qty: 10, good: 4 });
+        const lot = await seedCountedItemLot({ qty: 10, good: 4 });
         const loan = (await issueService.create(await twoConditions(lot, "LOAN", 2, 3), SYSTEM_ACTOR)).issue;
         expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2, hold: 3, loan: 5 });
-        expect([await ledger(lot, "GOOD"), await ledger(lot, "HOLD")]).toEqual([2, 3]);
+        expect(await ledger(lot)).toEqual([5, 5]);
 
         const version = (await lotState(lot.lotSlug)).version;
         await issueService.recordReturns(loan.slug, {
             expected_version: loan.version, idempotency_key: crypto.randomUUID(),
             event_items: loan.items!.map((item) => ({ issue_item_slug: item.slug, qty: item.issued_qty, expected_lot_version: version })),
         }, SYSTEM_ACTOR);
-        // Returns go to HOLD (spec A6).
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2, hold: 8, loan: 0 });
-        expect([await ledger(lot, "GOOD"), await ledger(lot, "HOLD")]).toEqual([2, 8]);
+        // Retired clause (L234): "returns go to HOLD" (spec A6). A return stays REJECT at Q and moves no stock (BR33).
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2, hold: 3, reject: 5, loan: 0 });
+        expect(await ledger(lot)).toEqual([5, 5]);
 
         const consumption = (await issueService.create(await twoConditions(lot, "CONSUMPTION", 1, 2), SYSTEM_ACTOR)).issue;
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 1, hold: 6, issued: 3 });
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 1, hold: 1, reject: 5, issued: 3 });
+        expect(await ledger(lot)).toEqual([2, 8]);
         await issueService.reverse(consumption.slug, { expected_version: consumption.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2, hold: 8, issued: 0 });
-        expect([await ledger(lot, "GOOD"), await ledger(lot, "HOLD")]).toEqual([2, 8]);
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2, hold: 3, reject: 5, issued: 0 });
+        expect(await ledger(lot)).toEqual([5, 5]);
     });
 });
 
 describe("Goods Issue idempotency and access", () => {
     test("a retry after the actor lost the category key is refused, not replayed (SEC-QC-02)", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         const keys = [PERMISSIONS.qc.issueRead, PERMISSIONS.qc.issueWrite];
         const input = issueInput(lot, { type: "CONSUMPTION", qty: 1 });
         const first = await issueService.create(input, staffActor([...keys, ...LOCAL_PURCHASE_KEYS]));
@@ -298,7 +300,7 @@ describe("Goods Issue idempotency and access", () => {
     });
 
     test("a retry after a reversal returns the first result, not the current aggregate (F4)", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedCountedItemLot({ qty: 10 });
         const input = issueInput(lot, { type: "CONSUMPTION", qty: 1 });
         const first = await issueService.create(input, SYSTEM_ACTOR);
         await issueService.reverse(first.issue.slug, { expected_version: first.issue.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
@@ -309,7 +311,7 @@ describe("Goods Issue idempotency and access", () => {
     });
 
     test("an identical retry replays; key reuse is a conflict; the PO category read key is required", async () => {
-        const lot = await seedCountedLot({ qty: 10, category: "IMPORT" });
+        const lot = await seedCountedItemLot({ qty: 10, category: "IMPORT" });
         const input = issueInput(lot, { type: "CONSUMPTION", qty: 1 });
         const first = await issueService.create(input, SYSTEM_ACTOR);
         const retry = await issueService.create(input, SYSTEM_ACTOR);
@@ -332,7 +334,7 @@ describe("Goods Issue idempotency and access", () => {
 
 describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literally)", () => {
     test("every list row and the detail read match the pinned output, across status and type cases", async () => {
-        const lot = await seedCountedLot({ qty: 100, good: 40 });
+        const lot = await seedCountedItemLot({ qty: 100, good: 40 });
         const version = async () => (await lotState(lot.lotSlug)).version;
         const lotItem = async (condition: "GOOD" | "HOLD", qty: number) => ({ lot_slug: lot.lotSlug, expected_lot_version: await version(), source_condition: condition, qty });
         const base = (type: "CONSUMPTION" | "LOAN") => ({
@@ -393,10 +395,13 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Newest first; a list row has no items, corrections, timeline, or attachments.
         expect(list.items).toEqual(pinned([...expectedRows].reverse()));
 
+        // S4-2b T15: an item lot reference (BR29): the item, line unit, factor, and item unit; no `rm`, `fg`, or `destination_kind`.
+        // The lot of a QC Warehouse incoming has no destination warehouse of its own (the shipment destination moves to Penyerahan, BR43).
         const lotView = {
-            destination_kind: "RM", destination_warehouse: { name: text, slug: text }, fg: null, incoming_number: expect.stringMatching(/^QCI-\d{6}-\d{5}$/),
-            incoming_slug: text, lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), po_number: text, po_slug: text, qc_warehouse: { name: text, slug: text },
-            rm: { code: text, name: text, slug: text, uom: "KG" }, sj_number: text, slug: lot.lotSlug, supplier_batch: null, version: 13,
+            destination_warehouse: null, incoming_number: expect.stringMatching(/^QCI-\d{6}-\d{5}$/),
+            incoming_slug: text, item: { id: text, name: text, sku: text, type: "RM" }, item_unit: { id: expect.any(Number), name: text }, item_unit_qty: 100,
+            item_unit_ratio: { d: "1", n: "1" }, lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), po_number: text, po_slug: text,
+            qc_warehouse: { name: text, slug: text }, sj_number: text, slug: lot.lotSlug, supplier_batch: null, unit: { id: expect.any(Number), name: text }, version: 13,
         };
         const event = (overrides: Record<string, unknown>) => ({ created_at: stamp, created_by: "qc-system@test.local", occurred_on: jakartaDate(), reversed: false, slug: text, ...overrides });
         const timelineEntry = (event_type: string, lot_slug: string | null) => ({ actor_email: "qc-system@test.local", created_at: stamp, event_type, lot_slug, slug: text });
@@ -407,27 +412,28 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         expect({ ...detailA, items: [...detailA.items!].sort((left, right) => left.source_condition.localeCompare(right.source_condition)) }).toEqual(pinned({
             ...expectedRows[1],
             items: [
-                { issued_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
-                { issued_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
+                { issued_qty: 8, item_unit_qty: 8, lot: lotView, outstanding_qty: 4, released_qty: 0, releases: [], returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
+                { issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 1, released_qty: 0, releases: [], returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
             ],
             corrections: [],
-            timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_SETTLED", lot.lotSlug)],
+            // One ISSUE_POSTED event per issue line, with its lot (BR32: one posting group per line).
+            timeline: [timelineEntry("ISSUE_POSTED", lot.lotSlug), timelineEntry("ISSUE_POSTED", lot.lotSlug), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_SETTLED", lot.lotSlug)],
             attachments: [],
         }));
         // Detail B: a reversed return keeps the event flagged and adds a RETURN correction; outstanding is back to 6.
         expect(await issueService.detail(loanB.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[2],
-            items: [{ issued_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
+            items: [{ issued_qty: 6, item_unit_qty: 6, lot: lotView, outstanding_qty: 6, released_qty: 0, releases: [], returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "RETURN", occurred_on: jakartaDate(), reason: "Salah", slug: text, source_event_slug: text }],
-            timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_RETURN_REVERSED", lot.lotSlug)],
+            timeline: [timelineEntry("ISSUE_POSTED", lot.lotSlug), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_RETURN_REVERSED", lot.lotSlug)],
             attachments: [],
         }));
         // Detail D: a reversed issue keeps issued 2, shows outstanding 0, and adds an ISSUE correction.
         expect(await issueService.detail(reversedD.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[4],
-            items: [{ issued_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
+            items: [{ issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 0, released_qty: 0, releases: [], returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "ISSUE", occurred_on: jakartaDate(), reason: "Salah catat", slug: text, source_event_slug: null }],
-            timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_REVERSED", null)],
+            timeline: [timelineEntry("ISSUE_POSTED", lot.lotSlug), timelineEntry("ISSUE_REVERSED", null)],
             attachments: [],
         }));
     });
@@ -439,7 +445,7 @@ describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
     const consume = async (lot: CountedLot) => (await issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 1 }), SYSTEM_ACTOR)).issue.slug;
 
     test("an actor with all three read keys and a system actor list the same issues and total", async () => {
-        const slugs = [await consume(await seedCountedLot({ qty: 10 })), await consume(await seedCountedLot({ qty: 10, category: "IMPORT" })), await consume(await seedCountedLot({ qty: 10, category: "FRAGRANCE" }))];
+        const slugs = [await consume(await seedCountedItemLot({ qty: 10 })), await consume(await seedCountedItemLot({ qty: 10, category: "IMPORT" })), await consume(await seedCountedItemLot({ qty: 10, category: "FRAGRANCE" }))];
         const all = await issueService.list(query, staffActor(ALL_READ_KEYS));
         const system = await issueService.list(query, SYSTEM_ACTOR);
         expect(all.total).toBe(3);
@@ -449,23 +455,22 @@ describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
     });
 
     test("a LOCAL-only actor does not see an issue of an IMPORT or FRAGRANCE PO", async () => {
-        const local = await consume(await seedCountedLot({ qty: 10 }));
-        await consume(await seedCountedLot({ qty: 10, category: "IMPORT" }));
-        await consume(await seedCountedLot({ qty: 10, category: "FRAGRANCE" }));
+        const local = await consume(await seedCountedItemLot({ qty: 10 }));
+        await consume(await seedCountedItemLot({ qty: 10, category: "IMPORT" }));
+        await consume(await seedCountedItemLot({ qty: 10, category: "FRAGRANCE" }));
         const result = await issueService.list(query, staffActor([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]));
         expect(result.items.map((item) => item.slug)).toEqual([local]);
         expect(result.total).toBe(1);
     });
 
     test("an issue with lots of LOCAL and FRAGRANCE stays hidden from a LOCAL + IMPORT actor, and the total matches", async () => {
-        const ctx = await seedQcContext({ ordered: [30] });
-        const first = await receiveAndCount(ctx, 30);
-        const second = await seedLotInCategory(ctx, "FRAGRANCE", 20);
+        const first = await seedCountedItemLot({ qty: 30 });
+        const second = await seedCountedItemLot({ qty: 20, category: "FRAGRANCE", base: first.ctx });
         const mixed = (await issueService.create({
-            ...issueInput({ ctx, ...first }, { type: "CONSUMPTION", qty: 1 }),
+            ...issueInput(first, { type: "CONSUMPTION", qty: 1 }),
             items: [first, second].map((lot) => ({ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD" as const, qty: 1 })),
         }, SYSTEM_ACTOR)).issue.slug;
-        const pureLocal = await consume(await seedCountedLot({ qty: 10 }));
+        const pureLocal = await consume(await seedCountedItemLot({ qty: 10 }));
         const localImport = staffActor([PERMISSIONS.qc.issueRead, "purchase:po:local:read", "purchase:po:import:read"]);
         const hidden = await issueService.list(query, localImport);
         expect(hidden.items.map((item) => item.slug)).toEqual([pureLocal]);

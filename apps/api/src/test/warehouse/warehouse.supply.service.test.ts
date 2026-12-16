@@ -4,6 +4,7 @@ import prisma from "../../config/prisma.js";
 import * as warehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
+import { demoteQcWarehouse, ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
 
 // Supply relation of the Warehouse master (docs/modules/warehouse/supply): AC1-AC7, AC11-AC15, AB2, AB5, AB6.
@@ -123,7 +124,7 @@ describe("warehouse supply: BR2 refusals", () => {
 
     test("AB2: the system Warehouse and a QC_INCOMING Warehouse answer 400", async () => {
         const a = await seed("a", RM);
-        const qc = await seed("qc", RM, "QC_INCOMING");
+        const qc = await ensureQcWarehouse();
 
         await expect(update(a.slug, { supplies_to_warehouse_slugs: ["dalam-perjalanan"] })).rejects.toMatchObject(invalid);
         await expect(update(a.slug, { supplies_to_warehouse_slugs: [qc.slug] })).rejects.toMatchObject(invalid);
@@ -218,6 +219,8 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         const a = await seed("a", RM);
         const c = await seed("c", RM);
         await link(a, c);
+        // BR35 answers first while another QC Warehouse exists (409 WAREHOUSE_QC_INCOMING_EXISTS); this case tests BR6.
+        await demoteQcWarehouse();
 
         const error = await update(c.slug, { stock_role: "QC_INCOMING" }).catch((e: Error) => e);
 
@@ -233,6 +236,8 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         const a = await seed("a", RM);
         const c = await seed("c", RM);
         await link(c, a);
+        // C takes the role, so the one QC Warehouse of an earlier test gives it up (BR35).
+        await demoteQcWarehouse();
 
         await expect(update(c.slug, { stock_role: "QC_INCOMING" })).rejects.toMatchObject(hasSupply);
         const saved = await update(c.slug, { stock_role: "QC_INCOMING", supplies_to_warehouse_slugs: [] });

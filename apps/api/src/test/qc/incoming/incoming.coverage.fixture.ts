@@ -3,13 +3,19 @@ import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { arrivalRoomQty, loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import { ConflictError, ValidationError } from "../../../lib/errors.js";
-import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { cleanupTracking, day, seedItemTrackingPo, seedShipment, trackingActor, type ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
-// Receipt flow T5 support: COUNT incomings are created through the Tracking arrival (the only create path after the
-// release), then received and counted through the QC service. One PO item per PO keeps the quantities readable.
+// The helpers read only the common PO fields, so an item PO (`seedCountPo`) and an old-row PO (the BR3 cases) both fit.
+type TrackingPoFixture = Pick<ItemTrackingPoFixture, "po_id" | "po_slug" | "po_item_ids" | "po_item_slugs">;
+
+// Receipt flow T5 support, on ITEM rows (S4-2b T11): COUNT incomings are created through the item shipment save (the only
+// create path after the release, BR28), then received and counted through the QC service. One PO item per PO keeps the
+// quantities readable. The shipment destination is the main RM Warehouse (BR13): `seedCoverageWarehouse` makes it the holder.
 export const COVERAGE_WAREHOUSE_PREFIX = "qc-cov5-wh-";
 
 export const ARRIVER = trackingActor(
@@ -17,45 +23,31 @@ export const ARRIVER = trackingActor(
     "cov5-arriver",
 );
 
-const seededPos: TrackingPoFixture[] = [];
-
-export const seedCountPo = async (ordered: number): Promise<TrackingPoFixture> => {
-    const po = await seedTrackingPo({ quantities: [ordered] });
-    seededPos.push(po);
-    return po;
-};
+/** An item PO (`cleanupTracking` removes it and its item ledger rows). */
+export const seedCountPo = async (ordered: number): Promise<ItemTrackingPoFixture> => seedItemTrackingPo({ quantities: [ordered] });
 
 /**
- * The destination of a coverage arrival: an active STANDARD RM warehouse (BR12). The arrival also needs one active
- * QC_INCOMING warehouse for its QC documents (A6); one is created here when the fixture has none.
+ * The destination of a coverage arrival: a new RM Warehouse that becomes the main RM Warehouse (BR13, BR34). The arrival also
+ * needs the one QC Warehouse Q (BR35), created when the database has none. A second call moves the mark to the new Warehouse.
  */
 export const seedCoverageWarehouse = async (): Promise<string> => {
     const tag = crypto.randomUUID().slice(0, 8);
     const destination = await prisma.warehouse.create({
         data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}${tag}`, name: `Coverage destination ${tag}`, type: ["RAW_MATERIAL"], stock_role: "STANDARD", updated_by: "cov5-fixture@test.local" },
-        select: { slug: true },
+        select: { id: true, slug: true },
     });
-    const qc = await prisma.warehouse.findFirst({ where: { stock_role: "QC_INCOMING", deleted_at: null, slug: { startsWith: COVERAGE_WAREHOUSE_PREFIX } }, select: { id: true } });
-    if (!qc) {
-        await prisma.warehouse.create({
-            data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}qc-${tag}`, name: `QC Coverage ${tag}`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: "cov5-fixture@test.local" },
-        });
-    }
+    await ensureQcWarehouse();
+    await setMainWarehouse("RAW_MATERIAL", destination.id);
     return destination.slug;
 };
 
-/** Removes the QC rows, the receipt and stock rows of the seeded POs, the tracking rows, and the QC warehouses. */
+/** Removes the QC rows, the receipt and item ledger rows of the seeded POs, the tracking rows, and the coverage warehouses. */
 export const cleanupCoverage = async (): Promise<void> => {
     await cleanupQcRows();
-    const poIds = seededPos.map((po) => po.po_id);
-    const rmIds = seededPos.flatMap((po) => po.rm_ids);
-    await prisma.purchaseReceiptItem.deleteMany({ where: { po_id: { in: poIds } } });
-    await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds }, correction_of_id: { not: null } } });
-    await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds } } });
-    await prisma.rMStock.deleteMany({ where: { rm_id: { in: rmIds } } });
     await cleanupTracking();
+    await prisma.warehouse.updateMany({ where: { slug: { startsWith: COVERAGE_WAREHOUSE_PREFIX }, main_kind: { not: null } }, data: { main_kind: null } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: COVERAGE_WAREHOUSE_PREFIX } } });
-    seededPos.length = 0;
+    await ensureQcWarehouse();
 };
 
 /** One shipment of `qty` for the single PO item, saved with a document: a COUNT incoming in AWAITING_RECEIPT (BR2). */

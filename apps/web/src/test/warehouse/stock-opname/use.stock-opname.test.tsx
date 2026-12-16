@@ -405,6 +405,7 @@ describe("tolerance update", () => {
             created_at: new Date(),
             updated_at: new Date(),
             deleted_at: null,
+            main_kind: null,
         });
 
         const { result: tolResult } = renderHook(() => useFormStockOpnameTolerance(), { wrapper });

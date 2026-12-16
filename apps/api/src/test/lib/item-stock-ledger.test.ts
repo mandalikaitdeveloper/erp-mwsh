@@ -23,6 +23,7 @@ import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { countingTx } from "../fixtures/counting-tx.js";
 import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../warehouse/stock-opname/fixtures.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
+import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 
 // Item stock ledger (docs/modules/warehouse/item-stock-live/flow.md → Ledger, Lock order). Service-level
 // tests with real Postgres. One live balance row per item, Warehouse, and condition; no month key.
@@ -1070,9 +1071,7 @@ describe("S7c1: reservations on the GOOD balance (AC107, BR53)", () => {
 
     test("a reservation at a Warehouse that is not STANDARD is refused", async () => {
         const rm = await stocked("RM", 10);
-        const qc = await prisma.warehouse.create({
-            data: { slug: `${PREFIX}gdg-qc`, name: "IST Gudang QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" },
-        });
+        const qc = await ensureQcWarehouse();
         await post([entry(rm, "RM", 4, { warehouseId: qc.id })], ctx("Setup"));
 
         await expect(reserve([reservationEntry(rm, "RM", 1, { warehouseId: qc.id })])).rejects.toMatchObject({
@@ -2126,5 +2125,73 @@ describe("S7f: outlet keys (BR76, BR82, BR86; flow.md → S7f Ledger changes)", 
 
         await expect(prisma.$transaction((tx) => postItemStockOpname(tx, randomUUID(), [outletOpname], { actor: ACTOR, reason: "x" }), TX))
             .rejects.toThrow(RangeError);
+    });
+});
+
+// S4-2c N4, BR50: a QC_INCOMING Warehouse holds a REJECT reservation (for a disposal) and nothing else.
+describe("S4-2c N4: REJECT reservation at the QC Warehouse (BR47, BR50)", () => {
+    const reservationAt = (warehouseId: string, itemId: string, itemType: ItemType, delta: number, condition: StockCondition): ItemStockReservationEntry => ({
+        item_id: itemId,
+        item_type: itemType,
+        warehouse_id: warehouseId,
+        stock_condition: condition,
+        reserve_delta: delta,
+    });
+
+    const reserve = (entries: ItemStockReservationEntry[]): Promise<ItemStockReservationResult[]> =>
+        prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, entries[0]!.warehouse_id!, entries.map((row) => row.item_id));
+            return changeItemStockReservations(tx, entries);
+        }, TX);
+
+    const rowOf = async (itemId: string, warehouseId: string, condition: StockCondition) => {
+        const row = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: condition } });
+        return { qty: Number(row.qty), reserved: Number(row.reserved_qty) };
+    };
+
+    async function stockedAtQc(type: ItemType): Promise<{ item: string; qcId: string }> {
+        const qc = await ensureQcWarehouse();
+        const item = await newItem(type);
+        await post([entry(item, type, 6, { warehouseId: qc.id, condition: "GOOD" }), entry(item, type, 5, { warehouseId: qc.id, condition: "REJECT" })], ctx("Setup"));
+        return { item, qcId: qc.id };
+    }
+
+    test("a REJECT reservation of 3 at the QC Warehouse is written, then released, with no movement", async () => {
+        const { item, qcId } = await stockedAtQc("FG");
+        const movementsBefore = await movementsOf(item);
+
+        await reserve([reservationAt(qcId, item, "FG", 3, "REJECT")]);
+        expect(await rowOf(item, qcId, "REJECT")).toEqual({ qty: 5, reserved: 3 });
+        await reserve([reservationAt(qcId, item, "FG", -3, "REJECT")]);
+
+        expect(await rowOf(item, qcId, "REJECT")).toEqual({ qty: 5, reserved: 0 });
+        expect(await movementsOf(item)).toEqual(movementsBefore);
+    });
+
+    test("a REJECT reservation above Sisa at the QC Warehouse answers STOCK_INSUFFICIENT", async () => {
+        const { item, qcId } = await stockedAtQc("RM");
+
+        await expect(reserve([reservationAt(qcId, item, "RM", 5.5, "REJECT")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+
+        expect(await rowOf(item, qcId, "REJECT")).toEqual({ qty: 5, reserved: 0 });
+    });
+
+    test("BR50: a GOOD reservation at the QC Warehouse stays refused, and a RETURN one too", async () => {
+        const { item, qcId } = await stockedAtQc("FG");
+
+        await expect(reserve([reservationAt(qcId, item, "FG", 1, "GOOD")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
+        await expect(reserve([reservationAt(qcId, item, "FG", 1, "RETURN")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
+
+        expect(await rowOf(item, qcId, "GOOD")).toEqual({ qty: 6, reserved: 0 });
+    });
+
+    test("a REJECT reservation at a trashed QC Warehouse is refused", async () => {
+        const { item, qcId } = await stockedAtQc("FG");
+        await prisma.warehouse.update({ where: { id: qcId }, data: { deleted_at: new Date() } });
+        try {
+            await expect(reserve([reservationAt(qcId, item, "FG", 1, "REJECT")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
+        } finally {
+            await ensureQcWarehouse();
+        }
     });
 });

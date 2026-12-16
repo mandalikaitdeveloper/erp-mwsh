@@ -7,6 +7,8 @@ import {
   type QCIssueItemInputDTO,
   type QueryQCIssueDTO,
   type RequestQCIssueDTO,
+  type RequestQCIssueReleaseDTO,
+  type RequestQCIssueReleaseReverseDTO,
   type ResponseQCIssueDTO,
 } from "@erp/shared/qc/issue/issue.schema";
 import { parseQCResponse } from "../incoming/qc-response";
@@ -59,3 +61,10 @@ export const reverseReturn = (slug: string, eventSlug: string, body: ReverseBody
 
 export const reverseSettlement = (slug: string, eventSlug: string, body: ReverseBody): Promise<ResponseQCIssueDTO> =>
   post(path(slug, "settlements", eventSlug, "reverse"), body);
+
+// "Lepas ke Good" of one LOAN issue line, REJECT to GOOD at the QC Warehouse (BR48, api.md → Release).
+export const releaseIssue = (slug: string, body: RequestQCIssueReleaseDTO): Promise<ResponseQCIssueDTO> => post(path(slug, "releases"), body);
+
+// Reversal of one release, once and whole (BR48).
+export const reverseIssueRelease = (slug: string, eventSlug: string, body: RequestQCIssueReleaseReverseDTO): Promise<ResponseQCIssueDTO> =>
+  post(path(slug, "releases", eventSlug, "reverse"), body);

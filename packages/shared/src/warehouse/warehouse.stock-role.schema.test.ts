@@ -50,6 +50,7 @@ describe("warehouse stock_role response and query", () => {
         created_at: "2026-10-16T04:00:00.000Z",
         updated_at: "2026-10-16T04:00:00.000Z",
         deleted_at: null,
+        main_kind: null,
     };
 
     test("response requires stock_role", () => {
@@ -99,6 +100,7 @@ describe("warehouse IN_TRANSIT role", () => {
             created_at: "2026-11-21T04:00:00.000Z",
             updated_at: "2026-11-21T04:00:00.000Z",
             deleted_at: null,
+            main_kind: null,
         }).stock_role).toBe("IN_TRANSIT");
     });
 });

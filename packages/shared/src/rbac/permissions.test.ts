@@ -380,7 +380,8 @@ test("registers QC Incoming and Goods Issue permissions, and no handover permiss
   expect(PERMISSIONS.qc.issueSettle).toBe("qc:issue:settle");
   expect(PERMISSIONS.qc.issueReverse).toBe("qc:issue:reverse");
   const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
-  expect(qcKeys).toHaveLength(16);
+  // 16 + the three Penyerahan keys of S4-2b T4 + the release key of S4-2c T4.
+  expect(qcKeys).toHaveLength(20);
   // AC5 (remove-qc-handover): no key of the removed handover remains.
   expect(qcKeys.some((permission) => permission.key.startsWith("qc:handover:"))).toBe(false);
   expect(Object.keys(PERMISSIONS.qc).some((name) => name.startsWith("handover"))).toBe(false);
@@ -424,6 +425,56 @@ describe("T4 sampling standard keys (BR15, BR16)", () => {
     expect(isValidPermissionKey("qc:sampling-standard:manage")).toBe(false);
     expect(getAllPermissionKeys()).not.toContain("qc:sampling-standard:manage");
     expect(Object.keys(PERMISSIONS.qc)).not.toContain("samplingStandardManage");
+  });
+});
+
+// S4-2b T4 (po-qc-items api.md → Permission keys (S4-2), L339): the Penyerahan keys in the registry, the dependency map,
+// and the level map, in one commit. No key reuses the removed qc:handover: prefix (AB16).
+describe("S4-2b Penyerahan keys (BR40, BR42)", () => {
+  const entry = (key: string) => getAllPermissions().find((permission) => permission.key === key);
+
+  test("registers read, submit, and reverse with their texts, group, levels, and dependencies", () => {
+    expect(PERMISSIONS.qc.penyerahanRead).toBe("qc:penyerahan:read");
+    expect(PERMISSIONS.qc.penyerahanSubmit).toBe("qc:penyerahan:submit");
+    expect(PERMISSIONS.qc.penyerahanReverse).toBe("qc:penyerahan:reverse");
+    const expected = [
+      ["qc:penyerahan:read", "Lihat Penyerahan QC ke gudang utama", "view", []],
+      ["qc:penyerahan:submit", "Ajukan Penyerahan QC ke gudang utama", "manage", ["qc:penyerahan:read"]],
+      ["qc:penyerahan:reverse", "Balik Penyerahan QC", "full", ["qc:penyerahan:read"]],
+    ] as const;
+    for (const [key, description, level, prerequisites] of expected) {
+      expect(isValidPermissionKey(key)).toBe(true);
+      expect(entry(key)).toMatchObject({ module: "qc", group: "QC — Penyerahan", description });
+      expect(permissionLevel(key)).toBe(level);
+      expect(permissionPrerequisites(key)).toEqual([...prerequisites]);
+    }
+  });
+
+  test("BR37: the receive key text names the QC Warehouse, not HOLD", () => {
+    expect(entry("qc:incoming:receive")?.description).toBe("Terima fisik kedatangan ke gudang QC");
+  });
+});
+
+// S4-2c T4 (po-qc-items api.md → Permission keys (S4-2), L339): the release key and the two RM disposal keys in the
+// registry, the dependency map, and the level map, in one commit.
+describe("S4-2c release and RM disposal keys (BR47, BR48)", () => {
+  const entry = (key: string) => getAllPermissions().find((permission) => permission.key === key);
+
+  test("registers the keys with their texts, groups, levels, and dependencies", () => {
+    expect(PERMISSIONS.qc.issueRelease).toBe("qc:issue:release");
+    expect(PERMISSIONS.warehouse.itemStockRmDispose).toBe("warehouse:item-stock:rm:dispose");
+    expect(PERMISSIONS.warehouse.itemStockRmApproveDispose).toBe("warehouse:item-stock:rm:approve-dispose");
+    const expected = [
+      ["qc:issue:release", "Lepas stok REJECT pinjaman kembali ke GOOD", "qc", "QC — Goods Issue", "full", ["qc:issue:read"]],
+      ["warehouse:item-stock:rm:dispose", "Buat, ubah, dan batalkan pemusnahan RM item di Gudang QC", "warehouse", "Gudang — Stok Item", "manage", ["warehouse:item-stock:rm:read"]],
+      ["warehouse:item-stock:rm:approve-dispose", "Setujui pemusnahan RM item di Gudang QC", "warehouse", "Gudang — Stok Item", "full", ["warehouse:item-stock:rm:read"]],
+    ] as const;
+    for (const [key, description, module, group, level, prerequisites] of expected) {
+      expect(isValidPermissionKey(key)).toBe(true);
+      expect(entry(key)).toMatchObject({ module, group, description });
+      expect(permissionLevel(key)).toBe(level);
+      expect(permissionPrerequisites(key)).toEqual([...prerequisites]);
+    }
   });
 });
 
@@ -508,6 +559,9 @@ test("registers the warehouse item stock keys with Indonesian descriptions and a
     itemStockFgApproveDispose: "warehouse:item-stock:fg:approve-dispose",
     itemStockRmRead: "warehouse:item-stock:rm:read",
     itemStockRmWrite: "warehouse:item-stock:rm:write",
+    // S4-2c T4 (BR47): RM disposal at the QC Warehouse.
+    itemStockRmDispose: "warehouse:item-stock:rm:dispose",
+    itemStockRmApproveDispose: "warehouse:item-stock:rm:approve-dispose",
   } as const;
   for (const [leaf, key] of Object.entries(expected)) {
     expect(PERMISSIONS.warehouse[leaf as keyof typeof expected]).toBe(key);

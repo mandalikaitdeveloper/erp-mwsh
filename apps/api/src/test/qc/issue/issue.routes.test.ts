@@ -6,10 +6,12 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { cleanupQcIncoming, jakartaDate, LOCAL_PURCHASE_KEYS } from "../incoming/incoming.fixture.js";
-import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
+import { jakartaDate, LOCAL_PURCHASE_KEYS } from "../incoming/incoming.fixture.js";
+import { cleanupDirectScenario } from "../incoming/incoming.direct.fixture.js";
+import { seedCountedItemLot, type CountedItemLot } from "../qc-item.fixture.js";
 
 // Q07 Langkah 4: every Goods Issue route has a validator, a permission, and an activity log on mutation.
+// S4-2b T15: the lot is an item lot at the QC Warehouse Q (item PO, shipment save); the assertions stay.
 const BASE = "/api/app/qc/issue";
 const ALL_PERMS = getAllPermissions().map((permission) => permission.key);
 const ISSUE_KEYS = [PERMISSIONS.qc.issueRead, PERMISSIONS.qc.issueWrite, PERMISSIONS.qc.issueReturn, PERMISSIONS.qc.issueSettle, PERMISSIONS.qc.issueReverse];
@@ -23,12 +25,12 @@ beforeAll(async () => {
     tokens.readOnly = await token([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
     tokens.staff = await token([...ISSUE_KEYS, ...LOCAL_PURCHASE_KEYS]);
 });
-let lot: CountedLot;
+let lot: CountedItemLot;
 beforeEach(async () => {
-    await cleanupQcIncoming();
-    lot = await seedCountedLot({ qty: 20 });
+    await cleanupDirectScenario();
+    lot = await seedCountedItemLot({ qty: 20 });
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupDirectScenario);
 
 const json = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });

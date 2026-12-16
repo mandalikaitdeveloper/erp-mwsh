@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { formatNumber, formatWib } from "@/lib/utils";
-import { PERMISSIONS } from "@/shared/permissions";
+import { formatNumber, formatQuantity, formatWib } from "@/lib/utils";
 import { ItemStockAttachmentList } from "@/features/warehouse/stock/components/item-stock-attachment-list";
 import { formatItemStockDay } from "@/features/warehouse/stock/item-stock-date";
-import { DISPOSAL_STATUS_LABELS } from "../disposal.labels";
+import { DISPOSAL_PATHS, DISPOSAL_STATUS_LABELS, DISPOSAL_TYPE_CONFIG } from "../disposal.labels";
+import type { ItemStockType } from "../disposal.service";
 import { validateDisposalSearch } from "../disposal-search";
 import { downloadDisposalAttachment, useActionApproveDisposal, useActionCancelDisposal, useDisposalDetail } from "../use.disposal";
 import { DisposalApproveDialog } from "./disposal-approve-dialog";
@@ -24,30 +24,34 @@ type Dialog = "approve" | "cancel" | null;
  * Dokumen pemusnahan (ui.md S7e): an object page. While the status waits, the header has "Setujui" (success, the one
  * primary, approve key), and "Ubah" and "Batalkan" (outline, dispose key). A closed document shows no action (AC135, AC136).
  */
-export function DisposalDetailScreen({ slug }: { slug: string }) {
+export function DisposalDetailScreen({ slug, type = "fg" }: { slug: string; type?: ItemStockType }) {
     usePageTitle("Dokumen Pemusnahan");
-    const query = useDisposalDetail(slug);
+    const query = useDisposalDetail(slug, type);
     const document = query.data?.document;
-    const approve = useActionApproveDisposal(slug);
-    const cancel = useActionCancelDisposal(slug);
+    const approve = useActionApproveDisposal(slug, type);
+    const cancel = useActionCancelDisposal(slug, type);
     const { has } = usePermissions();
     const [dialog, setDialog] = useState<Dialog>(null);
-    const back = <Link to="/warehouse/stock/fg/disposal" search={validateDisposalSearch({})} className="text-sm text-primary">Kembali ke Pemusnahan</Link>;
+    const paths = DISPOSAL_PATHS[type];
+    const keys = DISPOSAL_TYPE_CONFIG[type];
+    // An RM document holds 2 decimals; an FG document holds whole numbers.
+    const show = type === "rm" ? formatQuantity : formatNumber;
+    const back = <Link to={paths.list} search={validateDisposalSearch({})} className="text-sm text-primary">Kembali ke Pemusnahan</Link>;
     if (query.isLoading) return <TableSkeleton />;
     if (!document) {
         return <div className="flex w-full flex-col gap-5">{back}<h1 className="text-2xl font-bold">Dokumen Pemusnahan</h1>
             <Alert variant="destructive"><AlertTitle>Pemusnahan gagal dimuat. Coba lagi.</AlertTitle><AlertDescription><Button type="button" size="sm" variant="outline" onClick={() => void query.refetch()}>Coba Lagi</Button></AlertDescription></Alert></div>;
     }
     const waiting = document.status === "WAITING_APPROVAL";
-    const canApprove = waiting && has(PERMISSIONS.warehouse.itemStockFgApproveDispose);
-    const canDispose = waiting && has(PERMISSIONS.warehouse.itemStockFgDispose);
+    const canApprove = waiting && has(keys.approve);
+    const canDispose = waiting && has(keys.dispose);
     return <div className="flex w-full min-w-0 flex-col gap-5">
         {back}
         <header className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold">{document.document_number}</h1>
             <Badge variant="outline">{DISPOSAL_STATUS_LABELS[document.status]}</Badge>
             <div className="ml-auto flex flex-wrap gap-2">
-                {canDispose && <Button asChild variant="outline"><Link to="/warehouse/stock/fg/disposal/$slug/edit" params={{ slug }}>Ubah</Link></Button>}
+                {canDispose && <Button asChild variant="outline"><Link to={paths.edit} params={{ slug }}>Ubah</Link></Button>}
                 {canDispose && <Button type="button" variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button>}
                 {canApprove && <Button type="button" variant="success" onClick={() => setDialog("approve")}>Setujui</Button>}
             </div>
@@ -79,9 +83,9 @@ export function DisposalDetailScreen({ slug }: { slug: string }) {
                     <TableRow key={line.item.id}>
                         <TableCell className="font-semibold">{line.item.sku}</TableCell>
                         <TableCell>{line.item.name}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatNumber(line.qty)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatNumber(line.reject_qty)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatNumber(line.reject_reserved_qty)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{show(line.qty)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{show(line.reject_qty)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{show(line.reject_reserved_qty)}</TableCell>
                     </TableRow>
                 ))}</TableBody>
             </Table>
@@ -89,9 +93,9 @@ export function DisposalDetailScreen({ slug }: { slug: string }) {
         <section className="flex flex-col gap-2">
             <div className="flex items-start justify-between gap-3">
                 <h2 className="text-lg font-semibold">Lampiran ({document.attachments.length})</h2>
-                {canDispose && <DisposalAttachmentUpload slug={slug} />}
+                {canDispose && <DisposalAttachmentUpload slug={slug} type={type} />}
             </div>
-            <ItemStockAttachmentList slug={slug} attachments={document.attachments} download={downloadDisposalAttachment} />
+            <ItemStockAttachmentList slug={slug} attachments={document.attachments} download={(target, attachmentSlug, tab) => downloadDisposalAttachment(target, attachmentSlug, tab, type)} />
         </section>
     </div>;
 }

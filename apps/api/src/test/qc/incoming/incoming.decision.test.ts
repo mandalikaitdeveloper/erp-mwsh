@@ -1,46 +1,28 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { loadOperationalRmStock } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import {
-    balanceOf,
-    cleanupQcIncoming,
-    createInput,
-    jakartaDate,
-    jakartaPeriod,
-    seedQcContext,
-    SYSTEM_ACTOR,
-    type QcContext,
-} from "./incoming.fixture.js";
-import { attachSjFile } from "../qc.fixture.js";
+import { seedItemStock } from "../../fixtures/transfer.js";
+import { countAllLots, qcQty, receiveAtQc, seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
+import { cleanupDirectScenario } from "./incoming.direct.fixture.js";
+import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+// S4-2b T13: decisions on an item incoming at the QC Warehouse Q (BR14, BR32). The accepted quantity is GOOD at Q from the count; a
+// decision moves only its REJECT part GOOD → REJECT at Q. Old HOLD → GOOD postings at the destination do not exist on an item row.
+// Retired clause (L234): "GOOD in the QC warehouse is not operational stock (QC-25)" read the old RM balance; the item rule is BR37
+// and its test is AC48 of T19 (RM Recommendation counts GOOD at Q).
+beforeEach(cleanupDirectScenario);
+afterEach(cleanupDirectScenario);
 
 type Incoming = Awaited<ReturnType<typeof incomingService.receive>>["incoming"];
 
 /** Receives the given batches of item 0 and counts the listed lots without a difference (several batches give an explicit actual_qty). */
-const countedIncoming = async (ctx: QcContext, batches: number[], countBatches = batches.map((_qty, index) => index)): Promise<Incoming> => {
+const countedIncoming = async (ctx: ItemQcContext, batches: number[], countBatches = batches.map((_qty, index) => index)): Promise<Incoming> => {
     const total = batches.reduce((sum, qty) => sum + qty, 0);
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: total }] }), SYSTEM_ACTOR);
-    await attachSjFile(incoming.slug);
-    let current = (await incomingService.receive(incoming.slug, {
-        expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-        items: batches.map((qty, index) => ({ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty, supplier_batch: `B-${index + 1}` })),
-    }, SYSTEM_ACTOR)).incoming;
-    const lots = lotsOf(current);
-    const toCount = countBatches.map((index) => lots.find((lot) => lot.supplier_batch === `B-${index + 1}`)!);
-    if (toCount.length > 0) {
-        current = (await incomingService.recordCounts(incoming.slug, {
-            expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: toCount.map((lot) => ({
-                lot_slug: lot.slug, expected_lot_version: lot.version,
-                ...(batches.length === 1 ? { matches_sj: true } : { matches_sj: false, actual_qty: lot.received_qty, reason: "Hitung per batch" }),
-            })),
-        }, SYSTEM_ACTOR)).incoming;
-    }
-    return current;
+    const created = await shipToQc(ctx, total);
+    await receiveAtQc(ctx, created.slug, batches.map((qty, index) => ({ qty, batch: `B-${index + 1}` })));
+    if (countBatches.length === 0) return incomingService.detail(created.slug, SYSTEM_ACTOR);
+    return countAllLots(created.slug, countBatches.map((index) => `B-${index + 1}`));
 };
 
 const lotsOf = (incoming: Incoming) => incoming.items![0]!.lots;
@@ -61,12 +43,12 @@ const decide = (incoming: Incoming, rows: Array<{ batch: string; good: number; r
 
 describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
     test("received 100, consumption 5, GOOD 80, REJECT 10 leaves HOLD 5 and reconciles to 100", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const counted = await countedIncoming(ctx, [100]);
-        // Consumption 5 of the sample, written directly: the Goods Issue service is Q07.
+        // Consumption 5 of the sample, written directly: the item goods issue is T14. GOOD at Q falls by 5 with the lot.
         const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lotByBatch(counted, "B-1").slug } });
         await prisma.qCLot.update({ where: { id: lot.id }, data: { hold_qty: 95, issued_permanent_qty: 5 } });
-        await prisma.rMStock.updateMany({ where: { rm_id: ctx.po.rm_ids[0]!, location_id: ctx.qcWarehouse.id, stock_condition: "HOLD" }, data: { qty: 95 } });
+        await seedItemStock({ id: ctx.po.item_ids[0]! }, "RM", ctx.qcWarehouse.id, -5, "GOOD");
         const refreshed = await incomingService.detail(counted.slug, SYSTEM_ACTOR);
 
         const { incoming } = await decide(refreshed, [{ batch: "B-1", good: 80, reject: 10, reason: "Kemasan rusak" }]);
@@ -76,25 +58,22 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
         expect(decided.decisions[0]).toMatchObject({ good_qty: 80, reject_qty: 10, reason: "Kemasan rusak", reversed: false });
         // The rest of the lot stays HOLD; the sample did not release it (QC-08).
         expect(incoming.status).toBe("QUALITY_CHECK");
-        const period = jakartaPeriod();
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", period)).toBe(5);
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "GOOD", period)).toBe(80);
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "REJECT", period)).toBe(10);
-        const movements = await prisma.stockMovement.findMany({ where: { entity_id: ctx.po.rm_ids[0]!, stock_condition: { in: ["GOOD", "REJECT"] } } });
-        expect(new Set(movements.map((movement) => movement.posting_group_id)).size).toBe(1);
+        // BR14: the lot GOOD 80 and the HOLD 5 stay GOOD at Q (85); only the REJECT 10 moves to REJECT at Q, in the one group of the decision.
+        expect(await qcQty(ctx, 0, "GOOD")).toBe(85);
+        expect(await qcQty(ctx, 0, "REJECT")).toBe(10);
+        const decision = await prisma.qCDecision.findFirstOrThrow({ where: { lot_id: lot.id }, select: { posting_group_id: true } });
+        const movements = await prisma.itemStockMovement.findMany({ where: { posting_group_id: decision.posting_group_id! } });
+        expect(movements.map((movement) => movement.stock_condition).sort()).toEqual(["GOOD", "REJECT"]);
 
         // REJECT opens no supplier obligation and no claim (QC-20).
         const [coverage] = await loadSupplierCoverage(prisma, [ctx.po.po_id]);
         expect(coverage?.open_qty.toNumber()).toBe(0);
         expect(incoming.po.status).toBe("RECEIVED");
         expect(await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
-        // GOOD in the QC warehouse is not operational stock (QC-25).
-        const operational = await loadOperationalRmStock(prisma, [ctx.po.rm_ids[0]!], period.getUTCMonth() + 1, period.getUTCFullYear());
-        expect(operational.get(ctx.po.rm_ids[0]!) ?? 0).toBe(0);
     });
 
     test("a counted lot is decided while another lot is still in QUANTITY_CHECK; an uncounted lot is refused", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const counted = await countedIncoming(ctx, [40, 60], [0]);
         expect(counted.status).toBe("QUANTITY_CHECK");
         const { incoming } = await decide(counted, [{ batch: "B-1", good: 40, reject: 0 }]);
@@ -105,7 +84,7 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
     });
 
     test("a decision cannot exceed the free HOLD of the lot (QC-09)", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const counted = await countedIncoming(ctx, [100]);
         await expect(decide(counted, [{ batch: "B-1", good: 90, reject: 11, reason: "Rusak" }])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT", statusCode: 400 });
         const { incoming } = await decide(counted, [{ batch: "B-1", good: 100, reject: 0 }]);
@@ -114,7 +93,7 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
     });
 
     test("an identical retry replays; key reuse and stale versions are rejected (QC-22)", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const counted = await countedIncoming(ctx, [100]);
         const key = crypto.randomUUID();
         const first = await decide(counted, [{ batch: "B-1", good: 50, reject: 0 }], key);
@@ -128,8 +107,8 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
 });
 
 describe("QC decision correction (Q08 Langkah 4)", () => {
-    test("a decision reversal moves GOOD and REJECT back to HOLD once", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+    test("a decision reversal moves the REJECT part back to GOOD at Q once", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const counted = await countedIncoming(ctx, [100]);
         const decided = (await decide(counted, [{ batch: "B-1", good: 70, reject: 30, reason: "Rusak" }])).incoming;
         expect(decided.status).toBe("INSPECTION_COMPLETED");
@@ -139,15 +118,14 @@ describe("QC decision correction (Q08 Langkah 4)", () => {
         expect(lotByBatch(incoming, "B-1")).toMatchObject({ good_qty: 0, reject_qty: 0, hold_qty: 100 });
         expect(lotByBatch(incoming, "B-1").decisions[0]?.reversed).toBe(true);
         expect(incoming.status).toBe("QUALITY_CHECK");
-        const period = jakartaPeriod();
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", period)).toBe(100);
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "GOOD", period)).toBe(0);
+        expect(await qcQty(ctx, 0, "GOOD")).toBe(100);
+        expect(await qcQty(ctx, 0, "REJECT")).toBe(0);
         await expect(incomingService.correct(decided.slug, { ...input, idempotency_key: crypto.randomUUID(), expected_version: incoming.version }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "QC_STATE_INVALID" });
     });
 
     test("an allocation of the GOOD quantity blocks an unsafe decision reversal", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const counted = await countedIncoming(ctx, [100]);
         const decided = (await decide(counted, [{ batch: "B-1", good: 100, reject: 0 }])).incoming;
         // An allocation reserves 30 GOOD (written directly).
@@ -156,6 +134,6 @@ describe("QC decision correction (Q08 Langkah 4)", () => {
             expected_version: decided.version, idempotency_key: crypto.randomUUID(), correction_kind: "DECISION",
             source_event_slug: lotByBatch(decided, "B-1").decisions[0]!.slug, reason: "Salah input",
         }, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_DOWNSTREAM_EXISTS" });
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "GOOD", jakartaPeriod())).toBe(100);
+        expect(await qcQty(ctx, 0, "GOOD")).toBe(100);
     });
 });

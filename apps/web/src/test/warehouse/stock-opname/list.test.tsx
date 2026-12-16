@@ -77,6 +77,9 @@ const hookMocks = vi.hoisted(() => ({
         error: null as Error | null,
         refetch: vi.fn(),
     },
+    qcWarehouses: [] as unknown[],
+    qcError: false,
+    warehouseRefetch: vi.fn(),
     warehouses: [
         {
             slug: "gfg-sby",
@@ -97,12 +100,14 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
 }));
 
 vi.mock("@/features/warehouse/use.warehouse", () => ({
-    useWarehouse: () => ({
-        warehouses: { items: hookMocks.warehouses, total: hookMocks.warehouses.length, page: 1, take: 100 },
+    useWarehouse: (params?: { stock_role?: string }) => ({
+        warehouses: params?.stock_role === "QC_INCOMING"
+            ? { items: hookMocks.qcWarehouses, total: hookMocks.qcWarehouses.length, page: 1, take: 100 }
+            : { items: hookMocks.warehouses, total: hookMocks.warehouses.length, page: 1, take: 100 },
         isLoading: false,
-        isError: false,
+        isError: params?.stock_role === "QC_INCOMING" && hookMocks.qcError,
         isFetching: false,
-        refetch: vi.fn(),
+        refetch: hookMocks.warehouseRefetch,
     }),
 }));
 
@@ -169,6 +174,15 @@ function renderList() {
 }
 
 beforeEach(() => {
+    // The Gudang filter is a cmdk combobox: jsdom lacks these two browser APIs.
+    if (typeof globalThis.ResizeObserver === "undefined") {
+        globalThis.ResizeObserver = class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        };
+    }
+    if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
     perms.held = new Set(["warehouse:opname:read", "warehouse:opname:write"]);
     hookMocks.listState.search = "";
     hookMocks.listState.hasActiveFilters = false;
@@ -184,10 +198,45 @@ beforeEach(() => {
     hookMocks.warehouses = [
         { slug: "gfg-sby", name: "Gudang FG SBY", type: ["FINISH_GOODS"], stock_role: "STANDARD", opname_tolerance_pct: 2 },
     ];
+    hookMocks.qcWarehouses = [];
+    hookMocks.qcError = false;
+    hookMocks.warehouseRefetch.mockReset();
 });
 
 afterEach(() => {
     cleanup();
+});
+
+describe("StockOpnameList filter Gudang at the QC Warehouse (AC63)", () => {
+    it("offers Gudang QC next to the STANDARD Warehouses", async () => {
+        hookMocks.qcWarehouses = [
+            { slug: "gudang-qc", name: "Gudang QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", opname_tolerance_pct: 2 },
+        ];
+        renderList();
+        fireEvent.click(screen.getByRole("combobox", { name: "Gudang" }));
+        expect(await screen.findByRole("option", { name: /Gudang FG SBY/ })).toBeTruthy();
+        expect(await screen.findByRole("option", { name: /Gudang QC/ })).toBeTruthy();
+    });
+
+    it("shows the Warehouse lookup error with a retry when the QC lookup failed (FD10)", () => {
+        hookMocks.qcError = true;
+        renderList();
+        expect(screen.getByText("Daftar gudang gagal dimuat. Gudang QC mungkin tidak tampil. Coba lagi.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(hookMocks.warehouseRefetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows no lookup error when both lookups succeed", () => {
+        renderList();
+        expect(screen.queryByText(/Daftar gudang gagal dimuat/)).toBeNull();
+    });
+
+    it("offers no Gudang QC when none exists", async () => {
+        renderList();
+        fireEvent.click(screen.getByRole("combobox", { name: "Gudang" }));
+        expect(await screen.findByRole("option", { name: /Gudang FG SBY/ })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: /Gudang QC/ })).toBeNull();
+    });
 });
 
 describe("StockOpnameList", () => {

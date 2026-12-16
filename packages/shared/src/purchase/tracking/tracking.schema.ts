@@ -48,8 +48,6 @@ export const PURCHASE_TRACKING_ERROR_CODE = {
   IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
   PO_NOT_EDITABLE: "PO_NOT_EDITABLE",
   REASON_REQUIRED: "REASON_REQUIRED",
-  // S4-1 BR22: 409 for a shipment save with a file, a destination, or SJ data on a PO with item lines, until S4-2.
-  QC_ITEM_FLOW_PENDING: "QC_ITEM_FLOW_PENDING",
   // Production batches (PB-BR3, PB-BR7, PB-AC16): the legacy production PUT on an item with several batches; an undo
   // after the quantity shipped; a shipment above the finished batch quantity.
   BATCH_REQUIRED: "BATCH_REQUIRED",
@@ -271,13 +269,16 @@ const ShipmentItemsSchema = z
     });
   });
 
-// POST /:poSlug/shipments. The server sets the ship date to the day of creation (BR35); the strict object refuses shipped_on.
+// POST /:poSlug/shipments. BR39 (supersedes the shipment part of BR35): shipped_on is a business day; when it is absent the server
+// sets today (Asia/Jakarta). The service refuses a day after today or before the PO date with 422 at shipped_on.
 // There is no arrived_on: only the receive command sets it, and the strict object refuses it.
 // The request schema equals the base; the web form extends the base.
 export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   idempotency_key: PurchaseTrackingCommandKeySchema,
   transport_method: PurchaseTrackingTransportMethodSchema,
   reference: ReferenceSchema.nullable().optional(),
+  // Additive (BR39): the ship date; absent = today. Not nullable.
+  shipped_on: StockBusinessDateSchema.optional(),
   // Additive (BR26, S3): whole days 0-365. The server computes the ETA = ship date + days.
   // The request has no eta_date: the strict object refuses it (plan T40).
   transit_days: TransitDaysSchema.nullable().optional(),
@@ -301,7 +302,9 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
     expected_revision: PurchaseTrackingRevisionSchema,
     transport_method: PurchaseTrackingTransportMethodSchema.optional(),
     reference: ReferenceSchema.nullable().optional(),
-    // Additive (BR26, S3): the service checks the days against the stored ship date. The ship date never changes (BR35).
+    // Additive (BR39): a new ship date (BR12: a change needs the note; BR6: locked after Terima Fisik). Not nullable.
+    shipped_on: StockBusinessDateSchema.optional(),
+    // Additive (BR26, S3): the service checks the days against the ship date (BR39: the new one when it changes).
     transit_days: TransitDaysSchema.nullable().optional(),
     items: ShipmentItemsSchema.optional(),
     // Additive (single form, BR12): required by the service when a save changes an existing ship date or transit days.
@@ -312,7 +315,7 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
   })
   .superRefine((value, ctx) => {
     const changed = [
-      value.transport_method, value.reference, value.transit_days, value.items,
+      value.transport_method, value.reference, value.shipped_on, value.transit_days, value.items,
       value.note, value.sj_number, value.sj_date, value.destination_warehouse_slug,
     ].some((field) => field !== undefined);
     if (!changed) ctx.addIssue({ code: "custom", message: "Minimal satu data pengiriman harus diubah" });

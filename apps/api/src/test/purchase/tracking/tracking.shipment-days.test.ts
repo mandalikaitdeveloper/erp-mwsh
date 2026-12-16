@@ -5,8 +5,8 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
-// `seedTrackingPo` seeds an old-row PO: the shipment save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO).
-import { cleanupTracking, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+// S4-2b T9: every PO of this file is an item PO (the shipment save answers 404 for an old-row PO, BR28).
+import { cleanupTracking, day, seedItemTrackingPo, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.shipment-days.test.ts
@@ -51,14 +51,14 @@ const DAY_MS = 86_400_000;
 
 /** A shipment of ship date 2027-03-01 with 35 days (ETA 2027-04-05), seeded in the database. */
 const seedWithDays = async () => {
-    const po = await seedTrackingPo({ quantities: [100] });
+    const po = await seedItemTrackingPo({ quantities: [100] });
     const shipment = await seedShipment(po, { shipped_on: day("2027-03-01"), eta_date: day("2027-04-05"), transit_days: 35, items: [{ index: 0, qty: 60 }] });
     return { po, shipment };
 };
 
 describe("create (AC30, AC31, AC43)", () => {
     test("AC30: the ETA is the ship date of the day plus 35 days, and the journal keeps both", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { transit_days: 35 }));
 
@@ -72,7 +72,7 @@ describe("create (AC30, AC31, AC43)", () => {
     });
 
     test("a body with eta_date answers 422 and stores nothing (T40)", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const created = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { eta_date: "2027-09-09" }));
 
@@ -82,7 +82,7 @@ describe("create (AC30, AC31, AC43)", () => {
     });
 
     test("zero days is valid: ETA equals the ship date", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { transit_days: 0 }));
 
@@ -92,7 +92,7 @@ describe("create (AC30, AC31, AC43)", () => {
     });
 
     test("AC31: -1 and 366 days answer 422 at transit_days and add no shipment row", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
 
         for (const days of [-1, 366]) {
             const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { transit_days: days }));
@@ -104,7 +104,7 @@ describe("create (AC30, AC31, AC43)", () => {
     });
 
     test("the replay hash covers transit_days: the same key with other days answers 409", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const base = createBody(po, { transit_days: 35 });
 
         expect((await save("POST", `/${po.po_slug}/shipments`, base)).status).toBe(201);
@@ -138,10 +138,12 @@ describe("update (BR26 matrix, BR27)", () => {
         expect([row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual([10, "2027-03-01", "2027-03-11"]);
     });
 
-    test("a body with shipped_on or eta_date answers 422 and changes nothing", async () => {
+    // BR39 (L234: this case proved the removed BR35 refusal of shipped_on). shipped_on is now accepted and its range and note
+    // rules are in tracking.ship-date.test.ts (AC60, AC61); here the refusals that stay: null and eta_date.
+    test("a body with shipped_on null or eta_date answers 422 and changes nothing (BR39: eta_date stays refused)", async () => {
         const { po, shipment } = await seedWithDays();
 
-        for (const field of [{ shipped_on: "2027-03-10" }, { shipped_on: null }, { eta_date: "2027-09-09" }]) {
+        for (const field of [{ shipped_on: null }, { eta_date: "2027-09-09" }]) {
             const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { ...field, note: "Ubah" }));
             expect([JSON.stringify(field), response.status]).toEqual([JSON.stringify(field), 422]);
         }
@@ -160,7 +162,7 @@ describe("update (BR26 matrix, BR27)", () => {
     });
 
     test("days on a legacy shipment without a ship date answer 422 at transit_days", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 10 }] });
 
         const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { transit_days: 35 }));
@@ -172,7 +174,7 @@ describe("update (BR26 matrix, BR27)", () => {
     });
 
     test("BR27: a row from before the release keeps its ETA when the PATCH sends no days", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2027-01-01"), eta_date: day("2027-01-11"), items: [{ index: 0, qty: 10 }] });
 
         const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { reference: "BL-9" }));
@@ -183,7 +185,7 @@ describe("update (BR26 matrix, BR27)", () => {
     });
 
     test("BR27: a legacy row takes days and gets the computed ETA", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+        const po = await seedItemTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2027-01-01"), eta_date: day("2027-01-11"), items: [{ index: 0, qty: 10 }] });
 
         const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { transit_days: 20, note: "Hari transit diisi" }));
