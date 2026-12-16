@@ -25,20 +25,20 @@ upload preview and execute flow, and the grid stay.
 
 | Method | Path | Change | Permission | Status |
 |---|---|---|---|---|
-| POST | `/sales/upload/preview`, `/bardat/upload/preview` | `product_code` must equal the SKU of a live FG item, any status (BR1) | `outlet:sales:upload`, `outlet:bardat:upload` | planned |
-| POST | `/sales/upload/execute`, `/bardat/upload/execute` | the master check of BR1 runs again; a change since the preview is 409 (BR2) | `outlet:sales:upload`, `outlet:bardat:upload` | planned |
-| GET | `/sales/grid`, `/bardat/grid` | `product_name` from the FG item with that SKU, in Trash too; `null` without one (BR3) | `outlet:sales:read`, `outlet:bardat:read` | planned |
-| GET | `/sales/safety-stock`, `/sales/safety-stock/summary` | lookup on live FG items; `status` and `product_status` per Contract rule; category on item categories; Others on `Item.is_others` (BR4–BR7) | `outlet:sales:read` | planned |
-| GET | `/stock`, `/stock/:slug` | removed; the paths answer 404 (BR9, AC12) | – | planned |
+| POST | `/sales/upload/preview`, `/bardat/upload/preview` | `product_code` must equal the SKU of a live FG item, any status (BR1) | `outlet:sales:upload`, `outlet:bardat:upload` | implemented |
+| POST | `/sales/upload/execute`, `/bardat/upload/execute` | the master check of BR1 runs again; a change since the preview is 409 (BR2) | `outlet:sales:upload`, `outlet:bardat:upload` | implemented |
+| GET | `/sales/grid`, `/bardat/grid` | `product_name` from the FG item with that SKU, in Trash too; `null` without one (BR3) | `outlet:sales:read`, `outlet:bardat:read` | implemented |
+| GET | `/sales/safety-stock`, `/sales/safety-stock/summary` | lookup on live FG items; `status` and `product_status` per Contract rule; category on item categories; Others on `Item.is_others` (BR4–BR7) | `outlet:sales:read` | implemented |
+| GET | `/stock`, `/stock/:slug` | removed; the paths answer 404 (BR9, AC12) | – | implemented |
 
 ## Changes in other modules
 
 | Endpoint or reader | Change | Breaking (H06) | Status |
 |---|---|---|---|
-| `PUT /api/app/rbac/role/:id/permissions` | refuses `outlet:stock:read` as an unknown key with 422 after the registry change (`role.service.ts:54-64`); no code change (BR12, AC17) | no | planned |
-| Outlet item stock `warehouse/stock/outlet` endpoints | no change; the web screens call them from the new URLs (BR10) | no | planned |
-| FG Forecast Outlet Safety Stock (`forecast/internal/forecast.outlet-safety-stock.shared.ts`) | no change (BR13) | no | planned |
-| Integration `outlet-stock` (`apps/api/src/modules/integration/outlet-stock/`, mounted in `integration.routes.ts:11`, its own base path and API keys), stock documents | no change (S11, BR13); it does not use `/api/app/outlet/stock` or `outlet:stock:read` | no | planned |
+| `PUT /api/app/rbac/role/:id/permissions` | refuses `outlet:stock:read` as an unknown key with 422 after the registry change (`role.service.ts:54-64`); no code change (BR12, AC17) | no | implemented |
+| Outlet item stock `warehouse/stock/outlet` endpoints | no change; the web screens call them from the new URLs (BR10) | no | implemented |
+| FG Forecast Outlet Safety Stock (`forecast/internal/forecast.outlet-safety-stock.shared.ts`) | no change (BR13) | no | implemented |
+| Integration `outlet-stock` (`apps/api/src/modules/integration/outlet-stock/`, mounted in `integration.routes.ts:11`, its own base path and API keys), stock documents | no change (S11, BR13); it does not use `/api/app/outlet/stock` or `outlet:stock:read` | no | implemented |
 
 ## Records
 

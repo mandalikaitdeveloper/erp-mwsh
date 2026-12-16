@@ -486,6 +486,7 @@ Rewritten at its discovery (2026-12-16): [outlet items README](../outlet/items/R
 the intended differences ID1–ID6. The outlet sales data are JSON files keyed by the product code, so ADR 0029 does not
 apply: only the master lookup moves to the FG item SKU. S10 also removes the old outlet stock and its key
 `outlet:stock:read`, and moves the outlet item stock to `/outlet/stock` (Decision 2026-12-08 item 4). The checklist below is history.
+Status 2026-12-16: implemented on `feature/item-s10-outlet` (QA pending; PR into `staging`). Next slice: S11.
 
 - [ ] `outlet/safety-stock`, `outlet/stock`, `outlet/upload` (matches `product_code` to the FG code), `outlet/view`;
   `@erp/shared` `outlet/*`; web `outlet`.

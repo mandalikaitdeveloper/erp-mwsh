@@ -1,6 +1,6 @@
 # Outlet on items (item slice S10)
 
-Status: designed (2026-12-16; DESIGN review APPROVED at `27a3c1585`); plan [2026-12-16-item-s10-outlet](../../../plans/2026-12-16-item-s10-outlet.md)
+Status: implemented on `feature/item-s10-outlet` ([plan](../../../plans/2026-12-16-item-s10-outlet.md)); QA pending
 Owner modules: backend `apps/api/src/modules/application/outlet/` (upload, view, safety-stock, stock); contract
 `packages/shared/src/outlet/`; frontend `apps/web/src/features/outlet/`, the outlet routes `apps/web/src/app/(application)/outlet/`,
 and the outlet item stock routes of `apps/web/src/features/warehouse/stock/outlet*`
@@ -146,19 +146,19 @@ Out: see Non-goals.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Upload preview (SALES and BARDAT) accepts a row only when its product code equals, by exact text, the SKU of an FG item that is not in Trash, in any item status. Another code is an invalid row with the reason "Produk '<code>' tidak ditemukan". An RM item SKU is not a match | S8 BR9; `upload.service.ts:80-100`; in place decision | service | decided |
-| BR2 | Upload save checks BR1 again. When an item of the preview went to Trash or changed its SKU after the preview, the save is refused with 409 "Master berubah sejak preview, buat preview ulang" | `upload.service.ts:167-178` | service | decided |
-| BR3 | The Sales and BARDAT grids show the name of the FG item whose SKU equals the product code, also when the item is in Trash. A code without an FG item shows no name | `view.service.ts:13-27` | service | decided |
-| BR4 | Safety Stock reads name, status, category, and Others of the FG item (not in Trash) whose SKU equals the product code. A code without such an item is excluded and counted in the excluded products total | `safety-stock.service.ts:24-58` | service | decided |
-| BR5 | The Safety Stock status filter uses the item statuses ACTIVE, NEW_LAUNCHING, and DISCONTINUE. The default is ACTIVE. Any other value is a 422. Rows sort ACTIVE first, then NEW_LAUNCHING, then DISCONTINUE, before the chosen sort key | user Q1; S8 ID2; `safety-stock.service.ts:17,125-131` | contract, service, web | decided |
-| BR6 | The Safety Stock category filter uses the item category slugs. The picker lists the item categories | user Q1; S8 BR17 | service, web | decided |
-| BR7 | The Safety Stock Others switch uses `Item.is_others` | user Q1; S8 BR10, BR11 | service | decided |
-| BR8 | A Safety Stock selection that the browser saved before S10 does not apply. The screen opens with the default selection | BR5, BR6; `safety-stock-preferences.ts:5-27` | web | decided |
-| BR9 | The old outlet stock is removed: `GET /outlet/stock`, `GET /outlet/stock/:slug`, its contract `@erp/shared/outlet/stock`, its web feature, and its screen. The old `fg_stocks` rows stay in the database | Decision 2026-12-08 item 4 | API, contract, web | decided |
-| BR10 | The outlet item stock screens move from `/outlet/item-stock/*` to `/outlet/stock/*` with the same screens, keys, and API. The old URLs get no redirect. The sidebar has one entry "Stok Outlet" at `/outlet/stock` with `outlet:item-stock:read` | Decision 2026-12-08 items 4 and 6; user Q4 | web | decided |
-| BR11 | The outlet detail page has no stock card. It shows the action "Lihat Stok" to `/outlet/stock?outlet=<slug>` only for a user with `outlet:item-stock:read` and only for an outlet that is not in Trash. The page guard needs `outlet:read` | user Q2 | web | decided |
-| BR12 | The key `outlet:stock:read` is removed from the permission registry and, by a data-only migration, from every role. The migration keeps the order of the other keys, changes only roles that hold the key, and is safe to run twice | user Q3; migration `20261214120000_remove_handover_role_permissions` | contract, data | decided |
-| BR13 | The FG Forecast read of Outlet Safety Stock and the integration outlet paths keep their behavior | S8 BR9; Decision 2026-12-08 item 5 | service | decided |
+| BR1 | Upload preview (SALES and BARDAT) accepts a row only when its product code equals, by exact text, the SKU of an FG item that is not in Trash, in any item status. Another code is an invalid row with the reason "Produk '<code>' tidak ditemukan". An RM item SKU is not a match | S8 BR9; `upload.service.ts:80-100`; in place decision | service | implemented |
+| BR2 | Upload save checks BR1 again. When an item of the preview went to Trash or changed its SKU after the preview, the save is refused with 409 "Master berubah sejak preview, buat preview ulang" | `upload.service.ts:167-178` | service | implemented |
+| BR3 | The Sales and BARDAT grids show the name of the FG item whose SKU equals the product code, also when the item is in Trash. A code without an FG item shows no name | `view.service.ts:13-27` | service | implemented |
+| BR4 | Safety Stock reads name, status, category, and Others of the FG item (not in Trash) whose SKU equals the product code. A code without such an item is excluded and counted in the excluded products total | `safety-stock.service.ts:24-58` | service | implemented |
+| BR5 | The Safety Stock status filter uses the item statuses ACTIVE, NEW_LAUNCHING, and DISCONTINUE. The default is ACTIVE. Any other value is a 422. Rows sort ACTIVE first, then NEW_LAUNCHING, then DISCONTINUE, before the chosen sort key | user Q1; S8 ID2; `safety-stock.service.ts:17,125-131` | contract, service, web | implemented |
+| BR6 | The Safety Stock category filter uses the item category slugs. The picker lists the item categories | user Q1; S8 BR17 | service, web | implemented |
+| BR7 | The Safety Stock Others switch uses `Item.is_others` | user Q1; S8 BR10, BR11 | service | implemented |
+| BR8 | A Safety Stock selection that the browser saved before S10 does not apply. The screen opens with the default selection | BR5, BR6; `safety-stock-preferences.ts:5-27` | web | implemented |
+| BR9 | The old outlet stock is removed: `GET /outlet/stock`, `GET /outlet/stock/:slug`, its contract `@erp/shared/outlet/stock`, its web feature, and its screen. The old `fg_stocks` rows stay in the database | Decision 2026-12-08 item 4 | API, contract, web | implemented |
+| BR10 | The outlet item stock screens move from `/outlet/item-stock/*` to `/outlet/stock/*` with the same screens, keys, and API. The old URLs get no redirect. The sidebar has one entry "Stok Outlet" at `/outlet/stock` with `outlet:item-stock:read` | Decision 2026-12-08 items 4 and 6; user Q4 | web | implemented |
+| BR11 | The outlet detail page has no stock card. It shows the action "Lihat Stok" to `/outlet/stock?outlet=<slug>` only for a user with `outlet:item-stock:read` and only for an outlet that is not in Trash. The page guard needs `outlet:read` | user Q2 | web | implemented |
+| BR12 | The key `outlet:stock:read` is removed from the permission registry and, by a data-only migration, from every role. The migration keeps the order of the other keys, changes only roles that hold the key, and is safe to run twice | user Q3; migration `20261214120000_remove_handover_role_permissions` | contract, data | implemented |
+| BR13 | The FG Forecast read of Outlet Safety Stock and the integration outlet paths keep their behavior | S8 BR9; Decision 2026-12-08 item 5 | service | implemented |
 
 ## Acceptance criteria
 
