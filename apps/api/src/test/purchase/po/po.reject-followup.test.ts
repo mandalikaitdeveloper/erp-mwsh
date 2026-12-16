@@ -155,6 +155,22 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
         expect((await followupsOf(po.po_slug))[0]).toMatchObject({ qc_reason: "Alasan lama", defects: [] });
     });
 
+    test("a REJECT of the rest shows the cacat sampel of the first decision, when its own lines do not cover it", async () => {
+        const { po, incomingSlug } = await seedRejectScenario({ good: 300, reject: 0, defects: [defectItem(3, "Tutup bocor")] });
+        await decideLot(incomingSlug, { good: 277, reject: 3, defects: [] });
+
+        const [row] = await followupsOf(po.po_slug);
+        expect(row).toMatchObject({ reject_qty: 3, qc_reason: "Tutup bocor", defects: [{ position: 1, source: "SAMPLE", defect_qty: 3 }] });
+        expect((await photoOf(tokens.buyer, po.po_slug, row!.defects![0]!.photos[0]!.slug)).status).toBe(200);
+    });
+
+    test("a REJECT of the rest with enough cacat sortir shows only its own lines", async () => {
+        const { po, incomingSlug } = await seedRejectScenario({ good: 300, reject: 3, defects: [defectItem(3, "Tutup bocor")] });
+        await decideLot(incomingSlug, { good: 267, reject: 10, defects: [defectItem(10, "Penyok", [1], "SORTING")] });
+
+        expect((await followupsOf(po.po_slug)).map((row) => row.qc_reason)).toEqual(["Tutup bocor", "Penyok"]);
+    });
+
     test("AB12: 401 without a token, 403 without the read key of the category, 404 for a photo of another PO or an unknown one", async () => {
         const first = await seedRejectScenario();
         const second = await seedRejectScenario();

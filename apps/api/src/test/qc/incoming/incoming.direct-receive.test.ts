@@ -185,12 +185,9 @@ describe("AB8: double posting (S11, D12)", () => {
         const s = await seedDirectScenario();
         const body = receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]);
 
-        const settled = await Promise.allSettled([
-            incomingService.receive(s.incoming.slug, body, SYSTEM_ACTOR),
-            incomingService.receive(s.incoming.slug, body, SYSTEM_ACTOR),
-        ]);
+        const results = await Promise.all([1, 2].map(() => incomingService.receive(s.incoming.slug, body, SYSTEM_ACTOR)));
 
-        expect(settled.some((row) => row.status === "fulfilled" && row.value.replayed === false)).toBe(true);
+        expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
         expect([await holdOf(s, 0), await holdOf(s, 1)]).toEqual([60, 50]);
         expect(await movementsOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD")).toBe(1);
         expect(await movementsOf(s.po.rm_ids[1]!, s.qcWarehouse.id, "HOLD")).toBe(1);

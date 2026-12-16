@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ConflictError } from "../../../../lib/errors.js";
+import type { StockPostingEntry } from "../../../../lib/stock-ledger.js";
 import type { QCClient } from "./qc.shared.js";
 
 // The "Kertas Tester" rule of the receive (receipt flow BR8, handover-to-fg BR2): a Raw Material with an active paired FG.
@@ -23,6 +24,20 @@ export const LOT_FG_DELETED_MESSAGE = "FG lot Kertas Tester sudah dihapus; pulih
 const fgSourceUnclear = () => new ConflictError(
     "FG asal lot Kertas Tester tidak dapat dipastikan karena pasangannya berubah. Selisihnya diselesaikan lewat stok opname gudang tujuan", "FG_PAIR_INVALID",
 );
+
+const fgDeleted = () => new ConflictError(LOT_FG_DELETED_MESSAGE, "FG_PAIR_INVALID");
+
+async function assertFgsActive(tx: QCClient, fgIds: readonly string[]): Promise<void> {
+    const ids = [...new Set(fgIds)];
+    if (ids.length > 0 && await tx.finishGood.count({ where: { id: { in: ids }, deleted_at: null } }) !== ids.length) throw fgDeleted();
+}
+
+/**
+ * Call it after the ledger posted `entries`. The ledger locks each FG and does not look at `deleted_at`, so only now a delete
+ * that committed after the first check is visible (D14). The refusal takes the posting back.
+ */
+export const assertPostedFgsActive = (tx: QCClient, entries: readonly StockPostingEntry[]): Promise<void> =>
+    assertFgsActive(tx, entries.flatMap((entry) => entry.entity_type === "FG" ? [entry.entity_id] : []));
 
 /** The paired FG per lot id that a posting stores on its audit event, so that a posting back takes the same FG. */
 export type StoredFgs = { paired_fgs?: Record<string, string> };
@@ -78,9 +93,6 @@ async function postedFgs(tx: QCClient, lots: readonly FgLot[], groupId: string):
 export async function resolveLotFgs(tx: QCClient, lots: readonly FgLot[], sourceGroupId?: string | null): Promise<Map<string, string>> {
     if (lots.length === 0) return new Map();
     const fgs = sourceGroupId ? await postedFgs(tx, lots, sourceGroupId) : await receiptFgs(tx, lots);
-    const ids = [...new Set(lots.map((lot) => fgs.get(lot.id)!))];
-    if (await tx.finishGood.count({ where: { id: { in: ids }, deleted_at: null } }) !== ids.length) {
-        throw new ConflictError(LOT_FG_DELETED_MESSAGE, "FG_PAIR_INVALID");
-    }
+    await assertFgsActive(tx, lots.map((lot) => fgs.get(lot.id)!));
     return fgs;
 }

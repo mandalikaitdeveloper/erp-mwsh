@@ -1,4 +1,4 @@
-import type { Prisma, QCDecisionResult } from "@prisma/client";
+import { Prisma, type QCDecisionResult } from "@prisma/client";
 import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
 import type { ResponseQCDecisionDefectDTO } from "@erp/shared/qc/incoming/decision-defect.schema";
 import { ConflictError } from "../../../../lib/errors.js";
@@ -61,17 +61,21 @@ export async function refreshPurchaseOrderCoverage(
 const followupDefects = { orderBy: { position: "asc" }, select: decisionDefectSelect } satisfies Prisma.QCDecision$defectsArgs;
 
 /**
- * The baris cacat that a REJECT covers (lot-inspection BR47, BR48). A HOLD makes no follow-up of its own, so its cacat sampel stand
- * before the lines of the decision that ended it. The lines get one series of positions.
+ * The baris cacat that a REJECT covers (lot-inspection BR47, BR48). The cacat sampel of the first decision stand before the own
+ * lines of a later decision in two cases. A HOLD makes no follow-up of its own. And own lines below the REJECT mean that the
+ * cacat sampel cover the rest. The lines get one series of positions.
  */
-function defectsOf(decision: { defects: DefectRows; sample_decision: { result: QCDecisionResult; defects: DefectRows } | null }): ResponseQCDecisionDefectDTO[] {
-    const held = decision.sample_decision?.result === "HOLD" ? decision.sample_decision.defects : [];
-    return toDecisionDefects([...held, ...decision.defects]).map((defect, index) => ({ ...defect, position: index + 1 }));
+function defectsOf(
+    decision: { reject_qty: Prisma.Decimal; defects: DefectRows; sample_decision: { result: QCDecisionResult; defects: DefectRows } | null },
+): ResponseQCDecisionDefectDTO[] {
+    const own = decision.defects.reduce((sum, defect) => sum.plus(defect.defect_qty), new Prisma.Decimal(0));
+    const isSampleShown = decision.sample_decision?.result === "HOLD" || own.lt(decision.reject_qty);
+    return toDecisionDefects([...(isSampleShown ? decision.sample_decision?.defects ?? [] : []), ...decision.defects]).map((defect, index) => ({ ...defect, position: index + 1 }));
 }
 
-/** The decisions whose baris cacat the PO detail shows: the photo link accepts only their photos (lot-inspection AB12). */
+/** The decisions behind the follow-ups of one PO, with their first decision: the photo link accepts only their photos (lot-inspection AB12). */
 export const followupDecisionWhere = (poId: string): Prisma.QCDecisionWhereInput => ({
-    OR: [{ reject_followup: { po_id: poId } }, { result: "HOLD", later_decisions: { some: { reject_followup: { po_id: poId } } } }],
+    OR: [{ reject_followup: { po_id: poId } }, { later_decisions: { some: { reject_followup: { po_id: poId } } } }],
 });
 
 /** The PO detail rows (api.md). viewer_can_follow_up is a display flag; the command stays the authority (BR16). */
@@ -86,7 +90,7 @@ export async function loadRejectFollowups(
         include: {
             po_item: { select: { slug: true } },
             lot: { select: { lot_code: true, incoming: { select: { incoming_number: true } } } },
-            decision: { select: { reason: true, created_by_id: true, defects: followupDefects, sample_decision: { select: { result: true, defects: followupDefects } } } },
+            decision: { select: { reason: true, reject_qty: true, created_by_id: true, defects: followupDefects, sample_decision: { select: { result: true, defects: followupDefects } } } },
             voided_by_correction: { select: { reason: true } },
         },
     });

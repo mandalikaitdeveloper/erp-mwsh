@@ -1,11 +1,13 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { defectItem, photoFile, sendDecision, type DefectItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, issuePaths, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
-import { balanceOf, jakartaPeriod } from "./incoming.fixture.js";
+import { balanceOf, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, routeTokens } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, decisionStateOf, planKeysOf, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
 
@@ -234,6 +236,23 @@ describe("replay (S11)", () => {
         await expect(decide(seeded, { ...request, photos: [photoFile("lain", "foto-1.jpg")] })).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         expect(storedKeys()).toEqual([]);
         expect(deletedKeys()).toEqual([]);
+    });
+
+    test("one key of two officers is two requests: each one stores and replays its own decision (T08)", async () => {
+        const seeded = await seedSampledLot(observer, { lots: 2 });
+        const officers = [SYSTEM_ACTOR, staffActor([PERMISSIONS.qc.incomingDecide, ...LOCAL_PURCHASE_KEYS])];
+        const idempotency_key = crypto.randomUUID();
+        const sent = [];
+        for (const [lot, actor] of officers.entries()) {
+            const request = { ...await requestOf(seeded, { good_qty: 999, reject_qty: 1, defects: [defectItem(1)] }, lot), idempotency_key };
+            const result = await incomingService.recordDecisions(seeded.slug, request, actor);
+            expect(result.replayed).toBe(false);
+            sent.push({ request, actor, incoming: result.incoming });
+        }
+        for (const { request, actor, incoming } of sent) {
+            expect(await incomingService.recordDecisions(seeded.slug, request, actor)).toEqual({ incoming, replayed: true });
+        }
+        for (const id of seeded.lot_ids) expect(await decisionsOf(id)).toHaveLength(1);
     });
 
     test("two equal sends at the same time: one decision, and the photos of the second send are deleted", async () => {

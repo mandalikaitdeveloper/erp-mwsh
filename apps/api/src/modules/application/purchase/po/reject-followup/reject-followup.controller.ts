@@ -10,8 +10,10 @@ import * as rejectFollowupService from "./reject-followup.service.js";
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
 
 /** lot-inspection api.md: the link of one photo of a baris cacat. */
-export const rejectFollowupPhotoHandler = async (c: PurchaseContext) =>
-    sendSuccess(c, await rejectFollowupService.rejectFollowupPhotoLink(getValidated<ParamQCDefectPhotoDTO>(c, "param"), c.get("user")), 200);
+export const rejectFollowupPhotoHandler = async (c: PurchaseContext) => {
+    const { slug, photoSlug } = getValidated<ParamQCDefectPhotoDTO>(c, "param");
+    return sendSuccess(c, await rejectFollowupService.rejectFollowupPhotoLink(slug, photoSlug, c.get("user")), 200);
+};
 
 export const decideRejectFollowupHandler = async (c: PurchaseContext) => {
     const { slug, followupSlug } = getValidated<ParamPurchaseRejectFollowupDTO>(c, "param");

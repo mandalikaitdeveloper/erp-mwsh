@@ -14,6 +14,7 @@ import {
     assertPurchaseCategory,
     attachmentLocked,
     idempotencyConflict,
+    lockLotsWithIncomings,
     qcNotFound,
     qcRequestHash,
     qcResultOf,
@@ -115,7 +116,13 @@ function ownerFk(type: QCAttachmentOwnerType, id: string): { incoming_id: string
     return type === "ISSUE" ? { issue_id: id } : { decision_id: id };
 }
 
+/** Locks the row with the version of the owner. A HOLD locks its Incoming before its lot, as a decision does: the audit event needs the Incoming too. */
 async function lockOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, owner: Owner): Promise<number> {
+    if (type === "DECISION") {
+        const [lot] = await lockLotsWithIncomings(tx, [owner.version_id]);
+        if (!lot) throw qcNotFound("Dokumen pemilik lampiran tidak ditemukan");
+        return lot.version;
+    }
     const [row] = await tx.$queryRaw<Array<{ version: number }>>`SELECT version FROM ${VERSION_TABLES[type]} WHERE id = ${owner.version_id}::uuid FOR UPDATE`;
     if (!row) throw qcNotFound("Dokumen pemilik lampiran tidak ditemukan");
     return row.version;
@@ -216,7 +223,7 @@ export const upload = async (
     const title = input.title.trim();
     const originalName = file.name.slice(0, 255);
     const hash = qcRequestHash({
-        owner_type: type, owner_slug: ownerSlug, document_type: documentType, title, expected_version: input.expected_version, original_name: originalName,
+        actor_id: actor.id, owner_type: type, owner_slug: ownerSlug, document_type: documentType, title, expected_version: input.expected_version, original_name: originalName,
         mime_type: file.type, size_bytes: file.size, content_sha256: createHash("sha256").update(buffer).digest("hex"),
     });
     const replay = await findUploadReplay(prisma, type, input.idempotency_key, hash);
@@ -298,7 +305,7 @@ export const remove = async (
 ): Promise<AttachmentResult> => {
     const owner = await authorizeOwner(type, ownerSlug, actor, "write");
     const reason = input.reason.trim();
-    const hash = qcRequestHash({ owner_type: type, owner_slug: ownerSlug, attachment_slug: attachmentSlug, expected_version: input.expected_version, reason });
+    const hash = qcRequestHash({ actor_id: actor.id, owner_type: type, owner_slug: ownerSlug, attachment_slug: attachmentSlug, expected_version: input.expected_version, reason });
     try {
         return await prisma.$transaction(async (tx): Promise<AttachmentResult> => {
             const version = await lockOwnerVersion(tx, type, owner);

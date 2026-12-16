@@ -94,7 +94,8 @@ The source names its FG in this order:
 
 - The count, the decision, and the return store their posting group. A Goods Issue has it on its audit event `ISSUE_POSTED`.
 - Known limit: a pair that changed and changed back before the release leaves no trace. The result is then the same as today.
-- A deleted FG is refused with `FG_PAIR_INVALID`, as today. The user restores that FG first.
+- A deleted FG is refused with `FG_PAIR_INVALID`, as today. The user restores that FG first. The check runs again after the
+  posting locked the FG, so a delete at the same time is refused too.
 
 ## Deploy
 

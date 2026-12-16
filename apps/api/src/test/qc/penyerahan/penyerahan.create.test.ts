@@ -215,6 +215,17 @@ describe("parallel and repeated requests", () => {
         expect(await refusal(penyerahanService.create({ ...body, items: [{ ...body.items[0]!, qty: 5 }] }, SYSTEM_ACTOR))).toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
     });
 
+    test("an FG that is deleted while the document is saved refuses it", async () => {
+        const lot = await seedWaitingLot({ qty: 10, good: 10, fg: true });
+        const body = await handOverBody([{ lot, qty: 4 }]);
+        const deleting = await holdLock(async (tx) => { await tx.finishGood.update({ where: { id: lot.fg!.id }, data: { deleted_at: new Date() } }); });
+        const running = refusal(penyerahanService.create(body, SYSTEM_ACTOR));
+        await waitForLockWaiters(1);
+        await deleting.release();
+        expect(await running).toMatchObject({ statusCode: 409, code: "FG_PAIR_INVALID" });
+        expect(await stockOf(lot)).toEqual({ qc: 10, rm: 0, fg: 0 });
+    });
+
     test("AB4: a replay needs the category key too", async () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const body = await handOverBody([{ lot, qty: 4 }]);

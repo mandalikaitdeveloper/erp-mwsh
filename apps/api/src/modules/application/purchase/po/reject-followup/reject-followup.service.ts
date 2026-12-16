@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import type { ParamQCDefectPhotoDTO, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import type { ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { prisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../../../../lib/errors.js";
 import { presignedFileLink } from "../../../../../lib/file-link.js";
@@ -120,7 +120,7 @@ export const decideRejectFollowup = async (
 };
 
 /** A short-lived link of one photo in "Tindak Lanjut REJECT" (lot-inspection BR48, AB12). 404 for a photo of another PO. */
-export const rejectFollowupPhotoLink = async ({ slug, photoSlug }: ParamQCDefectPhotoDTO, actor: RequestUser): Promise<ResponseQCDefectPhotoLinkDTO> => {
+export const rejectFollowupPhotoLink = async (slug: string, photoSlug: string, actor: RequestUser): Promise<ResponseQCDefectPhotoLinkDTO> => {
     // The category check runs before the lookup, so a caller without read access cannot probe which photos exist.
     const po = await prisma.purchaseOrder.findUnique({ where: { slug }, select: { id: true, supplier: { select: { source: true, is_fragrance: true } } } });
     if (!po) throw new NotFoundError("PO tidak ditemukan");

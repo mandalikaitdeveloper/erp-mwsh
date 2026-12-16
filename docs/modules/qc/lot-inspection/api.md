@@ -148,7 +148,7 @@ All changes are additive, except the two rows that say so.
 | Tracking row, delivery row | `quantity_flags`: the different flags of the items |
 | Tracking `follow_up` | Not additive: the value `EXCESS_SHIPPED` goes away. No component shows it, and `quantity_flag` replaces it |
 | Shipment item | The count result: Diterima, Hasil hitung, Selisih, and per lot the note and the reasons. Null before `Terima Fisik`; Hasil hitung is null until every lot is counted |
-| Reject follow-up | The baris cacat with their photo slugs. `qc_reason` stays a text: the server joins the lines of a new decision |
+| Reject follow-up | The baris cacat with their photo slugs. The cacat sampel of the first decision stand before them after a HOLD, or when the own lines do not cover the REJECT. `qc_reason` stays a text: the server joins the lines of a new decision |
 | Notification | Not additive: `payment` can be null. A new object holds the count difference: transport, shipment reference, item, unit, and difference |
 
 The read of a photo returns the link and its end time. The end time follows `S3_PRESIGNED_TTL_SEC`, as for QC attachments.

@@ -2,14 +2,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
-import * as stockLedger from "../../../lib/stock-ledger.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
-import * as qcShared from "../../../modules/application/qc/internal/qc.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { lotState } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { sendDecision, type DecisionItem } from "./incoming.decision-body.fixture.js";
+import { countBody, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
+import { decisionBody, decisionItem, sendDecision, type DecisionItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
+import { receiveInDirectFlow, seedDirectScenario } from "./incoming.direct.fixture.js";
 import { balanceOf, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, routeTokens, token } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, decisionStateOf } from "./incoming.sampling-plan.fixture.js";
@@ -63,41 +64,67 @@ describe("samples of a decision", () => {
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 0, issued: 997 });
     });
 
-    test("every number is taken before the first stock posting (N6)", async () => {
+    test("N6: a decision that waits for its numbers holds no stock row yet", async () => {
         const lot = await seedSampledLot(observer);
         const request = await requestOf(lot, { ...AC44, samples: [sampleOf(5), sampleOf(10)] });
-        const numbers = spyOn(qcShared, "nextQcNumbers");
-        const postings = spyOn(stockLedger, "postStockEntries");
-        try {
-            await decide(lot, request);
-            expect(numbers).toHaveBeenCalledTimes(1);
-            expect(postings).toHaveBeenCalledTimes(3);
-            expect(numbers.mock.invocationCallOrder[0]!).toBeLessThan(postings.mock.invocationCallOrder[0]!);
-        } finally {
-            numbers.mockRestore();
-            postings.mockRestore();
-        }
+        const head = `QCG-${jakartaDate().slice(0, 7).replace("-", "")}-`;
+        const numbers = await holdLock(async (tx) => { await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${head}))`; });
+        const running = decide(lot, request).then(() => "saved", (error: unknown) => error);
+        await waitForLockWaiters(1);
+        // NOWAIT fails at once when the waiting decision has the item or a balance.
+        const free = await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${lot.rm_ids[0]!} FOR UPDATE NOWAIT`;
+            await tx.$queryRaw`SELECT id FROM rm_stocks WHERE rm_id = ${lot.rm_ids[0]!} FOR UPDATE NOWAIT`;
+        }).then(() => true, () => false);
+        await numbers.release();
+
+        expect(free).toBe(true);
+        expect(await running).toBe("saved");
     });
 
-    test("a failed sample posting stores nothing: no decision, no Goods Issue, no stock", async () => {
+    test("a refused second sample stores nothing: no decision, no Goods Issue, no stock", async () => {
+        // The GOOD of this older lot is at its destination, and the stock there has only enough for the first sample.
+        const s = await seedDirectScenario();
+        await receiveInDirectFlow(s, [{ index: 0, qty: 60 }]);
+        const read = async () => {
+            const view = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
+            return { view, lot: view.items!.flatMap((item) => item.lots)[0]! };
+        };
+        const counting = await read();
+        await incomingService.recordCounts(s.incoming.slug, countBody(counting.view, [countItem(counting.lot, MATCHES_SJ)]), SYSTEM_ACTOR);
+        const stock = { rm_id: s.po.rm_ids[0]!, location_id: s.gudangRmA.id, stock_condition: "GOOD" as const };
+        await prisma.rMStock.updateMany({ where: stock, data: { qty: 7 } });
+        const { view, lot } = await read();
+        const request = decisionBody(view, [decisionItem(lot, { good: 60, reject: 0, samples: [sampleOf(5), sampleOf(10)] })]);
+        const stateOf = async () => [await lotState(lot.slug), await prisma.qCDecision.count(), await prisma.qCIssue.count(), await prisma.stockMovement.count(), await balanceOf(stock.rm_id, stock.location_id, "GOOD", jakartaPeriod())];
+        const before = await stateOf();
+
+        await expect(decide(s.incoming, request)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(await stateOf()).toEqual(before);
+
+        // With 15 in the warehouse the same request is saved, so the second sample was the reason.
+        await prisma.rMStock.updateMany({ where: stock, data: { qty: 15 } });
+        await decide(s.incoming, request);
+        expect(await prisma.qCIssue.count()).toBe(2);
+    });
+
+    test("two equal sends at the same time: one decision, and one Goods Issue per sample (T08)", async () => {
         const lot = await seedSampledLot(observer);
-        const request = await requestOf(lot, { ...AC44, samples: [sampleOf(5), sampleOf(10)] });
-        const before = await decisionStateOf(lot);
-        const issues = await prisma.qCIssue.count();
-        const real = stockLedger.postStockEntries;
-        let calls = 0;
-        const postings = spyOn(stockLedger, "postStockEntries").mockImplementation(async (...args) => {
-            calls += 1;
-            if (calls === 3) throw new Error("posting failed");
-            return real(...args);
-        });
-        try {
-            await expect(decide(lot, request)).rejects.toThrow("posting failed");
-        } finally {
-            postings.mockRestore();
-        }
-        expect(await decisionStateOf(lot)).toEqual(before);
-        expect(await prisma.qCIssue.count()).toBe(issues);
+        const request = await requestOf(lot, { ...AC44, samples: [sampleOf(5), sampleOf(10, "PRODEV")] });
+        const lock = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${lot.slug} FOR UPDATE`; });
+        const running = Promise.all([decide(lot, request), decide(lot, request)]);
+        await waitForLockWaiters(2);
+        await lock.release();
+
+        expect((await running).map((result) => result.replayed).sort()).toEqual([false, true]);
+        const rows = await decisionsOf(lot.lot_ids[0]!);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.defects.map((defect) => defect.photos.length)).toEqual([1, 1]);
+        expect((await issuesOf(rows[0]!.id)).map((issue) => Number(issue.items[0]!.issued_qty))).toEqual([5, 10]);
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 982, reject: 3, issued: 15 });
+        expect(await balanceOf(lot.rm_ids[0]!, lot.qc_warehouse_id, "GOOD", jakartaPeriod())).toBe(982);
+        expect((await decide(lot, request)).replayed).toBe(true);
+        expect(await issuesOf(rows[0]!.id)).toHaveLength(2);
     });
 
     test("AB16: a decision with samples and a Goods Issue of the same lot at the same time: one is refused, and GOOD stays at 0 or above", async () => {

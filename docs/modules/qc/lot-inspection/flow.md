@@ -112,7 +112,7 @@ sequenceDiagram
   numbers before the first stock posting, as the Goods Issue does today (`apps/api/src/modules/application/qc/issue/issue.service.ts:432`).
   The other order is a deadlock: one writer holds the RM and waits for the number, the other one holds the number and waits for the RM.
 - The PO lock serializes two counts of one PO item, so the second one reads the remainder after the first one (AB4).
-- The upload and the delete of a BA file lock the lot of the HOLD. A decision at the same time waits, then reads the files (AB13, AB17).
+- The upload and the delete of a BA file lock the Incoming, then the lot of the HOLD. A decision at the same time waits, then reads the files (AB13, AB17).
 - The request hash covers every new field and each photo. The same key with other content answers 409
   `IDEMPOTENCY_CONFLICT`, as today.
 - A replay writes no count, posting, photo, or notification (AB3).

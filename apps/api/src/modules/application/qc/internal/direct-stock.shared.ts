@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries, type StockPostingEntry, type StockPostingResult } from "../../../../lib/stock-ledger.js";
-import { resolveLotFgs, type StoredFgs } from "./fg-pair.shared.js";
+import { assertPostedFgsActive, resolveLotFgs, type StoredFgs } from "./fg-pair.shared.js";
 import type { QCClient } from "./qc.shared.js";
 
 // Part B (BR15, BR17–BR19): a lot of a DIRECT incoming posts its GOOD and REJECT on its own destination warehouse.
@@ -75,7 +75,9 @@ export async function postDirectStock(
 ): Promise<StockPostingResult[]> {
     for (const location of new Set(entries.map((entry) => entry.location_id))) await lockStockWarehouse(tx, location);
     try {
-        return await postStockEntries(tx, entries, context);
+        const posted = await postStockEntries(tx, entries, context);
+        await assertPostedFgsActive(tx, entries);
+        return posted;
     } catch (error) {
         if (error instanceof BadRequestError && error.code === "STOCK_INSUFFICIENT") {
             throw new BadRequestError(DIRECT_STOCK_SHORT_MESSAGE, "STOCK_INSUFFICIENT");

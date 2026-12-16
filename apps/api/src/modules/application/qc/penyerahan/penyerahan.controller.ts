@@ -21,7 +21,7 @@ export const createHandler = async (c: QCContext) => {
     const { penyerahan, replayed } = await penyerahanService.create(getValidated<RequestQCPenyerahanDTO>(c, "json"), c.get("user"));
     // An identical retry returns the first result without a second activity log.
     if (replayed) return sendSuccess(c, { ...penyerahan, replayed }, 200);
-    await logActivity(c, "CREATE", `Handed over ${penyerahan.lot_count} lot(s) with ${penyerahan.handover_number} (${penyerahan.slug}) to ${penyerahan.destination_warehouse.name}`);
+    await logActivity(c, "CREATE", `Handed over ${penyerahan.lot_count} lot(s) with ${penyerahan.handover_number} (${penyerahan.slug})`);
     return sendSuccess(c, { ...penyerahan, replayed }, 201);
 };
 

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { Client } from "pg";
 import { ResponseQCIncomingSamplingPlansSchema, ResponseQCIncomingSchema, type ResponseQCIncomingSamplingPlansDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_DECISION_PAYLOAD_FIELD } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -69,14 +70,27 @@ describe("POST /qc/incoming/:slug/decisions", () => {
 
     test("a body above 101 MiB answers 413 before it is parsed; a payload above 256 KiB answers 422 (S06, S22)", async () => {
         const path = `${BASE}/qci-unknown/decisions`;
+        // The same valid decision with spaces around it: only its size decides.
+        const valid = JSON.stringify({
+            expected_version: 1, idempotency_key: crypto.randomUUID(),
+            decision_items: [{ lot_slug: "qcl-unknown", expected_lot_version: 1, result: "DECIDED", good_qty: 1, reject_qty: 0, no_defects: true }],
+        });
+        const sendPadded = (bytes: number) => {
+            const body = new FormData();
+            body.append(QC_DECISION_PAYLOAD_FIELD, valid.padEnd(bytes));
+            return app.request(path, { method: "POST", headers: auth(tokens.local), body });
+        };
         const large = await app.request(path, {
             method: "POST", headers: { ...auth(tokens.local), "content-type": "multipart/form-data; boundary=x", "content-length": String(101 * 1024 * 1024 + 1) }, body: "--x--",
         });
-        const longPayload = await sendDecision(tokens.local, path, { notes: "x".repeat(256 * 1024) });
+        const longPayload = await sendPadded(256 * 1024 + 1);
 
         expect(large.status).toBe(413);
         expect(((await large.json()) as { code?: string }).code).toBe("DOCUMENT_FILE_TOO_LARGE");
         expect(longPayload.status).toBe(422);
+        expect(((await longPayload.json()) as { details: Array<{ path: unknown }> }).details.map((issue) => issue.path)).toEqual([[QC_DECISION_PAYLOAD_FIELD]]);
+        // At the limit the request passes both checks and reaches the lookup.
+        expect((await sendPadded(256 * 1024)).status).toBe(404);
     });
 });
 

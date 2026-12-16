@@ -8,6 +8,7 @@ import { countBody, countItem, MATCHES_SJ } from "../qc/incoming/incoming.count-
 import { decisionBody, decisionItem } from "../qc/incoming/incoming.decision-body.fixture.js";
 import { fgBalance, openQtyOf, receiveInDirectFlow, seedDirectScenario, seedKertasTester, tag, type Scenario } from "../qc/incoming/incoming.direct.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, saveShipmentDocuments, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
+import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 
 // lot-release flow.md -> Release step (AC5, AC23, AC24, AC26). RM-1 is a lot of 60 in an RM warehouse, KT-1 one of 50 in an FG warehouse.
@@ -173,6 +174,59 @@ describe("a lot that waits for a later run", () => {
         await prisma.finishGood.update({ where: { id: s.ktFgId }, data: { deleted_at: new Date() } });
         expect(await release()).toMatchObject([{ qty: 50, result: "WAITING", reason: expect.stringContaining("sudah dihapus") }]);
         expect((await events()).length).toBe(0);
+    });
+
+    test("the FG is deleted during the move: the lot waits", async () => {
+        const s = await seedLot(KT);
+        const plan = await planRelease(prisma);
+        const deleting = await holdLock(async (tx) => { await tx.finishGood.update({ where: { id: s.ktFgId }, data: { deleted_at: new Date() } }); });
+        const running = applyRelease(prisma, plan).then((rows) => brief(rows));
+        await waitForLockWaiters(1);
+        await deleting.release();
+        expect(await running).toMatchObject([{ qty: 50, result: "WAITING", reason: expect.stringContaining("sudah dihapus") }]);
+        expect([await fgBalance(s.ktFgId, s.gudangFgA.id), (await events()).length]).toEqual([50, 0]);
+    });
+
+    test("its Gudang QC has another role now: the dry run says so too", async () => {
+        const s = await seedLot(RM);
+        await prisma.warehouse.update({ where: { id: s.qcWarehouse.id }, data: { stock_role: "STANDARD" } });
+        expect(await release()).toEqual([{ qty: 60, result: "WAITING", reason: "Gudang QC lot bukan lagi gudang QC" }]);
+        expect((await events()).length).toBe(0);
+    });
+});
+
+describe("two runs at the same time", () => {
+    /** Both calls wait for the lock of the Incoming, then run one after the other. */
+    const behindIncoming = async <T>(s: Scenario, calls: ReadonlyArray<() => Promise<T>>) => {
+        const held = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${s.incoming.slug} FOR UPDATE`; });
+        const running = Promise.all(calls.map((call) => call()));
+        await waitForLockWaiters(calls.length);
+        await held.release();
+        return running;
+    };
+
+    test("two applies move the lot once", async () => {
+        const s = await seedLot(RM);
+        const plan = await planRelease(prisma);
+        const runs = await behindIncoming(s, [() => applyRelease(prisma, plan), () => applyRelease(prisma, plan)]);
+        expect(runs.map((rows) => rows.length).sort()).toEqual([0, 1]);
+        expect([await rmGood(s), await qcHold(s, RM), (await events()).length]).toEqual([0, 60, 1]);
+    });
+
+    test("an apply and a decision: the lot follows the one that came first", async () => {
+        const s = await seedLot(RM);
+        const counting = await read(s);
+        await incomingService.recordCounts(counting.incoming.slug, countBody(counting.incoming, [countItem(counting.lot, MATCHES_SJ)]), SYSTEM_ACTOR);
+        const { incoming, lot } = await read(s);
+        const plan = await planRelease(prisma);
+        const body = decisionBody(incoming, [decisionItem(lot, { good: 60, reject: 0 })]);
+        const [moved, decided] = await behindIncoming<unknown>(s, [
+            () => applyRelease(prisma, plan).then((rows) => rows.length),
+            () => incomingService.recordDecisions(incoming.slug, body, SYSTEM_ACTOR).then(() => "saved", (error: { code: string }) => error.code),
+        ]);
+        const state = [await rmGood(s), await qcHold(s, RM), await places()];
+        if (moved === 1) expect([decided, ...state]).toEqual(["STALE_VERSION", 0, 60, ["QC_WAREHOUSE"]]);
+        else expect([decided, ...state]).toEqual(["saved", 60, null, ["DESTINATION"]]);
     });
 });
 

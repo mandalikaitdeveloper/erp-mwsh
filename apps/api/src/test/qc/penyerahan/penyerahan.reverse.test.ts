@@ -88,6 +88,38 @@ describe("Batalkan Penyerahan", () => {
         expect(await stockOf(lot)).toMatchObject({ qc: 10, rm: 0 });
     });
 
+    test("the same reversal twice at the same time posts once; another reason with its key is a conflict (T08)", async () => {
+        const lot = await seedWaitingLot({ qty: 10, good: 10 });
+        const document = await handOver([{ lot, qty: 4 }]);
+        const body = reversal(document);
+        const held = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_handovers WHERE slug = ${document.slug} FOR UPDATE`; });
+        const running = Promise.all([1, 2].map(() => penyerahanService.reverse(document.slug, body, SYSTEM_ACTOR)));
+        await waitForLockWaiters(2);
+        await held.release();
+        expect((await running).map((result) => result.replayed).sort()).toEqual([false, true]);
+        const saved = await prisma.qCHandover.findUniqueOrThrow({ where: { slug: document.slug }, include: { audit_events: { where: { event_type: "HANDOVER_REVERSED" } } } });
+        expect(saved.audit_events).toHaveLength(1);
+        expect(await prisma.stockMovement.count({ where: { posting_group_id: saved.reverse_posting_group_id! } })).toBe(2);
+        expect(await stockOf(lot)).toMatchObject({ qc: 10, rm: 0 });
+        expect(await refusal(penyerahanService.reverse(document.slug, { ...body, reason: "Lain" }, SYSTEM_ACTOR))).toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+    });
+
+    test("one key of two officers is two requests, for the Penyerahan and for its reversal (T08)", async () => {
+        const lots = [await seedWaitingLot({ qty: 10, good: 10 }), await seedWaitingLot({ qty: 10, good: 10 })];
+        const officers = [SYSTEM_ACTOR, staffActor([PERMISSIONS.qc.penyerahanSubmit, PERMISSIONS.qc.penyerahanReverse, PERMISSIONS.purchase.localRead])];
+        const key = { idempotency_key: crypto.randomUUID() };
+        const bodies = await Promise.all(lots.map(async (lot) => ({ ...await handOverBody([{ lot, qty: 4 }]), ...key })));
+        const create = () => Promise.all(bodies.map((body, index) => penyerahanService.create(body, officers[index]!)));
+        const made = await create();
+        expect(made.map((result) => result.replayed)).toEqual([false, false]);
+        expect((await create()).map(({ replayed, penyerahan }) => [replayed, penyerahan.slug])).toEqual(made.map(({ penyerahan }) => [true, penyerahan.slug]));
+
+        const back = () => Promise.all(made.map(({ penyerahan }, index) => penyerahanService.reverse(penyerahan.slug, { ...reversal(penyerahan), ...key }, officers[index]!)));
+        expect((await back()).map((result) => result.replayed)).toEqual([false, false]);
+        expect((await back()).map((result) => result.replayed)).toEqual([true, true]);
+        for (const lot of lots) expect(await stockOf(lot)).toMatchObject({ qc: 10, rm: 0 });
+    });
+
     test("two reversals at the same time: one is saved", async () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const document = await handOver([{ lot, qty: 4 }]);

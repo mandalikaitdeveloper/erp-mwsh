@@ -24,8 +24,10 @@ export const samplingPlansHandler = async (c: QCContext) => {
 };
 
 /** lot-inspection api.md: the link of one photo of a baris cacat. */
-export const defectPhotoHandler = async (c: QCContext) =>
-    sendSuccess(c, await incomingDecisionService.defectPhotoLink(getValidated<ParamQCDefectPhotoDTO>(c, "param"), c.get("user")), 200);
+export const defectPhotoHandler = async (c: QCContext) => {
+    const { slug, photoSlug } = getValidated<ParamQCDefectPhotoDTO>(c, "param");
+    return sendSuccess(c, await incomingDecisionService.defectPhotoLink(slug, photoSlug, c.get("user")), 200);
+};
 
 // The decision is multipart (lot-inspection api.md → Decision request): the part `payload` holds the JSON, `photos` the new files.
 export const decisionHandler = async (c: QCContext) => {

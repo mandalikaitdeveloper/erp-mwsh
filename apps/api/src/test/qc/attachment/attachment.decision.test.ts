@@ -86,6 +86,28 @@ describe("upload of a signed BA (BR52, AC62)", () => {
         expect(deleteSpy).toHaveBeenCalledTimes(1);
     });
 
+    test("the key of another officer is a conflict: nobody gets the result of somebody else (T08)", async () => {
+        const keys = [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, ...LOCAL_PURCHASE_KEYS];
+        const other = staffActor(keys);
+        const conflict = { statusCode: 409, code: "IDEMPOTENCY_CONFLICT" };
+        const input = await uploadInput();
+        const { attachment } = await attachmentService.upload("DECISION", hold.slug, input, fileOf(), SYSTEM_ACTOR);
+        await expect(attachmentService.upload("DECISION", hold.slug, input, fileOf(), other)).rejects.toMatchObject(conflict);
+
+        const remove = await removeInput();
+        await attachmentService.remove("DECISION", hold.slug, attachment.slug, remove, SYSTEM_ACTOR);
+        await expect(attachmentService.remove("DECISION", hold.slug, attachment.slug, remove, other)).rejects.toMatchObject(conflict);
+        expect((await attachmentService.remove("DECISION", hold.slug, attachment.slug, remove, SYSTEM_ACTOR)).replayed).toBe(true);
+    });
+
+    test("two equal uploads at the same time store one file on the HOLD (T08)", async () => {
+        const input = await uploadInput();
+        const results = await Promise.all([1, 2].map(() => attachmentService.upload("DECISION", hold.slug, input, fileOf(), SYSTEM_ACTOR)));
+        expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
+        expect(await prisma.qCAttachment.count({ where: { decision_id: hold.id } })).toBe(1);
+        expect(putSpy.mock.calls.length - deleteSpy.mock.calls.length).toBe(1);
+    });
+
     test("a corrected HOLD takes no new file, but its files stay readable (BR57)", async () => {
         const { attachment } = await upload();
         await seedDecisionCorrection(hold);

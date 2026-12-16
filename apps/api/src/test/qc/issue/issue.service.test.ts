@@ -6,6 +6,7 @@ import * as issueService from "../../../modules/application/qc/issue/issue.servi
 import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
 import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { seedLotInCategory } from "../qc-category.fixture.js";
 import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 import { decisionBody, decisionItem } from "../incoming/incoming.decision-body.fixture.js";
@@ -91,6 +92,86 @@ describe("Goods Issue CONSUMPTION (QC-10)", () => {
         expect(["STALE_VERSION", "STOCK_INSUFFICIENT"]).toContain((rejected.reason as { code: string }).code);
         expect(await lotState(lot.lotSlug)).toMatchObject({ hold: 3, issued: 7 });
         expect(await holdOf(lot)).toBe(3);
+    });
+});
+
+describe("repeated requests of a Goods Issue (S11, T08)", () => {
+    /** Both sends wait for the Incoming lock of the lot. One posts, and the other one gives its result. */
+    const twice = async (lot: CountedLot, send: () => Promise<{ replayed: boolean; issue: { slug: string; version: number } }>) => {
+        const movements = await prisma.stockMovement.count();
+        const held = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${lot.incoming.slug} FOR UPDATE`; });
+        const running = Promise.all([send(), send()]);
+        await waitForLockWaiters(2);
+        await held.release();
+        const results = await running;
+        expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
+        expect(results[0]!.issue).toEqual(results[1]!.issue);
+        return { issue: results[0]!.issue, moved: await prisma.stockMovement.count() - movements };
+    };
+    const eventsOf = (slug: string) => prisma.qCAuditEvent.count({ where: { issue: { slug }, idempotency_key: { not: null } } });
+
+    test("two equal sends at the same time post once: create, return, settlement, and each reversal", async () => {
+        const lot = await seedCountedLot({ qty: 20 });
+        const body = async () => ({ idempotency_key: crypto.randomUUID(), expected_lot_version: (await lotState(lot.lotSlug)).version });
+        const loan = issueInput(lot, { type: "LOAN", qty: 5 });
+        const created = await twice(lot, () => issueService.create(loan, SYSTEM_ACTOR));
+        expect(created.moved).toBe(1);
+        const { slug } = created.issue;
+        const view = () => issueService.detail(slug, SYSTEM_ACTOR);
+        const itemSlug = (await view()).items![0]!.slug;
+        const event = async (qty: number) => {
+            const { expected_lot_version, idempotency_key } = await body();
+            return { idempotency_key, expected_version: (await view()).version, event_items: [{ issue_item_slug: itemSlug, qty, expected_lot_version }] };
+        };
+        const reversal = async () => ({ idempotency_key: crypto.randomUUID(), expected_version: (await view()).version, reason: "Salah" });
+
+        const returned = await event(2);
+        expect((await twice(lot, () => issueService.recordReturns(slug, returned, SYSTEM_ACTOR))).moved).toBe(1);
+        const settled = { ...await event(1), reason: "Rusak" };
+        expect((await twice(lot, () => issueService.recordSettlements(slug, settled, SYSTEM_ACTOR))).moved).toBe(0);
+        expect(await lotState(lot.lotSlug)).toMatchObject({ hold: 17, loan: 2 });
+
+        const [item] = (await view()).items!;
+        const backSettled = await reversal();
+        await twice(lot, () => issueService.reverseSettlement(slug, item!.settlements[0]!.slug, backSettled, SYSTEM_ACTOR));
+        const backReturned = await reversal();
+        expect((await twice(lot, () => issueService.reverseReturn(slug, item!.returns[0]!.slug, backReturned, SYSTEM_ACTOR))).moved).toBe(1);
+        const back = await reversal();
+        expect((await twice(lot, () => issueService.reverse(slug, back, SYSTEM_ACTOR))).moved).toBe(1);
+
+        expect(await lotState(lot.lotSlug)).toMatchObject({ hold: 20, loan: 0, issued: 0 });
+        expect(await holdOf(lot)).toBe(20);
+        expect(await eventsOf(slug)).toBe(6);
+    });
+
+    test("one key of two officers is two requests, for each operation", async () => {
+        const lots = [await seedCountedLot({ qty: 20 }), await seedCountedLot({ qty: 20 })];
+        const { issueWrite, issueReturn, issueSettle, issueReverse } = PERMISSIONS.qc;
+        const officers = [SYSTEM_ACTOR, staffActor([issueWrite, issueReturn, issueSettle, issueReverse, ...LOCAL_PURCHASE_KEYS])];
+        const key = crypto.randomUUID();
+        type Call = (index: number) => Promise<{ replayed: boolean; issue: { slug: string } }>;
+        /** Both officers send, then send again: each one gets the document of their own. */
+        const each = async (call: Call) => {
+            const first = [await call(0), await call(1)];
+            const again = [await call(0), await call(1)];
+            expect([...first, ...again].map((result) => result.replayed)).toEqual([false, false, true, true]);
+            expect(again.map((result) => result.issue.slug)).toEqual(first.map((result) => result.issue.slug));
+            return first.map((result) => result.issue.slug);
+        };
+        const slugs = await each((index) => issueService.create(issueInput(lots[index]!, { type: "LOAN", qty: 5, key }), officers[index]!));
+        const views = await Promise.all(slugs.map((slug) => issueService.detail(slug, SYSTEM_ACTOR)));
+        const event = (index: number, step: number) => ({
+            idempotency_key: key, expected_version: step, reason: "Rusak", event_items: [{ issue_item_slug: views[index]!.items![0]!.slug, qty: 1, expected_lot_version: step + 2 }],
+        });
+        await each((index) => { const { reason: _reason, ...body } = event(index, 1); return issueService.recordReturns(slugs[index]!, body, officers[index]!); });
+        await each((index) => issueService.recordSettlements(slugs[index]!, event(index, 2), officers[index]!));
+
+        const items = await Promise.all(slugs.map(async (slug) => (await issueService.detail(slug, SYSTEM_ACTOR)).items![0]!));
+        const reversal = (step: number) => ({ idempotency_key: key, expected_version: step, reason: "Salah" });
+        await each((index) => issueService.reverseSettlement(slugs[index]!, items[index]!.settlements[0]!.slug, reversal(3), officers[index]!));
+        await each((index) => issueService.reverseReturn(slugs[index]!, items[index]!.returns[0]!.slug, reversal(4), officers[index]!));
+        await each((index) => issueService.reverse(slugs[index]!, reversal(5), officers[index]!));
+        for (const lot of lots) expect(await lotState(lot.lotSlug)).toMatchObject({ hold: 20, loan: 0 });
     });
 });
 

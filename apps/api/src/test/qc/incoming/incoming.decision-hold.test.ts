@@ -168,6 +168,9 @@ describe("end a HOLD", () => {
 
         const [decided, removed] = await settled;
         expect([decided.status, removed.status].sort()).toEqual(["fulfilled", "rejected"]);
+        // The loser gets a business refusal, not a deadlock or an internal error.
+        expect(decided).toMatchObject(decided.status === "fulfilled" ? {} : { reason: { statusCode: 409, code: "STALE_VERSION" } });
+        expect(removed).toMatchObject(removed.status === "fulfilled" ? {} : { reason: { statusCode: 409, code: "QC_ATTACHMENT_LOCKED" } });
         const active = await prisma.qCAttachment.count({ where: { decision_id: hold.id, deleted_at: null } });
         expect([(await decisionsOf(lot.lot_ids[0]!)).length, active]).toEqual(decided.status === "fulfilled" ? [2, 1] : [1, 0]);
     });

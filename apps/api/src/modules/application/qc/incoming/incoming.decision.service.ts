@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { entryRecommendation, needsDeviationReason, sumDefects, type DecisionLot } from "@erp/shared/qc/incoming/decision-calculation";
-import type { ParamQCDefectPhotoDTO, RequestQCIncomingDecisionSchema, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import type { RequestQCIncomingDecisionSchema, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { presignedFileLink } from "../../../../lib/file-link.js";
@@ -120,7 +120,7 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
 
 // ─── Photo of a baris cacat (lot-inspection api.md, AB12) ────────────────────
 /** A short-lived link of one photo. 404 for a photo of another Incoming, 403 without the PO category read key. */
-export const defectPhotoLink = async ({ slug, photoSlug }: ParamQCDefectPhotoDTO, actor: QCActor): Promise<ResponseQCDefectPhotoLinkDTO> => {
+export const defectPhotoLink = async (slug: string, photoSlug: string, actor: QCActor): Promise<ResponseQCDefectPhotoLinkDTO> => {
     const incoming = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po: { select: { supplier: { select: { source: true, is_fragrance: true } } } } } });
     if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(actor, incoming.po.supplier, "read");

@@ -6,7 +6,7 @@ import { lockStockWarehouse, postStockEntries, type StockPostingContext, type St
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
+import { assertPostedFgsActive, resolvePairedFgs } from "../internal/fg-pair.shared.js";
 import { applyLotChanges, freeOf } from "../internal/goods-issue.shared.js";
 import {
     assertFgWholeQuantities,
@@ -416,9 +416,9 @@ export const create = async (data: RequestQCPenyerahanDTO, actor: QCActor): Prom
         const pairs = destination.kind === "FG" ? await resolvePairedFgs(tx, lines.map(({ lot }) => lot.rm_id)) : new Map<string, string>();
         const fgOf = (lot: LockedLot) => pairs.get(lot.rm_id) ?? null;
         const postingGroupId = crypto.randomUUID();
-        await postStockEntries(tx, lines.flatMap(({ lot, qty }) => lineEntries(lot, qty, destination.id, fgOf(lot), posting.period)), {
-            posting_group_id: postingGroupId, actor: actor.email, reason: `QC Penyerahan ${handoverNumber}`,
-        });
+        const entries = lines.flatMap(({ lot, qty }) => lineEntries(lot, qty, destination.id, fgOf(lot), posting.period));
+        await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Penyerahan ${handoverNumber}` });
+        await assertPostedFgsActive(tx, entries);
         const document = await tx.qCHandover.create({
             data: {
                 slug: `qch-${crypto.randomUUID()}`, handover_number: handoverNumber!, status: "RECEIVED",

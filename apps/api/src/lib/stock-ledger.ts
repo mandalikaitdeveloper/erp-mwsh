@@ -185,25 +185,30 @@ async function lockBalances(tx: Prisma.TransactionClient, entityType: MovementEn
  * or sees the row here. An outlet id matches no opname row and passes.
  */
 export async function assertWarehouseNotFrozen(tx: Prisma.TransactionClient, locationIds: string[], ownOpnameId?: string): Promise<void> {
+    const [message] = (await frozenWarehouses(tx, locationIds, ownOpnameId)).values();
+    if (message) throw new ConflictError(message, "STOCK_WAREHOUSE_FROZEN");
+}
+
+/** The refusal message per Warehouse with an active stock opname, in one read and in the order of the opname number. */
+export async function frozenWarehouses(tx: Pick<Prisma.TransactionClient, "$queryRaw">, locationIds: readonly string[], ownOpnameId?: string): Promise<Map<string, string>> {
     const locations = [...new Set(locationIds)].sort(compareText);
-    if (locations.length === 0) return;
+    if (locations.length === 0) return new Map();
     const own = ownOpnameId === undefined ? Prisma.empty : Prisma.sql`AND so.id <>${ownOpnameId}::uuid`;
-    const [frozen] = await tx.$queryRaw<Array<{ document_number: string; warehouse_name: string }>>`
-        SELECT so.document_number, w.name AS warehouse_name
+    const rows = await tx.$queryRaw<Array<{ warehouse_id: string; document_number: string; warehouse_name: string }>>`
+        SELECT so.warehouse_id, so.document_number, w.name AS warehouse_name
         FROM stock_opnames so
         JOIN warehouses w ON w.id = so.warehouse_id
         WHERE so.warehouse_id IN (${Prisma.join(locations)})
           AND so.status IN ('COUNTING'::"StockOpnameStatus", 'COUNTED'::"StockOpnameStatus", 'WAITING_APPROVAL'::"StockOpnameStatus")
           ${own}
         ORDER BY so.document_number
-        LIMIT 1
     `;
-    if (frozen) {
-        throw new ConflictError(
-            `${frozen.warehouse_name} sedang stock opname ${frozen.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.`,
-            "STOCK_WAREHOUSE_FROZEN",
-        );
+    const messages = new Map<string, string>();
+    for (const row of rows) {
+        if (messages.has(row.warehouse_id)) continue;
+        messages.set(row.warehouse_id, `${row.warehouse_name} sedang stock opname ${row.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.`);
     }
+    return messages;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;

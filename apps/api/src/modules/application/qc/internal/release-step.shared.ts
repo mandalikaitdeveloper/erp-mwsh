@@ -1,8 +1,8 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { AppError, BadRequestError } from "../../../../lib/errors.js";
-import { assertWarehouseNotFrozen, lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
+import { assertWarehouseNotFrozen, frozenWarehouses, lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { directEntry, storedFgs } from "./direct-stock.shared.js";
-import { LOT_FG_DELETED_MESSAGE } from "./fg-pair.shared.js";
+import { assertPostedFgsActive, LOT_FG_DELETED_MESSAGE } from "./fg-pair.shared.js";
 import { destinationTargets, ledgerEntry } from "./goods-issue.shared.js";
 import { lockLotsWithIncomings, serverBusinessDate, stateInvalid, writeAuditEvents, type QCClient } from "./qc.shared.js";
 
@@ -15,6 +15,7 @@ export type ReleaseRow = { lot_id: string; lot_code: string; incoming_number: st
 
 const KEPT_SHORT = "Stok gudang tujuan kurang dari jumlah lot";
 const KEPT_PAIR = "FG pasangan sekarang berbeda dari FG saat terima";
+const QC_ROLE_CHANGED = "Gudang QC lot bukan lagi gudang QC";
 
 const ACTOR = { id: "release-qc-lots", email: "release-qc-lots" };
 const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
@@ -31,13 +32,6 @@ const messageOf = (error: unknown): string => {
     if (error instanceof AppError) return error.message;
     throw error;
 };
-
-/** The warehouses under a stock opname, with the message of the ledger. */
-async function frozenWarehouses(db: PrismaClient, warehouseIds: readonly string[]): Promise<Map<string, string>> {
-    const unique = [...new Set(warehouseIds)];
-    const messages = await Promise.all(unique.map((id) => assertWarehouseNotFrozen(db, [id]).then(() => null, messageOf)));
-    return new Map(unique.flatMap((id, index) => messages[index] ? [[id, messages[index]] as const] : []));
-}
 
 type StockKey = { entity_id: string; location_id: string };
 const stockKey = ({ entity_id, location_id }: StockKey): string => `${entity_id}|${location_id}`;
@@ -70,7 +64,7 @@ export async function planRelease(db: PrismaClient): Promise<ReleaseRow[]> {
         where: CANDIDATE,
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         select: {
-            id: true, lot_code: true, rm_id: true, hold_qty: true, destination_warehouse_id: true, incoming: { select: { incoming_number: true } },
+            id: true, lot_code: true, rm_id: true, hold_qty: true, destination_warehouse_id: true, qc_warehouse_id: true, incoming: { select: { incoming_number: true } },
             receipt_item: { select: { stock_movement: { select: { entity_id: true } } } },
             incoming_item: { select: { destination_kind: true, po_item: { select: { rm: { select: { name: true, paired_fg_id: true } } } } } },
         },
@@ -80,22 +74,25 @@ export async function planRelease(db: PrismaClient): Promise<ReleaseRow[]> {
         return { lot, isFg, location_id: lot.destination_warehouse_id ?? "", entity_id: isFg ? lot.receipt_item.stock_movement?.entity_id ?? "" : lot.rm_id };
     });
     const fgRows = rows.filter((row) => row.isFg);
+    const warehouseIds = rows.flatMap((row) => [row.location_id, row.lot.qc_warehouse_id]);
     const [warehouses, frozen, free, activeFgs] = await Promise.all([
-        db.warehouse.findMany({ where: { id: { in: rows.map((row) => row.location_id) } }, select: { id: true, name: true } }),
-        frozenWarehouses(db, rows.map((row) => row.location_id)),
+        db.warehouse.findMany({ where: { id: { in: warehouseIds } }, select: { id: true, name: true, stock_role: true } }),
+        frozenWarehouses(db, warehouseIds),
         freeGood(db, { rm: rows.filter((row) => !row.isFg), fg: fgRows }),
         db.finishGood.findMany({ where: { id: { in: fgRows.map((row) => row.entity_id) }, deleted_at: null }, select: { id: true } }),
     ]);
-    const warehouseNames = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse.name]));
+    const warehouseById = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse]));
     const activeFgIds = new Set(activeFgs.map((fg) => fg.id));
     return rows.map(({ lot, isFg, ...place }): ReleaseRow => {
         const rm = lot.incoming_item.po_item.rm;
         const key = stockKey(place);
         const left = (free.get(key) ?? new Prisma.Decimal(0)).minus(lot.hold_qty);
-        const opname = frozen.get(place.location_id);
+        const opname = frozen.get(place.location_id) ?? frozen.get(lot.qc_warehouse_id);
+        // The refusals stand in the order of the move.
         const outcome = (): Pick<ReleaseRow, "result" | "reason"> => {
-            if (opname) return { result: "WAITING", reason: opname };
             if (isFg && !activeFgIds.has(place.entity_id)) return { result: "WAITING", reason: LOT_FG_DELETED_MESSAGE };
+            if (warehouseById.get(lot.qc_warehouse_id)?.stock_role !== "QC_INCOMING") return { result: "WAITING", reason: QC_ROLE_CHANGED };
+            if (opname) return { result: "WAITING", reason: opname };
             if (isFg && rm?.paired_fg_id !== place.entity_id) return { result: "KEPT", reason: KEPT_PAIR };
             if (left.isNegative()) return { result: "KEPT", reason: KEPT_SHORT };
             // The next lot of the same item and warehouse finds only the rest.
@@ -104,7 +101,7 @@ export async function planRelease(db: PrismaClient): Promise<ReleaseRow[]> {
         };
         return {
             lot_id: lot.id, lot_code: lot.lot_code, incoming_number: lot.incoming.incoming_number, item_name: rm?.name ?? "-",
-            warehouse_name: warehouseNames.get(place.location_id) ?? "-", qty: lot.hold_qty.toNumber(), ...outcome(),
+            warehouse_name: warehouseById.get(place.location_id)?.name ?? "-", qty: lot.hold_qty.toNumber(), ...outcome(),
         };
     });
 }
@@ -119,7 +116,7 @@ async function releaseLot(tx: QCClient, lotId: string): Promise<Outcome | null> 
     const target = (await destinationTargets(tx, [lot])).get(lot.id)!;
     const roles = new Map<string, string | null>();
     for (const id of [target.location_id, lot.qc_warehouse_id].sort()) roles.set(id, await lockStockWarehouse(tx, id));
-    if (roles.get(lot.qc_warehouse_id) !== "QC_INCOMING") throw stateInvalid("Gudang QC lot bukan lagi gudang QC");
+    if (roles.get(lot.qc_warehouse_id) !== "QC_INCOMING") throw stateInvalid(QC_ROLE_CHANGED);
     // Before any final result: a lot in a warehouse under stock opname waits (flow.md, Release step 5).
     await assertWarehouseNotFrozen(tx, [target.location_id, lot.qc_warehouse_id]);
 
@@ -140,9 +137,9 @@ async function releaseLot(tx: QCClient, lotId: string): Promise<Outcome | null> 
     if (postingGroupId) {
         const { period } = serverBusinessDate();
         try {
-            await postStockEntries(tx, [directEntry(target, "GOOD", period, qty.negated()), ledgerEntry(lot, "HOLD", period, qty, new Map())], {
-                posting_group_id: postingGroupId, actor: ACTOR.email, reason: `QC release ${lot.lot_code} ke Gudang QC`,
-            });
+            const entries = [directEntry(target, "GOOD", period, qty.negated()), ledgerEntry(lot, "HOLD", period, qty, new Map())];
+            await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: ACTOR.email, reason: `QC release ${lot.lot_code} ke Gudang QC` });
+            await assertPostedFgsActive(tx, entries);
         } catch (error) {
             // The ledger checks every balance before its first write, so this transaction can still store the result.
             if (error instanceof BadRequestError && error.code === "STOCK_INSUFFICIENT") return finish("KEPT", KEPT_SHORT);
