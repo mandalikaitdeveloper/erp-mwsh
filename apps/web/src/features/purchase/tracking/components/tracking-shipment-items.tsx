@@ -51,7 +51,7 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                     if (index === -1) return null;
                     const live = liveItems.find((candidate) => candidate.slug === item.slug) ?? item;
                     const shippable = shipmentItemShippableQty(live, savedShipment);
-                    const surplus = live.count_surplus_qty ?? 0;
+                    const surplus = live.count_surplus_qty;
                     // BR27: the count surplus of another shipment does not lower the room. A received shipment cannot change any more.
                     const showSurplusHint = !isStale && savedShipment?.arrived_on == null && surplus > 0 && shippable > 0;
                     return (

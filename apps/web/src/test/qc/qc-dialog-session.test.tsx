@@ -67,6 +67,7 @@ const wireLot = (slug: string, counted: boolean) => ({
     free_good_qty: 0,
     permanent_issue_qty: 0,
     outstanding_loan_qty: 0,
+    surplus_remainder_qty: 0,
    
     counts: [],
     decisions: [],

@@ -205,18 +205,6 @@ export const QCIncomingItemInputSchema = z.strictObject({
 });
 export type QCIncomingItemInputDTO = z.input<typeof QCIncomingItemInputSchema>;
 
-// matches_sj true records actual = SJ; false needs actual_qty (zero allowed).
-// The service checks the reason of a mismatch (issue path count_items.<n>.reason).
-export const QCIncomingCountItemInputSchema = z.strictObject({
-  lot_slug: StockSlugSchema,
-  expected_lot_version: QCVersionSchema,
-  matches_sj: z.boolean(),
-  actual_qty: RMStockNonnegativeQuantitySchema.optional(),
-  reason: StockReasonSchema.optional(),
-  over_receipt_reason: StockReasonSchema.optional(),
-});
-export type QCIncomingCountItemInputDTO = z.input<typeof QCIncomingCountItemInputSchema>;
-
 // HOLD to GOOD/REJECT: either quantity can be zero; the total is positive. REJECT needs a reason.
 export const QCIncomingDecisionItemInputSchema = z.strictObject({
   lot_slug: StockSlugSchema,
@@ -234,7 +222,8 @@ export const QCIncomingDecisionItemInputSchema = z.strictObject({
 });
 export type QCIncomingDecisionItemInputDTO = z.input<typeof QCIncomingDecisionItemInputSchema>;
 
-// ─── Request: base for create, edit, cancel, receive, counts, decisions, corrections ──
+// ─── Request: base for create, edit, cancel, receive, decisions, corrections ──
+// A count and its correction have their own requests in incoming-count.schema.ts.
 // Server sets status, actors, receipts, and lots; the strict object rejects those fields.
 // Routes pick and require the fields of one operation, then apply .superRefine(validateQCIncomingRequest).
 export const RequestQCIncomingSchema = z.strictObject({
@@ -251,7 +240,6 @@ export const RequestQCIncomingSchema = z.strictObject({
   notes: StockNotesSchema.optional(),
   reason: StockReasonSchema.optional(),
   items: z.array(QCIncomingItemInputSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item").optional(),
-  count_items: z.array(QCIncomingCountItemInputSchema).min(1, "Minimal 1 lot").max(100, "Maksimal 100 lot").optional(),
   decision_items: z.array(QCIncomingDecisionItemInputSchema).min(1, "Minimal 1 lot").max(100, "Maksimal 100 lot").optional(),
   correction_kind: QCIncomingCorrectionKindEnumSchema.optional(),
   source_event_slug: StockSlugSchema.optional(),
@@ -260,7 +248,6 @@ export type RequestQCIncomingDTO = z.input<typeof RequestQCIncomingSchema>;
 
 type QCIncomingRequestRules = {
   items?: ReadonlyArray<{ po_item_slug: string; supplier_batch?: string | undefined }> | undefined;
-  count_items?: ReadonlyArray<{ lot_slug: string; matches_sj: boolean; actual_qty?: number | undefined; reason?: string | undefined }> | undefined;
   decision_items?: ReadonlyArray<{
     lot_slug: string;
     good_qty: number;
@@ -292,20 +279,10 @@ const addDuplicateIssues = (
 
 // Cross-field rules. Zod rejects .pick()/.partial() on a refined object, so the base stays unrefined.
 export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.RefinementCtx): void {
-  const { items, count_items: countItems, decision_items: decisionItems } = value;
+  const { items, decision_items: decisionItems } = value;
   addDuplicateIssues(items, (index) => `${items?.[index]?.po_item_slug}\u0000${items?.[index]?.supplier_batch ?? ""}`,
     "items", "Item PO dan batch supplier tidak boleh duplikat", ctx);
-  addDuplicateIssues(countItems, (index) => countItems?.[index]?.lot_slug ?? "", "count_items", "Lot tidak boleh duplikat", ctx);
   addDuplicateIssues(decisionItems, (index) => decisionItems?.[index]?.lot_slug ?? "", "decision_items", "Lot tidak boleh duplikat", ctx);
-
-  countItems?.forEach((item, index) => {
-    if (item.matches_sj && item.actual_qty !== undefined) {
-      ctx.addIssue({ code: "custom", path: ["count_items", index, "actual_qty"], message: "Jumlah aktual diisi hanya jika tidak sesuai SJ" });
-    }
-    if (!item.matches_sj && item.actual_qty === undefined) {
-      ctx.addIssue({ code: "custom", path: ["count_items", index, "actual_qty"], message: "Jumlah aktual wajib diisi jika tidak sesuai SJ" });
-    }
-  });
 
   decisionItems?.forEach((item, index) => {
     if (item.good_qty + item.reject_qty <= 0) {
@@ -330,12 +307,6 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
 
   if ((value.correction_kind === undefined) !== (value.source_event_slug === undefined)) {
     ctx.addIssue({ code: "custom", path: ["source_event_slug"], message: "Koreksi wajib menyebut jenis dan event sumber" });
-  }
-
-  // BR12: a replacement count belongs to a COUNT correction and holds exactly one lot.
-  if (value.correction_kind !== undefined && countItems !== undefined
-    && (value.correction_kind !== "COUNT" || countItems.length !== 1)) {
-    ctx.addIssue({ code: "custom", path: ["count_items"], message: "Hitung pengganti hanya untuk koreksi hitung, tepat satu lot" });
   }
 }
 
@@ -393,14 +364,13 @@ const QCIncomingCountResponseSchema = z.object({
   created_by: z.string(),
   created_at: zDate,
   reversed: z.boolean(),
-  // Additive (lot-inspection api.md → Response changes). A count from before that release has no lines, null numbers,
-  // and its stored reason as the note (BR43).
-  opened_box_count: z.number().int().nonnegative().nullable().optional(),
-  minimum_opened_box_count: z.number().int().nonnegative().nullable().optional(),
-  opened_box_reason: z.string().nullable().optional(),
-  over_receipt_reason: z.string().nullable().optional(),
-  note: z.string().nullable().optional(),
-  box_lines: z.array(ResponseQCCountBoxLineSchema).optional(),
+  // A count from before the count by boxes has no lines, null numbers, and its stored reason as the note (lot-inspection BR43).
+  opened_box_count: z.number().int().nonnegative().nullable(),
+  minimum_opened_box_count: z.number().int().nonnegative().nullable(),
+  opened_box_reason: z.string().nullable(),
+  over_receipt_reason: z.string().nullable(),
+  note: z.string().nullable(),
+  box_lines: z.array(ResponseQCCountBoxLineSchema),
 });
 
 const QCIncomingDecisionResponseSchema = z.object({
@@ -454,8 +424,8 @@ const QCIncomingLotResponseSchema = z.object({
   // Additive: the live plan of a lot with HOLD, else the stored plan of its latest decision that is not corrected.
   // Absent when no plan exists. The list response omits it (api.md → state table).
   sampling_plan: QCSamplingPlanSchema.optional(),
-  // Additive (lot-inspection BR24): the PO remainder that a surplus of this lot can use without a typed reason.
-  surplus_remainder_qty: RMStockBalanceQuantitySchema.optional(),
+  // lot-inspection BR24: the PO remainder that a surplus of this lot can use without a typed reason.
+  surplus_remainder_qty: RMStockBalanceQuantitySchema,
 });
 
 const QCIncomingItemResponseSchema = z.object({

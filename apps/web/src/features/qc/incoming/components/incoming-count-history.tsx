@@ -11,7 +11,7 @@ type Count = Lot["counts"][number];
 
 /** The boxes of a count and what QC found in them. A count from before the boxes has none (BR43). */
 function CountBoxes({ count, uom }: { count: Count; uom: string | null }) {
-  const lines = count.box_lines ?? [];
+  const lines = count.box_lines;
   if (lines.length === 0) return null;
   const strong = lines.flatMap((line) => line.findings).filter((finding) => finding.is_strong_shortage).reduce((sum, finding) => sum + finding.box_count, 0);
   const light = lines.filter((line) => line.is_average_below && line.average_weight_qty !== null);
@@ -35,7 +35,7 @@ function CountBoxes({ count, uom }: { count: Count; uom: string | null }) {
 }
 
 function CountLine({ count, uom }: { count: Count; uom: string | null }) {
-  const counted = (count.box_lines ?? []).length > 0;
+  const counted = count.box_lines.length > 0;
   const difference = round2(count.actual_qty - count.expected_qty);
   return (
     <span className="flex flex-col gap-0.5">

@@ -166,7 +166,11 @@ const shipmentSelect = {
             sj_number: true,
             sj_date: true,
             items: {
-                select: { destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item: { select: { slug: true } } },
+                // The lots with their active count are the count result of the item (lot-inspection BR32).
+                select: {
+                    destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item: { select: { slug: true } },
+                    lots: shipmentLotSelect,
+                },
             },
             attachments: {
                 where: { deleted_at: null },
@@ -188,17 +192,6 @@ const shipmentSelect = {
                     rm: { select: { paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
                 },
             },
-        },
-    },
-} satisfies Prisma.PurchaseTrackingShipmentSelect;
-
-/** A read adds the lots and their counts (lot-inspection BR32). A save does not need them. */
-const shipmentReadSelect = {
-    ...shipmentSelect,
-    qc_incoming: {
-        select: {
-            ...shipmentSelect.qc_incoming.select,
-            items: { select: { ...shipmentSelect.qc_incoming.select.items.select, lots: shipmentLotSelect } },
         },
     },
 } satisfies Prisma.PurchaseTrackingShipmentSelect;
@@ -598,7 +591,7 @@ export const listShipments = async (
         const po = await findScopedPo(db, poSlug, actor);
         const where: Prisma.PurchaseTrackingShipmentWhereInput = { po_id: po.id };
         const rows = await db.purchaseTrackingShipment.findMany({
-            where, select: shipmentReadSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
+            where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
         });
         const total = await db.purchaseTrackingShipment.count({ where });
         const room = shipmentRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id]));
@@ -614,7 +607,7 @@ export const getShipment = async (
 ): Promise<ResponsePurchaseTrackingShipmentDTO> => {
     return readSnapshot(async (db) => {
         const po = await findScopedPo(db, poSlug, actor);
-        const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentReadSelect });
+        const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
         if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
         return toShipment(po.slug, po.status, row, now, shipmentRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id])));
     });

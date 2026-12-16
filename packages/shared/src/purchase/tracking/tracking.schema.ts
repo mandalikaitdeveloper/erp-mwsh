@@ -23,7 +23,7 @@ export const PURCHASE_TRACKING_TAB = ["active", "history"] as const;
 export const PURCHASE_TRACKING_ACTIVE_STATUS = ["ORDERED", "PARTIALLY_RECEIVED"] as const;
 export const PURCHASE_TRACKING_HISTORY_STATUS = ["RECEIVED", "CANCELLED"] as const;
 export const PURCHASE_TRACKING_STATUS = [...PURCHASE_TRACKING_ACTIVE_STATUS, ...PURCHASE_TRACKING_HISTORY_STATUS] as const;
-export const PURCHASE_TRACKING_FOLLOW_UP = ["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER", "EXCESS_SHIPPED"] as const;
+export const PURCHASE_TRACKING_FOLLOW_UP = ["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER"] as const;
 export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMARK", "PRODUCTION_BATCH"] as const;
 // Quantity flag of a PO item (lot-inspection BR28 to BR30): received above the net order, above 110% of it, or a short count.
 export const PURCHASE_TRACKING_QUANTITY_FLAG = ["SURPLUS", "SURPLUS_OVER_TOLERANCE", "SHORTAGE"] as const;
@@ -413,8 +413,8 @@ export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   // Additive (single form): the destination of this item; null when the shipment destination applies.
   destination: z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema }).nullable().optional(),
-  // Additive (lot-inspection BR32): null before `Terima Fisik`.
-  count_result: ResponsePurchaseTrackingCountResultSchema.nullable().optional(),
+  // lot-inspection BR32: null before `Terima Fisik`.
+  count_result: ResponsePurchaseTrackingCountResultSchema.nullable(),
 });
 export type ResponsePurchaseTrackingShipmentItemDTO = z.infer<typeof ResponsePurchaseTrackingShipmentItemSchema>;
 
@@ -563,8 +563,8 @@ export const ResponsePurchaseTrackingRowSchema = z.object({
   missing_eta: z.boolean(),
   // Empty on the history tab.
   follow_up: z.array(z.enum(PURCHASE_TRACKING_FOLLOW_UP)),
-  // Additive (lot-inspection BR31): the different flags of the items. Empty on a cancelled PO.
-  quantity_flags: z.array(z.enum(PURCHASE_TRACKING_QUANTITY_FLAG)).optional(),
+  // lot-inspection BR31: the different flags of the items. Empty on a cancelled PO.
+  quantity_flags: z.array(z.enum(PURCHASE_TRACKING_QUANTITY_FLAG)),
   totals: z.array(ResponsePurchaseTrackingTotalSchema),
 });
 export type ResponsePurchaseTrackingRowDTO = z.infer<typeof ResponsePurchaseTrackingRowSchema>;
@@ -594,9 +594,9 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   open_qty: z.number().nonnegative().optional(),
   // Shippable quantity (BR31): arrival room minus the other shipments that have not arrived.
   shippable_qty: z.number().nonnegative(),
-  // Additive (lot-inspection BR27 to BR30): null without a flag. The surplus is the sum over the counted lots.
-  quantity_flag: z.enum(PURCHASE_TRACKING_QUANTITY_FLAG).nullable().optional(),
-  count_surplus_qty: z.number().nonnegative().optional(),
+  // lot-inspection BR27 to BR30: null without a flag. The surplus is the sum over the counted lots.
+  quantity_flag: z.enum(PURCHASE_TRACKING_QUANTITY_FLAG).nullable(),
+  count_surplus_qty: z.number().nonnegative(),
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
   // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
@@ -689,8 +689,8 @@ export const ResponsePurchaseTrackingDeliverySchema = z.object({
   // Additive (BR34): arrived_on − eta_date; null without either date.
   arrival_deviation_days: z.number().int().nullable().optional(),
   arrival_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
-  // Additive (lot-inspection BR31): the different flags of the items in this shipment.
-  quantity_flags: z.array(z.enum(PURCHASE_TRACKING_QUANTITY_FLAG)).optional(),
+  // lot-inspection BR31: the different flags of the items in this shipment.
+  quantity_flags: z.array(z.enum(PURCHASE_TRACKING_QUANTITY_FLAG)),
 });
 export type ResponsePurchaseTrackingDeliveryDTO = z.infer<typeof ResponsePurchaseTrackingDeliverySchema>;
 

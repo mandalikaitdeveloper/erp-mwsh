@@ -48,7 +48,7 @@ function detail(hold = 150, lot = "LOT-PRIVATE") {
       accepted_qty: 150, counted_at: "2026-10-17T12:00:00.000Z", good_qty: 150 - hold, hold_qty: hold, reject_qty: 0,
       allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
       sampling_plan: hold ? { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ROLL-PRIVATE", plan_key: key } : undefined,
-      counts: [], decisions: [], corrections: [] }],
+      surplus_remainder_qty: 0, counts: [], decisions: [], corrections: [] }],
   }], timeline: [], attachments: [] });
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));

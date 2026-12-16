@@ -55,7 +55,7 @@ type Count = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number]
 
 /** The start of a correction: the last count, without its reason (D4). A count without lines starts empty (BR43). */
 export function countStartValues(count: Pick<Count, "box_lines" | "opened_box_count" | "opened_box_reason" | "over_receipt_reason">, unit: string | null): CountFormValues {
-  const lines = count.box_lines ?? [];
+  const lines = count.box_lines;
   if (lines.length === 0) return blankCountValues();
   const rows = lines.flatMap((line) => line.findings.map((finding) => ({ ...finding, line_position: line.position })));
   const weighed = isWeighedCountUnit(unit);
@@ -63,7 +63,7 @@ export function countStartValues(count: Pick<Count, "box_lines" | "opened_box_co
     box_lines: lines.map((line) => ({
       box_content_qty: formatQuantity(line.box_content_qty), box_count: formatQuantity(line.box_count), has_remainder_box: line.remainder_qty !== null,
     })),
-    opened_box_count: count.opened_box_count == null ? "" : formatQuantity(count.opened_box_count),
+    opened_box_count: count.opened_box_count === null ? "" : formatQuantity(count.opened_box_count),
     opened_box_reason: count.opened_box_reason ?? "",
     findings: weighed ? [] : rows.map((row) => ({ line_position: row.line_position, box_count: formatQuantity(row.box_count), content_qty: formatQuantity(row.content_qty) })),
     weights: weighed ? rows.map((row) => ({ line_position: row.line_position, weight_qty: formatQuantity(row.content_qty), is_remainder_box: row.is_remainder_box })) : [],

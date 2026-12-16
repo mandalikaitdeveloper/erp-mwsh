@@ -386,8 +386,7 @@ export type TrackingIncomingRow = {
         destination_kind: QCDestinationKindDTO | null;
         destination_warehouse: { slug: string; name: string } | null;
         po_item: { slug: string };
-        // Only a read loads the lots; a save answers without the count result.
-        lots?: ShipmentLotRow[];
+        lots: ShipmentLotRow[];
     }>;
     attachments?: Array<{ slug: string; original_name: string; document_type: QCAttachmentDocumentTypeDTO; size_bytes: number }>;
 };
@@ -462,7 +461,7 @@ const countResultOf = (
             return count
                 ? [{
                     lot_code: lot.lot_code,
-                    note: mapCountBoxes(count).note ?? null,
+                    note: mapCountBoxes(count).note,
                     opened_box_reason: count.opened_box_reason,
                     over_receipt_reason: count.receipt_correction?.over_receipt_reason ?? null,
                 }]
@@ -473,7 +472,7 @@ const countResultOf = (
 
 /**
  * `arrivalRoom` (PO item slug → shipment room, lot-inspection BR27) adds `arrival_room_qty` to every item for the Tandai Tiba
- * dialog and the count result of the shipment. Write paths that return their own result leave both out.
+ * dialog. Write paths that return their own result leave it out. The count result is null before `Terima Fisik` (BR32).
  */
 export const toShipment = (
     poSlug: string,
@@ -523,10 +522,8 @@ export const toShipment = (
             rm_name: item.po_item.rm_name_snapshot,
             unit: item.po_item.rm_uom_snapshot,
             quantity: toQty(item.quantity),
-            ...(arrivalRoom && {
-                arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO),
-                count_result: row.arrived_on !== null && lots ? countResultOf(item.quantity, lots) : null,
-            }),
+            ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
+            count_result: row.arrived_on !== null && lots ? countResultOf(item.quantity, lots) : null,
             paired_fg: pairedFgOf(item.po_item.rm),
             destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
         };

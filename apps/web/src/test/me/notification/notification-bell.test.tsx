@@ -35,6 +35,7 @@ const row = (slug: string, read_at: Date | null): ResponseNotificationDTO => ({
     message: MESSAGE,
     po: { slug: `po-${slug}`, po_number: `PO-${slug}` },
     payment: { amount: 600000, currency: "IDR" },
+    count_difference: null,
     created_at: new Date("2026-03-04T08:40:00.000Z"),
     read_at,
 });

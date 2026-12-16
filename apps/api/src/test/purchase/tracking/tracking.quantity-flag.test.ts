@@ -154,6 +154,20 @@ describe("Shortage (BR30)", () => {
 });
 
 describe("Count result of a shipment (BR32)", () => {
+    test("a save of a received shipment answers with the count result that the reads show", async () => {
+        const po = await seedCountPo(1800);
+        await ship(po, await seedCoverageWarehouse(), 1800, 1860);
+        const [before] = (await trackingService.listShipments(po.po_slug, { page: 1, take: 50 }, TRACKING_READER)).items;
+
+        const { shipment } = await trackingService.updateShipment(
+            po.po_slug, before!.slug, { idempotency_key: crypto.randomUUID(), expected_revision: before!.revision, reference: "AWB-BARU", note: "Koreksi nomor AWB" }, SYSTEM_ACTOR,
+        );
+
+        expect(shipment.reference).toBe("AWB-BARU");
+        expect(shipment.items[0]!.count_result).toMatchObject({ received_qty: 1800, counted_qty: 1860, difference_qty: 60 });
+        expect(shipment.items[0]!.count_result).toEqual(before!.items[0]!.count_result);
+    });
+
     test("AC37: Dikirim, Diterima, Hasil hitung, the difference, the note, and the typed reasons", async () => {
         const po = await seedCountPo(1800);
         await ship(po, await seedCoverageWarehouse(), 1800, 1860);

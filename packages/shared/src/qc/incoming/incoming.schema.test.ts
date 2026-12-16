@@ -55,10 +55,6 @@ const receiveRequest = RequestQCIncomingSchema.pick({
   expected_version: true, expected_po_version: true, idempotency_key: true, received_on: true, items: true,
 }).required({ expected_version: true, expected_po_version: true, received_on: true, items: true })
   .superRefine(validateQCIncomingRequest);
-const countRequest = RequestQCIncomingSchema.pick({
-  expected_version: true, expected_po_version: true, idempotency_key: true, count_items: true,
-}).required({ expected_version: true, expected_po_version: true, count_items: true })
-  .superRefine(validateQCIncomingRequest);
 const decisionRequest = RequestQCIncomingSchema.pick({
   expected_version: true, idempotency_key: true, decision_items: true,
 }).required({ expected_version: true, decision_items: true })
@@ -150,32 +146,12 @@ describe("RequestQCIncomingSchema", () => {
     expect(receiveRequest.safeParse({ ...base, received_on: "2026-10-05", items: [] }).success).toBe(false);
   });
 
-  test("count accepts a matching SJ tick, an actual zero with a reason, and rejects a duplicate lot", () => {
-    const base = { expected_version: 2, expected_po_version: 3, idempotency_key: KEY };
-    expect(countRequest.safeParse({ ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: true }] }).success).toBe(true);
-    expect(countRequest.safeParse({
-      ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: false, actual_qty: 0, reason: "Barang tidak ada" }],
-    }).success).toBe(true);
-    // N1: a count without a reason is valid; the service checks the reason.
-    expect(countRequest.safeParse({
-      ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: false, actual_qty: 98 }],
-    }).success).toBe(true);
-    expect(issuePaths(countRequest.safeParse({
-      ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: false, reason: "Kurang" }],
-    }))).toContain("count_items.0.actual_qty");
-    expect(issuePaths(countRequest.safeParse({
-      ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: true, actual_qty: 98 }],
-    }))).toContain("count_items.0.actual_qty");
-    expect(countRequest.safeParse({
-      ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: false, actual_qty: -1, reason: "x" }],
-    }).success).toBe(false);
-    expect(issuePaths(countRequest.safeParse({
-      ...base,
-      count_items: [
-        { lot_slug: "lot-a", expected_lot_version: 1, matches_sj: true },
-        { lot_slug: "lot-a", expected_lot_version: 1, matches_sj: true },
-      ],
-    }))).toContain("count_items.1");
+  test("the base request takes no count: a count has its own request (lot-inspection BR1)", () => {
+    const result = RequestQCIncomingSchema.safeParse({
+      idempotency_key: KEY, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: true }],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["count_items"] });
   });
 
   test("decision moves a positive total and needs a reason for REJECT", () => {
@@ -205,55 +181,17 @@ describe("RequestQCIncomingSchema", () => {
     expect(correctionRequest.safeParse({ ...base, correction_kind: "CANCEL" }).success).toBe(false);
     expect(correctionRequest.safeParse({ ...base, correction_kind: "COUNT", reason: " " }).success).toBe(false);
   });
-
-  // BR12: a replacement count rides on a COUNT correction, exactly one lot.
-  describe("correction with a replacement count", () => {
-    const correctionWithCount = RequestQCIncomingSchema.pick({
-      expected_version: true, expected_po_version: true, idempotency_key: true, correction_kind: true,
-      source_event_slug: true, reason: true, count_items: true,
-    }).required({ expected_version: true, correction_kind: true, source_event_slug: true, reason: true })
-      .superRefine(validateQCIncomingRequest);
-    const row = (slug: string) => ({ lot_slug: slug, expected_lot_version: 1, matches_sj: true });
-    const base = { expected_version: 2, idempotency_key: KEY, source_event_slug: "count-a", reason: "Salah hitung" };
-
-    test("COUNT with one replacement row parses", () => {
-      expect(correctionWithCount.safeParse({ ...base, correction_kind: "COUNT", count_items: [row("lot-a")] }).success).toBe(true);
-    });
-
-    test("COUNT with two replacement rows fails on count_items", () => {
-      expect(issuePaths(correctionWithCount.safeParse({
-        ...base, correction_kind: "COUNT", count_items: [row("lot-a"), row("lot-b")],
-      }))).toContain("count_items");
-    });
-
-    test("RECEIVE or DECISION with a replacement row fails on count_items", () => {
-      for (const kind of ["RECEIVE", "DECISION"] as const) {
-        expect(issuePaths(correctionWithCount.safeParse({
-          ...base, correction_kind: kind, count_items: [row("lot-a")],
-        }))).toContain("count_items");
-      }
-    });
-
-    test("a count request with count_items and no correction_kind still parses", () => {
-      expect(countRequest.safeParse({
-        expected_version: 2, expected_po_version: 3, idempotency_key: KEY, count_items: [row("lot-a"), row("lot-b")],
-      }).success).toBe(true);
-    });
-
-    test("a correction without count_items still parses", () => {
-      expect(correctionWithCount.safeParse({ ...base, correction_kind: "DECISION" }).success).toBe(true);
-    });
-  });
 });
 
 const lot = {
   slug: "lot-a", lot_code: "LOT-202610-0001", version: 3, supplier_batch: null, receipt_item_slug: "receipt-item-a",
   received_qty: 100, accepted_qty: 98, counted_at: "2026-10-06T02:00:00.000Z",
   good_qty: 80, hold_qty: 3, reject_qty: 10, allocated_good_qty: 20, free_good_qty: 60,
-  permanent_issue_qty: 5, outstanding_loan_qty: 0,
+  permanent_issue_qty: 5, outstanding_loan_qty: 0, surplus_remainder_qty: 0,
   counts: [{
     slug: "count-a", matches_sj: false, expected_qty: 100, previous_qty: 100, actual_qty: 98, delta_qty: -2,
     reason: "Kurang 2", occurred_on: "2026-10-06", created_by: "qc@test.local", created_at: "2026-10-06T02:00:00.000Z", reversed: false,
+    opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Kurang 2", box_lines: [],
   }],
   decisions: [{
     slug: "decision-a", good_qty: 80, reject_qty: 10, reason: "Kemasan rusak", notes: null, occurred_on: "2026-10-07",
@@ -348,12 +286,10 @@ describe("count from boxes (lot-inspection BR13, BR24, BR43)", () => {
     findings: [{ position: 1, box_count: 1, content_qty: 24.4, tolerance_qty: 0.25, is_remainder_box: false, effect_qty: -0.6, is_strong_shortage: true }],
   };
 
-  test("a count from before the release still parses without lines", () => {
-    expect(countSchema.parse(oldCount).box_lines).toBeUndefined();
-    const parsed = countSchema.parse({
-      ...oldCount, opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Kurang 2", box_lines: [],
-    });
-    expect(parsed).toMatchObject({ note: "Kurang 2", box_lines: [] });
+  test("a count from before the release has null numbers, its reason as the note, and no lines", () => {
+    expect(countSchema.parse(oldCount)).toMatchObject({ opened_box_count: null, minimum_opened_box_count: null, note: "Kurang 2", box_lines: [] });
+    const { box_lines: _lines, ...withoutLines } = oldCount!;
+    expect(countSchema.safeParse(withoutLines).success).toBe(false);
   });
 
   test("a count carries its lines, the opened boxes, both reasons, and the note", () => {
@@ -368,7 +304,7 @@ describe("count from boxes (lot-inspection BR13, BR24, BR43)", () => {
 
   test("a lot carries the PO remainder for a surplus", () => {
     const lotSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element;
-    expect(lotSchema.parse(lot).surplus_remainder_qty).toBeUndefined();
+    expect(lotSchema.parse(lot).surplus_remainder_qty).toBe(0);
     expect(lotSchema.parse({ ...lot, surplus_remainder_qty: 60 }).surplus_remainder_qty).toBe(60);
     expect(lotSchema.safeParse({ ...lot, surplus_remainder_qty: -1 }).success).toBe(false);
   });

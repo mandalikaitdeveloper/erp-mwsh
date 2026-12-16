@@ -166,7 +166,7 @@ describe("Koreksi Hitung", () => {
 
   test("a KG count starts with its weights, and a count without lines starts empty (BR43)", () => {
     expect(countStartValues(count, "KG")).toMatchObject({ findings: [], weights: [weight("28,5")] });
-    expect(countStartValues({ opened_box_count: null }, "PCS")).toEqual(blankCountValues());
+    expect(countStartValues({ box_lines: [], opened_box_count: null, opened_box_reason: null, over_receipt_reason: null }, "PCS")).toEqual(blankCountValues());
   });
 });
 

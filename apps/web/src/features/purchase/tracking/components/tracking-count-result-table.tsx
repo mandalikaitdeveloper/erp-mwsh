@@ -53,7 +53,7 @@ export function TrackingCountResultTable({ items }: TrackingCountResultTableProp
             </TableHeader>
             <TableBody className="max-sm:block">
                 {items.map((entry) => {
-                    const result = entry.count_result ?? null;
+                    const result = entry.count_result;
                     const difference = result?.difference_qty ?? null;
                     return (
                         <TableRow key={entry.po_item_slug} className="max-sm:grid max-sm:grid-cols-2 max-sm:py-2">

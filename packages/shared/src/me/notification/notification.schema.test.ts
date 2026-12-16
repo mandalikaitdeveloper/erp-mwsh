@@ -14,6 +14,7 @@ const row = {
   message: "Pembayaran tercatat, cek PO Tracking produksi",
   po: { slug: "po-1", po_number: "PO-000001" },
   payment: { amount: 1500, currency: "IDR" },
+  count_difference: null,
   created_at: "2026-12-11T08:00:00.000Z",
   read_at: null,
 };
@@ -65,7 +66,7 @@ describe("response schemas", () => {
     const parsed = ResponseNotificationSchema.parse({ ...row, type: "QC_COUNT_DIFFERENCE", payment: null, count_difference: difference });
     expect(parsed.payment).toBeNull();
     expect(parsed.count_difference).toEqual(difference);
-    expect(ResponseNotificationSchema.parse(row).count_difference).toBeUndefined();
+    expect(ResponseNotificationSchema.parse(row).count_difference).toBeNull();
     // An Incoming from before the shipments has no transport.
     expect(ResponseNotificationSchema.safeParse({
       ...row, payment: null, count_difference: { ...difference, transport_method: null, shipment_reference: null, difference_qty: -2.5 },

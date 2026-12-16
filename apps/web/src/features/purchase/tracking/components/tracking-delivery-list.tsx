@@ -70,7 +70,7 @@ const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseT
     {
         id: "qc_result",
         header: "Hasil QC",
-        cell: ({ row }) => row.original.quantity_flags?.length ? <TrackingQuantityFlags flags={row.original.quantity_flags} /> : <span className="text-sm">{EMPTY_CELL}</span>,
+        cell: ({ row }) => row.original.quantity_flags.length > 0 ? <TrackingQuantityFlags flags={row.original.quantity_flags} /> : <span className="text-sm">{EMPTY_CELL}</span>,
     },
 ];
 

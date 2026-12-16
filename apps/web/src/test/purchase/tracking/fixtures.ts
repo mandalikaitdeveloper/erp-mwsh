@@ -62,6 +62,7 @@ export const row = (overrides: Record<string, unknown> = {}) => ({
     overdue_days: null,
     missing_eta: false,
     follow_up: [],
+    quantity_flags: [],
     totals: [total()],
     ...overrides,
 });
@@ -93,6 +94,8 @@ export const trackingItem = (overrides: Record<string, unknown> = {}) => {
         excess_shipped_qty: 0,
         received_qty: 10,
         supplier_open_qty: 90,
+        quantity_flag: null,
+        count_surplus_qty: 0,
         production: prod,
         batches,
         finished_qty: finished,
@@ -123,7 +126,7 @@ export const shipment = (overrides: Record<string, unknown> = {}) => ({
     overdue_days: null,
     missing_eta: false,
     revision: 1,
-    items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40 }],
+    items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40, count_result: null }],
     created_by: "buyer@test.local",
     updated_by: "buyer@test.local",
     created_at: TS,
@@ -202,6 +205,7 @@ export const delivery = (overrides: Record<string, unknown> = {}) => ({
     item_count: 1,
     status: "IN_TRANSIT",
     late_days: 0,
+    quantity_flags: [],
     ...overrides,
 });
 

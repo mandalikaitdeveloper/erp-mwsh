@@ -27,10 +27,11 @@ const finding = (position: number, content_qty: number) => ({
 /** The count of AC4: 300 box @ 30, with 1 box @ 28 and 1 box @ 31. */
 const stored = (extra: Record<string, unknown> = {}) => ({
   slug: "count-1", matches_sj: false, expected_qty: 9_000, previous_qty: 9_000, actual_qty: 8_999, delta_qty: -1, reason: null,
-  occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: "2026-10-17T11:00:00.000Z", reversed: false, ...extra,
+  occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: "2026-10-17T11:00:00.000Z", reversed: false,
+  opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: null, box_lines: [], ...extra,
 });
 const withLines = stored({
-  opened_box_count: 19, minimum_opened_box_count: 19, opened_box_reason: null, over_receipt_reason: null, auto_note: "1 box (@ 28, −2), 1 box (@ 31, +1)",
+  opened_box_count: 19, minimum_opened_box_count: 19, opened_box_reason: null, over_receipt_reason: null, note: "1 box (@ 28, −2), 1 box (@ 31, +1)",
   box_lines: [{
     position: 1, box_content_qty: 30, box_count: 300, remainder_qty: null, normal_box_count: 298, average_weight_qty: null, is_average_below: false,
     findings: [finding(1, 28), finding(2, 31)],

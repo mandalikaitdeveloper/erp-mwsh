@@ -94,6 +94,7 @@ const withLot = (counted: boolean, receiveCorrected = false): ResponseQCIncoming
                 slug: "count-1", matches_sj: false, expected_qty: 10, previous_qty: 10, actual_qty: 9, delta_qty: -1,
                 reason: "Hitung awal", occurred_on: "2026-10-17", created_by: "qc@example.com",
                 created_at: new Date("2026-10-17T11:00:00.000Z"), reversed: false,
+                opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Hitung awal", box_lines: [],
             }] : [], decisions: [], corrections: receiveCorrected ? [{
                 slug: "correction-1", kind: "RECEIVE", source_event_slug: "lot-1", reason: "Koreksi penerimaan",
                 occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: new Date("2026-10-17T11:00:00.000Z"),

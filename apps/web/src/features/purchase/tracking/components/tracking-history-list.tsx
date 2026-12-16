@@ -71,7 +71,7 @@ export function TrackingHistoryList({ search }: TrackingHistoryListProps) {
                 cell: ({ row }) => (
                     <div className="flex flex-col items-start gap-1">
                         <PurchaseOrderStatusBadge status={row.original.status} />
-                        <TrackingQuantityFlags flags={row.original.quantity_flags ?? []} />
+                        <TrackingQuantityFlags flags={row.original.quantity_flags} />
                         {!row.original.tracking_available && <span className="text-[11px] text-muted-foreground">{TRACKING_UNAVAILABLE_LABEL}</span>}
                     </div>
                 ),

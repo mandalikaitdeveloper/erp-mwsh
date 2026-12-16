@@ -43,7 +43,7 @@ export const ResponseNotificationSchema = z.object({
   po: z.object({ slug: z.string(), po_number: z.string().nullable() }),
   // Each row has the source of its type: the payment, or the count difference. The other one is null.
   payment: z.object({ amount: z.number(), currency: SupplierCurrencyEnumSchema }).nullable(),
-  count_difference: NotificationCountDifferenceSchema.nullable().optional(),
+  count_difference: NotificationCountDifferenceSchema.nullable(),
   created_at: zDate,
   read_at: zDate.nullable(),
 });
