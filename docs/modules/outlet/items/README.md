@@ -1,13 +1,13 @@
 # Outlet on items (item slice S10)
 
-Status: discovery done (Ready 2026-12-16); design next
+Status: designed (2026-12-16); plan next
 Owner modules: backend `apps/api/src/modules/application/outlet/` (upload, view, safety-stock, stock); contract
 `packages/shared/src/outlet/`; frontend `apps/web/src/features/outlet/`, the outlet routes `apps/web/src/app/(application)/outlet/`,
 and the outlet item stock routes of `apps/web/src/features/warehouse/stock/outlet*`
 Base path: `/api/app/outlet`
 Branch: `feature/item-s10-outlet` (from `staging` 5eaa57f82)
 Job: item slice S10, order 6 of the module moves ([item slices → Principle and order](../../item/slices-todo.md#principle-and-order-user-2026-12-07)).
-Files: README only until design (`ui`, `api`, `data`, `flow` follow in `feature-design`)
+Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
 Behavior baseline: legacy outlet docs `apps/api/docs/application/outlet/` (upload, view, safety-stock, stock). A rule of
 those files that this file does not change keeps its text on items.
 
@@ -154,7 +154,7 @@ Out: see Non-goals.
 | BR8 | A Safety Stock selection that the browser saved before S10 does not apply. The screen opens with the default selection | BR5, BR6; `safety-stock-preferences.ts:5-27` | web | decided |
 | BR9 | The old outlet stock is removed: `GET /outlet/stock`, `GET /outlet/stock/:slug`, its contract `@erp/shared/outlet/stock`, its web feature, and its screen. The old `fg_stocks` rows stay in the database | Decision 2026-12-08 item 4 | API, contract, web | decided |
 | BR10 | The outlet item stock screens move from `/outlet/item-stock/*` to `/outlet/stock/*` with the same screens, keys, and API. The old URLs get no redirect. The sidebar has one entry "Stok Outlet" at `/outlet/stock` with `outlet:item-stock:read` | Decision 2026-12-08 items 4 and 6; user Q4 | web | decided |
-| BR11 | The outlet detail page has no stock card. It shows the action "Lihat Stok" to `/outlet/stock?outlet=<slug>` only for a user with `outlet:item-stock:read`. The page guard needs `outlet:read` | user Q2 | web | decided |
+| BR11 | The outlet detail page has no stock card. It shows the action "Lihat Stok" to `/outlet/stock?outlet=<slug>` only for a user with `outlet:item-stock:read` and only for an outlet that is not in Trash. The page guard needs `outlet:read` | user Q2 | web | decided |
 | BR12 | The key `outlet:stock:read` is removed from the permission registry and, by a data-only migration, from every role. The migration keeps the order of the other keys, changes only roles that hold the key, and is safe to run twice | user Q3; migration `20261214120000_remove_handover_role_permissions` | contract, data | decided |
 | BR13 | The FG Forecast read of Outlet Safety Stock and the integration outlet paths keep their behavior | S8 BR9; Decision 2026-12-08 item 5 | service | decided |
 
@@ -176,7 +176,7 @@ Out: see Non-goals.
 | AC12 | BR9 | Given a user with every outlet key, when they call `GET /api/app/outlet/stock` or `GET /api/app/outlet/stock/<slug>`, then the API answers 404 | API | route test |
 | AC13 | BR10 | Given a user with `outlet:item-stock:read`, when they open `/outlet/stock`, then the outlet item stock list shows; `/outlet/stock/transfer/new`, `/outlet/stock/condition/<slug>`, `/outlet/stock/sales-import/new`, and `/outlet/stock/<itemId>` open the same screens as before; `/outlet/item-stock` shows the not-found page | web routes | logic test; QA black box |
 | AC14 | BR10 | Given a user with `outlet:item-stock:read`, when the sidebar renders, then it has one "Stok Outlet" entry at `/outlet/stock` and no "Stok Item Outlet" entry | sidebar | logic test |
-| AC15 | BR11 | Given a user with `outlet:read` and `outlet:item-stock:read`, when they open `/outlet/OUT-1`, then the page has no stock card and "Lihat Stok" opens `/outlet/stock?outlet=out-1`; a user with `outlet:read` only sees no "Lihat Stok"; a user with `outlet:item-stock:read` only gets the no-access page | `/outlet/$slug` | UI test; logic test |
+| AC15 | BR11 | Given a user with `outlet:read` and `outlet:item-stock:read`, when they open `/outlet/OUT-1`, then the page has no stock card and "Lihat Stok" opens `/outlet/stock?outlet=out-1`; a user with `outlet:read` only sees no "Lihat Stok"; an outlet in Trash shows no "Lihat Stok"; a user with `outlet:item-stock:read` only gets the no-access page | `/outlet/$slug` | UI test; logic test |
 | AC16 | BR12 | Given role R with `["outlet:stock:read","supplier:read","outlet:item-stock:read"]` and role S without the key, when the migration runs twice, then R holds `["supplier:read","outlet:item-stock:read"]` and S is unchanged | migration | migration test |
 | AC17 | BR12 | Given the registry after S10, when a role permission save (`PUT /rbac/role/:id/permissions`) sends `outlet:stock:read`, then the API answers 422 "Permission key tidak valid: outlet:stock:read" (`role.service.ts:54-64`) | `/rbac` role save | route test |
 | AC18 | BR13 | Given the S8 forecast tests, when the suite runs after S10, then they pass unchanged | forecast | existing tests |
@@ -189,6 +189,16 @@ Out: see Non-goals.
 | AB2 | A user sends a status or category value outside the item lists in the Safety Stock URL | 422 for status (AC8); an unknown category slug matches no item |
 | AB3 | A user opens a bookmarked old URL `/outlet/item-stock/...` or calls the old stock API | Not-found page or 404; no old FG stock data leaks (AC12, AC13) |
 | AB4 | A role keeps the removed key in a stale browser session | The key guards no route; the next role save refuses it (AC17) |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D09 | Every lookup keeps its batch of at most 1000 codes per query; no per-row query | Existing pattern (`safety-stock.service.ts:24-35`, `view.service.ts:19-27`) |
+| D11 | No new entity and no delete path. Old outlet `fg_stocks` rows stay | Nothing is deleted before S12 (Decision 2026-12-07) |
+| H06 | Breaking contract change: Safety Stock status values; `@erp/shared/outlet/stock` removed | Only the web reads these routes; it changes in this branch |
+| S01 | No new key; `outlet:stock:read` removed from the registry and the roles; the item category picker reads the global lookup `GET /item/category` | BR12; S01 global lookup exception (BSEC001 allowlist) |
+| ADR 0029 | Not applied | No table keyed by an FG id; the files hold codes (weak point 1) |
 
 ## Coverage
 
@@ -221,6 +231,12 @@ Out: see Non-goals.
 - Q4: Redirect from `/outlet/item-stock/*`? → A: "Tetap stock saja dong": the screens live at `/outlet/stock/*`
   only, with no redirect. Applied: BR10, ID4. The user confirmed this reading at the Ready stop (2026-12-16).
 
+### Session 2026-12-16 (design)
+
+- No open design choice: the floorplans, list modes, and feature folders stay; the findings answer the rest.
+- Design detail: "Lihat Stok" hides for an outlet in Trash, because such an outlet holds no item stock
+  (`outlet.service.ts:238-258`). Applied: BR11, AC15, ui.md.
+
 Defaults from existing rules (no question, "no question when a rule exists"):
 - Match by FG item SKU, exact text, any status: S8 BR9 (BR1).
 - Unknown code: invalid row, as today (BR1).
@@ -232,6 +248,11 @@ Defaults from existing rules (no question, "no question when a rule exists"):
 Ready: 2026-12-16, user (Mikael, SA). The Definition of Ready holds (`feature-discovery` step 7).
 Next: SA — the `ui.md` requirements (`feature-design` step 6 part A): `/outlet/stock/*` URL move, sidebar entry, the
 outlet detail action "Lihat Stok", and the Safety Stock filters on item status and item category.
+
+SA hand-off 2026-12-16 (Mikael, SA executor claude:claude-opus-5-5): self-review part A PASS. Every answer of the session
+is applied, no invented rule (0 ASSUMPTION), every AC is testable, `ui.md` has the Screen design decisions before the
+Elements table, every Elements row names its data, endpoint, key, and AC, and the permission matrix has no empty cell.
+Open for ARC: none. ARC (same holder) wrote `api.md`, `data.md`, `flow.md`; self-review part B PASS. Next: DESIGN review.
 
 ## Open questions
 
