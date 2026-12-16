@@ -28,3 +28,9 @@ Reviewed commit: `279c10df1`. Same reviewer, a new session. Verdict: **REVISE**.
   The expected result now follows `ui.md`, and the app is fixed in `d3c138d9a`: two new tests failed without the fix and pass with it.
   "Kirim Ulang" ends like the save that lost its answer, also in a reopened dialog. The decision dialog already worked this way.
   The 47 state checks, the web gate, the web UI suite, and the web build ran again on the fix. Lesson L545.
+
+## Round 3
+
+Reviewed commit: `b93bc09ea` (code head `d3c138d9a`). Same reviewer, a new session. The round also holds the CODE review of the fix.
+Verdict: **APPROVED**, no finding. qa2-1 is closed.
+After the reviewed commit, `7cf984412` shortened two sentences of lesson L545 to pass the lessons check. No rule, code, or report changed.
