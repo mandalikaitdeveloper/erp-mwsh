@@ -11,8 +11,8 @@ Plan: `docs/plans/2026-12-16-qc-lot-quality-release.md`.
 
 Every accepted finding of round 1 is closed. The delta has no new defect.
 
-## Open
+## The last finding
 
 - **r2a-1, r2b-1 (medium, D09), both the old be3-1:** `incoming-decision-posting.shared.ts:80` awaits `postGoodsIssue` once per sample.
   BR55 gives each sample its own document and posting group, so each one can be reversed alone. A decision has at most 10 samples.
-  The reviewer accepts an explicit exemption from D09 as an answer. The user decides: exemption, or one batch write.
+  The reviewer (r2b) accepts an explicit exemption from D09 as an answer. The user approved it on 2026-12-16 (plan note N17). Closed.

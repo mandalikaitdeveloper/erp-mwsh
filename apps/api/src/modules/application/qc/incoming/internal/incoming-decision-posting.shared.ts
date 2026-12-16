@@ -70,7 +70,7 @@ export type DecisionSample = { purpose: QCIssuePurpose; recipient_name: string; 
 /**
  * One permanent Goods Issue per sample of "Permintaan Sampel" (BR54, BR55), in the transaction of the decision. `lot` is the lot
  * after the decision. The caller took the numbers before its first posting (N6). The samples are at most 10, and each one is its
- * own document with its own posting group, so the writer runs once per sample.
+ * own document with its own posting group, so the writer runs once per sample (D09 exemption, plan note N17).
  */
 export async function postDecisionSamples(
     tx: QCClient, lot: LockedLot, samples: readonly DecisionSample[],
