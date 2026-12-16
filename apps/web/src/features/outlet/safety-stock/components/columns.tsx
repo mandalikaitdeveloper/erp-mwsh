@@ -1,13 +1,12 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { StatusPill } from "@/components/ui/status-pill";
-import { cn } from "@/lib/utils";
 import type {
     OutletSafetyStockDetailRowDTO,
     OutletSafetyStockSummaryRowDTO,
     OutletSafetyStockWeekDTO,
 } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
-import { STATUS_LABEL, formatNumber, formatPercent, formatWeekDate, isMutedStatus } from "../format";
+import { STATUS_LABEL, STATUS_TONE, formatNumber, formatPercent, formatWeekDate, isMutedStatus } from "../format";
 
 export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDef<OutletSafetyStockDetailRowDTO>[] {
     return [
@@ -61,15 +60,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                         </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
-                        <StatusPill
-                            className={cn(
-                                row.original.product_status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
-                                row.original.product_status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
-                                row.original.product_status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
-                                row.original.product_status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
-                                row.original.product_status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
-                            )}
-                        >
+                        <StatusPill className={STATUS_TONE[row.original.product_status]}>
                             {STATUS_LABEL[row.original.product_status]}
                         </StatusPill>
                         {row.original.insufficient_history && (
@@ -235,15 +226,7 @@ export function createSummaryColumns(): ColumnDef<OutletSafetyStockSummaryRowDTO
                             {row.original.product_name ?? "Nama tidak tersedia"}
                         </span>
                     </div>
-                    <StatusPill
-                        className={cn(
-                            row.original.product_status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
-                            row.original.product_status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
-                            row.original.product_status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
-                            row.original.product_status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
-                            row.original.product_status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
-                        )}
-                    >
+                    <StatusPill className={STATUS_TONE[row.original.product_status]}>
                         {STATUS_LABEL[row.original.product_status]}
                     </StatusPill>
                 </div>
