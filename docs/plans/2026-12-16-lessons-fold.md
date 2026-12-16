@@ -106,9 +106,13 @@ its hand-off.
 | execute | T2 | claude:opus-5.5 + 12 read-only/apply subagents (claude:opus-5.5) | cf0d13db7 → 7b4f74833 | `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; `bun run check:workflow`; `bun run check:plan-gate` | 0 / 0 / 0 | 172 rows folded, every owner cites its id; `lessons: ok (2 active, 554 folded, 7 retired)`. Incident: the table cells used `<br>` as a line break and the replace script wrote it literally into 10 lines; fixed before the commit (one-step slip, no lesson) |
 | review r1 | T3 | codex:gpt-6-luna high | 3e0304dfb | Orca workers, 4 parallel slices (run `run_9330798bbcf5`) | 0 | s4 APPROVED; s1, s2, s3 REVISE: 7 findings (1 medium content L557, 6 Markdown artifacts), all accepted: `docs/reviews/2026-12-16-lessons-fold-design-r1.md` |
 | fix | T3 | claude:opus-5.5 | 3e0304dfb → 5b3837005 | exact-text fixes; `lessons.ts check` | 0 | `lessons: ok`; no doubled or escaped backtick in added lines |
+| review r2 | T3 | codex:gpt-6-luna high | 657438b42 | Orca workers, delta slices s1, s2, s3 | 0 | APPROVED (s1, s2, s3; s4 in r1): `docs/reviews/2026-12-16-lessons-fold-design-r2.md` |
+| self-review ARC | T3 | claude:opus-5.5 | 657438b42 | plan mini checklist (`feature-plan`); `check:plan-gate`, `check:workflow`, `lessons.ts check` | 0 | see the Record |
 
 ## Record
 
 QA report: n/a — documentation-only change, no endpoint, screen, or form change.
 
 Verify: documentation-only change, so no build or tests run (`AGENTS.md` → Testing policy).
+
+Lessons: none new. The `<br>` artifact and the review findings were one-step slips in folded lines, fixed in this branch.
