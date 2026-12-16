@@ -97,9 +97,9 @@ The contract, docs, and qa rows are in S9a → Ownership.
 - Team mode: `team`
 - Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
 - QA report: joint with plan S9a, `docs/qa/2026-12-16-item-s9.md` (README QA scope, S9b part: black box AC1–AC3, AC5–AC17; white box BR1–BR14)
-- Contract SHA: `PENDING` (S9a T4)
-- Fork SHA (track worktrees start here): `PENDING` (= S9a contract SHA)
-- Base commit: `PENDING`
+- Contract SHA: `fb1918047` (S9a T4, 2026-12-16)
+- Fork SHA (track worktrees start here): `fb1918047` (= S9a contract SHA)
+- Base commit: `7dc80d23e` (see S9a)
 - Environment per track (planned; O3 checks each `REDIS_DB` with `dbsize` and the `.env*` grep, L105; never index 2, 11, or 13): be-discontinue = `S9-Items-be-discontinue`, `flamboyan_s9b_be` / `flamboyan_s9b_be_test`, Redis 6382 DB 10/12, API 3332; fe-discontinue = `S9-Items-fe-discontinue` (no database; Vite 3342 only for a visual check)
 
 ## GitHub
