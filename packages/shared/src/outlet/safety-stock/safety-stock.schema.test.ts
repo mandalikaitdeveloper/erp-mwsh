@@ -24,7 +24,7 @@ const detailValid = () => ({
     has_data: true, data: [detailRow()], total: 1, page: 1, take: 50,
     reconciliation: { calendar_month_sales: 45, counted_week_sales: 45, delta: 0 },
     excluded_unknown_products: 0, excluded_unknown_outlets: 0,
-    query: { month: 4, year: 2026, service_level: 80, status: ["ACTIVE", "FAVOURITE"], include_others: true, page: 1, take: 50, order: "asc" },
+    query: { month: 4, year: 2026, service_level: 80, status: ["ACTIVE"], include_others: true, page: 1, take: 50, order: "asc" },
 });
 const summaryRow = () => ({
     product_code: "FG", product_name: null, product_status: "ACTIVE", total_sales: 90,
@@ -36,15 +36,39 @@ const summaryValid = () => ({
     has_data: true, data: [summaryRow()], total: 1, page: 1, take: 50,
     reconciliation: { calendar_month_sales: 90, counted_week_sales: 90, delta: 0 },
     excluded_unknown_products: 0,
-    query: { month: 4, year: 2026, service_level: 80, status: ["ACTIVE", "FAVOURITE"], include_others: true, page: 1, take: 50, order: "asc" },
+    query: { month: 4, year: 2026, service_level: 80, status: ["ACTIVE"], include_others: true, page: 1, take: 50, order: "asc" },
 });
 
 test("query applies defaults and accepts URL strings without z.coerce", () => {
     const parsed = QueryOutletSafetyStockSchema.parse({ month: "4", year: "2026" });
     expect(parsed).toEqual({
-        month: 4, year: 2026, service_level: 80, status: ["ACTIVE", "FAVOURITE"],
+        month: 4, year: 2026, service_level: 80, status: ["ACTIVE"],
         include_others: true, page: 1, take: 50, order: "asc",
     });
+});
+
+test("query status accepts only item statuses, 1 to 3 values, no duplicate (BR5, AC8)", () => {
+    const base = { month: "4", year: "2026" };
+    const parse = (status: string) => QueryOutletSafetyStockSchema.safeParse({ ...base, status });
+    expect(QueryOutletSafetyStockSchema.parse(base).status).toEqual(["ACTIVE"]);
+    expect(parse("ACTIVE,NEW_LAUNCHING,DISCONTINUE").success).toBe(true);
+    for (const bad of ["FAVOURITE", "PENDING", "ACTIVE,FAVOURITE", "ACTIVE,ACTIVE", "ACTIVE,NEW_LAUNCHING,DISCONTINUE,ACTIVE", ""]) {
+        expect(parse(bad).success).toBe(false);
+    }
+    const invalid = parse("FAVOURITE");
+    expect(invalid.success ? "" : invalid.error.issues.map((issue) => issue.message).join("|")).toContain("Status item tidak valid");
+    const duplicate = parse("ACTIVE,ACTIVE");
+    expect(duplicate.success ? "" : duplicate.error.issues.map((issue) => issue.message).join("|")).toContain("Status item tidak boleh duplikat");
+});
+
+test("responses carry item statuses for product_status and the query echo (AC8)", () => {
+    const detail = detailValid();
+    expect(ResponseOutletSafetyStockSchema.safeParse({ ...detail, data: [{ ...detailRow(), product_status: "NEW_LAUNCHING" }] }).success).toBe(true);
+    for (const status of ["FAVOURITE", "PENDING"]) {
+        expect(ResponseOutletSafetyStockSchema.safeParse({ ...detail, data: [{ ...detailRow(), product_status: status }] }).success).toBe(false);
+        expect(ResponseOutletSafetyStockSummarySchema.safeParse({ ...summaryValid(), data: [{ ...summaryRow(), product_status: status }] }).success).toBe(false);
+    }
+    expect(ResponseOutletSafetyStockSchema.safeParse({ ...detail, query: { ...detail.query, status: ["FAVOURITE"] } }).success).toBe(false);
 });
 
 test("query rejects service levels outside the fixed table and impossible periods", () => {

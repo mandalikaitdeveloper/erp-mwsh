@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
-import { FGStatusEnumSchema } from "../../enums.js";
+import { ITEM_STATUS } from "../../enums.js";
 import { OutletUploadRowSchema } from "../upload/upload.schema.js";
 
 export const SAFETY_STOCK_Z_BY_LEVEL: Readonly<Record<number, number>> = {
@@ -15,7 +15,7 @@ export const SAFETY_STOCK_Z_BY_LEVEL: Readonly<Record<number, number>> = {
     99.9: 3.090232306167813,
 };
 export const SAFETY_STOCK_SERVICE_LEVELS = [80, 85, 90, 95, 97.5, 98, 99, 99.5, 99.9] as const;
-export const SAFETY_STOCK_DEFAULT_STATUS = ["ACTIVE", "FAVOURITE"] as const;
+export const SAFETY_STOCK_DEFAULT_STATUS = ["ACTIVE"] as const;
 export const SAFETY_STOCK_DETAIL_SORT_KEYS = ["product_code", "outlet_code", "total_sales", "weekly_average", "standard_deviation", "safety_stock", "buffer_weeks"] as const;
 export const SAFETY_STOCK_SUMMARY_SORT_KEYS = ["product_code", "total_sales", "safety_stock", "sales_to_stock_ratio", "buffer_percentage"] as const;
 export const SAFETY_STOCK_SORT_KEYS = [
@@ -23,7 +23,8 @@ export const SAFETY_STOCK_SORT_KEYS = [
     "safety_stock", "buffer_weeks", "sales_to_stock_ratio", "buffer_percentage",
 ] as const;
 
-const dateOnly = OutletUploadRowSchema.shape.date;
+const itemStatus = z.enum(ITEM_STATUS);
+const dateOnly =OutletUploadRowSchema.shape.date;
 const code = (max: number, label: string) => z.string().trim().min(1, `${label} wajib diisi`).max(max, `${label} maksimal ${max} karakter`);
 const finiteNonNegative = z.number().finite().nonnegative();
 const optionalFilter = (max: number, label: string) => z.string().trim().max(max, `${label} maksimal ${max} karakter`).transform((value) => value || undefined).optional();
@@ -35,8 +36,8 @@ const take = zQueryNumber.pipe(z.number().int("Jumlah per halaman harus bilangan
 
 // Lists arrive as comma-separated URL strings; each item is validated strictly, never coerced.
 const statusList = z.string().trim().transform((value) => value.split(",").map((item) => item.trim()))
-    .pipe(z.array(FGStatusEnumSchema, { error: "Status FG tidak valid" }).min(1, "Pilih minimal satu status").max(5)
-        .refine((items) => new Set(items).size === items.length, "Status FG tidak boleh duplikat"));
+    .pipe(z.array(z.enum(ITEM_STATUS, { error: "Status item tidak valid" }), { error: "Status item tidak valid" }).min(1, "Pilih minimal satu status").max(3)
+        .refine((items) => new Set(items).size === items.length, "Status item tidak boleh duplikat"));
 const categoryList = z.string().trim().transform((value) => value.split(",").map((item) => item.trim()))
     .pipe(z.array(z.string().min(1, "Kategori wajib diisi").max(100)).min(1).max(50)
         .refine((items) => new Set(items).size === items.length, "Kategori tidak boleh duplikat"));
@@ -64,7 +65,7 @@ export const QueryOutletSafetyStockEchoFieldsSchema = z.object({
     month: z.number().int().min(1).max(12),
     year: z.number().int().min(2000).max(2100),
     service_level: serviceLevel,
-    status: z.array(FGStatusEnumSchema).min(1).max(5),
+    status: z.array(itemStatus).min(1).max(3),
     category_slug: z.array(z.string().min(1).max(100)).min(1).max(50).optional(),
     include_others: z.boolean(),
     outlet_code: code(50, "Kode outlet").optional(),
@@ -104,7 +105,7 @@ export const OutletSafetyStockDetailRowSchema = z.object({
     outlet_name: z.string().nullable(),
     product_code: code(100, "Kode produk"),
     product_name: z.string().nullable(),
-    product_status: FGStatusEnumSchema,
+    product_status: itemStatus,
     weeks: z.array(finiteNonNegative).min(4).max(5),
     total_sales: finiteNonNegative,
     weekly_average: finiteNonNegative,
@@ -118,7 +119,7 @@ export type OutletSafetyStockDetailRowDTO = z.infer<typeof OutletSafetyStockDeta
 export const OutletSafetyStockSummaryRowSchema = z.object({
     product_code: code(100, "Kode produk"),
     product_name: z.string().nullable(),
-    product_status: FGStatusEnumSchema,
+    product_status: itemStatus,
     total_sales: finiteNonNegative,
     safety_stock: z.number().int().nonnegative(),
     outlet_count: z.number().int().nonnegative(),
