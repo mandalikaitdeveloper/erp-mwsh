@@ -6,7 +6,7 @@ Design rules: `docs/DESIGN.md`. Pattern source: SAP Fiori for Web v1.154 through
 `apps/web/src/features/purchase/po/`, `apps/web/src/features/me/notification/`.
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-lot-inspection.md`.
 
-Status of every item in this file: planned ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). No route, list screen, or permission key is
+Status: the items of BR1–BR35 and BR43 are implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md)). Every other item is planned ([quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). No route, list screen, or permission key is
 added. An interactive mockup is in `.design-board/qc-lot-inspection/mockup.html` (local only, not committed).
 This file wins when the two differ.
 
@@ -50,10 +50,10 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/incoming/$slug` | Receive, count, decide, and read one Incoming | `qc:incoming:read` | Terima Fisik (`qc:incoming:receive`), Hitung Kuantitas and Koreksi Hitung (`qc:incoming:count`), each with the PO category `read` and `receive` keys; Keputusan Kualitas (`qc:incoming:decide` + PO category `read` key) | planned (existing page) |
-| `/purchase/delivery` | Shipment list | `purchase:tracking:read` | none | planned (column) |
-| `/purchase/delivery/$poSlug` | Difference per item and shipment | `purchase:tracking:read` + PO category `read` key | none added | planned (existing page) |
-| `/purchase/tracking` tab `Riwayat`, `/purchase/tracking/$poSlug` | Flags of a finished PO, flags per item | `purchase:tracking:read` + PO category `read` key | none added | planned (flags) |
+| `/qc/incoming/$slug` | Receive, count, decide, and read one Incoming | `qc:incoming:read` | Terima Fisik (`qc:incoming:receive`), Hitung Kuantitas and Koreksi Hitung (`qc:incoming:count`), each with the PO category `read` and `receive` keys; Keputusan Kualitas (`qc:incoming:decide` + PO category `read` key) | implemented, the decision planned |
+| `/purchase/delivery` | Shipment list | `purchase:tracking:read` | none | implemented |
+| `/purchase/delivery/$poSlug` | Difference per item and shipment | `purchase:tracking:read` + PO category `read` key | none added | implemented |
+| `/purchase/tracking` tab `Riwayat`, `/purchase/tracking/$poSlug` | Flags of a finished PO, flags per item | `purchase:tracking:read` + PO category `read` key | none added | implemented |
 | PO detail | Baris cacat with photos in "Tindak Lanjut REJECT" | read access of the PO detail | open a photo | planned (existing section) |
 
 ## Screen design decisions
@@ -311,11 +311,11 @@ N/A: no new list screen. `/purchase/delivery` and the tab `Riwayat` keep their m
 
 | Form | Fields | Checks before the request | Server errors mapped | Status |
 |---|---|---|---|---|
-| Hitung Kuantitas | baris isi, box sisa, opened boxes, findings or weights, reasons | BR1–BR3, BR8, BR10, BR16, BR24, BR25 | 422 details → the field of the line; 409 → form message and a fresh read; entries stay | planned |
-| Koreksi Hitung | the same, and Alasan Koreksi | the same, BR14 | the same; stock opname message (AB8) → form message | planned |
+| Hitung Kuantitas | baris isi, box sisa, opened boxes, findings or weights, reasons | BR1–BR3, BR8, BR10, BR16, BR24, BR25 | 422 details → the field of the line; 409 → form message and a fresh read; entries stay | implemented |
+| Koreksi Hitung | the same, and Alasan Koreksi | the same, BR14 | the same; stock opname message (AB8) → form message | implemented |
 | Unggah BA | 1–5 files | type and size (BR52) | 400, 413 → at the file; 409 `QC_ATTACHMENT_LOCKED` → form message and a fresh read | planned |
 | Keputusan Kualitas | result, cacat sampel, tick, cacat sortir, photos, action, GOOD, REJECT, reasons, samples, Catatan | BR36, BR39, BR40, BR45, BR47, BR49, BR54, BR55 | 422 details → the field of the line; a refused photo → its line; 413 → form message; 409 `SAMPLING_PLAN_CHANGED` as today; 409 `QC_HOLD_BA_REQUIRED` → the HOLD state of the dialog | planned |
-| Terima Fisik | existing | BR26 | existing | planned |
+| Terima Fisik | existing | BR26 | existing | implemented |
 
 Rules for all four:
 

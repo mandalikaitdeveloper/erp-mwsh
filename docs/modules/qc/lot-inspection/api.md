@@ -7,7 +7,7 @@ Base contracts: [count-decision-ux](../count-decision-ux/api.md),
 [sampling-standard-simplify](../sampling-standard-simplify/api.md), [arrival-document](../arrival-document/api.md),
 [tracking](../../purchase/tracking/api.md), and [notification](../../notification/api.md).
 
-Status of every item in this file: planned ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). No permission key is added.
+Status: the items of BR1–BR35 and BR43 are implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md)). Every other item is planned ([quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). No permission key is added.
 
 ## Endpoints
 

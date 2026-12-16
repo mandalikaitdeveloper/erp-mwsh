@@ -53,6 +53,12 @@ middleware, dan test yang relevan tersedia.
 | Toleransi SO | Persentase selisih per item yang boleh diposting PJ tanpa approval; diatur per Warehouse (default 0 %) dan disalin ke plan saat dibuat. |
 | Freeze (SO) | Sejak "Mulai hitung" sampai posting atau batal, semua posting stok lain ke Warehouse itu ditolak (409). |
 | Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
+| Baris isi | Satu baris hitung QC untuk box dengan isi yang sama: "Isi per box" dan "Jumlah box fisik" (`docs/modules/qc/lot-inspection/`). Satu lot bisa punya beberapa baris isi. |
+| Box dibuka | Box yang QC buka untuk memeriksa isinya. Minimal ⌈√N⌉ + 1 dari N box fisik; kurang dari itu perlu alasan. |
+| Baris temuan | Box dibuka yang isinya berbeda dari "Isi per box". Lot `KG` memakai berat bersih tiap box dibuka, dengan toleransi OIML R 87. |
+| Box sisa | Satu box dengan sisa isi, bila Jumlah diterima bukan kelipatan "Isi per box". |
+| Hasil hitung | Jumlah dari semua box menurut hitungan QC. Di Incoming, Selisih = Hasil hitung − Jumlah diterima. Di PO Delivery, Selisih = Hasil hitung − Dikirim. |
+| Ada kelebihan / Ada kekurangan | Penanda untuk Purchasing per item PO, dari jumlah diterima dan hasil hitung. Di atas 110% dari jumlah pesanan bersih: "Kelebihan lebih dari 10%". |
 | Standar Sampling | Kumpulan versi matriks AQL bernama yang dipelihara Kepala QC di modul `qc` (`docs/modules/qc/sampling-standard/`, `docs/modules/qc/sampling-standard-simplify/`). Menu "Standar Sampling" ada di grup sidebar "QC Incoming" dan tampil dengan key `qc:sampling-standard:read`. Status: target sampai QA final PR #753 dan QA final cabang `feature/qc-sampling-standard-simplify` lulus. |
 | Versi (Standar Sampling) | Satu versi standar sampling dengan nama versi, berstatus "Draft", "Terbit", atau "Arsip". Isi dan matriks versi terbit atau arsip tidak pernah berubah atau dihapus; hanya status dan tanda "Default" yang berubah. Perubahan isi dibuat sebagai versi baru. Nomor versi (1, 2, 3, …) diberikan saat "Terbitkan". |
 | Nama versi | Nama wajib satu versi standar sampling, paling banyak 100 karakter, unik tanpa memperhatikan huruf besar-kecil dan spasi di tepi. Rencana sampling dan "Riwayat" menampilkan nama ini. |

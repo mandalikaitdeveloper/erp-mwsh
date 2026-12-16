@@ -1,6 +1,6 @@
 # QC lot inspection (S2) — Flow
 
-Status of every item in this file: planned ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). The formulas are in [data.md](data.md#calculation-rules).
+Status: the items of BR1–BR35 and BR43 are implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md)). Every other item is planned ([quality](../../../plans/2026-12-16-qc-lot-quality-release.md)). The formulas are in [data.md](data.md#calculation-rules).
 
 ## Lot lifecycle
 

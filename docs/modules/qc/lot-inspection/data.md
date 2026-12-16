@@ -3,7 +3,7 @@
 After the contract lock, the source of truth is `apps/api/prisma/schema.prisma` and the migrations of this
 change. The CHECK constraints and triggers live only in the migration SQL (L261).
 
-Status of every item in this file: planned ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)).
+Status: the items of BR1–BR35 and BR43 are implemented ([quantity](../../../plans/2026-12-16-qc-lot-quantity.md)). Every other item is planned ([quality](../../../plans/2026-12-16-qc-lot-quality-release.md)).
 
 ## Model
 

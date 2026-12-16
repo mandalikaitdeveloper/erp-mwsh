@@ -1,6 +1,6 @@
 # QC lot inspection (S2)
 
-Status: planned (design and plans approved 2026-12-16)
+Status: the quantity part (BR1–BR35, BR43) is implemented. The quality part (BR36–BR42, BR44–BR57) is planned
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/purchase/` (`internal/`, `tracking/`), `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/purchase`, `/api/app/me/notifications`
 Plans: [quantity](../../../plans/2026-12-16-qc-lot-quantity.md), [quality](../../../plans/2026-12-16-qc-lot-quality-release.md)
@@ -196,15 +196,15 @@ No new permission key. The PO category keys are checked in the service (`qc.shar
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| RM warehouse staff | Receive a shipment (`Terima Fisik`) | `qc:incoming:receive` and the PO category `read` and `receive` keys | PO categories of the role | planned (guard change) |
-| QC staff | Count a lot; Koreksi Hitung | `qc:incoming:count` and the PO category `read` and `receive` keys | PO categories of the role | planned |
+| RM warehouse staff | Receive a shipment (`Terima Fisik`) | `qc:incoming:receive` and the PO category `read` and `receive` keys | PO categories of the role | implemented |
+| QC staff | Count a lot; Koreksi Hitung | `qc:incoming:count` and the PO category `read` and `receive` keys | PO categories of the role | implemented |
 | QC staff | Enter the baris cacat with photos and decide a lot | `qc:incoming:decide` and the PO category `read` key | PO categories of the role | planned |
 | QC reader | See the count lines, the baris cacat with photos, the recommendation, the BA HOLD, and "Riwayat" | `qc:incoming:read` and the PO category `read` key | PO categories of the role | planned |
 | QC staff | Upload the signed BA | `qc:incoming:decide` and the PO category `read` key | PO categories of the role | planned |
 | QC staff | Enter a Permintaan Sampel in the decision | as the decision, and `qc:issue:write` | PO categories of the role | planned |
-| Purchasing | See the flags and the detail per shipment | `purchase:tracking:read` and the PO category `read` key | PO categories of the role | planned |
+| Purchasing | See the flags and the detail per shipment | `purchase:tracking:read` and the PO category `read` key | PO categories of the role | implemented |
 | Purchasing | See the baris cacat and open the photos in "Tindak Lanjut REJECT" | the read access of the PO detail, with the PO category `read` key | PO categories of the role | planned |
-| Purchasing (recipient) | Receive the bell | `purchase:tracking:write`, `purchase:tracking:read`, and the PO category `read` key | PO category of the count | planned |
+| Purchasing (recipient) | Receive the bell | `purchase:tracking:write`, `purchase:tracking:read`, and the PO category `read` key | PO category of the count | implemented |
 
 ## Scope
 
@@ -219,32 +219,32 @@ N = all physical boxes of the lot. T = tolerable deficiency.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A count has one or more baris isi per lot. Each one needs "Isi per box" and "Jumlah box fisik" | user 2026-12-15 (form), 2026-12-16 (two contents in one packing list) | service, form | planned |
-| BR2 | "Jumlah box dibuka" is required per lot | user 2026-12-16 | service, form | planned |
-| BR3 | A baris temuan belongs to one baris isi and holds a number of opened boxes (1 or more) and their contents (0 or more). The contents differ from "Isi per box" | user 2026-12-15 | service, form | planned |
-| BR4 | The normal boxes of a baris isi are its physical boxes minus its finding boxes minus its box sisa. The system computes them; QC cannot edit them | user 2026-12-16 ("diisi otomatis") | service, form | planned |
-| BR5 | With one baris isi, a Jumlah diterima that is not a multiple of "Isi per box" adds one box sisa with the remainder. QC can remove it when no such box exists. With two or more baris isi the system adds none; QC enters the partial box as its own baris isi | user 2026-12-16 (DEC8); user 2026-12-16 (A1: removal, two or more lines) | service, form | planned |
-| BR6 | The counted quantity is the sum of boxes × contents over all normal, finding, and sisa boxes. Selisih = counted quantity − Jumlah diterima, also for an item with one lot | user 2026-12-15 (DEC2) | service | planned |
-| BR7 | A finding changes only the boxes that it names. An unopened box counts as normal | user 2026-12-15 (DEC3) | service | planned |
-| BR8 | The finding boxes of a baris isi are at most its physical boxes. All finding boxes are at most "Jumlah box dibuka", and the opened boxes are at most N | user 2026-12-16 (DEC2) | service, form | planned |
-| BR9 | The minimum number of opened boxes is ⌈√N⌉ + 1, and never more than N | IK.QC.01.01; user 2026-12-16 (DEC2) | pure calculation, form | planned |
-| BR10 | Fewer opened boxes than the minimum need a typed reason. "Riwayat" shows the numbers and the reason | user 2026-12-16 | service, form | planned |
-| BR11 | A difference comes only from the box numbers and the baris temuan. The form has no SJ quantity and no field for a typed difference; the API refuses a typed counted quantity | user 2026-12-15, 2026-12-16 ("ditulis per box nya") | service, form | planned |
-| BR12 | The system writes the note of a difference from its causes: missing or extra boxes, and each finding. The difference itself needs no typed reason (BR24 can need one) | user 2026-12-15 (DEC5), 2026-12-16 (DEC11) | service | planned |
-| BR13 | A saved count keeps its lines unchanged. "Riwayat" shows them | user 2026-12-15 ("nanti akan dicatat"); S13 | service | planned |
-| BR14 | Koreksi Hitung uses the same entry (BR1–BR12) and keeps its one required "Alasan koreksi" | count-decision-ux BR12, BR13 | service, form | planned |
-| BR15 | Each lot is counted on its own, from boxes that hold only its item | user 2026-12-15 (DEC4) | form | planned |
+| BR1 | A count has one or more baris isi per lot. Each one needs "Isi per box" and "Jumlah box fisik" | user 2026-12-15 (form), 2026-12-16 (two contents in one packing list) | service, form | implemented |
+| BR2 | "Jumlah box dibuka" is required per lot | user 2026-12-16 | service, form | implemented |
+| BR3 | A baris temuan belongs to one baris isi and holds a number of opened boxes (1 or more) and their contents (0 or more). The contents differ from "Isi per box" | user 2026-12-15 | service, form | implemented |
+| BR4 | The normal boxes of a baris isi are its physical boxes minus its finding boxes minus its box sisa. The system computes them; QC cannot edit them | user 2026-12-16 ("diisi otomatis") | service, form | implemented |
+| BR5 | With one baris isi, a Jumlah diterima that is not a multiple of "Isi per box" adds one box sisa with the remainder. QC can remove it when no such box exists. With two or more baris isi the system adds none; QC enters the partial box as its own baris isi | user 2026-12-16 (DEC8); user 2026-12-16 (A1: removal, two or more lines) | service, form | implemented |
+| BR6 | The counted quantity is the sum of boxes × contents over all normal, finding, and sisa boxes. Selisih = counted quantity − Jumlah diterima, also for an item with one lot | user 2026-12-15 (DEC2) | service | implemented |
+| BR7 | A finding changes only the boxes that it names. An unopened box counts as normal | user 2026-12-15 (DEC3) | service | implemented |
+| BR8 | The finding boxes of a baris isi are at most its physical boxes. All finding boxes are at most "Jumlah box dibuka", and the opened boxes are at most N | user 2026-12-16 (DEC2) | service, form | implemented |
+| BR9 | The minimum number of opened boxes is ⌈√N⌉ + 1, and never more than N | IK.QC.01.01; user 2026-12-16 (DEC2) | pure calculation, form | implemented |
+| BR10 | Fewer opened boxes than the minimum need a typed reason. "Riwayat" shows the numbers and the reason | user 2026-12-16 | service, form | implemented |
+| BR11 | A difference comes only from the box numbers and the baris temuan. The form has no SJ quantity and no field for a typed difference; the API refuses a typed counted quantity | user 2026-12-15, 2026-12-16 ("ditulis per box nya") | service, form | implemented |
+| BR12 | The system writes the note of a difference from its causes: missing or extra boxes, and each finding. The difference itself needs no typed reason (BR24 can need one) | user 2026-12-15 (DEC5), 2026-12-16 (DEC11) | service | implemented |
+| BR13 | A saved count keeps its lines unchanged. "Riwayat" shows them | user 2026-12-15 ("nanti akan dicatat"); S13 | service | implemented |
+| BR14 | Koreksi Hitung uses the same entry (BR1–BR12) and keeps its one required "Alasan koreksi" | count-decision-ux BR12, BR13 | service, form | implemented |
+| BR15 | Each lot is counted on its own, from boxes that hold only its item | user 2026-12-15 (DEC4) | form | implemented |
 
 ### Weight (unit `KG`)
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR16 | For a lot with unit `KG`, QC enters the net weight of every opened box; the system makes the baris temuan. A lot with another unit uses typed findings without a tolerance | user 2026-12-15 (DEC7), 2026-12-16 (existing units only); user 2026-12-16 (A5) | service, form | planned |
-| BR17 | T comes from OIML R 87:2016 Table 1 for "Isi per box" (table below) | user 2026-12-16 ("ikuti saran gaya r 87") | pure calculation | planned |
-| BR18 | A weight that differs from "Isi per box" by at most T counts as "Isi per box" | user 2026-12-16 (DEC9) | service | planned |
-| BR19 | A weight that differs by more than T counts as the measured weight, so the whole difference counts | user 2026-12-16 (DEC9) | service | planned |
-| BR20 | A shortage above 2 × T also shows a strong warning | user 2026-12-16 (DEC9) | form, "Riwayat" | planned |
-| BR21 | When the average weight of the opened boxes of a baris isi is below "Isi per box", a warning shows. Stock does not change | user 2026-12-16 (DEC9) | form, "Riwayat" | planned |
+| BR16 | For a lot with unit `KG`, QC enters the net weight of every opened box; the system makes the baris temuan. A lot with another unit uses typed findings without a tolerance | user 2026-12-15 (DEC7), 2026-12-16 (existing units only); user 2026-12-16 (A5) | service, form | implemented |
+| BR17 | T comes from OIML R 87:2016 Table 1 for "Isi per box" (table below) | user 2026-12-16 ("ikuti saran gaya r 87") | pure calculation | implemented |
+| BR18 | A weight that differs from "Isi per box" by at most T counts as "Isi per box" | user 2026-12-16 (DEC9) | service | implemented |
+| BR19 | A weight that differs by more than T counts as the measured weight, so the whole difference counts | user 2026-12-16 (DEC9) | service | implemented |
+| BR20 | A shortage above 2 × T also shows a strong warning | user 2026-12-16 (DEC9) | form, "Riwayat" | implemented |
+| BR21 | When the average weight of the opened boxes of a baris isi is below "Isi per box", a warning shows. Stock does not change | user 2026-12-16 (DEC9) | form, "Riwayat" | implemented |
 
 T per box: up to 50 g 9%; up to 100 g 4,5 g; up to 200 g 4,5%; up to 300 g 9 g; up to 500 g 3%;
 up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up to the next
@@ -254,30 +254,30 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR22 | A count or a Koreksi Hitung always adds its surplus to the PO item of the lot. A missing PO remainder or the 10% tolerance no longer refuses it | user 2026-12-16 (DEC11) | service | planned |
-| BR23 | A surplus within the PO remainder needs only the automatic note (BR12) | user 2026-12-16 (DEC11) | service, form | planned |
-| BR24 | A surplus above the PO remainder needs a typed reason | user 2026-12-16 ("alasan wajib diketik") | service, form | planned |
-| BR25 | A counted quantity above 110% of Jumlah diterima needs a confirmation that shows the quantity before and after. The typed reason of BR24 stays | user 2026-12-16 (confirmation); user 2026-12-16 (A2: basis per lot) | service, form | planned |
-| BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (DEC12) | service, form | planned |
-| BR27 | While a PO item still has an Open quantity, a count surplus does not lower its shippable quantity | user 2026-12-16 ("Boleh 7.200"); user 2026-12-16 (A4: Open 0) | service | planned |
+| BR22 | A count or a Koreksi Hitung always adds its surplus to the PO item of the lot. A missing PO remainder or the 10% tolerance no longer refuses it | user 2026-12-16 (DEC11) | service | implemented |
+| BR23 | A surplus within the PO remainder needs only the automatic note (BR12) | user 2026-12-16 (DEC11) | service, form | implemented |
+| BR24 | A surplus above the PO remainder needs a typed reason | user 2026-12-16 ("alasan wajib diketik") | service, form | implemented |
+| BR25 | A counted quantity above 110% of Jumlah diterima needs a confirmation that shows the quantity before and after. The typed reason of BR24 stays | user 2026-12-16 (confirmation); user 2026-12-16 (A2: basis per lot) | service, form | implemented |
+| BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (DEC12) | service, form | implemented |
+| BR27 | While a PO item still has an Open quantity, a count surplus does not lower its shippable quantity | user 2026-12-16 ("Boleh 7.200"); user 2026-12-16 (A4: Open 0) | service | implemented |
 
 ### Information for Purchasing
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR28 | Purchasing sees "Ada kelebihan" when the received quantity of a PO item is above its net ordered quantity | user 2026-12-16 (DEC13) | service, page | planned |
-| BR29 | Above 110% of the net ordered quantity the flag reads "Kelebihan lebih dari 10%" instead | user 2026-12-16 (DEC11, DEC13) | service, page | planned |
-| BR30 | Purchasing sees "Ada kekurangan" for a PO item when all of these hold: a counted shipment is short, the item has no surplus in total, and the item still has a shippable quantity | user 2026-12-16 (total per item; cleared by a follow-up shipment or a closed remainder) | service, page | planned |
-| BR31 | The flags show on the item cards of PO Tracking and PO Delivery, in the PO Delivery list, and in the tab `Riwayat` of PO Tracking. They show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (DEC13); tracking BR17 | service, page | planned |
-| BR32 | The PO Delivery detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (DEC13) | service, page | planned |
-| BR33 | A shipment that QC did not count shows "Belum dihitung" and no Selisih, and it never counts as short | user 2026-12-16 (DEC13) | service, page | planned |
-| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Delivery detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | planned |
+| BR28 | Purchasing sees "Ada kelebihan" when the received quantity of a PO item is above its net ordered quantity | user 2026-12-16 (DEC13) | service, page | implemented |
+| BR29 | Above 110% of the net ordered quantity the flag reads "Kelebihan lebih dari 10%" instead | user 2026-12-16 (DEC11, DEC13) | service, page | implemented |
+| BR30 | Purchasing sees "Ada kekurangan" for a PO item when all of these hold: a counted shipment is short, the item has no surplus in total, and the item still has a shippable quantity | user 2026-12-16 (total per item; cleared by a follow-up shipment or a closed remainder) | service, page | implemented |
+| BR31 | The flags show on the item cards of PO Tracking and PO Delivery, in the PO Delivery list, and in the tab `Riwayat` of PO Tracking. They show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (DEC13); tracking BR17 | service, page | implemented |
+| BR32 | The PO Delivery detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (DEC13) | service, page | implemented |
+| BR33 | A shipment that QC did not count shows "Belum dihitung" and no Selisih, and it never counts as short | user 2026-12-16 (DEC13) | service, page | implemented |
+| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Delivery detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | implemented |
 
 ### Quality
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR35 | After a saved count, an actor who may decide continues to "Keputusan Kualitas" of the counted lots. The count and the decision stay two separate saves | user 2026-12-15 ("setelah hitung kuantiti hitung kualitas") | page | planned |
+| BR35 | After a saved count, an actor who may decide continues to "Keputusan Kualitas" of the counted lots. The count and the decision stay two separate saves | user 2026-12-15 ("setelah hitung kuantiti hitung kualitas") | page | implemented |
 | BR36 | A decision on a lot with a sampling plan needs one or more cacat sampel, or the tick "Tidak ada cacat", never both. The system adds the lines up to Jumlah cacat, at most n unit; QC does not type it. The quality sample is n unit, not the number of opened boxes | user 2026-12-15 (DEC6, DEC10); user 2026-12-16 (DEC14) | service, form | planned |
 | BR37 | Jumlah cacat at or below Ac recommends "Terima". At or above Re it recommends "HOLD" in red, with the text "Tahan lot. Setelah BA diunggah, sortir atau tolak seluruh lot" | user 2026-12-16; user 2026-12-16 (DEC28, replaces "Tolak seluruh lot"); `docs/product-context.md` → Ac / Re | pure calculation, page | planned |
 | BR38 | "Terima" fills REJECT with the sum of the baris cacat and GOOD with the rest of the undecided quantity. QC can change both. The reject reason is the list of baris cacat; QC types no second one | user 2026-12-16; user 2026-12-16 (DEC14, replaces A7) | service, form | planned |
@@ -314,7 +314,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR43 | Every lot that is not counted at the release uses the new count. A count from before the release shows without lines | user 2026-12-16 (A6) | service, page | planned |
+| BR43 | Every lot that is not counted at the release uses the new count. A count from before the release shows without lines | user 2026-12-16 (A6) | service, page | implemented |
 
 ### Rules of other modules that this change replaces
 
