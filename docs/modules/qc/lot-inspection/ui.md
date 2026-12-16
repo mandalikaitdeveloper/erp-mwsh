@@ -1,0 +1,323 @@
+# QC lot inspection (S2) — UI
+
+Design rules: `docs/DESIGN.md`. Pattern source: SAP Fiori for Web v1.154 through the `sap-fiori` skill
+(user 2026-12-16) and `frontend-design`. The ERP keeps Poppins, its palette, and shadcn/ui. Feature code:
+`apps/web/src/features/qc/incoming/`, `apps/web/src/features/purchase/tracking/`,
+`apps/web/src/features/purchase/po/`, `apps/web/src/features/me/notification/`.
+QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-lot-inspection.md`.
+
+Status of every item in this file: planned (no plan yet). No route, list screen, or permission key is
+added. An interactive mockup is in `.design-board/qc-lot-inspection/mockup.html` (local only, not committed).
+This file wins when the two differ.
+
+This file replaces these parts of `../count-decision-ux/ui.md`: "Hitung Kuantitas dialog", "Koreksi Hitung
+dialog", and "Keputusan Kualitas dialog". The version choice and the plan refresh of
+`../sampling-standard-simplify/ui.md` stay, with the changes of D6.
+
+## Screen flow
+
+QC:
+
+```mermaid
+flowchart LR
+  detail["/qc/incoming/$slug (entry: QC staff)"] -->|"Hitung Kuantitas"| count{{"Hitung Kuantitas, one lot"}}
+  count -->|"Simpan & Lanjut"| count
+  count -->|"above 110%"| big{{"Simpan 72.000 Pcs?"}}
+  big -->|"Simpan"| decide
+  count -->|"last lot saved, may decide"| decide{{"Keputusan Kualitas, one lot"}}
+  count -->|"last lot saved, may not decide"| detail
+  detail -->|"Keputusan Kualitas"| decide
+  decide -->|"Simpan & Lanjut"| decide
+  decide -->|"last lot saved"| detail
+  detail -->|"Koreksi (count row)"| fix{{"Koreksi Hitung"}}
+  fix -->|"Simpan Koreksi"| detail
+```
+
+Every dialog asks "Buang perubahan?" when the user leaves it with unsaved entries (D5).
+
+Purchasing:
+
+```mermaid
+flowchart LR
+  bell["Bell (entry: recipient)"] -->|"row"| delivery["/purchase/delivery/$poSlug"]
+  list["/purchase/delivery list"] -->|"Nomor PO"| delivery
+  history["/purchase/tracking tab Riwayat"] -->|"Nomor PO"| tracking["/purchase/tracking/$poSlug"]
+  tracking -->|"PO Delivery"| delivery
+  po["PO detail"] -->|"photo in Tindak Lanjut REJECT"| photo{{"Foto cacat"}}
+```
+
+## Screens
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/qc/incoming/$slug` | Receive, count, decide, and read one Incoming | `qc:incoming:read` | Terima Fisik (`qc:incoming:receive`), Hitung Kuantitas and Koreksi Hitung (`qc:incoming:count`), each with the PO category `receive` key; Keputusan Kualitas (`qc:incoming:decide` + PO category `read` key) | planned (existing page) |
+| `/purchase/delivery` | Shipment list | `purchase:tracking:read` | none | planned (column) |
+| `/purchase/delivery/$poSlug` | Difference per item and shipment | `purchase:tracking:read` + PO category `read` key | none added | planned (existing page) |
+| `/purchase/tracking` tab `Riwayat`, `/purchase/tracking/$poSlug` | Flags of a finished PO, flags per item | `purchase:tracking:read` + PO category `read` key | none added | planned (flags) |
+| PO detail | Baris cacat with photos in "Tindak Lanjut REJECT" | read access of the PO detail | open a photo | planned (existing section) |
+
+## Screen design decisions
+
+| ID | Decision | Not chosen, and why | Rules |
+|---|---|---|---|
+| D1 | The count, the correction, and the decision stay dialogs (user 2026-12-16) | An object page: Fiori and DS-F04 prefer it for line items. The user chose the dialog | DS-F04 deviation |
+| D2 | One lot per view (user 2026-12-16), also in "Keputusan Kualitas". The header holds a "Lot 1 dari 3" select. Each save stores one lot | All lots in one long form: with box lines and photos, one error can hide below several lots | BR15, AC16 |
+| D3 | Footer order: "Simpan & Lanjut" (primary), "Simpan", "Batal". The last or only lot shows "Simpan Hitung" or "Simpan Keputusan" (primary) and "Batal" | A wizard: Fiori excludes it for a familiar daily task. A list of lots beside the form: no room on a phone | Fiori dialog footer, DS-B01 |
+| D4 | Koreksi Hitung starts with the lines of the last count (user 2026-12-16). "Alasan koreksi" starts empty. A count without lines (BR43) starts empty | An empty form: QC types every correct line again | BR14 |
+| D5 | Leaving with unsaved entries asks "Buang perubahan?" (user 2026-12-16). The buttons are "Buang" and "Batal", with the focus on "Batal". Nothing shows when the entries equal the start values | No question, as DS-O05 says for a dialog: photos and box lines are lost by one wrong key | DS-O05 exception, DS-W04 |
+| D6 | The sampling version belongs to the shown lot. The next lot of the same open dialog starts with the version and the reason of the lot before it, both visible. "Pakai standar dialog" goes away | The default for each lot: it drops the user decision of 2026-12-09 (one choice for all lots) | simplify BR12, BR13 |
+| D7 | The result stays in the footer: "Hasil hitung" and "Selisih", or "Jumlah cacat" and "Sisa HOLD" | A result at the end of the form: it is out of view while QC types | Fiori: one key fact |
+| D8 | "Tolak seluruh lot" and "Sortir lot" are two radio options with equal weight, empty at first | A red button next to a quiet one: it pushes QC to one decision (BR37: QC decides) | DS-O02, DS-B03 |
+| D9 | "Tidak ada cacat" shows only without a baris cacat. With the tick, "Tambah Cacat" is hidden | Both at once with an error: the form can prevent it | BR36 |
+| D10 | Flags are pills with text, never color alone. Purchasing sees the numbers in the shipment card, not in the flag | Numbers in the flag: DEC13 | DS-C08, BR28–BR31 |
+| D11 | The shipment detail and the target of the bell are on PO Delivery (A11, waits for the user) | PO Tracking: since 2026-12-13 its page has no shipment list | BR32–BR34 |
+
+## Elements
+
+### Incoming detail `/qc/incoming/$slug` — delta
+
+Floorplan: object page (existing). At most one primary action: "Hitung Kuantitas" while an uncounted lot
+exists, else "Keputusan Kualitas".
+
+```wireframe
+< QC Incoming @muted
+QCI-0042 @primary | Keputusan Kualitas | Hitung Kuantitas @primary
+Item / lot | Jumlah diterima | Hasil hitung | Selisih | Rencana sampling | Pekerjaan lot @table
+Riwayat @card
+Hitung: 998 Pcs, selisih −2 · 34 box fisik · 7 box dibuka dari minimal 7 · 1 box @ 28 (−2) | Koreksi
+Keputusan: GOOD 995, REJECT 3 · 3 cacat dari 80 unit · Rekomendasi Terima | [foto] @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Page load | items, lots, counts with lines, decisions with baris cacat | `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` | AC14, AC47 |
+| Hitung Kuantitas | shows while a countable lot exists | → Hitung Kuantitas dialog, first uncounted lot | `qc:incoming:count` + PO category `receive` key | AC1, AC48 |
+| Keputusan Kualitas | shows while a counted lot has HOLD above 0 | → Keputusan Kualitas dialog, first such lot | `qc:incoming:decide` + PO category `read` key | AC42, AC49 |
+| Lot table | Jumlah diterima (`received_qty`, was "Acuan hitung"), Hasil hitung (was "Hasil fisik"), Selisih, plan, work state | – | `qc:incoming:read` | AC1, AC6 |
+| Riwayat, count line | counted quantity, Selisih, box numbers, opened and minimum, automatic note, typed reasons, average and strong warning. A count from before the release shows its quantity only | – | `qc:incoming:read` | AC11, AC13, AC14, AC21, AC22, AC48 |
+| Koreksi (count line) | the last count of the lot | → Koreksi Hitung dialog | `qc:incoming:count` + PO category `receive` key | AC15 |
+| Riwayat, decision line | Jumlah cacat, recommendation, baris cacat with reason and photos, typed reason, sampling version | open a photo → Foto cacat dialog | `qc:incoming:read` + PO category `read` key for a photo | AC47, AB12 |
+
+### Terima Fisik dialog — delta
+
+Only the reason field and its limit change. The layout stays.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Alasan kelebihan terima | shows when the item total is above the quantity of its own shipment (was: above `allocated_qty`) | – | `qc:incoming:receive` + PO category `receive` key | AC28, AC29 |
+| Quantity above 110% of the shipment | field error "Paling banyak 7.920 Pcs (110% dari jumlah kiriman)" | – | same | AC29 |
+| Simpan | – | `POST /api/app/qc/incoming/:slug/receive` | same | AC28, AC29 |
+
+### Hitung Kuantitas dialog
+
+Task: QC staff count one lot from its boxes, several times per day, next to the goods. Floorplan: dialog,
+`sm:max-w-3xl`, full screen below `sm`. Header, lot bar, and footer stay in view. Only the body scrolls.
+
+```wireframe
+Hitung Kuantitas @primary | x @muted
+Lot 1 dari 3 [BOX PARFUM 50 ML · LOT-0012] | Jumlah diterima 1.000 Pcs @primary
+Isi per Box | Jumlah Box Fisik | = 1.000 Pcs | Tambah Isi Lain
+[x] 1 box sisa berisi 10 Pcs
+Jumlah Box Dibuka (Minimal 7 dari 34 box)
+Temuan: Jumlah Box | Isi Sebenarnya | −2 Pcs | Tambah Temuan
+Rincian: 32 box @ 30 | 1 box @ 28 | 1 box sisa @ 10 @table
+Hasil hitung 998 · Selisih −2 | Simpan & Lanjut @success | Simpan | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Lot select | uncounted lots: item name, lot code; "Lot n dari m". One lot: plain text | change the lot (asks first with unsaved entries) | `qc:incoming:count` + PO category `receive` key | AC16 |
+| Jumlah diterima | `received_qty` with unit | – | same | AC1 |
+| Baris isi: Isi per Box, Jumlah Box Fisik | typed; the line total | Tambah Isi Lain; remove a line when two or more exist | same | AC1, AC2 |
+| Box sisa (checkbox) | shows with one baris isi and a remainder; on at first | off: no such box | same | AC6, AC7 |
+| Jumlah Box Dibuka | typed; hint "Minimal 7 dari 34 box" | – | same | AC3, AC10 |
+| Alasan box dibuka kurang dari minimal | shows below the minimum; at most 500 characters | – | same | AC11 |
+| Temuan: Jumlah Box, Isi Sebenarnya | typed; the effect per line. With two or more baris isi: the select "Temuan pada box isi" | Tambah Temuan; remove a line | same | AC2, AC4, AC5 |
+| Berat bersih (unit `KG`, instead of Temuan) | one field per opened box; hint with T; strong warning at the field; average warning | – | same | AC17–AC22 |
+| Rincian hitungan | Box normal, Temuan, Box sisa: boxes × contents = quantity; read-only | – | same | AC4, AC6 |
+| Alasan jumlah melebihi sisa PO | shows when the Selisih is above the PO remainder | – | same | AC23–AC25 |
+| Hasil hitung, Selisih | computed in the form; the server computes them again | – | same | AC1, AC12 |
+| Simpan & Lanjut, Simpan, Simpan Hitung | the lines, the opened boxes, the reasons, the versions, `idempotency_key` | `POST /api/app/qc/incoming/:slug/counts` with one lot | same | AC1–AC27, AC41 |
+| Confirmation above 110% | title "Simpan 72.000 Pcs?", Jumlah diterima 7.200, Hasil hitung 72.000; "Simpan" and "Batal", focus on "Batal" | "Simpan" sends the confirmation with the count | same | AC26, AC27 |
+
+The form shows no SJ quantity (BR11).
+
+### Koreksi Hitung dialog
+
+Floorplan, fields, and checks: as Hitung Kuantitas, for one lot without a lot select.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Start values | the lines, opened boxes, findings or weights, and reasons of the last count (D4) | – | `qc:incoming:count` + PO category `receive` key | AC15 |
+| Alasan Koreksi | required, at most 500 characters, empty at first | – | same | AC15 |
+| Simpan Koreksi (primary) | – | `POST /api/app/qc/incoming/:slug/corrections` (`COUNT`) → detail | same | AC15, AB8 |
+
+### Keputusan Kualitas dialog
+
+Task: QC staff record the defects of the sample and decide one lot. Floorplan: dialog, same frame as the count.
+
+```wireframe
+Keputusan Kualitas @primary | x @muted
+Lot 1 dari 2 [BOX PARFUM 50 ML · LOT-0012] | Menunggu keputusan (HOLD) 1.000 Pcs @primary
+Periksa 80 unit · Terima sampai 7 cacat (Ac) · Tolak mulai 8 cacat (Re) | Ubah Standar @muted
+Cacat sampel: Jumlah | Alasan | [foto] Tambah Foto | Tambah Cacat
+Rekomendasi: Tolak seluruh lot @card
+( ) Tolak seluruh lot | ( ) Sortir lot
+GOOD | REJECT | Alasan Berbeda dari Rekomendasi | Catatan
+Jumlah cacat 9 dari 80 · Sisa HOLD 1.000 | Simpan & Lanjut @success | Simpan | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Lot select | counted lots with HOLD above 0 | change the lot (asks first with unsaved entries) | `qc:incoming:decide` + PO category `read` key | AC41, AC49 |
+| Plan line | n unit, Ac, Re, version name. Without a plan: "Lot ini tidak memakai rencana sampling." | – | same | AC42, AC48 |
+| Ubah Standar | the `PUBLISHED` versions and "Alasan memakai standar ini" (D6) | `GET /api/app/qc/sampling-standard?status=PUBLISHED&search&page&take`, `GET /api/app/qc/incoming/:slug/sampling-plans?standard` | `qc:incoming:sampling-choose` | – |
+| Cacat sampel ("Cacat" without a plan) | per line: Jumlah, Alasan, photos. Hint: "Satu unit dicatat satu kali. Bila ada dua cacat, tulis keduanya di alasan." | Tambah Cacat, Tambah Foto, view or remove a photo, remove a line | `qc:incoming:decide` + PO category `read` key | AC42–AC44, AC51, AC52 |
+| Cacat sampel of a later decision | the lines of the first decision, read-only | – | same | AC49 |
+| Tidak ada cacat (checkbox) | shows without a line (D9) | on: GOOD = HOLD, REJECT = 0 | same | AC50 |
+| Rekomendasi | "Rekomendasi: Terima" (green) or "Rekomendasi: Tolak seluruh lot" (red), with an icon and the numbers | – | same | AC43 |
+| Tindakan untuk lot ini | radio "Tolak seluruh lot", "Sortir lot"; shows with the red recommendation | the first fills GOOD 0 and REJECT = HOLD; the second opens Cacat sortir and empty quantities | same | AC45, AC46 |
+| Cacat sortir | lines as Cacat sampel; shows for "Sortir lot" or after "Tambah Cacat Sortir" | Tambah Cacat Sortir | same | AC53 |
+| GOOD, REJECT | filled by BR38 until QC types; Sisa HOLD in the footer | – | same | AC44–AC50 |
+| Alasan Berbeda dari Rekomendasi | shows when BR40 needs it | – | same | AC46, AC49 |
+| Catatan (opsional) | existing | – | same | – |
+| Simpan & Lanjut, Simpan, Simpan Keputusan | the lines, photos, quantities, reasons, plan key, versions, `idempotency_key` | `POST /api/app/qc/incoming/:slug/decisions` with one lot | same | AC42–AC53, AB9–AB11 |
+
+### Foto cacat dialog
+
+One photo with the title "Foto 1: Tutup bocor" and "Tutup". Before the save it shows the local file. After
+the save it reads a short-lived link. `api.md` fixes the photo endpoint and its two consumers.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Photo (Incoming) | reason, photo | photo link read (path: `api.md`) | `qc:incoming:read` + PO category `read` key | AC47, AB12 |
+| Photo (PO detail) | reason, photo | photo link read (path: `api.md`) | read access of the PO detail + PO category `read` key | AC54, AB12 |
+
+### PO Delivery detail `/purchase/delivery/$poSlug` — delta
+
+Floorplan: object page (existing).
+
+```wireframe
+< PO Delivery @muted
+PO-0012 @primary
+KARTU GARANSI · Dipesan 9.000 · Diterima 9.030 | Ada kelebihan @card
+Pengiriman Udara @card
+Item | Dikirim | Diterima | Hasil hitung | Selisih | Catatan @table
+KARTU GARANSI | 1.800 | 1.800 | 1.860 | +60 | 2 box lebih (+60). Alasan: ...
+BOX PARFUM | 1.000 | 1.000 | Belum dihitung | – | –
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Item card flag | "Ada kelebihan", "Kelebihan lebih dari 10%", or "Ada kekurangan"; the same pill on the PO Tracking item card | `GET /api/app/purchase/tracking/:poSlug` | `purchase:tracking:read` + PO category `read` key | AC31–AC36 |
+| Shipment card, item table | Dikirim, Diterima, Hasil hitung, Selisih, Catatan (automatic note and typed reasons). It replaces the line "name × quantity" | `GET /api/app/purchase/tracking/:poSlug/shipments` | same | AC35, AC37, AC38 |
+| Not counted | "Belum dihitung" in Hasil hitung, "–" in Selisih | – | same | AC38 |
+| Kirim (existing shipment sheet) | the shippable quantity; a count surplus does not lower it. Error: "Kuantitas melebihi sisa yang dapat dikirim (7200)" | `POST /api/app/purchase/tracking/:poSlug/shipments` (existing) | `purchase:tracking:write` + document keys | AC30 |
+
+Below `sm` each table row becomes a block with labels, so that no number needs a sideways scroll.
+
+### Purchasing lists — delta
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| `/purchase/delivery`, column "Hasil QC" | the flags of the items in the shipment, or "-" | `GET /api/app/purchase/tracking/deliveries` | `purchase:tracking:read` | AC31–AC36 |
+| `/purchase/tracking` tab `Riwayat`, under "Status PO" | the flags of the PO | `GET /api/app/purchase/tracking` | `purchase:tracking:read` | AC31, AC36 |
+
+### Bell — delta
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Row of a count difference | "Selisih hitung QC", PO number, transport, item with difference, time; no amount | `GET /api/app/me/notifications`; click → mark read, then `/purchase/delivery/$poSlug` (D11) | `purchase:tracking:write` + `purchase:tracking:read` + PO category `read` key | AC39, AC40 |
+
+### PO detail, "Tindak Lanjut REJECT" — delta
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Catatan QC | one line per baris cacat: number, reason, photo buttons. A decision from before the release keeps its text | open a photo → Foto cacat dialog | read access of the PO detail + PO category `read` key | AC54 |
+
+## Permission matrix
+
+| Action (permission) | RM warehouse staff | QC staff | QC reader | Purchasing with tracking write | Purchasing reader |
+|---|---|---|---|---|---|
+| Terima Fisik (`qc:incoming:receive` + PO category `receive`) | allow | deny | deny | deny | deny |
+| Read the Incoming, lines, and "Riwayat" (`qc:incoming:read`) | allow | allow | allow | deny | deny |
+| Hitung Kuantitas, Koreksi Hitung (`qc:incoming:count` + PO category `receive`) | deny | allow | deny | deny | deny |
+| Keputusan Kualitas (`qc:incoming:decide` + PO category `read`) | deny | allow | deny | deny | deny |
+| Ubah Standar (`qc:incoming:sampling-choose`) | deny | allow | deny | deny | deny |
+| Open a photo on the Incoming (`qc:incoming:read` + PO category `read`) | allow | allow | allow | deny | deny |
+| See flags and the shipment table (`purchase:tracking:read` + PO category `read`) | deny | deny | deny | allow | allow |
+| Receive the bell (`purchase:tracking:write`, `purchase:tracking:read` + PO category `read`) | deny | deny | deny | allow | deny |
+| See baris cacat and photos on the PO detail (its read access + PO category `read`) | deny | deny | deny | allow | allow |
+
+Roles are table-driven. The columns name the usual grants; a deployment can combine them. A row with a PO
+category key denies an account without that key (AB7, AB12).
+
+## List loading mode
+
+N/A: no new list screen. `/purchase/delivery` and the tab `Riwayat` keep their mode (README → C7).
+
+## Forms
+
+| Form | Fields | Checks before the request | Server errors mapped | Status |
+|---|---|---|---|---|
+| Hitung Kuantitas | baris isi, box sisa, opened boxes, findings or weights, reasons | BR1–BR3, BR8, BR10, BR16, BR24, BR25 | 422 details → the field of the line; 409 → form message and a fresh read; entries stay | planned |
+| Koreksi Hitung | the same, and Alasan Koreksi | the same, BR14 | the same; stock opname message (AB8) → form message | planned |
+| Keputusan Kualitas | cacat sampel, tick, cacat sortir, photos, action, GOOD, REJECT, reasons, Catatan | BR36, BR39, BR40, BR45, BR47 | 422 details → the field of the line; a refused photo → its line; 409 `SAMPLING_PLAN_CHANGED` as today | planned |
+| Terima Fisik | existing | BR26 | existing | planned |
+
+Rules for all four:
+
+- "Simpan" stays active with invalid entries. It shows every field error and moves the focus to the first one (DS-O04).
+- Numbers use the Indonesian format: `1.200` and `24,75`. `1.2` is refused with "Isi dengan angka, misalnya 1.200". A
+  whole-number field opens the numeric keyboard, a weight field the decimal one.
+- A field that appears by a rule (a reason, a weight) keeps its text when it hides and shows again in the same dialog.
+- While a save runs, the fields are read-only, the buttons do not react, and the primary reads "Menyimpan…".
+- After each save a toast names the lot: "Hitungan LOT-0012 tersimpan". "Simpan & Lanjut" opens the next lot only
+  after the fresh detail is loaded, because each save changes the version of the Incoming.
+
+## States
+
+| Region | Empty | Loading | Error |
+|---|---|---|---|
+| Count dialog | Temuan: "Catat box yang isinya berbeda. Box lain dihitung sesuai isi per box." Weights: "Isi jumlah box dibuka untuk memasukkan berat." | next lot: the body shows a skeleton, the footer waits | 403 or 404: the dialog closes and the page shows its state. 409: "Data Incoming berubah. Periksa lagi isian Anda." |
+| Decision dialog | Cacat sortir: "Catat cacat di luar sampel. Cacat ini tidak mengubah rekomendasi." | plan refresh: as `../sampling-standard-simplify/ui.md` → States | photo upload fails: the decision is not saved, the entries and photos stay (AB9) |
+| Lost answer of a save | – | – | DS-M07: "Status penyimpanan belum pasti", fields read-only, "Kirim Ulang" with the same `idempotency_key` |
+| Saved, but the refresh fails | – | – | the toast, then the `Alert` "Hitungan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" |
+| Last lot counted by another user | "Semua lot sudah dihitung." with "Tutup" | – | – |
+| Shipment table | shipment without QC: "Belum dihitung" | existing skeleton | existing |
+
+## Accessibility
+
+Target: WCAG 2.2 AA.
+
+- The dialog has a name from its title. The focus starts in the first field and returns to the opener, or to the
+  page title when the opener is gone.
+- "Hasil hitung", "Selisih", and the recommendation are in a polite live region.
+- An error sets `aria-invalid` and is linked with `aria-describedby`. A new line takes the focus in its first empty
+  field. After a removed line the focus goes to the add button of the section.
+- Each icon button names its line, for example "Hapus temuan 2". Each photo button names the photo and the reason.
+- Targets are 44 px on touch. Input text is 16 px on a phone, so that the browser does not zoom.
+- Minus and plus signs, text, and an icon carry the meaning next to each color.
+
+## Differences from Fiori
+
+| Difference | Fiori source | Decided by | Risk |
+|---|---|---|---|
+| Count and decision with line items in a dialog | Dialog → Usage; Object page | user 2026-12-16 (D1) | A lot with many findings or weights scrolls inside the dialog. The fixed footer and one lot per view reduce it |
+| Poppins, the ERP palette, shadcn/ui | Visual foundations | `AGENTS.md` → Frontend rules | none for the task |
+| The save button is green (`success`) | Button → Emphasized | DS-B01 | The green can read as "Terima". The label names the save |
+
+## Known deviations
+
+- DS-F04: the QC dialogs keep line items (existing row in `docs/DESIGN.md` → Known Deviations).
+- DS-O05: the three QC dialogs are the first dialogs with an unsaved guard (user 2026-12-16). The implementation
+  updates DS-O05 and its row in `docs/DESIGN.md` and `docs/design.rules.json`.
+
+## Open points
+
+| Point | Owner | Default in this file |
+|---|---|---|
+| A11: PO Delivery holds the shipment detail and the target of the bell | user | yes (D11) |
+| An opened box in a `KG` lot with a box sisa or two baris isi: which contents does its weight follow? | user | a select "Jenis box" per weight; the box sisa compares with its own contents |
+| Reuse of old baris cacat and photos after a decision correction | ARC | none: the form starts empty until `api.md` decides |
+| Photo limits and a smaller copy made in the browser | ARC | `api.md` |

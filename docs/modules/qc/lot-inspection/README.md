@@ -1,6 +1,6 @@
 # QC lot inspection (S2)
 
-Status: planned (discovery; no plan yet)
+Status: planned (design in progress: `ui.md` written; no plan yet)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/purchase/` (`internal/`, `tracking/`), `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/purchase`, `/api/app/me/notifications`
 Plans: none yet
@@ -20,8 +20,8 @@ Purchasing about each shortage and surplus.
   remainder. The goods are in the warehouse, but ERP cannot record them.
 - Problem 3 (split shipment): one PO often ships by sea and by air. A surplus of one shipment
   takes the remainder of the other one, so ERP can refuse goods that match their SJ.
-- Problem 4 (Purchasing): the list flag "Pengiriman melebihi pesanan" reads the shipped quantity,
-  not the count. It disappears when the PO completes.
+- Problem 4 (Purchasing): no screen shows a shortage or a surplus. The API computes the flag
+  `EXCESS_SHIPPED` from the shipped quantity, not from the count, and only for an active PO.
 - Problem 5 (quality): Ac and Re are shown, but QC compares the defects by hand. The defect count
   is not stored. A lot has one reject reason and no photo, so nobody sees which defect was found.
 - Who has it: QC staff, RM warehouse staff, Purchasing staff.
@@ -113,6 +113,11 @@ Purchasing:
 - Exists: one PO item can be in several shipments. Each shipment has its own transport, dates,
   documents, and one QC Incoming (receipt-flow BR9; `schema.prisma:2283`, `:2316`).
 - Exists: follow-up flags only for an active PO (`tracking.shared.ts:301-305`).
+- Gap: no web component uses `trackingFollowUpLabel` (`tracking.labels.ts:39`), so the label
+  "Pengiriman melebihi pesanan" is not visible.
+- Exists: since 2026-12-13 the shipments are on `/purchase/delivery/$poSlug` (PO Delivery).
+  `/purchase/tracking/$poSlug` has no shipment list. The bell opens the second page
+  (`notification-bell.tsx`, `select`).
 - Exists: the bell serves one event. Its row requires a payment (`schema.prisma:4090`, `:4097`).
 - Reuse: `notifyAccounts` (`apps/api/src/lib/notification.ts`) and the recipient rule of
   termin-tracking BR31 (`payment-term.service.ts:174-178`).
@@ -290,6 +295,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | receipt-flow "Tindak Lanjut REJECT" (`qc_reason`) | "Catatan QC" shows the baris cacat and photos (BR48). A decision from before the release keeps its text |
 | count-decision-ux BR14, BR16 | The over-receipt reason stays; the 10% refusal ends (BR22–BR25) |
 | arrival-document BR17 | "A surplus follows the over-receipt guard" becomes BR22–BR25 |
+| sampling-standard-simplify BR12, BR13 (one choice for the dialog) | The choice belongs to the shown lot, and the next lot starts with it (`ui.md` D6) |
 | tracking BR17, BR31 | The excess flag reads the received quantity (BR28–BR31); a surplus does not lower the shippable quantity (BR27) |
 | notification README, Purpose | The bell serves a second event (BR34) |
 
@@ -300,7 +306,7 @@ is refused with the stock opname message.
 
 Setup P: a PO for KARTU GARANSI, unit `PCS`, net ordered 9.000, with the shipments "Udara" 1.800
 and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
-`/purchase/tracking` (Tracking).
+`/purchase/tracking` (Tracking). With A11, the detail of AC34, AC35, AC37, and AC38 is on `/purchase/delivery/$poSlug`.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
@@ -453,6 +459,18 @@ Assumptions A1–A10, explained with examples and confirmed by the user on 2026-
 - A9: two slices, each with its own plan: quantity with Purchasing, then quality
 - A10: the Incoming worklist by stage of the PRD idea stays out; the list has a status filter
 
+### Session 2026-12-16 (design)
+
+- Q: Count and decision in a dialog or on a page? → A: a dialog (user; DEC21)
+- Q: Several items in one Incoming? → A: one item per view, save and continue (user; DEC22)
+- Q: What does Koreksi Hitung start with? → A: the previous count (user; DEC23)
+- Q: Leave with unsaved entries? → A: a warning first (user; DEC24)
+- Q: Design source? → A: use the `sap-fiori` skill for the design and the UX (user; DEC25)
+- ASSUMPTION A11 (waits for the user): the detail per shipment (BR32, BR33) and the click on the bell
+  (BR34) are on PO Delivery, because PO Tracking has no shipment list since 2026-12-13. The flags
+  (BR28–BR31) show on the item cards of both pages, in the list of PO Delivery, and in the tab
+  `Riwayat` of PO Tracking.
+
 ### Decision log
 
 `DEC` numbers name the decisions of the sessions above. `D11`–`D14` in `Abuse cases` are backend rule IDs.
@@ -479,6 +497,11 @@ Assumptions A1–A10, explained with examples and confirmed by the user on 2026-
 | DEC18 | The reason is typed | A list of defect types: it allows a report per type, but needs its own master screen. Later |
 | DEC19 | The base of this branch is `main` | `staging`: its QC is on items already. After the merge into `main`, a back-merge into `staging` follows. Cost: the port of W6 |
 | DEC20 | Slice 1 is built on the first device, slice 2 on a second one, after one shared contract lock | Two separate contracts: both slices change `schema.prisma` and `packages/shared/src/qc/` |
+| DEC21 | The count, the correction, and the decision stay dialogs | An object page, as Fiori and DS-F04 advise for line items: recommended, not chosen by the user |
+| DEC22 | One lot per view in both dialogs. Each save stores one lot, so a count with a Selisih sends one bell per lot | All lots in one long form |
+| DEC23 | Koreksi Hitung starts with the lines of the last count | An empty form |
+| DEC24 | A dialog with unsaved entries asks before it closes | No question, as DS-O05 says for a dialog |
+| DEC25 | SAP Fiori decides the patterns and the UX. The ERP keeps Poppins, its palette, and shadcn/ui (`AGENTS.md`) | SAP colors and controls: they need their own design-system change |
 
 ### Original request
 
@@ -502,7 +525,7 @@ Ready: 2026-12-16, Kujangga (SA), with 48 rules, 54 examples, and no open assump
 
 ### Continue in another session
 
-State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; the design is in progress; no plan or code exists. The branch is
+State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; `ui.md` is written; A11 waits for the user; no plan or code exists. The branch is
 `feature/qc-lot-inspection`. This README holds every decision; the chat history is not needed.
 
 | Step | Action |
@@ -511,7 +534,7 @@ State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14�
 | 2 | Set `git config user.email` to a registered address (`docs/team.md`), then run `bun run team:whoami` |
 | 3 | Start a new agent session in the repo and send the prompt below |
 | 4 | Done: the user answered "Ya, Ready" on 2026-12-16 |
-| 5 | Finish `ui.md` (`feature-design` step 6 part A), then `api.md`, `data.md`, and `flow.md` |
+| 5 | Done: `ui.md`. Next: the answer to A11, then `api.md`, `data.md`, and `flow.md` |
 | 6 | Design of both slices, plan, Codex review, start bundle, contract lock; then the two devices below |
 
 Prompt:
@@ -520,7 +543,7 @@ Prompt:
 Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
 Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
 Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
-Dasar branch adalah main. Ready sudah disetujui. Mulai dari step 5: lanjutkan desain.
+Dasar branch adalah main. Ready sudah disetujui. Mulai dari step 5: tanya A11, lalu tulis api.md, data.md, dan flow.md dari ui.md.
 ```
 
 - Only the open questions below are undecided.
@@ -551,6 +574,8 @@ Each device uses its own development database, `_test` database, and Redis.
 
 ## Open questions
 
+- A11: do the shipment detail and the bell open PO Delivery? Default: yes — owner: user, blocks: `api.md`
+- A `KG` lot can have a box sisa or two baris isi. Which contents does an opened box compare with? Default: QC picks the kind of box per weight; the box sisa compares with its own contents — owner: user, blocks: `api.md`
 - How does an old web tab that still sends the old count body behave after the deploy? — owner: ARC, blocks: `api.md`
 - A remainder cancel and a shipment read different limits after a surplus (7.140 and 7.200 in AC30). How does the PO Tracking detail show both? — owner: ARC, blocks: `api.md`, `ui.md`
 - Does the production batch limit (`tracking.service.ts:1124`) also need BR27? — owner: ARC, blocks: `api.md`
