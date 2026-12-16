@@ -16,7 +16,7 @@ the 422 status of `validate` (`lib/validator.ts`), the response envelope, and ev
 - FG catalog page query (`QueryIntegrationFGPageSchema`, `/catalog/finished-goods/page` only; the feed has no `status`
   filter): `status` uses `ITEM_STATUS`; another value answers 422 "Status tidak valid" (BR5). `category_slug` keeps its
   form and matches `item_categories.slug`. The feed query keeps `codes` and `search` in their form.
-- FG catalog cursor: new names in `catalog.schema.ts`: `IntegrationCatalogFgCursorSchema` and
+- FG catalog cursor (planned; these names do not exist yet: the contract lock adds them to `catalog.schema.ts`): `IntegrationCatalogFgCursorSchema` and
   `encodeIntegrationCatalogFgCursor`, with the types `IntegrationCatalogFgFullCursor` (`{ m: "fg-full", k: <sku> }`) and
   `IntegrationCatalogFgIncrementalCursor` (`{ m: "fg-inc", u: <iso>, k: <sku> }`), base64url as today (BR3). A new
   `QueryIntegrationFGCatalogSchema` (the feed query) uses it in place of `QueryIntegrationCatalogSchema`. The outlet
