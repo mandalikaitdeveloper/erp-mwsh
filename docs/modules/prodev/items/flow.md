@@ -19,7 +19,7 @@ sequenceDiagram
   P->>DB: check reference items ACTIVE, adoptable group, SKU free (Trash included)
   P->>I: createFgItemsFromReference(tx, rows) — one batch for every new member (BR3)
   I->>DB: insert items NEW_LAUNCHING + item forecast params (copied), batched
-  P->>R: findRecipeLoop, then replaceRecipe per member (batched line writes, unit per line, use_size_calc)
+  P->>R: readReachableLoopEdges(all members) + in-memory loop check, then replaceRecipes(all members) — 4 statements (unit per line, use_size_calc)
   P->>DB: members, sales copy from item_issuances (one grouped read, BR6), delete stale forecasts (old BR3)
   P->>DB: removed created members → item Trash (BR17)
   P-->>W: 200; the controller writes the activity log
@@ -42,7 +42,7 @@ is unique and Restrict).
 | Caller | Callee | How | Reason |
 |---|---|---|---|
 | `prodev/projection` | `item/item-create.shared.ts` (new file in the item module root: the batched FG item create core, extracted from `item/item.service.ts` near `:565` without a behavior change; no new `internal/` folder) | edge E6 (ADR 0030, lane E) | Item create owns SKU uniqueness and normalization |
-| `prodev/projection` | `src/lib/recipe-write.ts` (`lockItemsInOrder` `:36`, `lockConversionsInOrder` `:50`, `findRecipeLoop` `:212`, the replace core) | lane L (exists; `item/item.service.ts` uses it too) | The recipe write owns the line unit rules (F1) |
+| `prodev/projection` | `src/lib/recipe-write.ts` (`lockItemsInOrder` `:36`, `lockConversionsInOrder` `:50`, `readReachableLoopEdges` `:238` with an in-memory check over all members, as `production/recipe/import/bulk/bulk.upsert.ts` does; a new batched `replaceRecipes` beside `replaceRecipe` `:179`: header `createMany` with `skipDuplicates`, header `updateMany`, line `deleteMany`, line `createMany`, as the old `replaceBoms`, `projection.service.ts:400-417`) | lane L (exists; `item/item.service.ts` uses it too) | The recipe write owns the line unit rules (F1) |
 | `prodev/recommendation`, `prodev/work-order` | `lib/planning/recipe-bom.utils.ts` | lane L (exists) | Size factor and unit conversion of recipe lines (BR9) |
 | `prodev/*` | `forecast/internal/sign-off/` | edge E1 (exists) | Sign-off content hashes `item_id` (BR18) |
 | `item` (FG edit, bulk status, others, Trash, FG Builder, import), `production/recipe` (save, delete, import), `forecast/settings` | Prodev tables | Prisma read of `prodev_projection_members` by `item_id` with status `OPEN`, after the item row lock (BR14); the recipe guard runs before `requireFgRecipeTarget` | Guard; no import of Prodev code |
@@ -56,7 +56,7 @@ is unique and Restrict).
 
 `PRODUCTION_RECIPE_GRAPH` (only when the write saves a recipe) → Projection → Forecast Group → every existing item of
 the write (members and components, one `lockItemsInOrder` pass by id) → unit conversions `FOR SHARE` by id →
-`findRecipeLoop` → writes. This matches `production/recipe/recipe.service.ts:51` and the item writers that lock items
+the multi-member loop check (`readReachableLoopEdges`) → writes. This matches `production/recipe/recipe.service.ts:51` and the item writers that lock items
 in one id pass, so no pair of writers waits in a cycle. Every BR14 writer locks the item row `FOR UPDATE` first, then
 reads the `OPEN` membership. The finish locks the Projection, then the member items, then sets them ACTIVE (BR15).
 

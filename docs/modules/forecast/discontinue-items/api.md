@@ -11,7 +11,7 @@ of these routes (`discontinue.route.ts:21-35`, `material.route.ts:23-25`), the e
 - `fg_item_id` is used only where the request names the FG item of an anchor: the path params `/fg/:fg_item_id/loss`
   and `/anchors/:fg_item_id`, and the anchor save body (`fg_item_id`, `anchor_item_id`). It replaces `fg_slug`;
   `anchor_item_id` replaces `anchor_rm_slug`.
-- `anchor` becomes `{ item_id, sku, name, uom, quantity }` (so an invalid anchor still shows); `recipe_rms` becomes
+- `anchor` becomes `{ item_id, sku, name, uom, quantity, equivalent_fg, valid }` (so an invalid anchor still shows); `recipe_rms` becomes
   `recipe_materials`; `skipped[]` becomes `{ item_id, sku, code }`; the CSV `selected_ids` hold item UUIDs.
 - `fg_code`, `fg_name`, `rm_code`, `rm_name`, `rm_slug`, `fg_slug`, and the `in_qc` field leave (ID2, ID6). Report
   column keys `rm_code`, `rm_name` → `sku`, `name`; `in_qc` leaves the report keys. Sort keys of the material list:

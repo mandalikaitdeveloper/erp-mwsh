@@ -176,8 +176,8 @@ Out of scope: see Non-goals.
 | BR16 | After the finish, the FG item run uses the copied sales of a month when that item has no item issuance row for the month. Real sales replace the copy month by month. Replaces fg-items ID3 | Old BR14; fg-items ID3 | `forecast.run.shared.ts` | planned |
 | BR17 | An edit that removes a Prodev-created member, and a Projection delete (old BR17), move that item to the item Trash. An adopted item cannot leave (old BR25). No sheet sync (ID2, ID6) | Old BR17, BR26; ID6 | service | planned |
 | BR18 | The Prodev sign-off fingerprint hashes `item_id` for item Work Orders and corrections (rm-items BR14 pattern). The migration ends no sign-off | rm-items BR14 | sign-off content | planned |
-| BR19 | The Prodev wire identifies a member, a reference, and a component by item id and carries SKU and name; it has no slug (ID4). The Prodev bucket label in the PO Candidate and the "Termasuk Prodev" source show the member SKUs ("Prodev · MAGNETISM · PW110E-MAG, V2E-MAG"); the wire key `fg_names` stays and holds the SKUs of the item members | fg-items ID6; user, design r1 (2026-12-16) | contract, services | planned |
-| BR20 | Every Projection write takes its locks in one deadlock-free order: the `PRODUCTION_RECIPE_GRAPH` domain lock (when it writes a recipe) → Projection → Forecast Group → every existing item it touches (members and components together, one `lockItemsInOrder` pass by id) → unit conversions `FOR SHARE` by id; `findRecipeLoop` runs before the recipe write. This is the order of the item and recipe writers (`production/recipe/recipe.service.ts:51`, `lib/recipe-write.ts:36,50,212`) | Old BR19; design r1 (2026-12-16) | service | planned |
+| BR19 | The Prodev wire identifies a member, a reference, and a component by item id and carries SKU and name; it has no slug (ID4). The Prodev bucket label in the PO Candidate shows the member SKUs ("Prodev · MAGNETISM · PW110E-MAG, V2E-MAG"); its wire key `fg_names` stays and holds the SKUs of the item members. "Termasuk Prodev" (`po/prodev-sources`) keeps `{ projection_id, name, finished }` and reads item-member Projections only | fg-items ID6; user, design r1 (2026-12-16) | contract, services | planned |
+| BR20 | Every Projection write takes its locks in one deadlock-free order: the `PRODUCTION_RECIPE_GRAPH` domain lock (when it writes a recipe) → Projection → Forecast Group → every existing item it touches (members and components together, one `lockItemsInOrder` pass by id) → unit conversions `FOR SHARE` by id; the loop check over all members of the write (`readReachableLoopEdges` + an in-memory graph check) runs before one batched recipe write (D09). This is the order of the item and recipe writers (`production/recipe/recipe.service.ts:51`, `lib/recipe-write.ts:36,50,212`) | Old BR19; design r1 (2026-12-16) | service | planned |
 
 ## Acceptance criteria
 
@@ -248,7 +248,7 @@ QA scope: report needed (joint with S9b): black box AC1–AC29, white box BR1–
 | C7 | UX flow and list mode | Clear | screens unchanged in flow; wording FG/RM → item terms in design; list modes stay (existing screens) |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB6 |
 | C9 | Integrations and background work | Clear | no sheet sync (ID2); no integration endpoint reads Prodev |
-| C10 | Non-functional, privacy, compliance | Clear | member cap 20, BOM cap 200 unchanged; activity log on every write |
+| C10 | Non-functional, privacy, compliance | Clear | member cap 20, BOM cap 100 (`PRODUCTION_RECIPE_MAX_LINES`, ID7); activity log on every write |
 | C11 | Impact on modules and the contract | Clear | Codebase findings (readers list); breaking `prodev` contract (H06) |
 | C12 | Terminology | Clear | item, SKU, FG item, RM item, Projection (`docs/product-context.md`, item README) |
 | C13 | Completion signal | Clear | AC1–AC29; release gate with ID1–ID7 |

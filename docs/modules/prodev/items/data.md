@@ -65,9 +65,9 @@ Rehearsal: the migration test on a clone of the development database (0 Prodev r
 with members, copies, forecasts, corrections, and a Prodev Work Order: counts and sample values equal before and after.
 Production: `migrate deploy` only.
 
-Tests that assert the old database shape change in the plan: `apps/api/src/test/migration/rm-planning-item-key.migration.test.ts:319,416,424`
-(`item_source_check`) and `apps/api/src/test/migration/forecast-discontinue.test.ts:213-219` (the exact list of
-`rm_work_orders` period keys).
+Tests that assert the old database shape change in the plan: `apps/api/src/test/migration/forecast-discontinue.test.ts:213-219`
+(the exact list of `rm_work_orders` period keys). `rm-planning-item-key.migration.test.ts` stays: it runs the historical
+S3b-1 migration in a private schema (design r2).
 
 ## Reference check
 
