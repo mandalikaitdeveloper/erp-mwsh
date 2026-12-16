@@ -17,5 +17,14 @@ Verdict: **REVISE**, five medium findings and one low finding. All are about the
 
 Two low findings came out of the new cases:
 
-- A resend after "Simpan & Lanjut" closes the dialog instead of showing the next lot. The count is stored once. Open, for the user.
+- A resend after "Simpan & Lanjut" closed the dialog instead of showing the next lot. The count was stored once. See round 2.
 - Three web tests used the code `WAREHOUSE_FROZEN`. The API answers `STOCK_WAREHOUSE_FROZEN`. The tests are corrected, and the app reads no wrong code.
+
+## Round 2
+
+Reviewed commit: `279c10df1`. Same reviewer, a new session. Verdict: **REVISE**. The findings of round 1 are closed.
+
+- **qa2-1 (medium): case BB112 gave PASS to the defect above.** `lot-inspection/ui.md` says that "Simpan & Lanjut" opens the next lot. Accepted.
+  The expected result now follows `ui.md`, and the app is fixed in `d3c138d9a`: two new tests failed without the fix and pass with it.
+  "Kirim Ulang" ends like the save that lost its answer, also in a reopened dialog. The decision dialog already worked this way.
+  The 47 state checks, the web gate, the web UI suite, and the web build ran again on the fix. Lesson L545.

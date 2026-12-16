@@ -2,7 +2,7 @@
 
 Date: 2026-12-16 · Branch: `feature/qc-lot-inspection` · Plan: [2026-12-16-qc-lot-quantity](../plans/2026-12-16-qc-lot-quantity.md)
 Modules: [qc/lot-inspection](../modules/qc/lot-inspection/README.md)
-Head commit: `38a18d5f6` (later commits change docs and an error code in three web tests) · Team mode: team · QA holder: kujangga
+Head commit: `d3c138d9a` (later commits are docs only) · Team mode: team · QA holder: kujangga
 Result: PASS · Sign-off: kujangga, 2026-12-17
 
 Scope: BR1–BR35 and BR43; AC1–AC41, AC55, AC57, AC58; AB1–AB4, AB6–AB8.
@@ -16,13 +16,14 @@ Scope: BR1–BR35 and BR43; AC1–AC41, AC55, AC57, AC58; AB1–AB4, AB6–AB8.
 - Accounts: `qa-system` (all keys), `qa-counter` (count, no decide), `qa-reader` (read only), `qa-buyer` (Purchasing), `qa-nothing` (no QC key).
 - Tools: Chromium with Playwright, and an API script. The scripts and results are in `.design-board/qa/` (gitignored).
 
-Complete suites on `38a18d5f6`:
+Complete suites. The web rows ran on `d3c138d9a`. The other rows ran on `38a18d5f6`, because only `apps/web` changed after it.
+The 47 state checks ran again on `d3c138d9a`:
 
 | Check | Result |
 |---|---|
 | `bun run --cwd apps/api test:serial` | 10,459 pass, 3 fail, all from this machine (below) |
 | `bun run --cwd apps/api test:migration` (PostgreSQL 18) | 656 pass, 3 skip |
-| `bun run --cwd apps/web test:ui` | 4,473 pass |
+| `bun run --cwd apps/web test:ui` | 4,475 pass |
 | `bun run --cwd apps/web gate` | exit 0; 5,024 logic tests pass |
 | `bun run --cwd packages/shared gate` | exit 0; 2,602 pass |
 | `bun run --cwd apps/api gate` | exit 0 |
@@ -148,14 +149,14 @@ QA ran 113 of them against the running app. The other 6 name a test as evidence,
 | BB109 | session | permission | API without a token | GET /purchase/tracking answers 401 | as expected | PASS | `qc-lot-quality-release/states.json` |
 | BB110 | ui.md | state | Browser, 1440 px | the empty count form says what Temuan is for | as expected | PASS | `qc-lot-quality-release/states.json` |
 | BB111 | ui.md | state | Browser, 1440 px | a lost answer of a count: the notice, read-only fields, and Kirim Ulang | as expected | PASS | `qc-lot-quality-release/states.json` |
-| BB112 | ui.md | state | Browser, 1440 px | Kirim Ulang sends the same key and body, and the dialog closes | as expected | PASS | `qc-lot-quality-release/states.json` |
-| BB113 | ui.md | state | Browser, 1440 px | the next lot waits for the fresh read: a loading body without fields | as expected | PASS | `qc-lot-quality-release/states.json` |
-| BB114 | ui.md | state | Browser, 1440 px | then the next lot shows with its fields | as expected | PASS | `qc-lot-quality-release/states.json` |
-| BB115 | ui.md | state | Browser, 1440 px | saved, but the refresh fails: the alert with Muat Ulang | as expected | PASS | `qc-lot-quality-release/states.json` |
-| BB116 | ui.md | state | Browser, 1440 px | Muat Ulang reads the page and ends the alert | as expected | PASS | `qc-lot-quality-release/states.json` |
-| BB117 | ui.md | state | Browser, 1440 px | two lots still wait | as expected | PASS | `qc-lot-quality-release/states.json` |
-| BB118 | ui.md | state | Browser, 1440 px | 409: the message shows and the entries stay | as expected | PASS | `qc-lot-quality-release/states.json` |
-| BB119 | ui.md | state | Browser, 1440 px | the last lot was counted by another user | as expected | PASS | `qc-lot-quality-release/states.json` |
+| BB112 | ui.md | state | Browser, 1440 px | the next lot waits for the fresh read: a loading body without fields | as expected | PASS | `qc-lot-quality-release/states.json` |
+| BB113 | ui.md | state | Browser, 1440 px | then the next lot shows with its fields | as expected | PASS | `qc-lot-quality-release/states.json` |
+| BB114 | ui.md | state | Browser, 1440 px | saved, but the refresh fails: the alert with Muat Ulang | as expected | PASS | `qc-lot-quality-release/states.json` |
+| BB115 | ui.md | state | Browser, 1440 px | Muat Ulang reads the page and ends the alert | as expected | PASS | `qc-lot-quality-release/states.json` |
+| BB116 | ui.md | state | Browser, 1440 px | two lots still wait | as expected | PASS | `qc-lot-quality-release/states.json` |
+| BB117 | ui.md | state | Browser, 1440 px | 409: the message shows and the entries stay | as expected | PASS | `qc-lot-quality-release/states.json` |
+| BB118 | ui.md | state | Browser, 1440 px | the last lot was counted by another user | as expected | PASS | `qc-lot-quality-release/states.json` |
+| BB119 | ui.md | state | Browser, 1440 px | Kirim Ulang of Simpan & Lanjut sends the same key and body, then the next lot shows with empty fields | as expected | PASS | `qc-lot-quality-release/states.json` |
 
 ## White box
 
@@ -177,7 +178,7 @@ QA ran 113 of them against the running app. The other 6 name a test as evidence,
 | WB12 | BR12 | `packages/shared/src/qc/incoming/count-calculation.ts:202` | note with missing box, finding, or none | `qc/incoming/count-calculation.test.ts:67` → "AC13: one missing box, and extra boxes"<br>`qc/incoming/count-calculation.test.ts:72` → "AC13: with two baris isi, all boxes together have one effect, then each finding"<br>`qc/incoming/incoming.count-lines.test.ts:350` → "AC13, AC14: the note names each finding with its effect, and the lines show the typed boxes"<br>`qc/incoming/incoming.count-lines.test.ts:90` → "AC1: 300 box @ 30 with 19 opened gives 9.000 and no difference" | PASS | |
 | WB13 | BR13 | `apps/api/src/modules/application/qc/incoming/internal/incoming-count-posting.shared.ts:101` | insert only; a trigger refuses an update and a delete | `migration/qc-lot-count.migration.test.ts:149` → "I10: a saved line or finding refuses an update and a delete (BR13)" | PASS | |
 | WB14 | BR14 | `apps/api/src/modules/application/qc/incoming/internal/incoming-count-posting.shared.ts:225` | with and without a replacement; a refused one rolls back | `qc/incoming/incoming.count-lines.test.ts:289` → "AC15: the count of AC4 corrected to 300 box @ 30 gives 9.000, and both counts stay with their lines"<br>`qc/incoming/incoming.count-lines.test.ts:334` → "a replacement without its confirmation or its reason rolls the reversal back"<br>`qc/incoming/incoming.count.routes.test.ts:58` → "AC24, AC27: a COUNT correction carries one replacement count; another shape gives 422 and a replay is stable" | PASS | |
-| WB15 | BR15 | `packages/shared/src/qc/incoming/incoming-count.schema.ts:110` | exactly one lot per save | `qc/incoming/lot-dialog-frame.test.tsx:50` → "names the place of the lot and changes it through the select"<br>`qc/incoming/incoming-count.schema.test.ts:85` → "takes exactly one lot (DEC22)"<br>`qc/incoming/incoming.count.routes.test.ts:169` → "AC12, AB1: a typed result or two lots in the body give 422 and store nothing" | PASS | |
+| WB15 | BR15 | `packages/shared/src/qc/incoming/incoming-count.schema.ts:110` | exactly one lot per save | `qc/incoming/lot-dialog-frame.test.tsx:50` → "names the place of the lot and changes it through the select"<br>`qc/incoming/incoming-count-dialog.test.tsx:319` → "in the same dialog"<br>`qc/incoming/incoming-count.schema.test.ts:85` → "takes exactly one lot (DEC22)"<br>`qc/incoming/incoming.count.routes.test.ts:169` → "AC12, AB1: a typed result or two lots in the body give 422 and store nothing" | PASS | |
 | WB16 | BR16 | `packages/shared/src/qc/incoming/count-calculation.ts:75` | KG needs weights, another unit refuses them | `qc/incoming/incoming.count-lines.test.ts:191` → "BR16: a weight in a PCS lot, a finding in a KG lot, and a missing weight give 422 at their list"<br>`qc/incoming/count-calculation.test.ts:177` → "BR16: a KG lot has one weight per opened box and no finding, another unit has no weight"<br>`qc/incoming/count-calculation.test.ts:112` → "the unit decides, in any case" | PASS | |
 | WB17 | BR17 | `packages/shared/src/qc/incoming/count-calculation.ts:88` | each row of the table, rounded up | `qc/incoming/count-calculation.test.ts:96` → "tolerableDeficiency (BR17)"<br>`qc/incoming/count-calculation.test.ts:105` → "rounds up: %p KG gives %p KG" | PASS | |
 | WB18 | BR18 | `packages/shared/src/qc/incoming/count-calculation.ts:142` | within T, also at T itself | `qc/incoming/count-calculation.test.ts:117` → "AC19: a weight within T counts as Isi per box, also at T itself" | PASS | |
@@ -218,7 +219,7 @@ CODE review (another model family): `codex:gpt-6.1-sol`, [branch r1](../reviews/
 |---|---|---|---|---|---|
 | Q1 | medium | CODE review, branch-1 | A count above 1.000.000.000 was refused without a message in the dialog | FE | fixed in `7c09ae843` |
 | Q2 | medium | author, same fix | A `KG` lot with more than 500 opened boxes did not save and showed no reason | FE | fixed in `7c09ae843` |
-| Q3 | low | QA states | After a lost answer of "Simpan & Lanjut", a successful "Kirim Ulang" closes the dialog instead of showing the next lot. The count is stored once. The user opens the dialog again | FE | open, for the user |
+| Q3 | low | QA states | After a lost answer of "Simpan & Lanjut", a successful "Kirim Ulang" closes the dialog instead of showing the next lot. The count was stored once | FE | fixed in `d3c138d9a` (L545) |
 
 The black box pass found no high or medium defect of the app.
 

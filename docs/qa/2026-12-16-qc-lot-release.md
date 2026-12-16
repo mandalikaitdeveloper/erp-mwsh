@@ -2,7 +2,7 @@
 
 Date: 2026-12-16 · Branch: `feature/qc-lot-inspection` · Plan: [2026-12-16-qc-lot-quality-release](../plans/2026-12-16-qc-lot-quality-release.md)
 Modules: [qc/lot-inspection](../modules/qc/lot-inspection/README.md), [qc/lot-release](../modules/qc/lot-release/README.md)
-Head commit: `38a18d5f6` (later commits change docs and an error code in three web tests) · Team mode: team · QA holder: kujangga
+Head commit: `d3c138d9a` (later commits are docs only) · Team mode: team · QA holder: kujangga
 Result: PASS · Sign-off: kujangga, 2026-12-17
 
 Scope: lot-inspection (`S2`) BR36–BR42, BR44–BR57, AC42–AC54, AC56, AC59–AC67, AB5, AB9–AB17; lot-release (`S3`) BR1–BR22, AC1–AC29, AB1–AB10.
@@ -20,13 +20,14 @@ The release step ran on a copy of the development database (`flamboyan_qc_qualit
 the dry run wrote nothing, `--apply` moved 1 lot and kept 2 with their reasons, and the second run moved nothing.
 Earlier browser evidence of T37 covers 1440 px and 390 px: `.design-board/qa/qc-lot-visual/shots` and `prints`.
 
-Complete suites on `38a18d5f6`:
+Complete suites. The web rows ran on `d3c138d9a`. The other rows ran on `38a18d5f6`, because only `apps/web` changed after it.
+The 47 state checks ran again on `d3c138d9a`:
 
 | Check | Result |
 |---|---|
 | `bun run --cwd apps/api test:serial` | 10,459 pass, 3 fail, all from this machine (below) |
 | `bun run --cwd apps/api test:migration` (PostgreSQL 18) | 656 pass, 3 skip |
-| `bun run --cwd apps/web test:ui` | 4,473 pass |
+| `bun run --cwd apps/web test:ui` | 4,475 pass |
 | `bun run --cwd apps/web gate` | exit 0; 5,024 logic tests pass |
 | `bun run --cwd packages/shared gate` | exit 0; 2,602 pass |
 | `bun run --cwd apps/api gate` | exit 0 |
