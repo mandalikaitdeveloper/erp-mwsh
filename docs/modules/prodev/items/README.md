@@ -5,6 +5,7 @@ Owner modules: backend `apps/api/src/modules/application/prodev/`, the Prodev re
 Base path: `/api/app/prodev`
 Branch: `feature/item-s9-prodev` (from `staging` 67fd2b8bd)
 Job: item slice S9, order 4 of the module moves ([item slices → Principle and order](../../item/slices-todo.md#principle-and-order-user-2026-12-07)). S9 has two plans on one branch: S9a Prodev (this file) and S9b Forecast Discontinue ([discontinue-items](../../forecast/discontinue-items/README.md)), one PR, one joint QA (user, 2026-12-16).
+Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
 Behavior baseline: [Prodev README](../README.md) (old BR1–BR27). A rule of that file that this file does not change keeps its text on items.
 
 ## Purpose
@@ -223,7 +224,7 @@ QA scope: report needed (joint with S9b): black box AC1–AC27, white box BR1–
 | D11 | A removed Prodev item moves to the item Trash (soft delete) | Items use soft delete; history rows stay (ADR 0029) |
 | H06 | Breaking contract change in `@erp/shared/prodev`: slug fields become item id and SKU | Only the web reads Prodev; both change in this branch (fg-items ID6) |
 | S01 | No new permission key | The actions exist; only the data source changes |
-| A02 | Prodev writes items, item params, and recipe lines through shared helpers under `src/lib/` or `item/internal`, never through another feature's service | Old Prodev README → Codebase findings (A02, A08) |
+| A02 | Prodev creates FG items through `item/internal/item-create.shared.ts` (edge E6) and writes member recipes through `production/recipe/recipe-write.shared.ts` (edge E7), both declared in ADR 0030 lane E; never through another feature's service | User design answer 2026-12-16; ADR 0030 |
 
 ## Coverage
 
@@ -258,10 +259,21 @@ QA scope: report needed (joint with S9b): black box AC1–AC27, white box BR1–
   supply restored (rm-items BR9 → BR13); seed restored (fg-items ID3 → BR16); sign-off on `item_id` (rm-items BR14 →
   BR18); removed item → Trash (old BR26 → BR17); member guards (old BR12 → BR14).
 
+### Session 2026-12-16 (design)
+
+- Q: How does Prodev reach the item create and the recipe write of other modules? → A: lane E, two new edges
+  (E6 `prodev` → `item/internal`, E7 `prodev` → `production/recipe` write core), recorded in ADR 0030. Applied: SOP decisions, flow.md.
+- Decision (ARC, precedent rm-items api): item identity `item_id` (UUID) on the wire; responses carry `sku`, `name`.
+
 ## Ready
 
 Ready: 2026-12-16, user (Mikael, SA). The Definition of Ready holds (`feature-discovery` step 7).
 Next: SA — the `ui.md` delta (`feature-design` step 6 part A): screen wording FG/RM → item terms, SKU in place of slug and code.
+
+SA hand-off 2026-12-16 (Mikael, SA executor claude:claude-opus-5-5): self-review part A PASS — every answer of both
+sessions is applied, no invented rule (0 ASSUMPTION), every AC is testable, `ui.md` has the Screen design decisions
+before the Elements tables, every Elements row names its data, endpoint, key, and AC, and the permission matrix has no
+empty cell. Open for ARC: none. Next: ARC (`api.md`, `data.md`, `flow.md`, ADR 0030 edges E6 and E7, plan).
 
 ## Open questions
 

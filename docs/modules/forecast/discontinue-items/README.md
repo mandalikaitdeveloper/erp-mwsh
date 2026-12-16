@@ -4,6 +4,7 @@ Status: ready (discovery 2026-12-16)
 Owner modules: backend `apps/api/src/modules/application/forecast/discontinue/` (with `material/`, `sign-off/`), the Discontinue parts of `forecast/internal/sign-off/` and `purchase/po/candidates/`; contract `packages/shared/src/forecast/discontinue/`; frontend `apps/web/src/features/forecast/discontinue/`
 Base path: `/api/app/forecast/discontinue`
 Branch: `feature/item-s9-prodev` (from `staging` 67fd2b8bd), plan S9b beside S9a Prodev ([prodev items](../../prodev/items/README.md)); one PR, one joint QA (user, 2026-12-16)
+Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
 Behavior baseline: [plan 2026-11-11-forecast-discontinue](../../../plans/2026-11-11-forecast-discontinue.md) (old BR1–BR12) and [recipe-discontinue](../recipe-discontinue/README.md). A rule of those files that this file does not change keeps its text on items.
 
 ## Purpose
@@ -188,6 +189,11 @@ QA scope: report needed (joint with S9a): black box AC1–AC17, white box BR1–
 
 Ready: 2026-12-16, user (Mikael, SA). The Definition of Ready holds (`feature-discovery` step 7).
 Next: SA — the `ui.md` delta (`feature-design` step 6 part A): screen wording FG/RM → item terms, SKU in place of slug and code.
+
+SA hand-off 2026-12-16 (Mikael, SA executor claude:claude-opus-5-5): self-review part A PASS — every answer of both
+sessions is applied, no invented rule (0 ASSUMPTION), every AC is testable, `ui.md` has the Screen design decisions
+before the Elements tables, every Elements row names its data, endpoint, key, and AC, and the permission matrix has no
+empty cell. Open for ARC: none. Next: ARC (`api.md`, `data.md`, `flow.md`, ADR 0030 edges E6 and E7, plan).
 
 ## Open questions
 
