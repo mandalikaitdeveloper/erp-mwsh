@@ -170,6 +170,7 @@ The old API can run during the quantity migrations: they only add or relax. The 
 Indexes: each foreign key of the four tables is the first column of its unique key. `qc_decisions` and `notifications`
 get an index on their new link.
 
-Test data (L144, L290): `apps/api/src/test/setup.ts`, `apps/api/src/test/qc/qc.fixture.ts`, and
-`apps/api/src/test/purchase/tracking/tracking.fixture.ts` delete counts and decisions. Only the global reset in `setup.ts` truncates the four tables. A
-fixture that owns single POs (`tracking.fixture.ts:42-47`) removes only the rows and notifications of its own counts.
+Test data (L144, L290): the trigger of I10 refuses a row delete, and the four tables restrict their count or decision. So the two QC-wide resets
+(`apps/api/src/test/setup.ts`, `cleanupQcRows` in `apps/api/src/test/qc/qc.fixture.ts`) truncate them before they delete counts and decisions, as they do for
+the sampling tables today. A fixture that owns single POs (`apps/api/src/test/purchase/tracking/tracking.fixture.ts`) never truncates: it removes only the
+notifications of its own counts. A test that stores lines or defects there runs `cleanupQcRows` first.

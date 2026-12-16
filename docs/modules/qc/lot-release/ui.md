@@ -35,6 +35,7 @@ flowchart LR
 | Penyerahan (two tabs) | `/qc/penyerahan` | `apps/web/src/app/(application)/qc/penyerahan/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | planned (new) |
 | Penyerahan detail | `/qc/penyerahan/$slug` | `apps/web/src/app/(application)/qc/penyerahan/$slug/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | planned (new) |
 | Incoming detail | `/qc/incoming/$slug` | existing | `qc/incoming` | `qc:incoming:read` | planned (delta) |
+| RM Recommendation, with its planning view | `/forecast/rm` | existing | `forecast/rm` | `forecast:rm:read` | planned (one hint) |
 
 ## Design decisions
 
@@ -131,6 +132,12 @@ LOT-0012 BOX PARFUM | PO-0012 | B-77 | 982 Pcs
 | Preview | one label at a larger scale | – | `qc:incoming:read` + PO category `read` key | AC10 |
 | Jumlah label | starts by BR11; whole number, 1–1.000. Hint: "40 box dari hitungan terakhir" | – | same | AC10 |
 | Cetak (primary) | – | label print | same | AC10 |
+
+### RM Recommendation `/forecast/rm` — delta
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Column "Di QC" (existing) | HOLD and GOOD in Gudang QC, from the last balance up to the month. Its hint says "Di QC = HOLD + GOOD di gudang QC (saldo terakhir sampai bulan ini)". Today it says "(bulan ini)" | – | `forecast:rm:read` | AC4, AC25, AC27 |
 
 ### Prints
 

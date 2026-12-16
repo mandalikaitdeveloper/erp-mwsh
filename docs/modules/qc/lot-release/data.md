@@ -109,7 +109,7 @@ place means what `coverage_rule` says today. Production runs all three in one re
 The move of unchecked lots (BR5) is not in the migration. It posts stock through the ledger, so it is a separate step
 ([flow.md](flow.md#release-step)).
 
-Test data: `qc_handovers` and `qc_handover_items` need a place in the global reset of the tests again.
+Test data: both QC-wide resets already delete `qc_handover_items` and `qc_handovers` before the lots (`apps/api/src/test/setup.ts:33-34`).
 
 ## Reference check
 
