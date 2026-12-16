@@ -340,6 +340,15 @@ export const hasDownstream = (lot: Pick<LockedLot, "good_qty" | "reject_qty" | "
     [lot.good_qty, lot.reject_qty, lot.issued_permanent_qty, lot.loan_outstanding_qty, lot.handed_over_qty, lot.allocated_good_qty]
         .some((value) => new Prisma.Decimal(value).gt(0));
 
+/** BR20 (lot-release): a lot with a Penyerahan that is not reversed keeps its receive, count, and decisions. The caller holds the lot lock. */
+export async function assertNotHandedOver(tx: QCClient, lot: Pick<LockedLot, "id" | "handed_over_qty">): Promise<void> {
+    if (!lot.handed_over_qty.gt(0)) return;
+    const documents = await tx.qCHandover.findMany({
+        where: { status: "RECEIVED", items: { some: { lot_id: lot.id } } }, orderBy: { handover_number: "asc" }, select: { handover_number: true },
+    });
+    throw downstreamExists(`Lot sudah diserahkan dengan ${documents.map((row) => row.handover_number).join(", ")}. Batalkan penyerahan itu dulu.`);
+}
+
 type StatusLot = { counted_at: Date | null; hold_qty: Prisma.Decimal.Value; loan_outstanding_qty: Prisma.Decimal.Value; corrected: boolean };
 
 /**

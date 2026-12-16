@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { escapeLike } from "../../../../lib/sql-like.js";
-import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
+import { lockStockWarehouse, postStockEntries, type StockPostingContext, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
@@ -16,6 +16,7 @@ import {
     dateOnly,
     destinationMismatch,
     findQcReplay,
+    insufficientBalance,
     lockLotsWithIncomings,
     nextQcNumbers,
     qcNotFound,
@@ -41,12 +42,14 @@ import {
     type QueryQCPenyerahanDTO,
     type QueryQCPenyerahanLotDTO,
     type RequestQCPenyerahanDTO,
+    type RequestQCPenyerahanReverseDTO,
     type ResponseQCPenyerahanDTO,
     type ResponseQCPenyerahanLotDTO,
 } from "./penyerahan.schema.js";
 
 // Penyerahan: QC hands RELEASE lots over from Gudang QC to their RM or FG warehouse (docs/modules/qc/lot-release/).
-// Lock order: the Incoming documents of the lots, the lots, the document number, the warehouses, then the ledger.
+// Lock order: the document of a reversal, the Incoming documents of the lots, the lots, the document number, the warehouses, then
+// the ledger. Nothing that holds a lot waits for a document, so the document goes first.
 
 export type PenyerahanResult = { penyerahan: ResponseQCPenyerahanDTO; replayed: boolean };
 
@@ -343,9 +346,8 @@ async function lockWarehouses(tx: QCClient, sourceId: string, destination: Desti
     }
 }
 
-/** The stock of one line (BR17): the RM leaves one side, and the RM or its paired FG arrives at the other side. */
-function lineEntries(line: Pick<Line, "lot" | "qty">, destinationId: string, fgId: string | null, period: Date): StockPostingEntry[] {
-    const { lot, qty } = line;
+/** The stock of one line (BR17): the RM leaves Gudang QC, and the RM or its paired FG arrives. A reversal passes the negative quantity. */
+function lineEntries(lot: Pick<LockedLot, "rm_id" | "qc_warehouse_id">, qty: Prisma.Decimal, destinationId: string, fgId: string | null, period: Date): StockPostingEntry[] {
     const good = { stock_condition: "GOOD", period_month: period } as const;
     return [
         { ...good, entity_type: "RM", entity_id: lot.rm_id, location_id: lot.qc_warehouse_id, delta: qty.negated() },
@@ -412,7 +414,7 @@ export const create = async (data: RequestQCPenyerahanDTO, actor: QCActor): Prom
         const pairs = destination.kind === "FG" ? await resolvePairedFgs(tx, lines.map(({ lot }) => lot.rm_id)) : new Map<string, string>();
         const fgOf = (lot: LockedLot) => pairs.get(lot.rm_id) ?? null;
         const postingGroupId = crypto.randomUUID();
-        await postStockEntries(tx, lines.flatMap((line) => lineEntries(line, destination.id, fgOf(line.lot), posting.period)), {
+        await postStockEntries(tx, lines.flatMap(({ lot, qty }) => lineEntries(lot, qty, destination.id, fgOf(lot), posting.period)), {
             posting_group_id: postingGroupId, actor: actor.email, reason: `QC Penyerahan ${handoverNumber}`,
         });
         const document = await tx.qCHandover.create({
@@ -435,6 +437,68 @@ export const create = async (data: RequestQCPenyerahanDTO, actor: QCActor): Prom
             event_type: "HANDOVER_RECEIVED", owner: { handover_id: document.id }, actor, idempotency, posting_group_id: postingGroupId,
             payload: { items: lines.map(({ lot, qty }) => ({ lot: lot.lot_code, qty: qty.toFixed(2) })) },
         }]);
+        return storeResult(tx, idempotency, document.id);
+    }, TX_OPTIONS), () => storedReplay(idempotency, actor));
+};
+
+// ─── Reversal (BR19) ─────────────────────────────────────────────────────────
+/** Posts a reversal. The warehouse can hold less than the document by now; the error names it (AC20). */
+async function postBack(tx: QCClient, entries: StockPostingEntry[], warehouseName: string, context: StockPostingContext): Promise<void> {
+    try {
+        await postStockEntries(tx, entries, context);
+    } catch (error) {
+        if (!(error instanceof BadRequestError && error.code === "STOCK_INSUFFICIENT")) throw error;
+        throw insufficientBalance(`Stok ${warehouseName} tidak mencukupi untuk membatalkan penyerahan ini`);
+    }
+}
+
+/** Reverses a document once, with a reason. Each line gives back the stock that it posted, also after its pair changed. */
+export const reverse = async (slug: string, data: RequestQCPenyerahanReverseDTO, actor: QCActor): Promise<PenyerahanResult> => {
+    const reason = data.reason.trim();
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_PENYERAHAN_REVERSE", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({ slug, expected_version: data.expected_version, reason }),
+    };
+    const replay = await storedReplay(idempotency, actor);
+    if (replay) return replay;
+    const posting = serverBusinessDate();
+
+    return settleQcMutation(() => prisma.$transaction(async (tx): Promise<PenyerahanResult | null> => {
+        await tx.$queryRaw`SELECT id FROM qc_handovers WHERE slug = ${slug} FOR UPDATE`;
+        const document = await tx.qCHandover.findUnique({
+            where: { slug, status: POSTED },
+            select: {
+                id: true, status: true, version: true, source_warehouse_id: true, destination_warehouse_id: true,
+                destination_warehouse: { select: { name: true } },
+                items: { select: { lot_id: true, qty: true, fg_id: true, lot: { select: lotSource } } },
+            },
+        });
+        if (!document) throw qcNotFound("Penyerahan tidak ditemukan");
+        assertLotCategories(actor, document.items.map((item) => item.lot));
+        if (await findQcReplay(tx, idempotency)) return null;
+        if (document.status === "REVERSED") throw stateInvalid("Penyerahan sudah dibatalkan");
+        if (document.version !== data.expected_version) throw staleVersion();
+
+        const lots = new Map((await lockLotsWithIncomings(tx, document.items.map((item) => item.lot_id))).map((lot) => [lot.id, lot]));
+        for (const id of [document.source_warehouse_id, document.destination_warehouse_id].sort()) await lockStockWarehouse(tx, id);
+        await assertWarehouseNotArchived(tx, document.source_warehouse_id);
+        const postingGroupId = crypto.randomUUID();
+        await postBack(
+            tx,
+            document.items.flatMap((item) => lineEntries(lots.get(item.lot_id)!, item.qty.negated(), document.destination_warehouse_id, item.fg_id, posting.period)),
+            document.destination_warehouse.name,
+            { posting_group_id: postingGroupId, actor: actor.email, reason: "QC Penyerahan reversal" },
+        );
+        await applyLotChanges(tx, document.items.map((item) => ({ lotId: item.lot_id, good: item.qty, handed_over: item.qty.negated() })));
+        await tx.qCHandover.update({
+            where: { id: document.id },
+            data: {
+                status: "REVERSED", version: { increment: 1 }, reversed_by: actor.email, reversed_by_id: actor.id, reversed_at: new Date(),
+                reverse_reason: reason, reverse_posting_group_id: postingGroupId,
+            },
+        });
+        await writeAuditEvents(tx, [{ event_type: "HANDOVER_REVERSED", owner: { handover_id: document.id }, actor, idempotency, posting_group_id: postingGroupId, payload: { reason } }]);
         return storeResult(tx, idempotency, document.id);
     }, TX_OPTIONS), () => storedReplay(idempotency, actor));
 };

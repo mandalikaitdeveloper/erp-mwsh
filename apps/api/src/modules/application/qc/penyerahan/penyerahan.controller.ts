@@ -3,7 +3,7 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
-import type { ParamQCPenyerahanDTO, QueryQCPenyerahanDTO, QueryQCPenyerahanLotDTO, RequestQCPenyerahanDTO } from "./penyerahan.schema.js";
+import type { ParamQCPenyerahanDTO, QueryQCPenyerahanDTO, QueryQCPenyerahanLotDTO, RequestQCPenyerahanDTO, RequestQCPenyerahanReverseDTO } from "./penyerahan.schema.js";
 import * as penyerahanService from "./penyerahan.service.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
@@ -23,4 +23,11 @@ export const createHandler = async (c: QCContext) => {
     if (replayed) return sendSuccess(c, { ...penyerahan, replayed }, 200);
     await logActivity(c, "CREATE", `Handed over ${penyerahan.lot_count} lot(s) with ${penyerahan.handover_number} (${penyerahan.slug}) to ${penyerahan.destination_warehouse.name}`);
     return sendSuccess(c, { ...penyerahan, replayed }, 201);
+};
+
+export const reverseHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCPenyerahanDTO>(c, "param");
+    const { penyerahan, replayed } = await penyerahanService.reverse(slug, getValidated<RequestQCPenyerahanReverseDTO>(c, "json"), c.get("user"));
+    if (!replayed) await logActivity(c, "UPDATE", `Reversed Penyerahan ${penyerahan.handover_number} (${penyerahan.slug})`);
+    return sendSuccess(c, { ...penyerahan, replayed }, 200);
 };

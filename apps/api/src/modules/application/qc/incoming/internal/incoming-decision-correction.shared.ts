@@ -1,5 +1,5 @@
 import { voidRejectFollowupForDecision } from "../../../purchase/internal/reject-followup.shared.js";
-import { downstreamExists, lockLots, qcNotFound, refreshIncomingStatuses, stateInvalid, writeAuditEvents } from "../../internal/qc.shared.js";
+import { assertNotHandedOver, downstreamExists, lockLots, qcNotFound, refreshIncomingStatuses, stateInvalid, writeAuditEvents } from "../../internal/qc.shared.js";
 import { applyDecidedQuantity, postDecidedStock, reversed } from "./incoming-decision-posting.shared.js";
 import { loadDecisionHistory } from "./incoming-decision-rules.shared.js";
 import type { CorrectionContext } from "./incoming-lock.shared.js";
@@ -14,6 +14,7 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     const [lot] = await lockLots(tx, [decision.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
     if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
+    await assertNotHandedOver(tx, lot);
     // BR55: the samples of this decision came out of its GOOD. The balance check below does not see them when another decision gave GOOD.
     const samples = await tx.qCIssue.findMany({ where: { decision_id: decision.id, status: { not: "REVERSED" } }, orderBy: { issue_number: "asc" }, select: { issue_number: true } });
     if (samples.length > 0) {
