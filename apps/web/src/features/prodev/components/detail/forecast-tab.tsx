@@ -60,7 +60,8 @@ export function ForecastTab({ id, canEdit }: Props) {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead>FG</TableHead>
+                                <TableHead>SKU</TableHead>
+                                <TableHead>Nama</TableHead>
                                 <TableHead>Role</TableHead>
                                 <TableHead>Model</TableHead>
                                 {months.map(({ year, month }) => (
@@ -77,13 +78,9 @@ export function ForecastTab({ id, canEdit }: Props) {
                                 const byMonth = new Map(member.months.map((m) => [`${m.year}-${m.month}`, m]));
                                 const need = member.months.reduce((sum, m) => sum + m.final_forecast, 0);
                                 return (
-                                    <TableRow key={member.fg_slug}>
-                                        <TableCell>
-                                            <span className="block text-sm font-medium">{member.fg_name}</span>
-                                            {member.fg_code && (
-                                                <span className="block text-xs text-muted-foreground">{member.fg_code}</span>
-                                            )}
-                                        </TableCell>
+                                    <TableRow key={member.item_id}>
+                                        <TableCell className="text-sm font-bold">{member.sku}</TableCell>
+                                        <TableCell className="text-sm">{member.name}</TableCell>
                                         <TableCell className="text-sm">
                                             {member.role ? FORECAST_ROLE_LABEL[member.role] : "—"}
                                         </TableCell>
@@ -110,11 +107,11 @@ export function ForecastTab({ id, canEdit }: Props) {
                                                                     type="button"
                                                                     size="icon"
                                                                     variant="ghost"
-                                                                    aria-label={`Ubah forecast ${member.fg_name} ${formatLaunchPeriod(month, year)}`}
+                                                                    aria-label={`Ubah forecast ${member.sku} ${formatLaunchPeriod(month, year)}`}
                                                                     onClick={() =>
                                                                         setTarget({
-                                                                            fgSlug: member.fg_slug,
-                                                                            fgName: member.fg_name,
+                                                                            itemId: member.item_id,
+                                                                            sku: member.sku,
                                                                             month,
                                                                             year,
                                                                             baseForecast: cell.base_forecast,

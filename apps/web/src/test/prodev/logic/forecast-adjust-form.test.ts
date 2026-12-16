@@ -6,8 +6,10 @@ import {
     type ForecastAdjustFormValues,
 } from "@/features/prodev/forecast-adjust-form.schema";
 
+const ITEM_ID = "11111111-1111-4111-8111-111111111111";
+
 function values(overrides: Partial<ForecastAdjustFormValues> = {}): ForecastAdjustFormValues {
-    return { fg_slug: "aurora-100", month: 2, year: 2027, version: 4, final_forecast: "120", ...overrides };
+    return { item_id: ITEM_ID, month: 2, year: 2027, version: 4, final_forecast: "120", ...overrides };
 }
 
 function messages(input: ForecastAdjustFormValues): string[] {
@@ -41,7 +43,7 @@ describe("toForecastAdjustRequest", () => {
     it("turns the text into a number and keeps the key fields", () => {
         const body = toForecastAdjustRequest(values({ final_forecast: "120,5" }));
 
-        expect(body).toEqual({ fg_slug: "aurora-100", month: 2, year: 2027, final_forecast: 120.5, version: 4 });
+        expect(body).toEqual({ item_id: ITEM_ID, month: 2, year: 2027, final_forecast: 120.5, version: 4 });
         expect(RequestProdevForecastAdjustSchema.safeParse(body).success).toBe(true);
     });
 });

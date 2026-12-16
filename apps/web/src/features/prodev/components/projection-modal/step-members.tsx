@@ -33,7 +33,11 @@ interface RowProps {
     onRemove: () => void;
 }
 
-/** The new FG cell: a code input for a new FG, or the read-only code of a saved or adopted FG (BR24–BR26). */
+/** The copied data of a new FG item that the server will create (BR3): the group name and the reference size. */
+const copiedDataPreview = (groupName: string, referenceSize: number | null): string =>
+    referenceSize === null ? `Baru · ${groupName}` : `Baru · ${groupName} · ${referenceSize} ml`;
+
+/** The new FG cell: a SKU input for a new FG item, or the read-only SKU of a saved or adopted FG item (BR3, BR4, BR17). */
 function NewFgCell({ index, member, groupName }: Pick<RowProps, "index" | "member" | "groupName">) {
     const { control, setValue } = useFormContext<ProjectionFormValues>();
 
@@ -41,21 +45,21 @@ function NewFgCell({ index, member, groupName }: Pick<RowProps, "index" | "membe
         return (
             <div className="flex flex-col gap-1">
                 <RowInput
-                    name={`members.${index}.fg_code`}
+                    name={`members.${index}.sku`}
                     control={control}
-                    ariaLabel={`Kode FG baru baris ${index + 1}`}
-                    placeholder="Kode FG baru"
+                    ariaLabel={`SKU FG baru baris ${index + 1}`}
+                    placeholder="SKU FG baru"
                     maxLength={100}
-                    onEdit={() => setValue(`members.${index}.code_edited`, true, DIRTY)}
+                    onEdit={() => setValue(`members.${index}.sku_edited`, true, DIRTY)}
                 />
-                <span className="text-xs text-muted-foreground">{`Baru · ${groupName}`}</span>
+                <span className="text-xs text-muted-foreground">{copiedDataPreview(groupName, member.reference_size)}</span>
             </div>
         );
     }
     if (member.kind === "NEW_FG") {
         return (
             <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium tabular-nums">{member.fg_code ?? member.fg_name}</span>
+                <span className="text-sm font-bold tabular-nums">{member.sku ?? member.name}</span>
                 <StatusPill className={PRODEV_CREATED_FG_BADGE.className}>{PRODEV_CREATED_FG_BADGE.label}</StatusPill>
             </div>
         );
@@ -73,42 +77,43 @@ function MemberRow({ index, member, groupName, full, referenceMembers, onRemove 
     const confirmRef = useRef<ConfirmOnDemandHandle>(null);
     const pendingReference = useRef("");
 
-    // An adopted FG may change its reference FG; a manual new FG picks one (BR1, AC29).
+    // An adopted FG item may change its reference FG item; a manual new FG item picks one (BR2).
     const referenceEditable = member.kind === "ADOPTED" || member.is_manual;
     const referenceOptions: Option[] = referenceMembers.map((reference) => ({
-        value: reference.fg_slug,
+        value: reference.item_id,
         label: referenceOptionLabel(reference),
     }));
-    // The saved reference FG may have left the reference group.
-    if (member.reference_fg_slug && !referenceMembers.some((reference) => reference.fg_slug === member.reference_fg_slug)) {
+    // The saved reference item may have left the reference group.
+    if (member.reference_item_id && !referenceMembers.some((reference) => reference.item_id === member.reference_item_id)) {
         referenceOptions.unshift({
-            value: member.reference_fg_slug,
-            label: referenceOptionLabel({ fg_code: member.reference_fg_code, fg_name: member.reference_fg_name }),
+            value: member.reference_item_id,
+            label: referenceOptionLabel({ sku: member.reference_sku, name: member.reference_name }),
         });
     }
 
-    const applyReference = (slug: string) => {
-        const reference = referenceMembers.find((item) => item.fg_slug === slug);
+    const applyReference = (itemId: string) => {
+        const reference = referenceMembers.find((item) => item.item_id === itemId);
         if (!reference) return false;
-        setValue(`members.${index}.reference_fg_code`, reference.fg_code, DIRTY);
-        setValue(`members.${index}.reference_fg_name`, reference.fg_name, DIRTY);
+        setValue(`members.${index}.reference_sku`, reference.sku, DIRTY);
+        setValue(`members.${index}.reference_name`, reference.name, DIRTY);
+        setValue(`members.${index}.reference_size`, reference.size ?? null, DIRTY);
         setValue(`members.${index}.bom_copied_from`, null, DIRTY);
-        // A new FG takes the role of its reference row; an adopted FG keeps its own (BR23).
+        // A new FG item takes the role of its reference row; an adopted FG item keeps its own.
         if (member.kind === "NEW_FG") setValue(`members.${index}.role`, reference.role, DIRTY);
     };
 
-    // A changed reference replaces a BOM that has lines only after a confirmation (BR15).
-    const pickReference = (slug: string) => {
-        if (member.bom.length === 0) return applyReference(slug);
-        pendingReference.current = slug;
+    // A changed reference replaces a BOM that has lines only after a confirmation (BR7).
+    const pickReference = (itemId: string) => {
+        if (member.bom.length === 0) return applyReference(itemId);
+        pendingReference.current = itemId;
         confirmRef.current?.open();
         return false;
     };
 
     const confirmReference = () => {
-        const slug = pendingReference.current;
-        if (applyReference(slug) === false) return;
-        setValue(`members.${index}.reference_fg_slug`, slug, { ...DIRTY, shouldValidate: true });
+        const itemId = pendingReference.current;
+        if (applyReference(itemId) === false) return;
+        setValue(`members.${index}.reference_item_id`, itemId, { ...DIRTY, shouldValidate: true });
         setValue(`members.${index}.bom`, [], DIRTY);
     };
 
@@ -117,7 +122,7 @@ function MemberRow({ index, member, groupName, full, referenceMembers, onRemove 
             <TableCell className="align-top">
                 {referenceEditable ? (
                     <RowSelect
-                        name={`members.${index}.reference_fg_slug`}
+                        name={`members.${index}.reference_item_id`}
                         control={control}
                         options={referenceOptions}
                         ariaLabel={`FG referensi baris ${index + 1}`}
@@ -126,10 +131,10 @@ function MemberRow({ index, member, groupName, full, referenceMembers, onRemove 
                     />
                 ) : (
                     <div className="flex flex-col">
-                        {member.reference_fg_code && (
-                            <span className="text-xs tabular-nums text-muted-foreground">{member.reference_fg_code}</span>
+                        {member.reference_sku && (
+                            <span className="text-xs tabular-nums text-muted-foreground">{member.reference_sku}</span>
                         )}
-                        <span className="text-sm font-medium">{member.reference_fg_name}</span>
+                        <span className="text-sm font-medium">{member.reference_name}</span>
                     </div>
                 )}
                 {member.is_extra && <StatusPill className="mt-1 border-info/25 bg-info/10 text-info">Tambahan</StatusPill>}
@@ -146,7 +151,7 @@ function MemberRow({ index, member, groupName, full, referenceMembers, onRemove 
                     control={control}
                     ariaLabel={`Ikut baris ${index + 1}`}
                     disabled={member.kind === "ADOPTED" || (!member.included && full)}
-                    onToggle={() => void trigger(`members.${index}.fg_code`)}
+                    onToggle={() => void trigger(`members.${index}.sku`)}
                 />
             </TableCell>
             <TableCell className="align-top">
@@ -171,8 +176,8 @@ function MemberRow({ index, member, groupName, full, referenceMembers, onRemove 
 }
 
 /**
- * Step 2: one row per reference member, as a new FG with a code or an FG of the adopted group, the
- * "n/20 FG" count, and "Tambah FG baru" (BR1, BR24, BR25).
+ * Step 2: one row per reference item, as a new FG item with a SKU or an FG item of the adopted group, the
+ * "n/20 FG" count, and "Tambah FG baru" (BR2, BR4, BR5).
  */
 export function StepMembers() {
     const { control, getValues } = useFormContext<ProjectionFormValues>();
@@ -198,7 +203,7 @@ export function StepMembers() {
                     <TableRow>
                         <TableHead>FG referensi</TableHead>
                         <TableHead>Role</TableHead>
-                        <TableHead>FG baru</TableHead>
+                        <TableHead>SKU FG baru</TableHead>
                         <TableHead>Ikut</TableHead>
                         <TableHead>
                             <span className="sr-only">Aksi</span>

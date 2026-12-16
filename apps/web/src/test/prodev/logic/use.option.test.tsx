@@ -9,8 +9,8 @@ vi.mock("@/features/prodev/option.service", () => ({
     fgOptions: vi.fn(),
     referenceGroups: vi.fn(),
     referenceMembers: vi.fn(),
-    referenceBom: vi.fn(),
-    rmOptions: vi.fn(),
+    referenceRecipe: vi.fn(),
+    componentOptions: vi.fn(),
     adoptableGroups: vi.fn(),
 }));
 
@@ -18,14 +18,16 @@ import * as optionService from "@/features/prodev/option.service";
 import {
     useProdevAdoptableGroups,
     useProdevFgOptionRowsLoader,
-    useProdevReferenceBomLoader,
+    useProdevComponentOptions,
     useProdevReferenceGroups,
     useProdevReferenceMembers,
     useProdevReferenceMembersLoader,
-    useProdevRmOptions,
+    useProdevReferenceRecipeLoader,
 } from "@/features/prodev/use.option";
 
 const GROUP = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
+const REF_ITEM = "22222222-2222-4222-8222-222222222222";
+const REF_ITEM_BIG = "66666666-6666-4666-8666-666666666666";
 const ADOPT = "5c2f7a10-3d4e-4b6f-9a1c-7e8d9f0a1b2c";
 const PAGE = { items: [], total: 0, page: 1, take: 20 };
 const service = vi.mocked(optionService);
@@ -68,7 +70,7 @@ describe("prodev option hooks", () => {
     });
 
     it("loads the reference members on demand for the default gender, from the preview cache (BR24)", async () => {
-        const member: ResponseProdevReferenceMemberDTO = { fg_slug: "ref-1", fg_code: "R1", fg_name: "R", role: "VIAL", status: "ACTIVE", gender: "WOMEN", sales: [] };
+        const member: ResponseProdevReferenceMemberDTO = { item_id: REF_ITEM, sku: "R1", name: "R", role: "VIAL", status: "ACTIVE", gender: "WOMEN", sales: [] };
         service.referenceMembers.mockResolvedValue({ ...PAGE, items: [member], query: { page: 1, take: 100 } });
         const { wrapper } = makeWrapper();
         const preview = renderHook(() => useProdevReferenceMembers(GROUP), { wrapper });
@@ -125,33 +127,33 @@ describe("prodev option hooks", () => {
         expect(service.adoptableGroups.mock.calls).toEqual([[{ page: 1, take: 20, search: "aur" }]]);
     });
 
-    it("loads RM options with the search text", async () => {
-        service.rmOptions.mockResolvedValue({ ...PAGE, query: { page: 1, take: 50 } });
+    it("loads component options with the search text", async () => {
+        service.componentOptions.mockResolvedValue({ ...PAGE, query: { page: 1, take: 50 } });
         const { wrapper } = makeWrapper();
 
-        renderHook(() => useProdevRmOptions("gula"), { wrapper });
+        renderHook(() => useProdevComponentOptions("gula"), { wrapper });
 
-        await waitFor(() => expect(service.rmOptions).toHaveBeenCalledTimes(1));
-        expect(service.rmOptions.mock.calls).toEqual([[{ page: 1, take: 50, search: "gula" }]]);
+        await waitFor(() => expect(service.componentOptions).toHaveBeenCalledTimes(1));
+        expect(service.componentOptions.mock.calls).toEqual([[{ page: 1, take: 50, search: "gula" }]]);
     });
 
-    it("loads a reference BOM on demand and caches it by FG", async () => {
-        const bom = { fg_slug: "ref-1", fg_code: null, fg_name: "R", items: [], item_count: 0 };
-        service.referenceBom.mockResolvedValue(bom);
+    it("loads a reference recipe on demand and caches it by item id", async () => {
+        const recipe = { item_id: REF_ITEM, sku: "R1", name: "R", items: [], item_count: 0 };
+        service.referenceRecipe.mockResolvedValue(recipe);
         const { wrapper } = makeWrapper();
-        const { result } = renderHook(() => useProdevReferenceBomLoader(), { wrapper });
+        const { result } = renderHook(() => useProdevReferenceRecipeLoader(), { wrapper });
 
-        await expect(result.current("ref-1")).resolves.toEqual(bom);
-        await expect(result.current("ref-1")).resolves.toEqual(bom);
+        await expect(result.current(REF_ITEM)).resolves.toEqual(recipe);
+        await expect(result.current(REF_ITEM)).resolves.toEqual(recipe);
 
-        expect(service.referenceBom.mock.calls).toEqual([["ref-1"]]);
+        expect(service.referenceRecipe.mock.calls).toEqual([[REF_ITEM]]);
     });
 
-    it("rejects with the service error when a reference BOM fails", async () => {
-        service.referenceBom.mockRejectedValue(new Error("BOM referensi terlalu besar"));
+    it("rejects with the service error when a reference recipe fails", async () => {
+        service.referenceRecipe.mockRejectedValue(new Error("Resep referensi terlalu besar"));
         const { wrapper } = makeWrapper();
-        const { result } = renderHook(() => useProdevReferenceBomLoader(), { wrapper });
+        const { result } = renderHook(() => useProdevReferenceRecipeLoader(), { wrapper });
 
-        await expect(result.current("ref-big")).rejects.toThrow("BOM referensi terlalu besar");
+        await expect(result.current(REF_ITEM_BIG)).rejects.toThrow("Resep referensi terlalu besar");
     });
 });

@@ -16,6 +16,8 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 
 const ID = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
 const KEY = "2f3c8f6e-7b1e-4b8e-9a52-0f6e2d1a4c33";
+const ITEM_A = "33333333-3333-4333-8333-333333333333";
+const ITEM_B = "44444444-4444-4444-8444-444444444444";
 
 const hooks = vi.hoisted(() => ({
     recommendation: {
@@ -88,9 +90,10 @@ const YEAR = NOW.getFullYear();
 
 function row(overrides: Partial<ResponseProdevRecommendationDTO> = {}): ResponseProdevRecommendationDTO {
     return {
-        rm_slug: "rm-a",
-        rm_code: "RM-A",
-        rm_name: "Botol 100",
+        item_id: ITEM_A,
+        sku: "RM-A",
+        name: "Botol 100",
+        item_type: "RM",
         uom: "pcs",
         monthly_need: [],
         need_quantity: 100,
@@ -106,9 +109,10 @@ function row(overrides: Partial<ResponseProdevRecommendationDTO> = {}): Response
 
 const rowA = row();
 const rowB = row({
-    rm_slug: "rm-b",
-    rm_code: null,
-    rm_name: "Parfum",
+    item_id: ITEM_B,
+    sku: "PRF-1",
+    name: "Parfum",
+    item_type: "FG",
     uom: "ml",
     need_quantity: 50,
     safety_quantity: 5,
@@ -202,10 +206,12 @@ describe("prodev Rekomendasi RM, table", () => {
         const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
         expect(headers).toEqual([
             "Pilih",
-            "RM",
+            "SKU",
+            "Nama",
+            "Satuan",
             "Kebutuhan Proyeksi",
             "Safety",
-            "Target",
+            "Target (koreksi)",
             "Sudah dipesan",
             "Rekomendasi",
             "WO Prodev",
@@ -214,13 +220,22 @@ describe("prodev Rekomendasi RM, table", () => {
         expect(headers.join(" ")).not.toMatch(/stok|stock|qc|open po/i);
     });
 
-    it("shows need, safety, target, approved, and recommendation for a row", () => {
+    it("shows the SKU, name with its FG or RM badge, unit, need, safety, target, approved, and recommendation for a row (AC13)", () => {
         renderTab();
 
         const cells = within(screen.getByRole("row", { name: /Botol 100/ }))
             .getAllByRole("cell")
             .map((cell) => cell.textContent);
-        expect(cells.slice(1, 7)).toEqual(["Botol 100RM-A", "100", "10", "110", "30", "80"]);
+        expect(cells.slice(1, 9)).toEqual(["RM-A", "Botol 100RM", "pcs", "100", "10", "110", "30", "80"]);
+        const second = within(screen.getByRole("row", { name: /Parfum/ })).getAllByRole("cell")[2];
+        expect(second?.textContent).toBe("ParfumFG");
+    });
+
+    it("keeps no stock, 'Di QC', or Open PO column for an FG material row either (BR6)", () => {
+        setRows([row({ item_type: "FG" })]);
+        renderTab();
+
+        expect(screen.getAllByRole("columnheader").map((header) => header.textContent).join(" ")).not.toMatch(/stok|stock|qc|open po/i);
     });
 
     it("marks a corrected target and lists the Work Orders with their status", () => {
@@ -257,15 +272,25 @@ describe("prodev Rekomendasi RM, table", () => {
         hooks.recommendation.isError = false;
         setRows([]);
         renderTab();
-        expect(screen.getByText("Belum ada rekomendasi RM")).toBeDefined();
+        expect(screen.getByText("Belum ada rekomendasi material")).toBeDefined();
     });
 
-    it("hands the typed search text to the URL state hook", () => {
+    // Elements row: Search by SKU or name.
+    it("hands the typed SKU or name to the URL state hook", () => {
         renderTab();
 
-        fireEvent.change(screen.getByLabelText("Cari RM"), { target: { value: "botol" } });
+        fireEvent.change(screen.getByLabelText("Cari SKU atau nama"), { target: { value: "botol" } });
 
         expect(hooks.urlState.setSearch.mock.calls).toEqual([["botol"]]);
+    });
+
+    it("says that no material matches the search", () => {
+        hooks.urlState.queryParams = { page: 1, take: 20, search: "zzz" };
+        setRows([]);
+
+        renderTab();
+
+        expect(screen.getByText("Tidak ada material yang cocok")).toBeDefined();
     });
 
     it("asks for the page, take, and search that the URL holds", () => {
@@ -305,13 +330,13 @@ describe("prodev Rekomendasi RM, corrections", () => {
 
     it("sends the target, the reason, and the version of each row; an empty target clears it", async () => {
         renderTab();
-        await selectRows("Botol 100", "Parfum");
+        await selectRows("RM-A", "PRF-1");
 
         fireEvent.click(button("Bulk koreksi"));
         const dialog = await screen.findByRole("dialog");
-        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "150,5" } });
-        fireEvent.change(within(dialog).getByLabelText("Alasan Botol 100"), { target: { value: " promo " } });
-        fireEvent.change(within(dialog).getByLabelText("Target Parfum"), { target: { value: "" } });
+        fireEvent.change(within(dialog).getByLabelText("Target RM-A"), { target: { value: "150,5" } });
+        fireEvent.change(within(dialog).getByLabelText("Alasan RM-A"), { target: { value: " promo " } });
+        fireEvent.change(within(dialog).getByLabelText("Target PRF-1"), { target: { value: "" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
         await waitFor(() =>
@@ -321,8 +346,8 @@ describe("prodev Rekomendasi RM, corrections", () => {
                         id: ID,
                         body: {
                             rows: [
-                                { rm_slug: "rm-a", quantity: 150.5, reason: "promo", version: 0 },
-                                { rm_slug: "rm-b", quantity: null, reason: "promo", version: 4 },
+                                { item_id: ITEM_A, quantity: 150.5, reason: "promo", version: 0 },
+                                { item_id: ITEM_B, quantity: null, reason: "promo", version: 4 },
                             ],
                         },
                     },
@@ -334,11 +359,11 @@ describe("prodev Rekomendasi RM, corrections", () => {
 
     it("blocks Simpan on a target that is not a number", async () => {
         renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         fireEvent.click(button("Bulk koreksi"));
         const dialog = await screen.findByRole("dialog");
-        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "abc" } });
+        fireEvent.change(within(dialog).getByLabelText("Target RM-A"), { target: { value: "abc" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
         expect(await within(dialog).findByText("Target harus berupa angka")).toBeDefined();
@@ -348,11 +373,11 @@ describe("prodev Rekomendasi RM, corrections", () => {
     it("shows a toast, closes the dialog, and reloads when the save answers 409", async () => {
         hooks.saveCorrections.mockRejectedValueOnce(new ApiClientError(409, "Versi koreksi sudah berubah"));
         const { store } = renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         fireEvent.click(button("Bulk koreksi"));
         const dialog = await screen.findByRole("dialog");
-        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "90" } });
+        fireEvent.change(within(dialog).getByLabelText("Target RM-A"), { target: { value: "90" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Versi koreksi sudah berubah"));
@@ -367,11 +392,11 @@ describe("prodev Rekomendasi RM, corrections", () => {
             }),
         );
         renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         fireEvent.click(button("Bulk koreksi"));
         const dialog = await screen.findByRole("dialog");
-        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "90" } });
+        fireEvent.change(within(dialog).getByLabelText("Target RM-A"), { target: { value: "90" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
         expect(await within(dialog).findByText("Maksimal 2 angka desimal")).toBeDefined();
@@ -382,22 +407,22 @@ describe("prodev Rekomendasi RM, corrections", () => {
 describe("prodev Rekomendasi RM, draft Work Orders", () => {
     it("starts a new row at the recommendation and an existing draft at its quantity, with its id and version", async () => {
         renderTab();
-        await selectRows("Botol 100", "Parfum");
+        await selectRows("RM-A", "PRF-1");
 
         fireEvent.click(button("Buat Draft WO"));
         const dialog = await screen.findByRole("dialog");
 
-        expect((within(dialog).getByLabelText("Kuantitas Botol 100") as HTMLInputElement).value).toBe("80");
-        expect((within(dialog).getByLabelText("Kuantitas Parfum") as HTMLInputElement).value).toBe("40");
+        expect((within(dialog).getByLabelText("Kuantitas RM-A") as HTMLInputElement).value).toBe("80");
+        expect((within(dialog).getByLabelText("Kuantitas PRF-1") as HTMLInputElement).value).toBe("40");
     });
 
     it("upserts the rows for the chosen period; the hook adds the key", async () => {
         renderTab();
-        await selectRows("Botol 100", "Parfum");
+        await selectRows("RM-A", "PRF-1");
 
         fireEvent.click(button("Buat Draft WO"));
         const dialog = await screen.findByRole("dialog");
-        fireEvent.change(within(dialog).getByLabelText("Kuantitas Botol 100"), { target: { value: "75,5" } });
+        fireEvent.change(within(dialog).getByLabelText("Kuantitas RM-A"), { target: { value: "75,5" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
         await waitFor(() =>
@@ -407,8 +432,8 @@ describe("prodev Rekomendasi RM, draft Work Orders", () => {
                         id: ID,
                         body: {
                             rows: [
-                                { rm_slug: "rm-a", month: MONTH, year: YEAR, quantity: 75.5, expected_work_order_id: null, expected_version: null },
-                                { rm_slug: "rm-b", month: MONTH, year: YEAR, quantity: 40, expected_work_order_id: 7, expected_version: 2 },
+                                { item_id: ITEM_A, month: MONTH, year: YEAR, quantity: 75.5, expected_work_order_id: null, expected_version: null },
+                                { item_id: ITEM_B, month: MONTH, year: YEAR, quantity: 40, expected_work_order_id: 7, expected_version: 2 },
                             ],
                         },
                     },
@@ -420,11 +445,11 @@ describe("prodev Rekomendasi RM, draft Work Orders", () => {
 
     it("blocks Simpan on an empty quantity", async () => {
         renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         fireEvent.click(button("Buat Draft WO"));
         const dialog = await screen.findByRole("dialog");
-        fireEvent.change(within(dialog).getByLabelText("Kuantitas Botol 100"), { target: { value: "" } });
+        fireEvent.change(within(dialog).getByLabelText("Kuantitas RM-A"), { target: { value: "" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
         expect(await within(dialog).findByText("Kuantitas wajib diisi")).toBeDefined();
@@ -434,7 +459,7 @@ describe("prodev Rekomendasi RM, draft Work Orders", () => {
     it("shows a toast, closes the dialog, and reloads when the upsert answers 409", async () => {
         hooks.upsert.mockRejectedValueOnce(new ApiClientError(409, "Work Order sudah disetujui"));
         const { store } = renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         fireEvent.click(button("Buat Draft WO"));
         const dialog = await screen.findByRole("dialog");
@@ -451,13 +476,13 @@ describe("prodev Rekomendasi RM, discard draft", () => {
         renderTab();
 
         expect(within(screen.getByRole("row", { name: /Botol 100/ })).queryByRole("button", { name: /Buang draft/ })).toBeNull();
-        expect(within(screen.getByRole("row", { name: /Parfum/ })).getByRole("button", { name: "Buang draft Parfum" })).toBeDefined();
+        expect(within(screen.getByRole("row", { name: /Parfum/ })).getByRole("button", { name: "Buang draft PRF-1" })).toBeDefined();
     });
 
     it("discards the draft with its version only after the confirmation", async () => {
         renderTab();
 
-        fireEvent.click(button("Buang draft Parfum"));
+        fireEvent.click(button("Buang draft PRF-1"));
         expect(hooks.discard).not.toHaveBeenCalled();
         expect(await screen.findByText("Draft WO yang dipilih akan dihapus.")).toBeDefined();
         fireEvent.click(await screen.findByRole("button", { name: "Buang Draft" }));
@@ -469,7 +494,7 @@ describe("prodev Rekomendasi RM, discard draft", () => {
         hooks.discard.mockRejectedValueOnce(new ApiClientError(409, "Work Order sudah disetujui"));
         const { store } = renderTab();
 
-        fireEvent.click(button("Buang draft Parfum"));
+        fireEvent.click(button("Buang draft PRF-1"));
         fireEvent.click(await screen.findByRole("button", { name: "Buang Draft" }));
 
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Work Order sudah disetujui"));
@@ -485,11 +510,11 @@ describe("prodev error toasts, non-API errors", () => {
     it("shows a generic text when the corrections save throws a plain error", async () => {
         hooks.saveCorrections.mockRejectedValueOnce(new Error(INTERNAL));
         const { store } = renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         fireEvent.click(button("Bulk koreksi"));
         const dialog = await screen.findByRole("dialog");
-        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "90" } });
+        fireEvent.change(within(dialog).getByLabelText("Target RM-A"), { target: { value: "90" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal menyimpan koreksi"));
@@ -498,7 +523,7 @@ describe("prodev error toasts, non-API errors", () => {
     it("shows a generic text when the draft Work Order save throws a plain error", async () => {
         hooks.upsert.mockRejectedValueOnce(new Error(INTERNAL));
         const { store } = renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         fireEvent.click(button("Buat Draft WO"));
         const dialog = await screen.findByRole("dialog");
@@ -511,7 +536,7 @@ describe("prodev error toasts, non-API errors", () => {
         hooks.discard.mockRejectedValueOnce(new Error(INTERNAL));
         const { store } = renderTab();
 
-        fireEvent.click(button("Buang draft Parfum"));
+        fireEvent.click(button("Buang draft PRF-1"));
         fireEvent.click(await screen.findByRole("button", { name: "Buang Draft" }));
 
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal membuang draft Work Order"));
@@ -554,7 +579,7 @@ describe("prodev finish action", () => {
 
         fireEvent.click(button("Selesai Proyeksi"));
         expect(hooks.finish).not.toHaveBeenCalled();
-        expect(await screen.findByText("FG akan berstatus ACTIVE dan masuk forecast reguler.")).toBeDefined();
+        expect(await screen.findByText("FG item akan berstatus ACTIVE dan masuk forecast reguler.")).toBeDefined();
         fireEvent.click(await screen.findByRole("button", { name: "Ya, Selesaikan" }));
 
         await waitFor(() => expect(hooks.finish.mock.calls).toEqual([[ID]]));
@@ -644,7 +669,7 @@ describe("prodev Rekomendasi RM, workflow stages (AC40, AC43, AC45)", () => {
     it("locks Buat Draft WO and the discard button once the unit is submitted, with the hint", async () => {
         hooks.signOff.data = submitted();
         renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         expect((button("Buat Draft WO") as HTMLButtonElement).disabled).toBe(true);
         expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
@@ -655,14 +680,14 @@ describe("prodev Rekomendasi RM, workflow stages (AC40, AC43, AC45)", () => {
     it("locks Bulk koreksi when the unit is released (BR22)", async () => {
         hooks.signOff.data = submitted({ stage: "DIRILIS", all_approved: true });
         renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("does not lock a DRAFT unit and shows no hint", async () => {
         renderTab();
-        await selectRows("Botol 100");
+        await selectRows("RM-A");
 
         expect((button("Buat Draft WO") as HTMLButtonElement).disabled).toBe(false);
         expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(false);

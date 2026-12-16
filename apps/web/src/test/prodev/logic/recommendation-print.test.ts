@@ -16,7 +16,7 @@ const signOff: ResponseSignOffDTO = {
     approver_sign_off: { signer_name: "Nama C", signature_url: null, signed_at: new Date("2026-12-01T03:00:00.000Z") },
 };
 const row = (patch: Partial<ResponseProdevRecommendationDTO> = {}): ResponseProdevRecommendationDTO => ({
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Botol 100", uom: "pcs", monthly_need: [],
+    item_id: "33333333-3333-4333-8333-333333333333", sku: "RM-A", name: "Botol 100", item_type: "RM", uom: "pcs", monthly_need: [],
     need_quantity: 100, safety_quantity: 10, target_quantity: 110, correction: null,
     approved_quantity: 30, recommendation_quantity: 80, work_orders: [], ...patch,
 });
@@ -36,8 +36,21 @@ describe("Prodev Recommendation print (AC34)", () => {
         expect(html).toContain("Nama C");
     });
 
-    it("escapes an RM name", () => {
-        const html = renderProdevRecommendationPrintHtml([row({ rm_name: "<script>alert(1)</script>" })], period, signOff);
+    // Elements row: Print "Rekomendasi Material" — the SKU first, "Nama Material" replaces "Nama RM" (AC13).
+    it("titles the print 'Rekomendasi Material' and heads the first columns SKU and Nama Material", () => {
+        const html = renderProdevRecommendationPrintHtml([row()], period, signOff);
+
+        expect(html).toContain("Rekomendasi Material");
+        const headers = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]);
+        // The print table adds its own "#" column first.
+        expect(headers.slice(0, 4)).toEqual(["#", "SKU", "Nama Material", "Satuan"]);
+        expect(html).not.toContain("Kode RM");
+        expect(html).not.toContain("Nama RM");
+        expect(html).toContain("RM-A");
+    });
+
+    it("escapes a material name", () => {
+        const html = renderProdevRecommendationPrintHtml([row({ name: "<script>alert(1)</script>" })], period, signOff);
 
         expect(html).not.toContain("<script>alert(1)");
         expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
@@ -53,7 +66,7 @@ describe("Prodev Recommendation print (AC34)", () => {
     it("prints the empty text for no rows and keeps the boxes", () => {
         const html = renderProdevRecommendationPrintHtml([], period, signOff);
 
-        expect(html).toContain("Belum ada rekomendasi RM.");
+        expect(html).toContain("Belum ada rekomendasi material.");
         expect(html).toContain("Nama P");
     });
 

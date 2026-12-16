@@ -9,7 +9,7 @@ interface Props {
     id: string;
 }
 
-/** Penjualan tab: the sales copied from the reference FG, per member and month (BR3). */
+/** Penjualan tab: the item issuance copied from the reference FG items, per member and month (BR6). */
 export function SalesTab({ id }: Props) {
     const { data, isLoading, isError, refetch } = useProdevSales(id);
     const members = data?.members ?? [];
@@ -23,7 +23,8 @@ export function SalesTab({ id }: Props) {
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>FG</TableHead>
+                            <TableHead>SKU</TableHead>
+                            <TableHead>Nama</TableHead>
                             {months.map(({ year, month }) => (
                                 <TableHead key={`${year}-${month}`} className="text-right">
                                     {formatLaunchPeriod(month, year)}
@@ -37,8 +38,9 @@ export function SalesTab({ id }: Props) {
                             const qtyByMonth = new Map(member.months.map((m) => [`${m.year}-${m.month}`, m.qty]));
                             const total = member.months.reduce((sum, m) => sum + m.qty, 0);
                             return (
-                                <TableRow key={member.fg_slug}>
-                                    <TableCell className="text-sm font-medium">{member.fg_name}</TableCell>
+                                <TableRow key={member.item_id}>
+                                    <TableCell className="text-sm font-bold">{member.sku}</TableCell>
+                                    <TableCell className="text-sm">{member.name}</TableCell>
                                     {months.map(({ year, month }) => (
                                         <TableCell key={`${year}-${month}`} className="text-right text-sm tabular-nums">
                                             {formatNumber(qtyByMonth.get(`${year}-${month}`) ?? null)}

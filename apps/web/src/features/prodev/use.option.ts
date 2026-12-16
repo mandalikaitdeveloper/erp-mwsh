@@ -26,7 +26,7 @@ export function useProdevReferenceMembers(groupId: string | undefined) {
     });
 }
 
-/** Loads the reference members on demand for the default gender of step 1 (BR24). It shares the preview cache. */
+/** Loads the reference members on demand for the default gender of step 1 (BR3). It shares the preview cache. */
 export function useProdevReferenceMembersLoader() {
     const queryClient = useQueryClient();
     return useCallback(
@@ -43,8 +43,8 @@ interface FgOptionRowsInput {
 }
 
 /**
- * Loads the step-2 rows on demand: one per reference member, as a new FG with a suggested code or an FG of
- * the adopted group (BR1, BR24, BR25). Never cached.
+ * Loads the step-2 rows on demand: one per reference member, as a new FG item with a suggested SKU or an FG item
+ * of the adopted group (BR2, BR4, BR5). Never cached.
  */
 export function useProdevFgOptionRowsLoader() {
     const queryClient = useQueryClient();
@@ -74,18 +74,19 @@ export function useProdevAdoptableGroups(search: string, enabled: boolean) {
     });
 }
 
-export function useProdevRmOptions(search: string) {
+/** Step 3 material combobox: the items that the item recipe accepts as a component (BR7). */
+export function useProdevComponentOptions(search: string) {
     return useQuery({
-        ...optionQueries.rmOptions({ page: 1, take: PICKER_TAKE, search: searchParam(search) }),
+        ...optionQueries.componentOptions({ page: 1, take: PICKER_TAKE, search: searchParam(search) }),
         staleTime: 30_000,
     });
 }
 
-/** Loads the BOM of a reference FG on demand (step 3 copy). A repeat call for one FG reads the cache. */
-export function useProdevReferenceBomLoader() {
+/** Loads the recipe of a reference FG item on demand (step 3 copy). A repeat call for one item reads the cache. */
+export function useProdevReferenceRecipeLoader() {
     const queryClient = useQueryClient();
     return useCallback(
-        (fgSlug: string) => queryClient.query({ ...optionQueries.referenceBom(fgSlug), staleTime: 30_000 }),
+        (itemId: string) => queryClient.query({ ...optionQueries.referenceRecipe(itemId), staleTime: 30_000 }),
         [queryClient],
     );
 }

@@ -2,10 +2,10 @@ import { queryOptions } from "@tanstack/react-query";
 import * as optionService from "./option.service";
 import type {
     QueryProdevAdoptableGroupDTO,
+    QueryProdevComponentOptionDTO,
     QueryProdevFgOptionDTO,
     QueryProdevReferenceGroupDTO,
     QueryProdevReferenceMemberDTO,
-    QueryProdevRmOptionDTO,
 } from "@erp/shared/prodev/options.schema";
 
 export const PRODEV_OPTION_KEY = "prodev.option";
@@ -31,14 +31,14 @@ export const optionQueries = {
             queryKey: [PRODEV_OPTION_KEY, "reference-members", groupId, params] as const,
             queryFn: () => optionService.referenceMembers(groupId, params),
         }),
-    referenceBom: (fgSlug: string) =>
+    referenceRecipe: (itemId: string) =>
         queryOptions({
-            queryKey: [PRODEV_OPTION_KEY, "reference-bom", fgSlug] as const,
-            queryFn: () => optionService.referenceBom(fgSlug),
+            queryKey: [PRODEV_OPTION_KEY, "reference-recipe", itemId] as const,
+            queryFn: () => optionService.referenceRecipe(itemId),
         }),
-    rmOptions: (params: QueryProdevRmOptionDTO) =>
+    componentOptions: (params: QueryProdevComponentOptionDTO) =>
         queryOptions({
-            queryKey: [PRODEV_OPTION_KEY, "rm-options", params] as const,
-            queryFn: () => optionService.rmOptions(params),
+            queryKey: [PRODEV_OPTION_KEY, "component-options", params] as const,
+            queryFn: () => optionService.componentOptions(params),
         }),
 };

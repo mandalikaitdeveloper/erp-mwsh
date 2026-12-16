@@ -15,45 +15,53 @@ interface Props {
     onAdd: (member: ProjectionFormMember) => void;
 }
 
-/** "+ Tambah FG baru": a new FG with the code the user types and the reference FG the user picks (BR1, BR2, BR24). */
+/** "+ Tambah FG baru": a new FG item with the SKU the user types and the reference FG item the user picks (BR2, BR4). */
 export function AddFgRow({ referenceMembers, full, onAdd }: Props) {
-    const [code, setCode] = useState("");
-    const [referenceSlug, setReferenceSlug] = useState("");
+    const [sku, setSku] = useState("");
+    const [referenceItemId, setReferenceItemId] = useState("");
 
     const referenceOptions: Option[] = referenceMembers.map((member) => ({
-        value: member.fg_slug,
+        value: member.item_id,
         label: referenceOptionLabel(member),
     }));
-    const reference = referenceMembers.find((member) => member.fg_slug === referenceSlug);
-    const canAdd = !full && code.trim() !== "" && reference !== undefined;
+    const reference = referenceMembers.find((member) => member.item_id === referenceItemId);
+    const canAdd = !full && sku.trim() !== "" && reference !== undefined;
 
     const add = () => {
         if (!canAdd || !reference) return;
-        onAdd(newFgMember(code, { fg_slug: reference.fg_slug, fg_code: reference.fg_code, fg_name: reference.fg_name, role: reference.role }));
-        setCode("");
-        setReferenceSlug("");
+        onAdd(
+            newFgMember(sku, {
+                item_id: reference.item_id,
+                sku: reference.sku,
+                name: reference.name,
+                role: reference.role,
+                size: reference.size ?? null,
+            }),
+        );
+        setSku("");
+        setReferenceItemId("");
     };
 
     return (
         <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-3">
             <div className="flex flex-col gap-2 md:flex-row md:items-center">
                 <Input
-                    value={code}
-                    aria-label="Kode FG baru tambahan"
-                    placeholder="Kode FG baru"
+                    value={sku}
+                    aria-label="SKU FG baru tambahan"
+                    placeholder="SKU FG baru"
                     maxLength={100}
                     disabled={full}
                     className="h-9 md:max-w-56"
-                    onChange={(event) => setCode(event.target.value)}
+                    onChange={(event) => setSku(event.target.value)}
                 />
                 <SelectFilter
-                    value={referenceSlug}
+                    value={referenceItemId}
                     options={referenceOptions}
                     placeholder="FG referensi"
                     aria-label="FG referensi untuk FG baru tambahan"
                     disabled={full}
                     canSearching
-                    onChange={(value) => setReferenceSlug(String(value))}
+                    onChange={(value) => setReferenceItemId(String(value))}
                 />
                 <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={!canAdd} onClick={add}>
                     <Plus className="mr-1 size-4" aria-hidden="true" /> Tambah FG baru

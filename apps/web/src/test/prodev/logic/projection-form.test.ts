@@ -15,8 +15,9 @@ import {
     newFgMember,
     projectionToFormValues,
     ProjectionFormSchema,
+    recipeLinesToFormLines,
     stepOfPath,
-    suggestCode,
+    suggestSku,
     toProjectionRequest,
     toProjectionUpdateRequest,
     type ProjectionFormMember,
@@ -25,27 +26,41 @@ import {
 
 const REF_GROUP = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
 const ADOPT_GROUP = "5c2f7a10-3d4e-4b6f-9a1c-7e8d9f0a1b2c";
+const gid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const REF_110 = gid(110);
+const REF_2 = gid(2);
+const REF_10 = gid(10);
+const ITEM_V2E = gid(30);
+const ITEM_PU120E = gid(40);
+const COMPONENT_A = gid(900);
+const UNIT_KG = { unit_id: 1, name: "KG", ratio: { n: "1", d: "1" } };
+const UNIT_PCS = { unit_id: 4, name: "PCS", ratio: { n: "1", d: "232" } };
 
 const line = (overrides: Partial<ProjectionFormMember["bom"][number]> = {}) => ({
-    rm_slug: "rm-a",
-    rm_name: "RM A",
+    component_item_id: COMPONENT_A,
+    component_sku: "KA",
+    component_name: "Karton A",
+    component_unit: "KG",
+    unit_options: [UNIT_KG, UNIT_PCS],
     quantity: 2,
+    unit_id: null,
     use_size_calc: false,
     ...overrides,
 });
 
-/** A new FG row: no slug yet, the code comes from the reference code and the abbreviation. */
+/** A new FG item row: no item id yet, the SKU comes from the reference SKU and the abbreviation. */
 function newRow(overrides: Partial<ProjectionFormMember> = {}): ProjectionFormMember {
     return {
         kind: "NEW_FG",
-        reference_fg_slug: "ref-110",
-        reference_fg_code: "PW110E-HOL",
-        reference_fg_name: "HOLY SWEET 110",
+        reference_item_id: REF_110,
+        reference_sku: "PW110E-HOL",
+        reference_name: "HOLY SWEET 110",
+        reference_size: 110,
         role: "MAIN_BOTTLE",
-        fg_slug: "",
-        fg_code: "PW110E-MAG",
-        fg_name: "",
-        code_edited: false,
+        item_id: "",
+        sku: "PW110E-MAG",
+        name: "",
+        sku_edited: false,
         included: true,
         is_extra: false,
         is_manual: false,
@@ -55,17 +70,18 @@ function newRow(overrides: Partial<ProjectionFormMember> = {}): ProjectionFormMe
     };
 }
 
-/** An FG of the adopted group. */
+/** An FG item of the adopted group. */
 function adoptedRow(overrides: Partial<ProjectionFormMember> = {}): ProjectionFormMember {
     return newRow({
         kind: "ADOPTED",
-        reference_fg_slug: "ref-2",
-        reference_fg_code: "V2E-HOL",
-        reference_fg_name: "HOLY SWEET 2",
+        reference_item_id: REF_2,
+        reference_sku: "V2E-HOL",
+        reference_name: "HOLY SWEET 2",
+        reference_size: null,
         role: "VIAL",
-        fg_slug: "v2e-mag",
-        fg_code: "V2E-MAG",
-        fg_name: "MAGNETISM",
+        item_id: ITEM_V2E,
+        sku: "V2E-MAG",
+        name: "MAGNETISM",
         ...overrides,
     });
 }
@@ -118,38 +134,38 @@ describe("emptyProjectionFormValues", () => {
     });
 });
 
-describe("suggestCode (BR24)", () => {
-    it("keeps the reference code up to its first dash and adds the abbreviation", () => {
-        expect(suggestCode("PW110E-HOL", "MAG")).toBe("PW110E-MAG");
-        expect(suggestCode("A10M-HOL-X", " MGB ")).toBe("A10M-MGB");
+describe("suggestSku (BR4, AC6)", () => {
+    it("keeps the reference SKU up to its first dash and adds the abbreviation", () => {
+        expect(suggestSku("PW110E-HOL", "MAG")).toBe("PW110E-MAG");
+        expect(suggestSku("A10M-HOL-X", " MGB ")).toBe("A10M-MGB");
     });
 
-    it("uses a reference code without a dash whole", () => {
-        expect(suggestCode("15GL", "MAG")).toBe("15GL-MAG");
+    it("uses a reference SKU without a dash whole", () => {
+        expect(suggestSku("DIFFUSER", "MAG")).toBe("DIFFUSER-MAG");
     });
 });
 
-describe("applyAbbreviation (BR24)", () => {
-    it("suggests the code again for a new FG row the user did not edit", () => {
+describe("applyAbbreviation (BR4)", () => {
+    it("suggests the SKU again for a new FG row the user did not edit", () => {
         const [row] = applyAbbreviation([newRow()], "MGB");
-        expect(row?.fg_code).toBe("PW110E-MGB");
+        expect(row?.sku).toBe("PW110E-MGB");
     });
 
-    it("keeps an edited code, a saved member, an adopted FG, and a row without a reference code", () => {
+    it("keeps an edited SKU, a saved member, an adopted FG item, and a row without a reference SKU", () => {
         const rows = applyAbbreviation(
             [
-                newRow({ fg_code: "PW110E-SPECIAL", code_edited: true }),
-                newRow({ fg_slug: "pw110e-mag", fg_code: "PW110E-MAG" }),
+                newRow({ sku: "PW110E-SPECIAL", sku_edited: true }),
+                newRow({ item_id: gid(50), sku: "PW110E-MAG" }),
                 adoptedRow(),
-                newRow({ reference_fg_code: null, fg_code: "X-MAG" }),
+                newRow({ reference_sku: null, sku: "X-MAG" }),
             ],
             "MGB",
         );
-        expect(rows.map((row) => row.fg_code)).toEqual(["PW110E-SPECIAL", "PW110E-MAG", "V2E-MAG", "X-MAG"]);
+        expect(rows.map((row) => row.sku)).toEqual(["PW110E-SPECIAL", "PW110E-MAG", "V2E-MAG", "X-MAG"]);
     });
 });
 
-describe("defaultGender (BR24)", () => {
+describe("defaultGender (BR3)", () => {
     it("takes the gender of most reference members", () => {
         expect(defaultGender(["WOMEN", "MEN", "WOMEN"])).toBe("WOMEN");
     });
@@ -161,52 +177,62 @@ describe("defaultGender (BR24)", () => {
 });
 
 describe("fgOptionRowsToMembers (step 2 rows)", () => {
-    const newFgRow = (slug: string, code: string): ResponseProdevFgOptionRowDTO => ({
+    const newFgRow = (id: string, sku: string, size: number | null = 110): ResponseProdevFgOptionRowDTO => ({
         kind: "NEW_FG",
-        reference_fg_slug: slug,
-        reference_fg_code: `${code}-HOL`,
-        reference_fg_name: `HOLY ${code}`,
+        reference_item_id: id,
+        reference_sku: `${sku}-HOL`,
+        reference_name: `HOLY ${sku}`,
         reference_role: "MAIN_BOTTLE",
+        reference_size: size,
         fg: null,
-        suggested_code: `${code}-MAG`,
+        suggested_sku: `${sku}-MAG`,
         is_extra: false,
     });
-    const adopted = (slug: string, reference: string | null): ResponseProdevFgOptionRowDTO => ({
+    const adopted = (id: string, reference: string | null): ResponseProdevFgOptionRowDTO => ({
         kind: "ADOPTED",
-        reference_fg_slug: reference,
-        reference_fg_code: reference ? "A10M-HOL" : null,
-        reference_fg_name: reference ? "HOLY 10" : null,
+        reference_item_id: reference,
+        reference_sku: reference ? "A10M-HOL" : null,
+        reference_name: reference ? "HOLY 10" : null,
         reference_role: reference ? "ATOMIZER" : null,
-        fg: { fg_slug: slug, fg_code: slug.toUpperCase(), fg_name: "MAGNETISM", suggested_role: "ATOMIZER" },
-        suggested_code: null,
+        fg: { item_id: id, sku: `SKU-${id.slice(-3)}`, name: "MAGNETISM", suggested_role: "ATOMIZER" },
+        suggested_sku: null,
         is_extra: false,
     });
 
-    it("makes a new FG row with the suggested code and an adopted row with its FG", () => {
+    it("makes a new FG row with the suggested SKU and size, and an adopted row with its FG item", () => {
         const [fresh, kept, unmatched] = fgOptionRowsToMembers([
-            newFgRow("ref-110", "PW110E"),
-            adopted("a10m-mag", "ref-10"),
-            adopted("v2e-mag", null),
+            newFgRow(REF_110, "PW110E"),
+            adopted(gid(51), REF_10),
+            adopted(gid(52), null),
         ]);
 
         expect(fresh).toMatchObject({
             kind: "NEW_FG",
-            reference_fg_slug: "ref-110",
-            reference_fg_code: "PW110E-HOL",
+            reference_item_id: REF_110,
+            reference_sku: "PW110E-HOL",
+            reference_size: 110,
             role: "MAIN_BOTTLE",
-            fg_slug: "",
-            fg_code: "PW110E-MAG",
-            code_edited: false,
+            item_id: "",
+            sku: "PW110E-MAG",
+            sku_edited: false,
             included: true,
         });
-        expect(kept).toMatchObject({ kind: "ADOPTED", reference_fg_slug: "ref-10", fg_slug: "a10m-mag", role: "ATOMIZER", included: true });
-        // AC29: an adopted FG without a role match waits for a reference pick.
-        expect(unmatched).toMatchObject({ kind: "ADOPTED", reference_fg_slug: "", reference_fg_code: null, reference_fg_name: "" });
+        expect(kept).toMatchObject({ kind: "ADOPTED", reference_item_id: REF_10, item_id: gid(51), role: "ATOMIZER", included: true });
+        // An adopted FG item without a role match waits for a reference pick.
+        expect(unmatched).toMatchObject({ kind: "ADOPTED", reference_item_id: "", reference_sku: null, reference_name: "" });
     });
 
-    it("turns new FG rows on in reference order while slots remain (AC31)", () => {
-        const group = Array.from({ length: 18 }, (_, i) => adopted(`fg-${i}`, `ref-a${i}`));
-        const fresh = ["A", "B", "C", "D"].map((code) => newFgRow(`ref-${code}`, code));
+    it("keeps a missing reference size as null", () => {
+        // The server may omit the additive field: build the row without the key.
+        const { reference_size: _omitted, ...withoutSize } = newFgRow(REF_110, "PW110E") as Extract<ResponseProdevFgOptionRowDTO, { kind: "NEW_FG" }>; // reason: narrow the union to read the key
+        const [fresh] = fgOptionRowsToMembers([withoutSize]);
+
+        expect(fresh?.reference_size).toBeNull();
+    });
+
+    it("turns new FG rows on in reference order while slots remain", () => {
+        const group = Array.from({ length: 18 }, (_, i) => adopted(gid(200 + i), gid(300 + i)));
+        const fresh = ["A", "B", "C", "D"].map((sku, i) => newFgRow(gid(400 + i), sku));
 
         const members = fgOptionRowsToMembers([...fresh, ...group]);
 
@@ -216,28 +242,94 @@ describe("fgOptionRowsToMembers (step 2 rows)", () => {
 });
 
 describe("newFgMember (Tambah FG baru)", () => {
-    it("builds an included manual new FG row with the typed code and the picked reference FG", () => {
-        const added = newFgMember(" A10M-MAG ", { fg_slug: "ref-10", fg_code: "A10M-HOL", fg_name: "HOLY 10", role: "ATOMIZER" });
+    it("builds an included manual new FG row with the typed SKU and the picked reference item", () => {
+        const added = newFgMember(" A10M-MAG ", {
+            item_id: REF_10,
+            sku: "A10M-HOL",
+            name: "HOLY 10",
+            role: "ATOMIZER",
+            size: 10,
+        });
 
         expect(added).toMatchObject({
             kind: "NEW_FG",
-            reference_fg_slug: "ref-10",
-            reference_fg_code: "A10M-HOL",
+            reference_item_id: REF_10,
+            reference_sku: "A10M-HOL",
+            reference_size: 10,
             role: "ATOMIZER",
-            fg_slug: "",
-            fg_code: "A10M-MAG",
-            code_edited: true,
+            item_id: "",
+            sku: "A10M-MAG",
+            sku_edited: true,
             included: true,
             is_manual: true,
             bom: [],
         });
     });
+
+    it("keeps a missing size as null", () => {
+        expect(newFgMember("A-MAG", { item_id: REF_10, sku: "A-HOL", name: "A", role: null }).reference_size).toBeNull();
+    });
 });
 
 describe("memberKey", () => {
-    it("names a row by its FG slug, or by its code while the FG is new", () => {
-        expect(memberKey(adoptedRow())).toBe("v2e-mag");
+    it("names a row by its item id, or by its SKU while the FG item is new", () => {
+        expect(memberKey(adoptedRow())).toBe(ITEM_V2E);
         expect(memberKey(newRow())).toBe("new:PW110E-MAG");
+    });
+});
+
+describe("recipeLinesToFormLines (AC10)", () => {
+    it("keeps the unit, the unit list, and 'Hitung per ukuran' of each recipe line", () => {
+        const lines = recipeLinesToFormLines([
+            {
+                component_item_id: COMPONENT_A,
+                component_sku: "KA",
+                component_name: "Karton A",
+                component_unit: "KG",
+                component_type: "RM",
+                quantity: 1,
+                unit_id: 4,
+                unit: "PCS",
+                use_size_calc: true,
+                valid: true,
+                invalid_reason: null,
+                unit_options: [UNIT_KG, UNIT_PCS],
+            },
+            {
+                component_item_id: gid(901),
+                component_sku: "BTL",
+                component_name: "Botol",
+                component_unit: "PCS",
+                component_type: "RM",
+                quantity: 1,
+                use_size_calc: false,
+                valid: true,
+                invalid_reason: null,
+            },
+        ]);
+
+        expect(lines).toEqual([
+            {
+                component_item_id: COMPONENT_A,
+                component_sku: "KA",
+                component_name: "Karton A",
+                component_unit: "KG",
+                unit_options: [UNIT_KG, UNIT_PCS],
+                quantity: 1,
+                unit_id: 4,
+                use_size_calc: true,
+            },
+            {
+                component_item_id: gid(901),
+                component_sku: "BTL",
+                component_name: "Botol",
+                component_unit: "PCS",
+                unit_options: [],
+                quantity: 1,
+                unit_id: null,
+                use_size_calc: false,
+            },
+        ]);
     });
 });
 
@@ -257,17 +349,17 @@ describe("ProjectionFormSchema", () => {
         expect(messagesAt(values({ launch_month: 0 }), "launch_month")).toEqual(["Bulan launching 1-12"]);
     });
 
-    it("lets an adoption without a new FG keep the abbreviation empty, and needs it for a new FG (FS09)", () => {
+    it("lets an adoption without a new FG keep the abbreviation empty, and needs it for a new FG", () => {
         const adoption = (members: ProjectionFormMember[]) =>
             values({ group_mode: "ADOPT", group_name: "", adopt_group_id: ADOPT_GROUP, abbreviation: "", members });
 
-        expect(messagesAt(adoption([adoptedRow(), newRow({ fg_slug: "pw110e-mag" })]), "abbreviation")).toEqual([]);
+        expect(messagesAt(adoption([adoptedRow(), newRow({ item_id: gid(60) })]), "abbreviation")).toEqual([]);
         expect(messagesAt(adoption([adoptedRow(), newRow({ included: false })]), "abbreviation")).toEqual([]);
         expect(messagesAt(adoption([adoptedRow(), newRow()]), "abbreviation")).toEqual(["CODE wajib diisi"]);
-        // No rows yet: `fg-options` suggests the codes from the abbreviation.
+        // No rows yet: `fg-options` suggests the SKUs from the abbreviation.
         expect(messagesAt(adoption([]), "abbreviation")).toEqual(["CODE wajib diisi"]);
-        // A new group sends the abbreviation in the body (contract `f9fa918b`).
-        expect(messagesAt(values({ abbreviation: "", members: [newRow({ fg_slug: "pw110e-mag" })] }), "abbreviation")).toEqual([
+        // A new group sends the abbreviation in the body.
+        expect(messagesAt(values({ abbreviation: "", members: [newRow({ item_id: gid(60) })] }), "abbreviation")).toEqual([
             "CODE wajib diisi",
         ]);
         // A typed abbreviation still follows the FG code rule.
@@ -284,20 +376,20 @@ describe("ProjectionFormSchema", () => {
         expect(messagesAt(values({ group_mode: "ADOPT", group_name: "", adopt_group_id: ADOPT_GROUP }), "group_name")).toEqual([]);
     });
 
-    it("checks the code of a new FG with the FG code rule (BR24)", () => {
-        expect(messagesAt(values({ members: [newRow({ fg_code: "" })] }), "members.0.fg_code")).toEqual(["CODE wajib diisi"]);
-        expect(messagesAt(values({ members: [newRow({ fg_code: "-X" })] }), "members.0.fg_code")).toHaveLength(1);
+    it("checks the SKU of a new FG item with the item SKU rule (BR4)", () => {
+        expect(messagesAt(values({ members: [newRow({ sku: "" })] }), "members.0.sku")).toEqual(["SKU wajib diisi"]);
+        expect(messagesAt(values({ members: [newRow({ sku: "-X" })] }), "members.0.sku")).toHaveLength(1);
     });
 
-    it("refuses two rows with one code, on every row that shares it (BR24)", () => {
-        const input = values({ members: [newRow(), newRow({ reference_fg_slug: "ref-2" }), newRow({ fg_code: "V2E-MAG" })] });
+    it("refuses two rows with one SKU, on every row that shares it (BR4)", () => {
+        const input = values({ members: [newRow(), newRow({ reference_item_id: REF_2 }), newRow({ sku: "V2E-MAG" })] });
 
-        expect(messagesAt(input, "members.0.fg_code")).toEqual(["Kode FG sama dengan baris lain"]);
-        expect(messagesAt(input, "members.1.fg_code")).toEqual(["Kode FG sama dengan baris lain"]);
-        expect(messagesAt(input, "members.2.fg_code")).toEqual([]);
+        expect(messagesAt(input, "members.0.sku")).toEqual(["SKU sama dengan baris lain"]);
+        expect(messagesAt(input, "members.1.sku")).toEqual(["SKU sama dengan baris lain"]);
+        expect(messagesAt(input, "members.2.sku")).toEqual([]);
     });
 
-    it("lets a skipped row hold the same code without an error", () => {
+    it("lets a skipped row hold the same SKU without an error", () => {
         const input = values({ members: [newRow(), newRow({ included: false, bom: [] })] });
 
         expect(ProjectionFormSchema.safeParse(input).success).toBe(true);
@@ -307,34 +399,40 @@ describe("ProjectionFormSchema", () => {
         expect(messagesAt(values({ members: [newRow({ included: false })] }), "members")).toEqual(["Minimal 1 FG ikut"]);
     });
 
-    it("needs a reference FG on an adopted row without a role match (AC29)", () => {
-        const input = values({ members: [adoptedRow({ reference_fg_slug: "", reference_fg_name: "" })] });
+    it("needs a reference item on an adopted row without a role match", () => {
+        const input = values({ members: [adoptedRow({ reference_item_id: "", reference_name: "" })] });
 
-        expect(messagesAt(input, "members.0.reference_fg_slug")).toEqual(["Pilih FG referensi"]);
+        expect(messagesAt(input, "members.0.reference_item_id")).toEqual(["Pilih FG referensi"]);
     });
 
-    it("limits the members to 20, adopted and new FG together (AC31)", () => {
+    it("limits the members to 20, adopted and new FG items together", () => {
         const many = [
-            ...Array.from({ length: 11 }, (_, i) => adoptedRow({ fg_slug: `fg-${i}`, fg_code: `FG${i}-MAG` })),
-            ...Array.from({ length: 10 }, (_, i) => newRow({ fg_code: `NEW${i}-MAG` })),
+            ...Array.from({ length: 11 }, (_, i) => adoptedRow({ item_id: gid(500 + i), sku: `FG${i}-MAG` })),
+            ...Array.from({ length: 10 }, (_, i) => newRow({ sku: `NEW${i}-MAG` })),
         ];
 
         expect(messagesAt(values({ members: many }), "members")).toContain("Maksimal 20 FG per Proyeksi");
     });
 
     it("needs a BOM line on an included row, and ignores the BOM of a skipped row", () => {
-        expect(messagesAt(values({ members: [newRow({ bom: [] })] }), "members.0.bom")).toEqual(["BOM minimal punya 1 bahan baku"]);
+        expect(messagesAt(values({ members: [newRow({ bom: [] })] }), "members.0.bom")).toEqual(["BOM minimal punya 1 bahan"]);
         expect(
             ProjectionFormSchema.safeParse(
-                values({ members: [newRow(), newRow({ fg_code: "B-MAG", included: false, bom: [line({ rm_slug: "", quantity: 0 })] })] }),
+                values({ members: [newRow(), newRow({ sku: "B-MAG", included: false, bom: [line({ component_item_id: "", quantity: 0 })] })] }),
             ).success,
         ).toBe(true);
     });
 
-    it("checks each BOM line with the shared Recipe rules", () => {
-        const input = values({ members: [newRow({ bom: [line(), line({ rm_slug: "" }), line({ quantity: 0 })] })] });
+    it("limits a member BOM to 100 lines (ID7)", () => {
+        const lines = Array.from({ length: 101 }, (_, i) => line({ component_item_id: gid(1000 + i) }));
 
-        expect(messagesAt(input, "members.0.bom.1.rm_slug")).toEqual(["RM tidak valid"]);
+        expect(messagesAt(values({ members: [newRow({ bom: lines })] }), "members.0.bom")).toEqual(["BOM maksimal 100 bahan per FG"]);
+    });
+
+    it("checks each BOM line with the shared item recipe line rules", () => {
+        const input = values({ members: [newRow({ bom: [line(), line({ component_item_id: "" }), line({ quantity: 0 })] })] });
+
+        expect(messagesAt(input, "members.0.bom.1.component_item_id")).toEqual(["Bahan tidak valid"]);
         expect(messagesAt(input, "members.0.bom.2.quantity")).toEqual(["Kuantitas minimal 0.000001"]);
     });
 });
@@ -345,8 +443,8 @@ describe("stepOfPath and isStepValid (Lanjut gate)", () => {
             expect(stepOfPath(head)).toBe(0);
         }
         expect(stepOfPath("members")).toBe(1);
-        expect(stepOfPath("members.2.fg_code")).toBe(1);
-        expect(stepOfPath("members.2.reference_fg_slug")).toBe(1);
+        expect(stepOfPath("members.2.sku")).toBe(1);
+        expect(stepOfPath("members.2.reference_item_id")).toBe(1);
         expect(stepOfPath("members.2.bom")).toBe(2);
         expect(stepOfPath("members.2.bom.1.quantity")).toBe(2);
         expect(stepOfPath("launch_month")).toBe(3);
@@ -378,16 +476,16 @@ describe("membersRootMessages", () => {
     });
 });
 
-describe("toProjectionRequest", () => {
-    it("sends a new group, a code for a new FG, an FG slug for an adopted FG, and leaves skipped rows out", () => {
+describe("toProjectionRequest (FF02)", () => {
+    it("sends a new group, a SKU for a new FG item, an item id for an adopted FG item, and leaves skipped rows out", () => {
         const input = values({
             group_name: "  Magnetism Baru  ",
             abbreviation: " MAG ",
             gender: "WOMEN",
             members: [
-                newRow({ fg_code: " PW110E-MAG " }),
-                newRow({ fg_code: "V2E-MAG", included: false, bom: [] }),
-                adoptedRow({ bom: [line({ quantity: 0.5, use_size_calc: true })] }),
+                newRow({ sku: " PW110E-MAG " }),
+                newRow({ sku: "V2E-MAG", included: false, bom: [] }),
+                adoptedRow({ bom: [line({ quantity: 0.5, use_size_calc: true, unit_id: 4 })] }),
             ],
         });
 
@@ -400,14 +498,22 @@ describe("toProjectionRequest", () => {
             launch_year: 2027,
             horizon: 3,
             members: [
-                { code: "PW110E-MAG", reference_fg_slug: "ref-110", bom: [{ rm_slug: "rm-a", quantity: 2, use_size_calc: false }] },
-                { fg_slug: "v2e-mag", reference_fg_slug: "ref-2", bom: [{ rm_slug: "rm-a", quantity: 0.5, use_size_calc: true }] },
+                {
+                    sku: "PW110E-MAG",
+                    reference_item_id: REF_110,
+                    bom: [{ component_item_id: COMPONENT_A, quantity: 2, unit_id: null, use_size_calc: false }],
+                },
+                {
+                    item_id: ITEM_V2E,
+                    reference_item_id: REF_2,
+                    bom: [{ component_item_id: COMPONENT_A, quantity: 0.5, unit_id: 4, use_size_calc: true }],
+                },
             ],
         });
         expect(RequestProdevProjectionSchema.safeParse(body).success).toBe(true);
     });
 
-    it("sends the group id and the step-1 gender for an adoption (BR23)", () => {
+    it("sends the group id and the step-1 gender for an adoption (BR3)", () => {
         const body = toProjectionRequest(
             values({ group_mode: "ADOPT", adopt_group_id: ADOPT_GROUP, abbreviation: "", gender: "MEN", members: [adoptedRow()] }),
         );
@@ -416,10 +522,23 @@ describe("toProjectionRequest", () => {
         expect(RequestProdevProjectionSchema.safeParse(body).success).toBe(true);
     });
 
-    it("sends a saved new FG by its slug, since it exists now (BR26)", () => {
-        const body = toProjectionRequest(values({ members: [newRow({ fg_slug: "pw110e-mag" })] }));
+    it("sends a saved new FG item by its item id, since it exists now (BR17)", () => {
+        const body = toProjectionRequest(values({ members: [newRow({ item_id: ITEM_PU120E })] }));
 
-        expect(body.members).toEqual([{ fg_slug: "pw110e-mag", reference_fg_slug: "ref-110", bom: [{ rm_slug: "rm-a", quantity: 2, use_size_calc: false }] }]);
+        expect(body.members).toEqual([
+            {
+                item_id: ITEM_PU120E,
+                reference_item_id: REF_110,
+                bom: [{ component_item_id: COMPONENT_A, quantity: 2, unit_id: null, use_size_calc: false }],
+            },
+        ]);
+    });
+
+    it("never sends a copied attribute of a new member (AB1)", () => {
+        const body = toProjectionRequest(values());
+        const [member] = body.members;
+
+        expect(Object.keys(member ?? {}).sort()).toEqual(["bom", "reference_item_id", "sku"]);
     });
 
     it("adds the version for an edit", () => {
@@ -427,19 +546,19 @@ describe("toProjectionRequest", () => {
     });
 
     it("lists the form index of each submitted member", () => {
-        const input = values({ members: [newRow({ included: false }), newRow({ fg_code: "B-MAG" }), adoptedRow()] });
+        const input = values({ members: [newRow({ included: false }), newRow({ sku: "B-MAG" }), adoptedRow()] });
 
         expect(includedMemberIndexes(input)).toEqual([1, 2]);
     });
 });
 
 describe("mapServerPath", () => {
-    const input = values({ members: [newRow({ included: false }), newRow({ fg_code: "B-MAG" }), adoptedRow()] });
+    const input = values({ members: [newRow({ included: false }), newRow({ sku: "B-MAG" }), adoptedRow()] });
 
-    it("maps a submitted member index back to its form row, and a code to the code input", () => {
+    it("maps a submitted member index back to its form row, and a SKU to the SKU input", () => {
         expect(mapServerPath(input, "members.1.bom.0.quantity")).toBe("members.2.bom.0.quantity");
-        expect(mapServerPath(input, ["members", 0, "code"])).toBe("members.1.fg_code");
-        expect(mapServerPath(input, ["members", 1, "fg_slug"])).toBe("members.2.fg_slug");
+        expect(mapServerPath(input, ["members", 0, "sku"])).toBe("members.1.sku");
+        expect(mapServerPath(input, ["members", 1, "item_id"])).toBe("members.2.item_id");
     });
 
     it("maps a group field to its step-1 field and keeps a period field", () => {
@@ -453,7 +572,7 @@ describe("mapServerPath", () => {
     it("returns null for a path that has no form field", () => {
         expect(mapServerPath(input, "version")).toBeNull();
         expect(mapServerPath(input, "group")).toBeNull();
-        expect(mapServerPath(input, "members.9.code")).toBeNull();
+        expect(mapServerPath(input, "members.9.sku")).toBeNull();
         expect(mapServerPath(input, "")).toBeNull();
     });
 });
@@ -469,23 +588,23 @@ describe("projectionToFormValues (edit)", () => {
         horizon: 3,
         members: [
             {
-                fg_slug: "pu120e-mag",
-                fg_code: "PU120E-MAG",
-                fg_name: "MAGNETISM",
+                item_id: ITEM_PU120E,
+                sku: "PU120E-MAG",
+                name: "MAGNETISM",
                 role: "MAIN_BOTTLE",
-                reference_fg_slug: "ref-110",
-                reference_fg_code: "PW110E-HOL",
-                reference_fg_name: "HOLY 110",
+                reference_item_id: REF_110,
+                reference_sku: "PW110E-HOL",
+                reference_name: "HOLY 110",
                 fg_created: false,
             },
             {
-                fg_slug: "v2e-mag",
-                fg_code: "V2E-MAG",
-                fg_name: "MAGNETISM",
+                item_id: ITEM_V2E,
+                sku: "V2E-MAG",
+                name: "MAGNETISM",
                 role: "VIAL",
-                reference_fg_slug: "ref-2",
-                reference_fg_code: null,
-                reference_fg_name: "HOLY 2",
+                reference_item_id: REF_2,
+                reference_sku: "V2E-HOL",
+                reference_name: "HOLY 2",
                 fg_created: true,
             },
         ],
@@ -495,10 +614,25 @@ describe("projectionToFormValues (edit)", () => {
     const bom: ResponseProdevBomDTO = {
         members: [
             {
-                fg_slug: "pu120e-mag",
-                fg_code: "PU120E-MAG",
-                fg_name: "MAGNETISM",
-                items: [{ rm_slug: "rm-a", rm_name: "RM A", rm_barcode: null, rm_unit: "g", quantity: 2.5, use_size_calc: true }],
+                item_id: ITEM_PU120E,
+                sku: "PU120E-MAG",
+                name: "MAGNETISM",
+                items: [
+                    {
+                        component_item_id: COMPONENT_A,
+                        component_sku: "KA",
+                        component_name: "Karton A",
+                        component_unit: "KG",
+                        component_type: "RM",
+                        quantity: 2.5,
+                        unit_id: 4,
+                        unit: "PCS",
+                        use_size_calc: true,
+                        valid: true,
+                        invalid_reason: null,
+                        unit_options: [UNIT_KG, UNIT_PCS],
+                    },
+                ],
             },
         ],
     };
@@ -507,11 +641,20 @@ describe("projectionToFormValues (edit)", () => {
         const result = projectionToFormValues(projection, bom);
 
         expect([result.group_mode, result.adopt_group_id, result.adopt_group_name]).toEqual(["ADOPT", ADOPT_GROUP, "MAGNETISM"]);
-        expect(result.members.map((m) => [m.kind, m.fg_slug, m.fg_code, m.included, m.bom.length])).toEqual([
-            ["ADOPTED", "pu120e-mag", "PU120E-MAG", true, 1],
-            ["NEW_FG", "v2e-mag", "V2E-MAG", true, 0],
+        expect(result.members.map((m) => [m.kind, m.item_id, m.sku, m.included, m.bom.length])).toEqual([
+            ["ADOPTED", ITEM_PU120E, "PU120E-MAG", true, 1],
+            ["NEW_FG", ITEM_V2E, "V2E-MAG", true, 0],
         ]);
-        expect(result.members[0]?.bom[0]).toEqual({ rm_slug: "rm-a", rm_name: "RM A", quantity: 2.5, use_size_calc: true });
+        expect(result.members[0]?.bom[0]).toEqual({
+            component_item_id: COMPONENT_A,
+            component_sku: "KA",
+            component_name: "Karton A",
+            component_unit: "KG",
+            unit_options: [UNIT_KG, UNIT_PCS],
+            quantity: 2.5,
+            unit_id: 4,
+            use_size_calc: true,
+        });
         expect(ProjectionFormSchema.safeParse({ ...result, members: result.members.slice(0, 1) }).success).toBe(true);
     });
 

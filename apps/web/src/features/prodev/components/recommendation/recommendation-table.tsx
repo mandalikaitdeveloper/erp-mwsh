@@ -14,13 +14,13 @@ interface Props {
     /** The unit is submitted or released: the discard button is disabled (BR22). */
     locked: boolean;
     selected: ReadonlySet<string>;
-    onToggle: (rmSlug: string) => void;
+    onToggle: (itemId: string) => void;
     onConflict: () => void;
 }
 
 /**
- * The Prodev Recommendation per RM (BR5, BR7). It has no stock, "Di QC", or Open PO column:
- * stock and PO belong to the General Recommendation (BR6).
+ * The Prodev Recommendation per component item (BR9, BR10). It has no stock, "Di QC", or Open PO column:
+ * stock and PO belong to the General Recommendation (BR13). The SKU is the first data column (DS-G02).
  */
 export function RecommendationTable({ id, rows, canEdit, locked, selected, onToggle, onConflict }: Props) {
     return (
@@ -28,10 +28,12 @@ export function RecommendationTable({ id, rows, canEdit, locked, selected, onTog
             <TableHeader>
                 <TableRow>
                     <TableHead className="w-10">{canEdit ? <span className="sr-only">Pilih</span> : null}</TableHead>
-                    <TableHead>RM</TableHead>
+                    <TableHead>SKU</TableHead>
+                    <TableHead>Nama</TableHead>
+                    <TableHead>Satuan</TableHead>
                     <TableHead className="text-right">Kebutuhan Proyeksi</TableHead>
                     <TableHead className="text-right">Safety</TableHead>
-                    <TableHead className="text-right">Target</TableHead>
+                    <TableHead className="text-right">Target (koreksi)</TableHead>
                     <TableHead className="text-right">Sudah dipesan</TableHead>
                     <TableHead className="text-right">Rekomendasi</TableHead>
                     <TableHead>WO Prodev</TableHead>
@@ -40,20 +42,24 @@ export function RecommendationTable({ id, rows, canEdit, locked, selected, onTog
             </TableHeader>
             <TableBody>
                 {rows.map((row) => (
-                    <TableRow key={row.rm_slug}>
+                    <TableRow key={row.item_id}>
                         <TableCell>
                             {canEdit && (
                                 <Checkbox
-                                    aria-label={`Pilih ${row.rm_name}`}
-                                    checked={selected.has(row.rm_slug)}
-                                    onCheckedChange={() => onToggle(row.rm_slug)}
+                                    aria-label={`Pilih ${row.sku}`}
+                                    checked={selected.has(row.item_id)}
+                                    onCheckedChange={() => onToggle(row.item_id)}
                                 />
                             )}
                         </TableCell>
+                        <TableCell className="text-sm font-bold">{row.sku}</TableCell>
                         <TableCell>
-                            <span className="block text-sm font-medium">{row.rm_name}</span>
-                            {row.rm_code && <span className="block text-xs text-muted-foreground">{row.rm_code}</span>}
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm">{row.name}</span>
+                                <StatusPill className="border-border bg-muted text-muted-foreground">{row.item_type}</StatusPill>
+                            </div>
                         </TableCell>
+                        <TableCell className="text-sm">{row.uom ?? "—"}</TableCell>
                         <TableCell className="text-right text-sm tabular-nums">{formatQuantity(row.need_quantity)}</TableCell>
                         <TableCell className="text-right text-sm tabular-nums">{formatQuantity(row.safety_quantity)}</TableCell>
                         <TableCell className="text-right text-sm tabular-nums">

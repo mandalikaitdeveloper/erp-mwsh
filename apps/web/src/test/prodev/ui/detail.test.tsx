@@ -19,6 +19,13 @@ import { errorAtom } from "@/shared/store";
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 const ID = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
+const gid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const AURORA_100 = gid(1001);
+const AURORA_2 = gid(1002);
+const REF_100 = gid(100);
+const REF_2 = gid(2);
+const BOTOL = gid(901);
+const PARFUM = gid(902);
 
 const hooks = vi.hoisted(() => ({
     projectionState: { projection: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
@@ -90,8 +97,8 @@ function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): Respo
         created_at: new Date("2026-11-01T03:00:00Z"),
         updated_at: new Date("2026-11-02T03:00:00Z"),
         members: [
-            { fg_slug: "aurora-100", fg_code: "PP100E-AURORA", fg_name: "AURORA 100", role: "MAIN_BOTTLE", reference_fg_slug: "ref-100", reference_fg_code: "R100", reference_fg_name: "SERENITY 100", fg_created: true },
-            { fg_slug: "aurora-2", fg_code: null, fg_name: "AURORA 2", role: "VIAL", reference_fg_slug: "ref-2", reference_fg_code: null, reference_fg_name: "SERENITY 2", fg_created: false },
+            { item_id: AURORA_100, sku: "PP100E-AURORA", name: "AURORA 100", role: "MAIN_BOTTLE", reference_item_id: REF_100, reference_sku: "R100", reference_name: "SERENITY 100", fg_created: true },
+            { item_id: AURORA_2, sku: "PP2E-AURORA", name: "AURORA 2", role: "VIAL", reference_item_id: REF_2, reference_sku: "R2", reference_name: "SERENITY 2", fg_created: false },
         ],
         ...overrides,
     };
@@ -99,23 +106,23 @@ function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): Respo
 
 const salesData: ResponseProdevSalesDTO = {
     members: [
-        { fg_slug: "aurora-100", fg_code: "PP100E-AURORA", fg_name: "AURORA 100", months: [{ year: 2026, month: 11, qty: 1200 }, { year: 2026, month: 12, qty: 800 }] },
-        { fg_slug: "aurora-2", fg_code: null, fg_name: "AURORA 2", months: [{ year: 2026, month: 12, qty: 50 }] },
+        { item_id: AURORA_100, sku: "PP100E-AURORA", name: "AURORA 100", months: [{ year: 2026, month: 11, qty: 1200 }, { year: 2026, month: 12, qty: 800 }] },
+        { item_id: AURORA_2, sku: "PP2E-AURORA", name: "AURORA 2", months: [{ year: 2026, month: 12, qty: 50 }] },
     ],
 };
 
 const bomData: ResponseProdevBomDTO = {
     members: [
         {
-            fg_slug: "aurora-100",
-            fg_code: "PP100E-AURORA",
-            fg_name: "AURORA 100",
+            item_id: AURORA_100,
+            sku: "PP100E-AURORA",
+            name: "AURORA 100",
             items: [
-                { rm_slug: "rm-a", rm_name: "Botol 100", rm_barcode: null, rm_unit: "pcs", quantity: 1, use_size_calc: false },
-                { rm_slug: "rm-b", rm_name: "Parfum", rm_barcode: "8991", rm_unit: "ml", quantity: 30.5, use_size_calc: true },
+                { component_item_id: BOTOL, component_sku: "BTL-100", component_name: "Botol 100", component_unit: "PCS", component_type: "RM", quantity: 1, use_size_calc: false, valid: true, invalid_reason: null },
+                { component_item_id: PARFUM, component_sku: "PRF-1", component_name: "Parfum", component_unit: "ML", component_type: "RM", quantity: 30.5, unit_id: 5, unit: "L", use_size_calc: true, valid: true, invalid_reason: null },
             ],
         },
-        { fg_slug: "aurora-2", fg_code: null, fg_name: "AURORA 2", items: [] },
+        { item_id: AURORA_2, sku: "PP2E-AURORA", name: "AURORA 2", items: [] },
     ],
 };
 
@@ -135,14 +142,14 @@ const month = (m: number, final: number, base: number, safety: number, overrides
 const forecastData: ResponseProdevForecastDTO = {
     members: [
         {
-            fg_slug: "aurora-100",
-            fg_code: "PP100E-AURORA",
-            fg_name: "AURORA 100",
+            item_id: AURORA_100,
+            sku: "PP100E-AURORA",
+            name: "AURORA 100",
             role: "MAIN_BOTTLE",
             model_used: "ETS",
             months: [month(2, 110, 100.4, 15), month(3, 90, 90, 15, { is_adjusted: true }), month(4, 100, 100, 15)],
         },
-        { fg_slug: "aurora-2", fg_code: null, fg_name: "AURORA 2", role: "VIAL", model_used: null, months: [] },
+        { item_id: AURORA_2, sku: "PP2E-AURORA", name: "AURORA 2", role: "VIAL", model_used: null, months: [] },
     ],
 };
 
@@ -193,7 +200,7 @@ beforeEach(() => {
 });
 
 describe("prodev detail, Ringkasan", () => {
-    it("shows the period, the reference group, the counts, and each member with its reference FG", () => {
+    it("shows the period, the reference group, the counts, and each member with its SKU and reference FG (AC25)", () => {
         renderDetail();
 
         expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
@@ -201,14 +208,21 @@ describe("prodev detail, Ringkasan", () => {
             "Penjualan",
             "BOM",
             "Forecast FG",
-            "Rekomendasi RM",
+            "Rekomendasi Material",
         ]);
         expect(screen.getByRole("tab", { name: "Ringkasan" }).getAttribute("aria-selected")).toBe("true");
         expect(screen.getByText("Feb 2027 – Apr 2027")).toBeDefined();
+        expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+            "SKU",
+            "Nama",
+            "Role",
+            "FG referensi",
+        ]);
         const row = screen.getByRole("row", { name: /AURORA 100/ });
-        expect(within(row).getByText("PP100E-AURORA")).toBeDefined();
+        expect(within(row).getAllByRole("cell")[0]?.textContent).toContain("PP100E-AURORA");
         expect(within(row).getByText("Main Bottle")).toBeDefined();
         expect(within(row).getByText("SERENITY 100")).toBeDefined();
+        expect(within(row).getByText("R100")).toBeDefined();
         expect(screen.getByRole("row", { name: /AURORA 2/ })).toBeDefined();
     });
 
@@ -241,15 +255,16 @@ describe("prodev detail, Penjualan", () => {
         renderDetail({ tab: "penjualan" });
 
         expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-            "FG",
+            "SKU",
+            "Nama",
             "Nov 2026",
             "Des 2026",
             "Total",
         ]);
         const first = screen.getByRole("row", { name: /AURORA 100/ });
-        expect(within(first).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["AURORA 100", "1.200", "800", "2.000"]);
+        expect(within(first).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["PP100E-AURORA", "AURORA 100", "1.200", "800", "2.000"]);
         const second = screen.getByRole("row", { name: /AURORA 2/ });
-        expect(within(second).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["AURORA 2", "—", "50", "50"]);
+        expect(within(second).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["PP2E-AURORA", "AURORA 2", "—", "50", "50"]);
     });
 
     it("shows a loading state while the sales load", () => {
@@ -271,13 +286,29 @@ describe("prodev detail, Penjualan", () => {
 });
 
 describe("prodev detail, BOM", () => {
-    it("lists the lines of each member and says when a member has no BOM", () => {
+    it("lists the lines of each member with the material SKU first, and says when a member has no recipe (AC10)", () => {
         renderDetail({ tab: "bom" });
 
+        expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+            "SKU",
+            "Material",
+            "Qty",
+            "Satuan",
+            "Hitung per ukuran",
+        ]);
+        // The line unit is "L" (unit_id 5); the item unit of the component is "ML".
         const row = screen.getByRole("row", { name: /Parfum/ });
-        expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Parfum · 8991", "30,5", "ml", "Ya"]);
-        expect(within(screen.getByRole("row", { name: /Botol 100/ })).getByText("Tidak")).toBeDefined();
-        expect(screen.getByText("FG belum punya BOM")).toBeDefined();
+        expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["PRF-1", "Parfum", "30,5", "L", "Ya"]);
+        const item = within(screen.getByRole("row", { name: /Botol 100/ })).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(item).toEqual(["BTL-100", "Botol 100", "1", "PCS", "Tidak"]);
+        expect(screen.getByText("FG belum punya resep")).toBeDefined();
+    });
+
+    it("names the member by its SKU and name above its lines", () => {
+        renderDetail({ tab: "bom" });
+
+        const section = screen.getByRole("region", { name: "BOM PP100E-AURORA" });
+        expect(within(section).getByText("AURORA 100")).toBeDefined();
     });
 
     it("opens the modal at step 3 from Edit BOM", () => {
@@ -337,7 +368,7 @@ describe("prodev detail, Forecast FG", () => {
         hooks.adjust.mockRejectedValueOnce(new Error("Cannot read properties of undefined (reading 'version')"));
         const { store } = renderDetail({ tab: "forecast" });
 
-        fireEvent.click(button("Ubah forecast AURORA 100 Feb 2027"));
+        fireEvent.click(button("Ubah forecast PP100E-AURORA Feb 2027"));
         const dialog = await screen.findByRole("dialog");
         fireEvent.change(within(dialog).getByLabelText(/Forecast akhir/), { target: { value: "120" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
@@ -349,7 +380,8 @@ describe("prodev detail, Forecast FG", () => {
         renderDetail({ tab: "forecast" });
 
         expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-            "FG",
+            "SKU",
+            "Nama",
             "Role",
             "Model",
             "Feb 2027",
@@ -360,24 +392,24 @@ describe("prodev detail, Forecast FG", () => {
         ]);
         const row = screen.getByRole("row", { name: /AURORA 100/ });
         const cells = within(row).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(cells.slice(0, 3)).toEqual(["AURORA 100PP100E-AURORA", "Main Bottle", "ETS"]);
-        expect(cells[3]).toContain("110");
-        expect(cells[3]).toContain("Base 100,4");
-        expect(cells[4]).toContain("Disesuaikan");
+        expect(cells.slice(0, 4)).toEqual(["PP100E-AURORA", "AURORA 100", "Main Bottle", "ETS"]);
+        expect(cells[4]).toContain("110");
+        expect(cells[4]).toContain("Base 100,4");
+        expect(cells[5]).toContain("Disesuaikan");
         expect(cells.slice(-2)).toEqual(["15", "300"]);
     });
 
     it("adjusts one month with the row version", async () => {
         renderDetail({ tab: "forecast" });
 
-        fireEvent.click(button("Ubah forecast AURORA 100 Mar 2027"));
+        fireEvent.click(button("Ubah forecast PP100E-AURORA Mar 2027"));
         const dialog = await screen.findByRole("dialog");
         fireEvent.change(within(dialog).getByLabelText(/Forecast akhir/), { target: { value: "95,5" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
         await waitFor(() =>
             expect(hooks.adjust.mock.calls).toEqual([
-                [{ id: ID, body: { fg_slug: "aurora-100", month: 3, year: 2027, final_forecast: 95.5, version: 2 } }],
+                [{ id: ID, body: { item_id: AURORA_100, month: 3, year: 2027, final_forecast: 95.5, version: 2 } }],
             ]),
         );
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -387,7 +419,7 @@ describe("prodev detail, Forecast FG", () => {
         hooks.adjust.mockRejectedValueOnce(new ApiClientError(409, "Versi forecast sudah berubah"));
         const { store } = renderDetail({ tab: "forecast" });
 
-        fireEvent.click(button("Ubah forecast AURORA 100 Feb 2027"));
+        fireEvent.click(button("Ubah forecast PP100E-AURORA Feb 2027"));
         const dialog = await screen.findByRole("dialog");
         fireEvent.change(within(dialog).getByLabelText(/Forecast akhir/), { target: { value: "120" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
@@ -403,7 +435,7 @@ describe("prodev detail, Forecast FG", () => {
         );
         renderDetail({ tab: "forecast" });
 
-        fireEvent.click(button("Ubah forecast AURORA 100 Feb 2027"));
+        fireEvent.click(button("Ubah forecast PP100E-AURORA Feb 2027"));
         const dialog = await screen.findByRole("dialog");
         fireEvent.change(within(dialog).getByLabelText(/Forecast akhir/), { target: { value: "120" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
@@ -415,7 +447,7 @@ describe("prodev detail, Forecast FG", () => {
     it("blocks Simpan until the value passes the form rules", async () => {
         renderDetail({ tab: "forecast" });
 
-        fireEvent.click(button("Ubah forecast AURORA 100 Feb 2027"));
+        fireEvent.click(button("Ubah forecast PP100E-AURORA Feb 2027"));
         const dialog = await screen.findByRole("dialog");
         fireEvent.change(within(dialog).getByLabelText(/Forecast akhir/), { target: { value: "abc" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
@@ -443,6 +475,46 @@ describe("prodev detail, delete", () => {
         renderDetail();
 
         expect((button("Hapus") as HTMLButtonElement).disabled).toBe(true);
+    });
+});
+
+// One case per line of the permission matrix of ui.md. The UI gates are UX only; the backend requirePerm decides (FS01).
+const FINISH = [PERMISSIONS.prodev.read, PERMISSIONS.prodev.finish];
+
+describe("prodev permission matrix (S9a ui.md)", () => {
+    it("prodev:read views the list, detail, and every tab, and sees no manage or finish action", () => {
+        renderDetail({ permissions: READ, tab: "forecast" });
+
+        expect(screen.getAllByRole("tab")).toHaveLength(5);
+        expect(screen.getByText("Need")).toBeDefined();
+        for (const name of [/^Edit$/, /^Hapus$/, /Run Forecast/, /Ubah forecast/, /Selesai Proyeksi/]) {
+            expect(queryButton(name)).toBeNull();
+        }
+    });
+
+    it("prodev:manage edits, deletes, runs, and adjusts, and sees no finish action", () => {
+        renderDetail({ permissions: MANAGE, tab: "forecast" });
+
+        expect(queryButton(/^Edit$/)).not.toBeNull();
+        expect(queryButton(/^Hapus$/)).not.toBeNull();
+        expect(queryButton(/Run Forecast/)).not.toBeNull();
+        expect(screen.getAllByRole("button", { name: /Ubah forecast/ })).toHaveLength(3);
+        expect(queryButton(/Selesai Proyeksi/)).toBeNull();
+    });
+
+    it("prodev:finish sees the finish action and no manage action", () => {
+        renderDetail({ permissions: FINISH });
+
+        expect(queryButton("Selesai Proyeksi")).not.toBeNull();
+        expect(queryButton(/^Edit$/)).toBeNull();
+        expect(queryButton(/^Hapus$/)).toBeNull();
+    });
+
+    it("no prodev key shows no write action either (the route guard keeps the page closed)", () => {
+        renderDetail({ permissions: [] });
+
+        expect(queryButton(/^Edit$/)).toBeNull();
+        expect(queryButton("Selesai Proyeksi")).toBeNull();
     });
 });
 
@@ -488,7 +560,7 @@ describe("prodev detail, permissions and status (FS01)", () => {
         hooks.projectionState.projection = projection({ status: "FINISHED" });
         renderDetail({ tab: "bom" });
 
-        expect(screen.getByText("Parfum · 8991")).toBeDefined();
+        expect(screen.getByText("PRF-1")).toBeDefined();
         expect(queryButton("Edit BOM")).toBeNull();
     });
 

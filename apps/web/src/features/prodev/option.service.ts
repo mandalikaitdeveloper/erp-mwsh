@@ -2,16 +2,16 @@ import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import type {
     QueryProdevAdoptableGroupDTO,
+    QueryProdevComponentOptionDTO,
     QueryProdevFgOptionDTO,
     QueryProdevReferenceGroupDTO,
     QueryProdevReferenceMemberDTO,
-    QueryProdevRmOptionDTO,
     ResponseProdevAdoptableGroupListDTO,
+    ResponseProdevComponentOptionDTO,
     ResponseProdevFgOptionListDTO,
-    ResponseProdevReferenceBomDTO,
     ResponseProdevReferenceGroupDTO,
     ResponseProdevReferenceMemberDTO,
-    ResponseProdevRmOptionDTO,
+    ResponseProdevReferenceRecipeDTO,
 } from "@erp/shared/prodev/options.schema";
 
 const BASE = "/prodev";
@@ -39,12 +39,15 @@ export const referenceMembers = (
         { searchParams: params },
     );
 
-export const referenceBom = (fgSlug: string): Promise<ResponseProdevReferenceBomDTO> =>
-    apiFetch<ResponseProdevReferenceBomDTO>(`${BASE}/reference-fg/${encodeURIComponent(fgSlug)}/bom`);
+/** The recipe of an ACTIVE reference FG item, for the step-3 copy (BR7). */
+export const referenceRecipe = (itemId: string): Promise<ResponseProdevReferenceRecipeDTO> =>
+    apiFetch<ResponseProdevReferenceRecipeDTO>(`${BASE}/reference-items/${encodeURIComponent(itemId)}/recipe`);
 
-export const rmOptions = (
-    params: QueryProdevRmOptionDTO,
-): Promise<PaginatedResponse<ResponseProdevRmOptionDTO, QueryProdevRmOptionDTO>> =>
-    apiFetch<PaginatedResponse<ResponseProdevRmOptionDTO, QueryProdevRmOptionDTO>>(`${BASE}/rm-options`, {
-        searchParams: params,
-    });
+/** Items that the item recipe accepts as a component (renamed from `/rm-options`). */
+export const componentOptions = (
+    params: QueryProdevComponentOptionDTO,
+): Promise<PaginatedResponse<ResponseProdevComponentOptionDTO, QueryProdevComponentOptionDTO>> =>
+    apiFetch<PaginatedResponse<ResponseProdevComponentOptionDTO, QueryProdevComponentOptionDTO>>(
+        `${BASE}/component-options`,
+        { searchParams: params },
+    );
