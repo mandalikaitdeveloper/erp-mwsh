@@ -46,8 +46,11 @@ const ERP_API_KEY = process.env.ERP_API_KEY;
 if (!ERP_API_KEY) throw new Error("ERP_API_KEY belum di-set di env server");
 
 type Resource = "finished-goods" | "outlets";
-// Finished goods rows have no slug: the key is code (the item SKU). Outlet rows keep slug as the key.
-type CatalogItem = { slug?: string; code: string; updated_at: string; deleted_at: string | null; [field: string]: unknown };
+// Baris finished goods tidak punya slug: kuncinya code (kode SKU item). Baris outlet memakai slug sebagai kunci.
+// Tiap tipe hanya menulis field kunci dan field sync; field lain ada di response.
+type FinishedGoodRow = { code: string; updated_at: string; deleted_at: string | null };
+type OutletRow = { slug: string; code: string; updated_at: string; deleted_at: string | null };
+type CatalogItem = FinishedGoodRow | OutletRow;
 type Page = { items: CatalogItem[]; next_cursor: string | null; server_time: string };
 
 // --- Implementasikan dengan database backend Anda (Postgres, MySQL, dll.) ---
@@ -56,8 +59,8 @@ declare function saveWatermark(resource: Resource, serverTime: string): Promise<
 declare function upsertByKey(resource: Resource, key: string, item: CatalogItem): Promise<void>; // deleted_at terisi = sembunyikan/hapus
 declare function deactivateMissing(resource: Resource, seenKeys: Set<string>): Promise<void>;
 
-// Kunci upsert: finished goods = code (kode SKU item), outlet = slug.
-const keyOf = (resource: Resource, item: CatalogItem): string => (resource === "finished-goods" ? item.code : item.slug!);
+// Kunci upsert: outlet = slug, finished goods = code (kode SKU item).
+const keyOf = (item: CatalogItem): string => ("slug" in item ? item.slug : item.code);
 
 async function erpGet(path: string, attempt = 1): Promise<Page> {
   const res = await fetch(\`\${ERP_BASE_URL}\${path}\`, {
@@ -89,7 +92,7 @@ export async function syncCatalog(resource: Resource, mode: "full" | "incrementa
     const page = await erpGet(\`/catalog/\${resource}?\${params}\`);
     nextWatermark ??= page.server_time; // server_time halaman PERTAMA
     for (const item of page.items) {
-      const key = keyOf(resource, item);
+      const key = keyOf(item);
       await upsertByKey(resource, key, item); // idempoten per kunci
       seen.add(key);
     }

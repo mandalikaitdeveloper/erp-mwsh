@@ -160,8 +160,12 @@ describe("integration code samples", () => {
         expect(ts).toContain("item.code");
         expect(ts).not.toContain("upsertBySlug");
         expect(ts).not.toContain("fg_slug");
-        // The outlet feed keeps its slug key, so the sample picks the key per resource.
-        expect(ts).toMatch(/finished-goods"\s*\?\s*item\.code\s*:\s*item\.slug/);
+        // The outlet feed keeps its slug key. Two row types let the key function pick it without a non-null assertion.
+        expect(ts).toContain("type FinishedGoodRow");
+        expect(ts).toContain("type OutletRow");
+        expect(ts).toMatch(/"slug" in item \? item\.slug : item\.code/);
+        expect(ts).not.toContain("slug!");
+        expect(ts).not.toContain("slug?:");
     });
 
     test("TypeScript and Go samples are backend jobs: key from server env, no browser APIs or public VITE_ env", () => {
