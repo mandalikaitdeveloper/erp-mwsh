@@ -112,7 +112,7 @@ Out of scope: `Problem and impact` → Non-goals.
 | BR5 | At the release, each received lot without an active decision moves: its quantity leaves the RM or FG warehouse and becomes HOLD in Gudang QC. A lot with an active decision finishes the direct flow. An incoming that is not received yet uses BR1–BR4 | user 2026-12-16 ("hanya jika sudah dicek, jika belum ikut alur baru"; A2) | service | planned |
 | BR6 | A lot has the status HOLD (S2 BR39, BR49), RELEASE (GOOD above 0 and no open HOLD), or REJECT (the whole lot is rejected). Another lot has no status yet | user 2026-12-16 | service, page | planned |
 | BR21 | "Di QC" counts a lot in every month in which it is in Gudang QC, also in a month without a posting | follows BR4; the gap in Codebase findings | forecast read | planned |
-| BR22 | A lot of BR5 does not move when its warehouse holds less than its quantity, or when its Kertas Tester has another paired FG than at the receipt. It finishes the direct flow, also when the stock comes back later. The release gives a list of these lots | user 2026-12-16 ("tetap alur lama"); changed pair: design review r2 (F23), the same treatment | release step | planned |
+| BR22 | A lot of BR5 does not move when its warehouse holds less than its quantity, or when its Kertas Tester has another paired FG than at the receipt. It finishes the direct flow, also when the stock comes back later. The release gives a list of these lots | user 2026-12-16 ("tetap alur lama"); changed pair: user 2026-12-16 ("setuju") | release step | planned |
 
 ### Documents
 
@@ -171,7 +171,7 @@ The lot of S2 AC42 is BOX PARFUM, 1.000 Pcs, n unit 80, Ac 7, Re 8.
 | AC23 | BR5 | Given a lot of 500 that was received before the release and has no decision, when the release step runs, then the RM warehouse loses 500, Gudang QC holds HOLD 500, and the PO Open quantity does not change. A second run moves nothing | Incoming | API test |
 | AC24 | BR22 | Given the lot of AC23 and an RM warehouse that holds 300, when the release step runs, then no stock moves, and the list names the lot. QC finishes it in the direct flow. A second run, with 600 in that warehouse, does not move it either | Incoming | API test |
 | AC25 | BR21 | Given the lot of AC3 decided in December 2026 without a later posting, then "Di QC" in January 2027 is 997 | RM Recommendation | API test |
-| AC26 | BR22 | Given a Kertas Tester lot of 100 that was received into an FG warehouse as FG A before the release, and its RM is paired with FG B now, when the release step runs, then no stock moves, and the list names the lot with this reason | Incoming | API test |
+| AC26 | BR22 | Given a Kertas Tester lot of 100 that was received into an FG warehouse as FG A before the release, and its RM is paired with FG B now, when the release step runs, then no stock moves, and the list names the lot with this reason. When QC later counts 99, FG A falls to 99, and FG B does not change | Incoming | API test |
 | AC27 | BR4 | Given a Kertas Tester with a lot of 100 for an FG warehouse in Gudang QC, and an old direct lot of 100 in an RM warehouse, then its "Di QC" is 100 | RM Recommendation | API test |
 
 QA scope: report needed: black box AC1–AC27, white box BR1–BR22.
@@ -254,6 +254,7 @@ Confirmed by the user on 2026-12-16 (proposed as assumptions, A2 and A5 changed)
 ### Session 2026-12-16 (design)
 
 - Q: A lot that must move at the release, but its goods are partly used? → A: it keeps the old flow (user) → BR22
+- Q: A Kertas Tester lot whose paired FG changed since the receipt, at the release? → A: it keeps the old flow and is on the list (user) → BR22
 - Q: List mode of `Penyerahan`, with its history? → A: paged (user)
 - Q: Where does QC enter the quantities of a `Penyerahan`? → A: in a dialog (user). It deviates from DS-F04, as the count and the decision do
 - Q: What prints the label? → A: a label printer, one label per print page (user) → BR10
@@ -288,7 +289,7 @@ User, 2026-12-16 (Indonesian, as written):
 Ready: 2026-12-16, Kujangga (SA), with 22 rules, 25 examples, and no open assumption. The user confirmed A1–A9 and S2 A12–A15 one by one ("oke buat
 seperti itu"). The design is in `ui.md`, `api.md`, `data.md`, and
 `flow.md`. Next: the DESIGN review, and one plan for S2 and S3.
-The design review r2 added AC26 and AC27, and the case of a changed paired FG to BR22.
+The design review r2 added AC26 and AC27, and the case of a changed paired FG to BR22. The user confirmed this case on 2026-12-16.
 
 ## Open questions
 

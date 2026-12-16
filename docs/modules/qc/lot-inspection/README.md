@@ -453,7 +453,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | Photos after a decision correction | The form starts with the lines and photos of the corrected decision. QC keeps, changes, or removes them | BR41, AB11, as DEC23 |
 | Plan of a later decision | It keeps the plan of the decision with the cacat sampel. Jumlah cacat fits only that sample size | BR44 |
 | Scope | A missing PO category key answers 403, as the same screens do today. A photo of another document answers 404 | S05 |
-| Locks | No new lock. The PO lock makes two counts of one PO item wait for each other | D12–D14 |
+| Locks | The PO lock makes two counts of one PO item wait for each other. New: the number locks of the BA HOLD and of the Goods Issues of samples, always before the first stock posting ([flow.md](flow.md#locks-and-replays)) | D12–D14 |
 | Shippable quantity | The count surplus is added before the limit of the finished batches, so the batch limit needs no own rule | BR27 |
 | Remainder cancel | It keeps its limit (Open). After AC30 it is 7.140, while 7.200 can be shipped. The shipment sheet explains the difference | BR27 |
 | Receive on a completed PO | `Terima Fisik` of an existing Incoming accepts the status `RECEIVED` | BR26, AC55 |

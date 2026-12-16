@@ -74,6 +74,10 @@ One script moves the lots of BR5. It is not a migration and not a job. The opera
 
 A lot that QC decides before the script runs stays in the direct flow.
 
+Each later posting of a lot in the direct flow uses the FG of its receipt: count, correction, decision, and Goods Issue. Today these postings read the
+present pair, all through one helper (`directTargets`, `apps/api/src/modules/application/qc/internal/direct-stock.shared.ts:22`). Only this helper changes.
+A deleted FG is refused with `FG_PAIR_INVALID`, as today.
+
 ## Deploy
 
 1. Deploy together with the quality slice of lot-inspection (README → Codebase findings, W4).
