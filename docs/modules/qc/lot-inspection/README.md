@@ -65,8 +65,9 @@ Base branch (user 2026-12-16: `main`, DEC19):
 - The flow text on `staging` (§2.0.1) lets only the `staging` release and `hotfix/*` target `main`, with a
   back-merge into `staging`. The text on `main` has no such rule, and feature PRs went into `main` until
   2026-12-14 (PR #927).
-- Both versions change the same files. `incoming.service.ts` alone differs in 773 lines. So this change needs a
-  port to the item version when the two branches meet. The table lists what the port must handle.
+- Both versions change the same files. `incoming.service.ts` alone differs in 773 lines. After
+  the merge into `main`, the team back-merges `main` into `staging` (user 2026-12-16). The back-merge needs a
+  port to the item version. The table lists what the port must handle.
 
 | PQ rule on `staging` | Effect at the port |
 |---|---|
@@ -435,7 +436,7 @@ QA scope: report needed: black box AC1–AC54, white box BR1–BR48.
 - Q: Is a photo required? → A: yes, at least one per line (user; DEC16)
 - Q: Defects found while sorting? → A: also per line, without a change of the recommendation; a whole-lot reject needs the sample defects only (user; DEC17)
 - Q: Goods without AQL, for example `KG`? → A: the same list, without a recommendation (user; DEC17)
-- Q: Move this branch to the base `staging`? → A: no, the focus is `main` (user; DEC19)
+- Q: Move this branch to the base `staging`? → A: no, the focus is `main`; after the merge, `main` goes back into `staging` (user; DEC19)
 - Q: Can the quantity part be built on this device and the quality part on another device? → A: yes, after the contract lock (user plan; DEC20)
 - Roster: inline; positions SA, ARC, BE, FE, QA = Kujangga; doc and code reviewer `codex:gpt-6.1-sol`, effort high; contract, be, and fe executor = this session (`claude:opus-5-5`); finish = stop before push; GitHub tracking = no (user)
 
@@ -476,7 +477,7 @@ Assumptions A1–A10, explained with examples and confirmed by the user on 2026-
 | DEC16 | At least one photo per baris cacat | An optional photo: a supplier claim can miss its proof. Cost: no camera, no save (W4) |
 | DEC17 | Cacat sortir are lines too, and a lot without AQL uses the same list | One reason for all sorted goods: it hides the defects that the sample did not show |
 | DEC18 | The reason is typed | A list of defect types: it allows a report per type, but needs its own master screen. Later |
-| DEC19 | The base of this branch is `main` | `staging`: its QC is on items already. Cost: the port of W6 |
+| DEC19 | The base of this branch is `main` | `staging`: its QC is on items already. After the merge into `main`, a back-merge into `staging` follows. Cost: the port of W6 |
 | DEC20 | Slice 1 is built on the first device, slice 2 on a second one, after one shared contract lock | Two separate contracts: both slices change `schema.prisma` and `packages/shared/src/qc/` |
 
 ### Original request
@@ -536,6 +537,7 @@ The split starts after the contract lock (`docs/ai-development-flow.md` §6.2, �
 | 2 | Continue on `feature/qc-lot-inspection` | Create `feature/qc-lot-quality` from the contract SHA |
 | 3 | BR1–BR35, BR43 | BR36–BR42, BR44–BR48 |
 | 4 | PR into `main` first | After that merge: merge `main`, run the full verify, then the PR |
+| 5 | Back-merge PR from `main` into `staging` after each merge, with the port of "Base branch" and the full verify on `staging` | The same for the quality part |
 
 | File | Quantity | Quality |
 |---|---|---|
