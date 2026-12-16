@@ -5,14 +5,14 @@ import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
 import { useIncomingCountPart, type CountTarget } from "@/features/qc/incoming/use.incoming-count";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming } from "../qc.fixtures";
 import { signedIn } from "./render-incoming-hook";
 
 // The count dialogs with the real page state and the real outcome layer. A test mocks the two services and the router.
 
 export const countLot = (slug: string, received_qty: number, extra: Record<string, unknown> = {}) => ({
   slug, lot_code: slug.toUpperCase(), version: 2, supplier_batch: null, receipt_item_slug: `receipt-${slug}`,
-  received_qty, accepted_qty: received_qty, surplus_remainder_qty: 0, counted_at: null,
+  received_qty, accepted_qty: received_qty, surplus_remainder_qty: 0, ...plainLot, counted_at: null,
   good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
   permanent_issue_qty: 0, outstanding_loan_qty: 0, counts: [], decisions: [], corrections: [], ...extra,
 });

@@ -41,7 +41,7 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
           <DecisionFacts decision={decision} uom={uom} />
           <DecisionDefects decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
           <BaFiles decision={decision} onOpen={canOpen ? (file) => setOpen({ file, decision: decision.slug }) : undefined} />
-          {(decision.samples ?? []).map((sample) => (
+          {decision.samples.map((sample) => (
             <Line key={sample.issue_slug}>
               Sampel {sample.purpose === "PRODEV" ? "Prodev" : "QC"} {qty(sample.qty, uom)} · {sample.issue_number} · {sample.recipient_name}
               {sample.purpose_detail && <> · {sample.purpose_detail}</>}{sample.reversed && " (dibalik)"}
@@ -59,7 +59,7 @@ type DecisionFactsProps = { decision: Decision; uom: string | null };
 
 function DecisionFacts({ decision, uom }: DecisionFactsProps) {
   const { sampling_plan: plan, recommendation, deviation_reason: typed } = decision;
-  const defects = decision.sample_defect_qty ?? null;
+  const defects = decision.sample_defect_qty;
   return (
     <>
       {decision.result === "HOLD" ? (
@@ -81,7 +81,7 @@ function DecisionFacts({ decision, uom }: DecisionFactsProps) {
 type DecisionDefectsProps = { decision: Decision; uom: string | null; onOpen?: (photo: ShownDefectPhoto) => void };
 
 function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps) {
-  return (decision.defects ?? []).map((defect) => (
+  return decision.defects.map((defect) => (
     <Line key={defect.position}>
       {defect.source === "SORTING" ? "Cacat sortir" : decision.sampling_plan ? "Cacat sampel" : "Cacat"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}
       {onOpen ? <DefectPhotoButtons photos={defect.photos} reason={defect.reason} onOpen={onOpen} /> : <> · {defect.photos.length} foto</>}

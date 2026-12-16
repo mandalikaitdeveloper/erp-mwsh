@@ -22,7 +22,7 @@ const decisionRow = (decision: Decision, uom: string | null) => ({
 const defectSection = (decision: Decision, uom: string | null): PrintDocumentSection => ({
   title: `Cacat · ${decisionName(decision)}`,
   columns: [{ key: "no", label: "No" }, { key: "source", label: "Ditemukan di" }, { key: "reason", label: "Cacat" }, { key: "defect_qty", label: "Jumlah", align: "right" }, { key: "photos", label: "Foto", align: "right" }],
-  rows: (decision.defects ?? []).map((defect, index) => ({
+  rows: decision.defects.map((defect, index) => ({
     no: index + 1, source: defect.source === "SORTING" ? "Sortir" : "Sampel", reason: defect.reason,
     defect_qty: qty(defect.defect_qty, decision.sampling_plan ? null : uom), photos: defect.photos.length,
   })),
@@ -32,11 +32,11 @@ const defectSection = (decision: Decision, uom: string | null): PrintDocumentSec
 export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptions {
   const { item: { rm: { uom } }, lot } = source;
   const decisions = activeDecisions(lot);
-  const sampled = decisions.find((decision) => (decision.sample_defect_qty ?? null) !== null);
+  const sampled = decisions.find((decision) => decision.sample_defect_qty !== null);
   const plan = sampled?.sampling_plan ?? null;
   const total = (key: "good_qty" | "reject_qty") => round2(decisions.reduce((sum, decision) => sum + decision[key], 0));
   const count = lot.counts.filter((entry) => !entry.reversed).at(-1);
-  const samples = decisions.flatMap((decision) => decision.samples ?? []).filter((sample) => !sample.reversed);
+  const samples = decisions.flatMap((decision) => decision.samples).filter((sample) => !sample.reversed);
   const bas = decisions.flatMap((decision) => decision.ba_number ?? []);
   return {
     title: "Laporan Kualitas",
@@ -62,7 +62,7 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
     ],
     rows: decisions.map((decision) => decisionRow(decision, uom)),
     sections: [
-      ...decisions.filter((decision) => (decision.defects ?? []).length > 0).map((decision) => defectSection(decision, uom)),
+      ...decisions.filter((decision) => decision.defects.length > 0).map((decision) => defectSection(decision, uom)),
       ...(samples.length > 0 ? [{
         title: "Permintaan sampel",
         columns: [{ key: "number", label: "Nomor" }, { key: "purpose", label: "Peminta" }, { key: "recipient", label: "Penerima" }, { key: "detail", label: "Keperluan" }, { key: "qty", label: "Jumlah", align: "right" as const }],

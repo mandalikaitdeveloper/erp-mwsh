@@ -1,3 +1,4 @@
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 // Wire fixtures for the QC service tests. Each fixture passes the shared Response schema;
 // dates stay ISO strings, as apiFetch returns them, so a test can prove that the service parsed them.
 
@@ -59,6 +60,17 @@ const lotReference = {
     rm: { slug: "rm-1", code: "RM01", name: "Alkohol", uom: "KG" },
     qc_warehouse: warehouse("wh-qc", "Gudang QC"),
     destination_warehouse: warehouse("wh-rm", "Gudang RM"),
+};
+
+type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
+/** The quality fields of a lot that waits for its decision in Gudang QC. Spread them first. */
+export const plainLot: Pick<Lot, "quality_status" | "stock_place" | "available_qty" | "handed_over_qty" | "total_box_count"> = { quality_status: null, stock_place: "QC_WAREHOUSE", available_qty: 0, handed_over_qty: 0, total_box_count: null };
+
+type Decision = Lot["decisions"][number];
+/** The quality fields of a decision without cacat, HOLD, or samples. Spread them first. */
+export const plainDecision: Pick<Decision, "result" | "defects" | "sample_defect_qty" | "recommendation" | "deviation_reason" | "sample_decision_slug" | "ba_number" | "held_qty" | "ba_files" | "samples"> = {
+    result: "DECIDED", defects: [], sample_defect_qty: null, recommendation: null, deviation_reason: null, sample_decision_slug: null,
+    ba_number: null, held_qty: null, ba_files: [], samples: [],
 };
 
 export const wireIssue = {

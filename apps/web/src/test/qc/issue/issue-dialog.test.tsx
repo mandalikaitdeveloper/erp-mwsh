@@ -18,7 +18,7 @@ import { getDefaultStore } from "jotai";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { testUser } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 
 const counted = ResponseQCIncomingSchema.parse({
@@ -30,7 +30,7 @@ const counted = ResponseQCIncomingSchema.parse({
         lots: [{
             slug: "lot-1", lot_code: "LOT-0001", version: 3, supplier_batch: null, receipt_item_slug: "rci-1",
             received_qty: 100, accepted_qty: 100, counted_at: "2026-10-17T10:00:00.000Z", good_qty: 100, hold_qty: 0, reject_qty: 0,
-            allocated_good_qty: 0, free_good_qty: 100, permanent_issue_qty: 0, outstanding_loan_qty: 0, surplus_remainder_qty: 0,
+            allocated_good_qty: 0, free_good_qty: 100, permanent_issue_qty: 0, outstanding_loan_qty: 0, surplus_remainder_qty: 0, ...plainLot,
             counts: [], decisions: [], corrections: [],
         }],
     }],

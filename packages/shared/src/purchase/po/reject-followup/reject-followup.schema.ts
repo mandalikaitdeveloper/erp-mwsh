@@ -33,8 +33,8 @@ export const ResponsePurchaseRejectFollowupSchema = z.object({
   reject_qty: z.number().positive(),
   // The server joins the baris cacat of a new decision; a decision from before lot-inspection keeps its typed text.
   qc_reason: z.string().nullable(),
-  // Additive (lot-inspection BR48): the baris cacat of the decision; empty for an older decision.
-  defects: z.array(ResponseQCDecisionDefectSchema).optional(),
+  // lot-inspection BR48: the baris cacat of the decision; empty for an older decision.
+  defects: z.array(ResponseQCDecisionDefectSchema),
   status: PurchaseRejectFollowupStatusEnumSchema,
   outcome: PurchaseRejectFollowupOutcomeEnumSchema.nullable(),
   reason: z.string().nullable(),

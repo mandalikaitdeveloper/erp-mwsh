@@ -35,6 +35,7 @@ const followup = (overrides: Record<string, unknown> = {}) => ({
     qc_incoming_code: "QCI-1",
     reject_qty: 10,
     qc_reason: "Cetakan cacat",
+    defects: [],
     status: "PENDING",
     outcome: null,
     reason: null,

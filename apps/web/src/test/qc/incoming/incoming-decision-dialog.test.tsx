@@ -9,7 +9,7 @@ import { ApiClientError } from "@/lib/api";
 import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import type { QCSamplingPlanLiveDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
-import { KEY_1, KEY_2, wireIncoming } from "@/test/qc/qc.fixtures";
+import { KEY_1, KEY_2, plainLot, wireIncoming } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 import { signInWith } from "@/test/purchase/tracking/render-with-store";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
@@ -75,7 +75,7 @@ function planned(plans: QCSamplingPlanLiveDTO[], holds = plans.map(() => 150), u
         slug: `lot-${index + 1}`, lot_code: `LOT-00${index + 1}`, version: 2, supplier_batch: null, receipt_item_slug: `receipt-${index + 1}`,
         received_qty: Math.max(150, hold_qty), accepted_qty: Math.max(150, hold_qty), sampling_plan: plans[index],
         counted_at: uncounted.includes(index) ? null : "2026-10-17T11:00:00.000Z", good_qty: 0, hold_qty, reject_qty: 0,
-        allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, surplus_remainder_qty: 0, counts: [], decisions: [], corrections: [],
+        allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, surplus_remainder_qty: 0, ...plainLot, counts: [], decisions: [], corrections: [],
       })),
     }],
     timeline: [], attachments: [],

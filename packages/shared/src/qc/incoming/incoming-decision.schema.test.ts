@@ -97,6 +97,18 @@ describe("QCDecisionItemInputSchema", () => {
     expect(itemPaths({ ...item, sampling_standard_slug: "std", sampling_reason: "Permintaan QA", sampling_plan_key: planKey })).toEqual([]);
     expect(itemPaths({ ...item, sampling_standard_slug: "std" })).toEqual(["sampling_reason", "sampling_plan_key"]);
     expect(itemPaths({ ...item, sampling_reason: "Permintaan QA" })).toEqual(["sampling_reason"]);
+    const chosen = { ...item, sampling_standard_slug: "std", sampling_plan_key: planKey };
+    for (const reason of ["   ", "x".repeat(501), "Botol\u0000kaca"]) expect(itemPaths({ ...chosen, sampling_reason: reason })).toEqual(["sampling_reason"]);
+    expect(QCDecisionItemInputSchema.parse({ ...chosen, sampling_reason: "  Botol kaca  " }).sampling_reason).toBe("Botol kaca");
+    expect(itemPaths({ ...chosen, sampling_reason: "Botol kaca", sampling_standard_slug: "" })).toContain("sampling_standard_slug");
+  });
+
+  test("the plan key is a lower-case SHA-256, and a lot without a plan sends none (sampling-standard AB13)", () => {
+    const digest = "0123456789abcdef".repeat(4);
+    expect(itemPaths({ ...item, sampling_plan_key: digest })).toEqual([]);
+    for (const key of [digest.slice(1), `${digest}0`, `A${digest.slice(1)}`, `F${digest.slice(1)}`, `g${digest.slice(1)}`]) {
+      expect(itemPaths({ ...item, sampling_plan_key: key })).toEqual(["sampling_plan_key"]);
+    }
   });
 });
 

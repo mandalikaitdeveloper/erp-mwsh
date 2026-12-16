@@ -85,7 +85,7 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
 
 /** What QC found: one line per baris cacat (lot-inspection BR48). An older decision has only its text. */
 function QcNote({ row, unit, onOpen }: { row: ResponsePurchaseRejectFollowupDTO; unit: string | null; onOpen?: (photo: OpenPhoto) => void }) {
-    const defects = row.defects ?? [];
+    const defects = row.defects;
     if (defects.length === 0) return row.qc_reason ?? "—";
     return (
         <ul aria-label={`Cacat ${row.lot_code}`} className="flex flex-col gap-1">

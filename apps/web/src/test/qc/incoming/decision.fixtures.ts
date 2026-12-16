@@ -1,5 +1,5 @@
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { wireIncoming } from "../qc.fixtures";
+import { plainDecision, plainLot, wireIncoming } from "../qc.fixtures";
 
 // The lot of lot-inspection AC42: 1.000 Pcs, 80 unit, Ac 7 / Re 8. Every case changes only what it needs.
 export const PLAN_KEY = "a".repeat(64);
@@ -15,8 +15,7 @@ export const noPlan = { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "
 type Wire = Record<string, unknown>;
 export const wireDecision = (slug: string, fields: Wire = {}): Wire => ({
     slug, good_qty: 0, reject_qty: 0, reason: null, notes: null, occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: AT, reversed: false,
-    result: "DECIDED", defects: [], sample_defect_qty: null, recommendation: null, deviation_reason: null, sample_decision_slug: null,
-    ba_number: null, held_qty: null, ba_files: [], samples: [], ...fields,
+    ...plainDecision, ...fields,
 });
 export const wireDefect = (position: number, defect_qty: number, reason: string, source: "SAMPLE" | "SORTING" = "SAMPLE"): Wire => ({
     position, source, defect_qty, reason, photos: [{ slug: `photo-${position}`, position: 1, original_name: `foto-${position}.jpg` }],
@@ -33,7 +32,7 @@ export const wireHold = (files: Wire[] = []): Wire => wireDecision("qcd-hold", {
 export const wireLot = (slug: string, fields: Wire = {}): Wire => ({
     slug, lot_code: slug.toUpperCase(), version: 2, supplier_batch: null, receipt_item_slug: `receipt-${slug}`, received_qty: 1000, accepted_qty: 1000,
     counted_at: AT, good_qty: 0, hold_qty: 1000, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, surplus_remainder_qty: 0,
-    counts: [], decisions: [], corrections: [], sampling_plan: livePlan, quality_status: null, ...fields,
+    counts: [], decisions: [], corrections: [], sampling_plan: livePlan, ...plainLot, ...fields,
 });
 
 export const incomingWith = (lots: Wire[], { uom = "Pcs", ...fields }: Wire & { uom?: string } = {}): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({

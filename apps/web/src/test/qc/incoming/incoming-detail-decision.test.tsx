@@ -18,7 +18,7 @@ import * as standardService from "@/features/qc/sampling-standard/sampling-stand
 import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming } from "../qc.fixtures";
 import { leaveUnknown } from "../qc.render";
 import { incomingWith, noPlan, planFields, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 
@@ -51,7 +51,7 @@ function detail(hold = 150, lot = "LOT-PRIVATE") {
       accepted_qty: 150, counted_at: "2026-10-17T12:00:00.000Z", good_qty: 150 - hold, hold_qty: hold, reject_qty: 0,
       allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
       sampling_plan: hold ? { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ROLL-PRIVATE", plan_key: key } : undefined,
-      surplus_remainder_qty: 0, counts: [], decisions: [], corrections: [] }],
+      surplus_remainder_qty: 0, ...plainLot, counts: [], decisions: [], corrections: [] }],
   }], timeline: [], attachments: [] });
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));

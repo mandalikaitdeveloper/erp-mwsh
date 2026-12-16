@@ -7,8 +7,8 @@ import { countBody, countedAs, countItem, MATCHES_SJ } from "./incoming.count-bo
 import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
 import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
-// S11 over the release of the count by boxes: the first result of a request is stored before the release, its answer is
-// lost, and the client sends the same request again after the release. The stored result has no box fields.
+// S11 over the release of the count by boxes and of the quality decision: the first result of a request is stored before the release, its answer is
+// lost, and the client sends the same request again after the release. The stored result has no fields of these releases.
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
 
@@ -16,23 +16,26 @@ type Incoming = Awaited<ReturnType<typeof incomingService.receive>>["incoming"];
 const lotOf = (incoming: Incoming) => incoming.items![0]!.lots[0]!;
 
 const COUNT_FIELDS = ["opened_box_count", "minimum_opened_box_count", "opened_box_reason", "over_receipt_reason", "note", "box_lines"];
+const LOT_FIELDS = ["surplus_remainder_qty", "quality_status", "stock_place", "available_qty", "handed_over_qty", "total_box_count"];
+const DECISION_FIELDS = ["result", "defects", "sample_defect_qty", "recommendation", "deviation_reason", "sample_decision_slug", "ba_number", "held_qty", "ba_files", "samples"];
 
 /** Removes every response field of this release from a stored result. */
-const withoutBoxFields = (value: Prisma.JsonValue): Prisma.JsonValue => {
-    if (Array.isArray(value)) return value.map(withoutBoxFields);
+const withoutNewFields = (value: Prisma.JsonValue): Prisma.JsonValue => {
+    if (Array.isArray(value)) return value.map(withoutNewFields);
     if (value === null || typeof value !== "object") return value;
     const isCount = "delta_qty" in value && "expected_qty" in value;
+    const isDecision = "good_qty" in value && "occurred_on" in value;
     return Object.fromEntries(Object.entries(value)
-        .filter(([key]) => key !== "surplus_remainder_qty" && !(isCount && COUNT_FIELDS.includes(key)))
-        .map(([key, child]) => [key, withoutBoxFields(child ?? null)]));
+        .filter(([key]) => !LOT_FIELDS.includes(key) && !(isCount && COUNT_FIELDS.includes(key)) && !(isDecision && DECISION_FIELDS.includes(key)))
+        .map(([key, child]) => [key, withoutNewFields(child ?? null)]));
 };
 
 /** Rewrites the stored first result of one key to its shape from before the release. `reason` is the typed reason of its count. */
 const makeLegacy = async (key: string, reason?: string): Promise<void> => {
     const event = await prisma.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: key } });
-    const legacy = withoutBoxFields(event.payload);
+    const legacy = withoutNewFields(event.payload);
     const text = JSON.stringify(legacy);
-    expect(text).not.toContain("surplus_remainder_qty");
+    for (const field of ["surplus_remainder_qty", "stock_place", "sample_defect_qty"]) expect(text).not.toContain(field);
     expect(text).not.toContain("box_lines");
     const payload = reason === undefined ? legacy : JSON.parse(text.replaceAll('"reason":null', `"reason":${JSON.stringify(reason)}`)) as Prisma.JsonValue;
     await prisma.qCAuditEvent.update({ where: { id: event.id }, data: { payload: payload as Prisma.InputJsonValue } });
@@ -55,7 +58,7 @@ const counted = async (): Promise<Incoming> => {
     return (await incomingService.recordCounts(slug, countBody(incoming, [countItem(lotOf(incoming), countedAs(27))]), SYSTEM_ACTOR)).incoming;
 };
 
-describe("replay of a result from before the count by boxes (S11, BR43)", () => {
+describe("replay of a result from before the count by boxes and the quality decision (S11, BR43)", () => {
     test("Terima Fisik returns its first result and posts nothing again", async () => {
         const { slug, receive } = await arrived();
         const first = await incomingService.receive(slug, receive, SYSTEM_ACTOR);
@@ -77,8 +80,24 @@ describe("replay of a result from before the count by boxes (S11, BR43)", () => 
         const retry = await incomingService.recordDecisions(incoming.slug, body, SYSTEM_ACTOR);
 
         expect(retry.replayed).toBe(true);
+        // The old release had no HOLD decision, no cacat, and no status; the stock follows the rule of the migration.
+        expect(lotOf(retry.incoming)).toMatchObject({
+            quality_status: null, stock_place: "QC_WAREHOUSE", available_qty: 0, handed_over_qty: 0, total_box_count: null,
+            decisions: [{ good_qty: 27, result: "DECIDED", defects: [], sample_defect_qty: null, recommendation: null, ba_number: null, held_qty: null, ba_files: [], samples: [] }],
+        });
         expect(lotOf(retry.incoming)).toMatchObject({ good_qty: 27, counts: [{ actual_qty: 27, reason: "Kurang 3", note: "Kurang 3", box_lines: [], opened_box_count: null, minimum_opened_box_count: null }] });
         expect(await prisma.qCDecision.count({ where: { lot: { slug: lotOf(incoming).slug } } })).toBe(1);
+    });
+
+    test("the stock of a DIRECT result is at its destination, as in the migration", async () => {
+        const { slug, receive } = await arrived();
+        await incomingService.receive(slug, receive, SYSTEM_ACTOR);
+        await makeLegacy(receive.idempotency_key);
+        const event = await prisma.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: receive.idempotency_key } });
+        const payload = JSON.parse(JSON.stringify(event.payload).replace(/"coverage_rule":"[A-Z]+"/, '"coverage_rule":"DIRECT"')) as Prisma.InputJsonValue;
+        await prisma.qCAuditEvent.update({ where: { id: event.id }, data: { payload } });
+
+        expect(lotOf((await incomingService.receive(slug, receive, SYSTEM_ACTOR)).incoming).stock_place).toBe("DESTINATION");
     });
 
     test("a Koreksi Hitung without a replacement returns its first result", async () => {

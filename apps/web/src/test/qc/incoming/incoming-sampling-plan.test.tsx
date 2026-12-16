@@ -11,7 +11,7 @@ import {
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { ApiClientError } from "@/lib/api";
-import { wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming } from "../qc.fixtures";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 
 const stored: QCSamplingPlanStoredDTO = {
@@ -54,7 +54,7 @@ async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS", grants: string
             counted_at: plan.state === "APPLICABLE" && plan.is_provisional ? null : "2026-12-05T03:00:00Z",
             good_qty: plan.plan_key ? 0 : amount, free_good_qty: 0, reject_qty: 0, allocated_good_qty: 0,
             permanent_issue_qty: 0, outstanding_loan_qty: 0,
-            surplus_remainder_qty: 0, counts: [], decisions: [], corrections: [], sampling_plan: plan,
+            surplus_remainder_qty: 0, ...plainLot, counts: [], decisions: [], corrections: [], sampling_plan: plan,
         };
     });
     const item = { slug: "item", po_item_slug: "po-item", rm: { slug: "rm", code: "RM01", name: "Bahan", uom: unit },

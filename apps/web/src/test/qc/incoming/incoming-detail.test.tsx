@@ -51,7 +51,7 @@ vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => ({
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { PERMISSIONS } from "@/shared/permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { wireIncoming } from "../qc.fixtures";
+import { plainDecision, wireIncoming } from "../qc.fixtures";
 import { setupQueryClient } from "../qc.render";
 
 const attachment = (slug: string, title: string): ResponseQCAttachmentDTO => ({
@@ -305,7 +305,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         incoming = withLot(true);
         if (kind === "DECISION") {
             incoming.items![0]!.lots[0]!.decisions = [{
-                slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null,
+                ...plainDecision, slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null,
                 occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: new Date("2026-10-17T11:00:00.000Z"), reversed: false,
             }];
         }
@@ -350,7 +350,7 @@ describe("Incoming detail navigation", () => {
         } as const;
         lot.sampling_plan = { ...plan, standard: { ...plan.standard, version_number: 2 }, sample_size: 200, ac: 14, re: 15 };
         lot.decisions = [{
-            slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
+            ...plainDecision, slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
             occurred_on: "2026-12-05", created_at: new Date("2026-12-05T02:00:00Z"), created_by: "qc@example.com",
             ...(stored && { sampling_plan: plan }),
         }];
@@ -371,7 +371,7 @@ describe("Incoming detail navigation", () => {
         const lot = incoming.items![0]!.lots[0]!;
         incoming.items![0]!.rm.uom = "PCS";
         lot.decisions = [{
-            slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
+            ...plainDecision, slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
             occurred_on: "2026-12-05", created_at: new Date("2026-12-05T02:00:00Z"), created_by: "qc@example.com", sampling_plan,
         }];
         renderDetail("Riwayat");

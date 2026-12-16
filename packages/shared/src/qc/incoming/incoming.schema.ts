@@ -20,7 +20,6 @@ import {
 import { PurchaseItemQuantitiesSchema } from "../../purchase/po/item-quantities.schema.js";
 import {
   RMStockBalanceQuantitySchema,
-  RMStockNonnegativeQuantitySchema,
   RMStockQuantitySchema,
   StockBusinessDateSchema,
   StockNotesSchema,
@@ -211,25 +210,8 @@ export const QCIncomingItemInputSchema = z.strictObject({
 });
 export type QCIncomingItemInputDTO = z.input<typeof QCIncomingItemInputSchema>;
 
-// HOLD to GOOD/REJECT: either quantity can be zero; the total is positive. REJECT needs a reason.
-export const QCIncomingDecisionItemInputSchema = z.strictObject({
-  lot_slug: StockSlugSchema,
-  expected_lot_version: QCVersionSchema,
-  good_qty: RMStockNonnegativeQuantitySchema,
-  reject_qty: RMStockNonnegativeQuantitySchema,
-  reason: StockReasonSchema.optional(),
-  notes: StockNotesSchema.optional(),
-  // Additive (BR12): plan_key of the plan the operator saw. Without it the server skips the plan check of the lot.
-  sampling_plan_key: QCSamplingPlanKeySchema.optional(),
-  // Additive (sampling-standard-simplify BR12, BR13): a PUBLISHED version other than the default for a lot with a
-  // plan, and its reason. Absent: the lot uses the default. The route also needs qc:incoming:sampling-choose.
-  sampling_standard_slug: StockSlugSchema.optional(),
-  sampling_reason: refuseNulCharacter(StockReasonSchema).optional(),
-});
-export type QCIncomingDecisionItemInputDTO = z.input<typeof QCIncomingDecisionItemInputSchema>;
-
-// ─── Request: base for create, edit, cancel, receive, decisions, corrections ──
-// A count and its correction have their own requests in incoming-count.schema.ts.
+// ─── Request: base for create, edit, cancel, receive, corrections ──
+// A count and its correction have their own requests in incoming-count.schema.ts, and a decision in incoming-decision.schema.ts.
 // Server sets status, actors, receipts, and lots; the strict object rejects those fields.
 // Routes pick and require the fields of one operation, then apply .superRefine(validateQCIncomingRequest).
 export const RequestQCIncomingSchema = z.strictObject({
@@ -246,7 +228,6 @@ export const RequestQCIncomingSchema = z.strictObject({
   notes: StockNotesSchema.optional(),
   reason: StockReasonSchema.optional(),
   items: z.array(QCIncomingItemInputSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item").optional(),
-  decision_items: z.array(QCIncomingDecisionItemInputSchema).min(1, "Minimal 1 lot").max(100, "Maksimal 100 lot").optional(),
   correction_kind: QCIncomingCorrectionKindEnumSchema.optional(),
   source_event_slug: StockSlugSchema.optional(),
 });
@@ -254,61 +235,17 @@ export type RequestQCIncomingDTO = z.input<typeof RequestQCIncomingSchema>;
 
 type QCIncomingRequestRules = {
   items?: ReadonlyArray<{ po_item_slug: string; supplier_batch?: string | undefined }> | undefined;
-  decision_items?: ReadonlyArray<{
-    lot_slug: string;
-    good_qty: number;
-    reject_qty: number;
-    reason?: string | undefined;
-    sampling_plan_key?: string | undefined;
-    sampling_standard_slug?: string | undefined;
-    sampling_reason?: string | undefined;
-  }> | undefined;
   correction_kind?: string | undefined;
   source_event_slug?: string | undefined;
 };
 
-const addDuplicateIssues = (
-  rows: ReadonlyArray<unknown> | undefined,
-  identity: (index: number) => string,
-  path: string,
-  message: string,
-  ctx: z.RefinementCtx,
-): void => {
-  if (!rows) return;
-  const seen = new Set<string>();
-  rows.forEach((_row, index) => {
-    const key = identity(index);
-    if (seen.has(key)) ctx.addIssue({ code: "custom", path: [path, index], message });
-    seen.add(key);
-  });
-};
-
 // Cross-field rules. Zod rejects .pick()/.partial() on a refined object, so the base stays unrefined.
 export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.RefinementCtx): void {
-  const { items, decision_items: decisionItems } = value;
-  addDuplicateIssues(items, (index) => `${items?.[index]?.po_item_slug}\u0000${items?.[index]?.supplier_batch ?? ""}`,
-    "items", "Item PO dan batch supplier tidak boleh duplikat", ctx);
-  addDuplicateIssues(decisionItems, (index) => decisionItems?.[index]?.lot_slug ?? "", "decision_items", "Lot tidak boleh duplikat", ctx);
-
-  decisionItems?.forEach((item, index) => {
-    if (item.good_qty + item.reject_qty <= 0) {
-      ctx.addIssue({ code: "custom", path: ["decision_items", index], message: "Jumlah GOOD dan REJECT harus lebih dari 0" });
-    }
-    if (item.reject_qty > 0 && item.reason === undefined) {
-      ctx.addIssue({ code: "custom", path: ["decision_items", index, "reason"], message: "Alasan reject wajib diisi" });
-    }
-    // sampling-standard-simplify BR13: a chosen version needs its reason, and a reason needs a chosen version.
-    if (item.sampling_standard_slug !== undefined && item.sampling_reason === undefined) {
-      ctx.addIssue({ code: "custom", path: ["decision_items", index, "sampling_reason"], message: "Alasan wajib diisi" });
-    }
-    if (item.sampling_standard_slug === undefined && item.sampling_reason !== undefined) {
-      ctx.addIssue({ code: "custom", path: ["decision_items", index, "sampling_reason"], message: "Alasan hanya untuk standar sampling selain default" });
-    }
-    // BR14: a chosen version binds the submit to the plan that the dialog showed, so its key is required. An item
-    // without a chosen version keeps the key optional (H06: a retry of an old client).
-    if (item.sampling_standard_slug !== undefined && item.sampling_plan_key === undefined) {
-      ctx.addIssue({ code: "custom", path: ["decision_items", index, "sampling_plan_key"], message: "Rencana sampling wajib dikirim bersama standar pilihan" });
-    }
+  const seen = new Set<string>();
+  value.items?.forEach((item, index) => {
+    const key = `${item.po_item_slug}\u0000${item.supplier_batch ?? ""}`;
+    if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["items", index], message: "Item PO dan batch supplier tidak boleh duplikat" });
+    seen.add(key);
   });
 
   if ((value.correction_kind === undefined) !== (value.source_event_slug === undefined)) {
@@ -391,19 +328,19 @@ const QCIncomingDecisionResponseSchema = z.object({
   reversed: z.boolean(),
   // Additive: the plan stored with this decision; absent when no plan applied (BR12, BR13).
   sampling_plan: QCSamplingPlanStoredSchema.optional(),
-  // Additive (lot-inspection api.md → Response changes). A decision from before that release is DECIDED without the rest.
-  result: QCDecisionResultEnumSchema.optional(),
-  defects: z.array(ResponseQCDecisionDefectSchema).optional(),
+  // A decision from before lot-inspection is DECIDED, with null or empty values in the rest.
+  result: QCDecisionResultEnumSchema,
+  defects: z.array(ResponseQCDecisionDefectSchema),
   // Jumlah cacat of the cacat sampel; null when the decision uses the sample of another one (BR44).
-  sample_defect_qty: RMStockBalanceQuantitySchema.nullable().optional(),
-  recommendation: QCDecisionRecommendationEnumSchema.nullable().optional(),
-  deviation_reason: z.string().nullable().optional(),
+  sample_defect_qty: RMStockBalanceQuantitySchema.nullable(),
+  recommendation: QCDecisionRecommendationEnumSchema.nullable(),
+  deviation_reason: z.string().nullable(),
   // The decision with the cacat sampel of a later decision.
-  sample_decision_slug: z.string().nullable().optional(),
+  sample_decision_slug: z.string().nullable(),
   // HOLD only: the Berita Acara, the quantity that it names, and its signed files (BR51, BR52).
-  ba_number: z.string().nullable().optional(),
-  held_qty: RMStockBalanceQuantitySchema.nullable().optional(),
-  ba_files: z.array(ResponseQCAttachmentSchema).optional(),
+  ba_number: z.string().nullable(),
+  held_qty: RMStockBalanceQuantitySchema.nullable(),
+  ba_files: z.array(ResponseQCAttachmentSchema),
   // Goods Issues of "Permintaan Sampel" (BR55).
   samples: z.array(z.object({
     issue_slug: z.string(),
@@ -413,7 +350,7 @@ const QCIncomingDecisionResponseSchema = z.object({
     purpose_detail: z.string().nullable(),
     qty: RMStockBalanceQuantitySchema,
     reversed: z.boolean(),
-  })).optional(),
+  })),
 });
 
 const QCIncomingCorrectionResponseSchema = z.object({
@@ -455,15 +392,15 @@ const QCIncomingLotResponseSchema = z.object({
   sampling_plan: QCSamplingPlanSchema.optional(),
   // lot-inspection BR24: the PO remainder that a surplus of this lot can use without a typed reason.
   surplus_remainder_qty: RMStockBalanceQuantitySchema,
-  // Additive (lot-inspection BR50, lot-release BR6): null before a decision gives a status.
-  quality_status: QCLotQualityStatusEnumSchema.nullable().optional(),
-  // Additive (lot-release BR1, BR5): where the stock of the lot is.
-  stock_place: QCLotStockPlaceEnumSchema.optional(),
-  // Additive (lot-release BR12): Dapat diserahkan and Sudah diserahkan.
-  available_qty: RMStockBalanceQuantitySchema.optional(),
-  handed_over_qty: RMStockBalanceQuantitySchema.optional(),
-  // Additive (lot-release BR11): all physical boxes of the last count; null when that count has no boxes.
-  total_box_count: z.number().int().nonnegative().nullable().optional(),
+  // lot-inspection BR50, lot-release BR6: null before a decision gives a status.
+  quality_status: QCLotQualityStatusEnumSchema.nullable(),
+  // lot-release BR1, BR5: where the stock of the lot is.
+  stock_place: QCLotStockPlaceEnumSchema,
+  // lot-release BR12: Dapat diserahkan and Sudah diserahkan.
+  available_qty: RMStockBalanceQuantitySchema,
+  handed_over_qty: RMStockBalanceQuantitySchema,
+  // lot-release BR11: all physical boxes of the last count; null when that count has no boxes.
+  total_box_count: z.number().int().nonnegative().nullable(),
 });
 
 const QCIncomingItemResponseSchema = z.object({

@@ -24,7 +24,7 @@ import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-d
 import { IssueDetailPage } from "@/features/qc/issue/components/issue-detail";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { wireIncoming, wireIssue } from "./qc.fixtures";
+import { plainLot, wireIncoming, wireIssue } from "./qc.fixtures";
 import { setupQueryClient } from "./qc.render";
 
 // The Radix checkbox measures its size; jsdom has no ResizeObserver.
@@ -68,6 +68,7 @@ const wireLot = (slug: string, counted: boolean) => ({
     permanent_issue_qty: 0,
     outstanding_loan_qty: 0,
     surplus_remainder_qty: 0,
+    ...plainLot,
    
     counts: [],
     decisions: [],

@@ -85,22 +85,21 @@ const activeDecisions = (lot: Pick<IncomingLot, "decisions">) => lot.decisions.f
 
 const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response: LotDecisionResponse } => ({
   response: decision,
-  // A decision from before the release has none of these fields.
-  result: decision.result ?? "DECIDED",
+  result: decision.result,
   good_qty: decision.good_qty,
   reject_qty: decision.reject_qty,
-  sample_defect_qty: decision.sample_defect_qty ?? null,
+  sample_defect_qty: decision.sample_defect_qty,
   uses_earlier_sample: Boolean(decision.sample_decision_slug),
-  recommendation: decision.recommendation ?? null,
-  defects: decision.defects ?? [],
+  recommendation: decision.recommendation,
+  defects: decision.defects,
 });
 
 /** The signed BA files of a HOLD that were not deleted (BR52). */
-export const activeBaFiles = (hold: Pick<LotDecisionResponse, "ba_files"> | undefined) => (hold?.ba_files ?? []).filter((file) => file.deleted_at === null);
+export const activeBaFiles = (hold: Pick<LotDecisionResponse, "ba_files"> | undefined) => hold?.ba_files.filter((file) => file.deleted_at === null) ?? [];
 
 /** Why a lot is held: the sample of the HOLD, or of the `first` decision when the rest of a decided lot is held (BR44). */
 export function holdSample(hold: LotDecisionResponse, first: LotDecisionResponse | undefined) {
-  const defects = hold.defects?.length ? hold.defects : first?.defects ?? [];
+  const defects = hold.defects.length ? hold.defects : first?.defects ?? [];
   return {
     plan: hold.sampling_plan ?? first?.sampling_plan ?? null,
     defectQty: hold.sample_defect_qty ?? first?.sample_defect_qty ?? null,
@@ -137,8 +136,8 @@ export function decisionContext(lot: IncomingLot, uom: string | null, plan: QCSa
 
 /** The last corrected first decision: its baris cacat and photos start the new first decision (ui.md → Start values). */
 export const correctedFirstDecision = (lot: IncomingLot): LotDecisionResponse | undefined =>
-  activeDecisions(lot).some((decision) => (decision.sample_defect_qty ?? null) !== null) ? undefined
-    : lot.decisions.filter((decision) => decision.reversed && (decision.sample_defect_qty ?? null) !== null && (decision.defects ?? []).length > 0).at(-1);
+  activeDecisions(lot).some((decision) => decision.sample_defect_qty !== null) ? undefined
+    : lot.decisions.filter((decision) => decision.reversed && decision.sample_defect_qty !== null && decision.defects.length > 0).at(-1);
 
 export function startDecisionValues(lot: IncomingLot): DecisionFormValues {
   const earlier = correctedFirstDecision(lot)?.defects ?? [];

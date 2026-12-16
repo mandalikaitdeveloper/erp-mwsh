@@ -25,7 +25,6 @@ import {
   QC_INCOMING_RECEIVE_MAX_SJ_FILES,
   QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
-  QCIncomingDecisionItemInputSchema,
   QCIncomingItemInputSchema,
   type QCDestinationWarehouseReferenceDTO,
   QCLotReferenceSchema,
@@ -54,10 +53,6 @@ const createRequest = RequestQCIncomingSchema.pick({
 const receiveRequest = RequestQCIncomingSchema.pick({
   expected_version: true, expected_po_version: true, idempotency_key: true, received_on: true, items: true,
 }).required({ expected_version: true, expected_po_version: true, received_on: true, items: true })
-  .superRefine(validateQCIncomingRequest);
-const decisionRequest = RequestQCIncomingSchema.pick({
-  expected_version: true, idempotency_key: true, decision_items: true,
-}).required({ expected_version: true, decision_items: true })
   .superRefine(validateQCIncomingRequest);
 const correctionRequest = RequestQCIncomingSchema.pick({
   expected_version: true, idempotency_key: true, correction_kind: true, source_event_slug: true, reason: true,
@@ -154,25 +149,11 @@ describe("RequestQCIncomingSchema", () => {
     expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["count_items"] });
   });
 
-  test("decision moves a positive total and needs a reason for REJECT", () => {
-    const base = { expected_version: 2, idempotency_key: KEY };
-    expect(decisionRequest.safeParse({ ...base, decision_items: [{ lot_slug: "lot-a", expected_lot_version: 2, good_qty: 80, reject_qty: 0 }] }).success).toBe(true);
-    expect(decisionRequest.safeParse({
-      ...base, decision_items: [{ lot_slug: "lot-a", expected_lot_version: 2, good_qty: 0, reject_qty: 10, reason: "Kemasan rusak" }],
-    }).success).toBe(true);
-    expect(issuePaths(decisionRequest.safeParse({
-      ...base, decision_items: [{ lot_slug: "lot-a", expected_lot_version: 2, good_qty: 0, reject_qty: 0 }],
-    }))).toContain("decision_items.0");
-    expect(issuePaths(decisionRequest.safeParse({
-      ...base, decision_items: [{ lot_slug: "lot-a", expected_lot_version: 2, good_qty: 0, reject_qty: 10 }],
-    }))).toContain("decision_items.0.reason");
-    expect(issuePaths(decisionRequest.safeParse({
-      ...base,
-      decision_items: [
-        { lot_slug: "lot-a", expected_lot_version: 2, good_qty: 1, reject_qty: 0 },
-        { lot_slug: "lot-a", expected_lot_version: 2, good_qty: 1, reject_qty: 0 },
-      ],
-    }))).toContain("decision_items.1");
+  test("the base request takes no decision: a decision has its own request (lot-inspection BR39)", () => {
+    const result = RequestQCIncomingSchema.safeParse({
+      idempotency_key: KEY, decision_items: [{ lot_slug: "lot-a", expected_lot_version: 2, good_qty: 80, reject_qty: 0 }],
+    });
+    expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["decision_items"] });
   });
 
   test("correction names one kind, one source event, and a reason", () => {
@@ -196,8 +177,11 @@ const lot = {
   decisions: [{
     slug: "decision-a", good_qty: 80, reject_qty: 10, reason: "Kemasan rusak", notes: null, occurred_on: "2026-10-07",
     created_by: "qc@test.local", created_at: "2026-10-07T02:00:00.000Z", reversed: false,
+    result: "DECIDED", defects: [], sample_defect_qty: null, recommendation: null,
+    deviation_reason: null, sample_decision_slug: null, ba_number: null, held_qty: null, ba_files: [], samples: [],
   }],
   corrections: [],
+  quality_status: "HOLD", stock_place: "QC_WAREHOUSE", available_qty: 0, handed_over_qty: 0, total_box_count: null,
 };
 
 const incoming = {
@@ -229,7 +213,7 @@ describe("ResponseQCIncomingSchema", () => {
         sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
       }],
     });
-    expect(JSON.stringify(parsed)).not.toContain("handed_over_qty");
+    expect(parsed.summary).not.toHaveProperty("handed_over_qty");
   });
 
   test("a lot carries its quality status, its place, and the quantities of the Penyerahan (lot-release BR6, BR11, BR12)", () => {
@@ -476,7 +460,6 @@ describe("QCSignedQuantitySchema decimal message (BR10, AC16)", () => {
 // Cases T6.10 and T6.11 of docs/plans/2026-12-04-qc-sampling-standard.md → Verification cases.
 describe("sampling plan contract (QC sampling standard)", () => {
   const DIGEST = "0123456789abcdef".repeat(4);
-  const decisionItem = { lot_slug: "lot-a", expected_lot_version: 2, good_qty: 80, reject_qty: 0 };
   const storedPlan = {
     state: "APPLICABLE",
     standard: { slug: "sampling-standard-v1", version_number: 1, document_code: "IK.QC.01.01", revision: "00" },
@@ -488,6 +471,8 @@ describe("sampling plan contract (QC sampling standard)", () => {
   const decisionRow = {
     slug: "decision-a", good_qty: 80, reject_qty: 10, reason: "Kemasan rusak", notes: null, occurred_on: "2026-10-07",
     created_by: "qc@test.local", created_at: "2026-10-07T02:00:00.000Z", reversed: false,
+    result: "DECIDED", defects: [], sample_defect_qty: null, recommendation: null,
+    deviation_reason: null, sample_decision_slug: null, ba_number: null, held_qty: null, ba_files: [], samples: [],
   };
   const detail = (lotPatch: Record<string, unknown>, decisionPatch: Record<string, unknown> = {}) => ({
     ...incoming,
@@ -498,25 +483,6 @@ describe("sampling plan contract (QC sampling standard)", () => {
     }],
   });
   const parses = (body: unknown): boolean => ResponseQCIncomingSchema.safeParse(body).success;
-
-  test("T6.10 decision item: optional sampling_plan_key digest; n unit, Ac, Re, and unknown keys fail (AC20, AB5, AB13)", () => {
-    const item = (patch: Record<string, unknown>) => QCIncomingDecisionItemInputSchema.safeParse({ ...decisionItem, ...patch }).success;
-    expect(item({ sampling_plan_key: DIGEST })).toBe(true);
-    expect(item({ sample_size: 315 })).toBe(false);
-    expect(item({ ac: 21 })).toBe(false);
-    expect(item({ re: 22 })).toBe(false);
-    expect(item({ sampling_plan: livePlan })).toBe(false);
-    expect(item({ sampling_plan_key: DIGEST.slice(1) })).toBe(false);
-    expect(item({ sampling_plan_key: `${DIGEST}0` })).toBe(false);
-    for (const capital of ["A", "B", "C", "D", "E", "F"]) {
-      expect(item({ sampling_plan_key: `${capital}${DIGEST.slice(1)}` })).toBe(false);
-    }
-    expect(item({ sampling_plan_key: `g${DIGEST.slice(1)}` })).toBe(false);
-    expect(item({})).toBe(true);
-    expect(decisionRequest.safeParse({
-      expected_version: 2, idempotency_key: KEY, decision_items: [{ ...decisionItem, sampling_plan_key: DIGEST }],
-    }).success).toBe(true);
-  });
 
   describe("T6.11 sampling_plan shapes (api.md → state table and Plan key)", () => {
     test("T6.11 live plan, applicable: every field and plan_key", () => {
@@ -563,7 +529,6 @@ describe("sampling plan contract (QC sampling standard)", () => {
       expect(QCSamplingPlanApplicableSchema.safeParse({ ...livePlan, plan_key: DIGEST.slice(1) }).success).toBe(false);
       expect(QCSamplingPlanApplicableSchema.safeParse({ ...livePlan, plan_key: `A${DIGEST.slice(1)}` }).success).toBe(false);
       expect(QCSamplingPlanNotApplicableSchema.safeParse({ ...unitPlan, plan_key: `A${DIGEST.slice(1)}` }).success).toBe(false);
-      expect(QCIncomingDecisionItemInputSchema.shape.sampling_plan_key.unwrap()).toBe(QCSamplingPlanKeySchema);
       expect(QCSamplingPlanApplicableSchema.shape.plan_key).toBe(QCSamplingPlanKeySchema);
     });
 
@@ -584,50 +549,6 @@ describe("sampling plan contract (QC sampling standard)", () => {
 
   // T4 of docs/plans/2026-12-09-qc-sampling-standard-simplify.md (api.md → Decision item, Sampling plan in the Incoming detail).
   describe("T4 version choice per lot (BR12, BR13)", () => {
-    const chosen = { sampling_standard_slug: "kritis-aql-1", sampling_reason: "Botol kaca, supplier baru" };
-    const decide = (patch: Record<string, unknown>) =>
-      decisionRequest.safeParse({ expected_version: 2, idempotency_key: KEY, decision_items: [{ ...decisionItem, sampling_plan_key: DIGEST, ...patch }] });
-
-    test("T4 AC14: a decision item carries a chosen version and its reason", () => {
-      expect(decide(chosen).success).toBe(true);
-      expect(decide({ ...chosen, sampling_reason: "  Botol kaca  " }).data?.decision_items[0]?.sampling_reason).toBe("Botol kaca");
-      expect(decide({ ...chosen, sampling_reason: "x".repeat(500) }).success).toBe(true);
-      expect(decide({}).success).toBe(true);
-    });
-
-    test("T4 AC16, AB3: a chosen version needs a reason of 1 to 500 characters, not only spaces", () => {
-      const missing = decide({ sampling_standard_slug: "kritis-aql-1" });
-      expect(missing.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
-        ["decision_items.0.sampling_reason", "Alasan wajib diisi"],
-      ]);
-      expect(issuePaths(decide({ ...chosen, sampling_reason: "   " }))).toEqual(["decision_items.0.sampling_reason"]);
-      expect(issuePaths(decide({ ...chosen, sampling_reason: "x".repeat(501) }))).toEqual(["decision_items.0.sampling_reason"]);
-    });
-
-    test("CODE be r1 F2: a reason with a NUL character fails on the field; PostgreSQL text cannot store it", () => {
-      const refused = decide({ ...chosen, sampling_reason: "Botol\u0000kaca" });
-      expect(refused.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
-        ["decision_items.0.sampling_reason", "Teks tidak boleh berisi karakter NUL"],
-      ]);
-    });
-
-    test("CODE branch r1 s01-F1 (BR14): a chosen version needs the plan key that the dialog showed", () => {
-      const keyless = decisionRequest.safeParse({
-        expected_version: 2, idempotency_key: KEY, decision_items: [{ ...decisionItem, ...chosen }],
-      });
-      expect(keyless.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
-        ["decision_items.0.sampling_plan_key", "Rencana sampling wajib dikirim bersama standar pilihan"],
-      ]);
-      // An item without a chosen version keeps the key optional (H06: a retry of an old client).
-      expect(decisionRequest.safeParse({ expected_version: 2, idempotency_key: KEY, decision_items: [decisionItem] }).success).toBe(true);
-    });
-
-    test("T4 a reason without a chosen version fails; the slug is a slug", () => {
-      expect(issuePaths(decide({ sampling_reason: "Botol kaca" }))).toEqual(["decision_items.0.sampling_reason"]);
-      expect(issuePaths(decide({ ...chosen, sampling_standard_slug: "" }))).toContain("decision_items.0.sampling_standard_slug");
-      expect(QCIncomingDecisionItemInputSchema.safeParse({ ...decisionItem, ...chosen, sampling_level: "III" }).success).toBe(false);
-    });
-
     test("T4 AC13, AC17, AC31: the plan carries the version name and the default marks; every new field is optional", () => {
       const namedLive = { ...livePlan, standard: { ...livePlan.standard, name: "Umum AQL 4,0", is_default: true } };
       const namedStored = {
