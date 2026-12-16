@@ -153,14 +153,19 @@ path deletes it.
 
 ## Migrations
 
-Both are data-preserving. The only update fills `quality_status` of the lots that have an active decision. Production runs only `migrate deploy`.
+All are data-preserving. The only update fills `quality_status` of the lots that have an active decision. Production runs only `migrate deploy`.
+Each slice has one migration for the new enum values, alone, and one for the rest. PostgreSQL cannot use a new enum value in the transaction that
+adds it.
 
-1. `<timestamp>_qc_lot_inspection_enum_values`: adds the new values of the four existing enums, alone. PostgreSQL cannot use a new enum value in
-   the transaction that adds it.
-2. `<timestamp>_qc_lot_inspection`: the new enums, the new columns, the four tables, the changed CHECKs (I1, I2,
-   I5, I7, I11–I14), the foreign keys, the indexes, and the trigger of I10.
+| Slice | Migration | Content |
+|---|---|---|
+| Quantity | `<timestamp>_qc_count_notification_type` | `QC_COUNT_DIFFERENCE` |
+| Quantity | `<timestamp>_qc_lot_count` | The count columns, the two count tables, I1–I4, I11, the count link of a notification, and the trigger function of I10 |
+| Quality | `<timestamp>_qc_lot_quality_enum_values` | The other new values of existing enums, also the one of lot-release |
+| Quality | `<timestamp>_qc_lot_quality` | The new enums, the decision columns, the two defect tables, I5–I9, I12–I14, and I10 for these tables. It also holds the columns of [lot-release](../lot-release/data.md#migrations) |
 
-The API is stopped during the migrations ([flow.md](flow.md#deploy)), because the old code does not write `quality_status`.
+The old API can run during the quantity migrations: they only add or relax. The API is stopped during the quality migrations
+([flow.md](flow.md#deploy)), because the old code does not write `quality_status`.
 
 Indexes: each foreign key of the four tables is the first column of its unique key. `qc_decisions` and `notifications`
 get an index on their new link.

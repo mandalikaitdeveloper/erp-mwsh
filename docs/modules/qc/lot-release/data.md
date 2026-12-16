@@ -1,6 +1,6 @@
 # Gudang QC, Penyerahan, and QC documents (S3) — Data
 
-After the contract lock, the source of truth is `apps/api/prisma/schema.prisma` and the migration of this change.
+After the contract lock, the source of truth is `apps/api/prisma/schema.prisma` and the migrations of this change.
 Status of every item in this file: planned (no plan yet).
 
 ## Model
@@ -31,8 +31,9 @@ erDiagram
 | `QCAuditEventType` | adds `LOT_PLACE_DECIDED` | new value: the release step moved the lot, or the lot stays in the direct flow, with the reason |
 | `QCHandoverStatus` | in use: `RECEIVED`, `REVERSED` | no change. The screens say "Diserahkan" and "Dibatalkan" |
 
-`QCIncomingCoverageRule` does not change. New incomings stay `DIRECT`, so the PO Open quantity falls at `Terima Fisik` (BR2). From this change on, the
-rule names the PO coverage only. Each stock posting reads `stock_place` of the lot instead.
+`QCIncomingCoverageRule` does not change. New incomings stay `DIRECT`, so the PO Open quantity falls at `Terima Fisik` (BR2). From this change on,
+each stock posting reads its warehouse from `stock_place` of the lot. The rule names the PO coverage, and the condition of a Goods Issue: GOOD for a `DIRECT` lot
+(BR12), and HOLD or GOOD for an older lot, as today.
 
 ## Normalization
 
@@ -94,11 +95,16 @@ A `Penyerahan` is never deleted or changed. A reversal is the only change. Forei
 
 ## Migrations
 
-One data-preserving migration, `<timestamp>_qc_lot_release`:
+All are data-preserving. Two of them also hold the quality slice of lot-inspection ([data.md](../lot-inspection/data.md#migrations)):
 
-1. Add the enum, the audit event value, and `stock_place`. Fill `DESTINATION` for the received lots of `DIRECT` incomings, and `QC_WAREHOUSE` for all others. Then make it
-   required, without a default: each writer must name the place. The API is stopped during the migration ([flow.md](flow.md#deploy)).
-2. Change the CHECK of I3, and add the CHECK of I6 and the index of the lot list.
+1. `<timestamp>_qc_lot_quality_enum_values`: the audit event value.
+2. `<timestamp>_qc_lot_quality`: the enum, and `stock_place` as an optional column. It fills `DESTINATION` for the received lots of `DIRECT` incomings, and `QC_WAREHOUSE`
+   for all others. It also changes the CHECK of I3, and adds the CHECK of I6 and the index of the lot list.
+3. `<timestamp>_qc_lot_stock_place_required`: fills the lots that a developer database got between the two, then makes the column required, without a
+   default. Each writer must name the place.
+
+The second step is optional only while the quantity slice is built at the same time: its code creates lots without a place. Until the third one, an empty
+place means what `coverage_rule` says today. Production runs all three in one release, with the API stopped ([flow.md](flow.md#deploy)).
 
 The move of unchecked lots (BR5) is not in the migration. It posts stock through the ledger, so it is a separate step
 ([flow.md](flow.md#release-step)).

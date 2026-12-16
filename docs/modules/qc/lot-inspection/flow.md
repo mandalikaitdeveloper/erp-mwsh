@@ -144,10 +144,19 @@ shipment is still on the way. Today `Terima Fisik` refuses a PO with that status
 
 ## Deploy
 
-1. Stop the API, run the migrations, then start the new API and the web app. The old code does not write the quality status of a lot.
+The two slices go live one after the other, quantity first.
+
+Quantity slice:
+
+1. Run the migrations, then start the new API and the web app. The old API can run during the migrations.
 2. A lot that waits for its count opens the new form (BR43).
-3. A lot with a decision from before the release and an undecided rest asks for the cacat sampel at its next decision. The
+
+Quality slice, together with [lot-release](../lot-release/flow.md#deploy):
+
+1. Stop the API, run the migrations, then start the new API and the web app. The old code does not write the quality status of a lot.
+2. A lot with a decision from before the release and an undecided rest asks for the cacat sampel at its next decision. The
    sample follows from the undecided quantity (A15).
-4. Tell the users to reload open tabs ([api.md](api.md#contract-changes)).
+
+After each slice, tell the users to reload open tabs ([api.md](api.md#contract-changes)).
 
 No background job and no queue changes.

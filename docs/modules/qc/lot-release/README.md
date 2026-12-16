@@ -290,7 +290,8 @@ User, 2026-12-16 (Indonesian, as written):
 
 Ready: 2026-12-16, Kujangga (SA), with 22 rules, 25 examples, and no open assumption. The user confirmed A1–A9 and S2 A12–A15 one by one ("oke buat
 seperti itu"). The design is in `ui.md`, `api.md`, `data.md`, and
-`flow.md`. The DESIGN review approved it on 2026-12-16. Next: one plan for S2 and S3.
+`flow.md`. The DESIGN review approved it on 2026-12-16. Next: the [plan](../../../plans/2026-12-16-qc-lot-quality-release.md)
+of this module and the quality slice of S2.
 The design review added AC26–AC29, and the case of a changed paired FG to BR22. The user confirmed this case on 2026-12-16.
 
 ## Open questions

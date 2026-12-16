@@ -592,7 +592,7 @@ The request and the check are in the [lot-release README](../lot-release/README.
 | DEC17 | Cacat sortir are lines too, and a lot without AQL uses the same list | One reason for all sorted goods: it hides the defects that the sample did not show |
 | DEC18 | The reason is typed | A list of defect types: it allows a report per type, but needs its own master screen. Later |
 | DEC19 | The base of this branch is `main` | `staging`: its QC is on items already. After the merge into `main`, a back-merge into `staging` follows. Cost: the port of W6 |
-| DEC20 | Slice 1 is built on the first device, slice 2 on a second one, after one shared contract lock | Two separate contracts: both slices change `schema.prisma` and `packages/shared/src/qc/` |
+| DEC20 | Slice 1 is built on the first device, slice 2 on a second one, after one shared contract lock. The plans make it two commits, both before the split | Two separate contracts: both slices change `schema.prisma` and `packages/shared/src/qc/` |
 | DEC21 | The count, the correction, and the decision stay dialogs | An object page, as Fiori and DS-F04 advise for line items: recommended, not chosen by the user |
 | DEC22 | One lot per view in both dialogs. Each save stores one lot, so a count with a Selisih sends one bell per lot | All lots in one long form |
 | DEC23 | Koreksi Hitung starts with the lines of the last count | An empty form |
@@ -631,7 +631,7 @@ The design review r2 added AC66 (an example of BR47) and AC67 (an example of BR5
 
 ### Continue in another session
 
-State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; `ui.md`, `api.md`, `data.md`, and `flow.md` are written; no plan or code exists. The branch is
+State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14–DEC18), and the base `main` (DEC19) are confirmed; `ui.md`, `api.md`, `data.md`, and `flow.md` are written; both plans are written; no code exists. The branch is
 `feature/qc-lot-inspection`. This README holds every decision; the chat history is not needed.
 
 | Step | Action |
@@ -644,7 +644,7 @@ State on 2026-12-16: the discovery is written; A1–A10, the baris cacat (DEC14�
 | 6 | Done: Codex DESIGN review round 1 (`REVISE`), and its fixes |
 | 7 | Done: `Ready` for the reopened rules and for lot-release |
 | 8 | Done: their design, and the DESIGN review (`APPROVED` in round 6, 2026-12-16) |
-| 9 | One plan for S2 and S3, its PLAN review, start bundle, contract lock; then the two devices below |
+| 9 | The two plans below, their PLAN review, and the start bundle. Then the contract locks and the split over two devices |
 
 Prompt:
 
@@ -652,7 +652,7 @@ Prompt:
 Lanjutkan fitur QC lot inspection di branch feature/qc-lot-inspection.
 Baca docs/modules/qc/lot-inspection/README.md sampai habis, terutama Business rules, Decision log, dan Continue in another session.
 Roster dan mode kerja sudah diputuskan di Clarifications; jangan tanya ulang.
-Baca juga docs/modules/qc/lot-release/README.md.
+Baca juga docs/modules/qc/lot-release/README.md dan kedua plan di docs/plans/2026-12-16-qc-lot-*.md.
 Dasar branch adalah main. Mulai dari step 9.
 ```
 
@@ -662,26 +662,8 @@ Dasar branch adalah main. Mulai dari step 9.
 
 ### Two devices
 
-The split starts after the contract lock (`docs/ai-development-flow.md` §6.2, §6.3), not before it. `feature-plan` moves this part into the
-plan (design review F12).
-
-| Step | First device: quantity | Second device: quality |
-|---|---|---|
-| 1 | Ready, design, and plan of both slices. One contract lock: the migration and `packages/shared/src/qc/` for both. Push (with approval) | Wait |
-| 2 | Continue on `feature/qc-lot-inspection` | Create `feature/qc-lot-quality` from the contract SHA |
-| 3 | BR1–BR35, BR43 | BR36–BR42, BR44–BR57, then [lot-release](../lot-release/README.md) |
-| 4 | PR into `main` first | After that merge: merge `main`, run the full verify, then the PR |
-| 5 | Back-merge PR from `main` into `staging` after each merge, with the port of "Base branch" and the full verify on `staging` | The same for the quality part |
-
-| File | Quantity | Quality |
-|---|---|---|
-| `qc/incoming/incoming.service.ts` | `receive`, `recordCounts`, `postCounts`, `correctCount` | `recordDecisions`, `correctDecision` |
-| `apps/web/src/features/qc/incoming/components/` | the receive, count, and count correction dialogs | the decision dialog and `incoming-decision-*.tsx` |
-| `purchase/`, `notification` | coverage, tracking, bell | "Tindak Lanjut REJECT" on the PO detail |
-| Shared: `incoming-forms.ts`, `incoming-lots.tsx`, `incoming-detail.tsx`, the web `incoming.service.ts` | its own functions only | its own functions only |
-| `schema.prisma`, migrations, `packages/shared/` | the only writer, also after the lock | asks the first device for a change |
-
-Each device uses its own development database, `_test` database, and Redis.
+The two plans own the split: [quantity](../../../plans/2026-12-16-qc-lot-quantity.md#two-devices), first device, and
+[quality with lot-release](../../../plans/2026-12-16-qc-lot-quality-release.md#two-phases), second device. Their `## Ownership` sections name the files per device.
 
 ## Open questions
 

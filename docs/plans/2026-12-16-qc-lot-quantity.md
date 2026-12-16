@@ -1,0 +1,194 @@
+# Plan: qc-lot-quantity
+
+Date: 2026-12-16 · Branch: `feature/qc-lot-inspection` (flow §2.0) · Tier: Full
+Modules: [qc/lot-inspection](../modules/qc/lot-inspection/README.md) (quantity slice; changes `qc/incoming`, `purchase/tracking`, `notification`)
+Sister plan: [qc-lot-quality-release](2026-12-16-qc-lot-quality-release.md) (quality slice and S3, second device)
+
+## Change brief
+
+- QC counts each lot from its boxes: baris isi, opened boxes, findings, or weights for `KG` (BR1–BR21, [ui.md](../modules/qc/lot-inspection/ui.md) → Hitung Kuantitas dialog).
+- A surplus is always recorded; above the PO remainder it needs a typed reason (BR22–BR25). `Terima Fisik` compares with its own shipment (BR26).
+- Purchasing sees a surplus, a shortage, and the result per shipment, and gets a bell row (BR27–BR34, [data.md](../modules/qc/lot-inspection/data.md) → Purchasing quantities).
+- After the last count, "Keputusan Kualitas" opens (BR35). In this slice it is the dialog of today.
+- This slice goes to `main` alone and first (README A9). The stock target of a count stays the destination warehouse, until the sister plan changes it.
+- This plan also prepares the split over two devices: T9, T10, T21, and T22 change no behavior. They give each device its own files.
+- Non-goals: BR36–BR42, BR44–BR57, Gudang QC, and `Penyerahan` (sister plan).
+
+## Two devices
+
+| Phase | First device, this plan | Second device, sister plan |
+|---|---|---|
+| 1 | T4, T5, T7, T8–T10, T20–T22. The commit after T22 is the Fork SHA | waits |
+| 2 | Creates `feature/qc-lot-quality` from the Fork SHA, runs the contract tasks of the sister plan, and pushes both branches (with approval of the user) | waits |
+| 3 | T11–T19, T23–T38, then the PR into `main` | clones or fetches, then the tasks of its plan before the merge point |
+| 4 | after the merge: back-merge PR from `main` into `staging` | merges `origin/main`, then the rest of its plan, then its PR |
+
+After the Fork SHA, no file has a writer on both devices. `## Ownership` names the files of this device, and N8 names the files that nobody changes until the merge.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). One holder holds every position (Kujangga). All
+tracks run inline on one branch, so a track hand-off is a commit and not a PR.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Kujangga | T1–T3 | Ready stop 2026-12-16; SA self-review in the ledger | ARC (Kujangga) |
+| ARC | Kujangga | T4–T7, T32–T34 | Start bundle approved, `self-review ARC` row, contract SHA with the `packages/shared` gate green and type errors only in the N2 callers. Records: module docs, PRD row `qa`, Postman; contract cleanup T32 | BE, FE (Kujangga); after T34: QA (Kujangga) |
+| BE | Kujangga | T8–T19 | `be` tasks in the ledger, affected tests and API type check green, security self-review | ARC (Kujangga) for records |
+| FE | Kujangga | T20–T31 | `fe` tasks in the ledger, affected tests and web type check green, security self-review | ARC (Kujangga) for records |
+| QA | Kujangga | T35–T38 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/qc/lot-inspection/README.md`, `ui.md` (Screen flow, Elements, Permission matrix) | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-16; DESIGN review APPROVED in round 6 (5fcbc24dc) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | README `## Ready`; next ARC (Kujangga). SA stops | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_qc_count_notification_type/migration.sql`, `apps/api/prisma/migrations/<ts>_qc_lot_count/migration.sql`, `apps/api/src/test/migration/qc-lot-count.migration.test.ts`, `apps/api/src/test/migration/{notifications.migration,qc-counts-reason-check.migration,qc-incoming.migration,purchase-database-contract}.test.ts` (constraint lists), `packages/shared/src/enums.ts`, `packages/shared/src/qc/incoming/{incoming-count.schema,incoming-count.schema.test}.ts`, `packages/shared/src/qc/incoming/{incoming.schema,incoming.schema.test}.ts`, `packages/shared/src/purchase/tracking/{tracking.schema,tracking.schema.test}.ts`, `packages/shared/src/me/notification/{notification.schema,notification.schema.test}.ts` | `backend-database`, `backend-endpoint` | D01, D07, D11, D13, H01, H06, H07, S10, S13 | One contract-lock commit (L111), see N1 and N2. `bunx prisma migrate dev --create-only` twice, then the CHECKs and the trigger by hand, then the SQL review (no unintended `DROP`). From `apps/api`: `env DATABASE_URL=<dev db> bunx prisma migrate deploy`; the same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<test db> bunx prisma migrate deploy`; `bun run test:migration` (new file fails first: I1–I4, I10, I11, and the old rows of data.md). `cd packages/shared && bun test src/qc/incoming src/purchase/tracking src/me/notification` (fails first: AC3, AC5, typed or computed values refused, two lots refused, 21 baris isi refused); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (errors only in the N2 callers, L247) | T6 |
+| T5 | contract | ARC | shared calculation | `packages/shared/src/qc/incoming/{count-calculation,count-calculation.test}.ts` | `backend-module`, `backend-testing` | A09, D07, S10, S12, T13 | Pure functions of data.md → Calculation rules for the count, with `packages/shared/src/lib/decimal.ts` and no float. `cd packages/shared && bun test src/qc/incoming/count-calculation.test.ts` (fails first): AC1, AC2, AC4, AC6, AC7, AC8, AC10, AC18–AC22, AC57, the nine steps of T under BR17 in the README with both rounding rules, the automatic note with one and with two baris isi (AC13), 110% (AC26), and the PO remainder (AC58). `bun run --cwd packages/shared gate` | T4 |
+| T6 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every endpoint in api.md has a consumer | T3 |
+| T7 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in `Execution Context`, the N2 errors in the ledger; next BE and FE (Kujangga) | T4, T5 |
+| T8 | be | BE | service | `apps/api/src/modules/application/me/notification/notification.service.ts`, `apps/api/src/test/me/notification/notification.routes.test.ts`, `apps/api/src/test/{setup,setup.reset.test}.ts` (the two new tables in the `TRUNCATE`, notifications before counts), `apps/api/src/test/qc/qc.fixture.ts`, `apps/api/src/test/purchase/tracking/tracking.fixture.ts` (data.md → Test data) | `backend-endpoint`, `backend-testing` | H04, H06, D09, S05 | First fix of the N2 caller. A row of a count answers `payment: null` and its count difference (transport, shipment, item, unit, difference) with one query per page (AC39, AB7). `bun run --cwd apps/api test src/test/me/notification/ src/test/setup.reset.test.ts` (new cases fail first); `bun run --cwd apps/api typecheck` green | T7 |
+| T9 | be | BE | service | `apps/api/src/modules/application/qc/incoming/incoming.service.ts`, new `incoming.receive.service.ts`, `incoming.count.service.ts`, `incoming.decision.service.ts`, `incoming.decision.route.ts`, `incoming.decision.controller.ts`, `incoming.{route,controller}.ts`, `internal/{incoming-read,incoming-lock,incoming-count-view,incoming-decision-view}.shared.ts` | `backend-module` | A01, A03, A04, A05, G10, G11 | No behavior change, see N3. Same tests, no test edited in this commit: `bun run --cwd apps/api test src/test/qc/ src/test/purchase/ src/test/forecast/rm/ src/test/warehouse/stock-opname/`; `bun run --cwd apps/api check`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | T8 |
+| T10 | be | BE | tests | new `apps/api/src/test/qc/incoming/{incoming.count-body.fixture,incoming.decision-body.fixture}.ts`, new `incoming.count.routes.test.ts`, `incoming.decision.routes.test.ts`, the N4 files | `backend-testing` | T01, T05, T06 | No behavior change, see N4. The number of passing tests before and after is equal, or higher where one case was split. Same test command as T9; `bun run --cwd apps/api typecheck`; `rg -n -e "matches_sj" -e "good_qty:" apps/api/src/test/qc apps/api/src/test/purchase apps/api/src/test/warehouse` shows request bodies only in the two helpers and in the count or decision test files | T9 |
+| T11 | be | BE | service | `apps/api/src/modules/application/purchase/internal/{purchase.coverage.shared,purchase.coverage.utils}.ts`, `apps/api/src/modules/application/purchase/tracking/{tracking.service,tracking.shared}.ts` (shippable quantity only), `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival.shared.ts` (`assertArrivalRoom`), `apps/api/src/test/purchase/tracking/{tracking.shippable,tracking.quantities,tracking.write}.test.ts`, `apps/api/src/test/qc/incoming/incoming.shipment-sync.test.ts` | `backend-database`, `backend-testing` | D04, D09, D14, S12 | `count_surplus_qty` and the shipment room (BR27, N5). AC30: 7.200 saved, 7.201 refused with the limit in the message; Open 0 gives 0 (A4); the edit of a shipment; the batch limit; the remainder cancel keeps its limit. `bun run --cwd apps/api test src/test/purchase/ src/test/qc/incoming/incoming.shipment-sync.test.ts` (new cases fail first); `bun run --cwd apps/api typecheck` | T10 |
+| T12 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/{incoming.count.service,incoming.route,incoming.controller,incoming.schema}.ts`, `apps/api/src/test/qc/incoming/{incoming.count-body.fixture,incoming.count,incoming.count.routes,incoming.count-over-receipt-rows,incoming.coverage}.test.ts`, `incoming.coverage.fixture.ts`, new `incoming.count-lines.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | A01, D03, D12, D13, D14, S10, S11, S12, T07, T08, T11 | The count save with lines (N5, N6). AC1, AC2, AC4, AC6, AC9, AC11, AC12, AC13, AC20, AC23, AC24, AC25, AC27, AC57, AC58; AB1 (422 per computed field), AB2, AB3 (replay and parallel), AB4 (parallel Udara and Laut with a held lock), AB6; a weight in a `PCS` lot and a finding in a `KG` lot (BR16); an FG destination with a fraction; 401, 403, 413, stale version. `bun run --cwd apps/api test src/test/qc/incoming/` (new cases fail first); `bun run --cwd apps/api typecheck` | T11 |
+| T13 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/{incoming.count.service,incoming.route}.ts`, `apps/api/src/test/qc/incoming/{incoming.count-correction,incoming.count-correction.coverage}.test.ts` | `backend-endpoint`, `backend-testing` | D03, D14, S11, S13, T07 | Koreksi Hitung with the box entry: AC15, AB8 (stock opname message, stock 0 or above), the reversal of a lower count without a PO remainder (BR22), replay, a refused replacement rolls the reversal back. `bun run --cwd apps/api test src/test/qc/incoming/incoming.count-correction.test.ts src/test/qc/incoming/incoming.count-correction.coverage.test.ts` (new cases fail first); `bun run --cwd apps/api typecheck` | T12 |
+| T14 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/internal/incoming-count-view.shared.ts`, `apps/api/src/test/qc/incoming/incoming.count-lines.test.ts`, `incoming.service.test.ts` | `backend-endpoint`, `backend-testing` | D09, H04, H05 | The Incoming detail: lines with T, opened boxes, minimum, note, both reasons, and the PO remainder per lot (AC13, AC14, AC25). A count from before the release answers its quantity and no lines (AC48, BR43). `ResponseQCIncomingSchema.safeParse` on a real answer. `bun run --cwd apps/api test src/test/qc/incoming/` (new cases fail first); `bun run --cwd apps/api typecheck` | T13 |
+| T15 | be | BE | service | `apps/api/src/lib/notification.ts`, `apps/api/src/modules/application/purchase/po/payment-term/payment-term.service.ts` (caller), `apps/api/src/modules/application/qc/incoming/incoming.count.service.ts`, `apps/api/src/test/purchase/po/payment/payment.notification.test.ts`, new `apps/api/src/test/qc/incoming/incoming.count-notification.test.ts` | `backend-module`, `backend-database`, `backend-testing` | A08, D03, D09, D13, S05, S11 | One row per recipient in the count transaction (N7). AC39 and its replay, AC40 (Selisih 0; an account without the category key; the actor; a suspended account), AB3, a correction with the same and with another Selisih (A3), a rollback leaves no row. `bun run --cwd apps/api test src/test/qc/incoming/incoming.count-notification.test.ts src/test/purchase/po/payment/ src/test/me/notification/` (fails first); `bun run --cwd apps/api typecheck` | T13 |
+| T16 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/{incoming.receive.service,incoming.controller}.ts`, `internal/incoming-receive.shared.ts`, `apps/api/src/test/qc/incoming/{incoming.receive,incoming.direct-receive}.test.ts` | `backend-endpoint`, `backend-testing` | D12, D14, S11, S12, H06 | `Terima Fisik` against its own shipment: AC28, AC29 (7.300, 7.920, 7.921), AC55 (PO status `RECEIVED`), an incoming without a shipment uses its allocated quantity, a cancelled PO stays refused. `bun run --cwd apps/api test src/test/qc/incoming/` (new cases fail first); `bun run --cwd apps/api typecheck` | T12 |
+| T17 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/{tracking.service,tracking.shared,tracking.controller}.ts`, new `internal/tracking-quantity-flag.shared.ts`, `apps/api/src/test/purchase/tracking/{tracking.read,tracking.read.snapshot,tracking.deliveries}.test.ts`, new `tracking.quantity-flag.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | D04, D09, H04, S05 | The flags and the shipment result (BR28–BR33): AC31, AC32, AC33, AC34, AC35, AC36, AC37, AC38, AC55 (flag), AB7; a list page uses a fixed number of queries (T09 by hand, in the ledger). `bun run --cwd apps/api test src/test/purchase/tracking/` (new cases fail first); `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | T14, T16 |
+| T18 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; every BR of this plan has its test; `docs/reviews/<date>-qc-lot-quantity-be-security.md`; ledger row `self-review BE`. No full gate here | T15, T17 |
+| T19 | be | BE | hand-off | – | none (hand-off) | – | CODE track review `APPROVED`; next ARC (Kujangga) for records. BE stops | T18 |
+| T20 | fe | FE | ui | `apps/web/src/features/me/notification/components/notification-list.tsx`, `notification-bell.tsx` (only when the row needs it), `apps/web/src/test/me/notification/{notification-bell.test,notification-bell.badge.test}.tsx` | `frontend-ui`, `frontend-testing` | FT03, FU05, FU08, FD05, DS-W01 | First fix of the N2 caller. A count row shows "Selisih hitung QC", the PO, the transport, the item with +60 or −30, and no amount. A click marks it read and opens `/purchase/delivery/$poSlug` (AC39). A payment row stays as today. `bun run --cwd apps/web test:ui src/test/me/notification` (new cases fail first); `bun run --cwd apps/web typecheck` green | T7 |
+| T21 | fe | FE | ui | `apps/web/src/features/qc/incoming/{incoming-forms,incoming.service,use.incoming}.ts`, new `incoming-count-forms.ts`, `incoming-decision-forms.ts`, `incoming-count.service.ts`, `incoming-decision.service.ts`, `use.incoming-count.ts`, `use.incoming-decide.ts`, `components/{incoming-detail,incoming-lots}.tsx`, new `components/{incoming-lot-quantities,incoming-lot-status,incoming-count-history,incoming-decision-history,incoming-count-actions,incoming-decision-actions}.tsx`, the matching tests in `apps/web/src/test/qc/incoming/` (imports only, split by count and decision), `apps/web/src/test/qc/qc.fixtures.ts` | `frontend-api-client`, `frontend-ui`, `frontend-testing` | FA02, FA04, FA08, FA09, FQ05 | No behavior change, see N3. The assertions stay as they are: `bun run --cwd apps/web test:logic src/test/qc`; `bun run --cwd apps/web test:ui src/test/qc`; `bun run --cwd apps/web check:conventions`; `bun run --cwd apps/web typecheck` | T20 |
+| T22 | fe | FE | form, ui | new `apps/web/src/features/qc/incoming/{use.lot-dialog-guard,use.lot-command-recovery,qc-number}.ts`, new `components/{lot-dialog-frame,lot-discard-dialog}.tsx`, `apps/web/src/test/qc/incoming/{qc-number.test.ts,use.lot-dialog-guard.test.tsx,use.lot-command-recovery.test.tsx,lot-dialog-frame.test.tsx}`, `docs/DESIGN.md`, `docs/design.rules.json` | `frontend-forms`, `frontend-design`, `frontend-ui`, `frontend-testing` | FS10, FS12, FQ08, FU05, DS-B01, DS-F04, DS-M07, DS-O04, DS-O05, DS-W04 | The parts that the count and the decision share (N9): lot select, fixed footer, "Buang perubahan?", the attempt that the page owns (L472), and the number format of `ui.md` → Forms (`1.2` refused, `1.200`, `24,75`). Rule DS-O05 gets its exception in both files, and its row in Known Deviations changes. `bun run --cwd apps/web test:logic src/test/qc/incoming`; `bun run --cwd apps/web test:ui src/test/qc/incoming/lot-dialog-frame.test.tsx` (fail first); `bun run --cwd apps/web typecheck` | T21 |
+| T23 | fe | FE | api-client | `apps/web/src/features/qc/incoming/{incoming-count.service,use.incoming-count,incoming-count-forms}.ts`, new `incoming-count-form.schema.ts`, `apps/web/src/test/qc/incoming/{incoming-count.service.test.ts,incoming-count-forms.test.ts,use.incoming-count.test.tsx}` | `frontend-api-client`, `frontend-forms`, `frontend-testing` | FA02, FD01, FF02, FF04, FF06, FQ07, FQ08, FS09, FS10, FS12, FT09 | The count and the correction send the box entry, one lot, one key per attempt. The confirmation of BR25 repeats the same key only when the body is unchanged (N6). `details` map to the line. `bun run --cwd apps/web test:logic src/test/qc/incoming` (fails first); `bun run --cwd apps/web typecheck` | T22 |
+| T24 | fe | FE | form | `apps/web/src/features/qc/incoming/components/incoming-count-dialog.tsx`, new `components/{count-box-lines,count-findings,count-weights,count-breakdown,count-confirm-dialog}.tsx`, `apps/web/src/test/qc/incoming/incoming-count-dialog.test.tsx`, new `incoming-count-weights.test.tsx` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FA08, FA10, FD09, FF01, FF06, FU05, DS-F04, DS-M01, DS-M07, DS-O01, DS-O04, DS-W01 | `ui.md` → Hitung Kuantitas dialog, States, and Uncertain save. Rendered values: AC1, AC3, AC4, AC6, AC7, AC10, AC11, AC16, AC17, AC19–AC22, AC24–AC26, the two contents of AC2, the missing SJ quantity (BR11), and the select "Jenis box" (A11). `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-count-weights.test.tsx` (fail first); `bun run --cwd apps/web typecheck` | T23 |
+| T25 | fe | FE | form | `apps/web/src/features/qc/incoming/components/incoming-count-correction-dialog.tsx`, new `apps/web/src/test/qc/incoming/incoming-count-correction-dialog.test.tsx` | `frontend-forms`, `frontend-testing` | FF01, FF06, FS12, DS-M07, DS-O05 | Koreksi Hitung: start values of the last count, an empty start for a count without lines, the required "Alasan Koreksi", the stock opname message (AC15, AB8). `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-correction-dialog.test.tsx` (fails first); `bun run --cwd apps/web typecheck` | T24 |
+| T26 | fe | FE | ui | `apps/web/src/features/qc/incoming/components/{incoming-detail,incoming-lots,incoming-lot-quantities,incoming-count-history,incoming-count-actions}.tsx`, `apps/web/src/test/qc/incoming/{incoming-detail,incoming-lots}.test.tsx`, new `incoming-count-history.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FQ04, FS01, FU03, DS-B01, DS-C08, DS-G03 | Lot table and Riwayat: AC1, AC6, AC11, AC13, AC14, AC21, AC22, AC48 (count without lines). AC41 in its three cases: the decision dialog opens for the counted lots, not without the decide key, and a refused decision keeps the count. `bun run --cwd apps/web test:ui src/test/qc/incoming` (new cases fail first); `bun run --cwd apps/web typecheck` | T25 |
+| T27 | fe | FE | form | `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx`, `apps/web/src/features/qc/incoming/incoming-forms.ts`, `apps/web/src/test/qc/incoming/{incoming-receive-dialog.test.tsx,incoming-forms.test.ts}` | `frontend-forms`, `frontend-testing` | FF01, FF06, DS-O04 | The reason shows above the own shipment only; above 110% the field error "Paling banyak 7.920 Pcs (110% dari jumlah kiriman)" (AC28, AC29). `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts`; `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-receive-dialog.test.tsx` (new cases fail first); `bun run --cwd apps/web typecheck` | T22 |
+| T28 | fe | FE | ui | `apps/web/src/features/purchase/tracking/tracking.labels.ts`, `components/{tracking-item-card,tracking-delivery-list,tracking-history-list,tracking-shipment-card,tracking-shipment-items,tracking-shipment-sheet,tracking-shipment-form-body}.tsx`, new `components/tracking-quantity-flag.tsx`, `apps/web/src/test/purchase/tracking/{fixtures.ts,tracking-item-list.test.tsx,tracking-delivery-list.test.tsx,tracking-list.test.tsx,tracking-shipments-section.test.tsx,tracking-shipment-sheet.test.tsx,tracking-detail.test.tsx}` | `frontend-ui`, `frontend-testing` | FD08, FU03, FU07, FU09, DS-C08, DS-G02, DS-G03, DS-T02 | Flags as pills with text on the item card, in the column "Hasil QC", and under "Status PO", each also in its narrow card view (L533): AC31, AC33, AC35, AC36. The shipment table: AC37, AC38. The hint and the error of the shipment sheet: AC30. No reader of `EXCESS_SHIPPED` stays (`rg -n EXCESS_SHIPPED apps/web/src` prints nothing). `bun run --cwd apps/web test:ui src/test/purchase/tracking` (new cases fail first); `bun run --cwd apps/web test:logic src/test/purchase/tracking`; `bun run --cwd apps/web typecheck` | T22 |
+| T29 | fe | FE | ui | the components of T20 and T24–T28 | `frontend-design`, `frontend-ui` | FU03, FU05, DS-L01, DS-L02 | visual: Incoming detail, count dialog (`PCS`, `KG`), Koreksi Hitung, Terima Fisik, PO Delivery detail and list, PO Tracking Riwayat, bell, each at 1440 px and 390 px, in the development app. The user says yes before a browser run (FQ06). Findings are fixed in this task | T26, T27, T28 |
+| T30 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; each `Elements` row and permission matrix line of `ui.md` that belongs to this slice checked against its component (L230); `bun run check:parity --strict`; `docs/reviews/<date>-qc-lot-quantity-fe-security.md`; ledger row `self-review FE` | T29 |
+| T31 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review `APPROVED`; next ARC (Kujangga) for records. FE stops | T30 |
+| T32 | contract | ARC | shared contract | `packages/shared/src/qc/incoming/{incoming.schema,incoming.schema.test}.ts` (count part only), `packages/shared/src/purchase/tracking/{tracking.schema,tracking.schema.test}.ts`, `packages/shared/src/me/notification/notification.schema.ts` | `backend-endpoint` | H01, H06 | After both tracks (L246): remove the old count item, its fields in the shared base request, and `EXCESS_SHIPPED`; make the response fields of this slice required. `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green | T19, T31 |
+| T33 | docs | ARC | docs | `docs/modules/qc/lot-inspection/` (status of BR1–BR35 and BR43, their AC, api, data, flow, ui), `docs/modules/qc/{count-decision-ux,arrival-document}/README.md`, `docs/modules/purchase/tracking/README.md`, `docs/modules/notification/README.md` (replaced rules point here), `docs/modules/README.md`, `docs/prd/README.md` (quantity row), `docs/product-context.md` (terms of the count), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Status `implemented` for this slice only; PRD row `qa`, `Next: QA`; `bun run --cwd apps/api postman:validate`; `bun run check:workflow`; committed before the CODE branch review | T32 |
+| T34 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Kujangga). ARC stops | T33 |
+| T35 | qa | QA | black box | `docs/qa/<date>-qc-lot-inspection.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC of the QA scope, with negative, boundary, and permission cases; evidence in `.design-board/qa/qc-lot-quantity/`; every row PASS | T34 |
+| T36 | qa | QA | white box | same → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR of the QA scope with `path:line` and its test; both security files PASS; CODE branch review `APPROVED` | T34 |
+| T37 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T35, T36 |
+| T38 | qa | QA | hand-off | same → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` and the end stop. QA stops | T37 |
+
+Notes:
+
+- N1 (T4, lock 1). Present: `QCCount` has one quantity and one reason (`apps/api/prisma/schema.prisma:3396`), and `Notification.payment_id` is required
+  (`schema.prisma:4097`). The first migration only adds `QC_COUNT_DIFFERENCE`, because the CHECK of I11 names it. The second one adds the three columns
+  of `qc_counts`, the tables `qc_count_box_lines` and `qc_count_box_findings`, and the CHECKs I1–I4. It also adds the count link and the CHECK I11 of `notifications`. One trigger function
+  refuses UPDATE and DELETE on the two tables (I10). Lock 2 of the sister plan adds its two tables to the same function. Both migrations only add or relax, so
+  the old API can run while they are applied. No stop is needed in this slice.
+- N2 (T4, additive contract). New file `incoming-count.schema.ts`: the box entry, the count request with exactly one lot, and the `COUNT` correction. The old count item stays until
+  T32. New response fields are optional until T32. `payment` of a notification becomes nullable: a count row has none. This is the one exception to the
+  additive rule (L212), because `payment_id` must be empty for a count row. Allowed type errors after the lock (flow §6.2 step 4):
+  `apps/api/src/modules/application/me/notification/notification.service.ts:44` and its test (T8 fixes them),
+  `apps/web/src/features/me/notification/components/notification-list.tsx:91` and its test (T20 fixes them). Any other error fails T4.
+- N3 (T9, T21, the seam). Two tracks never share a file (flow §6.3), but today one file holds both parts:
+  - `incoming.service.ts` (1966 lines) holds `receive` (943), `recordCounts` (1236), `postCounts` (1285), `correctCount` (1543), `correct` (1661), `correctDecision` (1703),
+    and `recordDecisions` (1820). T9 moves them by part. `incoming.service.ts` keeps `list`, `detail`, `create`, `update`, `cancel`, and `correct`, and passes the moved functions on
+    by name. About 35 test files import them from there, so no test changes in T9.
+  - The include (222–258) and `mapIncoming` (348–461) map counts and decisions in one function. T9 builds the lot from two include parts and two functions: one per part.
+  - `/:slug/decisions` gets its own route and controller file, mounted by `incoming.route.ts`. The path, the guards, and the RPC type stay the same.
+  - Web: `incoming-forms.ts` (281), `incoming.service.ts` (117), `use.incoming.ts` (229), `incoming-lots.tsx` (216), and `incoming-detail.tsx` (360) split the same way. The page keeps two mount
+    points: `incoming-count-actions.tsx` and `incoming-decision-actions.tsx` hold the dialogs and the recovery of their part.
+- N4 (T10). Files that send a count or decision body today:
+  - Both: `apps/api/src/test/qc/qc-flow.fixture.ts`, `qc/incoming/incoming.{routes,body-limit,decision,direct-qc,direct-sampling,fg}.test.ts`.
+  - Count: `qc/incoming/incoming.{count,count-correction,count-correction.coverage,count-over-receipt-rows,coverage}.test.ts`, `incoming.coverage.fixture.ts`, `warehouse/stock-opname/stock-opname.routes.test.ts`.
+  - Decision: `qc/incoming/incoming.{sampling-decision,sampling-decision.race}.test.ts`, `incoming.sampling-plan.fixture.ts`, `qc/issue/issue.service.test.ts`, `qc/qc.session-time-zone.test.ts`, `purchase/po/reject-followup.fixture.ts`.
+  - After T10 each of them builds its body with a helper. `incoming.routes.test.ts` and `incoming.body-limit.test.ts` give their count and decision cases to the two new route test files. Each count
+    assertion of a decision test file moves to a count test file. So T12 changes only `incoming.count-body.fixture.ts` for the other device, and the sister plan only
+    `incoming.decision-body.fixture.ts` for this one.
+- N5 (T11, T12). The lock order stays PO → Incoming → lot → warehouse → stock ([flow.md](../modules/qc/lot-inspection/flow.md) → Locks and replays). The coverage is read after the locks, and the own Selisih of the lot is taken
+  out (BR24). Present: `loadSupplierCoverageForItems` is read at `incoming.service.ts:1342`, and `assertShippable` at `tracking.service.ts:1099`. Receipt missing of the old flow
+  stays in the remainder (AC58).
+- N6 (T12, T23). The check for 110% runs after all field checks and before the first write. The refused request stores no idempotency row, so "Simpan" can send a new body with the confirmation and a new key. "Kirim Ulang" after a
+  lost answer keeps the old body and the old key.
+- N7 (T15). Present: `notifyAccounts` (`apps/api/src/lib/notification.ts:26`) takes a required `payment_id`. Its only caller is
+  `payment-term.service.ts`. The input gets one source: a payment or a count. The helper still knows no purchase or QC rule. Recipients need `purchase:tracking:write`,
+  `purchase:tracking:read`, and the PO category `read` key. The actor never receives. Before T15, count the active accounts with these keys in the development data (L531).
+- N8 (frozen between the Fork SHA and the merge of this branch). Neither device changes: `incoming-errors.ts`, `qc-mutation.ts`, `qc-response.ts`, and the two `lot-*` components of the web feature;
+  `internal/{incoming-read,incoming-lock}.shared.ts`; `apps/api/src/test/qc/qc-flow.fixture.ts`; `apps/web/src/test/qc/qc.fixtures.ts`. A test that needs new data adds a fixture file of its own part. When one of these files
+  must change, the first device changes it and pushes, and the second one merges that commit.
+- N9 (T22). Reuse before writing: `use-command-outcome` hooks (`apps/web/src/hooks/`), `features/qc/use.qc-dialog-session.ts`, and the recovery of the decision (`use.incoming-decision-recovery.ts`). The PO form has an unsaved guard
+  (`apps/web/src/test/purchase/po/use.po-unsaved-guard.test.tsx` tests it); move its generic part only when both can use it without a change of behavior.
+- N10 (deploy, owner: user). Run `migrate deploy`, start the API, then the web app. An open old tab gets 422 for a count and must reload. No production data changes.
+
+## Rules to tasks
+
+| Rules | Tasks |
+|---|---|
+| BR1–BR8 | T4, T5, T12, T24 |
+| BR9, BR10 | T5, T12, T24, T26 |
+| BR11, BR12, BR13 | T4, T5, T12, T14, T24, T26 |
+| BR14 | T13, T25 |
+| BR15 | T24 |
+| BR16–BR19 | T5, T12, T24 |
+| BR20, BR21 | T5, T24, T26 |
+| BR22–BR25 | T5, T12, T13, T23, T24 |
+| BR26 | T16, T27 |
+| BR27 | T11, T28 |
+| BR28–BR31 | T17, T28 |
+| BR32, BR33 | T17, T28 |
+| BR34 | T8, T15, T20 |
+| BR35 | T26 |
+| BR43 | T14, T25, T26 |
+| AB1–AB4, AB6 | T12 (AB3 also T15) |
+| AB7 | T8, T17 |
+| AB8 | T13, T25 |
+
+## Ownership
+
+After the Fork SHA. Paths start at the repo root; `incoming/` is `apps/api/src/modules/application/qc/incoming/`, and `web-incoming/` is `apps/web/src/features/qc/incoming/`.
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC holder (`claude:opus-5-5`) | first device, `feature/qc-lot-inspection` | `apps/api/prisma/` (T4), `apps/api/src/test/migration/` (T4), `packages/shared/src/qc/incoming/` (after the fork: the count files, and only the count part of `incoming.schema.ts`), `packages/shared/src/purchase/tracking/`, `packages/shared/src/me/notification/`, `packages/shared/src/enums.ts` (T4) | `apps/web/`, `apps/api/src/modules/` |
+| be | BE holder (`claude:opus-5-5`) | same | `incoming/incoming.{route,controller,schema,service,receive.service,count.service}.ts`, `incoming/internal/` without `incoming-decision-view.shared.ts`, `incoming-multipart.shared.ts`, and the N8 files, `apps/api/src/modules/application/purchase/tracking/`, `purchase/internal/purchase.coverage.{shared,utils}.ts`, `purchase/po/payment-term/payment-term.service.ts`, `apps/api/src/modules/application/me/notification/`, `apps/api/src/lib/notification.ts`, `apps/api/src/test/purchase/tracking/`, `apps/api/src/test/purchase/po/payment/payment.notification.test.ts`, `apps/api/src/test/me/notification/`, and in `apps/api/src/test/qc/incoming/` the files `incoming.{arrival,body-limit,count*,coverage*,direct-receive,destination-warehouses,direct-destination,receive,routes,service,shipment-guard,shipment-sync,security-review}*` and `incoming.fixture.ts` | `packages/`, `apps/api/prisma/`, the files of the sister plan |
+| fe | FE holder (`claude:opus-5-5`) | same | `web-incoming/` files with `count` or `receive` in the name, `web-incoming/{incoming-forms,incoming.service,use.incoming}.ts`, `web-incoming/components/{incoming-detail,incoming-lots,incoming-lot-quantities}.tsx`, the T22 files, `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/me/notification/`, `apps/web/src/test/purchase/tracking/`, `apps/web/src/test/me/notification/`, the matching files in `apps/web/src/test/qc/` | `apps/api/`, `packages/`, the files of the sister plan |
+| docs | ARC holder | same, after T31 | `docs/modules/`, `docs/prd/README.md` (quantity row), `docs/product-context.md`, the Postman collection, this ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder | same, after T34 | `docs/qa/<date>-qc-lot-inspection.md`, its review records, this ledger | `apps/`, `packages/`, `docs/modules/` |
+
+Before the Fork SHA only this device works, so T8–T10 and T20–T22 can touch every file that they name. `apps/api/src/test/{setup,setup.reset.test}.ts`, `apps/api/src/test/qc/qc.fixture.ts`, `docs/DESIGN.md`, and `docs/design.rules.json` belong to the
+second device after it.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:opus-5-5`
+- Doc reviewer: `codex:gpt-6.1-sol`, effort `high`; fallback `agy:gemini-4-neon-high`
+- Main executor (contract): `claude:opus-5-5` (this session, ARC)
+- Parallel executors: `be = claude:opus-5-5 (this session, BE); fe = claude:opus-5-5 (this session, FE)`
+- Code reviewer: `codex:gpt-6.1-sol`, effort `high`; fallback `agy:gemini-4-neon-high`
+- Review cap: 5 per stage, then one round that only checks fixes
+- Finish: stop before push
+- GitHub tracking: `no`
+- Team mode: `team` (from `docs/team.md` at `origin/main`)
+- Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
+- QA report: `docs/qa/2026-12-16-qc-lot-inspection.md` (black box AC1–AC41, AC48 count part, AC55, AC57, AC58; white box BR1–BR35, BR43, AB1–AB4, AB6–AB8). The date becomes the date of the QA run
+- Contract SHA: `PENDING` (after T5)
+- Fork SHA (the sister branch starts here): `PENDING` (after T22)
+- Base commit: `PENDING`
+- Environment per track: `PENDING`. One development database, one `_test` database, and a development `REDIS_DB` above the indexes of the parallel test workers (L534)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | T2 | claude:opus-5-5 | 4b42345f7 | discovery checklist (`coverage.md` §4) | 0 | S2 57 BR and 67 AC, each BR with an AC; Ready recorded 2026-12-16 |
+| review DESIGN r1–r5 | – | codex:gpt-6.1-sol high | 179b912d6 → 81ee0b9e8 | `codex exec -s read-only` | 0 | REVISE in each round, F1–F26 closed; `docs/reviews/2026-12-16-qc-lot-inspection-design-r1.md` to `-r5.md` |
+| review DESIGN r6 | – | codex:gpt-6.1-sol high | 81ee0b9e8 → 5fcbc24dc | `codex exec -s read-only` | 0 | APPROVED; `docs/reviews/2026-12-16-qc-lot-inspection-design-r6.md` |
+| self-review ARC | T6 | claude:opus-5-5 | after 5fcbc24dc | plan checklist and the searches of `plan-checks.md` | 0 | Each BR, AC, and AB of the quantity slice maps to a task; rule IDs, skills, and dependencies exist; no cycle; no file has a writer on both devices after the Fork SHA |
