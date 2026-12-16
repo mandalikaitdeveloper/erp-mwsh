@@ -2,7 +2,6 @@ import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discon
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { formatQuantity } from "@/lib/utils";
 import { formatSignOffPeriod, renderSignedTablePrintHtml } from "@/lib/utils/print-signature";
-import { DISCONTINUE_IN_QC_LABEL } from "./discontinue.labels";
 
 const workOrderText = (row: ResponseDiscontinueMaterialDTO): string =>
     row.work_order ? `${row.work_order.status}: ${formatQuantity(row.work_order.quantity)}` : "—";
@@ -19,22 +18,20 @@ export function renderDiscontinuePrintHtml(
         subtitle: "Kebutuhan material dari FG Discontinue",
         period: formatSignOffPeriod(period.month, period.year),
         columns: [
-            { label: "Kode RM" },
-            { label: "Nama RM" },
+            { label: "SKU" },
+            { label: "Nama" },
             { label: "Satuan" },
             { label: "Stok", align: "right" },
-            { label: DISCONTINUE_IN_QC_LABEL, align: "right" },
             { label: "Open PO", align: "right" },
             { label: "Total Kebutuhan", align: "right" },
             { label: "Rekomendasi", align: "right" },
             { label: "Work Order" },
         ],
         rows: rows.map((row) => [
-            row.rm_code ?? "—",
-            row.rm_name,
+            row.sku,
+            row.name,
             row.uom ?? "—",
             formatQuantity(row.stock),
-            formatQuantity(row.in_qc),
             formatQuantity(row.open_po),
             formatQuantity(row.total_need),
             formatQuantity(row.recommendation),

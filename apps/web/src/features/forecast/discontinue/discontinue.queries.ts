@@ -12,8 +12,8 @@ export const DISCONTINUE_KEY = "forecast.discontinue";
 export const discontinueQueries = {
     fgList: (params: QueryDiscontinueFgDTO | null) =>
         queryOptions({ queryKey: [DISCONTINUE_KEY, "fg", params], queryFn: params ? () => discontinueService.listFg(params) : skipToken }),
-    loss: (fgSlug: string | null, period: QueryDiscontinuePeriodDTO) =>
-        queryOptions({ queryKey: [DISCONTINUE_KEY, "loss", fgSlug, period], queryFn: fgSlug ? () => discontinueService.loss(fgSlug, period) : skipToken }),
+    loss: (fgItemId: string | null, period: QueryDiscontinuePeriodDTO) =>
+        queryOptions({ queryKey: [DISCONTINUE_KEY, "loss", fgItemId, period], queryFn: fgItemId ? () => discontinueService.loss(fgItemId, period) : skipToken }),
     materialList: (params: QueryDiscontinueMaterialDTO | null) =>
         queryOptions({ queryKey: [DISCONTINUE_KEY, "materials", params], queryFn: params ? () => discontinueService.listMaterials(params) : skipToken }),
 };

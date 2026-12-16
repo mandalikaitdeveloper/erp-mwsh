@@ -47,7 +47,7 @@ function ResetAnchorButton({ fg, period, onReset }: ResetAnchorButtonProps) {
         <ConfirmDialog
             trigger={<Button size="sm" variant="outline" className="text-destructive" onClick={() => setClickedPeriod(period)}>Reset</Button>}
             title="Reset anchor?"
-            description={`Anchor ${fg.fg_code} bulan ${formatForecastPeriod(target.month, target.year)} dihapus. Kebutuhan RM FG ini menjadi 0.`}
+            description={`Anchor ${fg.sku} bulan ${formatForecastPeriod(target.month, target.year)} dihapus. Kebutuhan material FG ini menjadi 0.`}
             confirmLabel="Reset anchor"
             variant="destructive"
             onConfirm={() => onReset(fg, target)}
@@ -59,28 +59,32 @@ const plainHeader =(label: string) => <span className="text-[9px] uppercase">{la
 
 export const getDiscontinueFgColumns = ({ period, sortBy, order, onSort, onAnchor, onLoss, onReset }: Props): ColumnDef<ResponseDiscontinueFgDTO>[] => [
     {
-        id: "code",
-        meta: { label: "KODE FG" },
-        header: () => <SortableHeader label="KODE FG" sortKey="code" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
-        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.fg_code}</span>,
+        id: "sku",
+        meta: { label: "SKU" },
+        header: () => <SortableHeader label="SKU" sortKey="sku" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.sku}</span>,
     },
     {
         id: "name",
-        meta: { label: "NAMA FG" },
-        header: () => <SortableHeader label="NAMA FG" sortKey="name" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
-        cell: ({ row }) => <span className="text-sm text-foreground">{row.original.fg_name}</span>,
+        meta: { label: "NAMA" },
+        header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => <span className="text-sm text-foreground">{row.original.name}</span>,
     },
     {
-        id: "anchor_rm",
-        meta: { label: "RM ANCHOR" },
-        header: () => plainHeader("RM ANCHOR"),
-        cell: ({ row }) => <span className="text-sm text-foreground">{row.original.anchor?.rm_name ?? "—"}</span>,
+        id: "anchor_material",
+        meta: { label: "MATERIAL ANCHOR" },
+        header: () => plainHeader("MATERIAL ANCHOR"),
+        cell: ({ row }) => <span className="text-sm text-foreground">{row.original.anchor?.name ?? "—"}</span>,
     },
     {
         id: "anchor_quantity",
         meta: { label: "KUANTITAS ANCHOR" },
         header: () => plainHeader("KUANTITAS ANCHOR"),
-        cell: ({ row }) => <span className="block text-right text-sm tabular-nums">{row.original.anchor ? formatQuantity(row.original.anchor.quantity, 8) : "—"}</span>,
+        // The quantity is in the stock unit of the anchor item (BR4), so the cell names the unit.
+        cell: ({ row }) => {
+            const anchor = row.original.anchor;
+            return <span className="block text-right text-sm tabular-nums">{anchor ? `${formatQuantity(anchor.quantity, 8)} ${anchor.uom ?? ""}`.trim() : "—"}</span>;
+        },
     },
     {
         id: "equivalent_fg",

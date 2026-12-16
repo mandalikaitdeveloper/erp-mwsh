@@ -3,16 +3,21 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DISCONTINUE_TABS, type DiscontinueTab } from "../discontinue-search.schema";
 import { DISCONTINUE_TAB_LABELS } from "../discontinue.labels";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useDiscontinueTableState } from "../use.discontinue";
+import type { WorkOrderSaveCommand } from "../use.discontinue-material";
 import { FgTab } from "./fg-tab";
 import { MaterialTab } from "./material-tab";
 
 const isTab = (value: string): value is DiscontinueTab => DISCONTINUE_TABS.some((tab) => tab === value);
 
-/** Forecast Discontinue: the anchor per FG and the summed RM need of the Discontinue FG (BR4, BR8). */
+/** Forecast Discontinue: the anchor per FG and the summed material need of the Discontinue FG items (BR4, BR8). */
 export function ForecastDiscontinue() {
     usePageTitle("Forecast Discontinue");
     const table = useDiscontinueTableState();
+    // The page stays mounted across tabs and dialog opens: it holds the Work Order save attempt from the send until its
+    // outcome is known (FS12), so a close or a tab change cannot start a second command.
+    const saveSlot = useCommandAttemptSlot<WorkOrderSaveCommand, string | null, string>();
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -22,7 +27,7 @@ export function ForecastDiscontinue() {
                         Forecast Discontinue
                     </h1>
                     <p className="text-sm font-medium text-muted-foreground">
-                        Habiskan atau hapus sisa RM dari FG berstatus Discontinue.
+                        Habiskan atau hapus sisa material dari FG berstatus Discontinue.
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -40,7 +45,7 @@ export function ForecastDiscontinue() {
                     <FgTab table={table} />
                 </TabsContent>
                 <TabsContent value="material">
-                    <MaterialTab table={table} />
+                    <MaterialTab table={table} saveSlot={saveSlot} />
                 </TabsContent>
             </Tabs>
         </div>

@@ -43,25 +43,34 @@ export const makeTable = (overrides: Partial<DiscontinueTable> = {}): Discontinu
     ...overrides,
 });
 
+// Real UUID shapes: the wire carries item ids, never slugs (S9b ID6).
+export const FG_ITEM_ID = "0b5f6a7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
+export const ALKOHOL_ITEM_ID = "1c6a7b8f-2d3e-4f40-9b0c-1d2e3f4a5b6c";
+export const BOTOL_ITEM_ID = "2d7b8c90-3e4f-4051-8c1d-2e3f4a5b6c7d";
+
 export const fgRow = (overrides: Partial<ResponseDiscontinueFgDTO> = {}): ResponseDiscontinueFgDTO => ({
-    fg_slug: "fg-aurora",
-    fg_code: "FG-1",
-    fg_name: "Aurora",
-    anchor: { rm_slug: "rm-alkohol", rm_name: "Alkohol", quantity: 10, equivalent_fg: 5, valid: true },
-    recipe_rms: [{ rm_slug: "rm-alkohol", rm_code: "RM-1", rm_name: "Alkohol", uom: "KG", effective_quantity: 2 }],
+    item_id: FG_ITEM_ID,
+    sku: "FG-1",
+    name: "Aurora",
+    anchor: { item_id: ALKOHOL_ITEM_ID, sku: "RM-1", name: "Alkohol", uom: "KG", quantity: 10, equivalent_fg: 5, valid: true },
+    recipe_materials: [
+        { item_id: ALKOHOL_ITEM_ID, sku: "RM-1", name: "Alkohol", item_type: "RM", uom: "KG", effective_quantity: 2 },
+        { item_id: BOTOL_ITEM_ID, sku: "RM-2", name: "Botol", item_type: "RM", uom: "PCS", effective_quantity: 1 },
+    ],
     ...overrides,
 });
 
 export const materialRow = (overrides: Partial<ResponseDiscontinueMaterialDTO> = {}): ResponseDiscontinueMaterialDTO => ({
-    rm_slug: "rm-alkohol",
-    rm_code: "RM-1",
-    rm_name: "Alkohol",
+    item_id: ALKOHOL_ITEM_ID,
+    sku: "RM-1",
+    name: "Alkohol",
+    item_type: "RM",
     uom: "KG",
     stock: 4,
     open_po: 1,
     total_need: 10,
     recommendation: 5,
-    breakdown: [{ fg_slug: "fg-aurora", fg_code: "FG-1", fg_name: "Aurora", need: 10 }],
+    breakdown: [{ item_id: FG_ITEM_ID, sku: "FG-1", name: "Aurora", need: 10 }],
     work_order: null,
     ...overrides,
 });

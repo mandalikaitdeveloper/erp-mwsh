@@ -1,18 +1,19 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { ChevronRight } from "lucide-react";
 import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatQuantity } from "@/lib/utils";
-import { DISCONTINUE_IN_QC_LABEL, DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
-import { MaterialNoteText } from "./material-note-text";
+import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
+import { DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
 
 interface Props {
     sortBy?: string;
     order?: "asc" | "desc";
     onSort: (key: string) => void;
-    /** The view's month. The Catatan cell is read-only text (BR21), so the columns do not use it. */
+    /** The view's month: the Catatan cell reads and writes the note of this month (BR12). */
     period: { month: number; year: number };
 }
 
@@ -25,18 +26,24 @@ const plainHeader = (label: string) => <span className="text-[9px] uppercase">{l
 const quantityCell = (value?: number | null) => <span className="block text-right text-sm tabular-nums">{formatQuantity(value, 4)}</span>;
 
 /** Column ids that match the CSV report keys, except `work_order` (two report keys) and `breakdown` (none). */
-export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort }: Props): ColumnDef<ResponseDiscontinueMaterialDTO>[] => [
+export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }: Props): ColumnDef<ResponseDiscontinueMaterialDTO>[] => [
     {
-        id: "rm_code",
-        meta: { label: "KODE RM" },
-        header: () => <SortableHeader label="KODE RM" sortKey="code" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
-        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.rm_code ?? "—"}</span>,
+        id: "sku",
+        meta: { label: "SKU" },
+        header: () => <SortableHeader label="SKU" sortKey="sku" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.sku}</span>,
     },
     {
-        id: "rm_name",
-        meta: { label: "NAMA RM" },
-        header: () => <SortableHeader label="NAMA RM" sortKey="name" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
-        cell: ({ row }) => <span className="text-sm text-foreground">{row.original.rm_name}</span>,
+        id: "name",
+        meta: { label: "NAMA" },
+        header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        // The material is an FG or an RM item: the chip names its type.
+        cell: ({ row }) => (
+            <span className="flex items-start gap-2">
+                <span className="min-w-0 text-sm text-foreground [overflow-wrap:anywhere]">{row.original.name}</span>
+                <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[9px] font-bold">{row.original.item_type}</Badge>
+            </span>
+        ),
     },
     {
         id: "uom",
@@ -49,12 +56,6 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort }: Props):
         meta: { label: "STOK" },
         header: () => plainHeader("STOK"),
         cell: ({ row }) => quantityCell(row.original.stock),
-    },
-    {
-        id: "in_qc",
-        meta: { label: DISCONTINUE_IN_QC_LABEL },
-        header: () => plainHeader(DISCONTINUE_IN_QC_LABEL),
-        cell: ({ row }) => quantityCell(row.original.in_qc),
     },
     {
         id: "open_po",
@@ -93,7 +94,8 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort }: Props):
         id: "note",
         meta: { label: "CATATAN" },
         header: () => plainHeader("CATATAN"),
-        cell: ({ row }) => <MaterialNoteText note={row.original.note} />,
+        // The item RM note with its edit (`forecast:rm:adjust`) and history (`forecast:rm:read`) controls (BR12).
+        cell: ({ row }) => <RmNoteCell itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={period} note={row.original.note} />,
     },
     {
         id: "breakdown",
@@ -105,7 +107,7 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort }: Props):
                 variant="outline"
                 size="sm"
                 className="gap-1.5"
-                aria-label={`${row.getIsExpanded() ? "Tutup" : "Lihat"} rincian FG ${row.original.rm_name}`}
+                aria-label={`${row.getIsExpanded() ? "Tutup" : "Lihat"} rincian FG ${row.original.name}`}
                 aria-expanded={row.getIsExpanded()}
                 onClick={row.getToggleExpandedHandler()}
             >

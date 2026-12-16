@@ -6,13 +6,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatQuantity } from "@/lib/utils";
 import { formatIdr } from "@/lib/utils/currency";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
-import { DISCONTINUE_IN_QC_LABEL } from "../discontinue.labels";
 import { useDiscontinueLoss } from "../use.discontinue";
 
 export interface LossTarget {
-    fg_slug: string;
-    fg_code: string;
-    fg_name: string;
+    item_id: string;
+    sku: string;
+    name: string;
 }
 
 interface Props {
@@ -30,9 +29,10 @@ function LossRows({ loss }: { loss: ResponseDiscontinueLossDTO }) {
             <Table>
                 <TableHeader>
                     <TableRow>
-                        <TableHead>RM</TableHead>
+                        <TableHead>SKU</TableHead>
+                        <TableHead>Nama</TableHead>
+                        <TableHead>Satuan</TableHead>
                         <TableHead className="text-right">Stok</TableHead>
-                        <TableHead className="text-right">{DISCONTINUE_IN_QC_LABEL}</TableHead>
                         <TableHead className="text-right">Open PO</TableHead>
                         <TableHead className="text-right">Kebutuhan</TableHead>
                         <TableHead className="text-right">Perlu Beli</TableHead>
@@ -45,17 +45,15 @@ function LossRows({ loss }: { loss: ResponseDiscontinueLossDTO }) {
                 <TableBody>
                     {loss.rows.length === 0 && (
                         <TableRow>
-                            <TableCell colSpan={10} className="text-center text-sm text-muted-foreground">Resep FG ini tidak punya RM yang dihitung.</TableCell>
+                            <TableCell colSpan={11} className="text-center text-sm text-muted-foreground">Resep FG ini tidak punya material yang dihitung.</TableCell>
                         </TableRow>
                     )}
                     {loss.rows.map((row) => (
-                        <TableRow key={row.rm_slug}>
-                            <TableCell className="text-sm">
-                                <span className="font-bold text-foreground">{row.rm_name}</span>
-                                <span className="block text-[9px] text-muted-foreground">{`${row.rm_code ?? "—"} · ${row.uom ?? "—"}`}</span>
-                            </TableCell>
+                        <TableRow key={row.item_id}>
+                            <TableCell className="text-sm font-bold text-foreground">{row.sku}</TableCell>
+                            <TableCell className="text-sm text-foreground">{row.name}</TableCell>
+                            <TableCell className="text-sm text-muted-foreground">{row.uom ?? "—"}</TableCell>
                             <TableCell className={numberCell}>{formatQuantity(row.stock, 4)}</TableCell>
-                            <TableCell className={numberCell}>{formatQuantity(row.in_qc, 4)}</TableCell>
                             <TableCell className={numberCell}>{formatQuantity(row.open_po, 4)}</TableCell>
                             <TableCell className={numberCell}>{formatQuantity(row.need, 4)}</TableCell>
                             <TableCell className={numberCell}>{formatQuantity(row.need_to_buy, 4)}</TableCell>
@@ -73,14 +71,14 @@ function LossRows({ loss }: { loss: ResponseDiscontinueLossDTO }) {
 
 /** Loss check of one Discontinue FG: the stock left after the need, and what is still to buy (BR6). */
 export function LossDialog({ target, period, onClose }: Props) {
-    const { data: loss, isLoading, isError, error } = useDiscontinueLoss(target.fg_slug, period);
+    const { data: loss, isLoading, isError, error } = useDiscontinueLoss(target.item_id, period);
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="sm:max-w-5xl">
                 <DialogHeader>
                     <DialogTitle>Cek Kerugian</DialogTitle>
-                    <DialogDescription>{`${target.fg_code} · ${target.fg_name} — ${formatForecastPeriod(period.month, period.year)}`}</DialogDescription>
+                    <DialogDescription>{`${target.sku} · ${target.name} — ${formatForecastPeriod(period.month, period.year)}`}</DialogDescription>
                 </DialogHeader>
                 {isLoading && (
                     <div className="flex flex-col gap-2" aria-busy="true" aria-label="Memuat cek kerugian">
@@ -103,7 +101,7 @@ export function LossDialog({ target, period, onClose }: Props) {
                         )}
                         {loss.missing_prices > 0 && (
                             <p role="status" className="rounded border border-warning/25 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
-                                {`${loss.missing_prices} RM tanpa harga: supplier utama atau kurs belum ada. Nilainya tidak masuk total.`}
+                                {`${loss.missing_prices} material tanpa harga: supplier utama atau kurs belum ada. Nilainya tidak masuk total.`}
                             </p>
                         )}
                         <LossRows loss={loss} />
