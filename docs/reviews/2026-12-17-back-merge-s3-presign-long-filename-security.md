@@ -10,7 +10,7 @@ Scope: apps/api/src/lib/s3.ts (from #990), qc/attachment, purchase/po/term-docum
 Skill: backend-security-review
 Findings: none. Severity count: High 0, Medium 0, Low 0.
 Remediation: none needed
-Re-review: `bun run check:security -- --base 85a78d43ec9ede19075fc3c694e3d76f57b03464 --head HEAD` printed `security-quality: PASS (25 changed files, 1 security scope(s))` on the final records (22 before the review records and L570).
+Re-review: `bun run check:security -- --base 85a78d43ec9ede19075fc3c694e3d76f57b03464 --head HEAD` printed `security-quality: PASS (27 changed files, 1 security scope(s))` on the final records (22 before the review records, L570, L571, and the CI test fix).
 Status: PASS
 
 ## Scope of the walk
