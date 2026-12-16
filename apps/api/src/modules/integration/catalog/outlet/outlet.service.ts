@@ -20,7 +20,7 @@ const toDTO = (row: OutletRow): ResponseIntegrationOutletDTO => ({
 export const list = async (query: QueryIntegrationCatalogDTO): Promise<IntegrationCatalogPage<ResponseIntegrationOutletDTO>> => {
     // Diambil sebelum query: watermark consumer tidak boleh melewati data yang belum terbaca (spec §7.6).
     const serverTime = new Date();
-    const { mode, where, orderBy, take } = catalogListArgs(query);
+    const { mode, where, orderBy, take } = catalogListArgs("slug", query);
     const rows = await prisma.outlet.findMany({ where, orderBy, take, select: OUTLET_SELECT });
-    return nextPage(rows, query.take, toDTO, mode, serverTime);
+    return nextPage("slug", rows, query.take, toDTO, mode, serverTime);
 };
