@@ -33,6 +33,9 @@ export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan waji
 // Arrival document (BR1, BR5): one file of type Surat Jalan or Packing List must stay on an arrival before the receive.
 export const arrivalDocumentRequired = (message = "Lampirkan minimal 1 file Surat Jalan atau Packing List") =>
     new BadRequestError(message, "QC_ARRIVAL_DOCUMENT_REQUIRED");
+// A HOLD ends only after its signed Berita Acara is uploaded (lot-inspection BR53, AB13).
+export const holdBaRequired = (lotCode: string) =>
+    new ConflictError(`Upload Berita Acara yang sudah ditandatangani sebelum memutuskan lot ${lotCode}`, "QC_HOLD_BA_REQUIRED");
 // A decision item names a sampling plan that is not the plan of its locked lot (sampling standard BR12, AB13).
 export const samplingPlanChanged = () =>
     new ConflictError("Rencana sampling sudah berubah. Tampilkan rencana terbaru, lalu simpan lagi.", "SAMPLING_PLAN_CHANGED");
@@ -128,6 +131,8 @@ const NUMBER_TARGETS = {
     QCI: { table: Prisma.raw("qc_incomings"), column: Prisma.raw("incoming_number") },
     LOT: { table: Prisma.raw("qc_lots"), column: Prisma.raw("lot_code") },
     QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
+    // Berita Acara of a HOLD (lot-inspection BR51).
+    BAH: { table: Prisma.raw("qc_decisions"), column: Prisma.raw("ba_number") },
 } as const;
 export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
 

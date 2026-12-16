@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { findDecisionIssues, findSampleDecision, isHoldRequired, type DecisionEntry, type DecisionLot, type LotDecision } from "@erp/shared/qc/incoming/decision-calculation";
 import { ValidationError } from "../../../../../lib/errors.js";
-import { samplingPlanChanged, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
+import { holdBaRequired, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import { computeSamplingPlan } from "../../internal/sampling-plan.calc.utils.js";
 import { samplingStandardInclude, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
@@ -14,7 +14,7 @@ const decisionInclude = { defects: { select: { source: true, defect_qty: true } 
 type DecisionRow = Prisma.QCDecisionGetPayload<{ include: typeof decisionInclude }>;
 
 /** The active decisions of a lot from the oldest to the newest, and the one with its cacat sampel (BR44). */
-export type DecisionHistory = { decisions: LotDecision[]; sample: DecisionRow | undefined };
+export type DecisionHistory = { decisions: Array<LotDecision & { row: DecisionRow }>; sample: DecisionRow | undefined };
 
 export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<DecisionHistory> {
     const rows = await tx.qCDecision.findMany({
@@ -36,11 +36,25 @@ export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<
 }
 
 /**
+ * An open HOLD ends with the next decision of the lot, and only after a signed BA file is active (BR53, AB13). A HOLD already
+ * holds the whole undecided quantity, so a second one has nothing to hold. The caller holds the lock of the lot.
+ */
+export async function assertHoldDecidable(tx: QCClient, lot: LockedLot, history: DecisionHistory, result: DecisionEntry["result"]): Promise<void> {
+    if (result === "HOLD" && lot.hold_qty.lte(0)) throw stateInvalid(`Lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan`);
+    const newest = history.decisions.at(-1)?.row;
+    if (newest?.result !== "HOLD") return;
+    if (result === "HOLD") throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD`);
+    if ((await tx.qCAttachment.count({ where: { decision_id: newest.id, deleted_at: null } })) === 0) throw holdBaRequired(lot.lot_code);
+}
+
+/**
  * The quantity that the cacat sampel of a first decision represent. After a decision from before the release it is the
  * undecided quantity (A15), otherwise the counted quantity.
  */
 export const sampledQuantity = (lot: Pick<LockedLot, "accepted_qty" | "hold_qty">, history: DecisionHistory): Prisma.Decimal =>
-    history.decisions.length > 0 && !history.sample ? lot.hold_qty : lot.accepted_qty;
+    !history.sample && history.decisions.some((decision) => decision.sample_defect_qty === null && !decision.uses_earlier_sample)
+        ? lot.hold_qty
+        : lot.accepted_qty;
 
 /** The plan of a decision: what the rules read, and the row that it stores. Null for a lot without a plan (BR42). */
 export type DecisionPlanRow = Omit<Prisma.QCDecisionSamplingPlanCreateManyInput, "decision_id">;

@@ -4,10 +4,8 @@ import { entryRecommendation, needsDeviationReason, sumDefects, type DecisionLot
 import type { RequestQCIncomingDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
-import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { createRejectFollowups } from "../../purchase/internal/reject-followup.shared.js";
-import { postDirectStock } from "../internal/direct-stock.shared.js";
-import { destinationKind, destinationTargets, ledgerEntry } from "../internal/goods-issue.shared.js";
+import { destinationKind } from "../internal/goods-issue.shared.js";
 import { effectiveLotUnit } from "../internal/lot-unit.shared.js";
 import {
     assertFgWholeQuantities,
@@ -15,6 +13,7 @@ import {
     assertPurchaseCategory,
     findQcReplay,
     insufficientBalance,
+    nextQcNumbers,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -24,7 +23,6 @@ import {
     stateInvalid,
     toQty,
     writeAuditEvents,
-    type LockedLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
@@ -32,7 +30,7 @@ import {
 import { computeSamplingPlan } from "../internal/sampling-plan.calc.utils.js";
 import { readPublishedSamplingStandard, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
 import { discardArrivalObjects } from "./internal/incoming-arrival-files.shared.js";
-import { invalidQcWarehouse, lockPurchaseOrder } from "./internal/incoming-arrival.shared.js";
+import { lockPurchaseOrder } from "./internal/incoming-arrival.shared.js";
 import {
     checkDecisionPhotos,
     createDefects,
@@ -41,7 +39,8 @@ import {
     type DecisionPhoto,
     type StoredDecisionPhoto,
 } from "./internal/incoming-decision-photos.shared.js";
-import { assertDecisionRules, loadDecisionHistory, planDecision } from "./internal/incoming-decision-rules.shared.js";
+import { applyDecidedQuantity, postDecidedStock } from "./internal/incoming-decision-posting.shared.js";
+import { assertDecisionRules, assertHoldDecidable, loadDecisionHistory, planDecision } from "./internal/incoming-decision-rules.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -128,26 +127,6 @@ async function assertDecisionCategory(poId: string, actor: QCActor): Promise<voi
     assertPurchaseCategory(actor, po.supplier, "read");
 }
 
-/** Moves the decided quantity at the place of the lot (lot-release BR3, BR5). `good` and `reject` leave the undecided quantity. */
-async function postDecision(
-    tx: QCClient, lot: LockedLot, { good, reject }: { good: Prisma.Decimal; reject: Prisma.Decimal }, context: { period: Date; posting_group_id: string; actor: string },
-): Promise<void> {
-    const ledger = { posting_group_id: context.posting_group_id, actor: context.actor, reason: "QC quality decision" };
-    const targets = await destinationTargets(tx, [lot]);
-    if (targets.size === 0 && (await lockStockWarehouse(tx, lot.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-    const entry = (condition: "GOOD" | "HOLD" | "REJECT", delta: Prisma.Decimal) => ledgerEntry(lot, condition, context.period, delta, targets);
-    if (targets.size > 0) {
-        // Part B (BR18): the goods are GOOD at the destination since the receive, so only the rejected part moves.
-        if (reject.gt(0)) await postDirectStock(tx, [entry("GOOD", reject.negated()), entry("REJECT", reject)], ledger);
-        return;
-    }
-    await postStockEntries(tx, [
-        entry("HOLD", good.plus(reject).negated()),
-        ...(good.gt(0) ? [entry("GOOD", good)] : []),
-        ...(reject.gt(0) ? [entry("REJECT", reject)] : []),
-    ], ledger);
-}
-
 /**
  * Saves the decision of one counted lot with its baris cacat and photos. The server computes Jumlah cacat, the plan, and the
  * recommendation from the locked rows (S10). The photos are stored before the transaction. A refusal, a replay, or a failed
@@ -201,7 +180,6 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
     if (incoming.version !== data.expected_version) throw staleVersion();
     const lot = (await lockIncomingLots(tx, incoming.id, [item])).get(item.lot_slug)!;
     if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
-    if (item.result === "HOLD") throw stateInvalid("Keputusan HOLD belum tersedia");
     if ((item.samples ?? []).length > 0) throw stateInvalid("Permintaan sampel belum tersedia");
     const good = new Prisma.Decimal(item.good_qty ?? 0);
     const reject = new Prisma.Decimal(item.reject_qty ?? 0);
@@ -209,6 +187,7 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
     if (good.plus(reject).gt(lot.hold_qty)) throw insufficientBalance(`Keputusan lot ${lot.lot_code} melebihi jumlah yang belum diputuskan`);
 
     const history = await loadDecisionHistory(tx, lot.id);
+    await assertHoldDecidable(tx, lot, history, item.result);
     const { active, row: plan } = await planDecision(tx, lot, history, item);
     const defects = item.defects ?? [];
     const decisionLot: DecisionLot = { lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), decisions: history.decisions, plan };
@@ -216,8 +195,12 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
     const ownSample = history.sample ? null : { defect_qty: sumDefects(defects, "SAMPLE"), recommendation: entryRecommendation(decisionLot, defects) };
 
     const occurredOn = serverBusinessDate();
-    const postingGroupId = crypto.randomUUID();
-    await postDecision(tx, lot, { good, reject }, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email });
+    // BR39, BR51: a HOLD moves no stock. It keeps the undecided quantity that its Berita Acara names.
+    const hold = item.result === "HOLD" ? { held_qty: lot.hold_qty, ba_number: (await nextQcNumbers(tx, "BAH"))[0]! } : null;
+    const postingGroupId = hold ? null : crypto.randomUUID();
+    if (postingGroupId) {
+        await postDecidedStock(tx, lot, { good, reject }, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision" });
+    }
     const decision = await tx.qCDecision.create({
         data: {
             slug: `qcd-${crypto.randomUUID()}`,
@@ -226,6 +209,7 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
             result: item.result,
             good_qty: good,
             reject_qty: reject,
+            ...hold,
             ...(ownSample ?? { sample_decision_id: history.sample!.id }),
             // A reason that no rule asks for is not stored, so "against the recommendation" is never shown by mistake.
             deviation_reason: needsDeviationReason(item, decisionLot) ? item.deviation_reason! : null,
@@ -243,17 +227,16 @@ async function decideLot(tx: QCClient, { identity, data, item, stored, actor, id
     if (reject.gt(0) && incoming.coverage_rule !== "LEGACY") {
         await createRejectFollowups(tx, [{ po_id: po.id, po_item_id: lot.po_item_id, qc_lot_id: lot.id, qc_decision_id: decision.id, reject_qty: reject }]);
     }
-    await tx.qCLot.update({
-        where: { id: lot.id },
-        data: {
-            hold_qty: { decrement: good.plus(reject) }, good_qty: { increment: good }, reject_qty: { increment: reject }, version: { increment: 1 },
-        },
-    });
+    await applyDecidedQuantity(tx, lot, { good, reject });
     await refreshIncomingStatuses(tx, [incoming.id]);
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_DECIDED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_DECISION", source_id: decision.id, posting_group_id: postingGroupId,
-        payload: { good_qty: good.toFixed(2), reject_qty: reject.toFixed(2), ...(ownSample && { defect_qty: new Prisma.Decimal(ownSample.defect_qty).toFixed(2) }) },
+        payload: {
+            good_qty: good.toFixed(2), reject_qty: reject.toFixed(2),
+            ...(hold && { held_qty: hold.held_qty.toFixed(2), ba_number: hold.ba_number }),
+            ...(ownSample && { defect_qty: new Prisma.Decimal(ownSample.defect_qty).toFixed(2) }),
+        },
     }]);
     return storeResult(tx, idempotency, incoming.id, { active });
 }
