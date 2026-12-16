@@ -24,10 +24,9 @@ const correctBody: Parameters<typeof incomingService.correct>[1] = {
     expected_version: 3,
     expected_po_version: 5,
     idempotency_key: KEY_1,
-    correction_kind: "COUNT",
-    source_event_slug: "cnt-1",
-    reason: "Salah hitung",
-    count_items: [{ lot_slug: "lot-1", expected_lot_version: 4, matches_sj: false, actual_qty: 28, reason: "Salah hitung" }],
+    correction_kind: "RECEIVE",
+    source_event_slug: "rcv-1",
+    reason: "Salah terima",
 };
 const cancelBody: Parameters<typeof incomingService.cancel>[1] = {
     expected_version: 3,

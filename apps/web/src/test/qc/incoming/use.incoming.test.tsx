@@ -152,20 +152,6 @@ describe("incoming mutation hooks", () => {
             keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS],
         },
         {
-            name: "useIncomingCorrect (count correction with a session)",
-            hook: () => useIncomingCorrect("inc-1", "dialog-open-1"),
-            vars: {
-                expected_version: 3,
-                expected_po_version: 5,
-                correction_kind: "COUNT" as const,
-                source_event_slug: "cnt-1",
-                reason: "Salah hitung",
-                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
-            },
-            service: incomingService.correct,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS],
-        },
-        {
             name: "useIncomingCancel",
             hook: () => useIncomingCancel("inc-1"),
             vars: cancelVars,
@@ -178,53 +164,13 @@ describe("incoming mutation hooks", () => {
 });
 
 describe("incoming idempotency and conflicts", () => {
-    it.each([
-        {
-            name: "count correction",
+    it("a correction keeps its key for a retry and starts a new one for a changed body or after a success", () =>
+        expectKeyPerSession({
             service: incomingService.correct,
-            hook: (session: string) => useIncomingCorrect("inc-1", session),
-            vars: {
-                expected_version: 3,
-                expected_po_version: 5,
-                correction_kind: "COUNT" as const,
-                source_event_slug: "cnt-1",
-                reason: "Salah hitung",
-                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
-            },
-            changed: {
-                expected_version: 3,
-                expected_po_version: 5,
-                correction_kind: "COUNT" as const,
-                source_event_slug: "cnt-1",
-                reason: "Salah hitung",
-                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 98 }],
-            },
-        },
-    ])("$name keeps a retry key and scopes changed payloads, sessions, and successful actions", expectKeyPerSession);
-
-    it("count correction uses a new key when the dialog session changes with the same payload", async () => {
-        const { wrapper } = setupQueryClient();
-        let session = "dialog-open-1";
-        const { result, rerender } = renderHook(() => useIncomingCorrect("inc-1", session), { wrapper });
-        vi.mocked(incomingService.correct).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-        const body = {
-            expected_version: 3,
-            expected_po_version: 5,
-            correction_kind: "COUNT" as const,
-            source_event_slug: "cnt-1",
-            reason: "Salah hitung",
-            count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
-        };
-
-        await act(async () => { await result.current.mutateAsync(body).catch(() => undefined); });
-        session = "dialog-open-2";
-        rerender();
-        await act(async () => { await result.current.mutateAsync(body); });
-
-        const bodies = vi.mocked(incomingService.correct).mock.calls.map(([, sent]) => sent);
-        expect(bodies[1]?.idempotency_key).not.toBe(bodies[0]?.idempotency_key);
-        expect(bodies.every((sent) => !("sessionId" in sent))).toBe(true);
-    });
+            hook: () => useIncomingCorrect("inc-1"),
+            vars: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE", source_event_slug: "rcv-1", reason: "Salah terima" },
+            changed: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE", source_event_slug: "rcv-1", reason: "Salah jumlah" },
+        }));
 
     it("FS12-1: a resend of a lost receive sends the same key and the same payload", async () => {
         const { wrapper } = setupQueryClient();

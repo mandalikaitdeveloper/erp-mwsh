@@ -132,11 +132,10 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
   return outcome;
 }
 
-// A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.
-export function useIncomingCorrect(slug: string, sessionId?: string) {
+/** Reverses a receive or a decision. The count has its own correction (use.incoming-count.ts). */
+export function useIncomingCorrect(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
-    fingerprint: sessionId === undefined ? undefined : (body) => ({ sessionId, body }),
     invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS],
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => incomingOwnKeys(slug),

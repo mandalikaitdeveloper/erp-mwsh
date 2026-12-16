@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
+import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import {
   ResponsePurchaseTrackingDestinationWarehouseListSchema,
@@ -9,7 +10,6 @@ import {
   QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   ResponseQCIncomingListSchema,
-  type QCIncomingCountItemInputDTO,
   type QCIncomingItemInputDTO,
   type QueryQCIncomingDTO,
   type RequestQCIncomingDTO,
@@ -68,12 +68,12 @@ export const receive = async (
   }));
 };
 
-// RECEIVE and COUNT corrections need expected_po_version; the API rejects them without it.
+// A RECEIVE correction needs expected_po_version; the API rejects it without it. Koreksi Hitung: incoming-count.service.ts.
 export const correct = (
   slug: string,
   body: Pick<RequestQCIncomingDTO, "idempotency_key" | "expected_po_version">
-    & Required<Pick<RequestQCIncomingDTO, "expected_version" | "correction_kind" | "source_event_slug" | "reason">>
-    & { count_items?: QCIncomingCountItemInputDTO[] },
+    & Required<Pick<RequestQCIncomingDTO, "expected_version" | "source_event_slug" | "reason">>
+    & { correction_kind: Exclude<QCIncomingCorrectionKindDTO, "COUNT"> },
 ): Promise<ResponseQCIncomingDTO> => post(incomingPath(slug, "corrections"), body);
 
 export const cancel = (
