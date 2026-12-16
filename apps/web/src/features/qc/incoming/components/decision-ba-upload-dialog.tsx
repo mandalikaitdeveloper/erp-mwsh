@@ -8,25 +8,12 @@ import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import { defaultQCAttachmentTitle, formatFileSize, QC_ATTACHMENT_ACCEPT, validateQCAttachmentFile } from "../../attachment/qc-attachment-files";
 import { useAttachmentUpload } from "../../attachment/use.attachment";
+import type { BaHold } from "../incoming-decision-forms";
 import { QCDialogHeader, QCFormError, qty } from "../../components/qc-ui";
 import { selectQCFile, type QCFileSelection } from "../../qc-file-selection";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 
 const UNKNOWN_RESULT = "Status unggahan belum pasti. Tekan Unggah lagi untuk memastikan; file yang sama tidak tersimpan dua kali.";
-
-/** The HOLD that the signed BA belongs to. The decision dialog, the lot menu, and Penyerahan give it. */
-export type BaHold = {
-  slug: string;
-  ba_number: string;
-  held_qty: number;
-  uom: string | null;
-  item_name: string;
-  lot_code: string;
-  /** The version of the lot: every upload raises it. */
-  lot_version: number;
-  /** Signed files that the HOLD has already. */
-  file_count: number;
-};
 
 /** "Unggah BA" (BR52): 1–5 files of at most 10 MB, one request per file. Mount it while it is open. */
 export function DecisionBaUploadDialog({ hold, onClose }: { hold: BaHold; onClose: () => void }) {

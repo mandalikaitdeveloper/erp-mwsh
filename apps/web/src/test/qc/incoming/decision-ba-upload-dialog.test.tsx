@@ -7,7 +7,8 @@ import { ApiClientError } from "@/lib/api";
 const { uploadMock } = vi.hoisted(() => ({ uploadMock: vi.fn() }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(), remove: vi.fn() }));
 
-import { DecisionBaUploadDialog, type BaHold } from "@/features/qc/incoming/components/decision-ba-upload-dialog";
+import { DecisionBaUploadDialog } from "@/features/qc/incoming/components/decision-ba-upload-dialog";
+import type { BaHold } from "@/features/qc/incoming/incoming-decision-forms";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { notificationAtom } from "@/shared/store";
 import { setupQueryClient } from "../qc.render";

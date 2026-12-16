@@ -27,6 +27,20 @@ export const decidableLots = (incoming: ResponseQCIncomingDTO): DecisionLotRow[]
 
 type LotDecisionResponse = IncomingLot["decisions"][number];
 
+/** The HOLD that a signed BA belongs to. The decision dialog, the menu of the lot, and Penyerahan give it. */
+export type BaHold = {
+  slug: string;
+  ba_number: string;
+  held_qty: number;
+  uom: string | null;
+  item_name: string;
+  lot_code: string;
+  /** The version of the lot: every upload raises it. */
+  lot_version: number;
+  /** Signed files that the HOLD has already. */
+  file_count: number;
+};
+
 /** A new photo, or a stored photo of a corrected decision of the same lot (AB11). */
 export type DefectPhoto = QCFileSelection | { slug: string; original_name: string };
 /** A baris cacat as the user types it. The numbers stay text: an Indonesian number is read at the save. */
@@ -83,6 +97,22 @@ const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response:
 
 /** The signed BA files of a HOLD that were not deleted (BR52). */
 export const activeBaFiles = (hold: Pick<LotDecisionResponse, "ba_files"> | undefined) => (hold?.ba_files ?? []).filter((file) => file.deleted_at === null);
+
+/** Why a lot is held: the sample of the HOLD, or of the `first` decision when the rest of a decided lot is held (BR44). */
+export function holdSample(hold: LotDecisionResponse, first: LotDecisionResponse | undefined) {
+  const defects = hold.defects?.length ? hold.defects : first?.defects ?? [];
+  return {
+    plan: hold.sampling_plan ?? first?.sampling_plan ?? null,
+    defectQty: hold.sample_defect_qty ?? first?.sample_defect_qty ?? null,
+    defects: defects.filter((defect) => defect.source === "SAMPLE"),
+  };
+}
+
+/** What "Unggah BA" shows and sends for the HOLD of a lot. */
+export const baHoldOf = ({ item, lot }: DecisionLotRow, hold: LotDecisionResponse): BaHold => ({
+  slug: hold.slug, ba_number: hold.ba_number ?? "", held_qty: hold.held_qty ?? 0, uom: item.rm.uom, item_name: item.rm.name, lot_code: lot.lot_code,
+  lot_version: lot.version, file_count: activeBaFiles(hold).length,
+});
 
 /** BR53: a lot on HOLD waits for its signed BA before any decision. */
 export const waitsForBa = ({ stage, hold }: Pick<DecisionContext, "stage" | "hold">): boolean => stage === "HOLD" && activeBaFiles(hold).length === 0;

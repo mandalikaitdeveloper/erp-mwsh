@@ -10,7 +10,9 @@ import { entryResult, waitsForBa, type DecisionLotRow } from "../incoming-decisi
 import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
+import { renderBaHoldPrint } from "../prints/ba-hold-print";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
+import { useActionLotPrint } from "../use.lot-print";
 import { DecisionHoldDialogs, DecisionHoldPanel, type HoldDialog } from "./decision-hold-panel";
 import { DecisionSamples } from "./decision-samples";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
@@ -50,6 +52,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose }: Ope
   const guard = useLotDialogGuard({ dirty: decision.dirty, uncertain, busy, onClose });
   const [photo, setPhoto] = useState<ShownDefectPhoto | null>(null);
   const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null);
+  const { print, isPending: printing } = useActionLotPrint();
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const entries = useRef<HTMLDivElement>(null);
 
@@ -104,7 +107,8 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose }: Ope
           {!row && <p className="text-sm text-muted-foreground">Tidak ada lot terhitung yang belum diputuskan.</p>}
           {row && context && (
             <>
-              {onHold && <DecisionHoldPanel form={form} context={context} onOpen={setHoldDialog} onOpenPhoto={setPhoto} />}
+              {onHold && <DecisionHoldPanel form={form} context={context} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
+                onPrint={(hold) => void print(() => renderBaHoldPrint({ incoming, item: row.item, lot: row.lot, hold }))} />}
               {!onHold && <DecisionPlanLine plan={plan} isDefault={context.stage === "FIRST" && values.standard === ""} changed={decision.changed} loading={standard.loading} />}
               {picks && <DecisionStandardField form={form} standard={standard} open={pickerOpen} onOpen={() => setPickerFor(row.lot.slug)} disabled={uncertain || busy} search={search} />}
               {(!onHold || (values.action !== "" && !needsBa)) && (

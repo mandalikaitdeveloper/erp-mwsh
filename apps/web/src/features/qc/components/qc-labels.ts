@@ -11,6 +11,7 @@ import type {
   QCIssuePurposeDTO,
   QCIssueStatusDTO,
   QCIssueTypeDTO,
+  QCLotQualityStatusDTO,
 } from "@erp/shared/enums";
 
 // Badge tones map to semantic tokens in QCStatusBadge.
@@ -39,6 +40,13 @@ export const INCOMING_STATUS: Record<QCIncomingStatusDTO, StatusLabel> = {
   QUALITY_CHECK: { label: "Cek Kualitas", tone: "warning" },
   INSPECTION_COMPLETED: { label: "Pemeriksaan Selesai", tone: "success" },
   CANCELLED: { label: "Dibatalkan", tone: "destructive" },
+};
+
+// The quality status of a lot (lot-release BR6). Its words are the ones of the BA, the labels, and the reports.
+export const LOT_QUALITY_STATUS: Record<QCLotQualityStatusDTO, StatusLabel> = {
+  HOLD: { label: "HOLD", tone: "warning" },
+  RELEASE: { label: "RELEASE", tone: "success" },
+  REJECT: { label: "REJECT", tone: "destructive" },
 };
 
 export const ISSUE_STATUS: Record<QCIssueStatusDTO, StatusLabel> = {

@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
-const { decideMock, copyMock, uploadMock, removeMock } = vi.hoisted(() => ({ decideMock: vi.fn(), copyMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn() }));
+const { decideMock, copyMock, uploadMock, removeMock, printMock } = vi.hoisted(() => ({ decideMock: vi.fn(), copyMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn(), printMock: vi.fn() }));
+vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock,
 }));
@@ -92,6 +93,13 @@ describe("a lot on HOLD without a signed BA", () => {
     expect(screen.queryByRole("textbox", { name: "GOOD" })).toBeNull();
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
     expect(screen.getByText("Belum diputuskan 1.000")).toBeTruthy();
+  });
+
+  it("D12 Unduh BA prints the Berita Acara before a file exists", async () => {
+    openDecision(held());
+    click("Unduh BA");
+    await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+    expect(await printMock.mock.calls[0]![0]()).toContain("BAH-202612-00001");
   });
 
   it("a deleted BA file does not count", () => {

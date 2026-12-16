@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Controller, type UseFormReturn } from "react-hook-form";
-import { Trash2, Upload } from "lucide-react";
+import { Download, Trash2, Upload } from "lucide-react";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_BA_MAX_ACTIVE } from "@erp/shared/qc/attachment/attachment.schema";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -10,7 +10,7 @@ import { formatNumber } from "@/lib/utils";
 import { AttachmentDeleteDialog } from "../../attachment/components/attachment-delete-dialog";
 import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
 import { formatFileSize } from "../../attachment/qc-attachment-files";
-import { activeBaFiles, rejectsWholeLot, type DecisionContext, type DecisionFormValues, type DecisionLotRow } from "../incoming-decision-forms";
+import { activeBaFiles, baHoldOf, holdSample, rejectsWholeLot, type DecisionContext, type DecisionFormValues, type DecisionLotRow } from "../incoming-decision-forms";
 import { DecisionBaUploadDialog } from "./decision-ba-upload-dialog";
 import { sectionTitle, StoredDefectLines } from "./decision-defect-lines";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
@@ -25,16 +25,17 @@ type DecisionHoldPanelProps = {
   form: UseFormReturn<DecisionFormValues>;
   context: DecisionContext;
   onOpen: (dialog: HoldDialog) => void;
+  onPrint: (hold: NonNullable<DecisionContext["hold"]>) => void;
+  printing: boolean;
   onOpenPhoto: (photo: ShownDefectPhoto) => void;
 };
 
 /** A lot on HOLD (D12): why it is held, its BA, and what QC does with it once the signed BA is there (BR53). */
-export function DecisionHoldPanel({ form, context, onOpen, onOpenPhoto }: DecisionHoldPanelProps) {
-  const { hold, first, lot: { plan } } = context;
+export function DecisionHoldPanel({ form, context, onOpen, onPrint, printing, onOpenPhoto }: DecisionHoldPanelProps) {
+  const { hold, first } = context;
   if (!hold) return null;
   const files = activeBaFiles(hold);
-  const sampled = hold.sample_defect_qty ?? first?.sample_defect_qty ?? null;
-  const held = (hold.defects?.length ? hold.defects : first?.defects ?? []).filter((defect) => defect.source === "SAMPLE");
+  const { plan, defectQty, defects } = holdSample(hold, first);
   const error = form.formState.errors.action?.message;
   // Another action starts from its own quantities.
   const choose = (action: DecisionFormValues["action"]) => {
@@ -47,13 +48,18 @@ export function DecisionHoldPanel({ form, context, onOpen, onOpenPhoto }: Decisi
       <Alert variant="destructive" role="status">
         <AlertTitle>Lot ditahan.</AlertTitle>
         <AlertDescription>
-          {plan && sampled !== null && <p>{formatNumber(sampled)} cacat dari {formatNumber(plan.sample_size)} unit, tolak mulai {formatNumber(plan.ac + 1)}.</p>}
+          {plan && defectQty !== null && <p>{formatNumber(defectQty)} cacat dari {formatNumber(plan.sample_size)} unit, tolak mulai {formatNumber(plan.re)}.</p>}
           {hold.deviation_reason && <p className="break-words">Alasan: {hold.deviation_reason}</p>}
         </AlertDescription>
       </Alert>
-      <StoredDefectLines title={plan ? "Cacat sampel" : "Cacat"} defects={held} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
+      <StoredDefectLines title={plan ? "Cacat sampel" : "Cacat"} defects={defects} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
       <section aria-label="Berita Acara" className="flex flex-col gap-2">
-        <h3 className={sectionTitle}>Berita Acara {hold.ba_number}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className={sectionTitle}>Berita Acara {hold.ba_number}</h3>
+          <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={printing} onClick={() => onPrint(hold)}>
+            <Download className="size-3.5" aria-hidden /> Unduh BA
+          </Button>
+        </div>
         {files.length === 0 ? <p className="text-sm text-muted-foreground">BA bertanda tangan: belum ada</p> : (
           <ul aria-label="BA bertanda tangan" className="flex flex-col gap-1">
             {files.map((file) => (
@@ -104,8 +110,5 @@ export function DecisionHoldDialogs({ dialog, row, context, onClose }: { dialog:
   if (dialog.kind === "delete") {
     return <AttachmentDeleteDialog open onOpenChange={change} attachment={dialog.file} ownerType="DECISION" ownerSlug={hold.slug} ownerVersion={row.lot.version} />;
   }
-  return <DecisionBaUploadDialog onClose={onClose} hold={{
-    slug: hold.slug, ba_number: hold.ba_number ?? "", held_qty: hold.held_qty ?? 0, uom: context.uom, item_name: row.item.rm.name, lot_code: row.lot.lot_code,
-    lot_version: row.lot.version, file_count: activeBaFiles(context.hold).length,
-  }} />;
+  return <DecisionBaUploadDialog onClose={onClose} hold={baHoldOf(row, hold)} />;
 }
