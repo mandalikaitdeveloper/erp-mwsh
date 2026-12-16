@@ -12,8 +12,8 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 export const LISTS = ["qc.incoming", "list"];
 export const DETAIL = ["qc.incoming", "detail", "inc-1"];
 
-export function signedIn() {
-    const store = signInWith(["qc:incoming:read"]);
+export function signedIn(grants = ["qc:incoming:read"]) {
+    const store = signInWith(grants);
     const client = MakeQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => (
         <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>

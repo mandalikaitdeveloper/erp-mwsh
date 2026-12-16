@@ -15,13 +15,13 @@ import { setupQueryClient } from "../qc.render";
 import { incomingWith, planFields, wireBaFile, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 
 const READ = ["qc:incoming:read", "purchase:po:local:read", "qc:incoming:correct"];
-function show(decisions: Record<string, unknown>[], { grants = READ, uom = "Pcs", linked = true } = {}) {
+function show(decisions: Record<string, unknown>[], { grants = READ, uom = "Pcs" } = {}) {
   const incoming = incomingWith([wireLot("lot-0012", { decisions })], { uom });
   const onCorrect = vi.fn();
   render(
     <Provider store={signInWith(grants)}>
       <ul>
-        <IncomingDecisionHistory lot={incoming.items![0]!.lots[0]!} uom={uom} incoming={linked ? incoming : undefined} correctable={() => true} correctionPermissions={() => ["qc:incoming:correct"]} onCorrect={onCorrect} />
+        <IncomingDecisionHistory lot={incoming.items![0]!.lots[0]!} uom={uom} incoming={incoming} correctable={() => true} correctionPermissions={() => ["qc:incoming:correct"]} onCorrect={onCorrect} />
       </ul>
     </Provider>, { wrapper: setupQueryClient().wrapper });
   return { rows: screen.getAllByRole("listitem"), onCorrect };
@@ -79,8 +79,8 @@ it("a KG lot without a plan names its cacat with the unit", () => {
   expect(row!.textContent).toContain("Cacat 5 KG · Bau");
 });
 
-it.each([["without the PO category key", { grants: ["qc:incoming:read"] }], ["without the Incoming", { linked: false }]])("FS01 %s no photo or file opens, and the facts stay", (_case, options) => {
-  const { rows: [hold] } = show([wireHold([wireBaFile()])], options);
+it("FS01 without the PO category key no photo or file opens, and the facts stay", () => {
+  const { rows: [hold] } = show([wireHold([wireBaFile()])], { grants: ["qc:incoming:read"] });
   expect(within(hold!).queryByRole("button", { name: /^Lihat/ })).toBeNull();
   expect(hold!.textContent).toContain("Tutup bocor · 1 foto");
   expect(hold!.textContent).toContain("ba-1.pdf");

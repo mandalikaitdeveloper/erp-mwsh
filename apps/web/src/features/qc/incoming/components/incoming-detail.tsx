@@ -97,8 +97,6 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
-  // Part B: a DIRECT incoming puts its goods in the destination warehouse at receipt.
-  const direct = incoming.coverage_rule === "DIRECT";
   let inspectionTitle = status.label;
   if (canCount) inspectionTitle = "Cocokkan jumlah fisik per lot";
   else if (canDecide) inspectionTitle = "Tentukan jumlah GOOD dan REJECT";
@@ -217,7 +215,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
                 <FileText aria-hidden /> Lihat SJ
               </Button>}
             </CardHeader>
-            <CardContent><IncomingLots items={items} direct={direct} /></CardContent>
+            <CardContent><IncomingLots incoming={incoming} locked={count.uncertain || decisionUncertain} /></CardContent>
           </Card>
           {canIssue && (
             <Button type="button" size="sm" variant="outline" disabled={count.uncertain} onClick={() => setDialog("issue")}>
@@ -251,7 +249,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
               <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
             </CardHeader>
             <CardContent className="space-y-5">
-              <IncomingLotHistory items={items} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={openCorrection} />
+              <IncomingLotHistory incoming={incoming} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={openCorrection} />
               <QCTimeline events={incoming.timeline ?? []} />
             </CardContent>
           </Card>

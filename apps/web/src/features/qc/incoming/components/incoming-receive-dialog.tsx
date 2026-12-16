@@ -226,9 +226,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
           <QCDialogHeader
             icon={PackageCheck}
             title="Terima Fisik ke Gudang QC"
-            description={direct
-              ? "Barang langsung masuk stok gudang tujuan saat diterima."
-              : `Barang masuk HOLD di ${incoming.qc_warehouse.name}. Item yang tidak datang tetap menjadi sisa PO.`}
+            description={`Barang masuk stok ${incoming.qc_warehouse.name} dan belum diputuskan. ${direct
+              ? "Stok gudang tujuan bertambah setelah Penyerahan."
+              : "Item yang tidak datang tetap menjadi sisa PO."}`}
           />
           <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
             {uncertain && (
@@ -348,7 +348,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                 )
                 : (
                   <Button type="submit" size="sm" variant="success" disabled={busy}>
-                    {busy ? "Menyimpan..." : direct ? "Terima ke gudang tujuan" : "Terima ke HOLD"}
+                    {busy ? "Menyimpan..." : "Terima ke Gudang QC"}
                   </Button>
                 )}
             </div>

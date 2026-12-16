@@ -30,7 +30,7 @@ export function IncomingCountCorrectionDialog({ incoming, target, recovery, relo
     );
   }
   return (
-    <CountLotDialog
+    <CountLotDialog incoming={incoming}
       title="Koreksi Hitung" description={DESCRIPTION} saveLabel="Simpan Koreksi"
       lots={[lot]} lot={{ ...lot, is_correction: true }} onLotChange={() => undefined} hasNext={false}
       start={countStartValues(count, lot.unit)} recovery={recovery} reload={reload} onClose={onClose} onSaved={onClose}

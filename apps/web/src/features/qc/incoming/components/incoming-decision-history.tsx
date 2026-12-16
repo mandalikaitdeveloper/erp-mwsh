@@ -21,15 +21,15 @@ const Line = ({ children }: { children: ReactNode }) => <span className="mt-1 fl
 type DecisionHistoryProps = IncomingHistoryActions & {
   lot: IncomingLot;
   uom: string | null;
-  /** The Incoming of the lot: its photos and BA files open through it. T36 passes it; without it their names are text. */
-  incoming?: ResponseQCIncomingDTO;
+  /** The Incoming of the lot: its photos and BA files open through it. */
+  incoming: ResponseQCIncomingDTO;
 };
 
 /** The decisions of one lot, as rows of its history. Each row shows what was stored with the decision (BR41). */
 export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: DecisionHistoryProps) {
   const { has } = usePermissions();
   const [open, setOpen] = useState<Open | null>(null);
-  const canOpen = incoming !== undefined && has(poPermission(incoming.po.category, "read"));
+  const canOpen = has(poPermission(incoming.po.category, "read"));
   return (
     <>
       {lot.decisions.map((decision) => (
@@ -46,7 +46,7 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
           ))}
         </IncomingHistoryRow>
       ))}
-      {open && "photo" in open && incoming && <IncomingDefectPhotoDialog {...open.photo} incomingSlug={incoming.slug} onClose={() => setOpen(null)} />}
+      {open && "photo" in open && <IncomingDefectPhotoDialog {...open.photo} incomingSlug={incoming.slug} onClose={() => setOpen(null)} />}
       {open && "file" in open && <AttachmentPreviewDialog open attachment={open.file} ownerType="DECISION" ownerSlug={open.decision} onOpenChange={(value) => { if (!value) setOpen(null); }} />}
     </>
   );

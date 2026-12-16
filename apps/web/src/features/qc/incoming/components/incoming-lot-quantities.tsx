@@ -5,11 +5,31 @@ import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
 import { IncomingLotStatus } from "./incoming-lot-status";
 import { IncomingSamplingPlan } from "./incoming-sampling-plan";
+import { LotDocumentsMenu } from "./lot-documents-menu";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
+type Lot = Item["lots"][number];
+
+/** Where the stock of a lot is (lot-release BR1, BR5). A lot of the direct flow is at its destination; a lot without stock names no place. */
+function LotPlace({ lot, qcWarehouse }: { lot: Lot; qcWarehouse: string }) {
+  const destination = lot.destination_warehouse;
+  const atDestination = lot.stock_place === "DESTINATION";
+  const inStock = lot.hold_qty + lot.good_qty + lot.reject_qty > 0;
+  return (
+    <>
+      {inStock && lot.stock_place === "QC_WAREHOUSE" && <span className="mt-1 block text-xs text-muted-foreground">Stok di <span className="font-semibold text-foreground">{qcWarehouse}</span></span>}
+      {destination && (
+        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          {atDestination && inStock ? "Stok di" : "Tujuan"} <span className="font-semibold text-foreground">{destination.name}</span>
+          <QCStatusBadge label={destination.kind} tone="info" />
+        </span>
+      )}
+    </>
+  );
+}
 
 /** The quantities of each lot of one item: what arrived, what QC counted, and the difference. */
-export function IncomingLotQuantities({ item, direct }: { item: Item; direct: boolean }) {
+export function IncomingLotQuantities({ incoming, item, locked }: { incoming: ResponseQCIncomingDTO; item: Item; locked: boolean }) {
   const uom = item.rm.uom;
   return (
     <Table aria-label={`Perbandingan hitung ${item.rm.name}`} className="max-md:block max-md:[&_td]:px-2 max-md:[&_td]:py-1">
@@ -34,12 +54,7 @@ export function IncomingLotQuantities({ item, direct }: { item: Item; direct: bo
               <TableCell className="whitespace-normal break-words max-md:col-span-2">
                 <strong>{lot.lot_code}</strong>
                 {lot.supplier_batch && <span className="block text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>}
-                {lot.destination_warehouse && (
-                  <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    Tujuan <span className="font-semibold text-foreground">{lot.destination_warehouse.name}</span>
-                    <QCStatusBadge label={lot.destination_warehouse.kind} tone="info" />
-                  </span>
-                )}
+                <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Jumlah diterima</span>
@@ -57,8 +72,11 @@ export function IncomingLotQuantities({ item, direct }: { item: Item; direct: bo
                 <span className="block text-left text-xs text-muted-foreground md:hidden">Rencana Sampling</span>
                 <IncomingSamplingPlan plan={lot.sampling_plan} />
               </TableCell>
-              <TableCell>
-                <IncomingLotStatus lot={lot} uom={uom} direct={direct} />
+              <TableCell className="max-md:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><IncomingLotStatus lot={lot} uom={uom} /></div>
+                  <LotDocumentsMenu incoming={incoming} item={item} lot={lot} locked={locked} />
+                </div>
               </TableCell>
             </TableRow>
           );

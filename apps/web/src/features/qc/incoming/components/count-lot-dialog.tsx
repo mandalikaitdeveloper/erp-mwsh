@@ -9,6 +9,7 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import type { QCCountItemInputDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
 import { showQCApiError } from "../../qc-form";
 import { QCFormError, qty } from "../../components/qc-ui";
@@ -24,6 +25,7 @@ import { CountFindings } from "./count-findings";
 import { CountWeights } from "./count-weights";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
+import { LotSpkButton } from "./lot-spk-button";
 
 /** Another save came first: the entries stay, and the Incoming loads again. */
 const DATA_CHANGED_CODES = new Set(["STALE_VERSION", "QC_LOT_ALREADY_COUNTED"]);
@@ -31,6 +33,7 @@ const ConfirmationSchema = z.object({ details: z.object({ received_qty: z.number
 
 type AfterSave = "next" | "close";
 type CountLotDialogProps = {
+  incoming: ResponseQCIncomingDTO;
   title: string;
   description: string;
   saveLabel: string;
@@ -56,7 +59,7 @@ type CountLotDialogProps = {
  * The form of Hitung Kuantitas and Koreksi Hitung: the boxes of one lot (ui.md). The page owns the attempt, so an unknown
  * result outlives this dialog; a reopened dialog shows the entries of that attempt, read-only (DS-M07, L472).
  */
-export function CountLotDialog({ title, description, saveLabel, lots, lot, onLotChange, hasNext, start, bodyOf, recovery, reload, onSaved, onClose,
+export function CountLotDialog({ incoming, title, description, saveLabel, lots, lot, onLotChange, hasNext, start, bodyOf, recovery, reload, onSaved, onClose,
   waiting = false, notice, children }: CountLotDialogProps) {
   const { command, saved } = recovery;
   const busy = command.isSaving;
@@ -152,6 +155,7 @@ export function CountLotDialog({ title, description, saveLabel, lots, lot, onLot
         icon={ClipboardCheck} title={title} description={description} lots={lots} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => { startLot(); onLotChange(slug); })}
         fact={<>Jumlah diterima <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
+        tools={<LotSpkButton incoming={incoming} lotSlug={lot.slug} />}
         onClose={guard.requestClose} methods={form} onSubmit={save(hasNext ? "next" : "close")} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}

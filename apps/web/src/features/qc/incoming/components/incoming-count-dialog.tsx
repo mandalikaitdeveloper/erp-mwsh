@@ -45,7 +45,7 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFin
   }
   if (!shown) return null;
   return (
-    <CountLotDialog
+    <CountLotDialog incoming={incoming}
       title="Hitung Kuantitas" description="Hitung lot dari isi per box dan jumlah box. Setiap simpan mencatat satu lot." saveLabel="Simpan Hitung"
       lots={open} lot={shown} onLotChange={(changed) => { setTakenLot(null); setSlug(changed); }} hasNext={next !== undefined}
       start={blankCountValues()} recovery={recovery} reload={reload} onClose={onClose} waiting={waiting}

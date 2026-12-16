@@ -13,11 +13,26 @@ import { IncomingLotQuantities } from "./incoming-lot-quantities";
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
 
-function LotEvents({ lot, uom, ...actions }: IncomingHistoryActions & { lot: Lot; uom: string | null }) {
+/** The balances of one lot. BR50: "HOLD" names only an open HOLD. A lot of the direct flow has no Penyerahan, and its REJECT stays at the destination. */
+function lotBalances(lot: Lot): [string, number][] {
+  const inQc = lot.stock_place === "QC_WAREHOUSE";
+  return [
+    [lot.quality_status === "HOLD" ? "HOLD" : "Belum diputuskan", lot.hold_qty],
+    ["GOOD", lot.good_qty],
+    ["GOOD bebas", lot.free_good_qty],
+    [inQc ? "REJECT di Gudang Reject QC" : "REJECT", lot.reject_qty],
+    ...(inQc ? [["Dapat diserahkan", lot.available_qty ?? 0], ["Sudah diserahkan", lot.handed_over_qty ?? 0]] satisfies [string, number][] : []),
+    ["Teralokasi", lot.allocated_good_qty],
+    ["Pemakaian", lot.permanent_issue_qty],
+    ["Pinjaman", lot.outstanding_loan_qty],
+  ];
+}
+
+function LotEvents({ incoming, lot, uom, ...actions }: IncomingHistoryActions & { incoming: ResponseQCIncomingDTO; lot: Lot; uom: string | null }) {
   return (
     <ul className="flex flex-col gap-1.5">
       <IncomingCountHistory lot={lot} uom={uom} {...actions} />
-      <IncomingDecisionHistory lot={lot} uom={uom} {...actions} />
+      <IncomingDecisionHistory incoming={incoming} lot={lot} uom={uom} {...actions} />
       {lot.corrections.map((correction) => (
         <li key={correction.slug} className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
           Koreksi {QC_INCOMING_CORRECTION_KIND[correction.kind]} {formatBusinessDate(correction.occurred_on)}: {correction.reason} · {correction.created_by}
@@ -27,17 +42,18 @@ function LotEvents({ lot, uom, ...actions }: IncomingHistoryActions & { lot: Lot
   );
 }
 
-export function IncomingLotHistory({ items, ...actions }: IncomingHistoryActions & { items: Item[] }) {
-  return items.flatMap((item) => item.lots.map((lot) => (
+export function IncomingLotHistory({ incoming, ...actions }: IncomingHistoryActions & { incoming: ResponseQCIncomingDTO }) {
+  return (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => (
     <section key={lot.slug} className="space-y-2">
       <h3 className="text-sm font-semibold">{item.rm.name} · {lot.lot_code}</h3>
-      <LotEvents lot={lot} uom={item.rm.uom} {...actions} />
+      <LotEvents incoming={incoming} lot={lot} uom={item.rm.uom} {...actions} />
     </section>
   )));
 }
 
-// `direct` is a DIRECT incoming: its hold waits for the QC decision, it is not a HOLD balance (QA-B).
-export function IncomingLots({ items, direct = false }: { items: Item[]; direct?: boolean }) {
+/** `locked`: a save of this Incoming has an unknown result, so the documents of a lot start no write. */
+export function IncomingLots({ incoming, locked = false }: { incoming: ResponseQCIncomingDTO; locked?: boolean }) {
+  const items = incoming.items ?? [];
   if (items.length === 0) return <p className="text-sm text-muted-foreground">Belum ada item.</p>;
   return (
     <div className="flex flex-col gap-5">
@@ -54,7 +70,7 @@ export function IncomingLots({ items, direct = false }: { items: Item[]; direct?
               </div>
               {activeLots.length > 0 && <span className="text-xs text-muted-foreground">{countedLots.length} dari {activeLots.length} lot dihitung</span>}
             </div>
-            {item.lots.length ? <IncomingLotQuantities item={item} direct={direct} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
+            {item.lots.length ? <IncomingLotQuantities incoming={incoming} item={item} locked={locked} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
             <Collapsible>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" size="sm">Saldo dan transaksi · {item.rm.name}<ChevronDown aria-hidden /></Button>
@@ -72,9 +88,7 @@ export function IncomingLots({ items, direct = false }: { items: Item[]; direct?
                   <div key={lot.slug} className="space-y-2 rounded-md border border-border p-3">
                     <h4 className="text-sm font-semibold">{lot.lot_code}</h4>
                     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {([[direct ? "Menunggu keputusan QC" : "HOLD", lot.hold_qty], ["GOOD", lot.good_qty], ["GOOD bebas", lot.free_good_qty], ["REJECT", lot.reject_qty],
-                        ["Teralokasi", lot.allocated_good_qty],
-                        ["Pemakaian", lot.permanent_issue_qty], ["Pinjaman", lot.outstanding_loan_qty]] as const).map(([label, value]) => (
+                      {lotBalances(lot).map(([label, value]) => (
                         <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><QCQty value={value} uom={item.rm.uom} /></dd></div>
                       ))}
                     </dl>

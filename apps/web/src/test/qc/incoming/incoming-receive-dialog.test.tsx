@@ -91,7 +91,7 @@ const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.p
 });
 
 const dialog = () => within(screen.getByRole("dialog"));
-const submit = () => fireEvent.click(dialog().getByRole("button", { name: /^Terima ke (HOLD|gudang tujuan)$/ }));
+const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
 const chooseFile = (name: string) => {
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error("file input not rendered");
@@ -282,12 +282,12 @@ const directIncoming = (coverage_rule: "DIRECT" | "LEGACY" = "DIRECT"): Response
 });
 
 describe("IncomingReceiveDialog destination per item (AC32)", () => {
-  it("AC32: shows the stored destination of each item in the Tujuan select, with the note for a DIRECT arrival", async () => {
+  it("AC32: shows the stored destination of each item in the Tujuan select, with the note on Gudang QC", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
 
     expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-a");
-    expect(dialog().getByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeTruthy();
+    expect(dialog().getByText(`Barang masuk stok ${wireIncoming.qc_warehouse.name} dan belum diputuskan. Stok gudang tujuan bertambah setelah Penyerahan.`)).toBeTruthy();
   });
 
   it("AC32: QC changes RM-1 to Gudang RM B and the receive sends that destination for the item", async () => {
@@ -316,12 +316,11 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
     expect(receiveMock.mock.calls[0]?.[1].items[0]).not.toHaveProperty("destination_warehouse_slug");
   });
 
-  it("AC32: an old-flow incoming keeps the HOLD text and shows no destination note or select", async () => {
+  it("AC32: an old-flow incoming has no destination note and no select", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming("LEGACY")} />, { wrapper });
 
-    expect(dialog().getByText(/Barang masuk HOLD di/)).toBeTruthy();
-    expect(dialog().queryByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeNull();
+    expect(dialog().getByText(`Barang masuk stok ${wireIncoming.qc_warehouse.name} dan belum diputuskan. Item yang tidak datang tetap menjadi sisa PO.`)).toBeTruthy();
     expect(dialog().queryByLabelText("Tujuan Bahan A")).toBeNull();
   });
 });
@@ -396,25 +395,17 @@ describe("BRB-F1: a destination rejection of a resend", () => {
 
     expect(await dialog().findByText(message)).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
-    expect((dialog().getByRole("button", { name: "Terima ke gudang tujuan" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
-describe("QA-B: DIRECT wording of the receive submit", () => {
-  it("QA-B: a DIRECT receive submits as Terima ke gudang tujuan", async () => {
+describe("lot-release AC1: the receive goes to Gudang QC", () => {
+  it.each([["a DIRECT", directIncoming], ["a COUNT", storedSjIncoming]])("%s receive submits as Terima ke Gudang QC", (_case, incoming) => {
     const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
-    await destinationSelect("Tujuan Bahan A");
-    expect(dialog().getByRole("button", { name: "Terima ke gudang tujuan" })).toBeTruthy();
-    expect(dialog().queryByRole("button", { name: "Terima ke HOLD" })).toBeNull();
-  });
-
-  it("QA-B: a COUNT receive keeps Terima ke HOLD", () => {
-    const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
-    expect(dialog().getByRole("button", { name: "Terima ke HOLD" })).toBeTruthy();
-    expect(dialog().queryByRole("button", { name: "Terima ke gudang tujuan" })).toBeNull();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={incoming()} />, { wrapper });
+    expect(dialog().getByRole("button", { name: "Terima ke Gudang QC" })).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/HOLD|langsung masuk/);
   });
 });
 

@@ -4,7 +4,6 @@ import { QC_BA_MAX_ACTIVE } from "@erp/shared/qc/attachment/attachment.schema";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { isCountableLot } from "../incoming-count-forms";
 import { activeBaFiles, baHoldOf, decisionContext, type IncomingLot } from "../incoming-decision-forms";
@@ -12,7 +11,7 @@ import { renderBaHoldPrint } from "../prints/ba-hold-print";
 import type { LotPrint } from "../prints/lot-document";
 import { renderQualityReportPrint } from "../prints/quality-report-print";
 import { renderSpkPrint } from "../prints/spk-print";
-import { useActionLotPrint } from "../use.lot-print";
+import { useActionLotPrint, useCanPrintLot } from "../use.lot-print";
 import { DecisionBaUploadDialog } from "./decision-ba-upload-dialog";
 import { LotLabelDialog } from "./lot-label-dialog";
 
@@ -24,12 +23,13 @@ type OpenDialog = { kind: "label" } | { kind: "upload"; hold: IncomingLot["decis
  */
 export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotPrint & { locked?: boolean }) {
   const { has } = usePermissions();
+  const canPrint = useCanPrintLot(incoming);
   const { print, isPending } = useActionLotPrint();
   // The upload keeps its HOLD through a refresh that ends it, so the refusal still shows.
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   // A corrected receive leaves nothing to check or to print.
   const received = lot.counted_at !== null || isCountableLot(lot);
-  if (!received || !has(PERMISSIONS.qc.incomingRead) || !has(poPermission(incoming.po.category, "read"))) return null;
+  if (!received || !canPrint) return null;
 
   const source = { incoming, item, lot };
   const { hold } = decisionContext(lot, item.rm.uom, lot.sampling_plan);

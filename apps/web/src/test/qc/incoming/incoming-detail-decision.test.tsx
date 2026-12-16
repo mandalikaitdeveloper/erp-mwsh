@@ -18,6 +18,7 @@ import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming-deci
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
+import { incomingWith, noPlan, planFields, wireHold, wireLot } from "./decision.fixtures";
 
 vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(), useBlocker: () => ({ status: "idle" }),
@@ -64,15 +65,15 @@ function page(store = signInWith(grants), frame = () => {}, data = detail()) {
   </Profiler></QueryClientProvider></Provider>);
   return { store, read, write, client };
 }
-async function decide() {
+async function decide(save = "Simpan Keputusan") {
   fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Tidak ada cacat" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Catatan (opsional)" }), { target: { value: "payload-private" } });
-  click("Simpan Keputusan");
+  click(save);
 }
-async function lost(p: ReturnType<typeof page>) {
+async function lost(p: ReturnType<typeof page>, save?: string) {
   p.write.mockRejectedValueOnce(new TypeError("Lost"));
-  await decide();
+  await decide(save);
   await screen.findByText(uncertain);
 }
 async function closeUnknown() {
@@ -208,6 +209,21 @@ describe.each(["T24.17 exhausted HOLD", "T24.18 temporary failure"])("%s", varia
     expect(p.write.mock.calls[1]![1]).toEqual(p.write.mock.calls[0]![1]);
   });
 });
+it("ui.md Uncertain save: while a decision is uncertain, another lot on HOLD offers no Unggah BA", async () => {
+  const held = wireLot("lot-hold", { quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields });
+  const p = page(signInWith(grants), undefined, incomingWith([wireLot("lot-open", { sampling_plan: noPlan }), held]));
+  const documents = async () => {
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Dokumen LOT-HOLD" }), { key: "Enter" });
+    const names = screen.getAllByRole("menuitem").map((entry) => entry.textContent?.trim());
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    return names;
+  };
+  expect(await documents()).toContain("Unggah BA");
+  await lost(p, "Simpan & Lanjut");
+  await closeUnknown();
+  expect(await documents()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001"]);
+});
+
 it("T24.18 no recovery shows only QCError after a temporary failure", async () => {
   const p = page();
   await screen.findByText("LOT-PRIVATE");

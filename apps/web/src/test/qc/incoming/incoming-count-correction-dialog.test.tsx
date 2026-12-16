@@ -88,6 +88,7 @@ describe("Koreksi Hitung", () => {
 
   it.each([
     { cause: "a stock that is already gone (AB8)", error: new ApiClientError(400, STOCK_REFUSAL, { code: "STOCK_INSUFFICIENT" }), reads: 0 },
+    { cause: "a lot with a Penyerahan (lot-release AC21)", error: new ApiClientError(400, "Lot sudah diserahkan dengan QCH-202612-00001. Batalkan penyerahan itu dulu.", { code: "QC_DOWNSTREAM_EXISTS" }), reads: 0 },
     { cause: "a running stock opname", error: new ApiClientError(409, "Gudang RM sedang stock opname SO-1.", { code: "STOCK_WAREHOUSE_FROZEN" }), reads: 1 },
   ])("shows the server text for $cause, and keeps the entries", async ({ error, reads }) => {
     correctCount.mockRejectedValueOnce(error);

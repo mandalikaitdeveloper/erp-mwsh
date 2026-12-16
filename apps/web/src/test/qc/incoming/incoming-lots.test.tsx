@@ -1,8 +1,13 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Provider } from "jotai";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { IncomingLotHistory, IncomingLots } from "@/features/qc/incoming/components/incoming-lots";
+import { signInWith } from "../../purchase/tracking/render-with-store";
+import { wireIncoming } from "../qc.fixtures";
+import { setupQueryClient } from "../qc.render";
+import { incomingWith, wireHold, wireLot } from "./decision.fixtures";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 
@@ -20,7 +25,11 @@ const item = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 }) as unknown as Item;
 
-const history = (value: Item) => render(<IncomingLotHistory items={[value]} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />);
+// reason: the same partial items, inside the Incoming that the documents and the history need.
+const withItems = (...items: Item[]) => ({ ...wireIncoming, items }) as unknown as ResponseQCIncomingDTO;
+const show = (incoming: ResponseQCIncomingDTO, { grants = [], locked }: { grants?: string[]; locked?: boolean } = {}) =>
+    render(<Provider store={signInWith(grants)}><IncomingLots incoming={incoming} locked={locked} /></Provider>, { wrapper: setupQueryClient().wrapper });
+const history = (value: Item) => render(<IncomingLotHistory incoming={withItems(value)} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />);
 
 describe("IncomingLots correction history", () => {
     it("labels every correction kind in Indonesian", () => {
@@ -60,14 +69,14 @@ describe("IncomingLots lot table", () => {
     });
     const count = (actual_qty: number, reversed = false) => ({ slug: `count-${actual_qty}`, expected_qty: 777, actual_qty, reversed });
     const cells = (value: Record<string, unknown>) => {
-        render(<IncomingLots items={[item({ sj_qty: 777, rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "PCS" }, lots: [lot(value)] })]} />);
+        show(withItems(item({ sj_qty: 777, rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "PCS" }, lots: [lot(value)] })));
         const table = within(screen.getByRole("table"));
         const row = within(table.getByRole("row", { name: /LOT-1/ })).getAllByRole("cell").slice(1, 4);
         return row.map((cell) => [...cell.childNodes].slice(1).map((node) => node.textContent).join(""));
     };
 
     it("names the received quantity, the counted quantity, and the difference", () => {
-        render(<IncomingLots items={[item({ lots: [lot({})] })]} />);
+        show(withItems(item({ lots: [lot({})] })));
         expect(screen.getAllByRole("columnheader").map((head) => head.textContent)).toEqual(
             ["Lot / batch", "Jumlah diterima", "Hasil hitung", "Selisih", "Rencana Sampling", "Pekerjaan lot"]);
     });
@@ -86,15 +95,15 @@ describe("IncomingLots lot table", () => {
 });
 
 const showBalances = (value: Item) => {
-    render(<IncomingLots items={[value]} />);
+    show(withItems(value));
     fireEvent.click(screen.getByRole("button", { name: /Saldo dan transaksi/ }));
 };
 
 it("T23.4 shows a dash in the plan column for a lot counted as zero without a plan", () => {
-    render(<IncomingLots items={[item({ lots: [{
+    show(withItems(item({ lots: [{
         slug: "lot-zero", lot_code: "LOT-ZERO", counted_at: new Date(), received_qty: 1, accepted_qty: 0,
         hold_qty: 0, counts: [], corrections: [], decisions: [],
-    }] })]} />);
+    }] })));
     const table = within(screen.getByRole("table"));
     const headers = table.getAllByRole("columnheader").map(head => head.textContent);
     expect(headers.slice(3)).toEqual(["Selisih", "Rencana Sampling", "Pekerjaan lot"]);
@@ -130,7 +139,7 @@ describe("IncomingLots destination per lot (AC32)", () => {
     });
 
     it("AC32: a lot shows its destination warehouse name and the kind badge RM or FG", () => {
-        render(<IncomingLots items={[item({ lots: [destinationLot({ slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" })] })]} />);
+        show(withItems(item({ lots: [destinationLot({ slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" })] })));
 
         const row = screen.getByText("Gudang FG A").closest("td");
         if (!row) throw new Error("destination cell not rendered");
@@ -138,29 +147,90 @@ describe("IncomingLots destination per lot (AC32)", () => {
     });
 
     it("AC32: a lot without a destination shows no destination text", () => {
-        render(<IncomingLots items={[item({ lots: [destinationLot(null)] })]} />);
+        show(withItems(item({ lots: [destinationLot(null)] })));
 
         expect(screen.queryByText(/Tujuan /)).toBeNull();
     });
 });
 
-describe("QA-B: DIRECT wording of the lot hold", () => {
-    const heldLot = {
-        slug: "lot-held", lot_code: "LOT-HELD", counted_at: new Date(), received_qty: 10, accepted_qty: 10,
-        hold_qty: 10, good_qty: 0, reject_qty: 0, counts: [], corrections: [], decisions: [],
+const balances = () => {
+    fireEvent.click(screen.getByRole("button", { name: /Saldo dan transaksi/ }));
+    return Object.fromEntries(screen.getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent]));
+};
+const DESTINATION = { slug: "gudang-rm", name: "Kandangan", kind: "RM" };
+const lotCell = () => within(screen.getByRole("row", { name: /LOT-0012/ })).getAllByRole("cell")[0]!.textContent;
+
+describe("Gudang QC on a lot (lot-release)", () => {
+    const inQc = { stock_place: "QC_WAREHOUSE", destination_warehouse: DESTINATION };
+
+    it("AC1 AC23 a received or moved lot is in Gudang QC, with its destination", () => {
+        show(incomingWith([wireLot("lot-0012", { ...inQc, counted_at: null })]));
+        expect(lotCell()).toContain(`Stok di ${wireIncoming.qc_warehouse.name}`);
+        expect(lotCell()).toContain("Tujuan Kandangan");
+        expect(balances()).toMatchObject({ "Belum diputuskan": "1.000 Pcs", GOOD: "0 Pcs" });
+    });
+
+    it("AC2 AC60 a count of 990 leaves 990 undecided, and the page does not say HOLD", () => {
+        show(incomingWith([wireLot("lot-0012", { ...inQc, accepted_qty: 990, hold_qty: 990 })]));
+        expect(screen.getByText("Belum diputuskan 990 Pcs")).toBeTruthy();
+        expect(balances()).toMatchObject({ "Belum diputuskan": "990 Pcs" });
+        expect(document.body.textContent).not.toContain("HOLD");
+    });
+
+    it("AC3 AC11 a decided lot shows Gudang Reject QC, Dapat diserahkan 982, and Sudah diserahkan", () => {
+        show(incomingWith([wireLot("lot-0012", { ...inQc, quality_status: "RELEASE", hold_qty: 0, good_qty: 982, free_good_qty: 982, reject_qty: 3, permanent_issue_qty: 15, available_qty: 982, handed_over_qty: 0 })]));
+        expect(balances()).toMatchObject({ GOOD: "982 Pcs", "REJECT di Gudang Reject QC": "3 Pcs", "Dapat diserahkan": "982 Pcs", "Sudah diserahkan": "0 Pcs" });
+    });
+
+    it("a lot that left Gudang QC names no place of its stock", () => {
+        show(incomingWith([wireLot("lot-0012", { ...inQc, quality_status: "RELEASE", hold_qty: 0, available_qty: 0, handed_over_qty: 1000 })]));
+        expect(lotCell()).not.toContain("Stok di");
+        expect(balances()).toMatchObject({ "Sudah diserahkan": "1.000 Pcs" });
+    });
+
+    it("AC5 AC24 a lot of the direct flow shows that its stock is at the destination, without a Penyerahan", () => {
+        show(incomingWith([wireLot("lot-0012", { stock_place: "DESTINATION", destination_warehouse: DESTINATION, quality_status: "RELEASE", hold_qty: 0, good_qty: 490, free_good_qty: 490, reject_qty: 10, available_qty: 0, handed_over_qty: 0 })]));
+        expect(lotCell()).toContain("Stok di Kandangan");
+        expect(lotCell()).not.toContain("Tujuan");
+        const shown = balances();
+        expect(shown).toMatchObject({ GOOD: "490 Pcs", REJECT: "10 Pcs" });
+        expect(shown).not.toHaveProperty("Dapat diserahkan");
+        expect(shown).not.toHaveProperty("Sudah diserahkan");
+    });
+
+    it("BR50 only a lot with an open HOLD names its balance HOLD", () => {
+        show(incomingWith([wireLot("lot-0012", { ...inQc, quality_status: "HOLD", decisions: [wireHold()] })]));
+        const shown = balances();
+        expect(shown).toMatchObject({ HOLD: "1.000 Pcs" });
+        expect(shown).not.toHaveProperty("Belum diputuskan");
+    });
+});
+
+describe("Dokumen of a lot (D14)", () => {
+    const grants = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
+    const held = () => incomingWith([wireLot("lot-0012", { quality_status: "HOLD", decisions: [wireHold()] })]);
+    const open = () => {
+        fireEvent.keyDown(screen.getByRole("button", { name: "Dokumen LOT-0012" }), { key: "Enter" });
+        return screen.getAllByRole("menuitem").map((entry) => entry.textContent?.trim());
     };
 
-    // lot-inspection BR50 replaces the two wordings of QA-B: only a lot with an open HOLD says HOLD.
-    it.each([true, false])("BR50: an undecided lot says Belum diputuskan and never HOLD (direct %s)", (direct) => {
-        render(<IncomingLots items={[item({ lots: [heldLot] })]} direct={direct} />);
-        expect(screen.getByText(/^Belum diputuskan 10/)).toBeTruthy();
-        expect(screen.queryByText(/HOLD/)).toBeNull();
+    it("is in the cell of the lot work", () => {
+        show(held(), { grants });
+        const cells = within(screen.getByRole("row", { name: /LOT-0012/ })).getAllByRole("cell");
+        expect(within(cells[5]!).getByRole("button", { name: "Dokumen LOT-0012" })).toBeTruthy();
+        expect(open()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001", "Unggah BA"]);
     });
 
-    it("QA-B: the balances of a DIRECT lot label its hold as Menunggu keputusan QC", () => {
-        render(<IncomingLots items={[item({ lots: [heldLot] })]} direct />);
-        fireEvent.click(screen.getByRole("button", { name: /Saldo dan transaksi/ }));
-        expect(screen.getByText("Menunggu keputusan QC", { selector: "dt" })).toBeTruthy();
-        expect(screen.queryByText("HOLD", { selector: "dt" })).toBeNull();
+    it("offers no upload while a save of the Incoming is uncertain", () => {
+        show(held(), { grants, locked: true });
+        expect(open()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001"]);
     });
+});
+
+it("AC47 the history of a lot opens the photos of its cacat", () => {
+    render(
+        <Provider store={signInWith(["qc:incoming:read", "purchase:po:local:read"])}>
+            <IncomingLotHistory incoming={incomingWith([wireLot("lot-0012", { decisions: [wireHold()] })])} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />
+        </Provider>, { wrapper: setupQueryClient().wrapper });
+    expect(screen.getByRole("button", { name: "Lihat Foto 1: Tutup bocor" })).toBeTruthy();
 });

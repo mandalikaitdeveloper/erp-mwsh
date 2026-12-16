@@ -7,11 +7,8 @@ type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
 
 const undecided = (lot: Lot, uom: string | null) => `Belum diputuskan ${qty(lot.hold_qty, uom)}`;
 
-/**
- * The status of one lot, and what still waits. Without a status it names the next work (BR50: only an open HOLD is "HOLD").
- * `direct` changes no text any more. T36 removes it from the lot table.
- */
-export function IncomingLotStatus({ lot, uom }: { lot: Lot; uom: string | null; direct?: boolean }) {
+/** The status of one lot, and what still waits. Without a status it names the next work (BR50: only an open HOLD is "HOLD"). */
+export function IncomingLotStatus({ lot, uom }: { lot: Lot; uom: string | null }) {
   if (lot.quality_status) {
     const status = LOT_QUALITY_STATUS[lot.quality_status];
     return (
