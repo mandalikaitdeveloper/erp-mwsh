@@ -18,7 +18,7 @@ The count, the decision, HOLD, the BA HOLD, and the samples belong to [lot-inspe
   labels outside the system.
 - Who: QC staff, the RM and FG warehouse staff, and the planner who reads the RM stock.
 - Outcome: only checked goods reach the RM or FG warehouse, with the net quantity. QC prints its documents from the lot.
-- Success signal: AC1–AC28 pass. No stock of a new incoming reaches RM or FG without a `Penyerahan`.
+- Success signal: AC1–AC29 pass. No stock of a new incoming reaches RM or FG without a `Penyerahan`.
 - Non-goals: an exit for REJECT goods (return to the supplier, disposal), an approval by the receiver, a label printer
   connection, and the items of `staging` (PO and QC on items).
 - Affected data: stock of `QC_INCOMING` warehouses, the lots, the dormant handover tables, the forecast column "Di QC".
@@ -174,8 +174,9 @@ The lot of S2 AC42 is BOX PARFUM, 1.000 Pcs, n unit 80, Ac 7, Re 8.
 | AC26 | BR22 | Given a Kertas Tester lot of 100 that was received into an FG warehouse as FG A before the release, and its RM is paired with FG B now, when the release step runs, then no stock moves, and the list names the lot with this reason. When QC later counts 99, FG A falls to 99, and FG B does not change | Incoming | API test |
 | AC27 | BR4 | Given a Kertas Tester with a lot of 100 for an FG warehouse in Gudang QC, and an old direct lot of 100 in an RM warehouse, then its "Di QC" is 100 | RM Recommendation | API test |
 | AC28 | BR22 | Given a Kertas Tester lot of 100 that was received as FG A and counted as 99 on FG B before the release, when QC corrects the count to 100 after it, then FG B rises by 1, and FG A does not change. Given another lot of FG A, decided GOOD 100, with a loan of 10 that took FG B before the release, when the loan comes back, then FG B rises by 10, and FG A does not change | Incoming, Goods Issue | API test |
+| AC29 | BR22 | Given two Kertas Tester lots of 100 in one FG warehouse, X received as FG A and Y as FG B, whose pairs were then exchanged, and one save before the release that counted both as 99, when QC corrects the count of X to 100 after the release, then it is refused, and no stock moves | Incoming | API test |
 
-QA scope: report needed: black box AC1–AC28, white box BR1–BR22.
+QA scope: report needed: black box AC1–AC29, white box BR1–BR22.
 
 ## Abuse cases
 
@@ -215,7 +216,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | C1 | Problem and outcome | Clear | user 2026-12-16 |
 | C2 | Actors, permissions, scope | Clear | key names from `staging`; A9 |
 | C3 | Scope and non-goals | Clear | the exit for REJECT is a non-goal (user 2026-12-16) |
-| C4 | Rules and examples | Clear | BR1–BR22, AC1–AC28; A1–A9 confirmed |
+| C4 | Rules and examples | Clear | BR1–BR22, AC1–AC29; A1–A9 confirmed |
 | C5 | Data, lifecycle, delete strategy | Clear | a `Penyerahan` is never deleted, only reversed (BR19) |
 | C6 | States and transitions | Clear | BR5, BR6, BR19, BR20, BR22 |
 | C7 | UX flow and list mode | Clear | paged list, dialog form (user 2026-12-16) |
@@ -224,7 +225,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | C10 | Non-functional, privacy, compliance | Clear | label 2,5 × 2,5 cm (A5); no personal data on the prints except staff names |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; rules replaced in BR1, BR3, BR4 |
 | C12 | Terminology | Clear | Terms |
-| C13 | Completion signal | Clear | AC1–AC28 |
+| C13 | Completion signal | Clear | AC1–AC29 |
 
 ## Clarifications
 
@@ -290,7 +291,7 @@ User, 2026-12-16 (Indonesian, as written):
 Ready: 2026-12-16, Kujangga (SA), with 22 rules, 25 examples, and no open assumption. The user confirmed A1–A9 and S2 A12–A15 one by one ("oke buat
 seperti itu"). The design is in `ui.md`, `api.md`, `data.md`, and
 `flow.md`. Next: the DESIGN review, and one plan for S2 and S3.
-The design review added AC26–AC28, and the case of a changed paired FG to BR22. The user confirmed this case on 2026-12-16.
+The design review added AC26–AC29, and the case of a changed paired FG to BR22. The user confirmed this case on 2026-12-16.
 
 ## Open questions
 

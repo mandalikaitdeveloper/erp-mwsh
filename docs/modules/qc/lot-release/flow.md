@@ -84,10 +84,16 @@ Today each posting of such a lot reads the present pair, all through one helper 
 | New: count, decision, Goods Issue | The FG of the receipt, from the stock movement of the receipt item |
 | Back: correction of a count or a decision, loan return, reversal of a Goods Issue or a return | The FG that the source posting used |
 
-- The stock movements in the posting group of the source name its FG. The count, the decision, and the return store this group. A Goods Issue has it on
-  its audit event `ISSUE_POSTED`.
-- The FG of the receipt wins when the group has it. Otherwise the only FG of the group in that warehouse is used. This happens only for a posting from
-  before the release (AC28). With two or more other FGs the answer is 409 `FG_PAIR_INVALID`, and nothing is posted.
+The source names its FG in this order:
+
+1. From this change on, each posting stores its FG per lot on its audit event. A posting back reads it there.
+2. An older source has no such value. Its posting group has the stock movements, but not the lot of each one. With one FG in that warehouse, this FG
+   is used (AC28).
+3. With two or more FGs, the FG of the receipt is used only while it is still the present pair, as today. Otherwise the answer is 409
+   `FG_PAIR_INVALID`, and nothing is posted (AC29). The difference then waits for the stock opname of that warehouse.
+
+- The count, the decision, and the return store their posting group. A Goods Issue has it on its audit event `ISSUE_POSTED`.
+- Known limit: a pair that changed and changed back before the release leaves no trace. The result is then the same as today.
 - A deleted FG is refused with `FG_PAIR_INVALID`, as today. The user restores that FG first.
 
 ## Deploy
