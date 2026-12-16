@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Prisma, type QCAuditEventType, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type QCAttachmentDocumentType, type QCAttachmentOwnerType, type QCAuditEventType, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
@@ -263,7 +263,7 @@ export const sumDecimal = <T>(rows: readonly T[], pick: (row: T) => Prisma.Decim
 // ─── Attachments on aggregate responses ──────────────────────────────────────
 // owner_type is the Prisma enum, which keeps the dormant HANDOVER value. An owner query never returns such a row, and the response schema refuses it.
 type AttachmentRow = {
-    slug: string; owner_type: "INCOMING" | "ISSUE" | "HANDOVER"; document_type: "SURAT_JALAN" | "PACKING_LIST" | "OTHER";
+    slug: string; owner_type: QCAttachmentOwnerType; document_type: QCAttachmentDocumentType;
     title: string; original_name: string; mime_type: string;
     size_bytes: number; uploaded_by: string; created_at: Date; deleted_at: Date | null;
 };
