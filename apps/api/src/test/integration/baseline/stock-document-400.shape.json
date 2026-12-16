@@ -1,0 +1,6 @@
+{
+  "_comment": "S11 wire baseline (BR19), new error case of T13 (ID8): a shortage answers 400 STOCK_INSUFFICIENT. It has no staging counterpart (staging allowed a negative balance). Written by hand from the item ledger envelope (api.md → Contract rule); edit by hand only. Status, keys, types, and null only; never values. An array shows as array.",
+  "status": 400,
+  "body": { "code": "string", "details": "array", "error": "string", "message": "string", "requestId": "string", "success": "boolean" },
+  "detail": { "available_qty": "number", "item_id": "string", "on_hand_qty": "number", "outlet_id": "string", "path": "array", "reserved_qty": "number", "stock_condition": "string" }
+}

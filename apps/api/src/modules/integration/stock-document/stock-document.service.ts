@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import { ConflictError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
+import { AppError, ConflictError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
+import { lockItemStockItems, lockItemStockOutlets, postItemStockEntries, type ItemStockEntry } from "../../../lib/item-stock-ledger.js";
 import { isPrismaTransactionStartTimeout, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
-import { lockOutletsForStockWrite, postStockEntries, type StockPostingEntry } from "../../../lib/stock-ledger.js";
 import type { IntegrationClientContext } from "../../../types/index.js";
 import {
     StoredStockDocumentLinesSchema,
@@ -104,38 +104,50 @@ async function findReplay(
 
 // BR4: the outlet code exists, is not in trash, and is set on this client (plan 2: 422, not 404, S05 exception).
 // One message for every refusal, so a client cannot tell an outlet of another client from an unknown one (S05).
-// The outlet share lock comes before any FG lock (lib/stock-ledger.ts lock order, level 2).
+// The outlet share lock comes before the item locks (item ledger lock order, flow.md → Lock order). The owner is read after the lock (L381).
 const outletRefused = () => invalid([issue(["location", "code"], "Outlet tidak dikenal atau tidak diatur untuk client ini")]);
 
 async function resolveClientOutletId(tx: Prisma.TransactionClient, clientId: string, code: string): Promise<string> {
     const outlet = await tx.outlet.findFirst({ where: { code, deleted_at: null }, select: { id: true } });
     if (!outlet) throw outletRefused();
-    const owners = await lockOutletsForStockWrite(tx, [outlet.id]);
-    if (owners.get(outlet.id) !== clientId) throw outletRefused();
+    const [locked] = await lockItemStockOutlets(tx, [outlet.id]);
+    if (!locked || locked.deleted_at !== null || locked.integration_client_id !== clientId) throw outletRefused();
     return outlet.id;
 }
 
-// BR7: a known FG code; an FG in trash is accepted.
-async function resolveFinishGoodIds(tx: Prisma.TransactionClient, lines: StockDocumentLine[]): Promise<Map<string, string>> {
+// BR10: a line fg_code is the SKU of a live FG item. An unknown, RM, or trashed SKU answers 422 on its line.
+const fgCodeRefused = (index: number, code: string) => issue(["lines", index, "fg_code"], `FG code tidak dikenal: ${code}`);
+
+async function resolveFgItemIds(tx: Prisma.TransactionClient, lines: StockDocumentLine[]): Promise<Map<string, string>> {
     const codes = [...new Set(lines.map((line) => line.fg_code))];
-    const rows = await tx.finishGood.findMany({ where: { code: { in: codes } }, select: { id: true, code: true } });
-    const ids = new Map(rows.map((row) => [row.code, row.id]));
-    const issues = lines.flatMap((line, index) =>
-        ids.has(line.fg_code) ? [] : [issue(["lines", index, "fg_code"], `FG code tidak dikenal: ${line.fg_code}`)]);
+    const rows = await tx.item.findMany({ where: { sku: { in: codes }, type: "FG", deleted_at: null }, select: { id: true, sku: true } });
+    const ids = new Map(rows.map((row) => [row.sku, row.id]));
+    const issues = lines.flatMap((line, index) => (ids.has(line.fg_code) ? [] : [fgCodeRefused(index, line.fg_code)]));
     if (issues.length > 0) throw invalid(issues);
     return ids;
 }
 
-// BR8: a nonzero line id is unique per client. A race past this check fails the insert with P2002 (mapped below).
-async function assertMovementIdsUnused(tx: Prisma.TransactionClient, scope: string, lines: StockDocumentLine[]): Promise<void> {
-    const keys = lines.filter((line) => line.qty !== 0).map((line) => line.movement_id);
-    if (keys.length === 0) return;
-    const used = await tx.stockMovement.findMany({
-        where: { idempotency_scope: scope, idempotency_key: { in: keys } },
-        select: { idempotency_key: true },
+// The items FOR UPDATE, then the committed state: an item that went to Trash while the lock waited is refused as in BR10 (L354).
+async function lockFgItems(tx: Prisma.TransactionClient, lines: StockDocumentLine[], ids: Map<string, string>): Promise<void> {
+    const locked = new Map((await lockItemStockItems(tx, [...ids.values()])).map((row) => [row.id, row]));
+    const issues = lines.flatMap((line, index) => {
+        const row = locked.get(ids.get(line.fg_code)!);
+        return row && row.type === "FG" && row.deleted_at === null ? [] : [fgCodeRefused(index, line.fg_code)];
     });
+    if (issues.length > 0) throw invalid(issues);
+}
+
+// BR14: a nonzero line id is unique per client across the old and the item ledger. A race past this check ends in the ledger key lock
+// (IDEMPOTENCY_CONFLICT, mapped in applyStockDocument) or in P2002 (mapped in postStockDocument). The old ledger gets no new row after S11.
+async function assertMovementIdsUnused(tx: Prisma.TransactionClient, scope: string, lines: StockDocumentLine[]): Promise<void> {
+    const keys = lines.filter((line) => line.qty !== 0).map((line) => line.movement_id.toLowerCase());
+    if (keys.length === 0) return;
+    const [oldRows, itemRows] = await Promise.all([
+        tx.stockMovement.findMany({ where: { idempotency_scope: scope, idempotency_key: { in: keys } }, select: { idempotency_key: true } }),
+        tx.itemStockMovement.findMany({ where: { idempotency_scope: scope, idempotency_key: { in: keys } }, select: { idempotency_key: true } }),
+    ]);
     // PostgreSQL returns a uuid in lowercase; the line may use another case.
-    const usedKeys = new Set(used.map((row) => row.idempotency_key));
+    const usedKeys = new Set([...oldRows, ...itemRows].map((row) => row.idempotency_key));
     const issues = lines.flatMap((line, index) =>
         line.qty !== 0 && usedKeys.has(line.movement_id.toLowerCase()) ? [movementIdReused(["lines", index, "movement_id"])] : []);
     if (issues.length > 0) throw invalid(issues);
@@ -157,7 +169,8 @@ async function applyStockDocument(
     assertLineSigns(body.kind, body.lines);
     const occurredAt = new Date(body.occurred_at);
     const periodMonth = resolvePeriodMonth(occurredAt, new Date());
-    const fgIds = await resolveFinishGoodIds(tx, body.lines);
+    const fgIds = await resolveFgItemIds(tx, body.lines);
+    await lockFgItems(tx, body.lines, fgIds);
     const scope = idempotencyScopeOf(client.id);
     await assertMovementIdsUnused(tx, scope, body.lines);
 
@@ -186,24 +199,32 @@ async function applyStockDocument(
         },
     });
 
-    // BR9: a zero line writes no movement; a document with only zero lines posts nothing.
-    const entries: StockPostingEntry[] = body.lines.filter((line) => line.qty !== 0).map((line) => ({
-        entity_type: "FG",
-        entity_id: fgIds.get(line.fg_code)!,
-        location_id: outletId,
-        stock_condition: "GOOD",
-        period_month: periodMonth,
+    // BR9, BR11: a zero line writes no movement; a document with only zero lines posts nothing. Each nonzero line is one entry with its own
+    // posting group (user Q11): two lines of one SKU would break the unique (posting group, item, outlet, condition). A refund goes to RETURN.
+    const entries: ItemStockEntry[] = body.lines.flatMap((line, index) => line.qty === 0 ? [] : [{
+        item_id: fgIds.get(line.fg_code)!,
+        item_type: "FG" as const,
+        outlet_id: outletId,
+        stock_condition: body.kind === "refund" ? ("RETURN" as const) : ("GOOD" as const),
         delta: line.qty,
         idempotency_key: line.movement_id,
-    }));
+        posting_group_id: crypto.randomUUID(),
+        path: ["lines", index, "qty"],
+    }]);
     if (entries.length > 0) {
-        await postStockEntries(tx, entries, {
-            posting_group_id: postingGroupId,
-            actor: `integration:${client.code}`,
-            reason: body.kind,
-            idempotency_scope: scope,
-            negativeBalance: "allow",
-        });
+        try {
+            await postItemStockEntries(tx, entries, {
+                posting_group_id: postingGroupId,
+                actor: `integration:${client.code}`,
+                reason: body.kind,
+                idempotency: { scope, request_hash: requestHash },
+            });
+        } catch (err) {
+            // A parallel document that took a line id first: the ledger key lock waits for the winner, then answers a conflict (other hash).
+            // The header replay conflict is raised by findReplay before this call, so this code is the movement id (BR14).
+            if (err instanceof AppError && err.code === "IDEMPOTENCY_CONFLICT") throw invalid([movementIdReused(["lines"])]);
+            throw err;
+        }
     }
     return { document_id: body.document_id, status: "applied", movement_ids: body.lines.map((line) => line.movement_id) };
 }
