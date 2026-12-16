@@ -17,7 +17,9 @@ import { SamplingDecisionSummary } from "./incoming-sampling-plan";
 type Decision = IncomingLot["decisions"][number];
 type Open = { photo: ShownDefectPhoto } | { file: ResponseQCAttachmentDTO; decision: string };
 
-const Line = ({ children }: { children: ReactNode }) => <span className="mt-1 flex flex-wrap items-center gap-1.5">{children}</span>;
+type LineProps = { children: ReactNode };
+
+const Line = ({ children }: LineProps) => <span className="mt-1 flex flex-wrap items-center gap-1.5">{children}</span>;
 
 type DecisionHistoryProps = IncomingHistoryActions & {
   lot: IncomingLot;
@@ -53,7 +55,9 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
   );
 }
 
-function DecisionFacts({ decision, uom }: { decision: Decision; uom: string | null }) {
+type DecisionFactsProps = { decision: Decision; uom: string | null };
+
+function DecisionFacts({ decision, uom }: DecisionFactsProps) {
   const { sampling_plan: plan, recommendation, deviation_reason: typed } = decision;
   const defects = decision.sample_defect_qty ?? null;
   return (
@@ -74,7 +78,9 @@ function DecisionFacts({ decision, uom }: { decision: Decision; uom: string | nu
   );
 }
 
-function DecisionDefects({ decision, uom, onOpen }: { decision: Decision; uom: string | null; onOpen?: (photo: ShownDefectPhoto) => void }) {
+type DecisionDefectsProps = { decision: Decision; uom: string | null; onOpen?: (photo: ShownDefectPhoto) => void };
+
+function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps) {
   return (decision.defects ?? []).map((defect) => (
     <Line key={defect.position}>
       {defect.source === "SORTING" ? "Cacat sortir" : decision.sampling_plan ? "Cacat sampel" : "Cacat"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}
@@ -83,7 +89,9 @@ function DecisionDefects({ decision, uom, onOpen }: { decision: Decision; uom: s
   ));
 }
 
-function BaFiles({ decision, onOpen }: { decision: Decision; onOpen?: (file: ResponseQCAttachmentDTO) => void }) {
+type BaFilesProps = { decision: Decision; onOpen?: (file: ResponseQCAttachmentDTO) => void };
+
+function BaFiles({ decision, onOpen }: BaFilesProps) {
   const files = activeBaFiles(decision);
   if (files.length === 0) return null;
   return (

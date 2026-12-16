@@ -69,8 +69,10 @@ const FIELDS: RowField<Row>[] = [
   },
 ];
 
+type ReadyTabProps = { search: ReadySearch; onChange: (search: ReadySearch) => void; onHandOver: (lots: Row[]) => void };
+
 /** Tab "Siap Diserahkan": HOLD and RELEASE lots in one list, the newest decision first (D3). */
-export function ReadyTab({ search, onChange, onHandOver }: { search: ReadySearch; onChange: (search: ReadySearch) => void; onHandOver: (lots: Row[]) => void }) {
+export function ReadyTab({ search, onChange, onHandOver }: ReadyTabProps) {
   const { tab: _tab, ...query } = search;
   const lots = usePenyerahanLots(query);
   const { has } = usePermissions();

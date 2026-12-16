@@ -4,8 +4,10 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { renderSpkPrint } from "../prints/spk-print";
 import { useActionLotPrint, useCanPrintLot } from "../use.lot-print";
 
+type LotSpkButtonProps = { incoming: ResponseQCIncomingDTO; lotSlug: string };
+
 /** "Unduh SPK" beside the lot select of the count and decision dialogs (lot-release BR7). It only reads, so a running save does not lock it. */
-export function LotSpkButton({ incoming, lotSlug }: { incoming: ResponseQCIncomingDTO; lotSlug: string }) {
+export function LotSpkButton({ incoming, lotSlug }: LotSpkButtonProps) {
   const canPrint = useCanPrintLot(incoming);
   const { print, isPending } = useActionLotPrint();
   const source = (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => ({ incoming, item, lot }))).find(({ lot }) => lot.slug === lotSlug);

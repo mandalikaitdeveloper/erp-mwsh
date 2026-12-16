@@ -24,8 +24,10 @@ const FIELDS: RowField<ResponseQCPenyerahanDTO>[] = [
   { id: "status", header: "Status", cell: (row) => <QCStatusBadge {...PENYERAHAN_STATUS[row.status]} /> },
 ];
 
+type HistoryTabProps = { search: HistorySearch; onChange: (search: HistorySearch) => void };
+
 /** Tab "Riwayat": every document, also a reversed one (BR18). */
-export function HistoryTab({ search, onChange }: { search: HistorySearch; onChange: (search: HistorySearch) => void }) {
+export function HistoryTab({ search, onChange }: HistoryTabProps) {
   const { tab: _tab, ...query } = search;
   const documents = usePenyerahanList(query);
   const filtered = Boolean(search.search || search.status);

@@ -11,8 +11,10 @@ import { activeBaFiles } from "../../incoming/incoming-decision-forms";
 import { useIncomingDetail } from "../../incoming/use.incoming";
 import { findHold } from "../penyerahan-hold";
 
+type BaFilesDialogProps = { row: ResponseQCPenyerahanLotDTO; hold: NonNullable<ResponseQCPenyerahanLotDTO["hold"]>; onClose: () => void };
+
 /** "Lihat BA": the signed files of one HOLD. The list has only their number, so it reads the Incoming. */
-export function BaFilesDialog({ row, hold, onClose }: { row: ResponseQCPenyerahanLotDTO; hold: NonNullable<ResponseQCPenyerahanLotDTO["hold"]>; onClose: () => void }) {
+export function BaFilesDialog({ row, hold, onClose }: BaFilesDialogProps) {
   const { data, isLoading, isError, refetch } = useIncomingDetail(row.incoming.slug);
   const [file, setFile] = useState<ResponseQCAttachmentDTO | null>(null);
   const files = data ? activeBaFiles(findHold(data, row.slug, hold.decision_slug)?.hold) : [];
