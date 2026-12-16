@@ -33,7 +33,7 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
      port, and database as `.env`: "Destructive tests cannot target the development database".
    - The two `REDIS_DB` values differ. A serial run (`test:serial`, a scoped `test <path>`) refuses
      equal ones (L123), and so does the parallel suite check (`planParallelRun`).
-     Each parallel worker uses the test Redis on 6380, with its worker id as the index. Set the development ``REDIS_DB`` above every worker index, even on another Redis port: the guard compares only numbers (L555).
+     Each parallel worker uses the test Redis on 6380, with its worker id as the index. Set the development `REDIS_DB` above every worker index, even on another Redis port: the guard compares only numbers (L555).
    - Before you assign a `REDIS_DB` index, run `redis-cli -n <n> dbsize`. Use the index only at 0 (L105).
    - The API reads `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB` (`apps/api/src/config/env.ts`). It has no `REDIS_URL`.
    - When the track runs the API, set `PORT` to the track API port.

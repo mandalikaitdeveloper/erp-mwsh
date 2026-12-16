@@ -8,8 +8,8 @@ check before and after (`transports.md` §3, L274).
 Effort: propose effort `high` for the DESIGN, PLAN, and CODE reviewers; the roster records the user's choice (Codex
 `-c model_reasoning_effort=high`, AGY `--effort high`; `roster.md` §2). In the 2026-10-20 flow
 trial, a PLAN reviewer at effort `medium` found one new medium finding per round for 6 rounds.
-Tell each CODE reviewer that it may read any repo file; medium-effort Codex slices stopped
-unread (L557). The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, rule 7).
+Run every Codex CODE review slice at effort `high`, and tell the reviewer it may read any repo file.
+Medium-effort Codex slices stopped unread (L557). The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, rule 7).
 
 | Stage | Reviewer | Target | Saved as |
 |---|---|---|---|

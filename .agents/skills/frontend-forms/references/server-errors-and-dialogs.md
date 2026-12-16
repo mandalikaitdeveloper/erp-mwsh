@@ -107,7 +107,7 @@ form message above shows every such message.
   owns the form.
 - The form stays mounted; a `useEffect` on `open` calls `form.reset(...)` with the loaded
   record or the empty values (accepted effect, FT05). Seed a form from an attempt once at mount; keep the send attempt out of these dependencies (L512). While the record loads, the submit
-  button shows "Memuat..." and stays disabled. A confirming submit sends the values and row versions shown at open, not the live query. Ask for a review of each row that changed since then (L461, L496). A confirming submit sends the values and row versions shown at open, not the live query. Ask for a review of each row that changed since then (L461, L496).
+  button shows "Memuat..." and stays disabled. A confirming submit sends the values and row versions shown at open, not the live query. Ask for a review of each row that changed since then (L461, L496).
 - Close automatically only after `mutateAsync` resolves. A rejected mutation keeps the dialog open with the
   errors on the fields. A manual close follows DS-M07 while an outcome is uncertain.
 - On close, the parent clears the edited id: `onOpenChange={(open) => { setFormOpen(open); if (!open) setEditId(null); }}`.

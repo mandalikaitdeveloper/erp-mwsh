@@ -216,7 +216,7 @@ orca orchestration worker-release --dispatch <id> --json
 - Start the review slices of one round in parallel. All slices of one SHA share one detached review worktree (L333).
 - A second reviewed SHA at the same time needs a second detached review worktree (L333).
 - `check --json` prints raw newlines inside message bodies. Count the `worker_done` messages with `grep -o`.
-  Extract each body by regex (L334). ``check`` delivers a message once: read a long body first with ``orca orchestration inbox --run <run> --full --json`` (L467).
+  Extract each body by regex (L334). `check` delivers a message once: read a long body first with `orca orchestration inbox --run <run> --full --json` (L467).
 - On the `orca` transport, start each reviewer as an Orca worker in a detached review worktree, apart from every build worktree (L274):
   1. Create the review worktree once with git, at the reviewed SHA: `git worktree add --detach <review wt> <reviewed sha>`.
      Do not use `worker-start --worktree new-child`: Orca creates it from `main` and starts the agent at once (L289).

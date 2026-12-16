@@ -130,7 +130,7 @@ worker allow list (`references/transports.md` §2). A migration task therefore r
    - `env DATABASE_URL=<track test db> bunx prisma migrate deploy`
    - `bun run test:migration`
 
-   It commits the schema and the migration in one task commit. When the worker cannot run an ``env`` prefix, run both deploys in the main session; never substitute ``test:setup`` (L492).
+   It commits the schema and the migration in one task commit. When the worker cannot run an `env` prefix, run both deploys in the main session; never substitute `test:setup` (L492).
 
 A migration that the `be` track adds after the lock uses the same two phases in the `be`
 worktree, with the `be` databases. In team mode a schema or contract change after the lock is

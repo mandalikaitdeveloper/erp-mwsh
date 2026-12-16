@@ -90,7 +90,9 @@ Rules:
 - `.env.test` is gitignored. A fresh clone has none; create it from `.env.example`. CI sets the
   same variables as job `env:` (`.github/workflows/sop-gate.yml` → `backend-integration`).
 - Never override `DATABASE_URL` or `REDIS_DB` on the command line to make tests run. Fix `.env.test`.
-- In an env validation test, spawn the child bun with cwd apps/api, \`--no-env-file\`, and the parent \`process.env\`. Give it safe values for unrelated required variables. Without the flag, Bun loads a deleted variable back from \`.env\` (L171, L417).
+- In an env validation test, spawn the child bun with cwd apps/api, `--no-env-file`, and the parent `process.env`.
+  Give it safe values for unrelated required variables.
+  Without the flag, Bun loads a deleted variable back from `.env` (L171, L417).
 - Prisma CLI does not read `.env.test`: `bun run test:setup` migrates the test database with an
   inline URL. Never run it from a worktree: it targets `flamboyan_test` of the main checkout (L091,
   `backend-verify`). In a worktree, run from `apps/api`:
@@ -109,7 +111,8 @@ bun run test src/test/suppliers/                                 # scoped serial
 bun run test:serial                                              # full suite in one serial process
 bun run test src/test/suppliers/supplier.service.test.ts        # one file
 bun run test --test-name-pattern=IDEMPOTENCY src/test/inventory/fg/stock/   # flags pass through
-bun run test:migration                                           # migration contracts, own result` + next line `NODE_ENV=test bun test --serial ./src/test/migration/<file>      # one migration file; test ignores that folder (L537)
+bun run test:migration                                           # migration contracts, own result
+NODE_ENV=test bun test --serial ./src/test/migration/<file>      # one migration file; test ignores that folder (L537)
 bun run check:arch                                               # architecture tests (no database)
 bun run --cwd ../../packages/shared test                         # contract tests
 ```
