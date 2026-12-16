@@ -1,8 +1,14 @@
-import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { Prisma } from "@prisma/client";
+import type { z } from "zod";
+import { entryRecommendation, needsDeviationReason, sumDefects, type DecisionLot } from "@erp/shared/qc/incoming/decision-calculation";
+import type { RequestQCIncomingDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { createRejectFollowups } from "../../purchase/internal/reject-followup.shared.js";
+import { postDirectStock } from "../internal/direct-stock.shared.js";
+import { destinationKind, destinationTargets, ledgerEntry } from "../internal/goods-issue.shared.js";
+import { effectiveLotUnit } from "../internal/lot-unit.shared.js";
 import {
     assertFgWholeQuantities,
     assertPermission,
@@ -12,23 +18,30 @@ import {
     qcNotFound,
     qcRequestHash,
     qcScope,
-    quantityMismatch,
     refreshIncomingStatuses,
-    samplingPlanChanged,
     serverBusinessDate,
     staleVersion,
     stateInvalid,
+    toQty,
     writeAuditEvents,
+    type LockedLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
 } from "../internal/qc.shared.js";
-import { effectiveLotUnit, readLotUnits } from "../internal/lot-unit.shared.js";
 import { computeSamplingPlan } from "../internal/sampling-plan.calc.utils.js";
-import { readPublishedSamplingStandard, samplingStandardInclude, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
-import { directEntry, directTargets, postDirectStock } from "../internal/direct-stock.shared.js";
+import { readPublishedSamplingStandard, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
+import { discardArrivalObjects } from "./internal/incoming-arrival-files.shared.js";
 import { invalidQcWarehouse, lockPurchaseOrder } from "./internal/incoming-arrival.shared.js";
-import type { ActiveStandard } from "./internal/incoming-decision-view.shared.js";
+import {
+    checkDecisionPhotos,
+    createDefects,
+    readDecisionPhotos,
+    storeDecisionPhotos,
+    type DecisionPhoto,
+    type StoredDecisionPhoto,
+} from "./internal/incoming-decision-photos.shared.js";
+import { assertDecisionRules, loadDecisionHistory, planDecision } from "./internal/incoming-decision-rules.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -40,18 +53,13 @@ import {
     type IncomingResult,
     type Outcome,
 } from "./internal/incoming-lock.shared.js";
-import type { QCIncomingDecisionItemInputDTO, QueryQCIncomingSamplingPlansDTO, ResponseQCIncomingSamplingPlansDTO } from "./incoming.schema.js";
+import type { QueryQCIncomingSamplingPlansDTO, ResponseQCIncomingSamplingPlansDTO } from "./incoming.schema.js";
 
 // QC Incoming, decision part: the quality decision of the lots (Keputusan Kualitas) and the plans of a chosen sampling
 // version. The decision correction stands in internal/incoming-decision-correction.shared.ts. Lock order: incoming.service.ts.
 
-export type DecideIncomingInput = {
-    expected_version: number;
-    idempotency_key: string;
-    // The wire item of the shared contract (H01): the lot, the quantities, the plan key the reader saw (BR12), and a
-    // chosen PUBLISHED version with its reason (sampling-standard-simplify BR12, BR13).
-    decision_items: QCIncomingDecisionItemInputDTO[];
-};
+/** The payload of the shared contract (H01), and the new files of the multipart part `photos` in their order. */
+export type DecideIncomingInput = z.output<typeof RequestQCIncomingDecisionSchema> & { photos?: File[] };
 
 // ─── Plans of a chosen version (sampling-standard-simplify api.md, BR12) ──────
 
@@ -102,198 +110,150 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
     };
 };
 
-// ─── Quality decisions per lot (Q08) ─────────────────────────────────────────
-const decisionItemsHash = (items: DecideIncomingInput["decision_items"]) =>
-    items.map((item) => ({
-        lot_slug: item.lot_slug,
-        expected_lot_version: item.expected_lot_version,
-        good_qty: new Prisma.Decimal(item.good_qty).toFixed(2),
-        reject_qty: new Prisma.Decimal(item.reject_qty).toFixed(2),
-        reason: item.reason?.trim() || null,
-        notes: item.notes?.trim() || null,
-        // Only an item with the key carries it: the hash of an item without it stays the hash of the code before the
-        // key, so the retry of an older decision still replays (AB15, L464).
-        ...(item.sampling_plan_key !== undefined && { sampling_plan_key: item.sampling_plan_key }),
-        // The same for the chosen version and its reason (sampling-standard-simplify api.md → Decision item, L464).
-        ...(item.sampling_standard_slug !== undefined && { sampling_standard_slug: item.sampling_standard_slug }),
-        ...(item.sampling_reason !== undefined && { sampling_reason: item.sampling_reason.trim() }),
-    })).sort((left, right) => left.lot_slug.localeCompare(right.lot_slug));
+// ─── Quality decision of a lot (lot-inspection api.md → Decision request) ─────
+type DecisionItem = DecideIncomingInput["decision_items"][number];
 
-/** The default version and each chosen PUBLISHED version of one decision, by slug (sampling-standard-simplify BR12). */
-type DecisionStandards = { active: ActiveStandard; chosen: ReadonlyMap<string, NonNullable<ActiveStandard>> };
+/** Every field of the item and each photo: the same key with other content is a conflict (S11). */
+const decisionHash = (slug: string, data: DecideIncomingInput, item: DecisionItem, photos: readonly DecisionPhoto[]) => qcRequestHash({
+    slug,
+    expected_version: data.expected_version,
+    item: JSON.parse(JSON.stringify(item)),
+    photos: photos.map(({ name, mime, size, sha256 }) => ({ name, mime, size, sha256 })),
+});
 
-/**
- * One read of the versions of a decision after its table lock (flow.md → Locks step 5): the default and each chosen
- * slug that names a PUBLISHED version, with their matrices, one statement per table and none per lot (D09). A slug of
- * the draft, of an archived version, or of no version has no entry in `chosen`.
- */
-async function readDecisionStandards(tx: QCClient, chosenSlugs: readonly string[]): Promise<DecisionStandards> {
-    const rows = await tx.qCSamplingStandard.findMany({
-        where: chosenSlugs.length === 0
-            ? { is_default: true }
-            : { OR: [{ is_default: true }, { slug: { in: [...chosenSlugs] }, status: "PUBLISHED" }] },
-        include: samplingStandardInclude,
-    });
-    const versions = rows.map((row) => ({ row, version: { id: row.id, standard: toSamplingPlanStandard(row) } }));
-    return {
-        active: versions.find(({ row }) => row.is_default)?.version ?? null,
-        chosen: new Map(versions.filter(({ row }) => chosenSlugs.includes(row.slug)).map(({ row, version }) => [row.slug, version])),
-    };
+/** The PO category grant, checked before a file is read (api.md → Order of work, step 2). */
+async function assertDecisionCategory(poId: string, actor: QCActor): Promise<void> {
+    const po = await prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { supplier: { select: { is_fragrance: true, source: true } } } });
+    if (!po) throw qcNotFound("PO tidak ditemukan");
+    assertPurchaseCategory(actor, po.supplier, "read");
+}
+
+/** Moves the decided quantity at the place of the lot (lot-release BR3, BR5). `good` and `reject` leave the undecided quantity. */
+async function postDecision(
+    tx: QCClient, lot: LockedLot, { good, reject }: { good: Prisma.Decimal; reject: Prisma.Decimal }, context: { period: Date; posting_group_id: string; actor: string },
+): Promise<void> {
+    const ledger = { posting_group_id: context.posting_group_id, actor: context.actor, reason: "QC quality decision" };
+    const targets = await destinationTargets(tx, [lot]);
+    if (targets.size === 0 && (await lockStockWarehouse(tx, lot.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+    const entry = (condition: "GOOD" | "HOLD" | "REJECT", delta: Prisma.Decimal) => ledgerEntry(lot, condition, context.period, delta, targets);
+    if (targets.size > 0) {
+        // Part B (BR18): the goods are GOOD at the destination since the receive, so only the rejected part moves.
+        if (reject.gt(0)) await postDirectStock(tx, [entry("GOOD", reject.negated()), entry("REJECT", reject)], ledger);
+        return;
+    }
+    await postStockEntries(tx, [
+        entry("HOLD", good.plus(reject).negated()),
+        ...(good.gt(0) ? [entry("GOOD", good)] : []),
+        ...(reject.gt(0) ? [entry("REJECT", reject)] : []),
+    ], ledger);
 }
 
 /**
- * Moves HOLD quantities of counted lots to GOOD and REJECT in one posting group. The rest stays HOLD,
- * other lots keep their own state, and REJECT creates no supplier claim or replacement obligation.
- * After the lot locks the service takes the table lock of the sampling standard in SHARE mode, then computes the
- * sampling plan of each decided lot from the default version or from the version that the item chose
- * (sampling-standard-simplify BR12, flow.md → Locks). A chosen version that is not PUBLISHED, a chosen version for a
- * lot without a plan, or a `sampling_plan_key` that is not the key of the plan refuses the whole request; each plan of
- * row 6 is stored with its decision, whether its version was the default, and the reason of a chosen version (BR13, S10).
+ * Saves the decision of one counted lot with its baris cacat and photos. The server computes Jumlah cacat, the plan, and the
+ * recommendation from the locked rows (S10). The photos are stored before the transaction. A refusal, a replay, or a failed
+ * write deletes them again (flow.md → Save a decision).
  */
 export const recordDecisions = async (slug: string, data: DecideIncomingInput, actor: QCActor): Promise<IncomingResult> => {
+    const item = data.decision_items[0]!;
+    const defects = item.defects ?? [];
+    checkDecisionPhotos(defects, data.photos ?? []);
+    // BR12, AB1: an item that names its version needs the choose key. The key check runs before any read or write.
+    if (item.sampling_standard_slug !== undefined) assertPermission(actor, PERMISSIONS.qc.incomingSamplingChoose);
+    const identity = await findIncomingIdentity(prisma, slug);
+    await assertDecisionCategory(identity.po_id, actor);
+    const photos = await readDecisionPhotos(data.photos ?? []);
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_DECIDE", actor.id),
         key: data.idempotency_key,
-        hash: qcRequestHash({ slug, expected_version: data.expected_version, items: decisionItemsHash(data.decision_items) }),
+        hash: decisionHash(slug, data, item, photos),
     };
-    const chosenSlugs = [...new Set(data.decision_items.flatMap((item) => (item.sampling_standard_slug === undefined ? [] : [item.sampling_standard_slug])))];
-    // BR12, AB1: an item that names its version needs the choose key. The key check runs before any read or write.
-    if (chosenSlugs.length > 0) assertPermission(actor, PERMISSIONS.qc.incomingSamplingChoose);
     const replay = await storedReplay(prisma, idempotency, { actor, action: "read" });
     if (replay) return replay;
-    const occurredOn = serverBusinessDate();
-    const identity = await findIncomingIdentity(prisma, slug);
+    const stored = await storeDecisionPhotos(identity.id, photos);
 
-    return settleMutation(prisma, idempotency, { actor, action: "read" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
-        // A REJECT creates a follow-up of the PO, so the PO row lock comes first (plan N2, D14).
-        const po = await lockPurchaseOrder(tx, identity.po_id);
-        assertPurchaseCategory(actor, po, "read");
-        const incoming = await lockIncoming(tx, identity.id);
-        const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return null;
-        if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
-        if (incoming.version !== data.expected_version) throw staleVersion();
-        const lots = await lockIncomingLots(tx, incoming.id, data.decision_items);
-        // Part B: a DIRECT lot checks the whole quantity against its own destination kind (BR15).
-        const targets = incoming.coverage_rule === "DIRECT" ? await directTargets(tx, [...lots.values()]) : null;
-        if (targets) {
-            for (const row of data.decision_items) assertFgWholeQuantities(targets.get(lots.get(row.lot_slug)!.id)!.kind, [row.good_qty, row.reject_qty]);
-        } else {
-            assertFgWholeQuantities(incoming.destination_kind, data.decision_items.flatMap((row) => [row.good_qty, row.reject_qty]));
-        }
-
-        const decisions = data.decision_items.map((row) => {
-            const lot = lots.get(row.lot_slug)!;
-            if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
-            const good = new Prisma.Decimal(row.good_qty);
-            const reject = new Prisma.Decimal(row.reject_qty);
-            if (good.plus(reject).lte(0)) throw quantityMismatch("Jumlah GOOD dan REJECT harus lebih dari 0");
-            if (good.plus(reject).gt(lot.hold_qty)) throw insufficientBalance(`Keputusan lot ${lot.lot_code} melebihi saldo HOLD`);
-            return { row, lot, good, reject, id: crypto.randomUUID() };
-        });
-
-        // D14, flow.md → Locks step 4: after the lot locks, the table lock in SHARE mode waits for a standard write in
-        // progress and keeps the next one out until this commit. Two decisions do not block each other.
-        await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE MODE`;
-        // Step 5, BR12, AB12, AB13: the plan of each locked lot, from one read of the default and the chosen versions and
-        // one read of the lot units. Both reads run after the locks, so a default move, an archive, or a unit change
-        // that committed while the request waited counts.
-        const { active, chosen } = await readDecisionStandards(tx, chosenSlugs);
-        const units = await readLotUnits(tx, decisions.map(({ lot }) => lot.id));
-        const planned = decisions.map((decision) => {
-            const chosenSlug = decision.row.sampling_standard_slug;
-            const version = chosenSlug === undefined ? active : chosen.get(chosenSlug);
-            // BR14, AC18, AC20: the chosen version is the draft, an archived version, or no version.
-            if (version === undefined) throw samplingPlanChanged();
-            const plan = computeSamplingPlan(
-                { unit: units.get(decision.lot.id) ?? null, quantity: decision.lot.accepted_qty.toFixed(2), is_counted: true },
-                version?.standard ?? null,
-            );
-            // BR12, AC29: a lot without a plan carries no version.
-            if (chosenSlug !== undefined && plan.state !== "APPLICABLE") throw samplingPlanChanged();
-            return { ...decision, version, plan };
-        });
-        if (planned.some(({ row, plan }) => row.sampling_plan_key !== undefined && row.sampling_plan_key !== plan.plan_key)) throw samplingPlanChanged();
-
-        const postingGroupId = crypto.randomUUID();
-        if (targets) {
-            // Part B (BR18): the rejected part moves GOOD → REJECT on its destination; the good part has no posting.
-            const rejected = decisions.filter(({ reject }) => reject.gt(0));
-            if (rejected.length > 0) {
-                await postDirectStock(tx, rejected.flatMap(({ lot, reject }) => [
-                    directEntry(targets.get(lot.id)!, "GOOD", occurredOn.period, reject.negated()),
-                    directEntry(targets.get(lot.id)!, "REJECT", occurredOn.period, reject),
-                ]), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision" });
-            }
-        } else {
-            if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-            await postStockEntries(tx, decisions.flatMap(({ lot, good, reject }) => [
-                { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const, period_month: occurredOn.period, delta: good.plus(reject).negated() },
-                ...(good.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "GOOD" as const, period_month: occurredOn.period, delta: good }] : []),
-                ...(reject.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "REJECT" as const, period_month: occurredOn.period, delta: reject }] : []),
-            ]), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision" });
-        }
-        await tx.qCDecision.createMany({
-            data: decisions.map(({ id, row, lot, good, reject }) => ({
-                id,
-                slug: `qcd-${crypto.randomUUID()}`,
-                incoming_id: incoming.id,
-                lot_id: lot.id,
-                good_qty: good,
-                reject_qty: reject,
-                reason: row.reason?.trim() || null,
-                notes: row.notes?.trim() || null,
-                posting_group_id: postingGroupId,
-                occurred_on: occurredOn.date,
-                created_by: actor.email,
-                created_by_id: actor.id,
-            })),
-        });
-        // S10, AB5: the stored plan is the server plan of a lot in row 6, never a value of the request. BR13: it keeps
-        // whether its version was the default read under the table lock. The reason stays only for a named version
-        // other than that default (data.md → chosen_reason); the request hash still holds it (L464).
-        const planRows = planned.flatMap(({ id, row, plan, version }) => (plan.state === "APPLICABLE" && version ? [{
-            decision_id: id,
-            standard_id: version.id,
-            was_default: version.id === active?.id,
-            chosen_reason: row.sampling_standard_slug === undefined || version.id === active?.id ? null : row.sampling_reason?.trim() ?? null,
-            level: plan.level,
-            lot_min: plan.lot_min,
-            lot_max: plan.lot_max,
-            lot_qty: plan.lot_qty,
-            cell_sample_size: plan.cell_sample_size,
-            cell_ac: plan.cell_ac,
-            sample_size: plan.sample_size,
-            ac: plan.ac,
-            full_inspection_reason: plan.full_inspection,
-        }] : []));
-        if (planRows.length > 0) await tx.qCDecisionSamplingPlan.createMany({ data: planRows });
-        // BR6, BR18: a REJECT of a COUNT or DIRECT incoming waits for Purchasing, one follow-up per lot. A LEGACY incoming keeps today's behavior (BR12).
-        if (incoming.coverage_rule === "COUNT" || incoming.coverage_rule === "DIRECT") {
-            await createRejectFollowups(tx, decisions.filter(({ reject }) => reject.gt(0)).map(({ id, lot, reject }) => ({
-                po_id: po.id, po_item_id: lot.po_item_id, qc_lot_id: lot.id, qc_decision_id: id, reject_qty: reject,
-            })));
-        }
-        const lotUpdates = decisions.map(({ lot, good, reject }) => Prisma.sql`(${lot.id}::uuid, ${good.toFixed(2)}::numeric, ${reject.toFixed(2)}::numeric)`);
-        await tx.$executeRaw`
-            UPDATE qc_lots AS lot
-            SET hold_qty = lot.hold_qty - change.good - change.reject, good_qty = lot.good_qty + change.good,
-                reject_qty = lot.reject_qty + change.reject, version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, good, reject)
-            WHERE lot.id = change.id
-        `;
-        await refreshIncomingStatuses(tx, [incoming.id]);
-        await writeAuditEvents(tx, decisions.map(({ id, lot, good, reject }, index) => ({
-            event_type: "INCOMING_DECIDED" as const,
-            owner: { incoming_id: incoming.id },
-            actor,
-            lot_id: lot.id,
-            source_type: "QC_DECISION",
-            source_id: id,
-            posting_group_id: postingGroupId,
-            ...(index === 0 && { idempotency }),
-            payload: { good_qty: good.toFixed(2), reject_qty: reject.toFixed(2) },
-        })));
-        return storeResult(tx, idempotency, incoming.id, { active });
-    }, TX_OPTIONS));
+    const result = await settleMutation(prisma, idempotency, { actor, action: "read" }, () =>
+        prisma.$transaction((tx) => decideLot(tx, { identity, data, item, stored, actor, idempotency }), TX_OPTIONS),
+    ).catch(async (error: unknown) => {
+        await discardArrivalObjects(stored.map((photo) => photo.key));
+        throw error;
+    });
+    if (result.replayed) await discardArrivalObjects(stored.map((photo) => photo.key));
+    return result;
 };
+
+type DecideContext = {
+    identity: { id: string; po_id: string };
+    data: DecideIncomingInput;
+    item: DecisionItem;
+    stored: readonly StoredDecisionPhoto[];
+    actor: QCActor;
+    idempotency: QCIdempotency;
+};
+
+async function decideLot(tx: QCClient, { identity, data, item, stored, actor, idempotency }: DecideContext): Promise<Outcome> {
+    // A REJECT creates a follow-up of the PO, so the PO row lock comes first (plan N2, D14).
+    const po = await lockPurchaseOrder(tx, identity.po_id);
+    assertPurchaseCategory(actor, po, "read");
+    const incoming = await lockIncoming(tx, identity.id);
+    const concurrent = await findQcReplay(tx, idempotency);
+    if (concurrent?.incoming_id) return null;
+    if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
+    if (incoming.version !== data.expected_version) throw staleVersion();
+    const lot = (await lockIncomingLots(tx, incoming.id, [item])).get(item.lot_slug)!;
+    if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
+    if (item.result === "HOLD") throw stateInvalid("Keputusan HOLD belum tersedia");
+    if ((item.samples ?? []).length > 0) throw stateInvalid("Permintaan sampel belum tersedia");
+    const good = new Prisma.Decimal(item.good_qty ?? 0);
+    const reject = new Prisma.Decimal(item.reject_qty ?? 0);
+    assertFgWholeQuantities(destinationKind(lot), [good, reject]);
+    if (good.plus(reject).gt(lot.hold_qty)) throw insufficientBalance(`Keputusan lot ${lot.lot_code} melebihi jumlah yang belum diputuskan`);
+
+    const history = await loadDecisionHistory(tx, lot.id);
+    const { active, row: plan } = await planDecision(tx, lot, history, item);
+    const defects = item.defects ?? [];
+    const decisionLot: DecisionLot = { lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), decisions: history.decisions, plan };
+    assertDecisionRules(item, decisionLot);
+    const ownSample = history.sample ? null : { defect_qty: sumDefects(defects, "SAMPLE"), recommendation: entryRecommendation(decisionLot, defects) };
+
+    const occurredOn = serverBusinessDate();
+    const postingGroupId = crypto.randomUUID();
+    await postDecision(tx, lot, { good, reject }, { period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email });
+    const decision = await tx.qCDecision.create({
+        data: {
+            slug: `qcd-${crypto.randomUUID()}`,
+            incoming_id: incoming.id,
+            lot_id: lot.id,
+            result: item.result,
+            good_qty: good,
+            reject_qty: reject,
+            ...(ownSample ?? { sample_decision_id: history.sample!.id }),
+            // A reason that no rule asks for is not stored, so "against the recommendation" is never shown by mistake.
+            deviation_reason: needsDeviationReason(item, decisionLot) ? item.deviation_reason! : null,
+            notes: item.notes || null,
+            posting_group_id: postingGroupId,
+            occurred_on: occurredOn.date,
+            created_by: actor.email,
+            created_by_id: actor.id,
+        },
+        select: { id: true, lot_id: true },
+    });
+    if (plan) await tx.qCDecisionSamplingPlan.create({ data: { ...plan, decision_id: decision.id } });
+    await createDefects(tx, decision, defects, stored);
+    // BR6, BR18: a REJECT of a COUNT or DIRECT incoming waits for Purchasing. A LEGACY incoming keeps today's behavior (BR12).
+    if (reject.gt(0) && incoming.coverage_rule !== "LEGACY") {
+        await createRejectFollowups(tx, [{ po_id: po.id, po_item_id: lot.po_item_id, qc_lot_id: lot.id, qc_decision_id: decision.id, reject_qty: reject }]);
+    }
+    await tx.qCLot.update({
+        where: { id: lot.id },
+        data: {
+            hold_qty: { decrement: good.plus(reject) }, good_qty: { increment: good }, reject_qty: { increment: reject }, version: { increment: 1 },
+        },
+    });
+    await refreshIncomingStatuses(tx, [incoming.id]);
+    await writeAuditEvents(tx, [{
+        event_type: "INCOMING_DECIDED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
+        source_type: "QC_DECISION", source_id: decision.id, posting_group_id: postingGroupId,
+        payload: { good_qty: good.toFixed(2), reject_qty: reject.toFixed(2), ...(ownSample && { defect_qty: new Prisma.Decimal(ownSample.defect_qty).toFixed(2) }) },
+    }]);
+    return storeResult(tx, idempotency, incoming.id, { active });
+}

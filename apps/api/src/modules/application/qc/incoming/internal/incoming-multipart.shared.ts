@@ -5,7 +5,7 @@ import { QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.sch
 import { PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
-// The multipart writes with Surat Jalan or Packing List files: arrival (Tandai Tiba) and receive (Terima Fisik).
+// The multipart writes with files: arrival (Tandai Tiba), receive (Terima Fisik), and the photos of a quality decision.
 // validate() supports json, query, and param only, so these routes parse the parts here with the shared schema.
 
 type MultipartContext = Context<{ Variables: { user: RequestUser } }>;
@@ -55,7 +55,7 @@ export async function readMultipartPayload<T>(
     options: MultipartPayloadOptions<T>,
 ): Promise<{ payload: T; parts: MultipartParts }> {
     if (!c.req.header("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
-        throw refuse("Permintaan harus multipart/form-data dengan bagian payload dan file Surat Jalan", [options.payloadField]);
+        throw refuse("Permintaan harus multipart/form-data dengan bagian payload", [options.payloadField]);
     }
     // A broken multipart body (for example a missing boundary) makes parseBody throw; that is a client error, not a 500.
     const parts: MultipartParts = await c.req.parseBody({ all: true }).catch(() => {

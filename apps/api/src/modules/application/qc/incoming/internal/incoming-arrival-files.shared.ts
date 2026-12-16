@@ -28,7 +28,7 @@ export type CheckedArrivalFiles = readonly ArrivalFileEntry[];
 const arrivalFilesTooLarge = (message: string) => new PayloadTooLargeError(message, "DOCUMENT_FILE_TOO_LARGE");
 
 // A per-file error names its part and its index inside that part; count and total errors have no path.
-const atFile = (error: AppError, field: string, index: number) =>
+export const atFile = (error: AppError, field: string, index: number) =>
     new ValidationError(error.message, [{ path: [field, index], message: error.message }], error.statusCode, error.code);
 
 /**
@@ -100,9 +100,9 @@ export const arrivalFilesHash = (files: readonly ArrivalFile[]) =>
 export const discardArrivalObjects = (keys: readonly string[]) =>
     Promise.all(keys.map((key) => deleteObject(key).catch(() => logger.warn("orphan QC attachment object", { key }))));
 
-/** Stores every file under the new arrival id. When one put fails, the objects already stored go away and the error rises. */
-export async function storeArrivalFiles(incomingId: string, files: readonly ArrivalFile[]): Promise<StoredArrivalFile[]> {
-    const stored = files.map((item): StoredArrivalFile => ({ ...item, key: `qc-attachments/incoming/${incomingId}/${crypto.randomUUID()}.${item.extension}` }));
+/** Stores every file under `prefix`. When one put fails, the objects already stored go away and the error rises. */
+export async function storeFiles<T extends { buffer: Buffer; mime: string; extension: string }>(prefix: string, files: readonly T[]): Promise<Array<T & { key: string }>> {
+    const stored = files.map((item) => ({ ...item, key: `${prefix}/${crypto.randomUUID()}.${item.extension}` }));
     const settled = await Promise.allSettled(stored.map((item) => putObject(item.key, item.buffer, item.mime)));
     const failed = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
     if (failed) {
@@ -111,3 +111,7 @@ export async function storeArrivalFiles(incomingId: string, files: readonly Arri
     }
     return stored;
 }
+
+/** Stores the files of one arrival under its new id. */
+export const storeArrivalFiles = (incomingId: string, files: readonly ArrivalFile[]): Promise<StoredArrivalFile[]> =>
+    storeFiles(`qc-attachments/incoming/${incomingId}`, files);

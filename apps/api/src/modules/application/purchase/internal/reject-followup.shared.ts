@@ -66,7 +66,7 @@ export async function loadRejectFollowups(
         include: {
             po_item: { select: { slug: true } },
             lot: { select: { lot_code: true, incoming: { select: { incoming_number: true } } } },
-            decision: { select: { reason: true, created_by_id: true } },
+            decision: { select: { reason: true, created_by_id: true, defects: { orderBy: { position: "asc" }, select: { reason: true } } } },
             voided_by_correction: { select: { reason: true } },
         },
     });
@@ -82,7 +82,8 @@ export async function loadRejectFollowups(
         lot_code: row.lot.lot_code,
         qc_incoming_code: row.lot.incoming.incoming_number,
         reject_qty: row.reject_qty.toNumber(),
-        qc_reason: row.decision.reason,
+        // A new decision has its reasons on the baris cacat; an older one keeps its text (lot-inspection BR48).
+        qc_reason: row.decision.reason ?? (row.decision.defects.map((defect) => defect.reason).join("; ") || null),
         status: row.status,
         outcome: row.outcome,
         reason: row.reason,

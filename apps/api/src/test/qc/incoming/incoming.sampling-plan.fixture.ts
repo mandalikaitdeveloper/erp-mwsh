@@ -2,7 +2,6 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.service.js";
-import { toQcResultJson } from "../../../modules/application/qc/internal/qc.shared.js";
 import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
 import type { Client } from "pg";
 import type { TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
@@ -435,43 +434,6 @@ export const decisionStateOf = async (seeded: SeededPlanIncoming) => {
         incoming,
         lots: lots.map((lot) => `${lot.slug}|v${lot.version}|${lot.hold_qty.toFixed(2)}|${lot.good_qty.toFixed(2)}|${lot.reject_qty.toFixed(2)}`),
     };
-};
-
-/** The idempotency key, the request hash, and the actor of an old decision replay row (T15.14). */
-export type OldDecisionReplay = { actor: { id: string; email: string }; idempotency_key: string; request_hash: string; decision_index: number };
-
-/**
- * Stores the replay row of a seeded decision as the code before T15 writes it (T15.14, AB15, L464): the INCOMING_DECIDED
- * event with the scope `QC_INCOMING_DECIDE:<actor id>`, the key, the request hash, and the quantities, then the first
- * result in its payload (`writeAuditEvents`, then `storeQcResult`). The result is the detail after the event. Returns it.
- */
-export const storeDecisionReplay = async (seeded: SeededPlanIncoming, input: OldDecisionReplay): Promise<Prisma.InputJsonObject> => {
-    const decision = await prisma.qCDecision.findUniqueOrThrow({
-        where: { slug: seeded.decision_slugs[input.decision_index]! },
-        select: { id: true, lot_id: true, posting_group_id: true, good_qty: true, reject_qty: true },
-    });
-    const quantities = { good_qty: decision.good_qty.toFixed(2), reject_qty: decision.reject_qty.toFixed(2) };
-    const event = await prisma.qCAuditEvent.create({
-        data: {
-            slug: `qca-${crypto.randomUUID()}`,
-            event_type: "INCOMING_DECIDED",
-            incoming_id: seeded.id,
-            lot_id: decision.lot_id,
-            source_type: "QC_DECISION",
-            source_id: decision.id,
-            posting_group_id: decision.posting_group_id,
-            idempotency_scope: `QC_INCOMING_DECIDE:${input.actor.id}`,
-            idempotency_key: input.idempotency_key,
-            request_hash: input.request_hash,
-            payload: quantities,
-            actor_id: input.actor.id,
-            actor_email: input.actor.email,
-        },
-        select: { id: true },
-    });
-    const result = toQcResultJson(await incomingService.detail(seeded.slug, SYSTEM_ACTOR));
-    await prisma.qCAuditEvent.update({ where: { id: event.id }, data: { payload: { ...quantities, result } } });
-    return result;
 };
 
 /**

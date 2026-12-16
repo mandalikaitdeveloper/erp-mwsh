@@ -52,26 +52,27 @@ const storedPlanOf = async (s: Scenario) => prisma.qCDecisionSamplingPlan.findFi
 });
 
 describe("T28: the sampling plan of a DIRECT lot (simplify BR11–BR13, arrival-document BR18)", () => {
-    test("T28 a DIRECT lot decided with the chosen 'Kritis AQL 1,0' stores the plan of that version, was_default false, and the reason; the reject moves GOOD to REJECT of Gudang RM A", async () => {
+    test("T28 a DIRECT lot decided with the chosen 'Longgar AQL 6,5' stores the plan of that version, was_default false, and the reason; the reject moves GOOD to REJECT of Gudang RM A", async () => {
         await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
-        const kritis = await publishNamedVersion(observer, 2, { name: "Kritis AQL 1,0", aql: 1 });
+        // Ac 2 for the lot of 58, so a REJECT of 2 needs no HOLD (lot-inspection BR39).
+        const longgar = await publishNamedVersion(observer, 2, { name: "Longgar AQL 6,5", aql: 6.5 });
         const s = await countedDirectLot();
         const lot = await lotOf(s);
-        const plans = await incomingService.samplingPlans(s.incoming.slug, { standard: kritis.slug }, SYSTEM_ACTOR);
+        const plans = await incomingService.samplingPlans(s.incoming.slug, { standard: longgar.slug }, SYSTEM_ACTOR);
         const chosen = plans.lots.find((row) => row.lot_slug === lot.slug)?.sampling_plan;
         expect(chosen?.state).toBe("APPLICABLE");
         if (chosen?.state !== "APPLICABLE") return;
         const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
 
         await incomingService.recordDecisions(s.incoming.slug, decisionBody(incoming, [decisionItem(lot, {
-            good: 55, reject: 3, reason: "Cacat", sampling_plan_key: chosen.plan_key, sampling_standard_slug: kritis.slug, sampling_reason: REASON,
+            good: 56, reject: 2, reason: "Cacat", sampling_plan_key: chosen.plan_key, sampling_standard_slug: longgar.slug, sampling_reason: REASON,
         })]), SYSTEM_ACTOR);
 
         expect(await storedPlanOf(s)).toEqual({
-            standard_id: kritis.id, sample_size: chosen.sample_size, ac: chosen.ac, was_default: false, chosen_reason: REASON,
+            standard_id: longgar.id, sample_size: chosen.sample_size, ac: chosen.ac, was_default: false, chosen_reason: REASON,
         });
-        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(55);
-        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "REJECT", jakartaPeriod())).toBe(3);
+        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(56);
+        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "REJECT", jakartaPeriod())).toBe(2);
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBeNull();
         expect(await fgBalance(s.ktFgId, s.gudangFgA.id, "GOOD")).toBe(0);
     });
