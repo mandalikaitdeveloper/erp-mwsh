@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import { useSetAtom } from "jotai";
-import { notificationAtom } from "@/shared/store";
 import { terminalIncomingError } from "./incoming-errors";
 import { useIncomingDetail } from "./use.incoming";
 import { useIncomingDecide } from "./use.incoming-decide";
@@ -9,7 +7,9 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 
 /** What the detail page gives "Keputusan Kualitas" to recover a refused or uncertain decision. */
 export type DecisionRecovery = {
-  command: ReturnType<typeof useIncomingDecide>;
+  command: ReturnType<typeof useIncomingDecide>["command"];
+  /** The refresh after a saved decision: the next lot waits for it, because each save changes the version. */
+  saved: ReturnType<typeof useIncomingDecide>["saved"];
   planChanged: boolean;
   /** The detail read of the page, also when the dialog did not start it. */
   detailRead: DetailRead;
@@ -35,21 +35,16 @@ export type PageRecovery = {
 
 export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {}) {
   const detail = useIncomingDetail(slug);
-  const notify = useSetAtom(notificationAtom);
   const [decisionOpen, setDecisionOpen] = useState(false);
   const [planChanged, setPlanChanged] = useState(false);
   // Acknowledge releases the slot of a refused decision, so this mark keeps its dialog until the dialog closes (L472).
   const [refused, setRefused] = useState(false);
   const [waitingForPlans, setWaitingForPlans] = useState(false);
-  const [saved, setSaved] = useState<"refreshing" | "failed" | null>(null);
   const terminal = detail.isError && terminalIncomingError(detail.error);
   // A temporary retry failure cannot restore data hidden by an earlier access refusal.
   const [accessEnded, setAccessEnded] = useState(false);
   const hideDetail = terminal || (accessEnded && !detail.isSuccess);
-  const command = useIncomingDecide(slug, fresh => setSaved(fresh ? null : "failed"), () => {
-    notify({ title: "Keputusan tersimpan", message: "" });
-    setSaved("refreshing");
-  });
+  const { command, saved, clearSaved, pending } = useIncomingDecide(slug);
 
   useEffect(() => {
     if (hideDetail) {
@@ -57,7 +52,7 @@ export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {
       setDecisionOpen(false);
       setPlanChanged(false);
       setRefused(false);
-      setSaved(null);
+      clearSaved();
     } else if (detail.isSuccess) {
       setAccessEnded(false);
     }
@@ -65,7 +60,7 @@ export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {
   const reload = async () => {
     const result = await detail.refetch();
     if (result.isSuccess) {
-      setSaved(null);
+      clearSaved();
       page.onReloaded?.(result.data);
     }
     return result.isSuccess;
@@ -83,10 +78,10 @@ export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {
     setDecisionOpen(open);
     if (!open) setRefused(false);
   };
-  const recovery = Boolean(command.attempt || planChanged || refused || saved || page.pending);
+  const recovery = Boolean(pending || planChanged || refused || page.pending);
   // BR14: the dialog waits for the read of planRefused in its refresh cycle. A read paused offline ("paused") has not answered.
   const detailRead: DetailRead = waitingForPlans || detail.fetchStatus !== "idle" ? "loading" : detail.isError ? "failed" : "ready";
-  const decision: DecisionRecovery = { command, planChanged, detailRead, reload, onPlanChanged: planRefused,
+  const decision: DecisionRecovery = { command, saved, planChanged, detailRead, reload, onPlanChanged: planRefused,
     onRefused: decisionRefused, onAccept: () => setPlanChanged(false) };
   return {
     detail, command, decision, decisionOpen, showDecision, hideDetail, saved, reload,

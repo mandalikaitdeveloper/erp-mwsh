@@ -15,6 +15,9 @@ export const qcIncomingKeys = {
   // Under the scoped detail: a scope change, a decision, and a default move retire it with the detail.
   samplingPlans: (slug: string, scope: string, standard: string) =>
     [...qcIncomingKeys.scopedDetail(slug, scope), "sampling-plans", standard] as const,
+  // Under the scoped detail: the link ends with the session of its reader.
+  defectPhoto: (slug: string, scope: string, photoSlug: string) =>
+    [...qcIncomingKeys.scopedDetail(slug, scope), "defect-photos", photoSlug] as const,
   destinationWarehouses: () => [...qcIncomingKeys.all, "destination-warehouses"] as const,
 };
 
@@ -51,5 +54,14 @@ export const incomingQueries = {
       queryKey: qcIncomingKeys.samplingPlans(slug, scope, standard),
       queryFn: ({ signal }) =>
         scopedRead(scope, currentScope, signal, (isCurrent) => incomingDecisionService.samplingPlans(slug, standard, isCurrent)),
+    }),
+  // The link ends after a few minutes, so each open reads a new one.
+  defectPhoto: (slug: string, photoSlug: string, scope: string, currentScope: () => string) =>
+    queryOptions({
+      queryKey: qcIncomingKeys.defectPhoto(slug, scope, photoSlug),
+      queryFn: ({ signal }) =>
+        scopedRead(scope, currentScope, signal, (isCurrent) => incomingDecisionService.defectPhotoLink(slug, photoSlug, isCurrent)),
+      staleTime: 0,
+      gcTime: 0,
     }),
 };
