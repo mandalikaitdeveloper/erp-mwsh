@@ -37,8 +37,8 @@ function Breakdown({ row }: { row: ResponseDiscontinueMaterialDTO }) {
                 </TableHeader>
                 <TableBody>
                     {row.breakdown.map((item) => (
-                        <TableRow key={item.fg_slug}>
-                            <TableCell className="text-sm">{`${item.fg_code} · ${item.fg_name}`}</TableCell>
+                        <TableRow key={item.item_id}>
+                            <TableCell className="text-sm">{`${item.sku} · ${item.name}`}</TableCell>
                             <TableCell className="text-right text-sm tabular-nums">{formatQuantity(item.need, 4)}</TableCell>
                         </TableRow>
                     ))}
@@ -48,7 +48,7 @@ function Breakdown({ row }: { row: ResponseDiscontinueMaterialDTO }) {
     );
 }
 
-/** Material tab: the need of every Discontinue FG summed per RM, the recommendation, and the Work Order save (BR8, BR9). Paged (D5). */
+/** Material tab: the need of every Discontinue FG item summed per material item, the recommendation, and the Work Order save (BR8, BR9). Paged (D5). */
 export function MaterialTab({ table }: Props) {
     const { user } = useAuthQuery();
     const { materialQuery, period } = table;
@@ -74,7 +74,7 @@ export function MaterialTab({ table }: Props) {
 
     const exportCsv = (scope: "ALL" | "SELECTED") => {
         if (!materialQuery) return;
-        void report.exportCsv({ scope, query: materialQuery, columnIds: toReportColumnIds(visibleColumnIds), selectedSlugs: selection.selectedIds });
+        void report.exportCsv({ scope, query: materialQuery, columnIds: toReportColumnIds(visibleColumnIds), selectedIds: selection.selectedIds });
     };
 
     return (
@@ -85,10 +85,10 @@ export function MaterialTab({ table }: Props) {
                         <Search className="size-4 text-muted-foreground" />
                     </InputGroupAddon>
                     <InputGroupInput
-                        placeholder="Cari kode atau nama RM..."
+                        placeholder="Cari SKU atau nama material..."
                         value={table.search}
                         className="h-9 text-xs font-medium"
-                        aria-label="Cari RM Discontinue"
+                        aria-label="Cari material Discontinue"
                         onChange={(event) => table.setSearch(event.target.value)}
                     />
                 </InputGroup>
@@ -130,7 +130,7 @@ export function MaterialTab({ table }: Props) {
                     total={materials.data?.total ?? 0}
                     onPageChange={table.setPage}
                     onPageSizeChange={table.setPageSize}
-                    getRowId={(row: ResponseDiscontinueMaterialDTO) => row.rm_slug}
+                    getRowId={(row: ResponseDiscontinueMaterialDTO) => row.item_id}
                     enableMultiSelect
                     rowSelection={selection.rowSelection}
                     onRowSelectionChange={selection.onRowSelectionChange}

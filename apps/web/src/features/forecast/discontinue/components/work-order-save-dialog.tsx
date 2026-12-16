@@ -35,16 +35,16 @@ export function WorkOrderSaveDialog({ period, onClose }: Props) {
                         )}
                         <p>{`${result.created} dibuat, ${result.updated} diperbarui, ${result.deleted} dihapus, ${result.skipped.length} dilewati.`}</p>
                         {result.skipped.length > 0 && (
-                            <ul aria-label="RM yang dilewati" className="max-h-48 list-disc overflow-auto pl-5 text-xs text-muted-foreground">
+                            <ul aria-label="Material yang dilewati" className="max-h-48 list-disc overflow-auto pl-5 text-xs text-muted-foreground">
                                 {result.skipped.map((item) => (
-                                    <li key={item.rm_slug}>{`${item.rm_slug}: ${DISCONTINUE_SKIP_LABELS[item.code]}`}</li>
+                                    <li key={item.item_id}>{`${item.sku}: ${DISCONTINUE_SKIP_LABELS[item.code]}`}</li>
                                 ))}
                             </ul>
                         )}
                     </div>
                 ) : (
                     <p className="text-sm text-muted-foreground">
-                        {`Draft Work Order dibuat atau diperbarui untuk setiap RM sesuai rekomendasi ${periodLabel}. Draft dengan rekomendasi 0 dihapus. Work Order yang sudah disetujui atau dialokasikan ke PO tidak diubah.`}
+                        {`Draft Work Order dibuat atau diperbarui untuk setiap material sesuai rekomendasi ${periodLabel}. Draft dengan rekomendasi 0 dihapus. Work Order yang sudah disetujui atau dialokasikan ke PO tidak diubah.`}
                     </p>
                 )}
                 <DialogFooter>

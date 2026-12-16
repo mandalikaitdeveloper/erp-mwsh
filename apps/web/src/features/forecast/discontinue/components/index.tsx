@@ -9,7 +9,7 @@ import { MaterialTab } from "./material-tab";
 
 const isTab = (value: string): value is DiscontinueTab => DISCONTINUE_TABS.some((tab) => tab === value);
 
-/** Forecast Discontinue: the anchor per FG and the summed RM need of the Discontinue FG (BR4, BR8). */
+/** Forecast Discontinue: the anchor per FG and the summed material need of the Discontinue FG items (BR4, BR8). */
 export function ForecastDiscontinue() {
     usePageTitle("Forecast Discontinue");
     const table = useDiscontinueTableState();
@@ -22,7 +22,7 @@ export function ForecastDiscontinue() {
                         Forecast Discontinue
                     </h1>
                     <p className="text-sm font-medium text-muted-foreground">
-                        Habiskan atau hapus sisa RM dari FG berstatus Discontinue.
+                        Habiskan atau hapus sisa material dari FG berstatus Discontinue.
                     </p>
                 </div>
                 <div className="flex items-center gap-2">

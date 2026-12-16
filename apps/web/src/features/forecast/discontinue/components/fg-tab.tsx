@@ -31,7 +31,7 @@ export function FgTab({ table }: Props) {
             onSort: table.onSort,
             onAnchor: (row) => setAnchorTarget({ row, period }),
             onLoss: setLossRow,
-            onReset: async (row, resetPeriod) => { await resetAnchor.mutateAsync({ fgSlug: row.fg_slug, period: resetPeriod }); },
+            onReset: async (row, resetPeriod) => { await resetAnchor.mutateAsync({ fgItemId: row.item_id, period: resetPeriod }); },
         }),
         [table.sortBy, table.order, table.onSort, resetAnchor, period],
     );
@@ -45,7 +45,7 @@ export function FgTab({ table }: Props) {
                     <Search className="size-4 text-muted-foreground" />
                 </InputGroupAddon>
                 <InputGroupInput
-                    placeholder="Cari kode atau nama FG..."
+                    placeholder="Cari SKU atau nama FG..."
                     value={table.search}
                     className="h-9 text-xs font-medium"
                     aria-label="Cari FG Discontinue"
@@ -73,7 +73,7 @@ export function FgTab({ table }: Props) {
                     total={fg.data?.total ?? 0}
                     onPageChange={table.setPage}
                     onPageSizeChange={table.setPageSize}
-                    getRowId={(row: ResponseDiscontinueFgDTO) => row.fg_slug}
+                    getRowId={(row: ResponseDiscontinueFgDTO) => row.item_id}
                     virtualize={false}
                 />
             )}

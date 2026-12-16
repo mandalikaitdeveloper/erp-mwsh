@@ -78,7 +78,7 @@ describe("useActionDiscontinueWorkOrderSave idempotency key (FS10)", () => {
         await act(async () => { await result.current.mutateAsync(payload); });
 
         expect(saveMock().mock.calls).toHaveLength(1);
-        expect(saveMock().mock.calls[0]![0]).toMatchObject(payload);
+        expect(saveMock().mock.calls[0]![0]).toEqual({ month: 11, year: 2026, idempotency_key: sentKey(0) });
         expect(sentKey(0)).toMatch(UUID);
     });
 

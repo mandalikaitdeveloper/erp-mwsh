@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PERMISSIONS } from "@/shared/permissions";
-import { fgRow, makeTable, PERIOD, withUser } from "./discontinue.fixtures";
+import { ALKOHOL_ITEM_ID, FG_ITEM_ID, fgRow, makeTable, PERIOD, withUser } from "./discontinue.fixtures";
 
 const mocks = vi.hoisted(() => ({
     useDiscontinueFg: vi.fn(),
@@ -39,12 +39,29 @@ const ADJUST = [PERMISSIONS.forecastRm.read, PERMISSIONS.forecastRm.adjust];
 
 afterEach(() => vi.resetAllMocks());
 
+const ID_2 = "4f9dae12-5061-4273-8e3f-4a5b6c7d8e9f";
+const ID_3 = "5a0ebf23-6172-4384-9f40-5b6c7d8e9fa0";
+
 describe("FgTab", () => {
+    it("AC16: shows the headers SKU, NAMA, MATERIAL ANCHOR, and the quantity with its stock unit", () => {
+        mocks.useDiscontinueFg.mockReturnValue(query([fgRow()]));
+
+        renderTab(READ);
+
+        const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent?.trim());
+        expect(headers.slice(0, 4)).toEqual(["SKU", "NAMA", "MATERIAL ANCHOR", "KUANTITAS ANCHOR"]);
+        const cells = screen.getByText("FG-1").closest("tr")?.querySelectorAll("td") ?? [];
+        expect(cells[headers.indexOf("MATERIAL ANCHOR")]?.textContent).toBe("Alkohol");
+        expect(cells[headers.indexOf("KUANTITAS ANCHOR")]?.textContent).toBe("10 KG");
+        expect(headers).not.toContain("KODE FG");
+        expect(headers).not.toContain("RM ANCHOR");
+    });
+
     it("labels a valid anchor, an invalid anchor, and a missing anchor", () => {
         mocks.useDiscontinueFg.mockReturnValue(query([
-            fgRow({ fg_slug: "fg-1", fg_code: "FG-1" }),
-            fgRow({ fg_slug: "fg-2", fg_code: "FG-2", anchor: { rm_slug: "rm-lama", rm_name: "RM Lama", quantity: 3, equivalent_fg: 0, valid: false } }),
-            fgRow({ fg_slug: "fg-3", fg_code: "FG-3", anchor: null }),
+            fgRow({ item_id: FG_ITEM_ID, sku: "FG-1" }),
+            fgRow({ item_id: ID_2, sku: "FG-2", anchor: { item_id: ID_3, sku: "RM-9", name: "RM Lama", uom: "KG", quantity: 3, equivalent_fg: 0, valid: false } }),
+            fgRow({ item_id: ID_3, sku: "FG-3", anchor: null }),
         ]));
 
         renderTab(READ);
@@ -65,7 +82,7 @@ describe("FgTab", () => {
     });
 
     it("shows the anchor and reset buttons to a user with forecast:rm:adjust", () => {
-        mocks.useDiscontinueFg.mockReturnValue(query([fgRow(), fgRow({ fg_slug: "fg-3", fg_code: "FG-3", anchor: null })]));
+        mocks.useDiscontinueFg.mockReturnValue(query([fgRow(), fgRow({ item_id: ID_3, sku: "FG-3", anchor: null })]));
 
         renderTab(ADJUST);
 
@@ -74,7 +91,7 @@ describe("FgTab", () => {
         expect(screen.getAllByRole("button", { name: "Reset" })).toHaveLength(1);
     });
 
-    it("resets the anchor of that FG and period after the confirm dialog", async () => {
+    it("resets the anchor of that FG item and period after the confirm dialog (DELETE /anchors/:fg_item_id)", async () => {
         mocks.useDiscontinueFg.mockReturnValue(query([fgRow()]));
         mocks.resetMutateAsync.mockResolvedValueOnce({ reset: true });
 
@@ -82,7 +99,7 @@ describe("FgTab", () => {
         fireEvent.click(screen.getByRole("button", { name: "Reset" }));
         fireEvent.click(await screen.findByRole("button", { name: "Reset anchor" }));
 
-        await waitFor(() => expect(mocks.resetMutateAsync.mock.calls).toEqual([[{ fgSlug: "fg-aurora", period: PERIOD }]]));
+        await waitFor(() => expect(mocks.resetMutateAsync.mock.calls).toEqual([[{ fgItemId: FG_ITEM_ID, period: PERIOD }]]));
     });
 
     it("keeps the period of the click in the anchor dialog header and request when the month changes", async () => {
@@ -100,7 +117,7 @@ describe("FgTab", () => {
         expect(screen.getByText(/FG-1 · Aurora/).textContent).toContain("Nov 2026");
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        await waitFor(() => expect(mocks.saveMutateAsync.mock.calls).toEqual([[{ fg_slug: "fg-aurora", month: 11, year: 2026, anchor_rm_slug: "rm-alkohol", quantity: 10 }]]));
+        await waitFor(() => expect(mocks.saveMutateAsync.mock.calls).toEqual([[{ fg_item_id: FG_ITEM_ID, month: 11, year: 2026, anchor_item_id: ALKOHOL_ITEM_ID, quantity: 10 }]]));
     });
 
     it("names the period in the reset confirm dialog and resets that period", async () => {
@@ -109,10 +126,10 @@ describe("FgTab", () => {
 
         renderTab(ADJUST);
         fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-        expect(await screen.findByText("Anchor FG-1 bulan Nov 2026 dihapus. Kebutuhan RM FG ini menjadi 0.")).toBeTruthy();
+        expect(await screen.findByText("Anchor FG-1 bulan Nov 2026 dihapus. Kebutuhan material FG ini menjadi 0.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Reset anchor" }));
 
-        await waitFor(() => expect(mocks.resetMutateAsync.mock.calls).toEqual([[{ fgSlug: "fg-aurora", period: PERIOD }]]));
+        await waitFor(() => expect(mocks.resetMutateAsync.mock.calls).toEqual([[{ fgItemId: FG_ITEM_ID, period: PERIOD }]]));
     });
 
     it("shows the empty state", () => {
