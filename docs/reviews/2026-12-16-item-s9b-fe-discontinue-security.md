@@ -73,6 +73,7 @@ Source: `docs/modules/forecast/discontinue-items/ui.md`. Paths are under `apps/w
 - A04 Cryptography: n/a: no token or key code
 - A05 Injection: not found: no HTML rendering; print values escaped (test with markup); path ids encoded
 - A06 Insecure design / API6: found: the server computes every Work Order row; the client sends only the period
+Re-review: code review round 2 fix (fd3 F1, fd1 F1). The page `ForecastDiscontinue` now owns the Work Order save attempt slot and passes it to the material tab and the save dialog, so an unmounted dialog cannot lose a running send or an uncertain attempt, and a tab that mounts over a held attempt reopens the dialog with the same key and payload (FS10, FS12). No close and no confirm is offered while a send runs. The confirmed close calls `save.discard()` first, as the other outcome-layer users do (`approve-dialog`, `record-payment-dialog`), and the dialog stays open when the discard fails. Web `test:logic` over `src/test/forecast/discontinue` and `forecast-list-loaders.test.ts` 114 pass; `test:ui` over `src/test/forecast/discontinue` and `src/test/forecast/rm/note/components` 90 pass; `check:conventions` 0 errors; `verify-greps --include-ui` no hit; typecheck shows no error outside `apps/web/src/features/prodev` and `apps/web/src/test/prodev` (S9a track)
 - A07 Authentication / API2: n/a: no auth code
 - A08 Data integrity: found: no status, owner, or total goes to the API as an authority
 - A09 Logging and alerting: n/a: no `console.*` in the feature

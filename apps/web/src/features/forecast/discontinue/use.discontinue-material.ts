@@ -10,7 +10,7 @@ import {
     type ResponseDiscontinueWorkOrderSaveDTO,
 } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { ApiClientError } from "@/lib/api";
 import { printHtmlInHost } from "@/lib/utils/print-host";
@@ -36,16 +36,22 @@ export const describeSave = (result: ResponseDiscontinueWorkOrderSaveDTO): strin
     return result.replayed ? `Permintaan ini sudah tersimpan sebelumnya. ${counts}` : counts;
 };
 
-type WorkOrderSave = Omit<RequestDiscontinueWorkOrderSaveDTO, "idempotency_key">;
+export type WorkOrderSaveCommand = Omit<RequestDiscontinueWorkOrderSaveDTO, "idempotency_key">;
+type WorkOrderSave = WorkOrderSaveCommand;
 
-// 2. ACTION — Work Order save through the outcome layer (FS10, FS12). The caller mounts the dialog per open, so each
-// open holds its own attempt slot and key. A lost answer keeps the key and the payload; only `resend` sends them again.
-// The save has no post-replay code list: a rejected resend stays uncertain until the user checks the data.
-export function useActionDiscontinueWorkOrderSave() {
+export type WorkOrderSaveSlot = CommandAttemptSlot<WorkOrderSave, string | null, string>;
+
+// 2. ACTION — Work Order save through the outcome layer (FS10, FS12). The component that stays mounted while the dialog
+// opens and closes owns the attempt slot and passes it in, so an unmounted dialog cannot lose a send or an uncertain
+// attempt. A lost answer keeps the key and the payload; only `resend` sends them again. Without a slot the hook
+// keeps its own (tests, one-shot use). The save has no post-replay code list: a rejected resend stays uncertain
+// until the user checks the data.
+export function useActionDiscontinueWorkOrderSave(suppliedSlot?: WorkOrderSaveSlot) {
     const qc = useQueryClient();
     const store = useStore();
     useAtomValue(currentUserAtom);
-    const slot = useCommandAttemptSlot<WorkOrderSave, string | null, string>();
+    const localSlot = useCommandAttemptSlot<WorkOrderSave, string | null, string>();
+    const slot = suppliedSlot ?? localSlot;
     const readIdentity = useCallback(() => store.get(currentUserAtom)?.id ?? null, [store]);
     return useCommandOutcome<WorkOrderSave, ResponseDiscontinueWorkOrderSaveDTO, string | null, string>({
         slot,

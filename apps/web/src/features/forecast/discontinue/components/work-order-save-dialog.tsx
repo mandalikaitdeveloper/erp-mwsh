@@ -10,10 +10,12 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { DISCONTINUE_SKIP_LABELS } from "../discontinue.labels";
-import { describeSave, useActionDiscontinueWorkOrderSave } from "../use.discontinue-material";
+import { describeSave, useActionDiscontinueWorkOrderSave, type WorkOrderSaveSlot } from "../use.discontinue-material";
 
 interface Props {
     period: QueryDiscontinuePeriodDTO;
+    /** The attempt slot of the component that stays mounted while the dialog opens and closes (FS12). */
+    slot?: WorkOrderSaveSlot;
     onClose: () => void;
 }
 
@@ -22,15 +24,17 @@ const IDENTITY_MESSAGE = "Sesi berubah saat menyimpan. Periksa data sebelum meny
 const FAILED_MESSAGE = "Work Order Discontinue belum tersimpan. Coba lagi.";
 
 /**
- * Confirms the save of the Discontinue Work Orders of one month (BR9), then lists the result. The caller mounts the
- * dialog per open, so the hook holds one attempt slot and idempotency key per open (FS10). While the outcome is
- * uncertain the dialog is read-only: only "Kirim Ulang" with the same key and payload may send (FS12, DS-M07).
+ * Confirms the save of the Discontinue Work Orders of one month (BR9), then lists the result. The caller owns the
+ * attempt slot, so a send or an uncertain attempt outlives this dialog (FS10, FS12). While the outcome is uncertain
+ * the dialog is read-only: only "Kirim Ulang" with the same key and payload may send (DS-M07). No close and no
+ * confirm while a send runs. A confirmed close discards the attempt first; when it cannot, the dialog stays open.
  */
-export function WorkOrderSaveDialog({ period: pagePeriod, onClose }: Props) {
-    const save = useActionDiscontinueWorkOrderSave();
+export function WorkOrderSaveDialog({ period: pagePeriod, slot, onClose }: Props) {
+    const save = useActionDiscontinueWorkOrderSave(slot);
     const setNotification = useSetAtom(notificationAtom);
     // The period of the open: a month change on the page while the dialog is open must not move the save.
-    const [period] = useState(pagePeriod);
+    // A dialog that mounts over a held attempt shows the period of that attempt.
+    const [period] = useState(() => save.attempt?.payload ?? pagePeriod);
     const [result, setResult] = useState<ResponseDiscontinueWorkOrderSaveDTO | null>(null);
     const [message, setMessage] = useState<string | null>(null);
     const [confirmClose, setConfirmClose] = useState(false);
@@ -144,7 +148,12 @@ export function WorkOrderSaveDialog({ period: pagePeriod, onClose }: Props) {
                 description="Periksa data Work Order sebelum menyimpan lagi agar tidak ganda."
                 confirmLabel="Tutup"
                 cancelLabel="Kembali"
-                onConfirm={() => { setConfirmClose(false); onClose(); }}
+                onConfirm={() => {
+                    // A send that runs cannot be discarded: the dialog stays open until the answer arrives.
+                    if (!save.discard()) return;
+                    setConfirmClose(false);
+                    onClose();
+                }}
             />
         </>
     );

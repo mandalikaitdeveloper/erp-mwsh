@@ -16,13 +16,15 @@ import { useAuthQuery } from "@/features/auth/use.auth";
 import { toReportColumnIds } from "../discontinue-state";
 import { useDiscontinueSignOff } from "../sign-off/use.sign-off";
 import type { useDiscontinueTableState } from "../use.discontinue";
-import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials } from "../use.discontinue-material";
+import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials, type WorkOrderSaveSlot } from "../use.discontinue-material";
 import { getDiscontinueMaterialColumns } from "./material-columns";
 import { MaterialSignOff } from "./material-sign-off";
 import { WorkOrderSaveDialog } from "./work-order-save-dialog";
 
 interface Props {
     table: ReturnType<typeof useDiscontinueTableState>;
+    /** The Work Order save attempt, owned by the page so it outlives this tab and the dialog (FS12). */
+    saveSlot: WorkOrderSaveSlot;
 }
 
 function Breakdown({ row }: { row: ResponseDiscontinueMaterialDTO }) {
@@ -49,7 +51,7 @@ function Breakdown({ row }: { row: ResponseDiscontinueMaterialDTO }) {
 }
 
 /** Material tab: the need of every Discontinue FG item summed per material item, the recommendation, and the Work Order save (BR8, BR9). Paged (D5). */
-export function MaterialTab({ table }: Props) {
+export function MaterialTab({ table, saveSlot }: Props) {
     const { user } = useAuthQuery();
     const { materialQuery, period } = table;
     const materials = useDiscontinueMaterials(materialQuery);
@@ -57,7 +59,8 @@ export function MaterialTab({ table }: Props) {
     const print = useActionDiscontinueMaterialPrint();
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO save (BR22).
     const locked = isUnitLocked(useDiscontinueSignOff(period).data?.stage);
-    const [saveOpen, setSaveOpen] = useState(false);
+    // A held save attempt reopens the dialog: the next open shows the same attempt, never a new command (FS12).
+    const [saveOpen, setSaveOpen] = useState(() => saveSlot.attempt !== null);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selection = useTableReportSelection({
         actor: user?.id ?? null,
@@ -150,7 +153,7 @@ export function MaterialTab({ table }: Props) {
                 />
             )}
             <MaterialSignOff period={period} />
-            {saveOpen && <WorkOrderSaveDialog period={period} onClose={() => setSaveOpen(false)} />}
+            {saveOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onClose={() => setSaveOpen(false)} />}
         </div>
     );
 }

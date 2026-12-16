@@ -37,6 +37,7 @@ vi.mock("@/features/forecast/rm/note/components/rm-note-history-dialog", () => (
 }));
 
 import { MaterialTab } from "@/features/forecast/discontinue/components/material-tab";
+import type { WorkOrderSaveSlot } from "@/features/forecast/discontinue/use.discontinue-material";
 
 const MATERIAL_QUERY = { ...PERIOD, page: 1, take: 20, order: "asc" as const };
 
@@ -49,8 +50,10 @@ const result = (items: ReturnType<typeof materialRow>[], state: { isError?: bool
     ...state,
 });
 
-function renderTab(permissions: Parameters<typeof withUser>[0]) {
-    return render(withUser(permissions, <MaterialTab table={makeTable({ tab: "material", fgQuery: null, materialQuery: MATERIAL_QUERY })} />));
+const EMPTY_SLOT = { attempt: null } as unknown as WorkOrderSaveSlot;
+
+function renderTab(permissions: Parameters<typeof withUser>[0], saveSlot: WorkOrderSaveSlot = EMPTY_SLOT) {
+    return render(withUser(permissions, <MaterialTab table={makeTable({ tab: "material", fgQuery: null, materialQuery: MATERIAL_QUERY })} saveSlot={saveSlot} />));
 }
 
 const READ = [PERMISSIONS.forecastRm.read];
@@ -76,6 +79,14 @@ describe("MaterialTab", () => {
 
         renderTab(WRITE);
         fireEvent.click(screen.getByRole("button", { name: "Simpan Work Order" }));
+
+        expect(await screen.findByText("Simpan Work Order Discontinue?")).toBeTruthy();
+    });
+
+    it("FS12: a tab that mounts over a held save attempt shows the save dialog again", async () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab(WRITE, { attempt: { key: "k1" } } as unknown as WorkOrderSaveSlot);
 
         expect(await screen.findByText("Simpan Work Order Discontinue?")).toBeTruthy();
     });
@@ -203,7 +214,7 @@ describe("MaterialTab", () => {
     it("sorts by the sku, name, total_need, and recommendation keys", () => {
         mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
         const onSort = vi.fn();
-        render(withUser(READ, <MaterialTab table={makeTable({ tab: "material", fgQuery: null, materialQuery: MATERIAL_QUERY, onSort })} />));
+        render(withUser(READ, <MaterialTab table={makeTable({ tab: "material", fgQuery: null, materialQuery: MATERIAL_QUERY, onSort })} saveSlot={EMPTY_SLOT} />));
 
         for (const label of ["SKU", "NAMA", "TOTAL KEBUTUHAN", "REKOMENDASI"]) {
             fireEvent.click(screen.getByRole("button", { name: label }));

@@ -6,10 +6,11 @@ import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import type { ResponseDiscontinueWorkOrderSaveDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import type { CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { notificationAtom } from "@/shared/store";
 import { ALKOHOL_ITEM_ID, BOTOL_ITEM_ID, FG_ITEM_ID, PERIOD } from "./discontinue.fixtures";
 
-const mocks = vi.hoisted(() => ({ useSave: vi.fn(), submit: vi.fn(), resend: vi.fn(), checkData: vi.fn(), acknowledge: vi.fn() }));
+const mocks = vi.hoisted(() => ({ useSave: vi.fn(), submit: vi.fn(), resend: vi.fn(), checkData: vi.fn(), acknowledge: vi.fn(), discard: vi.fn() }));
 vi.mock("@/features/forecast/discontinue/use.discontinue-material", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/discontinue/use.discontinue-material")>()),
     useActionDiscontinueWorkOrderSave: mocks.useSave,
@@ -33,6 +34,7 @@ const outcome = (overrides: Record<string, unknown> = {}) => ({
     resend: mocks.resend,
     checkData: mocks.checkData,
     acknowledge: mocks.acknowledge,
+    discard: mocks.discard,
     ...overrides,
 });
 
@@ -42,6 +44,10 @@ function renderDialog(period = PERIOD, onClose = vi.fn(), store = createStore())
     const wrap = (children: ReactNode) => <JotaiProvider store={store}>{children}</JotaiProvider>;
     const view = render(wrap(<WorkOrderSaveDialog period={period} onClose={onClose} />));
     return { ...view, onClose, store, rerenderWith: (next: typeof PERIOD) => view.rerender(wrap(<WorkOrderSaveDialog period={next} onClose={onClose} />)) };
+}
+
+function renderDialogWithSlot(slot: CommandAttemptSlot<{ month: number; year: number }, string | null, string>) {
+    return render(<JotaiProvider store={createStore()}><WorkOrderSaveDialog period={PERIOD} slot={slot} onClose={vi.fn()} /></JotaiProvider>);
 }
 
 afterEach(() => vi.resetAllMocks());
@@ -96,16 +102,54 @@ describe("WorkOrderSaveDialog", () => {
         expect(await screen.findByText("1 dibuat, 0 diperbarui, 0 dihapus, 0 dilewati.")).toBeTruthy();
     });
 
-    it("FS12: Batal during an uncertain outcome asks for confirmation before it closes", () => {
+    it("FS12: Batal during an uncertain outcome asks for confirmation, then discards the attempt and closes", () => {
         mocks.useSave.mockReturnValue(uncertain());
+        mocks.discard.mockReturnValue(true);
 
         const { onClose } = renderDialog();
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
 
         expect(onClose).not.toHaveBeenCalled();
+        expect(mocks.discard).not.toHaveBeenCalled();
         expect(screen.getByText("Tutup tanpa memastikan status?")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(mocks.discard).toHaveBeenCalledTimes(1);
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("FS12: the confirmed close keeps the dialog open when the attempt cannot be discarded", () => {
+        mocks.useSave.mockReturnValue(uncertain());
+        mocks.discard.mockReturnValue(false);
+
+        const { onClose } = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+
+        expect(mocks.discard).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+    });
+
+    it("FS12: no close and no confirm is offered while a resend is in flight", () => {
+        mocks.useSave.mockReturnValue(outcome({ status: "saving", isSaving: true, resending: true, canResend: true }));
+
+        const { onClose } = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+        expect(screen.queryByText("Tutup tanpa memastikan status?")).toBeNull();
+        expect(mocks.discard).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("FS12: a dialog that mounts over a held attempt takes its period and passes the slot to the hook", () => {
+        const slot = { attempt: null } as unknown as CommandAttemptSlot<{ month: number; year: number }, string | null, string>;
+        mocks.useSave.mockReturnValue(outcome({ ...uncertain(), attempt: { payload: { month: 10, year: 2026 } } }));
+
+        renderDialogWithSlot(slot);
+
+        expect(mocks.useSave.mock.calls[0]).toEqual([slot]);
+        expect(screen.getByText("Okt 2026")).toBeTruthy();
     });
 
     it("FS12: Periksa Data checks the saved state while uncertain", () => {

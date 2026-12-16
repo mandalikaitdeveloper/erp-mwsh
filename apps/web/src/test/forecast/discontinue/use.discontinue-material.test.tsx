@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
@@ -130,6 +131,35 @@ describe("useActionDiscontinueWorkOrderSave idempotency key (FS10, FS12)", () =>
         expect(saveMock().mock.calls).toHaveLength(2);
         expect(sentKey(1)).not.toBe(sentKey(0));
         expect(sentKey(1)).toMatch(UUID);
+    });
+
+    it("FS12: an unmounted dialog leaves the uncertain attempt in the slot of its owner; the next open resends the same key", async () => {
+        const { wrapper } = makeWrapper();
+        saveMock().mockRejectedValueOnce(unknown()).mockResolvedValueOnce(saved);
+        type Save = ReturnType<typeof useActionDiscontinueWorkOrderSave>;
+        let current: Save | null = null;
+        const Dialog = ({ slot }: { slot: CommandAttemptSlot<typeof payload, string | null, string> }) => {
+            current = useActionDiscontinueWorkOrderSave(slot);
+            return null;
+        };
+        const Owner = ({ open }: { open: boolean }) => {
+            const slot = useCommandAttemptSlot<typeof payload, string | null, string>();
+            return open ? <Dialog slot={slot} /> : null;
+        };
+
+        const view = render(<Owner open />, { wrapper });
+        await submitQuietly(() => current!.submit(payload));
+        view.rerender(<Owner open={false} />);
+        view.rerender(<Owner open />);
+        let blocked: Awaited<ReturnType<Save["submit"]>> | undefined;
+        await act(async () => { blocked = await current!.submit(payload); });
+        expect(blocked).toEqual({ sent: false, reason: "blocked" });
+        expect(current!.status).toBe("uncertain");
+        expect(current!.canResend).toBe(true);
+        await act(async () => { await current!.resend(); });
+
+        expect(saveMock().mock.calls).toHaveLength(2);
+        expect(sentKey(1)).toBe(sentKey(0));
     });
 
     it("uses a new key for the next save after a success", async () => {
