@@ -4,13 +4,29 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadMoreStatus } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
-import { cn, formatWib } from "@/lib/utils";
+import { cn, formatQuantity, formatWib } from "@/lib/utils";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
 import type { ResponseNotificationDTO } from "@erp/shared/me/notification/notification.schema";
 import { useNotificationList } from "../use.notification";
 
 interface NotificationListProps {
     onSelect: (row: ResponseNotificationDTO) => void;
+}
+
+/** "+60 Pcs" or "−30 Pcs": the sign is text, so the direction never depends on color (DS-A05). */
+const signedQuantity = (value: number, unit: string | null): string =>
+    `${value < 0 ? "−" : "+"}${formatQuantity(Math.abs(value))}${unit ? ` ${unit}` : ""}`;
+
+/** The second line of a row. A payment shows its amount; a count difference shows its transport and item, and no amount (lot-inspection BR34). */
+function detailOf({ po, payment, count_difference: difference, created_at }: ResponseNotificationDTO): string {
+    const parts = [
+        po.po_number ?? "-",
+        payment && formatCurrencyAmount(payment.amount, payment.currency),
+        difference?.transport_method,
+        difference && `${difference.item_name} ${signedQuantity(difference.difference_qty, difference.unit)}`,
+        formatWib(created_at),
+    ];
+    return parts.filter(Boolean).join(" · ");
 }
 
 /** Popover body: loading, error, empty, and the infinite list (ui.md → Popover Notifikasi). */
@@ -88,7 +104,7 @@ export function NotificationList({ onSelect }: NotificationListProps) {
                                         {row.message}
                                     </span>
                                     <span className="text-xs font-normal text-muted-foreground">
-                                        {row.po.po_number ?? "-"} · {formatCurrencyAmount(row.payment.amount, row.payment.currency)} · {formatWib(row.created_at)}
+                                        {detailOf(row)}
                                     </span>
                                 </span>
                             </Button>

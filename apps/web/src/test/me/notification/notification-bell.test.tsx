@@ -26,18 +26,37 @@ vi.mock("@/features/me/notification/use.notification", () => ({
 
 import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { NotificationBell } from "@/features/me/notification/components/notification-bell";
+import type { NotificationCountDifferenceDTO, ResponseNotificationDTO } from "@erp/shared/me/notification/notification.schema";
 
 const MESSAGE = "Pembayaran tercatat, cek PO Tracking produksi";
-const row = (slug: string, read_at: Date | null) => ({
+const row = (slug: string, read_at: Date | null): ResponseNotificationDTO => ({
     slug,
-    type: "PO_PAYMENT_RECORDED" as const,
+    type: "PO_PAYMENT_RECORDED",
     message: MESSAGE,
     po: { slug: `po-${slug}`, po_number: `PO-${slug}` },
-    payment: { amount: 600000, currency: "IDR" as const },
+    payment: { amount: 600000, currency: "IDR" },
     created_at: new Date("2026-03-04T08:40:00.000Z"),
     read_at,
 });
-const listOf = (items: ReturnType<typeof row>[], extra: Record<string, unknown> = {}) => ({
+const COUNT_MESSAGE = "Selisih hitung QC";
+const countRow = (slug: string, difference: Partial<NotificationCountDifferenceDTO> = {}): ResponseNotificationDTO => ({
+    slug,
+    type: "QC_COUNT_DIFFERENCE",
+    message: COUNT_MESSAGE,
+    po: { slug: `po-${slug}`, po_number: `PO-${slug}` },
+    payment: null,
+    count_difference: {
+        transport_method: "Udara",
+        shipment_reference: "SHP-1",
+        item_name: "KARTU GARANSI",
+        unit: "Pcs",
+        difference_qty: 60,
+        ...difference,
+    },
+    created_at: new Date("2026-03-04T08:40:00.000Z"),
+    read_at: null,
+});
+const listOf = (items: ResponseNotificationDTO[], extra: Record<string, unknown> = {}) => ({
     data: { pages: [{ items, total: items.length, page: 1, take: 50 }] },
     isLoading: false,
     isError: false,
@@ -196,5 +215,51 @@ describe("NotificationBell popover", () => {
         observers[0]!.cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
         expect(state.fetchNextPage).toHaveBeenCalledTimes(1);
         vi.unstubAllGlobals();
+    });
+});
+
+describe("NotificationBell row of a count difference (lot-inspection BR34)", () => {
+    const openBell = () => {
+        renderBell();
+        fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
+    };
+
+    it("AC39: shows the PO, the transport, and the item with its difference, and no amount", () => {
+        state.list = listOf([countRow("c")]);
+        openBell();
+        const button = screen.getByRole("button", { name: new RegExp(COUNT_MESSAGE) });
+        expect(button.textContent).toContain("PO-c");
+        expect(button.textContent).toContain("Udara");
+        expect(button.textContent).toContain("KARTU GARANSI +60 Pcs");
+        expect(button.textContent).not.toMatch(/Rp/);
+    });
+
+    it("AC39: a shortage has a minus sign and keeps its decimals", () => {
+        state.list = listOf([countRow("c", { difference_qty: -30 }), countRow("d", { difference_qty: -1.25, unit: "Kg" })]);
+        openBell();
+        expect(screen.getByText(/KARTU GARANSI −30 Pcs/)).toBeTruthy();
+        expect(screen.getByText(/KARTU GARANSI −1,25 Kg/)).toBeTruthy();
+    });
+
+    it("a row without a shipment and without a unit shows no empty part", () => {
+        state.list = listOf([countRow("c", { transport_method: null, shipment_reference: null, unit: null })]);
+        openBell();
+        const button = screen.getByRole("button", { name: new RegExp(COUNT_MESSAGE) });
+        expect(button.textContent).toContain("PO-c · KARTU GARANSI +60 · ");
+        expect(button.textContent).not.toMatch(/null|undefined/);
+    });
+
+    it("AC39: a click marks the row read and opens the PO Delivery detail", () => {
+        state.list = listOf([countRow("c")]);
+        openBell();
+        fireEvent.click(screen.getByText(COUNT_MESSAGE));
+        expect(state.markRead).toHaveBeenCalledWith("c");
+        expect(state.navigate).toHaveBeenCalledTimes(1);
+        expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({
+            to: "/purchase/delivery/$poSlug",
+            params: { poSlug: "po-c" },
+            // A counted shipment has arrived: only the tab "Semua" lists it, so "Kembali ke daftar" finds it again.
+            search: { tab: "all" },
+        });
     });
 });
