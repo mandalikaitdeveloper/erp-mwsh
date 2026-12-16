@@ -436,7 +436,8 @@ const assertBucketPermission = (actor: RequestUser, bucket: ItemPurchaseBucket, 
 /**
  * Approves the GENERAL Work Order of an item from the Recommendation (BR13, wo-signature BR12, BR25). The rules are the
  * ones of the Purchase candidate approve: `approveWorkOrderWithClient` runs on the item owner. The unit lock comes before
- * the item row lock; the bucket key is checked after the lock, in the same transaction.
+ * the item row lock; the bucket key is checked after the lock, in the same transaction. A PRODEV or DISCONTINUE item Work
+ * Order of the same item answers 404 (S9a N10): the Purchase candidate approves those, never this Recommendation action.
  */
 export const approveItemWorkOrder = async (
     itemId: string,
@@ -447,6 +448,11 @@ export const approveItemWorkOrder = async (
     prisma.$transaction(async (tx) => {
         const locked = await lockUnitsOfWorkOrderId(tx, body.work_order_id);
         const item = await lockWritableItem(tx, itemId);
+        const general = await tx.rMWorkOrder.findFirst({
+            where: { id: body.work_order_id, item_id: item.id, ...GENERAL_WORK_ORDER_WHERE },
+            select: { id: true },
+        });
+        if (!general) throw new NotFoundError("Workorder tidak ditemukan");
         assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-approve");
         return ResponsePurchaseRmCandidateWorkOrderSchema.parse(
             await approveWorkOrderWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked),
