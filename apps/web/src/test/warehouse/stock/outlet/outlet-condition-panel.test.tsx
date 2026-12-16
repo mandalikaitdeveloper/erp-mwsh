@@ -51,6 +51,13 @@ describe("OutletConditionPanel", () => {
         expect(submit).toHaveBeenCalledWith({ item_id: ITEM_ID, outlet_slug: "otl-tp", occurred_on: "2026-12-05", qty: 2, reason: "Kemasan penyok", notes: undefined });
     });
 
+    it("shows the integration text in the panel Alert when the outlet is set on a client (BR16)", async () => {
+        const failure = new ApiClientError(409, "x", { code: "STOCK_LOCATION_INTEGRATION_MANAGED" });
+        const attempt = { key: "k", payload: { item_id: ITEM_ID, outlet_slug: "otl-tp", occurred_on: "2026-12-05", qty: 1, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error: failure } };
+        render(<OutletConditionPanel row={row} outcome={{ ...idle, attempt, firstSendFailure: { key: "k", error: failure, attempt } }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText("Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.")).toBeTruthy();
+    });
+
     it("refuses a decimal or zero quantity without a request", async () => {
         const submit = vi.fn();
         render(<OutletConditionPanel row={row} outcome={{ ...idle, submit }} onClose={vi.fn()} onSaved={vi.fn()} />);

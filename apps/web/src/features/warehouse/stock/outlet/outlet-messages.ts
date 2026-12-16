@@ -7,6 +7,15 @@ export function outletInsufficientMessage(error: unknown, fallback: number): str
     return `Stok outlet tidak boleh minus (Saldo: ${formatQuantity(stockInsufficientAvailable(error, fallback), 0)})`;
 }
 
+/** The refusal of a write at an outlet set on an integration client (BR16). The web owns the text, not the server fallback. */
+export const OUTLET_INTEGRATION_MANAGED = "Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.";
+const INTEGRATION_MANAGED_CODE = "STOCK_LOCATION_INTEGRATION_MANAGED";
+
+/** The panel Alert text of a write refused for the integration client, or `null` for any other error. */
+export function outletIntegrationManagedMessage(error: unknown): string | null {
+    return apiErrorCode(error) === INTEGRATION_MANAGED_CODE ? OUTLET_INTEGRATION_MANAGED : null;
+}
+
 /** The text of the toast after a saved adjust (ui.md S7f, Messages). */
 export const OUTLET_ADJUST_SAVED = "Stok outlet disesuaikan";
 /** The text of the toast after a saved move Good → Return. */
@@ -40,6 +49,10 @@ interface WithRejections { firstSendFailure: RejectedAttempt | null; postReplayR
 const REMAPPED_CODE = "OUTLET_LOCATION_INVALID";
 
 function withOutletText(rejection: RejectedAttempt | null): RejectedAttempt | null {
+    if (rejection && apiErrorCode(rejection.error) === INTEGRATION_MANAGED_CODE) {
+        // Same reason: the shared dialog has no entry for this code, so it shows the message of the error.
+        return { key: rejection.key, error: new ApiClientError(rejection.error.status, OUTLET_INTEGRATION_MANAGED, { code: INTEGRATION_MANAGED_CODE }) };
+    }
     if (!rejection || apiErrorCode(rejection.error) !== "STOCK_LOCATION_INVALID") return rejection;
     // The shared dialog has a Warehouse text for this code ("Gudang ... ada di Sampah"). A new code has no entry there,
     // so the dialog shows the message of the error, which is the outlet text.

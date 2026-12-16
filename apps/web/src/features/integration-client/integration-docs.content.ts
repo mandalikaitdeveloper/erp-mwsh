@@ -2,8 +2,8 @@
 // test memastikan setiap parameter, status error, dan endpoint di OpenAPI punya teks di sini.
 
 export const ENDPOINT_PURPOSE: Record<string, string> = {
-    listCatalogFinishedGoods: "Daftar produk jadi (finished goods): kode, nama, kategori, ukuran, status.",
-    listCatalogFinishedGoodsPage: "Daftar produk jadi per halaman dengan filter kategori, ukuran, status, dan gender. Pakai untuk tampilan katalog.",
+    listCatalogFinishedGoods: "Daftar item produk jadi (finished goods): kode SKU (code), nama, kategori item, ukuran, status. Pakai code sebagai kunci upsert.",
+    listCatalogFinishedGoodsPage: "Daftar item produk jadi per halaman dengan filter kategori item, ukuran, status, dan gender. Pakai untuk tampilan katalog.",
     listCatalogFinishedGoodsFilterOptions: "Pilihan filter untuk daftar produk jadi per halaman: kategori, ukuran, status, dan gender.",
     listCatalogOutlets: "Daftar outlet/toko: kode, nama, tipe, alamat, koordinat.",
     listWarehouses: "Daftar gudang per halaman: slug, nama, tipe, alamat, koordinat. Filter dengan tipe, atau cari menurut nama.",
@@ -11,7 +11,7 @@ export const ENDPOINT_PURPOSE: Record<string, string> = {
     getWarehouse: "Satu gudang menurut slug, termasuk outlet yang dipasok gudang itu.",
     listOutlets: "Daftar outlet aktif per halaman dengan filter, termasuk gudang aktif yang memasok tiap outlet.",
     getOutlet: "Satu outlet aktif menurut code, termasuk gudang aktif yang memasoknya.",
-    getOutletStock: "Stok finished goods saat ini di satu outlet. Isi fg_codes untuk cek produk tertentu.",
+    getOutletStock: "Stok finished goods saat ini di satu outlet, per kode SKU item (fg_code). Isi fg_codes untuk cek item tertentu.",
     postStockDocument: "Kirim satu dokumen stok FG di outlet: penjualan, refund, transfer, penerimaan, opname, atau saldo awal.",
 };
 
@@ -19,12 +19,12 @@ export const PARAM_HINTS: Record<string, { use: string; example: string }> = {
     take: { use: "Jumlah record per halaman. Batas maksimum berbeda per endpoint; lihat kolom batasan.", example: "take=50" },
     cursor: { use: "Ambil halaman berikutnya. Isi dengan next_cursor dari response sebelumnya.", example: "cursor=JTdC..." },
     updated_since: { use: "Ambil record yang berubah sejak waktu ini saja (incremental sync).", example: "updated_since=2026-10-01T00:00:00Z" },
-    codes: { use: "Ambil kode tertentu saja, dipisah koma.", example: "codes=FG-001,FG-002" },
+    codes: { use: "Ambil kode tertentu saja, dipisah koma. Untuk finished goods, isi kode SKU item.", example: "codes=GOR-30,GOR-50" },
     search: { use: "Cari berdasarkan kode atau nama.", example: "search=tuberose" },
     code: { use: "Code outlet di path URL. URL-encode karakter khusus.", example: "/outlets/KMG/stock" },
-    fg_codes: { use: "Cek produk tertentu, dipisah koma. Semua produk yang diminta muncul, termasuk qty 0. Jangan kirim bersama take atau cursor.", example: "fg_codes=FG-001,FG-002" },
+    fg_codes: { use: "Cek item tertentu menurut kode SKU, dipisah koma. Semua item yang diminta muncul, termasuk qty 0. Jangan kirim bersama take atau cursor.", example: "fg_codes=GOR-30,GOR-50" },
     page: { use: "Nomor halaman, mulai dari 1. Halaman di luar data memberi items kosong dan total yang sama.", example: "page=2" },
-    category_slug: { use: "Tampilkan produk dari satu kategori saja. Ambil slug dari filter-options.", example: "category_slug=eau-de-parfum" },
+    category_slug: { use: "Tampilkan item dari satu kategori item saja. Ambil slug kategori dari filter-options.", example: "category_slug=eau-de-parfum" },
     size: { use: "Tampilkan produk dengan ukuran tertentu, dalam angka. Ambil nilainya dari filter-options.", example: "size=30" },
     status: { use: "Tampilkan produk dengan status tertentu. Tanpa nilai ini, semua status muncul.", example: "status=ACTIVE" },
     gender: { use: "Tampilkan produk untuk gender tertentu: WOMEN, MEN, atau UNISEX.", example: "gender=UNISEX" },
@@ -40,7 +40,7 @@ export const ERROR_GUIDE: ErrorGuideRow[] = [
     { statuses: ["401"], meaning: "API key salah, sudah dicabut, atau kedaluwarsa.", action: "Cek nilai ERP_API_KEY di server. Bila perlu, buat key baru." },
     { statuses: ["403"], meaning: "Client ditangguhkan, atau tidak punya izin (scope) untuk endpoint ini.", action: "Hubungi admin ERP untuk mengaktifkan client atau menambah scope." },
     { statuses: ["404"], meaning: "Code outlet tidak ada atau sudah dihapus, atau slug gudang tidak ada atau sudah dihapus.", action: "Outlet: cari di katalog dengan slug yang Anda simpan, lalu pakai code terbaru. Gudang: ambil ulang daftar gudang, lalu pakai slug yang ada." },
-    { statuses: ["400", "422"], meaning: "Parameter tidak valid, terlalu panjang, atau code FG tidak dikenal.", action: "Perbaiki parameter. Pada 422, details menunjukkan field yang salah." },
+    { statuses: ["400", "422"], meaning: "Parameter tidak valid, terlalu panjang, kode SKU item tidak dikenal, atau cursor tidak cocok dengan endpoint.", action: "Perbaiki parameter. Pada 422, details menunjukkan field yang salah." },
     { statuses: ["429"], meaning: "Terlalu banyak request.", action: "Tunggu sesuai header Retry-After (detik), lalu ulangi." },
     { statuses: ["503"], meaning: "ERP sedang sibuk karena koneksi database penuh.", action: "Tunggu sesuai header Retry-After (detik), lalu ulangi request." },
 ];

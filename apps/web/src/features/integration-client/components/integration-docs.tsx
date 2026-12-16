@@ -39,7 +39,7 @@ const STEPS = [
 const ENVELOPE_EXAMPLE = `{
   "status": "success",
   "data": {
-    "items": [ { "slug": "...", "code": "...", "...": "..." } ],
+    "items": [ { "code": "GOR-30", "name": "...", "...": "..." } ],
     "next_cursor": "JTdCJTIybSUy...",
     "server_time": "2026-10-15T08:38:22.051Z"
   }
@@ -49,7 +49,7 @@ const STOCK_ENVELOPE_EXAMPLE = `{
   "status": "success",
   "data": {
     "outlet": { "slug": "outlet-kemang", "code": "KMG", "name": "Outlet Kemang", "type": "RETAIL" },
-    "items": [ { "fg_slug": "...", "fg_code": "FG-001", "fg_name": "...", "qty": 12, "updated_at": "2026-10-03T02:10:00.000Z" } ],
+    "items": [ { "fg_code": "GOR-30", "fg_name": "...", "qty": 12, "updated_at": "2026-10-03T02:10:00.000Z" } ],
     "last_updated_at": "2026-10-03T02:10:00.000Z",
     "next_cursor": null,
     "server_time": "2026-10-16T08:00:00.000Z"
@@ -235,6 +235,8 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                         <MoreDetail label="Aturan lengkap">
                             <Bullets items={[
                                 <>Bila run gagal di tengah, pertahankan watermark lama dan ulangi dari awal.</>,
+                                <>Finished goods memakai <InlineCode>code</InlineCode> (kode SKU item) sebagai kunci upsert dan tidak punya <InlineCode>slug</InlineCode>. Outlet tetap memakai <InlineCode>slug</InlineCode>.</>,
+                                <>Cursor finished goods dari sebelum pembaruan ini memberi 422. Mulai ulang dengan full sync tanpa cursor.</>,
                                 <>Jangan ambil watermark dari <InlineCode>max(updated_at)</InlineCode>. Record yang ERP buat selama sync dapat terlewat.</>,
                                 <>ERP tetap mengirim barang nonaktif dengan status seperti <InlineCode>DISCONTINUE</InlineCode>.</>,
                                 <>Incremental sync tidak mengirim penghapusan permanen. Incremental sync juga tidak mengirim perubahan nama kategori, unit, atau ukuran. Full sync malam mengambil perubahan ini.</>,

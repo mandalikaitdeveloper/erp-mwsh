@@ -39,7 +39,20 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
             ["outlet", "IntegrationOutletStockOutlet"],
             ["last_updated_at", "string (date-time) | null"],
         ]);
-        expect(integrationApiDoc.schemas.IntegrationOutletStockItem!.map((f) => f.name)).toEqual(["fg_slug", "fg_code", "fg_name", "qty", "updated_at"]);
+        expect(integrationApiDoc.schemas.IntegrationOutletStockItem!.map((f) => f.name)).toEqual(["fg_code", "fg_name", "qty", "updated_at"]);
+    });
+
+    test("the finished goods schemas have no slug field and describe code as the item SKU (BR20, AC1)", () => {
+        const names = (schema: string) => integrationApiDoc.schemas[schema]!.map((f) => f.name);
+        for (const schema of ["IntegrationFG", "IntegrationFGPageRow"]) {
+            expect(names(schema), schema).toContain("code");
+            expect(names(schema), schema).not.toContain("slug");
+        }
+        expect(names("IntegrationOutletStockItem")).not.toContain("fg_slug");
+        // Outlet rows keep their own slug: S11 changes only the finished goods rows.
+        expect(names("IntegrationOutlet")).toContain("slug");
+        const code = integrationApiDoc.schemas.IntegrationFG!.find((f) => f.name === "code")!;
+        expect(code.description).toMatch(/SKU/);
     });
 
     test("schema fields expose nullable unions, formats and enums", () => {
@@ -140,6 +153,21 @@ describe("integration code samples", () => {
         }
     });
 
+    test("the TypeScript sample upserts finished goods by code and never reads fg_slug (BR20)", () => {
+        const ts = buildIntegrationSamples("https://erp.example.com/api/integration/v1").find((s) => s.id === "typescript")!.code;
+
+        expect(ts).toContain("upsertByKey");
+        expect(ts).toContain("item.code");
+        expect(ts).not.toContain("upsertBySlug");
+        expect(ts).not.toContain("fg_slug");
+        // The outlet feed keeps its slug key. Two row types let the key function pick it without a non-null assertion.
+        expect(ts).toContain("type FinishedGoodRow");
+        expect(ts).toContain("type OutletRow");
+        expect(ts).toMatch(/"slug" in item \? item\.slug : item\.code/);
+        expect(ts).not.toContain("slug!");
+        expect(ts).not.toContain("slug?:");
+    });
+
     test("TypeScript and Go samples are backend jobs: key from server env, no browser APIs or public VITE_ env", () => {
         const samples = buildIntegrationSamples("https://erp.example.com/api/integration/v1");
         const ts = samples.find((s) => s.id === "typescript")!.code;
@@ -193,6 +221,19 @@ describe("readable docs copy stays in sync with the OpenAPI document", () => {
         expect(ENDPOINT_PURPOSE.getPurchaseOrder).toBeUndefined();
         expect(PARAM_HINTS.po_number).toBeUndefined();
         expect(ERROR_GUIDE.find((row) => row.statuses.includes("404"))?.meaning).not.toMatch(/PO/);
+    });
+
+    test("finished goods copy names code and fg_code as the item SKU and drops slug and fg_slug (BR20)", async () => {
+        const { ENDPOINT_PURPOSE, PARAM_HINTS } = await import("@/features/integration-client/integration-docs.content");
+
+        for (const id of ["listCatalogFinishedGoods", "listCatalogFinishedGoodsPage", "getOutletStock"]) {
+            expect(ENDPOINT_PURPOSE[id], id).not.toMatch(/slug/);
+        }
+        expect(ENDPOINT_PURPOSE.listCatalogFinishedGoods).toMatch(/SKU/);
+        expect(PARAM_HINTS.codes?.use).toMatch(/SKU/);
+        expect(PARAM_HINTS.fg_codes?.use).toMatch(/SKU/);
+        expect(PARAM_HINTS.fg_codes?.example).not.toMatch(/FG-/);
+        expect(PARAM_HINTS.codes?.example).not.toMatch(/FG-/);
     });
 
     test("every item schema has a short plain-language purpose for its endpoint", async () => {
