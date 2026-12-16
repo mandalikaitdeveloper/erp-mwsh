@@ -3,10 +3,6 @@ import { DefectPhotoDialog } from "../../components/defect-photo-dialog";
 import type { DefectPhoto } from "../incoming-decision-forms";
 import { useDefectPhotoLink } from "../use.defect-photo-link";
 
-/** "Foto 1: Tutup bocor": the photo and the reason, for the buttons and the title (ui.md → Accessibility). */
-export const defectPhotoTitle = (index: number, reason: string): string =>
-  `Foto ${index + 1}${reason.trim() ? `: ${reason.trim()}` : ""}`;
-
 export type ShownDefectPhoto = { title: string; photo: DefectPhoto };
 type Props = ShownDefectPhoto & { incomingSlug: string; onClose: () => void };
 

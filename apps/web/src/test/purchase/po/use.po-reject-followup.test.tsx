@@ -1,20 +1,22 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { ApiClientError } from "@/lib/api";
 
 const decideMock = vi.fn();
+const linkMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     decideRejectFollowup: (...args: unknown[]) => decideMock(...args),
+    rejectFollowupPhotoLink: (...args: unknown[]) => linkMock(...args),
 }));
 
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
-import { useFormRejectFollowup } from "@/features/purchase/po/use.po-reject-followup";
+import { useFormRejectFollowup, useRejectPhotoLink } from "@/features/purchase/po/use.po-reject-followup";
 
 let queryClient: QueryClient;
 function wrapper({ children }: { children: ReactNode }) {
@@ -94,5 +96,16 @@ describe("useFormRejectFollowup", () => {
         await act(async () => { await result.current.mutateAsync(variables()); });
         const [first, second] = keys();
         expect(first).toBe(second);
+    });
+});
+
+describe("useRejectPhotoLink (lot-inspection AB12)", () => {
+    test("reads one link per open, and the cache drops it when the photo closes", async () => {
+        linkMock.mockResolvedValue({ url: "https://files.example.com/a.jpg", expires_at: new Date() });
+        const { result, unmount } = renderHook(() => useRejectPhotoLink("po-a", "photo-1"), { wrapper });
+        await waitFor(() => expect(result.current.data?.url).toBe("https://files.example.com/a.jpg"));
+        expect(linkMock.mock.calls).toEqual([["po-a", "photo-1"]]);
+        unmount();
+        await waitFor(() => expect(queryClient.getQueryCache().getAll()).toEqual([]));
     });
 });

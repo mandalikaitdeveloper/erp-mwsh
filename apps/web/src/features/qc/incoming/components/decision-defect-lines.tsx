@@ -8,7 +8,8 @@ import { selectQCFile } from "../../qc-file-selection";
 import { qty } from "../../components/qc-ui";
 import { copyDefectPhoto, DEFECT_PHOTO_UNREADABLE } from "../defect-photo-copy";
 import { blankDefectLine, type DecisionFormValues, type DefectPhoto } from "../incoming-decision-forms";
-import { defectPhotoTitle, type ShownDefectPhoto } from "./defect-photo-dialog";
+import { defectPhotoTitle } from "../../components/defect-photo-dialog";
+import type { ShownDefectPhoto } from "./defect-photo-dialog";
 
 const REASON_MAX = 500;
 const TOO_MANY_PHOTOS = `Paling banyak ${QC_DECISION_MAX_PHOTOS_PER_DEFECT} foto per cacat.`;

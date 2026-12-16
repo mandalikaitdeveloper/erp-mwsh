@@ -3,6 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 
+/** "Foto 1: Tutup bocor": the photo and the reason, for the buttons and the title (ui.md → Accessibility). */
+export const defectPhotoTitle = (index: number, reason: string): string =>
+  `Foto ${index + 1}${reason.trim() ? `: ${reason.trim()}` : ""}`;
+
 type DefectPhotoDialogProps = {
   /** For example "Foto 1: Tutup bocor". */
   title: string;

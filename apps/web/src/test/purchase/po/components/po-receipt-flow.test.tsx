@@ -11,10 +11,12 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 
 const mutateAsync = vi.fn();
 const onReload = vi.fn();
+const photoLink = vi.fn();
 let pending = false;
 
 vi.mock("@/features/purchase/po/use.po-reject-followup", () => ({
     useFormRejectFollowup: () => ({ mutateAsync, isPending: pending }),
+    useRejectPhotoLink: (...args: unknown[]) => photoLink(...args),
 }));
 vi.mock("@/features/qc/incoming/use.incoming", () => ({
     useIncomingList: () => ({ data: { items: [] }, isLoading: false, isError: false }),
@@ -193,5 +195,50 @@ describe("PoRejectFollowups (AC7–AC10)", () => {
         onReload.mockResolvedValueOnce(undefined);
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
         await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe("baris cacat of a REJECT (lot-inspection AC54, BR48)", () => {
+    const defect = (position: number, defect_qty: number, reason: string) => ({
+        position, source: "SAMPLE", defect_qty, reason, photos: [{ slug: `photo-${position}`, position: 1, original_name: `foto-${position}.jpg` }],
+    });
+    const rejected = () => po({ reject_followups: [followup({ qc_reason: "2 Tutup bocor; 1 Cetakan miring", defects: [defect(1, 2, "Tutup bocor"), defect(2, 1, "Cetakan miring")] })] });
+    const READ = [PERMISSIONS.purchase.localRead];
+
+    test("AC54 shows 2 Tutup bocor and 1 Cetakan miring, and each photo opens through the PO", () => {
+        photoLink.mockReturnValue({ data: { url: "https://files.example.com/a.jpg" }, isError: false, isFetching: false, refetch: vi.fn() });
+        view(READ, rejected());
+        const lines = within(screen.getByRole("list", { name: "Cacat LOT-202611-00001" })).getAllByRole("listitem");
+        expect(lines.map((line) => line.textContent)).toEqual(["2 PCSTutup bocorFoto 1", "1 PCSCetakan miringFoto 1"]);
+        expect(screen.queryByText(/2 Tutup bocor; 1/)).toBeNull();
+
+        for (const [title, slug] of [["Foto 1: Tutup bocor", "photo-1"], ["Foto 1: Cetakan miring", "photo-2"]] as const) {
+            fireEvent.click(screen.getByRole("button", { name: `Lihat ${title}` }));
+            expect(within(screen.getByRole("dialog", { name: title })).getByRole("img", { name: title }).getAttribute("src")).toBe("https://files.example.com/a.jpg");
+            expect(photoLink).toHaveBeenLastCalledWith("po-a", slug);
+            fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        }
+    });
+
+    test("AB12 a failed link shows Coba Lagi", () => {
+        const refetch = vi.fn();
+        photoLink.mockReturnValue({ data: undefined, isError: true, isFetching: false, refetch });
+        view(READ, rejected());
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Foto 1: Tutup bocor" }));
+        expect(screen.getByText("Foto gagal dimuat. Coba lagi.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    test("FS01 without the read key of the category the lines have no photo button", () => {
+        view([], rejected());
+        expect(screen.getByText("Tutup bocor")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^Lihat Foto/ })).toBeNull();
+    });
+
+    test("an older decision keeps its text", () => {
+        view(READ, po({ reject_followups: [followup({ defects: [] })] }));
+        expect(screen.getByText("Cetakan cacat")).toBeTruthy();
+        expect(screen.queryByRole("list", { name: /^Cacat/ })).toBeNull();
     });
 });
