@@ -111,7 +111,7 @@ each line are in `docs/testing/agent-transport-probes.md` → Model fit.
 |---|---|---|
 | Installed | The agent CLI is missing | Ask again for that line |
 | Model exists | The model is not in that CLI's list | Ask again for that line |
-| Reviewer independence | Doc reviewer family = doc author family; code reviewer family = any executor family whose code it reviews | Ask again; explain the clash |
+| Reviewer independence | Doc reviewer family = doc author family; code reviewer family = any executor family whose code it reviews. A track with two executor families needs a reviewer of a third family (L401) | Ask again; explain the clash |
 | Smoke test | The row fails the pass rule of `transports.md` §4 | Run the probe in O3 |
 | Orca agent id | Transport `orca` and the agent has no Orca id | Use `cli` for that row; record it |
 | Reviewer agent | OpenCode as a reviewer (its plan agent still writes files) | Ask again; offer Codex, Claude, or AGY |

@@ -98,9 +98,10 @@ if (!cache) throw new NotFoundError("Preview tidak ditemukan");             // 4
 bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } })
 ```
 
-Auth routes cap the body at 16 KiB (`src/middleware/rate.limit.ts`). File uploads go through
-`GetUploadedFile` (`src/lib/get.file.ts`): it checks `Content-Length` and the file size (10 MB)
-before it reads the bytes. Never derive a storage key from the user's file name (S19).
+Auth routes cap the body at 16 KiB (`src/middleware/rate.limit.ts`). Never derive a storage key
+from the user's file name (S19). CSV uploads go through `GetUploadedFile` (`src/lib/get.file.ts`):
+it checks `Content-Length`, then the file size (10 MB). Put `bodyLimit` on every route that calls
+`GetUploadedFile`: `formData()` buffers the whole body before its size check (L404).
 
 ## S07 — CORS
 
@@ -280,8 +281,9 @@ Why: no bulk data theft, and no formula that runs when someone opens the CSV.
 
 Why: an HTML file named `scan.png` must not run as a page.
 
-- CSV import: `GetUploadedFile(c)` checks multipart, size (10 MB), and a MIME allowlist before
-  reading.
+- CSV import: `GetUploadedFile(c)` checks multipart, size (10 MB), and a MIME allowlist. Bun sets
+  the multipart `File.type` from the file extension, not the part `Content-Type`. Probe the runtime
+  `File.type` before an upload design trusts it (L402).
 - Documents and images: `assertDocumentFile(buf, declaredMime, size)` (`src/lib/document-file.ts`)
   checks 50 MiB and the magic bytes (PDF, PNG, JPEG, WebP); the declared MIME must match.
 - Storage key: `generateKey(module, entityId, ext)` (`src/lib/s3.ts`) → `<module>/<entityId>/<uuid>.<ext>`.

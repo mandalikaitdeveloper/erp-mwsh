@@ -56,6 +56,7 @@ D07 owns the type table. These rules add to it:
   (D01, D13). Prisma does not model them, so the migration SQL is their only source. Read every
   later `migration.sql` for a `DROP` of them (the D01 drift rule).
 - Give a deferred constraint trigger a `WHEN` clause, so rows that cannot break the invariant queue no event. A pending event refuses a later `ALTER TABLE` in the same transaction (L236).
+- Repeat a request size bound in the database guard when a later read or copy depends on it (L466).
 - Every FK has an `@@index`. A unique index that starts with the FK column already covers it (D02).
 - When a column of a composite foreign key becomes nullable, move the key off that column. Postgres checks it with MATCH SIMPLE: one null skips the whole key (L213).
 - Name every constraint and index (D13). A Prisma-declared index or unique uses `map:`. A `CHECK`
@@ -75,7 +76,8 @@ D07 owns the type table. These rules add to it:
   `queries.md` → Row locks).
 - Give each write action of a multi-step document its own idempotency record, not one slot per row. Store the key on the action's event row (S11, L239).
 - Reference data that `prisma/seed.ts` writes uses `upsert` or `createMany({ skipDuplicates: true })`.
-  A second run must change nothing.
+  A second run must change nothing. Define the result of every seed for each start state: empty,
+  partial, complete, a parallel seed, and a parallel user write (L463).
 - A migration inserts only the rows that the schema change needs (for example the default
   category that a new FK points to). Use `ON CONFLICT DO NOTHING` there. A backfill of existing
   rows in a `--create-only` migration is allowed (D01).

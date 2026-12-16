@@ -103,7 +103,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 8. **Self-review.** When `ARC` writes the plan, it copies the SA self-review from the SA
    hand-off note as the first ledger row `self-review SA`. Before the start bundle, `ARC` checks
    the plan against the checklist and adds the ledger row `self-review ARC`.
-9. **After the approval, before any contract task:** commit the approval first
+9. **After the approval, before any contract task:** run `bun scripts/base-branch.ts --fetch --require`. When the PR base moved, merge it and check new ADRs against the design (L487). Then commit the approval first
    (`docs(plan): <topic> approved`). In that commit:
    - Set the module rows in `docs/prd/README.md` to `planned` with the plan link. Change only
      rows that exist. A Standard change without a row skips this.
@@ -131,8 +131,8 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
 | `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. A `self-review` row names the skill whose checklist it runs; the `QA` self-review row writes `none (QA checklist: docs/qa/README.md)`, because no skill owns that checklist. A `hand-off` row writes `none (hand-off)`: it loads no skill, and `docs/team.md` → Hand-offs governs it. The holder's session runs `self-review` and `hand-off` rows; a worker never gets them. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
-| `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`). A UI or asset task also gets a visual or browser check, not only a test command (L331) |
-| `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037) |
+| `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`). A UI or asset task also gets a visual or browser check, not only a test command (L331). An `fe` task Verification runs its whole feature test folder, not only the changed files (L406) |
+| `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037). A task with a typed route hook, link, or navigation depends on the task that creates that route. Two routes that link to each other get one first task with both as loadable shells (L400) |
 
 0. **Group by position.** Write one table. Order the rows by position in hand-off order:
    `SA` → `ARC` → `BE` / `FE` → `ARC` (records) → `QA`. Leave out the group of an `n/a`
@@ -155,13 +155,13 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    hand-off to.
 1. **One task = one commit** in one layer and one track. Self-review and hand-off rows add no
    code commit. Split a task that needs two skills
-   from different tracks.
+   from different tracks. Give the approval commit, each PRD status write, and each track merge a task row with its files (L477).
 2. **Contract first.** When the change touches the contract, plan one contract task with one commit:
    migrations, enums, shared schemas (L111). On Full with a frontend track, that commit is the contract
-   lock (flow §3 phase 4). In team mode, `ARC` commits the contract commit (`docs/team.md` → Ownership per position). A plan without
+   lock (flow §3 phase 4). In team mode, `ARC` commits the contract commit (`docs/team.md` → Ownership per position). When `ARC` and `QA` holders differ, plan a signed commit or a merged `ARC` PR for each `ARC` commit (L470). A plan without
    contract tasks has no lock.
    When the lock refines a request schema, also export its unrefined base for the FF02 form (L397).
-   Check each contract-lock path against flow §6.2 (L338). Never copy contract rows from an earlier plan (L338).
+   Check each contract-lock path against flow §6.2: no path under `apps/api/src/`, tests included (L338, L522). Never copy contract rows from an earlier plan (L338).
    When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
@@ -187,7 +187,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    template cannot show, for example a query shape or a lock order. Link it from the task:
    `see N3`.
    In a note, write the present code with `path:line` first, then the change and its task ID (L227).
-   When a note fixes a shared hook gap, run `codegraph callers` on the hook; list every caller in the note (L229).
+   When a note fixes a shared hook gap or claims fixtures cover a changed function's callers, run `codegraph callers` on it. List every caller in the note (L229, L527).
 5. **Docs last.** The records task (`ARC`) sets the module docs in `docs/modules/<module>/` to
    `implemented`. Team mode: it sets the PRD row to `qa` with `Next: QA`. Solo mode: it sets the PRD row
    to `implemented` with `Next: -`. The status edits land before the last CODE review (flow §7,
@@ -201,10 +201,12 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    checkpoint".
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
    Copy each ui.md list loading mode value, staleTime included, into the api-client task Verification (L396).
-8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159).
+8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159). Give each no-match grep Verification a positive control; a missing binary or failed rewrite also exits 1 (L542).
 9. Make the last `fe` task Verification check each `ui.md` `Elements` row and permission matrix line against the component (L230).
 10. Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319).
-11. Plan one held-lock race test for each write path that takes a mode gate, not one per feature (L381).
+11. Plan a held-lock test per write-path mode gate, per check that runs after a lock, and per idempotency key lock (L381, L475).
+12. When tasks split a signature change and its callers, plan transitional forms and one removal task (L446).
+13. Before a case names a control of a shared component, read that component; write its real label (L495).
 
 ## Ownership rules
 
@@ -253,9 +255,9 @@ One row per track. A worker writes only its `May write` paths.
 - [ ] Full with a frontend track and no contract tasks: start `fe` from the Fork SHA.
 - [ ] Every file in §6.3 that the plan touches has one owner.
 - [ ] No two tracks list the same path.
-- [ ] Every acceptance criterion and every business rule from the module docs maps to a task's `Verification` (L007).
+- [ ] Each module-doc acceptance criterion and business rule, and each proof an adopted ADR requires, maps to a task's `Verification` (L007, L490).
 - [ ] Each screen AC maps to a UI test of its rendered value; an API test alone misses the screen (L217).
-- [ ] Each clause of a multi-clause acceptance criterion maps to its own test case (L268).
+- [ ] Each AC clause, constraint, state row, and `Elements` row maps to a named test case that can fail (L268, L471).
 - [ ] When a rework removes tests, list each rule they proved; name its new test in a task Verification (L234).
 - [ ] The records task updates the module docs, the PRD row, and Postman; no new UIT document.
 - [ ] `Execution Context` exists. Roster answers are copied; undecided fields and

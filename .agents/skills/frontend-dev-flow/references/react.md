@@ -93,8 +93,8 @@ Accepted effects in this codebase:
 
 ## Keys
 
-- Key list items by the data id: `{items.map((row) => <Row key={row.id} row={row} />)}` (FT08).
-- Never key data rows by the array index. Index keys keep stale state after a sort or a delete.
+- Key list items by the data id: `{items.map((row) => <Row key={row.id} row={row} />)}` (FT08). When a list allows repeated items, return each row id in the response; key rows by it (L507).
+- Never key data rows by the array index. Index keys keep stale state after a sort or a delete. Never key by a display title alone; use a field unique among siblings (L545).
 - `key` also resets a subtree on purpose: `<UnitForm key={unit.id} />`.
 - `DataTable` takes `getRowId={(row) => String(row.id)}` for stable row selection.
 

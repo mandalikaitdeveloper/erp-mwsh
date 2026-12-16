@@ -83,7 +83,7 @@ const retry = async () => {
 - Inside the list component, `isLoading` (no cached result yet) shows `TableSkeleton` in the card body.
 - Inside the list component, `isError` shows `TableLoadError` (`@/components/table-load-error`) with the
   hook's `refetch` as the retry. The header, the search field, and the filters stay (DS-M04).
-- During a background refetch, keep the table visible and its controls usable (DS-M04).
+- During a background refetch, keep the table visible and its controls usable (DS-M04). On a failed reload, keep the cached detail only for a temporary error; hide it on 401, 403, or 404 (L478).
 - Show the refresh indicator on a loaded list only during a user-requested refresh.
 - Empty list: a message in the table area, with the create action when `<Can>` allows it, and
   a reset-filter action when filters are active.

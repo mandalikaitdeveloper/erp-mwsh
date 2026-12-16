@@ -52,7 +52,7 @@ Template: `templates/import.schema.md`.
 
 | Item | Standard | Example |
 |---|---|---|
-| Header map | `<X>_IMPORT_HEADERS` (UPPERCASE, space-exact); also the export headers | `SUPPLIER_IMPORT_HEADERS` |
+| Header map | `<X>_IMPORT_HEADERS` (UPPERCASE, space-exact); also the export headers. Before a design names a new column, read the existing header list of that import (L515) | `SUPPLIER_IMPORT_HEADERS` |
 | Required headers | `<X>_IMPORT_REQUIRED_HEADERS` array, shown in the upload step | `FG_RECIPE_IMPORT_REQUIRED_HEADERS` |
 | Row schema | `<X>ImportRowSchema`, keys = header strings, no `z.coerce` (H02) | `FGRecipeImportRowSchema` |
 | Preview response | `Response<X>ImportPreviewSchema`: `import_id` (uuid), counts, `rows[]` with `row_number` and `errors[]` | `ResponseFGRecipeImportPreviewSchema` |

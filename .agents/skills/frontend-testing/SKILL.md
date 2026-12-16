@@ -93,7 +93,7 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 - Assert API failures with `toBeInstanceOf(ApiClientError)` and `status`. Assert route guards
   with `toThrow()` / `not.toThrow()`.
 - Wait with `waitFor` or `findBy*`. Never sleep with a fixed timeout.
-- Reset mocks in `afterEach(() => vi.clearAllMocks())` or `beforeEach`.
+- Reset mocks in `afterEach(() => vi.clearAllMocks())` or `beforeEach`. Call `mockReset` on shared mocks in each group's `beforeEach`; `clearAllMocks` keeps the Once queues (L538).
 - Name tests by behavior ("create invalidates query with type all"). Use AAA structure.
 - Write one test file at a time and run it before the next one: utilities → hooks → components.
 - Never `.skip`, `.only`, `.todo`, or weaken an assertion to get green (FQ05).
@@ -145,23 +145,28 @@ After a yes:
    (`SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed`); `python3 -m playwright install chromium` once; credentials
    in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them). On a restored production dump,
    start the API with dummy S3 values; `/me` presigns avatars (L058).
+   Before a live QA with uploads, probe the S3 keys; on a refusal, run a local MinIO through `S3_*`
+   overrides (L562).
    In a QA dev env, generate a throwaway `OIDC_SIGNING_KEYS` set (`{"keys":[<ES256 JWK with kid>]}`).
    Wrap its JSON in single quotes; never copy a real key (L376).
    Without Python Playwright, load a Node Playwright matched to the cached Chromium build from a folder outside the repo (L377).
 4. Give this worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another worktree (L205).
    Start the web with `bunx vite dev --port <port> --strictPort` in this worktree.
-   Set `VITE_API_URL` to this worktree's API origin and serve the web on a `CORS_ORIGINS` port.
+   Set `API_URL` and `VITE_API_URL` of the web process to this worktree's API origin; SSR otherwise
+   calls `localhost:3000` (L453).
+   Serve the web on a `CORS_ORIGINS` port.
    The Vite `/api` proxy does not serve browser calls (L053).
    Before the check, read the cwd of each dev port process (`lsof -p <pid> | grep cwd`); use this worktree's own port when it differs (L252).
 5. After a scripted API QA run, clear the `login_attempts:*` keys in this worktree's dev `REDIS_DB` before browser login (L269).
-   Log in with the helper script (`references/patterns.md` → Browser script).
-6. Run the matrix in one server and browser lifecycle. On failure, capture URL, screenshot,
+   Log in with the helper script (`references/patterns.md` → Browser script). In a manual login,
+   click only the submit button by role and name, never a show-password toggle (L429).
+6. Run the matrix in one server and browser lifecycle. Stop each dev server by its listening socket, `lsof -t -sTCP:LISTEN -i :<port>`; check each PID's command before kill (L550). On failure, capture URL, screenshot,
    console and page errors, and the request status. Fix the cause and rerun only the affected
    cases. Report a partial run as partial.
    A table layout finding (clipped or hidden column) records `scrollLeft`, `scrollWidth`,
    `clientWidth`, and the pinned column ids before it names a cause (L152).
    Measure page widths in one same-origin iframe and resize it; parallel iframes race the refresh token (L221).
-   A live QA spec judges every Expected sentence for PASS. The orchestrator rechecks each FAIL and one screenshot per batch (L325).
+   A live QA spec judges every Expected sentence for PASS. The orchestrator rechecks each FAIL and one screenshot per batch (L325). Run the browser part first in the watched tab, then the API scripts (L428).
    When an Orca browser click changes nothing, focus the button and press Enter; an overlay may cover it (L342).
 7. Landing on `/` instead of the module means the account lacks the permission
    (`requirePermission` redirects). Use a lower-privileged seeded account to check a denial.

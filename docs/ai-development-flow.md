@@ -452,7 +452,7 @@ The API reads `apps/api/.env`. Under `NODE_ENV=test`, `bun test` also loads `app
 |---|---|
 | Postgres | One development database (`.env`) and one test database (`.env.test`) per worktree, and the two `DATABASE_URL` values differ. A track worktree never points `.env` at the developer's own development database (`orchestrator` O5). Migrations run only against these databases. The test database name must contain `_test`: `assertCurrentTestEnvironment()` (`apps/api/src/test/test-environment.ts`) refuses any other name and the development database. The main checkout tests use `flamboyan_test`; a track worktree uses its own, for example `flamboyan_test_be`. Before any data step, name the target database (dev, test, or production) and confirm it (L023) |
 | Prisma CLI | `prisma.config.ts` loads only `.env`, not `.env.test`. Pass the test `DATABASE_URL` inline to every Prisma CLI command for a test database. `bun run test:setup` always migrates `flamboyan_test`; a track worktree runs `DATABASE_URL=<its test url> bunx prisma migrate deploy` from `apps/api` instead |
-| Redis | One database index per worktree in `REDIS_DB` (`REDIS_HOST`, `REDIS_PORT` stay the same). The test guard refuses a test `REDIS_DB` equal to the development `REDIS_DB` in `apps/api/.env`, because `flushRedis()` clears it. The main checkout uses its `.env` value for development and 2 for tests; track worktrees use 3 and up, one each. Under `NODE_ENV=test`, BullMQ queue names get the `test-` prefix (`src/config/queue.ts`). The parallel `test` run uses the shared test Redis on 6380 (index = worker id) and refuses while another parallel run holds it; a track runs `test:serial` then (ADR 0011) |
+| Redis | One database index per worktree in `REDIS_DB` (`REDIS_HOST`, `REDIS_PORT` stay the same). The test guard refuses a test `REDIS_DB` equal to the development `REDIS_DB` in `apps/api/.env`, because `flushRedis()` clears it. The main checkout uses its `.env` value for development and 2 for tests; track worktrees use 3 and up, one each. Under `NODE_ENV=test`, BullMQ queue names get the `test-` prefix (`src/config/queue.ts`). The parallel `test` run uses the shared test Redis on 6380 (index = worker id) and refuses while another parallel run holds it; a track runs `test:serial` then, with its own database and `REDIS_DB` (ADR 0011, L563) |
 | One runner per pair | One test runner at a time per Postgres database and Redis index pair. `src/test/setup.ts` resets both before and after the run. Record the owner and the command in the plan ledger before the run starts. Stop the runner and its child processes before you start a new one |
 | Ports | API `PORT` in `apps/api/.env` (default 3000). Web `vite dev --port 3001` (`apps/web/package.json`). Each worktree runs a browser check on its own API and Vite ports (L205). Follow `frontend-testing` → Browser and E2E gate step 4. The Vite proxy in `apps/web/vite.config.ts` always targets `http://localhost:3000`, so a worktree on another API port sets `VITE_API_URL` |
 | Heavy gates | Run memory-heavy gates (full `bun run test`, `bunx turbo run gate`, `typecheck`) one at a time on one machine. Continue edits or read-only reviews while a gate runs |
@@ -519,7 +519,8 @@ reply does not mean that a worker failed: check its status before you launch it 
   only metadata commits may follow: review records in `docs/reviews/`, the QA report in
   `docs/qa/`, and new ledger rows (`POLICY.md` → Manual merge rule, item 3). A code fix from QA
   gets a CODE review round on its delta.
-- Keep one ledger at the end of the plan. Every task, launch, and review round adds one row:
+- Keep the ledger at the end of the plan, under `## Ledger`. When two track branches carry ledger
+  rows, give each track its own ledger table (L479). Every task, launch, and review round adds one row:
 
   | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
   |---|---|---|---|---|---|---|
@@ -532,22 +533,23 @@ reply does not mean that a worker failed: check its status before you launch it 
   orchestrator. A worker or subagent reports its rows in its final report. The owner copies
   them in. In team mode each position writes its own rows while it is the only writer of the
   plan: `ARC` on `<branch>` (and the `self-review SA` row, `docs/team.md` → Review rules), `BE`
-  and `FE` in their track PRs (append-only rows; the merge keeps both sides), and `QA` on the
-  integrated `<branch>`.
+  and `FE` in their track PRs (append-only rows in the ledger table of their own track, L479), and
+  `QA` on the integrated `<branch>`. Two tracks never append to one table, so the track merges do
+  not conflict in the plan.
 
 - Commit messages use Conventional Commits: `<type>(<scope>): <summary>`. Types: `feat`, `fix`,
   `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
   (`branch-finish` §1 runs `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD`). The scope is the module or the area
   (`api`, `web`, `shared`, `workflow`). A plan task adds its ID: `feat(purchase): T4 add cancel service`.
 - A claim needs fresh output from this session. A subagent report is not proof; check its
-  commit and rerun its `Verification` when in doubt.
+  commit and rerun its `Verification` when in doubt. Before you edit from a subagent audit, check each claim against the code at HEAD (L433).
 - A diff-only gate never fails old code; run a full-repo scan before an audit relies on it (L164).
 
 ## 8. Failures
 
 | Failure | Response |
 |---|---|
-| Baseline fails before your change | Stop. Show the output. Do not attribute it to the change |
+| Baseline fails before your change | Stop. Show the output. Do not attribute it to the change. Call a failure pre-existing only when it fails on `git merge-base <PR base> HEAD`, not the Fork SHA (L523) |
 | Test fails during a task | `bug-fix` §1–§6 (root cause, failing test, fix). Inside `feature-execute`, skip `bug-fix` §7–§8: the task's `Verification` and the track gates cover the fix. Record the root cause in the ledger row. Do not stack guesses |
 | Contract drift after the lock | Pause the frontend track. The contract owner (§6.2) changes the shared contract. New contract SHA |
 | Two writers touched one file | Stop one writer. Compare both diffs. Merge in sequence |
@@ -580,10 +582,11 @@ probe was in the wrong place. Verify the target before any delete.
   so `git diff -- $FILES` gets one path.
 - Never send a tool call as a placeholder or an example: it runs.
 - Wait for a file or a process with one background `until` loop; never chain `sleep` calls (L011).
-- Never pipe a check that guards a commit; a pipe returns the exit code of its last command (L297).
+- Never pipe a check that guards a commit: a pipe returns its last exit code (L297). Chain the commit to each edit script or check with `&&`; zsh `set -e` misses a failed heredoc (L435).
 - A script that imports a service closes Redis and Prisma before exit; run it with a time limit (L043).
-- Print an env URL only through `new URL()`: host, port, and database. Never redact it with `sed` (L372).
+- Never print a line of an env file, also not through a mask regex. Print an env URL only through `new URL()`: host, port, and database. Print any other value as a fixed text or a hash (L372, L498).
 - In a shell loop, run git only after `cd <dir>` succeeds and `pwd` equals the target (L386).
+- Record the PID of each server you start (`echo $!`); stop only that PID, never a `pkill` pattern (L506).
 
 ## 8.2 No hooks
 

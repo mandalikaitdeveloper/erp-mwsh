@@ -5,10 +5,11 @@ One procedure for every stage: DESIGN (O1), PLAN (O2), CODE per track (O6), CODE
 reviewer has no sandbox: it runs in a detached review worktree with a no-write spec and a `git status`
 check before and after (`transports.md` §3, L274).
 
-Effort: propose effort `high` for the DESIGN and PLAN reviewers; the roster records the user's choice (Codex
+Effort: propose effort `high` for the DESIGN, PLAN, and CODE reviewers; the roster records the user's choice (Codex
 `-c model_reasoning_effort=high`, AGY `--effort high`; `roster.md` §2). In the 2026-10-20 flow
 trial, a PLAN reviewer at effort `medium` found one new medium finding per round for 6 rounds.
-The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, rule 7).
+Tell each CODE reviewer that it may read any repo file; medium-effort Codex slices stopped
+unread (L557). The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, rule 7).
 
 | Stage | Reviewer | Target | Saved as |
 |---|---|---|---|
@@ -44,16 +45,16 @@ A track worktree that merged another track for module parity (an `fe` branch tha
      edit to the target starts a delta round on the new SHA.
    - `BLOCKED` → stop and report to the user. Agents cannot create missing evidence.
    - `REVISE` → step 4.
-   - No verdict, empty reply, or non-zero exit → not an approval. Retry the round once. If it
+   - No verdict, empty reply, or non-zero exit → not an approval. On `orca`, when a slice stays `ready` after activity `done`, read its transcript for the verdict before a retry (L437). Retry the round once. If it
      fails again, stop and report the raw output path.
 4. **Disposition.** For each finding, check it against the code or docs. Accept it, or reject it
    with evidence (a `path:line`, a test, or a rule). Write the disposition under the finding in
-   the saved file. A rejection without evidence is not allowed. An unclear finding gets a
+   the saved file. A rejection without evidence is not allowed. Before you commit the record, match the finding IDs of every slice reply to the dispositions (L448). An unclear finding gets a
    question to the reviewer in the next round, not a guess. Name the business rules a fix touches;
    a fix that changes an approved rule (README `BR*`, `AB*`) goes to the user first (L022).
    Check claimed technical requirements against the cited rules and approved design before accepting review findings (L207).
 5. **Fix.**
-   - DESIGN or PLAN: the doc author fixes. If the doc author is the orchestrator, it edits.
+   - DESIGN or PLAN: the doc author fixes. If the doc author is the orchestrator, it edits. Put a fix to README or `ui.md` text in an `SA` commit with its ledger row (L485).
    - CODE: send a fix dispatch (`worker-spec.md`) to the track owner. The orchestrator never
      edits worker code. The owner reruns its track checks and commits.
 6. **Next round** starts at step 1 with the new SHA and the previous review file. Start it only

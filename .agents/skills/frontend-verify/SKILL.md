@@ -45,7 +45,7 @@ NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check   # check in
 
 # 3. Tests — logic (services, queries, hooks, schemas, helpers), then UI (component tests, jsdom).
 bun run --cwd apps/web test:logic
-bun run --cwd apps/web test:ui
+bun run --cwd apps/web test:ui --maxWorkers=2   # report the host load; rerun only a pure timeout once (L534)
 
 # 4. Production build — vite build with nitro. Required when routes, vite.config.ts, the root
 #    route, or dependencies changed (AGENTS.md → Definition of done).

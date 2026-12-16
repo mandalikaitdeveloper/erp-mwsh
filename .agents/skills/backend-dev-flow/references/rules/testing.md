@@ -146,10 +146,12 @@ movement row. Count every side effect: the document, movements, balances, attach
 **Why.** An N+1 hides behind a helper (`await loadOwner(row)` inside `map`). A page of 20 rows runs
 21 queries.
 
-ERP has no statement-count helper yet: `src/config/prisma.ts` does not expose a query event or
-the `pg` pool to tests. Until one exists, the guard is review: check every list and detail
-function for `await` inside a loop (D09), and run `EXPLAIN ANALYZE` on new queries. Record
-"T09 helper missing" as a gap in the plan when a list or detail function changes.
+Prove no N+1 with the driver statement count: equal for a small and a large input. Count with
+`spyOn(pg.Client.prototype, "query")`, as in `src/test/rbac/act-as-scope.test.ts`. Give both
+inputs the same kinds of rows and branches; vary every loop source in the large input. Assert the
+row count of each kind in each answer before you compare the statement counts. ERP has no shared
+helper: also check each list and detail function for `await` inside a loop (D09). Run
+`EXPLAIN ANALYZE` on new queries, and record "T09 helper missing" as a gap in the plan (L473).
 
 The manual large-data benchmark records the statement count per request of each measured flow
 (its explainer captures the Prisma query events of one request; `docs/testing/large-data-benchmark.md`).

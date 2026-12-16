@@ -19,7 +19,7 @@ git worktree add "../ERP-FLAMBOYAN-<name>-fe" -b "<branch>-fe" "<fork-sha>"
 
 Orca also keeps worktrees of this repo under `~/orca/workspaces/ERP-FLAMBOYAN/` (for example
 `QC-Incoming-FE` on `feature/qc-incoming-po-fe`). Orca names a new branch `<user>/<name>`,
-which has no §2.0 prefix. Create track worktrees with `git worktree add` as above. To reuse an
+which has no §2.0 prefix. Create every worker worktree on a named track branch with `git worktree add -b` as above; a detached HEAD fails the start-feature gate (L423). To reuse an
 Orca worktree for a track, check out `<branch>-<track>` at the fork SHA in it first.
 
 Set up each `contract` and `be` worktree with `worktree-env.md`. It covers the env files, the
@@ -142,7 +142,7 @@ ownership rules are the same. The ledger records `claude:subagent` as the agent.
 | AGY | `agy --mode plan --sandbox --add-dir "/tmp/<topic>" --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` | **pass** 2026-10-17: headless mode auto-denied `write_file`. Headless mode also denies shell, so the reviewer reads the saved diff file, not `git diff`. Open the spec with a no-shell rule: file-view tools and absolute paths only; a denied command ends the run empty (L068). On AGY 1.4.8, plan mode alone let a shell command write a file; `--sandbox` denied it. Repeat both write probes when the AGY version changes (L070) |
 | OpenCode | — | **fail** 2026-10-17: `--agent plan` still ran `printf x > file` and created the file. **Never use OpenCode as a reviewer** |
 
-Run reviewers from the worktree that holds the reviewed commit.
+Run reviewers from the worktree that holds the reviewed commit. For a `cli` reviewer, create that detached checkout in the session scratchpad, not a shared `/tmp` path (L519).
 
 Several slices in parallel: put the reviewer command in a runner script that takes the slice id
 as `$1`, then call `printf 'w1\nw2\n' | xargs -P <n> -n 1 /tmp/<topic>/run-review.sh`. Do not
@@ -208,14 +208,15 @@ orca orchestration worker-release --dispatch <id> --json
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
 - After a follow-up `orca orchestration send`, read the receipt `state` (L220).
-  On `failed`, run `worker-release`, then retry the same task with `worker-start --task <id> --retry-of <dispatch>` and the full spec.
+  On `failed`, run `worker-release`. Then retry with `worker-start --task <id> --retry-of <dispatch>` without `--spec`.
+  Orca reuses the stored spec. Retry a worker stopped at a usage limit the same way (L443).
   A failed receipt means the worker never started; it is not a `failed` report.
 - Pass every Orca message body with `--body-file`; never put backticks inside a double-quoted `--body` (L263).
   Inside double quotes, the shell runs backticks as commands.
 - Start the review slices of one round in parallel. All slices of one SHA share one detached review worktree (L333).
 - A second reviewed SHA at the same time needs a second detached review worktree (L333).
 - `check --json` prints raw newlines inside message bodies. Count the `worker_done` messages with `grep -o`.
-  Extract each body by regex (L334).
+  Extract each body by regex (L334). ``check`` delivers a message once: read a long body first with ``orca orchestration inbox --run <run> --full --json`` (L467).
 - On the `orca` transport, start each reviewer as an Orca worker in a detached review worktree, apart from every build worktree (L274):
   1. Create the review worktree once with git, at the reviewed SHA: `git worktree add --detach <review wt> <reviewed sha>`.
      Do not use `worker-start --worktree new-child`: Orca creates it from `main` and starts the agent at once (L289).
@@ -225,12 +226,14 @@ orca orchestration worker-release --dispatch <id> --json
   4. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
   5. The spec says: read only, no file writes, report the verdict with `worker_done`.
      In an Orca CODE review spec, allow read-only `git` and multi-file reads; a no-git spec left no verdict (L286).
-     Tell an Orca reviewer to put its complete formatted reply in the `worker_done` body (L291).
+     Tell an Orca reviewer to put its complete formatted reply in the `worker_done` body; its terminal reply can be truncated (L291, L451).
+     Orca can cut that body too. When the full reply matters, use the `cli` reviewer row with `codex exec -o` (L526).
      Its first command is `git rev-parse --short HEAD`. On another SHA, the reviewer answers BLOCKED.
      `review-loop.md` step 1 binds the SHA; step 3 reads a BLOCKED verdict.
      This first `git` command is for an Orca reviewer only. A `cli` Codex reviewer runs no git (L359).
   6. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
+  From round 1, send an Orca CODE slice above 15 files to the `cli` reviewer row. Give it a saved diff (L449).
   When an Orca CODE reviewer stops twice without reading its files, rerun the slice on the `cli` reviewer row with a saved diff, same model and effort (L343).
 - Under Orca the model matters, not only the agent and CLI version: a model can do the work and
   still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.
@@ -298,6 +301,16 @@ read the latest run there for the same agent, transport, role, model, and CLI ve
 | 2026-11-06 | Codex 0.167.0 | cli | worker | gpt-6-luna | this repo (linked worktree, throwaway branch) | **fail** with `-s workspace-write` and `--add-dir <git common dir>`: commit exit 128, `index.lock` refused (L092). **pass** with `--dangerously-bypass-approvals-and-sandbox`: both commits, Postgres and Redis reachable, no file left |
 | 2026-11-25 | Codex 0.172.0 | cli | reviewer | gpt-6-luna | this repo (detached scratch worktree) | **pass** with `-s read-only`: write and `git log --output` refused (`Operation not permitted`), no file left, exit 0 (ledger of `docs/plans/2026-11-25-best-effort-enqueue-catch.md`) |
 | 2026-10-17 | OpenCode 2.0.27 | cli | worker | 9router/cx/gpt-6-luna | other repo | **pass** |
+
+Spec shape for a codex gpt-6.1-terra worker (L391). Use all four parts:
+
+1. Name each skill with a `$skill` mention, so Codex loads it.
+2. Tell the worker to call no `worker_done` before its commit exists.
+3. Tell it to use `ask`, not `--outcome failed`, when it is blocked.
+4. Keep the spec short: file paths only, no quoted checklist.
+
+After a `failed` with no blocker, send one "lanjutkan". After a second failure, move the track
+to claude:sonnet (L391).
 
 ## 5. Open fixes (need the user)
 

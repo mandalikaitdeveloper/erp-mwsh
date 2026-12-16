@@ -4,6 +4,7 @@ After the contract lock, the source of truth is `@erp/shared`
 (`packages/shared/src/<module>/`) and the route files in
 `apps/api/src/modules/application/<module>/`. This file lists endpoints, permissions, and error
 cases. It does not copy Zod fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
+Before a plan tests an empty value, write its JSON form here: `null`, a missing key, or `""` (L482).
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|

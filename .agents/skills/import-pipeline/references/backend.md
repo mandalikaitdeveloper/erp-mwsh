@@ -50,7 +50,9 @@ Prefer `requirePerm(PERMISSIONS.<group>.<key>)` from `@erp/shared/rbac/permissio
 3. Check headers: duplicate header → 400; missing required header → 400 with its name.
 4. Check the row cap (`IMPORT_MAX_ROWS`) before row validation → `PayloadTooLargeError` (413).
 5. Per row: `<X>ImportRowSchema.safeParse(rowObj)`. Put issue messages into `row.errors`
-   (or `row.warnings`). Never throw for a bad row. Keep `row_number` (header = row 1).
+   (or `row.warnings`). Never throw for a bad row. Take `row_number` from the parser source line
+   (`TrackCsvSourceRows` in `src/lib/csv.ts`), never from the index of filtered records
+   (header = row 1) (L405).
 6. In-file duplicates: one `Set` pass. DB checks: one `findMany({ where: { x: { in } } })`
    per key type, run with `Promise.all` (D09). Never a query per row.
 7. `import_id = crypto.randomUUID()`. Save with `ImportCacheService.save(PREFIX, id, data,

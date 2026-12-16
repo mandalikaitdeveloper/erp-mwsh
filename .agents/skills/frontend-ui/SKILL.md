@@ -143,7 +143,7 @@ Errors: `frontend-api-client` SKILL §6 Error mapping owns which API result show
   `aria-label`. Icon-only buttons have `aria-label` (DS-A03). Decorative icons get
   `aria-hidden`.
 - Keyboard: every action is reachable with Tab. Radix traps focus in dialogs and sheets, and
-  Escape closes them. Keep the `focus-visible:ring-*` styles (DS-A02).
+  Escape closes them. Keep the `focus-visible:ring-*` styles (DS-A02). Make a read-only tooltip cell focusable (`tabIndex={0}`, `role="group"`); never use a disabled button as the trigger (L450).
 - Dialogs and sheets have a `DialogTitle` / `SheetTitle`; `sr-only` is allowed (DS-A04).
 - Reject a selection callback once its dialog starts closing. Radix keeps the content until the
   exit animation ends, so a second click or Enter still fires (L076).

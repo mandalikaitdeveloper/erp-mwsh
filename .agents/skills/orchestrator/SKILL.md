@@ -130,7 +130,7 @@ worker allow list (`references/transports.md` §2). A migration task therefore r
    - `env DATABASE_URL=<track test db> bunx prisma migrate deploy`
    - `bun run test:migration`
 
-   It commits the schema and the migration in one task commit.
+   It commits the schema and the migration in one task commit. When the worker cannot run an ``env`` prefix, run both deploys in the main session; never substitute ``test:setup`` (L492).
 
 A migration that the `be` track adds after the lock uses the same two phases in the `be`
 worktree, with the `be` databases. In team mode a schema or contract change after the lock is
@@ -171,8 +171,8 @@ Check the content of the test files in each report, not only the pass count. A t
 checks `typeof` or that mocks the unit under test is a finding (ERP pipeline, 2026-10-19).
 Quote each new AC text verbatim in the worker spec. Before a review, match each AC label in a test to its Given and Then (L235).
 
-**O7 — integration.** Merge each settled track branch into `<branch>` with
-`git merge --no-ff <track-branch>`, without `-m`. Git writes its default subject
+**O7 — integration.** Merge each settled track or fix branch into `<branch>` with
+`git merge --no-ff <track-branch>`, without `-m` (L409). Git writes its default subject
 `Merge branch '<track-branch>'`, which `checkSubject` in `scripts/check-commit-msg.ts` skips. A custom subject
 such as `merge: be track` is not a Conventional Commits type and fails `branch-finish` §1. A
 merge conflict means the ownership failed: stop and report. Run the plan's `docs` tasks on
@@ -181,7 +181,8 @@ merge conflict means the ownership failed: stop and report. Run the plan's `docs
 (flow §7). Then verify in two steps (flow §1 principle 8). Team mode: steps 1 and 2 belong to
 the `QA` holder's session after the `ARC` records hand-off. `QA` runs the baseline once and
 coordinates the CODE branch review; no builder session runs them (`docs/team.md` → Hand-offs).
-1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree, then
+1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree;
+   never narrow the API suite to a folder list (L560). Then run
    `bun scripts/check-parity.ts --strict`. Both verify skills scan from the fetched merge base
    of the PR base (`bun scripts/base-branch.ts`, flow §2.0.1) and `HEAD`. Record the last security output in the ledger and compare it
    with each evidence file's `Re-review:` line. If a line differs, dispatch an evidence update
@@ -223,7 +224,7 @@ reviewer (`docs/team.md` → Review rules).
 - Every launch and every review round adds one row to the plan's `## Ledger`
   (`docs/ai-development-flow.md` §7). Only the orchestrator writes it.
 - A worker report is a claim. Check its commit exists and rerun one `Verification` before you
-  accept `succeeded`.
+  accept `succeeded`. Match a code list against every code an audit report names, its notes included, not only its main list (L418).
 - Before you accept a report, read its transcript for forbidden commands: any reviewer launch, `git checkout`, and piped gates (L166).
 - Copy the report summary (commits, checks, outcome) into the plan ledger before the next launch.
   `/tmp/<topic>/` does not survive a restart; a launch that a restart stopped gets a resume note (L094).

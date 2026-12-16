@@ -66,6 +66,8 @@ Pick the lowest layer that shows the bug:
 
 Run it and keep the failing output. The failure must match the symptom. If you cannot
 reproduce it, stop and report what you tried. Do not fix an unreproduced bug.
+When a PO money bug does not reproduce locally, read the deployment's `purchase_order_changes`
+and charge snapshots, read-only, before you close it (L530).
 
 Run backend tests through the package script: `bun run --cwd apps/api test <path>`. It sets
 `NODE_ENV=test` and loads `apps/api/.env.test`. The guard in
@@ -136,7 +138,8 @@ cross-module behavior, a destructive data change, or a business rule decision. T
 `docs/ai-development-flow.md` §2.0 rule 4 on the same branch: `start-feature` step 4,
 `feature-discovery`, `feature-design` (Full: the module docs; Standard: the docs delta), then
 `feature-plan`. Standard gets one combined DESIGN+PLAN review (flow §7). The plan mini is the
-discovery input.
+discovery input. Until the new plan is approved, commit no work file; `check:plan-gate` reads
+every plan of the branch (L521).
 
 ## 7. Review
 

@@ -18,11 +18,14 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
   100+ files, or one 46-file slice, ended in `BLOCKED` with "output truncated".
 - Split the change into slices of at most 10 files, grouped by layer (backend module, backend
   shared, backend tests and migrations, frontend features, docs and skills).
+  Give a gpt-6-luna CODE reviewer at most two files per slice (L444).
+  Keep each source, its tests, and the lock or constraint file it depends on in one slice (L427).
 - Tell a `cli` reviewer: open one file per command, at most 150 lines per command. An Orca
   reviewer may read several files (L286). Finish the slice files before the context files. A
   truncated read does not count as read.
 - Run the slices in parallel. Each slice gets its own output file and its own record section.
 - Give a CODE reviewer the list of files to open. Say that truncated output is no reason to stop (L101).
+  Split a review diff over 900 lines into chunk files of at most 140 lines; list each chunk file (L513).
   Give the read order too: the earlier dispositions, the diff, each changed file, then the callers.
 - An import that ends in `.js` names a `.ts` file on disk. Write the `.ts` path in the prompt (L101).
 
@@ -60,9 +63,10 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 
 ## The reviewer process ends (L016)
 
-- Give `codex exec` its prompt from a file on stdin (`- < "$SPEC"`), as the reviewer row of
-  `orchestrator/references/transports.md` §2 shows. A prompt argument with an open stdin waits.
+- Give every `codex exec` a closed stdin: its prompt file (`- < "$SPEC"`, reviewer row of
+  `orchestrator/references/transports.md` §2) or `</dev/null`. An open stdin waits (L499).
+  Read its output file within two minutes of the start (L499).
 - Wait for the output file with one background `until` loop (L011), never with chained `sleep`.
 - Redirect every reviewer run to its output file before you record the verdict (L194).
-- Give a review slice only the plan sections it needs. When a slice answers BLOCKED because it could not read every file, split it and shorten its reading list (L117).
+- Give a review slice only the plan sections it needs. Give an Orca CODE reviewer ADR sections and rule rows by grep, never whole skill files (L403). When a slice answers BLOCKED because it could not read every file, split it and shorten its reading list (L117).
 - When an Orca reviewer reports an unfinished audit, send a follow-up to the same dispatch first; it keeps the files it read (L504).

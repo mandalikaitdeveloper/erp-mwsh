@@ -68,7 +68,7 @@ Tools, in this order:
 |---|---|---|
 | CodeGraph MCP | The `codegraph` MCP server is connected (Claude Code: `claude mcp list`) | `codegraph_explore` for "how does X work"; `codegraph_callers`, `codegraph_impact` before you change a symbol |
 | CodeGraph CLI | Any agent, when `.codegraph/` exists | `codegraph explore "<symbol or question>"`, `codegraph query <name>`, `codegraph callers <symbol>`, `codegraph impact <symbol>`, `codegraph affected <files>` |
-| Text search | No index, or to confirm a hit | `rg`, `git ls-files` |
+| Text search | No index, no `codegraph` CLI (check `command -v codegraph` at launch and record a miss; L535), or to confirm a hit | `rg`, `git ls-files` |
 
 The index is local and gitignored. The main checkout has one. Create or refresh it from the
 repo root: `codegraph init` (first time). Run `codegraph sync` after every pull or branch switch,

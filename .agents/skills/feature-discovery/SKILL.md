@@ -59,10 +59,12 @@ question says so.
 A rule can read rows that another screen hides or locks. Then find how a user creates those rows.
 Write that path, or its absence, in `Codebase findings` (L260).
 Inventory a UI term rename with a case-insensitive search; lowercase uses inside sentences count too (L259).
-Before a design changes a print, list each existing signature box and name its new role (L272).
-Before a design sets a format rule on a stored column, query its value shapes in a dev database clone (L322).
+Before a design changes a print, read the DS-P rules of `docs/DESIGN.md`.
+Also read the existing print colors (L439).
+Also list each existing signature box of that print and name its new role (L272).
+Before a design sets a format rule on a stored column, query its value shapes in a dev database clone (L322). Before a rule targets holders of a permission key, count the active accounts that hold it in the development data (L552). Before you propose a default, ask the user what each unexplained stored form means (L413).
 When a module replaces old modules, list each old behavior from code as a BR or a non-goal (L327).
-Check each copied old screen behavior against the rule catalogs. A violation becomes a non-goal or a fix (L353).
+Check each copied old screen behavior against the rule catalogs. A violation becomes a non-goal or a fix (L353). Before you mark an existing screen state compliant, check every condition of the rule on that screen (L503).
 
 ### 3. Challenge the idea
 
@@ -85,7 +87,9 @@ Write the example map (Example Mapping):
   black-box cases. Before Ready, compute every number in an example against its rule; a wrong
   example becomes a wrong test. Plan a 429 acceptance case as QA black box; rateLimiter skips every request under NODE_ENV=test (L190).
   Before an AC names a status code for an existing field, read the route `validate(...)` status for it (L292).
-  Check each example against the unique keys of its table, and a float sum example in every addition order (L313).
+  Check each example setup against the unique keys of its table (L313).
+  Check each example setup against the state guards of the code before Ready (L528).
+  Check a float sum example in every addition order (L313).
   Trace each example input from its source through every rounding step before you claim a float bug (L315).
   For a queued action, an AC names 202 and the job status, never the service HTTP status (L358).
 - **Question:** each fact that nobody can answer yet → the question list.

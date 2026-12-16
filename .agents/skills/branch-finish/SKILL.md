@@ -64,7 +64,7 @@ A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 
 ## 2. Verify once on the final commit
 
-After merging the PR base, run typecheck and affected tests for every file changed by both branches (L151).
+After merging the PR base, run typecheck and affected tests for every file changed by both branches (L151). When a merge joins `AGENTS.md` changes of both sides, run `bun run check:workflow` before the push (L421).
 
 Run the full gate for each touched track once, on the final commit. This holds for every tier,
 Bug and Fast included. Reuse the `orchestrator` O7 integration output when every later commit

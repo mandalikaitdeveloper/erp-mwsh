@@ -15,8 +15,9 @@ it later.
 cover affected tests while working, the full gate once at the end, evidence reuse, and doc-only changes.
 
 - Affected backend tests: `bun run test <files>` from `apps/api` (L029).
-- Heavy steps (`test`, `arch`, `web`) compete for memory. Do not run them beside another agent's
-  gate on the same machine (`docs/ai-development-flow.md` §6.4).
+- Heavy steps (`test`, `arch`, `web`) compete for CPU and memory. Run the API gate and the shared
+  gate one after the other: `check:arch` times out when they overlap (L540). Do not run them beside
+  another agent's gate on the same machine (`docs/ai-development-flow.md` §6.4).
 
 ## Full gate (from the repo root; stop at the first failure and fix it)
 

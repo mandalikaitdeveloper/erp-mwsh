@@ -16,7 +16,7 @@ Each row of the module `Coverage` table has one status: `Clear` (with its source
 | C3 | Scope and non-goals | What is in, what is out, and why |
 | C4 | Rules and examples | Each rule (`BRn`) with at least one example (`ACn`), negative cases included |
 | C5 | Data, lifecycle, delete strategy | The entities, who owns them, the retention, and the delete strategy (D11). Posted records are never edited (S13) |
-| C6 | States and transitions | Each status, each allowed transition, and who can trigger it (D12) |
+| C6 | States and transitions | Each status, each allowed transition, and who can trigger it (D12). For a write that stores a master data value the user saw: what a change before submit does (L459) |
 | C7 | UX flow and list mode | The screens, the main path, the empty and error states, and the list mode per screen (`AGENTS.md` → Open decisions) |
 | C8 | Edge, failure, and abuse cases | Concurrency, repeats, wrong order, partial failure, and the `Abuse cases` rows (D14, S11) |
 | C9 | Integrations and background work | Google Sheets, S3 storage, the integration API, BullMQ jobs, and what happens when each fails (J01–J03) |
