@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download, Printer, Search } from "lucide-react";
 import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { Can } from "@/components/auth/can";
@@ -62,9 +62,12 @@ export function MaterialTab({ table, saveSlot }: Props) {
     const [saveOpen, setSaveOpen] = useState(false);
     // The dialog opens whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
     // attempt, never a new command (FS12). The state then outlives the attempt, so the result stays on screen after a commit.
-    if (saveSlot.attempt !== null && !saveOpen) setSaveOpen(true);
-    // The dialog opens whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
-    // attempt, never a new command (FS12). The state then outlives the attempt, so the result stays on screen after a commit.
+    const holdsAttempt = saveSlot.attempt !== null;
+    // The latch keeps the dialog open after a commit releases the attempt, so the result stays on screen until the user closes it.
+    useEffect(() => {
+        if (holdsAttempt) setSaveOpen(true);
+    }, [holdsAttempt]);
+    const dialogOpen = saveOpen || holdsAttempt;
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selection = useTableReportSelection({
         actor: user?.id ?? null,
@@ -157,7 +160,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                 />
             )}
             <MaterialSignOff period={period} />
-            {saveOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onClose={() => setSaveOpen(false)} />}
+            {dialogOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onClose={() => setSaveOpen(false)} />}
         </div>
     );
 }
