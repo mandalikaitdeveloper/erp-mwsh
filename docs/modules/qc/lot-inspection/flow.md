@@ -31,7 +31,7 @@ stateDiagram-v2
 | Counted | The next decision is a first decision: it needs cacat sampel or the tick (BR36). At or above Re it can only be a HOLD (BR39) |
 | Held | The stock does not move. The next decision needs a signed BA file (BR53). It is a later decision: "Sortir lot" or "Tolak seluruh lot" |
 | Sampled | The next decision is a later one: it reads the plan, Jumlah cacat, and recommendation of the first decision (BR44) |
-| After a correction of the decision that ended a HOLD | The lot is on HOLD again, with its BA files |
+| After a correction of a decision after a HOLD | While another later decision is active, the HOLD stays ended, and the rest is undecided. Without one, the lot is on HOLD again with its BA files (AC67) |
 | After a correction of the first decision | The next decision is a first decision again. A later decision that is still active keeps its link to the corrected one. A HOLD cannot be corrected before its later decisions (BR57) |
 | Koreksi Hitung | Refused while the lot has GOOD or REJECT from a decision, as today, and while it is on HOLD |
 
@@ -87,9 +87,10 @@ sequenceDiagram
     A->>S: delete the new photos
     A-->>W: error, the form keeps its entries
   else saved
-    A->>D: decision or HOLD with its BA number, plan, baris cacat, photos
+    A->>D: take the document numbers: BA HOLD, or one Goods Issue per sample
+    A->>D: decision or HOLD, plan, baris cacat, photos
     A->>D: for a decided result: stock posting, reject follow-up
-    A->>D: one Goods Issue with its posting per sample
+    A->>D: one Goods Issue per sample with its stock posting
     A->>D: lot with its quality status, audit event
     A->>D: COMMIT
     A-->>W: 201 with the Incoming
@@ -106,7 +107,10 @@ sequenceDiagram
 
 ## Locks and replays
 
-- The order stays PO → shipment (only `Terima Fisik`) → Incoming → lot → sampling standards. This change adds no lock.
+- The order stays PO → shipment (only `Terima Fisik`) → Incoming → lot → sampling standards → document numbers → warehouses → stock.
+- The document numbers are the only new part: BA HOLD and Goods Issue. Each prefix has its own transaction lock. A decision takes all its
+  numbers before the first stock posting, as the Goods Issue does today (`apps/api/src/modules/application/qc/issue/issue.service.ts:432`).
+  The other order is a deadlock: one writer holds the RM and waits for the number, the other one holds the number and waits for the RM.
 - The PO lock serializes two counts of one PO item, so the second one reads the remainder after the first one (AB4).
 - The upload and the delete of a BA file lock the lot of the HOLD. A decision at the same time waits, then reads the files (AB13, AB17).
 - The request hash covers every new field and each photo. The same key with other content answers 409
@@ -119,7 +123,7 @@ sequenceDiagram
 |---|---|---|
 | `qc/incoming` count | `purchase/internal` coverage | PO remainder of BR24, PO status |
 | `qc/incoming` count | `notifyAccounts` (`apps/api/src/lib/notification.ts`) | BR34. The recipients and the excluded actor are those of the payment bell (termin-tracking BR31) |
-| `qc/incoming` decision | the Goods Issue posting, moved into `qc/internal` | BR55: the decision and `qc/issue` use one writer. No service imports another feature service |
+| `qc/incoming` decision | the Goods Issue posting, moved into `qc/internal` | BR55: the decision and `qc/issue` use one writer. The caller gives it the document number. No service imports another feature service |
 | `qc/incoming` arrival room | the new shipment room of `purchase/internal` | BR27: the Incoming of a shipment accepts what the shipment save accepts |
 | `purchase/tracking` reads | counts, box lines, and typed reasons of the linked Incoming | BR28–BR33 |
 | `purchase/po` detail and photo link | baris cacat and photos of the decision | BR48 |
@@ -140,7 +144,7 @@ shipment is still on the way. Today `Terima Fisik` refuses a PO with that status
 
 ## Deploy
 
-1. Run both migrations, then restart the API and the web app.
+1. Stop the API, run the migrations, then start the new API and the web app. The old code does not write the quality status of a lot.
 2. A lot that waits for its count opens the new form (BR43).
 3. A lot with a decision from before the release and an undecided rest asks for the cacat sampel at its next decision. The
    sample follows from the undecided quantity (A15).

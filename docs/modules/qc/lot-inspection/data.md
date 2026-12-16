@@ -29,7 +29,7 @@ erDiagram
 | `QCCount` | new columns | Opened boxes, the minimum at that moment, the reason for fewer boxes. All three are empty on a count from before the release | BR2, BR9, BR10, BR43 |
 | `QCCountBoxLine` | new | One baris isi: position, Isi per box, Jumlah box fisik, contents of its box sisa (empty without one) | BR1, BR5, BR13 |
 | `QCCountBoxFinding` | new | One baris temuan: number of boxes and contents. In a `KG` lot it is one weighed box, with its T and the mark "box sisa" | BR3, BR16–BR19 |
-| `QCDecision` | new columns | Jumlah cacat, the recommendation, the typed reason against it, and the link from a later decision to the decision with the cacat sampel. Also its result (decided or HOLD) and the number of its BA HOLD | BR36, BR37, BR39–BR41, BR44, BR49, BR51 |
+| `QCDecision` | new columns | Jumlah cacat, the recommendation, the typed reason against it, and the link from a later decision to the decision with the cacat sampel. Also its result (decided or HOLD). A HOLD also stores its held quantity and the number of its BA HOLD | BR36, BR37, BR39–BR41, BR44, BR49, BR51 |
 | `QCLot` | new column | `quality_status`: HOLD, RELEASE, REJECT, or empty ([lot-release BR6](../lot-release/README.md#stock-in-gudang-qc)) | BR50 |
 | `QCAttachment` | changed | A third owner: the decision of a HOLD. The new document type names the signed BA | BR52, BR53 |
 | `QCIssue` | new column | An optional link to the decision that made it | BR54, BR55 |
@@ -62,6 +62,7 @@ in `purchase_receipt_quantity_corrections.over_receipt_reason`, and the count re
 | Jumlah cacat | stored, also derivable from the cacat sampel | The value 0 says that QC ticked "Tidak ada cacat". Empty says that the decision has no own sample |
 | Recommendation | stored | BR41: a later change of the standard must not change it |
 | HOLD of a lot | stored as `quality_status` by each decision and each correction, under the lot lock | The `Penyerahan` list filters and pages by it. The CHECK of I13 ties it to the quantities |
+| Held quantity | stored on the HOLD | The BA is a signed document. A later count must not change its quantity, also after a correction of the HOLD. A lot without a sampling plan has no other stored quantity |
 | Remaining GOOD and REJECT limits, flags, shippable quantity | derived at the read | They change with each later document |
 
 ## Invariants
@@ -78,7 +79,7 @@ in `purchase_receipt_quantity_corrections.over_receipt_reason`, and the count re
 | I8 | A baris cacat has a number above 0 and a reason that is not blank (BR45) | CHECK on `qc_decision_defects`, unique (decision, position) | none |
 | I9 | A photo is JPEG, PNG, or WebP, from 1 byte to 10 MiB | CHECK on `qc_decision_defect_photos`, unique (baris cacat, position) | none |
 | I10 | Count lines, findings, baris cacat, and photos never change (BR13, BR41, S13) | One trigger function refuses UPDATE and DELETE on the four new tables, as `qc_decision_sampling_plans_frozen_guard` does | none |
-| I12 | A HOLD has no quantity and has a BA number. A decided result has a quantity above 0 and no BA number. A HOLD without the recommendation HOLD has a typed reason (BR39, BR49, BR51) | Changed CHECK `qc_decisions_quantity_check`, new CHECK for the reason, unique BA number | `DECIDED`, no BA number |
+| I12 | A HOLD has no GOOD or REJECT, a held quantity above 0, and a BA number. A decided result has GOOD or REJECT above 0, no held quantity, and no BA number. A HOLD without the recommendation HOLD has a typed reason (BR39, BR49, BR51) | Changed CHECK `qc_decisions_quantity_check`, new CHECK for the reason, unique BA number | `DECIDED`, no BA number, no held quantity |
 | I13 | HOLD needs an undecided quantity. REJECT needs that the whole counted quantity is REJECT. RELEASE needs a quantity that is neither undecided nor REJECT | CHECK on `qc_lots` | Filled by the migration from the active decisions |
 | I14 | A BA file belongs to a decision, and a decision has no other file type | Changed CHECKs `qc_attachments_owner_check` and `qc_attachments_document_type_owner_check` | unchanged |
 | I11 | A notification has exactly the source of its type: a payment or a count | CHECK on `notifications`. Unique (account, count) stops a second row for one count | `PO_PAYMENT_RECORDED` with its payment |
@@ -89,7 +90,7 @@ Invariants without a database constraint. Each one is checked by the only writer
 - A new count has one or more baris isi. A new baris cacat has one or more photos. The rows are written in the same
   transaction as their parent and never change after it.
 - A BA file belongs to a HOLD, with at most 5 active files. After a later decision of the lot, it cannot be deleted (BR52, BR53). An
-  upload, a delete, and a decision all lock the lot.
+  upload, a delete, and a decision all lock the lot. The version of the lot is also the version of these files.
 - The samples of a decision are at most its GOOD (BR55). They are written in the transaction of the decision.
 - A lot has at most one active decision with its own Jumlah cacat (BR44). A correction lives in another table, so
   no unique index can see it.
@@ -115,7 +116,7 @@ reads call the same functions. They calculate with exact decimals, never with fl
 | Start values of a decision (BR38) | REJECT = sum of the baris cacat − REJECT of the active decisions, from 0 up to the undecided quantity. GOOD = undecided quantity − REJECT (AC49) |
 | Against "Terima" (BR40) | Total GOOD > lot quantity − sum of the baris cacat, or the whole lot is rejected |
 | Against "HOLD" (BR40) | Total GOOD > 0 |
-| Open HOLD | The newest active decision of the lot is a HOLD. The next active decision ends it (BR53) |
+| Open HOLD | The newest active decision of the lot is a HOLD. Any later active decision ends it (BR53, AC67) |
 | Quality status | Open HOLD: `HOLD`. Else the whole counted quantity is REJECT: `REJECT`. Else GOOD was decided: `RELEASE`. Else empty |
 
 ## Purchasing quantities
@@ -159,8 +160,7 @@ Both are data-preserving. The only update fills `quality_status` of the lots tha
 2. `<timestamp>_qc_lot_inspection`: the new enums, the new columns, the four tables, the changed CHECKs (I1, I2,
    I5, I7, I11–I14), the foreign keys, the indexes, and the trigger of I10.
 
-Between the migration and the restart, the old code still writes counts and decisions. The changed CHECKs accept
-its rows.
+The API is stopped during the migrations ([flow.md](flow.md#deploy)), because the old code does not write `quality_status`.
 
 Indexes: each foreign key of the four tables is the first column of its unique key. `qc_decisions` and `notifications`
 get an index on their new link.

@@ -18,7 +18,7 @@ The count, the decision, HOLD, the BA HOLD, and the samples belong to [lot-inspe
   labels outside the system.
 - Who: QC staff, the RM and FG warehouse staff, and the planner who reads the RM stock.
 - Outcome: only checked goods reach the RM or FG warehouse, with the net quantity. QC prints its documents from the lot.
-- Success signal: AC1–AC25 pass. No stock of a new incoming reaches RM or FG without a `Penyerahan`.
+- Success signal: AC1–AC27 pass. No stock of a new incoming reaches RM or FG without a `Penyerahan`.
 - Non-goals: an exit for REJECT goods (return to the supplier, disposal), an approval by the receiver, a label printer
   connection, and the items of `staging` (PO and QC on items).
 - Affected data: stock of `QC_INCOMING` warehouses, the lots, the dormant handover tables, the forecast column "Di QC".
@@ -112,7 +112,7 @@ Out of scope: `Problem and impact` → Non-goals.
 | BR5 | At the release, each received lot without an active decision moves: its quantity leaves the RM or FG warehouse and becomes HOLD in Gudang QC. A lot with an active decision finishes the direct flow. An incoming that is not received yet uses BR1–BR4 | user 2026-12-16 ("hanya jika sudah dicek, jika belum ikut alur baru"; A2) | service | planned |
 | BR6 | A lot has the status HOLD (S2 BR39, BR49), RELEASE (GOOD above 0 and no open HOLD), or REJECT (the whole lot is rejected). Another lot has no status yet | user 2026-12-16 | service, page | planned |
 | BR21 | "Di QC" counts a lot in every month in which it is in Gudang QC, also in a month without a posting | follows BR4; the gap in Codebase findings | forecast read | planned |
-| BR22 | A lot of BR5 whose warehouse holds less than its quantity does not move. It finishes the direct flow, and the release gives a list of these lots | user 2026-12-16 ("tetap alur lama") | release step | planned |
+| BR22 | A lot of BR5 does not move when its warehouse holds less than its quantity, or when its Kertas Tester has another paired FG than at the receipt. It finishes the direct flow, also when the stock comes back later. The release gives a list of these lots | user 2026-12-16 ("tetap alur lama"); changed pair: design review r2 (F23), the same treatment | release step | planned |
 
 ### Documents
 
@@ -166,13 +166,15 @@ The lot of S2 AC42 is BOX PARFUM, 1.000 Pcs, n unit 80, Ac 7, Re 8.
 | AC18 | BR18 | Given the document of AC16, then its print shows the number, the date, the lot, 982, the warehouse, and the boxes QC and Penerima | Penyerahan | FE UI test + QA black box |
 | AC19 | BR19 | Given the document of AC16, when Kepala QC reverses it with a reason, then Gudang QC holds GOOD 982 and the RM warehouse 0. A second reversal is refused | Penyerahan | API test |
 | AC20 | BR19 | Given the document of AC16 and an RM warehouse that holds 900 now, when Kepala QC reverses it, then it is refused, and no stock moves | Penyerahan | API test |
-| AC21 | BR20 | Given the document of AC16, when QC corrects the count or the decision, then it is refused with the number of the document. After the reversal, the correction works | Incoming | API test |
+| AC21 | BR20 | Given the document of AC16, when QC corrects the count or the decision, then it is refused with the number of the document. After the reversal and the reversal of the samples 15, the decision can be corrected. After that, the count can be corrected | Incoming | API test |
 | AC22 | BR3 | Given the lot of AC3, when a request hands over its REJECT 3, then it is refused | Penyerahan | API test |
 | AC23 | BR5 | Given a lot of 500 that was received before the release and has no decision, when the release step runs, then the RM warehouse loses 500, Gudang QC holds HOLD 500, and the PO Open quantity does not change. A second run moves nothing | Incoming | API test |
-| AC24 | BR22 | Given the lot of AC23 and an RM warehouse that holds 300, when the release step runs, then no stock moves, and the list names the lot. QC finishes it in the direct flow | Incoming | API test |
+| AC24 | BR22 | Given the lot of AC23 and an RM warehouse that holds 300, when the release step runs, then no stock moves, and the list names the lot. QC finishes it in the direct flow. A second run, with 600 in that warehouse, does not move it either | Incoming | API test |
 | AC25 | BR21 | Given the lot of AC3 decided in December 2026 without a later posting, then "Di QC" in January 2027 is 997 | RM Recommendation | API test |
+| AC26 | BR22 | Given a Kertas Tester lot of 100 that was received into an FG warehouse as FG A before the release, and its RM is paired with FG B now, when the release step runs, then no stock moves, and the list names the lot with this reason | Incoming | API test |
+| AC27 | BR4 | Given a Kertas Tester with a lot of 100 for an FG warehouse in Gudang QC, and an old direct lot of 100 in an RM warehouse, then its "Di QC" is 100 | RM Recommendation | API test |
 
-QA scope: report needed: black box AC1–AC25, white box BR1–BR22.
+QA scope: report needed: black box AC1–AC27, white box BR1–BR22.
 
 ## Abuse cases
 
@@ -201,7 +203,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | Documents | No endpoint and no stored file: the web app prints from the Incoming detail | BR7–BR11 |
 | Delete strategy | Never deleted; one reversal | D11, S13 |
 | Scope | PO category `read` key per lot: lists filter, writes answer 403 | S05 |
-| Release step | A script with a read-only first run, not a migration: it must post through the ledger and can skip lots | BR5, BR22 |
+| Release step | A script with a read-only first run, not a migration: it must post through the ledger and can skip lots. Its result per lot is stored once | BR5, BR22 |
 | Month end | "Di QC" reads the newest balance up to the month | BR21 |
 | Background job | None: a document has at most 50 lots | J02 |
 
@@ -212,7 +214,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | C1 | Problem and outcome | Clear | user 2026-12-16 |
 | C2 | Actors, permissions, scope | Clear | key names from `staging`; A9 |
 | C3 | Scope and non-goals | Clear | the exit for REJECT is a non-goal (user 2026-12-16) |
-| C4 | Rules and examples | Clear | BR1–BR22, AC1–AC25; A1–A9 confirmed |
+| C4 | Rules and examples | Clear | BR1–BR22, AC1–AC27; A1–A9 confirmed |
 | C5 | Data, lifecycle, delete strategy | Clear | a `Penyerahan` is never deleted, only reversed (BR19) |
 | C6 | States and transitions | Clear | BR5, BR6, BR19, BR20, BR22 |
 | C7 | UX flow and list mode | Clear | paged list, dialog form (user 2026-12-16) |
@@ -221,7 +223,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | C10 | Non-functional, privacy, compliance | Clear | label 2,5 × 2,5 cm (A5); no personal data on the prints except staff names |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; rules replaced in BR1, BR3, BR4 |
 | C12 | Terminology | Clear | Terms |
-| C13 | Completion signal | Clear | AC1–AC25 |
+| C13 | Completion signal | Clear | AC1–AC27 |
 
 ## Clarifications
 
@@ -286,6 +288,7 @@ User, 2026-12-16 (Indonesian, as written):
 Ready: 2026-12-16, Kujangga (SA), with 22 rules, 25 examples, and no open assumption. The user confirmed A1–A9 and S2 A12–A15 one by one ("oke buat
 seperti itu"). The design is in `ui.md`, `api.md`, `data.md`, and
 `flow.md`. Next: the DESIGN review, and one plan for S2 and S3.
+The design review r2 added AC26 and AC27, and the case of a changed paired FG to BR22.
 
 ## Open questions
 

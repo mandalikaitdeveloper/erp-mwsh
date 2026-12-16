@@ -45,7 +45,8 @@ sequenceDiagram
   end
 ```
 
-- The lock order stays PO → Incoming → lot → warehouse → stock. A `Penyerahan` takes no PO lock, because the PO does not change.
+- The lock order is PO → Incoming → lot → document number → warehouse → stock, as in [lot-inspection](../lot-inspection/flow.md#locks-and-replays).
+  A `Penyerahan` takes no PO lock, because the PO does not change.
 - A Goods Issue, a correction, and a second `Penyerahan` of the same lot wait for the lot lock. They then read the new balance (AB2, AB6, AB8).
 - The reversal locks the document, then the same rows. It posts the stored FG back for an FG line (BR19).
 - The status of the Incoming does not change. It is complete when every lot is decided, as today.
@@ -55,24 +56,29 @@ sequenceDiagram
 Each correction of a lot (receive, count, decision) first checks that the handed over quantity is 0 (BR20). The present check of a decision correction compares only the GOOD balance
 (`incoming.service.ts:1713`). With two decisions it would let one of them through.
 
+A reversal removes only this refusal. The other ones stay: samples block the correction of their decision, and an active decision blocks the
+correction of the count. QC works back in that order (AC21).
+
 ## Release step
 
-One script moves the lots of BR5. It is not a migration and not a job. The operator runs it once, after the deploy.
+One script moves the lots of BR5. It is not a migration and not a job. The operator runs it after the deploy.
 
-1. Without an option it only reads: the lots that would move, the lots with too little stock (BR22), and old GOOD lots in Gudang QC
+1. Without an option it only reads: the lots that would move, the lots that stay (BR22), and old GOOD lots in Gudang QC
    without a destination.
 2. With the option to apply, it moves each lot in its own transaction, under the locks of a decision. It reads the decision again under the lock.
-3. For each lot: GOOD out of the destination, HOLD into Gudang QC, `stock_place` to Gudang QC, and an audit event. For an FG destination, the paired FG
-   leaves, and the RM arrives. The PO does not change.
-4. A lot with too little stock, or in a warehouse under stock opname, is skipped and listed. A second run takes only the lots that are still in their
-   destination (AC23, AC24).
+3. For each lot: GOOD out of the destination, HOLD into Gudang QC, `stock_place` to Gudang QC, and an audit event. For an FG destination, the FG
+   of the receipt leaves, and the RM arrives. The stock movement of the receipt item names this FG. The PO does not change.
+4. A lot stays in the direct flow when its warehouse holds too little, or when its RM now has another paired FG than the one of the receipt (BR22).
+   The audit event stores this result too. A lot with such an event is final, so a later run never moves it (AC24, AC26).
+5. A lot in a warehouse under stock opname is only listed, without an event. A run after the stock opname takes it.
 
 A lot that QC decides before the script runs stays in the direct flow.
 
 ## Deploy
 
 1. Deploy together with the quality slice of lot-inspection (README → Codebase findings, W4).
-2. Run the migrations, then restart the API and the web app. New `Terima Fisik` go to Gudang QC from here on.
+2. Stop the API, run the migrations, then start the new API and the web app. New `Terima Fisik` go to Gudang QC from here on. An old API that
+   still runs cannot save a `Terima Fisik` after the migration: it knows no `stock_place`, so the save fails as a whole.
 3. An administrator gives the three new keys to the roles.
 4. Read the output of the release step with the user. Then apply it.
 

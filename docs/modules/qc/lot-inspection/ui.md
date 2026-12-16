@@ -196,11 +196,11 @@ Belum diputuskan 1.000 | Lot Berikutnya | Tutup @muted
 | Cacat sampel of a later decision | the lines of the first decision, read-only | – | same | AC49 |
 | Tidak ada cacat (checkbox) | shows without a line (D9) | on: GOOD = the undecided quantity, REJECT = 0 | same | AC50 |
 | Rekomendasi | "Rekomendasi: Terima" (green) or "Rekomendasi: HOLD" (red), with an icon, the numbers, and the text of BR37 | – | same | AC43 |
-| Hasil pemeriksaan | radio "Terima" and "Tahan lot (HOLD)". At or above Re only HOLD is possible, so the form shows text instead of the radio. HOLD hides GOOD, REJECT, and the samples. Below Re, or without a plan, it needs "Alasan Menahan Lot" | – | same | AC45, AC59 |
+| Hasil pemeriksaan | radio "Terima" and "Tahan lot (HOLD)". In the first decision at or above Re only HOLD is possible, so the form shows text instead of the radio. A later decision has no such limit: once a HOLD has ended, the rest is decided as GOOD and REJECT, and HOLD stays a choice. HOLD hides GOOD, REJECT, and the samples. Below Re, or without a plan, it needs "Alasan Menahan Lot" | – | same | AC45, AC59 |
 | Tahan Lot (primary for HOLD) | the cacat sampel, photos, reason, plan key, versions, `idempotency_key` | `POST /api/app/qc/incoming/:slug/decisions` with the result HOLD. Then the lot shows its HOLD state (D12) | same | AC45, AC59 |
 | HOLD state: Unduh BA | BA number, the content of BR51 | BA print in the print window | `qc:incoming:read` | AC61 |
 | HOLD state: Unggah BA | the files with name and size; "Hapus" with a reason until a later decision | → Unggah BA dialog | `qc:incoming:decide` + PO category `read` key | AC62 |
-| HOLD state: Tindakan untuk lot ini | radio "Sortir lot", "Tolak seluruh lot". Off until a BA file exists, with the hint "Unggah BA yang sudah ditandatangani dulu." | "Tolak seluruh lot" fills GOOD 0 and REJECT = the undecided quantity. "Sortir lot" opens Cacat sortir and empty quantities | same | AC45, AC46, AC62 |
+| HOLD state: Tindakan untuk lot ini | radio "Sortir lot", "Tolak seluruh lot". Off until a BA file exists, with the hint "Unggah BA yang sudah ditandatangani dulu." | "Tolak seluruh lot" fills GOOD 0 and REJECT = the undecided quantity. "Sortir lot" opens Cacat sortir and empty quantities. When a part of the lot is GOOD already, the second option is "Tolak sisa lot". It fills the same quantities, but it also opens Cacat sortir, because BR47 then needs baris cacat | same | AC45, AC46, AC62, AC66 |
 | Cacat sortir | lines as Cacat sampel; shows for "Sortir lot" or after "Tambah Cacat Sortir" | Tambah Cacat Sortir | same | AC53 |
 | GOOD, REJECT | filled by BR38 until QC types. A later decision starts with the baris cacat that no active decision has rejected yet ([data.md](data.md#calculation-rules)). The undecided rest is in the footer | – | same | AC44–AC50 |
 | Alasan Berbeda dari Rekomendasi | shows when BR40 needs it | – | same | AC46, AC49 |
@@ -214,13 +214,13 @@ One HOLD. The dialog opens from the decision dialog, the menu "Dokumen", and the
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Title and data | "Unggah BA BAH-202612-00001", item, lot, quantity | – | `qc:incoming:decide` + PO category `read` key | AC62 |
+| Title and data | "Unggah BA BAH-202612-00001", item, lot, held quantity | – | `qc:incoming:decide` + PO category `read` key | AC62 |
 | File | PDF, JPEG, PNG, or WebP, at most 10 MB; "2 dari 5 file" | Pilih File; a photo from the phone is possible | same | AC62 |
 | Unggah (primary) | – | `POST /api/app/qc/attachment/DECISION/:decisionSlug`, one request per file | same | AC62 |
 
 ### BA HOLD print
 
-The existing document print (A4), status "HOLD". It shows the fields of BR51 and one row per baris cacat. The signature boxes are QC, Kepala QC,
+The existing document print (A4), status "HOLD". It shows the fields of BR51, with the quantity that the HOLD stored, and one row per baris cacat. The signature boxes are QC, Kepala QC,
 and Purchasing. A corrected HOLD has the watermark "DIBATALKAN".
 
 ### Goods Issue dialog `/qc/issue` — delta
@@ -341,12 +341,14 @@ Rules for all four:
 
 Uncertain save:
 
-- The open dialog owns the attempt: the key, the payload, and the files do not change while the result is unknown.
-- A refusal of "Kirim Ulang" does not prove that the first save failed, because the server checks the form data before it looks for
-  the first result. The dialog then loads the Incoming again. With the count or decision of this attempt, it shows the saved
-  state. Without it, the fields open again with their entries.
-- Leaving asks "Tutup tanpa kepastian?" instead of D5. The dialog then drops the attempt, and the page loads the Incoming again. A
-  new entry has a new key, and the changed version of the lot stops a double save.
+- The page owns the attempt, not the dialog: the key, the payload, and the files stay unchanged while the result is unknown, also
+  after the dialog closes (FS12, L472). The rules are those of the decision today ([sampling-standard](../sampling-standard/ui.md#states)).
+- Only the answer to "Kirim Ulang" ends the uncertainty: the first result, or a refusal that the server gives only after its replay
+  check. Any other refusal keeps the attempt. "Periksa Data" loads the Incoming again, but a missing count or decision proves nothing:
+  the first request can still wait for a lock.
+- Leaving asks "Tutup tanpa memastikan status?" instead of D5. The page then shows the `Alert` "Status penyimpanan belum pasti" with
+  "Periksa Data" and "Kirim Ulang". A new open of the dialog shows the same attempt, read-only. The other write dialogs of the
+  Incoming stay closed until the result is known.
 
 ## Accessibility
 

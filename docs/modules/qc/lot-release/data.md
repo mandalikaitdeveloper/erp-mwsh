@@ -28,6 +28,7 @@ erDiagram
 | Enum | Values | Change |
 |---|---|---|
 | `QCLotStockPlace` | `QC_WAREHOUSE`, `DESTINATION` | new |
+| `QCAuditEventType` | adds `LOT_PLACE_DECIDED` | new value: the release step moved the lot, or the lot stays in the direct flow, with the reason |
 | `QCHandoverStatus` | in use: `RECEIVED`, `REVERSED` | no change. The screens say "Diserahkan" and "Dibatalkan" |
 
 `QCIncomingCoverageRule` does not change. New incomings stay `DIRECT`, so the PO Open quantity falls at `Terima Fisik` (BR2). From this change on, the
@@ -76,10 +77,13 @@ For an FG warehouse, the last step posts the paired FG there. Gudang QC always h
 | Read | Change | Rule |
 |---|---|---|
 | "Di QC" per RM (`loadQcRmStock`) | The newest row up to the read month per RM, QC warehouse, and condition. Today: the exact month only | BR21 |
-| Kertas Tester in QC (`loadQcFgLotStock`) | The same newest row. The kind comes from the Incoming item, because a new incoming has none (`incoming.service.ts:444`) | BR4, handover-to-fg BR11 |
+| Kertas Tester in QC (`loadQcFgLotStock`) | The same newest row. It subtracts only the lots for an RM warehouse whose stock is in Gudang QC (`stock_place`). An old direct lot is not in that balance, so it must not lower it (AC27). The kind comes from the Incoming item, because a new incoming has none (`incoming.service.ts:444`) | BR4, handover-to-fg BR11 |
 | Forecast Open PO | none: it subtracts the not counted quantity for `COUNT` incomings only (`purchase.coverage.shared.ts:39`) | BR2 |
 | Operational RM stock | none: it leaves QC warehouses out | BR4 |
 | Lot list | one query for the page, with the newest decision of each lot for the order, and one for its count. A partial index on `quality_status` covers only the lots that are in Gudang QC now | BR13, D09 |
+
+Known limit, unchanged from handover-to-fg BR11: a Kertas Tester lot for an RM warehouse is a setup mistake. The read subtracts its present quantity, also for a
+past month. After its `Penyerahan`, a past month counts it as FG. Without such a lot, a past month does not change.
 
 Known limit: the RM stock list shows the rows of one month for every warehouse (`apps/api/src/modules/application/inventory/rm/stock/stock.service.ts:263`). Gudang QC
 has no stock opname, so a waiting lot leaves that list in a month without a posting. Its lot, "Di QC", and the `Penyerahan` list stay correct.
@@ -92,8 +96,8 @@ A `Penyerahan` is never deleted or changed. A reversal is the only change. Forei
 
 One data-preserving migration, `<timestamp>_qc_lot_release`:
 
-1. Add the enum and `stock_place`. Fill `DESTINATION` for the received lots of `DIRECT` incomings, and `QC_WAREHOUSE` for all others. Then make it
-   required, without a default.
+1. Add the enum, the audit event value, and `stock_place`. Fill `DESTINATION` for the received lots of `DIRECT` incomings, and `QC_WAREHOUSE` for all others. Then make it
+   required, without a default: each writer must name the place. The API is stopped during the migration ([flow.md](flow.md#deploy)).
 2. Change the CHECK of I3, and add the CHECK of I6 and the index of the lot list.
 
 The move of unchecked lots (BR5) is not in the migration. It posts stock through the ledger, so it is a separate step

@@ -30,7 +30,7 @@ the `Penyerahan`, the SPK, the quality report, and the Label QC.
 - Who has it: QC staff, RM warehouse staff, Purchasing staff.
 - Outcome: each count shows its boxes and findings; the stock equals the counted goods;
   Purchasing sees the actual condition; each decision keeps its defects with a reason and a photo.
-- Success signal: AC1–AC65 pass.
+- Success signal: AC1–AC67 pass.
 - Non-goals: defect classes and special-level tests (phase 2, DEC10); a list of defect types and a
   report per type (DEC18); a unit conversion from roll to
   PCS (user 2026-12-16: later); boxes with mixed items; a projection of findings to unopened
@@ -409,9 +409,11 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 | AC62 | BR52, BR53 | Given the HOLD of AC45 without a file, when QC sorts or rejects, then the save is refused. A `.docx` file is refused. After one PDF, the save works. A delete of that PDF is then refused | Incoming | API test + FE UI test |
 | AC63 | BR54, BR55 | Given the lot of AC44, when QC adds the samples QC 5 and Prodev 10, then the save makes two Goods Issues, and GOOD is 997 − 15 = 982. Samples of 998 show an error, and nothing is saved | Incoming | API test + FE UI test |
 | AC64 | BR56 | Given the Goods Issue screen, when QC chooses the purpose "Prodev" and a loan of 10, then it is saved, and its return works as today | Goods Issue | API test |
-| AC65 | BR57 | Given the HOLD of AC45 without a later decision, when QC corrects it with a reason, then 1.000 is undecided, and the BA shows "Dibatalkan". After a sort, the correction of the HOLD is refused | Incoming | API test |
+| AC65 | BR57 | Given the HOLD of AC45 without a later decision, when QC corrects it with a reason, then 1.000 is undecided, and the BA shows "Dibatalkan" with its old quantity 1.000, also after a new count of 990. After a sort, the correction of the HOLD is refused | Incoming | API test |
+| AC66 | BR47, BR49, BR53 | Given a lot of 1.000 with GOOD 600 and no defects, and a HOLD of the rest, then the BA shows 400. After its upload, REJECT 400 without cacat sortir is refused. With cacat sortir of 400 it is saved | Incoming | API test + FE UI test |
+| AC67 | BR53, BR57 | Given the HOLD of AC45 with its BA, then REJECT 9, then REJECT 991, when QC corrects REJECT 9, then 9 is undecided, the lot is not on HOLD, and the next decision needs no new BA. When QC also corrects REJECT 991, the lot is on HOLD again | Incoming | API test |
 
-QA scope: report needed: black box AC1–AC65, white box BR1–BR57.
+QA scope: report needed: black box AC1–AC67, white box BR1–BR57.
 
 ## Abuse cases
 
@@ -458,7 +460,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | Breaking contract | Count, decision, and notification change together with the web app. An open old tab must reload; it saves nothing wrong | H06 |
 | Background job | None: all writes are short | J02 |
 | HOLD storage | A HOLD is a decision with the result HOLD and no quantity. It reuses the sampling plan, the baris cacat, the photos, and the correction. An own table would copy all four | BR39, BR41 |
-| BA files | The QC attachments with a new owner. Upload, download, delete with a reason, and replay exist there | BR52, S19 |
+| BA files | The QC attachments with a new owner. Upload, download, delete with a reason, and replay exist there. The version of the lot protects them, because a decision has no version | BR52, S19, D14 |
 | Samples | Goods Issues made in the decision transaction, with one shared writer in `qc/internal` | BR55, A02 |
 | Lot status | Stored on the lot, because the `Penyerahan` list filters and pages by it. A CHECK ties it to the quantities | D12, lot-release BR6, BR13 |
 
@@ -469,7 +471,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | C1 | Problem and outcome | Clear | user 2026-12-15, 2026-12-16 |
 | C2 | Actors, permissions, scope | Clear | existing keys; A3 for the bell |
 | C3 | Scope and non-goals | Clear | A9 (two slices), A10 (worklist), DEC18 (defect types) |
-| C4 | Rules and examples | Clear | BR1–BR57, AC1–AC65. A11 is an assumption; A12–A15 are confirmed |
+| C4 | Rules and examples | Clear | BR1–BR57, AC1–AC67. A11 is an assumption; A12–A15 are confirmed |
 | C5 | Data, lifecycle, delete strategy | Clear | posted counts and decisions never change (BR13, BR41, S13) |
 | C6 | States and transitions | Clear | HOLD starts and ends by BR39, BR49, BR53, BR57; A4 (Open quantity 0 through a surplus), A8 (second decision); the plan of a lot stays bound to what QC saw (simplify BR14) |
 | C7 | UX flow and list mode | Clear | user 2026-12-15 (form); no new list screen, the existing lists keep their mode |
@@ -478,7 +480,7 @@ ARC decided these rows from the rules, the code, and the rule catalog. All are p
 | C10 | Non-functional, privacy, compliance | Clear | one lot per count and per decision (`api.md`); photos show goods, lose their place data, and open through a short-lived link; no new export; photo limits: `api.md` |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; the replaced rules table |
 | C12 | Terminology | Clear | Terms |
-| C13 | Completion signal | Clear | AC1–AC65 |
+| C13 | Completion signal | Clear | AC1–AC67 |
 
 ## Clarifications
 
@@ -625,6 +627,7 @@ Ready: 2026-12-16, Kujangga (SA), with 48 rules, 54 examples, and no open assump
 Reopened: 2026-12-16, for BR37, BR39, BR40, and BR49–BR57 (additional request).
 Ready: 2026-12-16, Kujangga (SA), for the reopened rules, with 57 rules, 65 examples, and the assumption A11. The user confirmed A12–A15 one by
 one. See [lot-release](../lot-release/README.md#ready).
+The design review r2 added AC66 (an example of BR47) and AC67 (an example of BR53).
 
 ### Continue in another session
 
