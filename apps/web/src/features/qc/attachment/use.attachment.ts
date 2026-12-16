@@ -11,6 +11,8 @@ import * as attachmentService from "./attachment.service";
 const OWNER_KEYS: Record<QCAttachmentOwnerTypeDTO, (slug: string) => QueryKey[]> = {
   INCOMING: (slug) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)],
   ISSUE: (slug) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug)],
+  // The slug names the HOLD, and its Incoming is not known here.
+  DECISION: () => [qcIncomingKeys.lists(), qcIncomingKeys.details()],
 };
 
 // The hook arguments (ownerType, ownerSlug) set the request path. The hook owns idempotency_key

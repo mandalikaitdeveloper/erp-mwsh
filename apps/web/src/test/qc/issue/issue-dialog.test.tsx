@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
@@ -9,6 +9,7 @@ vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
 
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
+import * as issueService from "@/features/qc/issue/issue.service";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { getDefaultStore } from "jotai";
@@ -102,7 +103,7 @@ describe("IssueDialog", () => {
 
         fireEvent.click(screen.getByRole("combobox", { name: "Kondisi" }));
 
-        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "HOLD"]);
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "Belum diputuskan"]);
     });
 
     // Review r1 F2: a new lot row starts on the condition that has a free balance.
@@ -117,13 +118,41 @@ describe("IssueDialog", () => {
 
     it.each([
         { free_good_qty: 60, hold_qty: 0, expected: "GOOD" },
-        { free_good_qty: 0, hold_qty: 40, expected: "HOLD" },
-        { free_good_qty: 60, hold_qty: 40, expected: "HOLD" },
-        { free_good_qty: 0, hold_qty: 0, expected: "HOLD" },
+        { free_good_qty: 0, hold_qty: 40, expected: "Belum diputuskan" },
+        { free_good_qty: 60, hold_qty: 40, expected: "Belum diputuskan" },
+        { free_good_qty: 0, hold_qty: 0, expected: "Belum diputuskan" },
     ])("starts a lot row with free GOOD $free_good_qty and HOLD $hold_qty on $expected", async ({ free_good_qty, hold_qty, expected }) => {
         await openWith(withBalance(free_good_qty, hold_qty));
 
         expect(conditionTrigger().textContent).toContain(expected);
-        expect(screen.getByText(new RegExp(`tersedia ${expected}`))).toBeTruthy();
+        expect(screen.getByText(new RegExp(`tersedia ${expected === "GOOD" ? free_good_qty : hold_qty} KG`))).toBeTruthy();
+    });
+
+    it("BR50: an undecided quantity is Belum diputuskan, and only a lot on HOLD says HOLD", async () => {
+        const undecided = withBalance(60, 40);
+        await openWith(undecided);
+        expect(screen.getByText(/^Belum diputuskan 40 · GOOD bebas 60/)).toBeTruthy();
+        expect(screen.queryByText(/HOLD/)).toBeNull();
+        cleanup();
+        await openWith(ResponseQCIncomingSchema.parse({
+            ...undecided,
+            items: undecided.items!.map((item) => ({ ...item, lots: item.lots.map((lot) => ({ ...lot, quality_status: "HOLD" })) })),
+        }));
+        expect(screen.getByText(/^HOLD 40 · GOOD bebas 60/)).toBeTruthy();
+    });
+
+    it("AC64: a loan of 10 with the purpose Prodev is sent", async () => {
+        vi.mocked(issueService.create).mockRejectedValue(new Error("the request is enough here"));
+        await openWith(counted);
+        fireEvent.click(screen.getByRole("combobox", { name: "Tujuan" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Prodev" }));
+        fireEvent.change(screen.getByLabelText("Penerima"), { target: { value: "Rina" } });
+        fireEvent.change(screen.getByLabelText("Lokasi penguasaan barang"), { target: { value: "Lab Prodev" } });
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "10" } });
+        fireEvent.click(postButton());
+        await waitFor(() => expect(issueService.create).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(issueService.create).mock.calls[0]![0]).toMatchObject({
+            type: "LOAN", purpose: "PRODEV", recipient_name: "Rina", items: [{ lot_slug: "lot-1", source_condition: "GOOD", qty: 10 }],
+        });
     });
 });

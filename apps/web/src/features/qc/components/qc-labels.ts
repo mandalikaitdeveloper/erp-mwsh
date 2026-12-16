@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { QCAttachmentDocumentType } from "@erp/shared/enums";
 import type { QCSamplingPlanNotApplicableDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type {
@@ -57,6 +58,7 @@ export const ISSUE_PURPOSE: Record<QCIssuePurposeDTO, string> = {
   SAMPLING: "Sampling",
   CUSTOMS: "Bea Cukai",
   OTHER: "Lainnya",
+  PRODEV: "Prodev",
 };
 
 // Attachment document type (FU07): a new enum value fails typecheck here.
@@ -64,6 +66,7 @@ export const QC_DOCUMENT_TYPE: Record<QCAttachmentDocumentTypeDTO, string> = {
   SURAT_JALAN: "Surat Jalan",
   PACKING_LIST: "Packing List",
   OTHER: "Lainnya",
+  BERITA_ACARA: "Berita Acara",
 };
 
 export const QC_INCOMING_CORRECTION_KIND: Record<QCIncomingCorrectionKindDTO, string> = {
@@ -78,12 +81,15 @@ export const QC_ISSUE_CORRECTION_KIND: Record<QCIssueCorrectionKindDTO, string> 
   SETTLEMENT: "penyelesaian",
 };
 
+// A file of an Incoming. The Berita Acara belongs to a HOLD and has its own dialog (lot-inspection BR52).
+export const QCIncomingDocumentTypeSchema = z.enum(QCAttachmentDocumentType, { error: "Tipe dokumen wajib dipilih" }).exclude(["BERITA_ACARA"], { error: "Tipe dokumen wajib dipilih" });
 export const QC_INCOMING_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{ value: QCAttachmentDocumentTypeDTO; label: string }> =
-  QCAttachmentDocumentType.map((value) => ({ value, label: QC_DOCUMENT_TYPE[value] }));
+  QCIncomingDocumentTypeSchema.options.map((value) => ({ value, label: QC_DOCUMENT_TYPE[value] }));
 
+// The stock condition HOLD is an undecided quantity. "HOLD" names only a lot with an open HOLD (lot-inspection BR50).
 export const CONDITION_LABEL: Record<"GOOD" | "HOLD" | "REJECT", string> = {
   GOOD: "GOOD",
-  HOLD: "HOLD",
+  HOLD: "Belum diputuskan",
   REJECT: "REJECT",
 };
 
@@ -112,4 +118,5 @@ export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
   HANDOVER_REVERSED: "Penyerahan dibalik",
   ATTACHMENT_ADDED: "Lampiran ditambahkan",
   ATTACHMENT_DELETED: "Lampiran dihapus",
+  LOT_PLACE_DECIDED: "Lokasi stok lot ditetapkan",
 };

@@ -23,7 +23,7 @@ import { useIssueCreate } from "../use.issue";
 import { buildIssueItems, issueLotAvailable, type IssueRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { ISSUE_PURPOSE, ISSUE_TYPE } from "../../components/qc-labels";
+import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_TYPE } from "../../components/qc-labels";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 type Values = {
@@ -60,7 +60,7 @@ const pathMapper = (wireRows: readonly number[]) => (path: string): FieldPath<Va
 const TYPE_OPTIONS = QCIssueType.map((value) => ({ value, label: ISSUE_TYPE[value] }));
 const PURPOSE_OPTIONS = QCIssuePurpose.map((value) => ({ value, label: ISSUE_PURPOSE[value] }));
 // Goods Issue takes GOOD or HOLD stock only; REJECT stays in QC custody.
-const CONDITION_OPTIONS = QCIssueSourceConditionSchema.options.map((value) => ({ value, label: value }));
+const CONDITION_OPTIONS = QCIssueSourceConditionSchema.options.map((value) => ({ value, label: CONDITION_LABEL[value] }));
 
 const blank = (): Values => ({
   type: "LOAN",
@@ -219,8 +219,8 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
                   <div className="text-xs">
                     <p className="text-sm font-bold text-foreground">{lot.rmName} · <span className="font-mono">{lot.lot_code}</span></p>
                     <p className="text-muted-foreground">
-                      HOLD {qty(lot.hold_qty)} · GOOD bebas {qty(lot.free_good_qty)} · REJECT {qty(lot.reject_qty)} · tersedia {condition}{" "}
-                      {qty(issueLotAvailable(lot, condition), lot.uom)}
+                      {lot.quality_status === "HOLD" ? "HOLD" : CONDITION_LABEL.HOLD} {qty(lot.hold_qty)} · GOOD bebas {qty(lot.free_good_qty)} · REJECT {qty(lot.reject_qty)} ·
+                      tersedia {qty(issueLotAvailable(lot, condition), lot.uom)}
                     </p>
                   </div>
                   <SelectForm name={`rows.${index}.source_condition`} control={form.control} label="Kondisi" options={CONDITION_OPTIONS} error={errors.rows?.[index]?.source_condition} />

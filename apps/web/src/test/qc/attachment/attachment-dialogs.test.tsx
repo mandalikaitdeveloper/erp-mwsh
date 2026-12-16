@@ -329,7 +329,7 @@ describe("AttachmentList", () => {
         const rows = screen.getAllByRole("row").slice(1);
         expect(rows.map((row) => within(row).getAllByRole("cell").slice(0, 5).map((cell) => cell.textContent))).toEqual(
             [sj, packing, other].map((attachment) => [
-                { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya" }[attachment.document_type],
+                { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya", BERITA_ACARA: "Berita Acara" }[attachment.document_type],
                 attachment.title,
                 attachment.original_name,
                 "purchase@example.com",
