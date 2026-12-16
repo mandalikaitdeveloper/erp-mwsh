@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { LIST_WINDOW_MESSAGE } from "../../../lib/boundary.js";
-import { FG_STATUS, GENDER } from "../../../enums.js";
+import { GENDER, ITEM_STATUS } from "../../../enums.js";
 import { QueryIntegrationCatalogSchema } from "../catalog.schema.js";
 import {
   QueryIntegrationFGPageSchema,
@@ -15,7 +15,7 @@ import {
 const MAX_INT = 2147483647;
 
 const row = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
-  slug: "fg-1", code: "FG001", name: "Produk Satu", size: 100, unit: "PCS",
+  code: "FG001", name: "Produk Satu", size: 100, unit: "PCS",
   gender: "UNISEX", is_others: false, status: "ACTIVE", category: "Parfum", deleted_at: null,
   ...overrides,
 });
@@ -106,9 +106,17 @@ describe("QueryIntegrationFGPageSchema", () => {
   });
 
   test("accepts every real status and gender choice", () => {
-    for (const status of FG_STATUS) expect(QueryIntegrationFGPageSchema.parse({ status }).status).toBe(status);
+    for (const status of ITEM_STATUS) expect(QueryIntegrationFGPageSchema.parse({ status }).status).toBe(status);
     for (const gender of GENDER) expect(QueryIntegrationFGPageSchema.parse({ gender }).gender).toBe(gender);
-    expect(FG_STATUS).toContain("DISCONTINUE");
+    expect([...ITEM_STATUS]).toEqual(["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"]);
+  });
+
+  test("refuses a status outside ITEM_STATUS with 'Status tidak valid' (AC7)", () => {
+    for (const status of ["FAVOURITE", "PENDING", "FAVORITE"]) {
+      const result = QueryIntegrationFGPageSchema.safeParse({ status });
+      expect(result.success, status).toBe(false);
+      if (!result.success) expect(result.error.issues[0]?.message).toBe("Status tidak valid");
+    }
   });
 
   test("rejects an unknown status or gender with an Indonesian message", () => {
@@ -159,8 +167,23 @@ describe("existing cursor contract stays unchanged", () => {
     const keys = Object.keys(ResponseIntegrationFGSchema.shape).sort();
     expect(keys).toEqual([
       "category", "code", "created_at", "deleted_at", "description", "gender", "is_others",
-      "name", "size", "slug", "status", "unit", "updated_at",
+      "name", "size", "status", "unit", "updated_at",
     ]);
+  });
+
+  test("the cursor feed row has no slug and takes only ITEM_STATUS", () => {
+    const feedRow = {
+      code: "GOR-30", name: "Gor", gender: "WOMEN", status: "ACTIVE", size: 30, category: "Parfum", unit: "PCS",
+      description: null, is_others: false,
+      created_at: "2026-10-15T00:00:00.000Z", updated_at: "2026-10-15T00:00:00.000Z", deleted_at: null,
+    };
+    expect(ResponseIntegrationFGSchema.safeParse(feedRow).success).toBe(true);
+    expect(ResponseIntegrationFGSchema.safeParse({ ...feedRow, slug: "gor-30" }).success).toBe(false);
+    for (const status of ITEM_STATUS) expect(ResponseIntegrationFGSchema.safeParse({ ...feedRow, status }).success).toBe(true);
+    for (const status of ["PENDING", "FAVOURITE"]) expect(ResponseIntegrationFGSchema.safeParse({ ...feedRow, status }).success).toBe(false);
+    expect(ResponseIntegrationFGSchema.safeParse({ ...feedRow, code: "S".repeat(100) }).success).toBe(true);
+    expect(ResponseIntegrationFGSchema.safeParse({ ...feedRow, code: "S".repeat(101) }).success).toBe(false);
+    expect(ResponseIntegrationFGSchema.safeParse({ ...feedRow, code: "" }).success).toBe(false);
   });
 });
 
@@ -196,21 +219,21 @@ describe("ResponseIntegrationFGPageSchema", () => {
       const { [key]: _removed, ...partial } = row();
       expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: [partial] })).success).toBe(false);
     }
-    for (const extra of ["description", "created_at", "updated_at", "id", "forecast_param"]) {
+    for (const extra of ["slug", "description", "created_at", "updated_at", "id", "forecast_param"]) {
       expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: [row({ [extra]: "x" })] })).success).toBe(false);
     }
   });
 
   test("rejects wrong field types", () => {
     for (const bad of [
-      { size: "100" }, { is_others: "false" }, { status: "UNKNOWN" }, { gender: "OTHER" }, { slug: 1 }, { unit: 1 },
+      { size: "100" }, { is_others: "false" }, { status: "UNKNOWN" }, { gender: "OTHER" }, { unit: 1 }, { status: "PENDING" }, { status: "FAVOURITE" },
     ]) {
       expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: [row(bad)] })).success).toBe(false);
     }
   });
 
   test("accepts every real status and gender in a row", () => {
-    for (const status of FG_STATUS) {
+    for (const status of ITEM_STATUS) {
       expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: [row({ status })] })).success).toBe(true);
     }
     for (const gender of GENDER) {
@@ -219,7 +242,7 @@ describe("ResponseIntegrationFGPageSchema", () => {
   });
 
   test("bounds items, total, page, and take", () => {
-    const items = (count: number) => Array.from({ length: count }, (_, index) => row({ slug: `fg-${index}` }));
+    const items = (count: number) => Array.from({ length: count }, (_, index) => row({ code: `FG${index}` }));
     expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: items(500), total: 500, take: 500 })).success).toBe(true);
     expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: items(501), total: 501, take: 500 })).success).toBe(false);
     expect(ResponseIntegrationFGPageSchema.safeParse(page({ take: 501 })).success).toBe(false);
@@ -232,8 +255,8 @@ describe("ResponseIntegrationFGPageSchema", () => {
   });
 
   test("rejects more items than take or total", () => {
-    expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: [row(), row({ slug: "fg-2" })], total: 2, take: 1 })).success).toBe(false);
-    expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: [row(), row({ slug: "fg-2" })], total: 1, take: 25 })).success).toBe(false);
+    expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: [row(), row({ code: "FG002" })], total: 2, take: 1 })).success).toBe(false);
+    expect(ResponseIntegrationFGPageSchema.safeParse(page({ items: [row(), row({ code: "FG002" })], total: 1, take: 25 })).success).toBe(false);
   });
 
   test("rejects extra keys such as next_cursor and server_time", () => {

@@ -1,12 +1,16 @@
 import { z } from "zod";
 import { zQueryNumber, withListWindow } from "../../../lib/boundary.js";
-import { FG_STATUS, GENDER } from "../../../enums.js";
+import { GENDER, ITEM_STATUS } from "../../../enums.js";
 import { ResponseFGSchema } from "../../../inventory/fg/fg.schema.js";
 
-// Subset publik DTO FG yang sudah ada (spec D9) — tanpa id, updated_by, forecast_*.
+// Public subset of the FG row (S11 BR1): the item SKU is `code`; no `slug`, id, updated_by, or forecast_*.
+// `status` is the item status; `code` has the width of items.sku.
 export const ResponseIntegrationFGSchema = ResponseFGSchema.pick({
-  slug: true, code: true, name: true, gender: true, status: true, size: true, category: true, unit: true,
+  name: true, gender: true, size: true, category: true, unit: true,
   description: true, is_others: true, created_at: true, updated_at: true, deleted_at: true,
+}).extend({
+  code: z.string().min(1).max(100),
+  status: z.enum(ITEM_STATUS),
 }).strict();
 export type ResponseIntegrationFGDTO = z.infer<typeof ResponseIntegrationFGSchema>;
 
@@ -37,14 +41,14 @@ export const QueryIntegrationFGPageSchema = withListWindow(z.strictObject({
   category_slug: z.string({ message: "Kategori tidak valid" }).trim()
     .min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
   size: zQueryNumber.pipe(positiveInt32("Ukuran harus bilangan bulat positif")).optional(),
-  status: z.enum(FG_STATUS, { message: "Status tidak valid" }).optional(),
+  status: z.enum(ITEM_STATUS, { message: "Status tidak valid" }).optional(),
   gender: z.enum(GENDER, { message: "Gender tidak valid" }).optional(),
 }, { error: rejectUnknownKey }));
 export type QueryIntegrationFGPageDTO = z.infer<typeof QueryIntegrationFGPageSchema>;
 
 // Live rows only: the page read never returns trash, so deleted_at is always null.
 export const ResponseIntegrationFGPageRowSchema = ResponseIntegrationFGSchema.pick({
-  slug: true, code: true, name: true, size: true, unit: true, gender: true, is_others: true, status: true, category: true,
+  code: true, name: true, size: true, unit: true, gender: true, is_others: true, status: true, category: true,
 }).extend({ deleted_at: z.null() }).strict();
 export type ResponseIntegrationFGPageRowDTO = z.infer<typeof ResponseIntegrationFGPageRowSchema>;
 
