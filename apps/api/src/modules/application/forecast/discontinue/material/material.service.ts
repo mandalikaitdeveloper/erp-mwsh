@@ -383,8 +383,9 @@ export const countMaterialCandidates = async (db: DiscontinueDb, period: Period)
 };
 
 /**
- * S18, S22: the raw row counts that `loadMaterialRows` bounds with `take`: the anchors of Discontinue FG items (BR1) and
- * the Discontinue item Work Orders of the month. One set query; its larger count is what the reads compare with the cap.
+ * S18, S22: the raw rows that `loadMaterialRows` reads: the anchors of Discontinue FG items (BR1, the filter of the
+ * anchor read, `DISCONTINUE_FG_WHERE`) plus the Discontinue item Work Orders of the month. One set query; the sum is what
+ * the export compares with the cap, because the two reads together hold that many rows in memory.
  */
 export const countMaterialReadRows = async (db: DiscontinueDb, period: Period): Promise<number> => {
     const [row] = await db.$queryRaw<Array<{ anchors: bigint; work_orders: bigint }>>(Prisma.sql`
@@ -400,7 +401,7 @@ export const countMaterialReadRows = async (db: DiscontinueDb, period: Period): 
             (SELECT COUNT(*) FROM rm_work_orders w
              WHERE w.source = 'DISCONTINUE' AND w.item_id IS NOT NULL AND w.month = ${period.month} AND w.year = ${period.year}) AS work_orders
     `);
-    return Math.max(Number(row?.anchors ?? 0), Number(row?.work_orders ?? 0));
+    return Number(row?.anchors ?? 0) + Number(row?.work_orders ?? 0);
 };
 
 /**

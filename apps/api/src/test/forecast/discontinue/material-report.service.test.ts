@@ -159,6 +159,56 @@ describe("AC16 material CSV on items", () => {
     expect(ok.toString("utf8").slice(1).split("\r\n")).toHaveLength(3);
   });
 
+  test("S18, S22 (code review r2): anchors that fail BR1 are not read, so they do not count toward the cap", async () => {
+    // Two Discontinue FG items with an anchor but no counted recipe line: the anchor read (BR1) never returns them.
+    const first = await createItemFg("N1");
+    const second = await createItemFg("N2");
+    const anchorItem = await createItemRm("n-anchor");
+    await setItemAnchor(first, anchorItem, 1);
+    await setItemAnchor(second, anchorItem, 1);
+
+    // A cap of 1 passes: the count equals the rows the read takes (0), not the raw anchor rows (2).
+    const csv = await buildMaterialReportCsv(prisma, { scope: "ALL", query: { ...PERIOD } }, 1);
+    expect(csv.toString("utf8").slice(1).split("\r\n")).toHaveLength(2);
+  });
+
+  test("S18, S22 (code review r2): anchors and Work Orders each under the cap, but their sum over it, fail before any read", async () => {
+    // Two anchored FG items (2 anchor rows) and two Discontinue Work Orders (2 rows): 1 + 1 candidate items, so only the sum is over a cap of 3.
+    const first = await createItemFg("S1");
+    const second = await createItemFg("S2");
+    const shared = await createItemRm("sum-shared");
+    const other = await createItemRm("sum-other");
+    await setItemRecipe(first.id, [{ componentId: shared.id, quantity: 1 }]);
+    await setItemRecipe(second.id, [{ componentId: shared.id, quantity: 1 }]);
+    await setItemAnchor(first, shared, 1);
+    await setItemAnchor(second, shared, 1);
+    await createItemDiscontinueOrder(shared, 1);
+    await createItemDiscontinueOrder(other, 1);
+
+    const counter = createPrismaCallCounter(prisma);
+    const refused = buildMaterialReportCsv(counter.db, { scope: "ALL", query: { ...PERIOD } }, 3);
+    await expect(refused).rejects.toBeInstanceOf(BadRequestError);
+    await expect(refused).rejects.toThrow("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+    // The candidate count and the read-bound count are the only calls: no row read starts.
+    expect(counter.prismaCallCount()).toBe(2);
+
+    // At a cap equal to the sum the same month exports.
+    await expect(buildMaterialReportCsv(prisma, { scope: "ALL", query: { ...PERIOD } }, 4)).resolves.toBeInstanceOf(Buffer);
+  });
+
+  test("bd3 F1 (code review r2): a SELECTED export at the cap renders only the selected rows, even when other rows merge", async () => {
+    // One FG item with 3 components (X anchored, Y also a Work Order item that merges into one row, Z): the month has 3 rows.
+    const fg = await createItemFg("M1");
+    const [x, y, z] = [await createItemRm("m-x"), await createItemRm("m-y"), await createItemRm("m-z")];
+    await setItemRecipe(fg.id, [x, y, z].map((component) => ({ componentId: component.id, quantity: 1 })));
+    await setItemAnchor(fg, x, 1);
+    await createItemDiscontinueOrder(y, 1);
+
+    // A cap of 2 and 2 selected ids: the selected count is within the cap, and the render holds exactly those 2 rows.
+    const csv = await buildMaterialReportCsv(prisma, { scope: "SELECTED", selected_ids: [x.id, y.id], query: { ...PERIOD }, columns: ["sku"] }, 2);
+    expect(csv.toString("utf8").slice(1).split("\r\n")).toEqual(["SKU", itemSku("m-x"), itemSku("m-y"), ""]);
+  });
+
   test("Y2, S22: the report transaction ends before the 60 s request timeout", async () => {
     // reportCsv passes this object to prisma.$transaction. 10 s wait + 45 s run = 55 s, below the 60 s Hono timeout.
     expect(MATERIAL_REPORT_TX_OPTIONS.timeout).toBe(REPORT_TX_TIMEOUT_MS);

@@ -297,11 +297,13 @@ describe("T09 the save sends a fixed number of statements", () => {
 
   const countSaveStatements = async (month: number) => {
     const spy = spyOn(pg.Client.prototype, "query");
-    spy.mockClear();
-    const result = await saveWorkOrders(body({ month }), SAVER);
-    const calls = spy.mock.calls.length;
-    spy.mockRestore();
-    return { calls, result };
+    try {
+      spy.mockClear();
+      const result = await saveWorkOrders(body({ month }), SAVER);
+      return { calls: spy.mock.calls.length, result };
+    } finally {
+      spy.mockRestore();
+    }
   };
 
   test("a month of 1 material row and a month of 25 material rows send the same number of statements", async () => {
