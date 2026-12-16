@@ -36,11 +36,11 @@ the 422 status of `validate` (`lib/validator.ts`), the response envelope, and ev
 
 | Method | Path | Change | Scope | Status |
 |---|---|---|---|---|
-| GET | `/catalog/finished-goods` | reads FG items; no `slug`; SKU cursor (BR1–BR3, BR5) | `integration:catalog:read` | planned |
-| GET | `/catalog/finished-goods/page` | reads live FG items; no `slug`; item status and category (BR4, BR5) | `integration:catalog:read` | planned |
-| GET | `/catalog/finished-goods/filter-options` | categories from `item_categories` (BR6) | `integration:catalog:read` | planned |
-| GET | `/outlets/:code/stock` | live item balance GOOD + RETURN; no `fg_slug`; SKU cursor (BR7–BR9) | `integration:outlet-stock:read` | planned |
-| POST | `/stock-documents` | posts to the item stock ledger at the outlet (BR10–BR15) | `integration:stock:write` | planned |
+| GET | `/catalog/finished-goods` | reads FG items; no `slug`; SKU cursor (BR1–BR3, BR5) | `integration:catalog:read` | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
+| GET | `/catalog/finished-goods/page` | reads live FG items; no `slug`; item status and category (BR4, BR5) | `integration:catalog:read` | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
+| GET | `/catalog/finished-goods/filter-options` | categories from `item_categories` (BR6) | `integration:catalog:read` | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
+| GET | `/outlets/:code/stock` | live item balance GOOD + RETURN; no `fg_slug`; SKU cursor (BR7–BR9) | `integration:outlet-stock:read` | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
+| POST | `/stock-documents` | posts to the item stock ledger at the outlet (BR10–BR15) | `integration:stock:write` | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
 
 Unchanged: `/catalog/outlets`, `/outlets`, `/outlets/:code`, `/forecast-groups`, `/warehouses`, `/warehouses/:slug`.
 
@@ -48,10 +48,10 @@ Unchanged: `/catalog/outlets`, `/outlets`, `/outlets/:code`, `/forecast-groups`,
 
 | Endpoint | Change | Breaking (H06) | Status |
 |---|---|---|---|
-| `POST /api/app/warehouse/stock/outlet/adjust` | 409 `STOCK_LOCATION_INTEGRATION_MANAGED` at a managed outlet (BR16) | no (new refusal, same envelope) | planned |
-| `POST /api/app/warehouse/stock/outlet/condition`, `POST .../condition/:slug/reverse` | same 409 (BR16) | no | planned |
-| `POST /api/app/warehouse/stock/outlet/sales-import/preview` | a row of a managed outlet is an error row "Outlet dikelola client integrasi" (BR16) | no | planned |
-| `POST /api/app/warehouse/stock/outlet/sales-import/execute` (worker post), `POST .../sales-import/:slug/cancel` | the post or cancel refuses a managed outlet: 409 on cancel; the worker job ends FAILED with the same message (BR16) | no | planned |
+| `POST /api/app/warehouse/stock/outlet/adjust` | 409 `STOCK_LOCATION_INTEGRATION_MANAGED` at a managed outlet (BR16) | no (new refusal, same envelope) | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
+| `POST /api/app/warehouse/stock/outlet/condition`, `POST .../condition/:slug/reverse` | same 409 (BR16) | no | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
+| `POST /api/app/warehouse/stock/outlet/sales-import/preview` | a row of a managed outlet is an error row "Outlet dikelola client integrasi" (BR16) | no | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
+| `POST /api/app/warehouse/stock/outlet/sales-import/execute` (worker post), `POST .../sales-import/:slug/cancel` | the post or cancel refuses a managed outlet: 409 on cancel; the worker job ends FAILED with the same message (BR16) | no | planned ([plan](../../../plans/2026-12-17-item-s11-integration.md)) |
 | Item transfers to and from an outlet | no change (BR16) | no | – |
 
 Paths from `warehouse/stock/stock.route.ts:17-18`, `outlet/outlet.route.ts:64-78`, `outlet-sales/outlet-sales.route.ts:79-97`.

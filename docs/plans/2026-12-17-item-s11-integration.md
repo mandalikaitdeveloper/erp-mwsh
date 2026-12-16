@@ -96,11 +96,11 @@ Notes (only decisions a skill template cannot show):
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | ARC holder; executor PENDING | `feature/item-s11-integration` | T5: `packages/shared/src/integration/catalog/`, `packages/shared/src/integration/outlet-stock/` | `apps/`, other `packages/shared` folders |
-| be (T7) | BE holder; executor PENDING | `feature/item-s11-integration`, before T5 | `apps/api/src/test/integration/*.baseline.test.ts` (new files), `apps/api/src/test/integration/baseline/` (new files) | `apps/api/src/modules/`, `apps/api/src/lib/`, `packages/` |
-| be-catalog | BE holder; executor PENDING | `feature/item-s11-integration-be-catalog` | `apps/api/src/lib/integration-catalog.ts`, `apps/api/src/lib/integration-openapi.ts`, `apps/api/src/modules/integration/catalog/`, `apps/api/scripts/integration-openapi.ts`, `apps/api/scripts/integration-smoke.ts`, `apps/api/src/test/lib/integration-catalog.test.ts`, `apps/api/src/test/integration/{catalog.routes.test.ts,catalog-fg-page.routes.test.ts,integration.fixture.ts,openapi.test.ts,catalog.baseline.test.ts}`, `apps/api/src/test/integration/baseline/catalog-*.shape.json`, `docs/integration/openapi.v1.json`, `docs/integration/README.md` | be-stock paths, `packages/`, `apps/web/` |
-| be-stock | BE holder; executor PENDING | `feature/item-s11-integration-be-stock` | `apps/api/src/lib/item-stock-ledger.ts`, `apps/api/src/lib/stock-ledger.ts` (N4 only), `apps/api/src/modules/integration/outlet-stock/`, `apps/api/src/modules/integration/stock-document/`, `apps/api/src/modules/application/warehouse/stock/outlet/`, `apps/api/src/modules/application/warehouse/stock/outlet-sales/`, `apps/api/src/test/lib/item-stock-ledger.test.ts`, `apps/api/src/test/integration/{outlet-stock.routes.test.ts,outlet-stock.baseline.test.ts,stock-document.baseline.test.ts}`, `apps/api/src/test/integration/stock-document/`, `apps/api/src/test/integration/baseline/{outlet-stock,stock-document}*.shape.json`, `apps/api/src/test/warehouse/stock/{isolation.test.ts,outlet/,outlet-sales/}` | be-catalog paths, `packages/`, `apps/web/` |
-| fe | FE holder; executor PENDING | `feature/item-s11-integration-fe` | `apps/web/src/features/warehouse/stock/outlet/`, `apps/web/src/features/warehouse/stock/outlet-sales/`, `apps/web/src/features/integration-client/`, `apps/web/src/test/warehouse/stock/outlet/`, `apps/web/src/test/warehouse/stock/outlet-sales/`, `apps/web/src/test/integration-client/` | `apps/api/`, `packages/` |
+| contract | ARC holder; executor `claude:sonnet` | `feature/item-s11-integration` | T5: `packages/shared/src/integration/catalog/`, `packages/shared/src/integration/outlet-stock/` | `apps/`, other `packages/shared` folders |
+| be (T7) | BE holder; executor `claude:sonnet` | `feature/item-s11-integration`, before T5 | `apps/api/src/test/integration/*.baseline.test.ts` (new files), `apps/api/src/test/integration/baseline/` (new files) | `apps/api/src/modules/`, `apps/api/src/lib/`, `packages/` |
+| be-catalog | BE holder; executor `claude:sonnet` | `feature/item-s11-integration-be-catalog` | `apps/api/src/lib/integration-catalog.ts`, `apps/api/src/lib/integration-openapi.ts`, `apps/api/src/modules/integration/catalog/`, `apps/api/scripts/integration-openapi.ts`, `apps/api/scripts/integration-smoke.ts`, `apps/api/src/test/lib/integration-catalog.test.ts`, `apps/api/src/test/integration/{catalog.routes.test.ts,catalog-fg-page.routes.test.ts,integration.fixture.ts,openapi.test.ts,catalog.baseline.test.ts}`, `apps/api/src/test/integration/baseline/catalog-*.shape.json`, `docs/integration/openapi.v1.json`, `docs/integration/README.md` | be-stock paths, `packages/`, `apps/web/` |
+| be-stock | BE holder; executor `claude:sonnet` | `feature/item-s11-integration-be-stock` | `apps/api/src/lib/item-stock-ledger.ts`, `apps/api/src/lib/stock-ledger.ts` (N4 only), `apps/api/src/modules/integration/outlet-stock/`, `apps/api/src/modules/integration/stock-document/`, `apps/api/src/modules/application/warehouse/stock/outlet/`, `apps/api/src/modules/application/warehouse/stock/outlet-sales/`, `apps/api/src/test/lib/item-stock-ledger.test.ts`, `apps/api/src/test/integration/{outlet-stock.routes.test.ts,outlet-stock.baseline.test.ts,stock-document.baseline.test.ts}`, `apps/api/src/test/integration/stock-document/`, `apps/api/src/test/integration/baseline/{outlet-stock,stock-document}*.shape.json`, `apps/api/src/test/warehouse/stock/{isolation.test.ts,outlet/,outlet-sales/}` | be-catalog paths, `packages/`, `apps/web/` |
+| fe | FE holder; executor `claude:sonnet` | `feature/item-s11-integration-fe` | `apps/web/src/features/warehouse/stock/outlet/`, `apps/web/src/features/warehouse/stock/outlet-sales/`, `apps/web/src/features/integration-client/`, `apps/web/src/test/warehouse/stock/outlet/`, `apps/web/src/test/warehouse/stock/outlet-sales/`, `apps/web/src/test/integration-client/` | `apps/api/`, `packages/` |
 | docs | ARC (orchestrator session) | `feature/item-s11-integration`, after the tracks merge | `docs/modules/integration/`, `docs/modules/README.md`, `docs/modules/item/slices-todo.md`, `docs/prd/README.md`, Postman collection | `apps/*/src/`, `packages/`, the plan's ledger (orchestrator only) |
 | qa | QA holder | `feature/item-s11-integration`, after the records commit | `docs/qa/2026-12-17-item-s11-integration.md`, its review records in `docs/reviews/` | `apps/`, `packages/`, `docs/modules/`, the plan's ledger (orchestrator only) |
 
@@ -109,14 +109,14 @@ rows; they do not edit the ledger.
 
 ## Execution Context
 
-- Execution mode: PENDING (start bundle)
+- Execution mode: `1` (Full execution). Start bundle approved by the user on 2026-12-17: module docs and plan "Setuju", mode 1, contract executor `claude:sonnet`
 - Transport: `orca` (Orca terminal session, `ORCA_TERMINAL_HANDLE` set, `orca status` app running, 2026-12-17)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna`, effort `medium` (BRIEF roster, 2026-12-17), parallel slices of at most 140 lines (L513)
-- Main executor (contract): PENDING (start bundle question)
+- Main executor (contract): `claude:sonnet` (user, start bundle 2026-12-17)
 - Parallel executors: `be-catalog = claude:sonnet; be-stock = claude:sonnet; be (T7) = claude:sonnet; fe = claude:sonnet` (explicit user answer at the roster question, "Be sonnet de sonnet", 2026-12-17; not a default)
-- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = PENDING (start bundle question); be run shape = Orca worker, two parallel worktrees (user 2026-12-15); fe run shape = Orca worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = claude:sonnet; be run shape = Orca worker, two parallel worktrees (user 2026-12-15); fe run shape = Orca worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
 - Code reviewer: `codex:gpt-6-luna`, effort `medium`
 - Review cap: `5` (Full)
 - Finish: `push + draft PR + CI check` (PR into `staging`)
@@ -133,7 +133,7 @@ rows; they do not edit the ledger.
 
 - Milestone: #84
 - Phase issues: SA #979 (closed at the SA hand-off), ARC #980, BE #981, FE #982, QA #983
-- Issues: PENDING (track issues after the plan approval)
+- Issues: contract #984, be #985, be-catalog #986, be-stock #987, fe #988, docs #989
 - Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`)
 
 ## Ledger
@@ -148,3 +148,4 @@ rows; they do not edit the ledger.
 | PLAN r1 | – | codex:gpt-6-luna medium (cli, 2 slices) | `c6dea7bd1` | `codex exec -s read-only` ×2 | 0 | PA REVISE (BR13, BR21 evidence), PB REVISE (executor fields, QA report order); 4 accepted (`docs/reviews/2026-12-17-item-s11-plan-r1.md`) |
 | PLAN r2 | – | codex:gpt-6-luna medium (cli) | `85e10a23d` | `codex exec -s read-only` | 0 | APPROVED (delta; `docs/reviews/2026-12-17-item-s11-plan-r2.md`) |
 | self-review ARC | – | claude:claude-opus-5-5 | `85e10a23d` | plan checklist; `plan-checks.md` greps (N1, N3); `bun run check:workflow`; board render | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; ownership rows disjoint (PB confirmed); BR1–BR21 and AC1–AC26 mapped (BR17 Rollout only, BR21 evidence in T20); `check:workflow` 0 error |
+| start bundle | – | user | `2973c4d1f` | AskUserQuestion | – | Module docs and plan approved, mode 1, contract executor `claude:sonnet`; base `origin/staging` 85a78d43e unchanged; track issues #984–#989 |
