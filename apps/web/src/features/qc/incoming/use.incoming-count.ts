@@ -1,26 +1,67 @@
-import { useEffect, useState } from "react";
-import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { useState } from "react";
+import type { RequestQCIncomingCountCorrectionDTO, RequestQCIncomingCountDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import type { CountFormValues } from "./incoming-count-form.schema";
 import * as incomingCountService from "./incoming-count.service";
-import { useQCMutation } from "./qc-mutation";
-import { INCOMING_PURCHASE_KEYS, incomingOwnKeys } from "./use.incoming";
+import { INCOMING_PURCHASE_KEYS } from "./use.incoming";
+import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 
-// One session per opened dialog of the count or of its correction. A new session gives a new idempotency key.
-export function useIncomingMutationSession(open: boolean): string {
-  const [sessionId, setSessionId] = useState("");
-  useEffect(() => {
-    setSessionId(open ? crypto.randomUUID() : "");
-  }, [open]);
-  return sessionId;
-}
+/** One save of Hitung Kuantitas, or of Koreksi Hitung with a source count. A reopened dialog shows `values` again (DS-M07). */
+export type CountCommand = {
+  lot: { slug: string; lot_code: string };
+  values: CountFormValues;
+  body: Omit<RequestQCIncomingCountDTO, "idempotency_key"> | Omit<RequestQCIncomingCountCorrectionDTO, "idempotency_key">;
+};
+export type CountRecovery = LotCommandRecovery<CountCommand>;
 
-// The hook owns idempotency_key (see useQCMutation); callers send the rest of the body.
-export function useIncomingCount(slug: string, sessionId: string) {
-  return useQCMutation<ResponseQCIncomingDTO, Omit<Parameters<typeof incomingCountService.count>[1], "idempotency_key">>({
-    mutationFn: (body, idempotency_key) => incomingCountService.count(slug, { ...body, idempotency_key }),
-    fingerprint: (body) => ({ sessionId, body }),
-    invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS],
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => incomingOwnKeys(slug),
+// The count and its correction raise these codes after their replay check, below the lock of the PO: a resend with one of
+// them did not commit (FS12). A field error (422 VALIDATION_ERROR) can come before that check, so it is not listed.
+export const COUNT_POST_REPLAY_CODES = [
+  "QC_STATE_INVALID",
+  "STALE_VERSION",
+  "QC_LOT_ALREADY_COUNTED",
+  "QC_DOWNSTREAM_EXISTS",
+  "QC_COUNT_CONFIRMATION_REQUIRED",
+  "QC_FG_QTY_NOT_WHOLE",
+  "STOCK_INSUFFICIENT",
+  "STOCK_WAREHOUSE_FROZEN",
+] as const;
+
+/** The count and the correction share one attempt, so the page never sends two writes of the quantity at once. */
+export function useIncomingCountCommand(slug: string): CountRecovery {
+  return useLotCommandRecovery<CountCommand>({
+    slug,
+    send: (target, { body }, idempotency_key, isCurrent) => "correction_kind" in body
+      ? incomingCountService.correctCount(target, { ...body, idempotency_key }, isCurrent)
+      : incomingCountService.count(target, { ...body, idempotency_key }, isCurrent),
+    postReplayCodes: COUNT_POST_REPLAY_CODES,
+    savedTitle: ({ lot }) => `Hitungan ${lot.lot_code} tersimpan`,
+    // A count changes the supplier coverage of the PO and the RM stock.
+    onCommit: (client) => {
+      for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
+      void invalidateAllRMStockCaches(client);
+    },
   });
 }
+
+/** What the page opens: the count, or the correction of one stored count. */
+export type CountTarget = { kind: "COUNT" } | { kind: "CORRECTION"; sourceSlug: string; lotSlug: string };
+
+/** The count state that the Incoming page owns, so it outlives its dialogs (L472). */
+export function useIncomingCountPart(slug: string) {
+  const recovery = useIncomingCountCommand(slug);
+  const [target, setTarget] = useState<CountTarget | null>(null);
+  const attempt = recovery.command.attempt;
+  const kept = attempt?.payload;
+  return {
+    recovery,
+    target,
+    /** A kept attempt opens its own dialog, whatever the user chose (DS-M07). */
+    open: (chosen: CountTarget) => setTarget(!kept ? chosen : "correction_kind" in kept.body
+      ? { kind: "CORRECTION", sourceSlug: kept.body.source_event_slug, lotSlug: kept.lot.slug } : { kind: "COUNT" }),
+    close: () => setTarget(null),
+    /** The result of a save is not known: the page offers no other write of the Incoming until it is. */
+    uncertain: attempt?.replay ?? false,
+  };
+}
+export type IncomingCountPart = ReturnType<typeof useIncomingCountPart>;

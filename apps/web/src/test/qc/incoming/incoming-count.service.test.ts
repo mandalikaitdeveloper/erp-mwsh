@@ -6,6 +6,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { apiFetch, ApiClientError } from "@/lib/api";
+import { RequestQCIncomingCountCorrectionSchema, RequestQCIncomingCountSchema } from "@erp/shared/qc/incoming/incoming-count.schema";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
 import { KEY_1, wireIncoming } from "../qc.fixtures";
 
@@ -14,25 +15,33 @@ afterEach(() => {
     apiFetchMock.mockReset();
 });
 
+const isCurrent = () => true;
 const countBody: Parameters<typeof incomingCountService.count>[1] = {
     expected_version: 3,
     expected_po_version: 5,
     idempotency_key: KEY_1,
-    count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
+    count_items: [{
+        lot_slug: "lot-1", expected_lot_version: 2, opened_box_count: 3, findings: [{ line_position: 1, box_count: 1, content_qty: 8 }],
+        box_lines: [{ box_content_qty: 10, box_count: 10, has_remainder_box: false }],
+    }],
+};
+const correctionBody: Parameters<typeof incomingCountService.correctCount>[1] = {
+    ...countBody, correction_kind: "COUNT", source_event_slug: "count-1", reason: "Salah hitung",
 };
 
 describe("incomingCountService", () => {
     const cases = [
-        { name: "count", call: () => incomingCountService.count("inc-1", countBody), path: "/qc/incoming/inc-1/counts", method: "POST", body: countBody },
+        { name: "count", call: () => incomingCountService.count("inc-1", countBody, isCurrent), path: "/qc/incoming/inc-1/counts", body: countBody, schema: RequestQCIncomingCountSchema },
+        { name: "correctCount", call: () => incomingCountService.correctCount("inc-1", correctionBody, isCurrent), path: "/qc/incoming/inc-1/corrections", body: correctionBody, schema: RequestQCIncomingCountCorrectionSchema },
     ];
 
-    it.each(cases)("$name sends $method $path with the contract body and parses the response", async ({ call, path, method, body }) => {
+    it.each(cases)("$name posts the contract body to $path, reports a lost answer, and parses the response", async ({ call, path, body, schema }) => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
 
         const res = await call();
 
-        expect(apiFetchMock).toHaveBeenCalledTimes(1);
-        expect(apiFetchMock.mock.calls).toEqual([[path, { method, json: body }]]);
+        expect(apiFetchMock.mock.calls).toEqual([[path, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }]]);
+        expect(schema.safeParse(body).success).toBe(true);
         expect(res.created_at).toBeInstanceOf(Date);
     });
 
