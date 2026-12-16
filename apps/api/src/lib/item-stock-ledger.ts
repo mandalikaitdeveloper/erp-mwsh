@@ -227,11 +227,6 @@ export async function lockItemStockWarehouse(
     return row ?? null;
 }
 
-// BR16 (S11, moved here by N4): an ERP item writer refuses an outlet that an integration client writes.
-// lib/stock-ledger.ts re-exports it, so the old FG callers keep their import until S12.
-export const integrationManagedLocationError = () =>
-    new ConflictError("Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.", "STOCK_LOCATION_INTEGRATION_MANAGED");
-
 /**
  * Takes the shared lock of the outlets in id order and returns the committed rows, one per outlet that exists (S7f). The lock order puts it
  * after the Warehouse lock and before the items. An outlet soft delete locks the row FOR UPDATE, so it waits for a posting and a posting waits for it.

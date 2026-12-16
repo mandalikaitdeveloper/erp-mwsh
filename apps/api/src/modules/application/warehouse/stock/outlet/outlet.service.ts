@@ -4,13 +4,8 @@ import { addPeriodMonths } from "@erp/shared/lib/period-month";
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
-import {
-    assertItemStockCovers,
-    integrationManagedLocationError,
-    lockItemStockItems,
-    lockItemStockOutlets,
-    postItemStockEntries,
-} from "../../../../../lib/item-stock-ledger.js";
+import { integrationManagedLocationError } from "../../../../../lib/integration-managed-location.js";
+import { assertItemStockCovers, lockItemStockItems, lockItemStockOutlets, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { escapeLike } from "../../../../../lib/sql-like.js";
