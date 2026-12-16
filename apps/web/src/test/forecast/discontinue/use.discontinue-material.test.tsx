@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
 vi.mock("@/features/forecast/discontinue/discontinue.service", () => ({
@@ -25,6 +25,7 @@ import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.que
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import {
     buildDiscontinueMaterialReportRequest,
+    describeSave,
     useActionDiscontinueMaterialReport,
     useActionDiscontinueWorkOrderSave,
     useDiscontinueMaterials,
@@ -67,100 +68,109 @@ describe("useDiscontinueMaterials", () => {
     });
 });
 
-describe("useActionDiscontinueWorkOrderSave idempotency key (FS10)", () => {
+// A lost answer is uncertain, never a failure (FS10, FS12): the outcome layer keeps the key and the payload.
+const unknown = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
+const confirmed422 = () => new ApiClientError(422, "Periode tidak valid", { success: false, code: "VALIDATION_ERROR" });
+const submitQuietly = async (submit: () => Promise<unknown>) => { await act(async () => { await submit().catch(() => undefined); }); };
+
+describe("useActionDiscontinueWorkOrderSave idempotency key (FS10, FS12)", () => {
     const payload = { month: 11, year: 2026 };
 
-    it("sends a UUID idempotency_key with the period", async () => {
+    it("sends a UUID idempotency_key with the period and a session check", async () => {
         const { wrapper } = makeWrapper();
         saveMock().mockResolvedValueOnce(saved);
 
-        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
-        await act(async () => { await result.current.mutateAsync(payload); });
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await act(async () => { await result.current.submit(payload); });
 
         expect(saveMock().mock.calls).toHaveLength(1);
         expect(saveMock().mock.calls[0]![0]).toEqual({ month: 11, year: 2026, idempotency_key: sentKey(0) });
         expect(sentKey(0)).toMatch(UUID);
+        expect(typeof saveMock().mock.calls[0]![1]).toBe("function");
     });
 
-    it("reuses the key when the same payload is retried after a failure", async () => {
+    it("keeps the key and the payload after an unknown outcome and resends the same pair", async () => {
         const { wrapper } = makeWrapper();
-        saveMock().mockRejectedValueOnce(new ApiClientError(500, "Gagal")).mockResolvedValueOnce(saved);
+        saveMock().mockRejectedValueOnce(unknown()).mockResolvedValueOnce(saved);
 
-        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
-        await act(async () => { await result.current.mutateAsync(payload).catch(() => undefined); });
-        await act(async () => { await result.current.mutateAsync(payload); });
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await submitQuietly(() => result.current.submit(payload));
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.canResend).toBe(true);
+        await act(async () => { await result.current.resend(); });
 
-        expect(sentKey(1)).toBe(sentKey(0));
+        expect(saveMock().mock.calls).toHaveLength(2);
+        expect(saveMock().mock.calls[1]![0]).toEqual({ ...payload, idempotency_key: sentKey(0) });
+        expect(result.current.status).toBe("success");
     });
 
-    it("uses a new key when the payload changes", async () => {
+    it("refuses a changed payload while the outcome is uncertain", async () => {
         const { wrapper } = makeWrapper();
-        saveMock().mockRejectedValueOnce(new ApiClientError(500, "Gagal")).mockResolvedValueOnce(saved);
+        saveMock().mockRejectedValueOnce(unknown());
 
-        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
-        await act(async () => { await result.current.mutateAsync(payload).catch(() => undefined); });
-        await act(async () => { await result.current.mutateAsync({ month: 12, year: 2026 }); });
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await submitQuietly(() => result.current.submit(payload));
+        let answer: Awaited<ReturnType<typeof result.current.submit>> | undefined;
+        await act(async () => { answer = await result.current.submit({ month: 12, year: 2026 }); });
 
+        expect(answer).toEqual({ sent: false, reason: "blocked" });
+        expect(saveMock().mock.calls).toHaveLength(1);
+    });
+
+    it("renews the key on the next dialog open after a confirmed failure", async () => {
+        const { wrapper } = makeWrapper();
+        saveMock().mockRejectedValue(confirmed422());
+
+        const first = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await submitQuietly(() => first.result.current.submit(payload));
+        first.unmount();
+        const second = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await submitQuietly(() => second.result.current.submit(payload));
+
+        expect(saveMock().mock.calls).toHaveLength(2);
         expect(sentKey(1)).not.toBe(sentKey(0));
         expect(sentKey(1)).toMatch(UUID);
     });
 
-    it("resets the key after a success", async () => {
+    it("uses a new key for the next save after a success", async () => {
         const { wrapper } = makeWrapper();
         saveMock().mockResolvedValue(saved);
 
-        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
-        await act(async () => { await result.current.mutateAsync(payload); });
-        await act(async () => { await result.current.mutateAsync(payload); });
-
-        expect(sentKey(1)).not.toBe(sentKey(0));
-    });
-
-    it("gives a new key each time the dialog opens", async () => {
-        const { wrapper } = makeWrapper();
-        saveMock().mockRejectedValue(new ApiClientError(500, "Gagal"));
-
-        const { result, rerender } = renderHook(({ open }) => useActionDiscontinueWorkOrderSave(open), { wrapper, initialProps: { open: true } });
-        await act(async () => { await result.current.mutateAsync(payload).catch(() => undefined); });
-        rerender({ open: false });
-        rerender({ open: true });
-        await act(async () => { await result.current.mutateAsync(payload).catch(() => undefined); });
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await act(async () => { await result.current.submit(payload); });
+        await act(async () => { await result.current.submit(payload); });
 
         expect(sentKey(1)).not.toBe(sentKey(0));
     });
 });
 
 describe("useActionDiscontinueWorkOrderSave effects", () => {
-    it("invalidates the feature root and the PO Candidate list with type all, and reports the counts", async () => {
-        const { wrapper, qc, store } = makeWrapper();
+    it("invalidates the feature root and the PO Candidate list with type all after a confirmed save", async () => {
+        const { wrapper, qc } = makeWrapper();
         saveMock().mockResolvedValueOnce({ created: 2, updated: 1, deleted: 3, skipped: [{ item_id: ITEM_A, sku: "RM-A", code: "ITEM_PERIOD_FINALIZED" }], replayed: false });
 
-        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
-        await act(async () => { await result.current.mutateAsync({ month: 11, year: 2026 }); });
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        let answer: Awaited<ReturnType<typeof result.current.submit>> | undefined;
+        await act(async () => { answer = await result.current.submit({ month: 11, year: 2026 }); });
 
+        expect(answer).toMatchObject({ sent: true, response: { created: 2, updated: 1, deleted: 3 } });
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [DISCONTINUE_KEY], type: "all" });
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: candidatesKeys.all, type: "all" });
-        expect(store.get(notificationAtom).message).toBe("2 dibuat, 1 diperbarui, 3 dihapus, 1 dilewati");
     });
 
-    it("tells the user a replay returned the first result", async () => {
-        const { wrapper, store } = makeWrapper();
-        saveMock().mockResolvedValueOnce({ ...saved, replayed: true });
-
-        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
-        await act(async () => { await result.current.mutateAsync({ month: 11, year: 2026 }); });
-
-        expect(String(store.get(notificationAtom).message)).toContain("sudah tersimpan sebelumnya");
+    it("describes the counts and tells the user that a replay returned the first result", () => {
+        expect(describeSave({ created: 2, updated: 1, deleted: 3, skipped: [], replayed: false })).toBe("2 dibuat, 1 diperbarui, 3 dihapus, 0 dilewati");
+        expect(describeSave({ ...saved, replayed: true })).toContain("sudah tersimpan sebelumnya");
     });
 
-    it("shows the server message in the error toast and does not invalidate", async () => {
-        const { wrapper, qc, store } = makeWrapper();
-        saveMock().mockRejectedValueOnce(new ApiClientError(409, "Kunci idempotensi dipakai payload lain"));
+    it("does not invalidate after a confirmed failure", async () => {
+        const { wrapper, qc } = makeWrapper();
+        saveMock().mockRejectedValueOnce(confirmed422());
 
-        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
-        await act(async () => { await result.current.mutateAsync({ month: 11, year: 2026 }).catch(() => undefined); });
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await submitQuietly(() => result.current.submit({ month: 11, year: 2026 }));
 
-        expect(store.get(errorAtom).message).toBe("Kunci idempotensi dipakai payload lain");
+        expect(result.current.firstSendFailure?.error).toBeInstanceOf(ApiClientError);
         expect(qc.invalidateQueries).not.toHaveBeenCalled();
     });
 });

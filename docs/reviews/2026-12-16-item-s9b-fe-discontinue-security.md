@@ -5,6 +5,7 @@ Skill: frontend-security-review
 Findings: none open. Two notes without a code finding: (1) `bun run check:audit` exits 1 on 10 advisories (1 critical, 4 high) in `cross-spawn`, `unzipper`, and `ws`; this track changes no `package.json` or lock file, so the advisories exist before the change. (2) The plan task T13 names the file `-fe-security.md`; the track ownership names this file, so this file is the evidence of the track.
 Remediation: none needed
 Re-review: web `test:logic` over `src/test/forecast/discontinue` and `forecast-list-loaders.test.ts` 113 pass; `test:ui` over `src/test/forecast/discontinue` and `src/test/forecast/rm/note/components` 79 pass; `check:conventions` 0 errors; `check:arch` 13 pass; `check:parity` 0 errors; typecheck shows no error in the files of this track (the open errors are in `apps/web/src/features/prodev` and `apps/web/src/test/prodev`, the S9a track); greps for `dangerouslySetInnerHTML`, `localStorage`, `sessionStorage`, `window.location`, `import.meta.env`, `eval(`, `new Function`, and `innerHTML` in the feature folder return no hit; the orchestrator runs `bun run check:security` on the committed head
+Re-review: code review round 1 fix (fd1 F1, fd2 F1, loss-dialog dash). The Work Order save now runs through the outcome layer (`useCommandOutcome` with an attempt slot, `throwOnUnknownOutcome` and `isCurrent` in the service): a lost answer keeps the key and the payload, the dialog shows "Status penyimpanan belum pasti" and sends only "Kirim Ulang" with the same pair, "Batal" asks before it closes, and a confirmed failure or a new dialog open gets a new key (FS10, FS12). The save dialog keeps the period of the open. The loss dialog keeps the period of the click for its query and title (FD09). Web `test:logic` over `src/test/forecast/discontinue` and `forecast-list-loaders.test.ts` 113 pass; `test:ui` over `src/test/forecast/discontinue` and `src/test/forecast/rm/note/components` 86 pass; `check:conventions` 0 errors; `verify-greps --include-ui` no hit; typecheck shows no error outside `apps/web/src/features/prodev` and `apps/web/src/test/prodev` (S9a track)
 Status: PASS
 
 ## Entry points reviewed: 9
@@ -34,7 +35,7 @@ The route files of the backend track merge later: every key above comes from `do
 | Rendering (FS03) | No `dangerouslySetInnerHTML`. The print builder gives every cell and the sign-off boxes to `renderSignedTablePrintHtml`, which uses `escapeHtml`; a test prints `<img onerror>` and `<b>` in the item name and SKU and sees them escaped |
 | Redirects (FS04) | The track adds no `next` value and no `navigate` with user input |
 | Errors (FS06) | The error toast shows `ApiClientError.message` or a fixed Indonesian text; the print hook shows a fixed text for any other error |
-| Integrity (FF05, FS09–FS12) | The anchor body holds `fg_item_id`, `anchor_item_id`, quantity, month, year; no status, owner, or total. The Work Order body is `{ month, year, idempotency_key }` (exact call list tested): one key per dialog open, a new key when the payload changes, a reset after success, a reused key on a retry; the server computes the rows. The CSV `selected_ids` are item UUIDs. No personal data in a URL or a query key |
+| Integrity (FF05, FS09–FS12) | The anchor body holds `fg_item_id`, `anchor_item_id`, quantity, month, year; no status, owner, or total. The Work Order body is `{ month, year, idempotency_key }` (exact call list tested): one key per dialog open, a new key after success, the same key and payload on a resend after a lost answer, a refused changed payload while uncertain (FS12); the server computes the rows. The CSV `selected_ids` are item UUIDs. No personal data in a URL or a query key |
 | Destructive action (FF08) | The anchor reset uses `ConfirmDialog` and the action hook; the dialog names the period of the click |
 | Uploads and downloads | The CSV comes from the backend as a `Blob` (`apiFetchBlob`); no browser CSV |
 | Dependencies | No new package. `check:audit` result in Findings (note 1) |
@@ -63,7 +64,7 @@ Source: `docs/modules/forecast/discontinue-items/ui.md`. Paths are under `apps/w
 
 ## Coverage (owasp.md)
 
-- Idempotency: found: the Work Order save sends one `idempotency_key` per dialog open and per payload (exact call list tested); the anchor save and reset are upserts and a hard delete on the server (not an S11 write)
+- Idempotency: found: the Work Order save sends one `idempotency_key` per dialog open and keeps it with its payload while the outcome is uncertain (exact call list tested); the anchor save and reset are upserts and a hard delete on the server (not an S11 write)
 - Race conditions: not found: the track adds no client state that races; the CSV and print hooks hold a busy ref against a second click; the backend owns the locks
 - N+1: not found: no API call in a loop or per row; the print hook loads the page and the sign-off view in one `Promise.all`
 - A01 Access control / API1 / API5 / API7: found: three UI layers match the keys of `api.md`; UI is UX only, route files verify after merge

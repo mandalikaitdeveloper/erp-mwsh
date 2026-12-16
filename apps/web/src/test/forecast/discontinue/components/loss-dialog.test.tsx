@@ -68,6 +68,12 @@ describe("LossDialog (AC7, AC16)", () => {
         expect(mocks.useDiscontinueLoss.mock.calls[0]).toEqual([FG_ITEM_ID, PERIOD]);
     });
 
+    it("separates the FG name and the period with a spaced dash in the description", () => {
+        renderWith([materialRow()]);
+
+        expect(screen.getByText("FG-1 · Aurora — Nov 2026")).toBeTruthy();
+    });
+
     it("shows the columns SKU, Nama, Satuan, Stok, Open PO, Kebutuhan and no Di QC column", () => {
         renderWith([materialRow()]);
 

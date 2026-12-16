@@ -78,7 +78,7 @@ export function LossDialog({ target, period, onClose }: Props) {
             <DialogContent className="sm:max-w-5xl">
                 <DialogHeader>
                     <DialogTitle>Cek Kerugian</DialogTitle>
-                    <DialogDescription>{`${target.sku} · ${target.name} —${formatForecastPeriod(period.month, period.year)}`}</DialogDescription>
+                    <DialogDescription>{`${target.sku} · ${target.name} — ${formatForecastPeriod(period.month, period.year)}`}</DialogDescription>
                 </DialogHeader>
                 {isLoading && (
                     <div className="flex flex-col gap-2" aria-busy="true" aria-label="Memuat cek kerugian">

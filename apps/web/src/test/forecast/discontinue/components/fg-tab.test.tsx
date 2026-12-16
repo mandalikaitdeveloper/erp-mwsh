@@ -9,12 +9,13 @@ const mocks = vi.hoisted(() => ({
     useDiscontinueFg: vi.fn(),
     resetMutateAsync: vi.fn(),
     saveMutateAsync: vi.fn(),
+    useDiscontinueLoss: vi.fn(),
 }));
 vi.mock("@/features/forecast/discontinue/use.discontinue", () => ({
     useDiscontinueFg: mocks.useDiscontinueFg,
     useActionDiscontinueAnchorReset: () => ({ mutateAsync: mocks.resetMutateAsync, isPending: false }),
     // The dialogs mount only after a click.
-    useDiscontinueLoss: () => ({ data: undefined, isLoading: true, isError: false }),
+    useDiscontinueLoss: mocks.useDiscontinueLoss,
     useFormDiscontinueAnchor: () => ({ save: { mutateAsync: mocks.saveMutateAsync, isPending: false } }),
 }));
 
@@ -118,6 +119,23 @@ describe("FgTab", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => expect(mocks.saveMutateAsync.mock.calls).toEqual([[{ fg_item_id: FG_ITEM_ID, month: 11, year: 2026, anchor_item_id: ALKOHOL_ITEM_ID, quantity: 10 }]]));
+    });
+
+    it("keeps the period of the click in the loss dialog title and query when the month changes (FD09)", () => {
+        mocks.useDiscontinueFg.mockReturnValue(query([fgRow()]));
+        mocks.useDiscontinueLoss.mockReturnValue({ data: undefined, isLoading: true, isError: false, error: null });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const ui = (table: ReturnType<typeof makeTable>) => (
+            <QueryClientProvider client={qc}>{withUser(READ, <FgTab table={table} />)}</QueryClientProvider>
+        );
+        const { rerender } = render(ui(makeTable()));
+
+        fireEvent.click(screen.getByRole("button", { name: "Cek kerugian" }));
+        rerender(ui(makeTable({ period: { month: 12, year: 2026 } })));
+
+        expect(screen.getByText(/FG-1 · Aurora/).textContent).toContain("Nov 2026");
+        expect(screen.getByText(/FG-1 · Aurora/).textContent).not.toContain("Des 2026");
+        expect(mocks.useDiscontinueLoss.mock.calls.every((call) => call[0] === FG_ITEM_ID && call[1].month === 11 && call[1].year === 2026)).toBe(true);
     });
 
     it("names the period in the reset confirm dialog and resets that period", async () => {

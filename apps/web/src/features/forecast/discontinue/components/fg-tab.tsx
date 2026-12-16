@@ -21,7 +21,8 @@ export function FgTab({ table }: Props) {
     const resetAnchor = useActionDiscontinueAnchorReset();
     // The anchor dialog keeps the period of the click: a month change while it is open must not move the save.
     const [anchorTarget, setAnchorTarget] = useState<{ row: ResponseDiscontinueFgDTO; period: QueryDiscontinuePeriodDTO } | null>(null);
-    const [lossRow, setLossRow] = useState<ResponseDiscontinueFgDTO | null>(null);
+    // The loss dialog keeps the period of the click for its query and title (FD09).
+    const [lossTarget, setLossTarget] = useState<{ row: ResponseDiscontinueFgDTO; period: QueryDiscontinuePeriodDTO } | null>(null);
 
     const columns = useMemo(
         () => getDiscontinueFgColumns({
@@ -30,7 +31,7 @@ export function FgTab({ table }: Props) {
             order: table.order,
             onSort: table.onSort,
             onAnchor: (row) => setAnchorTarget({ row, period }),
-            onLoss: setLossRow,
+            onLoss: (row) => setLossTarget({ row, period }),
             onReset: async (row, resetPeriod) => { await resetAnchor.mutateAsync({ fgItemId: row.item_id, period: resetPeriod }); },
         }),
         [table.sortBy, table.order, table.onSort, resetAnchor, period],
@@ -78,7 +79,7 @@ export function FgTab({ table }: Props) {
                 />
             )}
             {anchorTarget && <AnchorDialog row={anchorTarget.row} period={anchorTarget.period} onClose={() => setAnchorTarget(null)} />}
-            {lossRow && <LossDialog target={lossRow} period={period} onClose={() => setLossRow(null)} />}
+            {lossTarget && <LossDialog target={lossTarget.row} period={lossTarget.period} onClose={() => setLossTarget(null)} />}
         </div>
     );
 }

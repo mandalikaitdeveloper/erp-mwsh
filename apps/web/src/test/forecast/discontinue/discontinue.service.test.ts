@@ -91,10 +91,13 @@ describe("forecast discontinue service transport", () => {
         apiFetchMock.mockResolvedValueOnce({ created: 1, updated: 0, deleted: 0, skipped: [], replayed: false });
         const body = { month: 11, year: 2026, idempotency_key: IDEMPOTENCY_KEY };
 
-        await discontinueService.saveWorkOrders(body);
+        const isCurrent = () => true;
 
+        await discontinueService.saveWorkOrders(body, isCurrent);
+
+        // FS12: the save opts in to the lost-answer error and checks the session after the send.
         expect(apiFetchMock.mock.calls).toEqual([
-            ["/forecast/discontinue/materials/work-orders", { method: "POST", json: body }],
+            ["/forecast/discontinue/materials/work-orders", { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }],
         ]);
     });
 

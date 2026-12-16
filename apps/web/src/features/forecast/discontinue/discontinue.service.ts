@@ -32,8 +32,9 @@ export const resetAnchor = (fgItemId: string, period: QueryDiscontinuePeriodDTO)
 export const listMaterials = (params: QueryDiscontinueMaterialDTO): Promise<PaginatedResponse<ResponseDiscontinueMaterialDTO, QueryDiscontinueMaterialDTO>> =>
     apiFetch<PaginatedResponse<ResponseDiscontinueMaterialDTO, QueryDiscontinueMaterialDTO>>(`${BASE}/materials`, { searchParams: params });
 
-export const saveWorkOrders = (body: RequestDiscontinueWorkOrderSaveDTO): Promise<ResponseDiscontinueWorkOrderSaveDTO> =>
-    apiFetch<ResponseDiscontinueWorkOrderSaveDTO>(`${BASE}/materials/work-orders`, { method: "POST", json: body });
+// FS12: a lost answer throws ApiOutcomeUnknownError, and `isCurrent` ends the send when the session changed.
+export const saveWorkOrders = (body: RequestDiscontinueWorkOrderSaveDTO, isCurrent: () => boolean): Promise<ResponseDiscontinueWorkOrderSaveDTO> =>
+    apiFetch<ResponseDiscontinueWorkOrderSaveDTO>(`${BASE}/materials/work-orders`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true });
 
 export const exportMaterialReportCsv = async (body: RequestDiscontinueMaterialReportDTO): Promise<Blob> =>
     apiFetchBlob(`${BASE}/materials/report/csv`, { method: "POST", json: RequestDiscontinueMaterialReportSchema.parse(body) });
