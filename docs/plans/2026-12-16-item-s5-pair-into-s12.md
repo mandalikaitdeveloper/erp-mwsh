@@ -45,9 +45,11 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:sonnet | 376af4ede → 95b987e0b | `rg -n -e 'D4' -e 'folded into S12' docs/modules/item/slices-todo.md`; `rg -n 'Move the history rows of every paired RM'` | 0 | hits at 399, 508, 523, 570; old step only at 407 under "The checklist below is history." One brief path corrected by the executor (`components/table/row-actions.tsx`); no lesson (caught by its `ls` check) |
+| self-review SA | T2 | claude:opus | 95b987e0b | diff read; `ls` of every named path; `rg -n 'architecture/0029' docs/modules/item/slices-todo.md` | 0 | ASD-STE100 lines OK; all named paths exist; ADR link at 150 and 399 |
 
 ## Record
 
 QA report: n/a — docs-only job; no endpoint, screen, or form change.
 
-Lessons: PENDING
+Lessons: none — no failed command, no review finding, no user correction
