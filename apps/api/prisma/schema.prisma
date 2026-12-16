@@ -3402,8 +3402,8 @@ model QCLot {
   // Written by each decision and each correction under the lot lock (lot-inspection BR50).
   // SQL only (migration): the CHECKs qc_lots_quality_status_check and qc_lots_stock_place_check.
   quality_status           QCLotQualityStatus?
-  // Null only until every writer names the place (lot-release data.md -> Migrations): then coverage_rule of the incoming tells it.
-  stock_place              QCLotStockPlace?
+  // Where the undecided, GOOD, and REJECT stock of the lot is (lot-release BR1, BR5). No default: each writer names the place.
+  stock_place              QCLotStockPlace
   version                  Int       @default(1)
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt

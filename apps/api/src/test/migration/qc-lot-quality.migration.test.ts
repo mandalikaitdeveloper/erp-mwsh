@@ -93,15 +93,19 @@ beforeAll(async () => {
         INSERT INTO "qc_issues" ("id", "slug", "issue_number", "type", "purpose", "qc_warehouse_id", "occurred_on", "recipient_name", "reason", "created_by", "created_by_id", "updated_at")
         VALUES ('${ISSUE_ID}', 'qis-old', 'QIS-1', 'CONSUMPTION', 'SAMPLING', 'wh-qc', '2026-11-30', 'Lab', 'Uji', 'qc', 'qc', NOW())`);
     oldRowsBefore = await oldRows();
-    const folder = readdirSync(MIGRATIONS).find((name) => /^\d{14}_qc_lot_quality$/.test(name));
-    if (!folder) throw new Error("the migration qc_lot_quality does not exist");
-    await client.query(await Bun.file(new URL(`${folder}/migration.sql`, MIGRATIONS)).text());
+    await runMigration("qc_lot_quality");
 });
 
 afterAll(async () => {
     await client.query(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
     await client.end();
 });
+
+async function runMigration(name: string): Promise<void> {
+    const folder = readdirSync(MIGRATIONS).find((candidate) => new RegExp(`^\\d{14}_${name}$`).test(candidate));
+    if (!folder) throw new Error(`the migration ${name} does not exist`);
+    await client.query(await Bun.file(new URL(`${folder}/migration.sql`, MIGRATIONS)).text());
+}
 
 /** The columns that existed before the migration. */
 async function oldRows(): Promise<unknown> {
@@ -304,6 +308,32 @@ describe("qc_lot_quality on the schema before the migration", () => {
         const place = (value: string): string => `UPDATE "qc_lots" SET "stock_place" = ${value} WHERE "id" = '${LOT.handedOver}'`;
         expect(await refusalOf(place("NULL"))).toBeNull();
         expect(await refusalOf(place("'DESTINATION'"))).toEqual(check("qc_lots_stock_place_check"));
+    });
+});
+
+// T7: the next migration runs on the same rows, after two lots lost their place, as in a developer database between the two.
+describe("qc_lot_stock_place_required", () => {
+    const placesOf = async () => {
+        const { rows } = await client.query<{ id: string; stock_place: string | null }>(`SELECT "id", "stock_place"::text FROM "qc_lots" ORDER BY "id"`);
+        return Object.fromEntries(rows.map((row) => [row.id, row.stock_place]));
+    };
+
+    test("fills only the empty places, then refuses a lot without one; the column has no default", async () => {
+        // This lot moved at the release step (BR5): its place differs from what the rule of its incoming gives.
+        await client.query(`UPDATE "qc_lots" SET "stock_place" = 'QC_WAREHOUSE' WHERE "id" = '${LOT.undecided}'`);
+        const before = await placesOf();
+        const rest = await oldRows();
+        await client.query(`UPDATE "qc_lots" SET "stock_place" = NULL WHERE "id" IN ('${LOT.release}', '${LOT.qcRelease}')`);
+
+        await runMigration("qc_lot_stock_place_required");
+
+        expect(await placesOf()).toEqual(before);
+        expect(before).toMatchObject({ [LOT.release]: "DESTINATION", [LOT.qcRelease]: "QC_WAREHOUSE", [LOT.undecided]: "QC_WAREHOUSE" });
+        expect(await oldRows()).toEqual(rest);
+        expect(await refusalOf(`UPDATE "qc_lots" SET "stock_place" = NULL WHERE "id" = '${LOT.release}'`)).toMatchObject({ code: "23502" });
+        const { rows } = await client.query(`SELECT "is_nullable", "column_default" FROM information_schema.columns
+            WHERE "table_schema" = 'public' AND "table_name" = 'qc_lots' AND "column_name" = 'stock_place'`);
+        expect(rows).toEqual([{ is_nullable: "NO", column_default: null }]);
     });
 });
 

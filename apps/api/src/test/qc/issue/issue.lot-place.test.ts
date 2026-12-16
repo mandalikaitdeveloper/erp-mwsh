@@ -110,7 +110,7 @@ describe("a lot of the new flow in Gudang QC", () => {
     });
 });
 
-test("a lot of the direct flow posts and returns at its destination, with or without the stored place", async () => {
+test("a lot of the direct flow posts and returns at its destination", async () => {
     const s = await seedDirectScenario();
     await receiveInDirectFlow(s, [{ index: 0, qty: 60 }]);
     let incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
@@ -119,13 +119,10 @@ test("a lot of the direct flow posts and returns at its destination, with or wit
     await incomingService.recordDecisions(incoming.slug, decisionBody(incoming, [decisionItem(lotRow(), { good: 60, reject: 0 })]), SYSTEM_ACTOR);
     const good = () => balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod());
 
-    for (const stock_place of [null, "DESTINATION"] as const) {
-        await prisma.qCLot.update({ where: { slug: lotRow().slug }, data: { stock_place } });
-        const loan = await issueOf(lotRow().slug, 10, { type: "LOAN" });
-        expect(await good()).toBe(50);
-        await returnOf(loan, lotRow().slug, 10);
-        expect(await good()).toBe(60);
-    }
+    const loan = await issueOf(lotRow().slug, 10, { type: "LOAN" });
+    expect(await good()).toBe(50);
+    await returnOf(loan, lotRow().slug, 10);
+    expect(await good()).toBe(60);
     expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "GOOD", jakartaPeriod())).toBeNull();
 });
 

@@ -55,7 +55,7 @@ test("AC25: a lot without a later posting stays Di QC in the next months, and it
 });
 
 describe("a Kertas Tester in Gudang QC and one in the direct flow (handover-to-fg BR11)", () => {
-    const place = async (lot: Omit<CountedLot, "ctx">, kind: "RM" | "FG", stock_place: "QC_WAREHOUSE" | "DESTINATION" | null) => {
+    const place = async (lot: Omit<CountedLot, "ctx">, kind: "RM" | "FG", stock_place: "QC_WAREHOUSE" | "DESTINATION") => {
         // A new incoming has its kind on the item only.
         await prisma.qCIncoming.update({ where: { slug: lot.incoming.slug }, data: { coverage_rule: "DIRECT", destination_kind: null, destination_warehouse_id: null } });
         const { destination_warehouse_id } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId } });
@@ -74,10 +74,8 @@ describe("a Kertas Tester in Gudang QC and one in the direct flow (handover-to-f
         await prisma.rMStock.updateMany({ where: { rm_id: rmId, location_id: ctx.qcWarehouse.id, stock_condition: "HOLD", period_month: date }, data: { qty: 100 } });
         const read = async () => (await loadQcFgLotStock(prisma, [rmId], month, year)).get(rmId);
 
-        for (const stockPlace of ["DESTINATION", null] as const) {
-            await place(direct, "RM", stockPlace);
-            expect(await read()).toBe(100);
-        }
+        await place(direct, "RM", "DESTINATION");
+        expect(await read()).toBe(100);
         await place(direct, "RM", "QC_WAREHOUSE");
         expect(await read()).toBe(0);
     });
