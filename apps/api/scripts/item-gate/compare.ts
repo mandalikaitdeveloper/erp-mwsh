@@ -51,7 +51,7 @@ function normalizeNumericText(text: string): string {
     return trimmed === "-0" || trimmed === "" ? "0" : trimmed;
 }
 
-function normalizeValue(value: string | number | boolean | null | undefined): Cell {
+export function normalizeValue(value: string | number | boolean | null | undefined): Cell {
     if (value === null || value === undefined) return null;
     if (typeof value === "boolean") return value ? "true" : "false";
     if (typeof value === "number") return normalizeNumericText(Number(value.toFixed(RESULT_DECIMALS)).toFixed(RESULT_DECIMALS));

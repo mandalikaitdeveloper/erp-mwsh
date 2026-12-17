@@ -231,6 +231,19 @@ describe("intended differences", () => {
         expect(applyIntended([extra, wrongSign, bomGap("GOR-30", "31", "25", null)], intended, selfContext).gaps).toEqual([extra, wrongSign, bomGap("GOR-30", "31", "25", null)]);
     });
 
+    test("ID6-BOM (boundary): the contribution rounds as the compare step rounds (toFixed), not with Math.round", async () => {
+        const intended = await loadIntendedFiles([]);
+        // 1.005 prints as 1 (toFixed), so a 1.01 difference is an extra GAP; 2.675 prints as 2.67, so a 2.67 difference is intended.
+        const context = {
+            pairedFgSkus: new Set(["GOR-30"]),
+            selfLineContribution: new Map([["GOR-30", new Map([["2027-01", 1.005], ["2027-02", 2.675]])]]),
+        };
+        const extraGap = bomGap("GOR-30", "1.01", "0");
+        const intendedGap = bomGap("GOR-30", "2.67", "0", "2027-02");
+
+        expect(applyIntended([extraGap, intendedGap], intended, context).gaps).toEqual([extraGap]);
+    });
+
     test("ID6-BOM (c): a paired SKU without a self line stays a GAP for any BOM need difference, and so does a missing month", async () => {
         const intended = await loadIntendedFiles([]);
         const noSelfLine = bomGap("GOR-50", "3", "0");
