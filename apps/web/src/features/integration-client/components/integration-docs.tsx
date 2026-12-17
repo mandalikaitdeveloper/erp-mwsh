@@ -194,10 +194,10 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                         </div>
                         <DocSection title="Aturan stok outlet" hint="Baca aturan ini sebelum memakai endpoint stok outlet.">
                             <Bullets items={[
-                                <>ERP mengubah stok saat admin melakukan import stok FG atau adjust stok manual, dan saat client dengan izin Dokumen stok (tulis) mengirim dokumen stok. Tanpa dokumen stok, penjualan di outlet tidak mengurangi stok ERP.</>,
+                                <>Stok saat ini adalah saldo live stok item di outlet: kondisi GOOD ditambah kondisi RETURN. Response tidak berisi periode stok.</>,
+                                <>ERP mengubah stok outlet saat admin mengirim atau menerima transfer item, dan saat client dengan izin Dokumen stok (tulis) mengirim dokumen stok. Di outlet yang belum diatur untuk client, adjust, pindah kondisi, dan Impor Penjualan Outlet juga mengubah stok. Tanpa dokumen stok, penjualan di outlet tidak mengurangi stok ERP.</>,
                                 <>Baca <InlineCode>last_updated_at</InlineCode> untuk menilai umur data stok outlet.</>,
-                                <><InlineCode>qty</InlineCode> hanya menghitung stok layak jual (kondisi GOOD). Stok reject tidak dihitung. <InlineCode>qty</InlineCode> 0 atau kurang berarti stok tidak tersedia. <InlineCode>updated_at</InlineCode> null berarti ERP tidak punya data stok produk itu di outlet itu.</>,
-                                <>Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.</>,
+                                <><InlineCode>qty</InlineCode> menghitung stok GOOD dan RETURN. Stok reject tidak dihitung. Saldo tidak pernah negatif. Item tanpa saldo di outlet memberi <InlineCode>qty</InlineCode> 0 dan <InlineCode>updated_at</InlineCode> null.</>,
                                 <>Bila ERP mengirim 404, cari outlet di katalog dengan <InlineCode>slug</InlineCode> yang Anda simpan. Ambil <InlineCode>code</InlineCode> terbaru, lalu ulangi request.</>,
                             ]} />
                         </DocSection>
