@@ -4,6 +4,7 @@ import { ResponseItemStockSchema } from "@erp/shared/warehouse/stock/stock/stock
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "../../integration/integration.fixture.js";
+import { postOutletStock } from "./outlet/outlet.fixture.js";
 import { rawStockDocument, stockLine } from "../../integration/stock-document/stock-document.fixture.js";
 import {
     cleanupReceiptFixtures, seedLegacyReceipt, seedOrderedPo,
@@ -307,7 +308,7 @@ describe("AC39: the Warehouse type keeps its other jobs (BR32)", () => {
     });
 });
 
-describe("AC18, AC19: the outlet stock read and the integration posting use the old stock (BR17, BR21)", () => {
+describe("S11 (BR18, BR21): the outlet stock read and the integration posting use the item stock, never the old stock", () => {
     const OUT_FG = `${P}OUT-FG`;
     let outletId = "";
     let fgId = "";
@@ -335,18 +336,23 @@ describe("AC18, AC19: the outlet stock read and the integration posting use the 
         });
     });
 
-    // AC18 and AC19 read the same old row. Each test starts from 12, so the order of the two tests does not matter.
+    // S11 (BR18, N3): the outlet read and the stock document use the item stock. The old fg_stocks row (40) stays untouched, so a read
+    // or a write that crosses over to the old tables fails these tests. Each test starts from item GOOD 12 and old 40.
+    let itemId = "";
     beforeEach(async () => {
         await prisma.fGStock.deleteMany({ where: { fg_id: fgId, location_id: outletId } });
         await prisma.fGStock.create({
-            data: { fg_id: fgId, location_id: outletId, period_month: PERIOD_DATE, qty: 12, stock_condition: "GOOD", updated_at: new Date() },
+            data: { fg_id: fgId, location_id: outletId, period_month: PERIOD_DATE, qty: 40, stock_condition: "GOOD", updated_at: new Date() },
         });
+        await prisma.itemStockMovement.deleteMany({ where: { outlet_id: outletId } });
+        await prisma.itemStockBalance.deleteMany({ where: { outlet_id: outletId } });
+        // The item shares the code of the outlet's old FG: a code link between the stocks would show the old 40.
+        itemId = (await prisma.item.findUnique({ where: { sku: OUT_FG }, select: { id: true } }))?.id ?? await newItem("FG", OUT_FG, "ISO Item Outlet");
+        await postOutletStock(outletId, [{ itemId, delta: 12 }]);
     });
 
-    test("AC19: the outlet read shows old 12, and an item adjust at a Warehouse leaves it at 12", async () => {
+    test("AC19: the outlet read shows item 12 and not old 40, and an item adjust at a Warehouse leaves it at 12", async () => {
         const baseline = await readOutlet();
-        // The item shares the code of the outlet's old FG: a code link between the stocks would move the outlet read.
-        const itemId = await newItem("FG", OUT_FG, "ISO Item Outlet");
 
         const res = await post(`${ITEM}/fg/adjust`, itemBody(itemId, SBY, "IN", 3), await tokenWith([ITEM_FG_WRITE]));
         const after = await readOutlet();
@@ -356,14 +362,14 @@ describe("AC18, AC19: the outlet stock read and the integration posting use the 
         expect(after.data.items).toEqual(baseline.data.items);
     });
 
-    test("AC18: an integration sale of 2 posts to the old outlet stock, which reads 10", async () => {
+    test("S11: an integration sale of 2 posts to the item stock at the outlet, which reads 10, and the old stock stays 40", async () => {
         const body = rawStockDocument({
             location: { type: "outlet", code: OUTLET_CODE },
             occurred_at: new Date().toISOString(),
             lines: [stockLine(OUT_FG, -2)],
         });
         const text = JSON.stringify(body);
-        const itemsBefore = await itemTotals();
+        const oldMovementsBefore = await oldMovements();
 
         const res = await app.request("/api/integration/v1/stock-documents", {
             method: "POST",
@@ -378,8 +384,13 @@ describe("AC18, AC19: the outlet stock read and the integration posting use the 
 
         expect(res.status).toBe(200);
         expect(qtyOf(await readOutlet(), OUT_FG)).toBe(10);
-        expect(await oldQty(fgId, outletId)).toBe(10);
-        expect(await itemTotals()).toEqual(itemsBefore);
+        const balance = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId, outlet_id: outletId, stock_condition: "GOOD" } });
+        expect(Number(balance.qty)).toBe(10);
+        // The document wrote one item ledger row, with the integration actor, and no old row.
+        const movement = await prisma.itemStockMovement.findFirstOrThrow({ where: { item_id: itemId, outlet_id: outletId, actor: { startsWith: "integration:" } } });
+        expect(movement).toMatchObject({ movement_type: "OUT", qty_before: expect.anything(), reason: "sale" });
+        expect(await oldQty(fgId, outletId)).toBe(40);
+        expect(await oldMovements()).toBe(oldMovementsBefore);
     });
 });
 

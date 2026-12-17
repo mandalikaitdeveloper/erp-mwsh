@@ -23,6 +23,8 @@ export const shown = (value: string): string => (value.length > SHOWN_MAX ? valu
 export const ITEM_STOCK_SALES_IMPORT_ROW_TEXT = {
     OUTLET_UNKNOWN: (code: string) => `Outlet '${code}' tidak ditemukan`,
     OUTLET_IN_TRASH: (code: string) => `Outlet '${code}' ada di Trash`,
+    // S11 (BR16, ui.md → Messages): an outlet set on an integration client takes no ERP sales import.
+    OUTLET_MANAGED: "Outlet dikelola client integrasi",
     SKU_UNKNOWN: (sku: string) => `SKU '${sku}' tidak ditemukan`,
     SKU_NOT_FG: (sku: string) => `SKU '${sku}' bukan item FG`,
     ITEM_IN_TRASH: (sku: string) => `Item '${sku}' ada di Trash`,

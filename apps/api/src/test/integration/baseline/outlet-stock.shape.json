@@ -1,0 +1,62 @@
+{
+  "_comment": "S11 wire baseline (BR19) taken from real responses on the staging code before the S11 contract change (base 29dd74b3f). Frozen: edit by hand only, and only with an approved contract change. T12 (S11 BR19) removed the item key fg_slug (ID5) and nothing else; ID6 (qty = GOOD + RETURN) is a value, not a shape. Status, keys, types, and null only; never values. A union such as string|null means the fixture holds rows of both kinds. An array shows as array.",
+  "page_with_cursor": {
+    "status": 200,
+    "body": {
+      "data": {
+        "items": "array",
+        "last_updated_at": "string",
+        "next_cursor": "string",
+        "outlet": { "code": "string", "name": "string", "slug": "string", "type": "string" },
+        "server_time": "string"
+      },
+      "status": "string"
+    },
+    "item": { "fg_code": "string", "fg_name": "string", "qty": "number", "updated_at": "string" }
+  },
+  "last_page": {
+    "status": 200,
+    "body": {
+      "data": {
+        "items": "array",
+        "last_updated_at": "string",
+        "next_cursor": "null",
+        "outlet": { "code": "string", "name": "string", "slug": "string", "type": "string" },
+        "server_time": "string"
+      },
+      "status": "string"
+    }
+  },
+  "by_fg_codes": {
+    "status": 200,
+    "body": {
+      "data": {
+        "items": "array",
+        "last_updated_at": "string",
+        "next_cursor": "null",
+        "outlet": { "code": "string", "name": "string", "slug": "string", "type": "string" },
+        "server_time": "string"
+      },
+      "status": "string"
+    },
+    "item": { "fg_code": "string", "fg_name": "string", "qty": "number", "updated_at": "null|string" }
+  },
+  "empty_outlet": {
+    "status": 200,
+    "body": {
+      "data": {
+        "items": "array",
+        "last_updated_at": "null",
+        "next_cursor": "null",
+        "outlet": { "code": "string", "name": "string", "slug": "string", "type": "string" },
+        "server_time": "string"
+      },
+      "status": "string"
+    }
+  },
+  "unknown_fg_code_422": {
+    "status": 422,
+    "body": { "code": "string", "details": "array", "error": "string", "message": "string", "requestId": "string", "success": "boolean" },
+    "detail": { "code": "string", "message": "string", "path": "array" }
+  }
+}

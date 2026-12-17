@@ -92,6 +92,37 @@ describe("integration docs panel with the generated OpenAPI document (plan N4, A
         expect(curl).toContain("https://erp.test/api/integration/v1/outlets/<code-outlet>\"");
     });
 
+    test("the docs panel shows no fg_slug field and no slug key in the catalog and stock examples (BR20)", () => {
+        const { container } = render(<IntegrationDocs scopes={["integration:catalog:read"]} />);
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Endpoint" }), { button: 0 });
+        fireEvent.click(screen.getByRole("button", { name: /Lihat bentuk response katalog/ }));
+        fireEvent.click(screen.getByRole("button", { name: /Lihat bentuk response stok outlet/ }));
+        for (const button of screen.getAllByRole("button", { name: /Lihat field response/ })) fireEvent.click(button);
+
+        expect(container.textContent).toContain('"fg_code": "GOR-30"');
+        expect(container.textContent).not.toContain("fg_slug");
+        expect(container.textContent).not.toContain('"slug": "..."');
+    });
+
+    test("the outlet stock rules block states the item balance rules of S11 (BR7, BR20)", () => {
+        renderEndpoints(["integration:outlet-stock:read"]);
+        const heading = screen.getByText("Aturan stok outlet", { exact: true });
+        const section = heading.closest("section") ?? heading.parentElement?.parentElement;
+        if (!section) throw new Error("outlet stock rules block missing");
+        const text = section.textContent ?? "";
+
+        expect(text).toContain("RETURN");
+        expect(text).toContain("transfer item");
+        expect(text).toContain("Impor Penjualan Outlet");
+        expect(text).toContain("tidak pernah negatif");
+        expect(text).toContain("last_updated_at");
+        expect(text).toContain("404");
+        expect(text).not.toContain("kondisi GOOD)");
+        expect(text).not.toContain("bulan");
+        expect(text).not.toContain("import stok FG");
+        expect(text).not.toContain("0 atau kurang");
+    });
+
     test("the scope labels hold no purchase order entry (BR19)", () => {
         expect(Object.keys(INTEGRATION_SCOPE_LABELS).filter((scope) => scope.startsWith("integration:purchase-order:"))).toEqual([]);
     });

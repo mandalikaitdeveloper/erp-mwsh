@@ -4,6 +4,7 @@ import type {
     ItemStockSalesImportStatusDTO,
 } from "@erp/shared/enums";
 import type { ResponseItemStockSalesImportPreviewRowDTO } from "@erp/shared/warehouse/stock/outlet-sales/outlet-sales.schema";
+import { OUTLET_SALES_INTEGRATION_MANAGED } from "./outlet-sales-wizard";
 
 /** The status of a posted import (ui.md S7g: "Diposting", "Dibatalkan"). */
 export const OUTLET_SALES_STATUS_LABEL: Record<ItemStockSalesImportStatusDTO, string> = {
@@ -50,4 +51,5 @@ export const OUTLET_SALES_CANCEL_FAILED = "Impor belum dibatalkan. Coba lagi.";
 export const OUTLET_SALES_CANCEL_MESSAGES: Record<string, string> = {
     STALE_VERSION: "Impor berubah. Muat ulang.",
     SALES_IMPORT_CANCELLED: "Impor ini sudah dibatalkan. Muat ulang.",
+    STOCK_LOCATION_INTEGRATION_MANAGED: OUTLET_SALES_INTEGRATION_MANAGED,
 };

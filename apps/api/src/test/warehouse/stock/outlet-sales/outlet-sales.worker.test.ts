@@ -177,13 +177,15 @@ describe("posting (AC164, AC167, BR90, A42)", () => {
         expect(rows[0]!.activity).toBe("CREATE");
     });
 
-    test("AC174 last clause: rows of an outlet that an integration client manages post", async () => {
-        await assignIntegrationClient(P, outlets.tp!.id);
+    // S11 (BR16, AC25) replaces the AC174 last clause (BR84): an outlet assigned after a clean preview refuses the post.
+    test("AC25: an outlet that an integration client manages ends the job FAILED and posts nothing", async () => {
+        const { importId } = await runImport([`${code("tp")},${P}GOR-30,3`], {
+            between: async () => { await assignIntegrationClient(P, outlets.tp!.id); },
+        });
 
-        const { importId } = await runImport([`${code("tp")},${P}GOR-30,3`]);
-
-        expect((await statusOf(importId)).state).toBe("DONE");
-        expect(await balance(outlets.tp!.id, "GOR-30")).toBe("7");
+        expect(await statusOf(importId)).toMatchObject({ state: "FAILED", failed_reason: "STOCK_LOCATION_INTEGRATION_MANAGED" });
+        expect(await balance(outlets.tp!.id, "GOR-30")).toBe("10");
+        expect(await headerCount()).toBe(0);
     });
 
     test("numbers follow each other: the second import of the month has the next number", async () => {

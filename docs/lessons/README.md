@@ -612,3 +612,4 @@ Lesson ids on staging differ from main for these lessons:
 | L569 | 2026-12-17 | backend | Probe a library input limit with every character class before you write the limit as a rule. | limit, probe, bun, presign, encoding, content-disposition, s3 | active |
 | L570 | 2026-12-16 | process | Commit the back-merge plan mini before the first port commit; run check:plan-gate before the push. | back-merge, port, plan-gate, plan, order, staging, commit | active |
 | L571 | 2026-12-16 | backend | Restore every spy on a shared Bun prototype in afterAll; later files in the process need the real method. | spyOn, prototype, S3Client, mockRestore, afterAll, leak, ci, presign | active |
+| L572 | 2026-12-17 | process | Before a plan changes a read value's meaning, grep UI and docs prose about it; give each hit a task. | plan, meaning, prose, docs-panel, stale-text, qty, integration | active |

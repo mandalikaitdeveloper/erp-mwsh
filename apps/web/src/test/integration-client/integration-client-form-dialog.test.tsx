@@ -90,6 +90,16 @@ describe("IntegrationClientFormDialog (review M8)", () => {
         expect(taken.textContent).toContain("dipakai: pos_uji");
     });
 
+    test("the outlet picker hint says stock changes through client documents and ERP item transfers (BR16)", async () => {
+        renderDialog(baseClient);
+
+        fireEvent.click(screen.getByRole("checkbox", { name: /Dokumen stok \(tulis\)/ }));
+
+        expect(await screen.findByText(
+            "Stok outlet terpilih berubah lewat dokumen dari client ini dan lewat transfer item ERP. Adjust, pindah kondisi, dan Impor Penjualan Outlet dari ERP ditolak di outlet ini.",
+        )).toBeTruthy();
+    });
+
     test("a failed outlet search shows an error with a retry, not an empty result", async () => {
         optionsMock.mockRejectedValueOnce(new ApiClientError(500, "Request gagal (500)", null));
         optionsMock.mockResolvedValueOnce({ items: [{ code: "MKG", name: "Mandalika Kemang", assigned_client_code: null }], total: 1, page: 1, take: 20 });

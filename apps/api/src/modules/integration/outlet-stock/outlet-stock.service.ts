@@ -1,6 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { encodeIntegrationCatalogCursor } from "@erp/shared/integration/catalog/catalog.schema";
-import { currentPeriodMonth as currentBusinessMonth } from "@erp/shared/lib/period-month";
+import { encodeIntegrationCatalogFgCursor } from "@erp/shared/integration/catalog/catalog.schema";
 import prisma from "../../../config/prisma.js";
 import { NotFoundError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
 import { isPrismaTransactionStartTimeout } from "../../../lib/prisma-errors.js";
@@ -9,19 +8,18 @@ import {
     type QueryIntegrationOutletStockDTO, type ResponseIntegrationOutletStockDTO, type ResponseIntegrationOutletStockItemDTO,
 } from "./outlet-stock.schema.js";
 
+// Outlet stock on items (docs/modules/integration/items BR7–BR9, flow.md → Outlet stock read). The live item balance has no month:
+// qty = GOOD + RETURN of the FG item at the outlet. REJECT and HOLD never sit at an outlet. The old fg_stocks rows are not read (BR18).
+
 type ItemRow = ResponseIntegrationOutletStockItemDTO;
 type LastUpdatedRow = { last_updated_at: Date | null };
 
-// qty = stok layak jual: hanya baris GOOD. REJECT bukan stok tersedia (stock condition spec §143/§154).
-const GOOD_ONLY = Prisma.sql`s.stock_condition = 'GOOD'`;
+const SELLABLE = Prisma.sql`b.stock_condition IN ('GOOD', 'RETURN')`;
 
-// "Saat ini" = hari pertama bulan bisnis berjalan (Asia/Jakarta), disimpan sebagai tanggal UTC (spec A5, issue #140).
-const currentPeriodMonth = (now: Date): Date => new Date(`${currentBusinessMonth(now)}-01T00:00:00.000Z`);
-
-// Code FG tidak dikenal atau terhapus → 422 yang menyebut code dalam urutan input (spec §6.4).
-const resolveFgIds = async (tx: Prisma.TransactionClient, codes: string[]): Promise<string[]> => {
-    const rows = await tx.finishGood.findMany({ where: { code: { in: codes }, deleted_at: null }, select: { id: true, code: true } });
-    const found = new Set(rows.map((row) => row.code));
+// A code that is no live FG item (unknown, RM, or in Trash) → 422 that names the codes in input order (BR8).
+const resolveFgItemIds = async (tx: Prisma.TransactionClient, codes: string[]): Promise<string[]> => {
+    const rows = await tx.item.findMany({ where: { sku: { in: codes }, type: "FG", deleted_at: null }, select: { id: true, sku: true } });
+    const found = new Set(rows.map((row) => row.sku));
     const missing = codes.filter((code) => !found.has(code));
     if (missing.length > 0) {
         throw new ValidationError("Validasi gagal", [
@@ -31,65 +29,54 @@ const resolveFgIds = async (tx: Prisma.TransactionClient, codes: string[]): Prom
     return rows.map((row) => row.id);
 };
 
-const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, query: QueryIntegrationOutletStockDTO, take: number): Prisma.Sql => {
-    if (fgIds) {
-        // Semua FG yang diminta dalam satu respons; tanpa baris bulan berjalan → qty 0, updated_at null (spec U5/U7).
-        // Hanya baris bulan berjalan; bulan sebelumnya tidak dibawa (rm-stock BR10).
+const itemsQuery = (outletId: string, itemIds: string[] | null, query: QueryIntegrationOutletStockDTO, take: number): Prisma.Sql => {
+    if (itemIds) {
+        // Every requested FG in one answer; without a balance row → qty 0, updated_at null (BR8).
         return Prisma.sql`
-            WITH latest AS (
-                SELECT s.fg_id, s.qty, s.updated_at
-                FROM fg_stocks s
-                WHERE s.location_id = ${outletId} AND s.period_month = ${period} AND ${GOOD_ONLY} AND s.fg_id IN (${Prisma.join(fgIds)})
-            )
-            SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, COALESCE(l.qty, 0)::int AS qty, l.updated_at
-            FROM finish_goods f
-            LEFT JOIN latest l ON l.fg_id = f.id
-            WHERE f.id IN (${Prisma.join(fgIds)})
-            ORDER BY f.slug ASC
+            SELECT i.sku AS fg_code, i.name AS fg_name, COALESCE(SUM(b.qty), 0)::int AS qty, MAX(b.updated_at) AS updated_at
+            FROM items i
+            LEFT JOIN item_stock_balances b ON b.item_id = i.id AND b.outlet_id = ${outletId} AND ${SELLABLE}
+            WHERE i.id IN (${Prisma.join(itemIds)})
+            GROUP BY i.id, i.sku, i.name
+            ORDER BY i.sku ASC
         `;
     }
-    const after = query.cursor ? Prisma.sql`AND f.slug > ${query.cursor.slug}` : Prisma.empty;
+    const after = query.cursor ? Prisma.sql`AND i.sku > ${query.cursor.sku}` : Prisma.empty;
     return Prisma.sql`
-        WITH latest AS (
-            SELECT s.fg_id, s.qty, s.updated_at
-            FROM fg_stocks s
-            WHERE s.location_id = ${outletId} AND s.period_month = ${period} AND ${GOOD_ONLY}
-        )
-        SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, l.qty, l.updated_at
-        FROM latest l
-        JOIN finish_goods f ON f.id = l.fg_id AND f.deleted_at IS NULL
-        WHERE l.qty <> 0 ${after}
-        ORDER BY f.slug ASC
+        SELECT i.sku AS fg_code, i.name AS fg_name, SUM(b.qty)::int AS qty, MAX(b.updated_at) AS updated_at
+        FROM item_stock_balances b
+        JOIN items i ON i.id = b.item_id AND i.type = 'FG' AND i.deleted_at IS NULL
+        WHERE b.outlet_id = ${outletId} AND ${SELLABLE} ${after}
+        GROUP BY i.id, i.sku, i.name
+        HAVING SUM(b.qty) <> 0
+        ORDER BY i.sku ASC
         LIMIT ${take + 1}
     `;
 };
 
 export const getCurrentStock = async (code: string, query: QueryIntegrationOutletStockDTO): Promise<ResponseIntegrationOutletStockDTO> => {
     const serverTime = new Date();
-    const period = currentPeriodMonth(serverTime);
     const take = query.take ?? INTEGRATION_OUTLET_STOCK_DEFAULT_TAKE;
 
-    // Semua bacaan (outlet, FG, stok, last_updated_at) dalam satu snapshot RepeatableRead (spec §7.2, plan review r1 F1).
+    // Semua bacaan (outlet, item, stok, last_updated_at) dalam satu snapshot RepeatableRead (spec §7.2, plan review r1 F1).
     // Transaction ini tidak menulis data; error 404/422 di dalamnya hanya mengakhiri transaction baca.
     // Pool penuh (P2028) → 503 INTEGRATION_BUSY + Retry-After agar consumer dapat mengulangi request (spec §13).
-    const { outlet, fgIds, rows, lastUpdated } = await prisma.$transaction(async (tx) => {
+    const { outlet, itemIds, rows, lastUpdated } = await prisma.$transaction(async (tx) => {
         const outlet = await tx.outlet.findFirst({
             where: { code, deleted_at: null },
             select: { id: true, slug: true, code: true, name: true, type: true },
         });
         if (!outlet) throw new NotFoundError("Outlet tidak ditemukan");
-        const fgIds = query.fg_codes ? await resolveFgIds(tx, query.fg_codes) : null;
-        const rows = await tx.$queryRaw<ItemRow[]>(itemsQuery(outlet.id, period, fgIds, query, take));
+        const itemIds = query.fg_codes ? await resolveFgItemIds(tx, query.fg_codes) : null;
+        const rows = await tx.$queryRaw<ItemRow[]>(itemsQuery(outlet.id, itemIds, query, take));
+        // BR9: the latest update of the GOOD and RETURN balances of live FG items at the outlet.
         const lastUpdated = await tx.$queryRaw<LastUpdatedRow[]>`
-            WITH latest AS (
-                SELECT s.updated_at
-                FROM fg_stocks s
-                JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
-                WHERE s.location_id = ${outlet.id} AND s.period_month = ${period} AND ${GOOD_ONLY}
-            )
-            SELECT MAX(updated_at) AS last_updated_at FROM latest
+            SELECT MAX(b.updated_at) AS last_updated_at
+            FROM item_stock_balances b
+            JOIN items i ON i.id = b.item_id AND i.type = 'FG' AND i.deleted_at IS NULL
+            WHERE b.outlet_id = ${outlet.id} AND ${SELLABLE}
         `;
-        return { outlet, fgIds, rows, lastUpdated };
+        return { outlet, itemIds, rows, lastUpdated };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }).catch((err: unknown) => {
         if (isPrismaTransactionStartTimeout(err)) {
             throw integrationBusyError();
@@ -97,10 +84,10 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
         throw err;
     });
 
-    const items = fgIds ? rows : rows.slice(0, take);
+    const items = itemIds ? rows : rows.slice(0, take);
     const last = items.at(-1);
-    const next_cursor = !fgIds && rows.length > take && last
-        ? encodeIntegrationCatalogCursor({ mode: "full", slug: last.fg_slug })
+    const next_cursor = !itemIds && rows.length > take && last
+        ? encodeIntegrationCatalogFgCursor({ mode: "full", sku: last.fg_code })
         : null;
 
     return {

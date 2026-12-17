@@ -84,7 +84,7 @@ for (const [path, ops] of Object.entries(doc.paths)) {
             const res = await fetch(`${url}?take=${take}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { headers });
             if (res.status !== 200) { problems.push(`HTTP ${res.status}: ${await res.text()}`); break; }
             const { data: page } = (await res.json()) as { data: { items: Record<string, unknown>[]; next_cursor: string | null } };
-            for (const item of page.items) problems.push(...problemsOf(item, itemSchema).map((p) => `${String(item.slug ?? item.fg_slug)}: ${p}`));
+            for (const item of page.items) problems.push(...problemsOf(item, itemSchema).map((p) => `${String(item.slug ?? item.code ?? item.fg_code)}: ${p}`));
             cursor = page.next_cursor; pages++; count += page.items.length;
         } while (cursor);
         console.log(`[${problems.length ? "FAIL" : "OK"}] ${operation.operationId} ${path} → ${count} item, ${pages} halaman`);

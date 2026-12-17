@@ -191,7 +191,7 @@ The recommendation computes the need in the recipe unit, converts it to the stoc
 |---|---|---|---|
 | 1 | S8 Forecast FG (with Settings, Sales Analytics, and the integration forecast group) | F1; item issuance and item stock (done). Task 1: the S0.1 baseline of the integration forecast group | The default RM Recommendation mode reads the FG forecast × BOM. |
 | 2 | S3b RM Recommendation | S8, F1 | It reads the FG forecast, the item recipe, and the item stock. Its Work Orders feed the PO. |
-| 3 | S4 PO and QC (with the purchase unit, section S4). S4-1 PO done; S4-2a main Warehouse done; S4-2b QC at the QC Warehouse and Penyerahan done; S4-2c REJECT exits done (S4-2 complete; QA joint for S4-2b and S4-2c, Next: QA) | S3b | PO lines are allocated to Work Orders (`po_work_order_allocations`). |
+| 3 | S4 PO and QC (with the purchase unit, section S4). S4-1 PO done; S4-2a main Warehouse done; S4-2b QC at the QC Warehouse and Penyerahan done; S4-2c REJECT exits done (S4-1 #930 and S4-2 #951 merged into `staging`) | S3b | PO lines are allocated to Work Orders (`po_work_order_allocations`). |
 | 4 | S9 Prodev and Forecast Discontinue | S8, S3b | Both read the forecast and the recipe, and write Work Orders. |
 | 5 | S5 pair removal | S3b, S4 | Folded into S12 (2026-12-16). The pair lives only in the old FG and RM master, which S12 removes. |
 | 6 | S10 Outlet and POS | S8 | The old outlet upload and safety stock feed the FG forecast. |
@@ -470,7 +470,7 @@ Note from item stock (2026-12-02): a forecast that reads item stock uses the liv
 
 ### S9 — Prodev (migrate)
 
-Status 2026-12-16: implemented on `feature/item-s9-prodev` (S9a Prodev and S9b Forecast Discontinue, one PR to `staging`, QA pending): [plan S9a](../../plans/2026-12-16-item-s9a-prodev.md), [plan S9b](../../plans/2026-12-16-item-s9b-discontinue.md), module docs [prodev items](../prodev/items/README.md) and [discontinue items](../forecast/discontinue-items/README.md). The checklist below is history.
+Status 2026-12-17: merged into `staging` (PR #966; S9a Prodev and S9b Forecast Discontinue): [plan S9a](../../plans/2026-12-16-item-s9a-prodev.md), [plan S9b](../../plans/2026-12-16-item-s9b-discontinue.md), module docs [prodev items](../prodev/items/README.md) and [discontinue items](../forecast/discontinue-items/README.md). The checklist below is history.
 
 In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
@@ -486,14 +486,19 @@ Rewritten at its discovery (2026-12-16): [outlet items README](../outlet/items/R
 the intended differences ID1–ID6. The outlet sales data are JSON files keyed by the product code, so ADR 0029 does not
 apply: only the master lookup moves to the FG item SKU. S10 also removes the old outlet stock and its key
 `outlet:stock:read`, and moves the outlet item stock to `/outlet/stock` (Decision 2026-12-08 item 4). The checklist below is history.
-Status 2026-12-16: implemented on `feature/item-s10-outlet` (QA pending; PR into `staging`). Next slice: S11.
+Status 2026-12-17: merged into `staging` (PR #977, 85a78d43e). Next slice: S11.
 
 - [ ] `outlet/safety-stock`, `outlet/stock`, `outlet/upload` (matches `product_code` to the FG code), `outlet/view`;
   `@erp/shared` `outlet/*`; web `outlet`.
 
-### S11 — Integration API (migrate, same wire shape)
+### S11 — Integration API (migrate)
 
-In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+Rewritten at its discovery (2026-12-17): [integration items README](../integration/items/README.md) holds the scope,
+BR1–BR21, and the intended differences ID1–ID11. The wire shape is not kept: the user removed `slug` and `fg_slug`,
+refused negative balances from stock documents, and moved `refund` to RETURN (breaking for POS and Ecommerce; Rollout in
+that README). No table gets `item_id` (ADR 0029 does not apply): the catalog and the outlet stock read items and the
+item stock; the stock documents post to the item stock ledger. The ERP item outlet writers refuse an outlet that an
+integration client owns. Branch `feature/item-s11-integration`. Status 2026-12-17: implemented (QA pending; PR into `staging`). Next slice: S12. The checklist below is history.
 
 - [ ] `integration/catalog`, `forecast-group`, `outlet-stock`, `stock-document`; the S0.1 baseline stays green.
 - [ ] `lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`, `apps/api/scripts/integration-openapi.ts`,
@@ -572,4 +577,4 @@ Status of these decisions (2026-12-07):
 - D14: dropped. No flag on items (section S3b).
 - Item status: stays ACTIVE, NEW_LAUNCHING, DISCONTINUE (user, 2026-12-07). No PENDING or FAVOURITE on items.
 - D4: answered 2026-12-16 (user). The S12 migration script maps the history rows of a paired RM to the FG item with the same SKU. Development data: 77 of 77 paired RM have RM barcode = FG code, and `items.sku` is unique for all types.
-- Still open: D8 (S3b), D13 (S4), and the purchase unit (S4).
+- D8, D13, and the purchase unit: answered by S3b and S4 (see their module docs). No decision of this table is open (2026-12-17).

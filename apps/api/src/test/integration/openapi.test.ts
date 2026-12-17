@@ -27,7 +27,9 @@ test("every $ref resolves and item schemas are strict with date-time fields", ()
 
     const fg = doc.components.schemas.IntegrationFG as { additionalProperties?: boolean; required?: string[]; properties?: Record<string, { format?: string }> };
     expect(fg.additionalProperties).toBe(false);
-    expect(fg.required).toEqual(expect.arrayContaining(["slug", "code", "name", "status", "updated_at", "deleted_at"]));
+    expect(fg.required).toEqual(expect.arrayContaining(["code", "name", "status", "updated_at", "deleted_at"]));
+    expect(fg.required).not.toContain("slug"); // S11 BR1: the item SKU is `code`
+    expect(fg.properties).not.toHaveProperty("slug");
     expect(fg.properties?.updated_at?.format).toBe("date-time");
     expect(fg.properties).not.toHaveProperty("id");
     expect(JSON.stringify(doc.components.schemas)).not.toContain("$schema");
@@ -95,7 +97,7 @@ test("outlet stock operation documents path code, fg_codes rules, 404, and the d
     expect(data.properties.outlet?.$ref).toBe("#/components/schemas/IntegrationOutletStockOutlet");
     const item = doc.components.schemas.IntegrationOutletStockItem as { additionalProperties?: boolean; properties?: Record<string, unknown> };
     expect(item.additionalProperties).toBe(false);
-    expect(Object.keys(item.properties ?? {})).toEqual(["fg_slug", "fg_code", "fg_name", "qty", "updated_at"]);
+    expect(Object.keys(item.properties ?? {})).toEqual(["fg_code", "fg_name", "qty", "updated_at"]);
     expect(JSON.stringify(doc.components.schemas.Error)).toContain("NOT_FOUND");
     expect(JSON.stringify(doc.components.schemas.Error)).toContain("INTEGRATION_BUSY");
 });
@@ -127,7 +129,7 @@ test("finished goods page and filter-options document the scope, the query bound
     expect(page.parameters.map((param) => param.name)).toEqual(["page", "take", "search", "category_slug", "size", "status", "gender"]);
     expect(page.parameters.find((param) => param.name === "take")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 500, default: 25 });
     expect(page.parameters.find((param) => param.name === "page")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 10000, default: 1 });
-    expect(page.parameters.find((param) => param.name === "status")?.schema).toEqual({ type: "string", enum: ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"] });
+    expect(page.parameters.find((param) => param.name === "status")?.schema).toEqual({ type: "string", enum: ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] });
     expect(page.parameters.find((param) => param.name === "gender")?.schema).toEqual({ type: "string", enum: ["WOMEN", "MEN", "UNISEX"] });
     expect(page.parameters.find((param) => param.name === "page")?.description).toContain("page × take maksimal 10000");
     expect(options.parameters).toEqual([]);
@@ -150,7 +152,7 @@ test("finished goods page and filter-options document the scope, the query bound
     const row = schemas.IntegrationFGPageRow;
     expect(row?.additionalProperties).toBe(false);
     expect(Object.keys(row?.properties ?? {}).sort()).toEqual(
-        ["category", "code", "deleted_at", "gender", "is_others", "name", "size", "slug", "status", "unit"],
+        ["category", "code", "deleted_at", "gender", "is_others", "name", "size", "status", "unit"],
     );
     expect(row?.properties).not.toHaveProperty("description");
     expect(schemas.IntegrationFGFilterOptions?.additionalProperties).toBe(false);
@@ -307,13 +309,35 @@ test("stock document operation documents the key header, the body limits, and ev
     }
 });
 
-test("outlet stock texts say that stock documents change the stock and that negative rows are listed (BR19)", () => {
-    const op = buildIntegrationOpenApi().paths["/outlets/{code}/stock"].get;
+test("outlet stock texts say that stock documents change the stock and that the balance is live GOOD + RETURN, never negative (BR7, BR19)", () => {
+    const doc = buildIntegrationOpenApi();
+    const op = doc.paths["/outlets/{code}/stock"].get;
     const data = op.responses["200"].content["application/json"].schema.properties.data as { description: string };
     expect(data.description).toContain("qty selain 0");
+    expect(data.description).not.toContain("negatif");
     expect(op.description).toContain("dokumen stok");
-    expect(op.description).toContain("bulan-bulan sesudahnya");
+    expect(op.description).toContain("GOOD");
+    expect(op.description).toContain("RETURN");
+    expect(op.description).toContain("Tidak ada bulan stok");
+    expect(op.description).not.toContain("bulan-bulan sesudahnya");
+    expect(op.description).not.toContain("saldo bulan berjalan");
     expect(op.description).not.toContain("Penjualan di outlet tidak mengubah stok ERP");
+    const qty = (doc.components.schemas.IntegrationOutletStockItem as { properties: Record<string, { description: string }> }).properties.qty!.description;
+    expect(qty).toContain("RETURN");
+    expect(qty).toContain("tidak pernah negatif");
+    expect(qty).not.toContain("Nilai negatif berasal");
+});
+
+test("stock document 400 names STOCK_INSUFFICIENT with its details and the document is not stored (BR12)", () => {
+    const doc = buildIntegrationOpenApi();
+    const op = doc.paths["/stock-documents"].post;
+    const text = op.responses["400"].description;
+    expect(text).toContain("STOCK_INSUFFICIENT");
+    for (const key of ["path", "fg_code", "available_qty", "requested_qty"]) expect(text).toContain(key);
+    expect(text).toContain("ERP tidak menyimpan dokumen");
+    expect(op.description).not.toContain("Saldo GOOD boleh negatif");
+    expect(op.description).toContain("RETURN");
+    expect(JSON.stringify(doc.components.schemas.Error)).toContain("STOCK_INSUFFICIENT");
 });
 
 test("stock document texts name the plan-2 rules: client outlet, sign per kind, period window (BR4, BR9, BR12)", () => {
@@ -357,6 +381,26 @@ test("forecast group read documents the scope, the query bounds, strict sections
         expect(schemas[name]?.additionalProperties, name).toBe(false);
         expect(JSON.stringify(schemas[name])).not.toMatch(/"(qty|issuance|version|deleted_at|updated_by|distribution_percentage|safety_percentage)"/);
     }
+});
+
+test("the item fields are described: code is the SKU key, status is the item status, no fg_slug or FG slug (S11 BR20)", () => {
+    const doc = buildIntegrationOpenApi();
+    type Node = { enum?: string[]; description?: string; properties?: Record<string, Node> };
+    const schemas = doc.components.schemas as Record<string, Node>;
+    for (const name of ["IntegrationFG", "IntegrationFGPageRow"]) {
+        expect(schemas[name]?.properties, name).not.toHaveProperty("slug");
+        expect(schemas[name]?.properties?.code?.description, name).toContain("SKU");
+        expect(schemas[name]?.properties?.status?.enum, name).toEqual(["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"]);
+    }
+    const page = doc.paths["/catalog/finished-goods/page"].get;
+    expect(page.parameters.find((param) => param.name === "status")?.schema).toMatchObject({ enum: ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] });
+    expect(Object.keys(schemas.IntegrationOutletStockItem?.properties ?? {})).not.toContain("fg_slug");
+    expect(JSON.stringify(doc)).not.toContain("fg_slug");
+    // The outlet feed still orders by slug; the FG feed orders by code (BR3).
+    const fgFeed = JSON.stringify(doc.paths["/catalog/finished-goods"].get.responses["200"]);
+    const outletFeed = JSON.stringify(doc.paths["/catalog/outlets"].get.responses["200"]);
+    expect(fgFeed).toContain("urut code");
+    expect(outletFeed).toContain("urut slug");
 });
 
 test("the Warehouse stock_role enum keeps its two published values, without IN_TRANSIT (ADR 0009, H06)", () => {

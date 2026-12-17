@@ -216,6 +216,12 @@ describe("Dialog Batalkan Impor (AC172, AC173)", () => {
         expect(within(openDialog()).getByText("Impor ini sudah dibatalkan. Muat ulang.")).toBeTruthy();
     });
 
+    it("shows the integration text in the dialog when the outlet is set on a client (BR16)", () => {
+        api.outcome = idleOutcome({ firstSendFailure: { key: KEY, error: new ApiClientError(409, "x", { code: "STOCK_LOCATION_INTEGRATION_MANAGED" }) } });
+        renderPage();
+        expect(within(openDialog()).getByText("Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.")).toBeTruthy();
+    });
+
     it("offers Kirim Ulang with the same key after a lost answer, never a second Batalkan Impor", async () => {
         api.outcome = idleOutcome({ status: "uncertain", attempt: { phase: "uncertain", key: KEY, payload: { reason: "Salah file", expected_version: 1 } }, error: new ApiOutcomeUnknownError("network", new Error("lost")), canResend: true });
         renderPage();

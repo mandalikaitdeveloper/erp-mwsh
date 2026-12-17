@@ -87,6 +87,14 @@ describe("OutletConditionDetailScreen", () => {
         expect(screen.queryByText(/Gudang pada dokumen ini/)).toBeNull();
     });
 
+    it("shows the integration text when the reversal is refused for a managed outlet (BR16)", async () => {
+        const error = new ApiClientError(409, "x", { code: "STOCK_LOCATION_INTEGRATION_MANAGED" });
+        mocks.reverse.mockReturnValue({ ...idle, status: "failure", firstSendFailure: { key: "k", error } });
+        render(<OutletConditionDetailScreen slug="irj-1" />);
+        fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
+        expect(await screen.findByText("Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.")).toBeTruthy();
+    });
+
     it("shows a load error with a retry when the document is missing", () => {
         const refetch = vi.fn();
         mocks.detail.mockReturnValue({ data: undefined, isLoading: false, refetch });

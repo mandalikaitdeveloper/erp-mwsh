@@ -132,13 +132,14 @@ describe("adjust", () => {
         }
     });
 
-    test("AC159: an outlet that an integration client manages takes the adjust", async () => {
+    // S11 (BR16, AC22) replaces AC159 (BR84): an outlet that an integration client manages refuses the ERP adjust.
+    test("AC22: an outlet that an integration client manages refuses the adjust with 409 and keeps its balance", async () => {
         const outlet = await freshOutlet("managed", 3);
         await assignIntegrationClient(P, outlet.id);
 
-        const { data } = await adjust(body({ qty: -1 }), ACTOR);
+        await expect(adjust(body({ qty: -1 }), ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_LOCATION_INTEGRATION_MANAGED" });
 
-        expect(data.movement.qty_after).toBe(2);
+        expect(await balance(gor30, outlet.id)).toBe(3);
     });
 });
 

@@ -35,6 +35,9 @@ export type ItemStockEntry = ItemStockKey & {
     consumes_reservation?: boolean;
     // Request line of the entry, for the details of STOCK_INSUFFICIENT, for example ["items", 0, "qty"].
     path?: Array<string | number>;
+    // Own posting group of this entry (S11, stock document: one group per line). It replaces context.posting_group_id on the movement.
+    // Allowed only when the context links no document: a document id is the posting group (assertDocumentShape).
+    posting_group_id?: string;
 };
 
 // A reservation entry changes reserved_qty and nothing else. It writes no movement (flow.md → Entries 5).
@@ -227,16 +230,26 @@ export async function lockItemStockWarehouse(
 /**
  * Takes the shared lock of the outlets in id order and returns the committed rows, one per outlet that exists (S7f). The lock order puts it
  * after the Warehouse lock and before the items. An outlet soft delete locks the row FOR UPDATE, so it waits for a posting and a posting waits for it.
+ * S11: each row also names the active integration client of the outlet (null = free). Two statements on purpose: under READ COMMITTED a
+ * statement that waited on a row lock still reads other tables from its start snapshot, so a joined read would miss an assignment that a
+ * client save committed meanwhile (L381). A client save locks the outlet FOR UPDATE, so after the share lock the second read is current.
  */
 export async function lockItemStockOutlets(
     tx: Prisma.TransactionClient,
     ids: string[],
-): Promise<Array<{ id: string; deleted_at: Date | null }>> {
+): Promise<Array<{ id: string; deleted_at: Date | null; integration_client_id: string | null }>> {
     const unique = [...new Set(ids)].sort(compareText);
     if (unique.length === 0) return [];
-    return tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>`
+    const locked = await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>`
         SELECT id, deleted_at FROM outlets WHERE id IN (${Prisma.join(unique)}) ORDER BY id FOR SHARE
     `;
+    if (locked.length === 0) return [];
+    const active = await tx.$queryRaw<Array<{ outlet_id: string; client_id: string }>>`
+        SELECT outlet_id, client_id FROM integration_stock_locations
+        WHERE outlet_id IN (${Prisma.join(locked.map((row) => row.id))}) AND removed_at IS NULL
+    `;
+    const clientByOutlet = new Map(active.map((row) => [row.outlet_id, row.client_id]));
+    return locked.map((row) => ({ ...row, integration_client_id: clientByOutlet.get(row.id) ?? null }));
 }
 
 /** Locks the item rows in one sorted statement and returns the committed rows (L354: deleted_at is read after the wait). */
@@ -295,7 +308,7 @@ export async function postItemStockEntries(
 ): Promise<ItemStockPostingResult[]> {
     if (entries.length === 0) throw new RangeError("Item stock posting requires at least one entry");
     assertIdempotencyShape(entries, context);
-    assertDocumentShape(context);
+    assertDocumentShape(context, entries);
     const changeOf = new Map(entries.map((entry) => [entry, toChange(entry)]));
     // The lock of each (scope, key) comes before the replay read, so a parallel posting of the same key waits for the winner
     // and then replays it or answers IDEMPOTENCY_CONFLICT. The unique index is the last guard, not the answer (S11, T08).
@@ -451,7 +464,8 @@ function assertIdempotencyShape(entries: ItemStockEntry[], context: ItemStockCon
 
 // The document id is the posting group of its movements. CHECK item_stock_movements_document_group_check pins the same equality.
 // A posting has one document link at most (CHECK item_stock_movements_one_document_check); the check here refuses it before any write.
-function assertDocumentShape(context: ItemStockContext): void {
+// An entry group would split the group of a document, so a posting with a document link takes none (S11, flow.md → Ledger change 2).
+function assertDocumentShape(context: ItemStockContext, entries: ItemStockEntry[] = []): void {
     const links = [
         context.condition_document_id,
         context.stock_transfer_id,
@@ -461,6 +475,9 @@ function assertDocumentShape(context: ItemStockContext): void {
     ].filter((id) => id !== undefined);
     if (links.length > 1) {
         throw new RangeError("a posting carries one document link at most");
+    }
+    if (links.length > 0 && entries.some((entry) => entry.posting_group_id !== undefined)) {
+        throw new RangeError("an entry posting_group_id cannot be used in a posting with a document link");
     }
     if (context.condition_document_id === undefined) return;
     if (context.condition_document_id.toLowerCase() !== context.posting_group_id.toLowerCase()) {
@@ -760,7 +777,7 @@ async function insertMovements(
                     qty_after: after.qty,
                     reason: context.reason,
                     actor: context.actor,
-                    posting_group_id: context.posting_group_id,
+                    posting_group_id: entry.posting_group_id ?? context.posting_group_id,
                     condition_document_id: context.condition_document_id ?? null,
                     stock_transfer_id: context.stock_transfer_id ?? null,
                     outlet_return_id: context.outlet_return_id ?? null,

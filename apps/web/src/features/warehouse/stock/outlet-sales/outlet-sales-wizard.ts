@@ -29,7 +29,11 @@ export function outletSalesPreviewNotice(counts: Counts): { variant: "destructiv
 export const outletSalesResultMessage = (posted: Pick<ResponseItemStockSalesImportDTO, "document_number" | "line_count" | "outlet_count">): string =>
     `Impor ${posted.document_number} diposting: ${posted.line_count} baris, ${posted.outlet_count} outlet.`;
 
+/** The refusal of the post or the cancel at an outlet set on an integration client (BR16). */
+export const OUTLET_SALES_INTEGRATION_MANAGED = "Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.";
+
 const FAILED_REASON_TEXT: Record<string, string> = {
+    STOCK_LOCATION_INTEGRATION_MANAGED: OUTLET_SALES_INTEGRATION_MANAGED,
     STOCK_INSUFFICIENT: "Stok Good outlet tidak cukup untuk baris di bawah.",
     SALES_IMPORT_DUPLICATE: "Outlet di file ini sudah diimpor untuk tanggal yang sama.",
     STOCK_LOCATION_INVALID: "Outlet tidak ditemukan atau sudah ada di Trash.",

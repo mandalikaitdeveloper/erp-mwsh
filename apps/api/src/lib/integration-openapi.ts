@@ -4,7 +4,7 @@ import {
     INTEGRATION_FG_PAGE_MAX_TAKE, ResponseIntegrationFGFilterOptionsSchema, ResponseIntegrationFGPageRowSchema,
     ResponseIntegrationFGSchema,
 } from "@erp/shared/integration/catalog/fg/fg.schema";
-import { FG_STATUS, GENDER, OUTLET_TYPE, WAREHOUSE_TYPE } from "@erp/shared/enums";
+import { GENDER, ITEM_STATUS, OUTLET_TYPE, WAREHOUSE_TYPE } from "@erp/shared/enums";
 import {
     INTEGRATION_OUTLET_PAGE_MAX_TAKE, INTEGRATION_OUTLET_SORT_KEYS, ResponseIntegrationOutletDetailSchema,
     ResponseIntegrationOutletPageRowSchema, ResponseIntegrationOutletSupplierSchema,
@@ -63,28 +63,28 @@ const COMMON_FIELDS: Record<string, string> = {
 const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
     IntegrationFG: {
         ...COMMON_FIELDS,
-        code: "Kode SKU finished goods. Nilai tidak berubah.",
+        code: "Kode SKU item finished goods. Pakai sebagai kunci upsert. Nilai tidak berubah. Baris ini tidak punya slug.",
         gender: "Target gender produk.",
-        status: "Status produk. ERP tetap mengirim produk DISCONTINUE.",
+        status: "Status item: ACTIVE, NEW_LAUNCHING, atau DISCONTINUE. ERP tetap mengirim produk DISCONTINUE.",
         size: "Ukuran produk dalam angka. Null bila ukuran tidak ada.",
-        category: "Nama kategori. Null bila kategori tidak ada.",
+        category: "Nama kategori item. Null bila kategori tidak ada.",
         unit: "Nama unit, misalnya PCS. Null bila unit tidak ada.",
         description: "Deskripsi produk. Null bila deskripsi tidak ada.",
         is_others: "Tanda Others di master finished goods ERP.",
     },
     IntegrationFGPageRow: {
         ...COMMON_FIELDS,
-        code: "Kode SKU finished goods. Nilai tidak berubah.",
+        code: "Kode SKU item finished goods. Nilai tidak berubah. Baris ini tidak punya slug.",
         gender: "Target gender produk.",
-        status: "Status produk. Daftar halaman mengirim semua status, termasuk DISCONTINUE.",
+        status: "Status item: ACTIVE, NEW_LAUNCHING, atau DISCONTINUE. Daftar halaman mengirim semua status, termasuk DISCONTINUE.",
         size: "Ukuran produk dalam angka. Null bila ukuran tidak ada.",
-        category: "Nama kategori. Null bila kategori tidak ada.",
+        category: "Nama kategori item. Null bila kategori tidak ada.",
         unit: "Nama unit, misalnya PCS. Null bila unit tidak ada.",
         is_others: "Tanda Others di master finished goods ERP.",
         deleted_at: "Selalu null. Daftar halaman hanya mengirim record aktif.",
     },
     IntegrationFGFilterOptions: {
-        categories: "Kategori finished goods dari master ERP, urut name lalu slug. Maksimal 500. Pakai slug sebagai nilai category_slug.",
+        categories: "Kategori item dari master ERP, urut name lalu slug. Maksimal 500. Pakai slug sebagai nilai category_slug.",
         sizes: "Ukuran finished goods dari master ERP, urut angka naik. Maksimal 500. Pakai nilai ini sebagai size.",
     },
     IntegrationOutlet: {
@@ -103,10 +103,9 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         type: "Tipe outlet.",
     },
     IntegrationOutletStockItem: {
-        fg_slug: "ID stabil finished goods. Nilai sama dengan slug di katalog finished goods.",
-        fg_code: "Kode SKU finished goods. Nilai tidak berubah.",
+        fg_code: "Kode SKU item finished goods. Nilai sama dengan code di katalog finished goods. Nilai tidak berubah.",
         fg_name: "Nama finished goods.",
-        qty: "Stok layak jual saat ini (kondisi GOOD). Stok reject tidak dihitung. Nilai 0 atau kurang berarti stok tidak tersedia. Nilai negatif berasal dari dokumen stok.",
+        qty: "Stok saat ini: saldo live kondisi GOOD ditambah kondisi RETURN. Stok reject tidak dihitung. Saldo tidak pernah negatif. Nilai 0 berarti stok tidak tersedia.",
         updated_at: "Waktu tulis terakhir pada data stok yang menentukan qty. Null bila ERP tidak punya data stok FG ini di outlet ini.",
     },
     IntegrationStockDocument: {
@@ -115,7 +114,7 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         part: "Isi hanya bila satu dokumen sumber dipecah menjadi beberapa dokumen. ERP menerapkan setiap part sendiri.",
         source: "Asal dokumen. ERP menyimpan nilai ini sebagai informasi.",
         location: "Outlet tempat stok berubah, dengan code outlet ERP. Hanya type outlet. Code harus ada, tidak terhapus, dan diatur untuk client ini oleh admin ERP.",
-        occurred_at: "Waktu kejadian dengan zona waktu. ERP menentukan bulan stok dari nilai ini (Asia/Jakarta). Maksimal 6 bulan ke belakang dan 24 jam ke depan; waktu di depan memakai bulan server.",
+        occurred_at: "Waktu kejadian dengan zona waktu. ERP menyimpan nilai ini sebagai informasi; mutasi stok memakai waktu server. Maksimal 6 bulan ke belakang dan 24 jam ke depan.",
         recorded_at: "Waktu aplikasi Anda menerima kejadian. ERP menyimpan nilai ini sebagai informasi.",
         ref: "Dokumen sumber di aplikasi Anda. ERP menyimpan nilai ini sebagai informasi.",
         lines: "Baris stok, 1–200. Hanya fg_code dan qty yang mengubah stok. qty adalah perubahan bertanda; 0 tidak mengubah stok. Tanda qty mengikuti kind: sale, transfer_out, dan write_off ≤ 0; refund, transfer_in, transfer_cancel, dan receipt ≥ 0.",
@@ -226,9 +225,10 @@ const withFieldDescriptions = (name: string, schema: JsonSchema): JsonSchema => 
     return { ...schema, properties: described };
 };
 
-const pageSchema = (item: string) => ({
+// `key` is the keyset column: `code` (the item SKU) for finished goods, `slug` for outlets (S11 BR3).
+const pageSchema = (item: string, key: "code" | "slug") => ({
     type: "object", additionalProperties: false, required: ["items", "next_cursor", "server_time"],
-    description: "Satu halaman data. Full sync (tanpa updated_since) mengirim record aktif, urut slug. Incremental sync (dengan updated_since) mengirim semua perubahan, urut updated_at lalu slug. Incremental sync juga mengirim record yang dihapus (deleted_at terisi).",
+    description: `Satu halaman data. Full sync (tanpa updated_since) mengirim record aktif, urut ${key}. Incremental sync (dengan updated_since) mengirim semua perubahan, urut updated_at lalu ${key}. Incremental sync juga mengirim record yang dihapus (deleted_at terisi).`,
     properties: {
         items: { type: "array", items: ref(item) },
         next_cursor: { type: ["string", "null"], description: "Cursor untuk halaman berikutnya. Bila null, halaman ini adalah halaman terakhir." },
@@ -238,7 +238,7 @@ const pageSchema = (item: string) => ({
 
 const PARAMETERS = [
     { name: "updated_since", in: "query", required: false, description: "Waktu ISO-8601. Bila diisi, ERP mengirim record dengan updated_at lebih besar dari nilai ini. ERP juga mengirim record yang dihapus.", schema: { type: "string", format: "date-time" } },
-    { name: "cursor", in: "query", required: false, description: "Isi dengan next_cursor dari halaman sebelumnya. Pakai mode sync yang sama (full atau incremental).", schema: { type: "string" } },
+    { name: "cursor", in: "query", required: false, description: "Isi dengan next_cursor dari halaman sebelumnya. Pakai mode sync yang sama (full atau incremental). Cursor finished goods memakai code sebagai kunci dan cursor outlet memakai slug; keduanya tidak saling cocok. Cursor yang tidak cocok, termasuk cursor finished goods dari sebelum S11 → 422 VALIDATION_ERROR (Cursor tidak valid).", schema: { type: "string" } },
     { name: "take", in: "query", required: false, description: "Jumlah record per halaman.", schema: { type: "integer", minimum: 1, maximum: 500, default: 100 } },
     { name: "codes", in: "query", required: false, description: "Daftar code, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. Panjang 1901–2000 karakter → 422 VALIDATION_ERROR. Panjang lebih dari 2000 karakter → 400 INVALID_INPUT dari sanitizer global. Bila daftar terlalu panjang, bagi daftar menjadi beberapa request.", schema: { type: "string", maxLength: 1900 } },
     { name: "search", in: "query", required: false, description: "Cari teks di code atau name. Huruf besar dan huruf kecil dianggap sama.", schema: { type: "string", minLength: 1, maxLength: 100 } },
@@ -264,13 +264,13 @@ const successResponse = (data: JsonSchema) => ({
     },
 });
 
-const operation = (operationId: string, summary: string, item: string) => ({
+const operation = (operationId: string, summary: string, item: string, key: "code" | "slug") => ({
     operationId,
     summary,
     tags: ["catalog"],
     parameters: PARAMETERS,
     responses: {
-        "200": successResponse(pageSchema(item)),
+        "200": successResponse(pageSchema(item, key)),
         "400": ERROR_400,
         "401": ERROR_401,
         "403": ERROR_403,
@@ -283,15 +283,15 @@ const FG_PAGE_PARAMETERS = [
     { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 } },
     { name: "take", in: "query", required: false, description: "Jumlah record per halaman.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_FG_PAGE_MAX_TAKE, default: 25 } },
     { name: "search", in: "query", required: false, description: "Cari teks di code atau name. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP.", schema: { type: "string", minLength: 1, maxLength: 100 } },
-    { name: "category_slug", in: "query", required: false, description: "Slug kategori dari filter-options. Slug yang tidak ada memberi hasil kosong.", schema: { type: "string", minLength: 1, maxLength: 100 } },
+    { name: "category_slug", in: "query", required: false, description: "Slug kategori item dari filter-options. Slug yang tidak ada memberi hasil kosong.", schema: { type: "string", minLength: 1, maxLength: 100 } },
     { name: "size", in: "query", required: false, description: "Ukuran produk dalam angka, dari filter-options. Ukuran yang tidak ada memberi hasil kosong.", schema: { type: "integer", minimum: 1, maximum: 2147483647 } },
-    { name: "status", in: "query", required: false, description: "Status produk. Tanpa nilai ini ERP mengirim semua status.", schema: { type: "string", enum: [...FG_STATUS] } },
+    { name: "status", in: "query", required: false, description: "Status item. Tanpa nilai ini ERP mengirim semua status. Nilai lain → 422 VALIDATION_ERROR.", schema: { type: "string", enum: [...ITEM_STATUS] } },
     { name: "gender", in: "query", required: false, description: "Target gender produk.", schema: { type: "string", enum: [...GENDER] } },
 ];
 
 const fgPageData = {
     type: "object", additionalProperties: false, required: ["items", "total", "page", "take"],
-    description: "Satu halaman finished goods aktif, urut updated_at terbaru lebih dulu, lalu slug. Record yang dihapus tidak ada di daftar ini dan tidak masuk total.",
+    description: "Satu halaman finished goods aktif, urut updated_at terbaru lebih dulu, lalu code. Record yang dihapus tidak ada di daftar ini dan tidak masuk total.",
     properties: {
         items: { type: "array", maxItems: INTEGRATION_FG_PAGE_MAX_TAKE, items: ref("IntegrationFGPageRow") },
         total: { type: "integer", minimum: 0, maximum: 2147483647, description: "Jumlah semua record yang cocok dengan filter, di semua halaman." },
@@ -485,10 +485,10 @@ const OUTLET_STOCK_PARAMETERS = [
 const outletStockData = {
     type: "object", additionalProperties: false,
     required: ["outlet", "items", "last_updated_at", "next_cursor", "server_time"],
-    description: "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0 (termasuk negatif), urut fg_slug. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
+    description: "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0, urut fg_code. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
     properties: {
         outlet: { ...ref("IntegrationOutletStockOutlet"), description: "Outlet dari code di path." },
-        items: { type: "array", items: ref("IntegrationOutletStockItem"), description: "Stok per finished goods, urut fg_slug." },
+        items: { type: "array", items: ref("IntegrationOutletStockItem"), description: "Stok per finished goods, urut fg_code." },
         last_updated_at: { type: ["string", "null"], format: "date-time", description: "Nilai updated_at terbesar dari semua data stok saat ini di outlet ini. Null bila outlet belum punya data stok." },
         next_cursor: { type: ["string", "null"], description: "Cursor untuk halaman berikutnya. Bila null, halaman ini adalah halaman terakhir. Nilai selalu null bila request memakai fg_codes." },
         server_time: { type: "string", format: "date-time", description: "Waktu server saat ERP memproses request." },
@@ -498,7 +498,7 @@ const outletStockData = {
 const outletStockOperation = {
     operationId: "getOutletStock",
     summary: "Stok outlet saat ini",
-    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Stok saat ini adalah saldo bulan berjalan (zona Asia/Jakarta). FG tanpa data di bulan berjalan memberi qty 0; saldo bulan lalu tidak dibawa. Koreksi ke bulan lama tidak mengubah stok saat ini. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
+    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Stok saat ini adalah saldo live item di outlet: kondisi GOOD ditambah kondisi RETURN. Tidak ada bulan stok. Item tanpa saldo memberi qty 0. Saldo tidak pernah negatif.",
     tags: ["outlet-stock"],
     parameters: OUTLET_STOCK_PARAMETERS,
     responses: {
@@ -516,7 +516,7 @@ const outletStockOperation = {
 const stockDocumentOperation = {
     operationId: "postStockDocument",
     summary: "Kirim dokumen stok",
-    description: "Terapkan satu dokumen stok FG di satu outlet dalam satu transaksi. Kirim ulang dokumen yang sama dengan aman: ERP menjawab replayed dengan movement_ids yang tersimpan. Saldo GOOD boleh negatif. Dokumen dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
+    description: "Terapkan satu dokumen stok FG di satu outlet dalam satu transaksi. Kirim ulang dokumen yang sama dengan aman: ERP menjawab replayed dengan movement_ids yang tersimpan. Saldo tidak boleh negatif: satu baris yang membuat saldo di bawah 0 menolak seluruh dokumen. Kind refund menambah stok RETURN; kind lain mengubah stok GOOD.",
     tags: ["stock-document"],
     parameters: [
         { name: "Idempotency-Key", in: "header", required: true, description: "Nilai sama dengan document_id di body. Nilai lain atau header kosong mendapat 422.", schema: { type: "string", format: "uuid" } },
@@ -524,7 +524,7 @@ const stockDocumentOperation = {
     requestBody: { required: true, content: { "application/json": { schema: ref("IntegrationStockDocument") } } },
     responses: {
         "200": successResponse(ref("IntegrationStockDocumentResult")),
-        "400": errorResponse("HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok."),
+        "400": errorResponse("HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_INSUFFICIENT: satu baris dokumen membuat saldo outlet di bawah 0. ERP tidak menyimpan dokumen dan tidak mengubah stok. details berisi satu objek per baris yang ditolak: path, fg_code, available_qty, requested_qty. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok."),
         "401": ERROR_401,
         "403": ERROR_403,
         "409": errorResponse("IDEMPOTENCY_CONFLICT. document_id sudah dipakai untuk isi dokumen lain. ERP tidak mengubah stok."),
@@ -545,10 +545,10 @@ export const buildIntegrationOpenApi = () => ({
     servers: [{ url: "/api/integration/v1" }],
     security: [{ apiKey: [] }],
     paths: {
-        "/catalog/finished-goods": { get: operation("listCatalogFinishedGoods", "Katalog finished goods", "IntegrationFG") },
+        "/catalog/finished-goods": { get: operation("listCatalogFinishedGoods", "Katalog finished goods", "IntegrationFG", "code") },
         "/catalog/finished-goods/page": { get: fgPageOperation },
         "/catalog/finished-goods/filter-options": { get: fgFilterOptionsOperation },
-        "/catalog/outlets": { get: operation("listCatalogOutlets", "Katalog outlet", "IntegrationOutlet") },
+        "/catalog/outlets": { get: operation("listCatalogOutlets", "Katalog outlet", "IntegrationOutlet", "slug") },
         "/outlets": { get: listOutletsOperation },
         "/outlets/{code}": { get: getOutletOperation },
         "/forecast-groups": { get: listForecastGroupsOperation },
@@ -583,7 +583,7 @@ export const buildIntegrationOpenApi = () => ({
                     success: { const: false },
                     error: { type: "string" },
                     message: { type: "string" },
-                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
+                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_INSUFFICIENT, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
                     requestId: { type: "string", description: "ID request. Sertakan ID ini saat Anda melapor masalah." },
                     details: { description: "Daftar masalah per field. Hanya ada pada VALIDATION_ERROR." },
                 },

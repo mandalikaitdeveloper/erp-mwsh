@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { encodeIntegrationCatalogCursor } from "../catalog/catalog.schema.js";
+import { encodeIntegrationCatalogCursor, encodeIntegrationCatalogFgCursor } from "../catalog/catalog.schema.js";
 import {
   ParamIntegrationOutletStockSchema, QueryIntegrationOutletStockSchema, ResponseIntegrationOutletStockSchema,
 } from "./outlet-stock.schema.js";
@@ -13,17 +13,33 @@ test("outlet code is trimmed and limited to 1–50 characters", () => {
 });
 
 test("query without fg_codes accepts take 1–500 and a full cursor", () => {
-  const cursor = encodeIntegrationCatalogCursor({ mode: "full", slug: "edp-rose-30ml" });
+  const cursor = encodeIntegrationCatalogFgCursor({ mode: "full", sku: "GOR-30" });
   expect(Q.parse({})).toEqual({});
-  expect(Q.parse({ take: "2", cursor })).toEqual({ take: 2, cursor: { mode: "full", slug: "edp-rose-30ml" } });
+  expect(Q.parse({ take: "2", cursor })).toEqual({ take: 2, cursor: { mode: "full", sku: "GOR-30" } });
   expect(Q.safeParse({ take: "0" }).success).toBe(false);
   expect(Q.safeParse({ take: "501" }).success).toBe(false);
 });
 
 test("incremental and broken cursors are rejected", () => {
-  const inc = encodeIntegrationCatalogCursor({ mode: "incremental", updated_at: new Date(), slug: "a" });
+  const inc = encodeIntegrationCatalogFgCursor({ mode: "incremental", updated_at: new Date(), sku: "a" });
   expect(Q.safeParse({ cursor: inc }).success).toBe(false);
   expect(Q.safeParse({ cursor: "not-a-cursor" }).success).toBe(false);
+});
+
+test("the old slug cursors and plain text answer 'Cursor tidak valid' (AC5)", () => {
+  const b64url = (value: unknown): string =>
+    btoa(encodeURIComponent(JSON.stringify(value))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const old = [
+    b64url({ m: "full", s: "edp-rose-30ml" }),
+    b64url({ m: "inc", u: "2026-10-15T01:02:03.456Z", s: "edp-rose-30ml" }),
+    encodeIntegrationCatalogCursor({ mode: "full", slug: "edp-rose-30ml" }),
+    "abc",
+  ];
+  for (const cursor of old) {
+    const result = Q.safeParse({ cursor });
+    expect(result.success, cursor).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe("Cursor tidak valid");
+  }
 });
 
 test("fg_codes is a trimmed unique list and rejects take or cursor (spec U7)", () => {
@@ -31,7 +47,7 @@ test("fg_codes is a trimmed unique list and rejects take or cursor (spec U7)", (
   expect(Q.safeParse({ fg_codes: "FG-001,FG-001" }).success).toBe(false);
   const withTake = Q.safeParse({ fg_codes: "FG-001", take: "10" });
   expect(withTake.error?.issues.map((issue) => issue.path.join("."))).toEqual(["take"]);
-  const cursor = encodeIntegrationCatalogCursor({ mode: "full", slug: "a" });
+  const cursor = encodeIntegrationCatalogFgCursor({ mode: "full", sku: "a" });
   const withCursor = Q.safeParse({ fg_codes: "FG-001", cursor });
   expect(withCursor.error?.issues.map((issue) => issue.path.join("."))).toEqual(["cursor"]);
 });
@@ -56,8 +72,8 @@ test("unknown query keys are rejected", () => {
 const response = {
   outlet: { slug: "outlet-kemang", code: "KMG", name: "Outlet Kemang", type: "RETAIL" },
   items: [
-    { fg_slug: "tuberose-50ml", fg_code: "FG-001", fg_name: "Tuberose 50ml", qty: 12, updated_at: "2026-10-03T02:10:00.000Z" },
-    { fg_slug: "vetiver-50ml", fg_code: "FG-002", fg_name: "Vetiver 50ml", qty: 0, updated_at: null },
+    { fg_code: "FG-001", fg_name: "Tuberose 50ml", qty: 12, updated_at: "2026-10-03T02:10:00.000Z" },
+    { fg_code: "FG-002", fg_name: "Vetiver 50ml", qty: 0, updated_at: null },
   ],
   last_updated_at: "2026-10-03T02:10:00.000Z",
   next_cursor: null,
@@ -68,6 +84,7 @@ test("response is strict and excludes internal fields", () => {
   expect(ResponseIntegrationOutletStockSchema.safeParse(response).success).toBe(true);
   expect(ResponseIntegrationOutletStockSchema.safeParse({ ...response, period_month: "2026-10" }).success).toBe(false);
   expect(ResponseIntegrationOutletStockSchema.safeParse({ ...response, outlet: { ...response.outlet, id: "uuid" } }).success).toBe(false);
+  expect(ResponseIntegrationOutletStockSchema.safeParse({ ...response, items: [{ ...response.items[0]!, fg_slug: "tuberose-50ml" }] }).success).toBe(false);
   const item = { ...response.items[0]!, fg_id: "uuid" };
   expect(ResponseIntegrationOutletStockSchema.safeParse({ ...response, items: [item] }).success).toBe(false);
   expect(ResponseIntegrationOutletStockSchema.safeParse({ ...response, items: [{ ...response.items[0]!, qty: 1.5 }] }).success).toBe(false);

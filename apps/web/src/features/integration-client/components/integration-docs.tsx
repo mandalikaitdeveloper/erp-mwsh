@@ -39,7 +39,7 @@ const STEPS = [
 const ENVELOPE_EXAMPLE = `{
   "status": "success",
   "data": {
-    "items": [ { "slug": "...", "code": "...", "...": "..." } ],
+    "items": [ { "code": "GOR-30", "name": "...", "...": "..." } ],
     "next_cursor": "JTdCJTIybSUy...",
     "server_time": "2026-10-15T08:38:22.051Z"
   }
@@ -49,7 +49,7 @@ const STOCK_ENVELOPE_EXAMPLE = `{
   "status": "success",
   "data": {
     "outlet": { "slug": "outlet-kemang", "code": "KMG", "name": "Outlet Kemang", "type": "RETAIL" },
-    "items": [ { "fg_slug": "...", "fg_code": "FG-001", "fg_name": "...", "qty": 12, "updated_at": "2026-10-03T02:10:00.000Z" } ],
+    "items": [ { "fg_code": "GOR-30", "fg_name": "...", "qty": 12, "updated_at": "2026-10-03T02:10:00.000Z" } ],
     "last_updated_at": "2026-10-03T02:10:00.000Z",
     "next_cursor": null,
     "server_time": "2026-10-16T08:00:00.000Z"
@@ -194,10 +194,10 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                         </div>
                         <DocSection title="Aturan stok outlet" hint="Baca aturan ini sebelum memakai endpoint stok outlet.">
                             <Bullets items={[
-                                <>ERP mengubah stok saat admin melakukan import stok FG atau adjust stok manual, dan saat client dengan izin Dokumen stok (tulis) mengirim dokumen stok. Tanpa dokumen stok, penjualan di outlet tidak mengurangi stok ERP.</>,
+                                <>Stok saat ini adalah saldo live stok item di outlet: kondisi GOOD ditambah kondisi RETURN. Response tidak berisi periode stok.</>,
+                                <>ERP mengubah stok outlet saat admin mengirim atau menerima transfer item, dan saat client dengan izin Dokumen stok (tulis) mengirim dokumen stok. Di outlet yang belum diatur untuk client, adjust, pindah kondisi, dan Impor Penjualan Outlet juga mengubah stok. Tanpa dokumen stok, penjualan di outlet tidak mengurangi stok ERP.</>,
                                 <>Baca <InlineCode>last_updated_at</InlineCode> untuk menilai umur data stok outlet.</>,
-                                <><InlineCode>qty</InlineCode> hanya menghitung stok layak jual (kondisi GOOD). Stok reject tidak dihitung. <InlineCode>qty</InlineCode> 0 atau kurang berarti stok tidak tersedia. <InlineCode>updated_at</InlineCode> null berarti ERP tidak punya data stok produk itu di outlet itu.</>,
-                                <>Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.</>,
+                                <><InlineCode>qty</InlineCode> menghitung stok GOOD dan RETURN. Stok reject tidak dihitung. Saldo tidak pernah negatif. Item tanpa saldo di outlet memberi <InlineCode>qty</InlineCode> 0 dan <InlineCode>updated_at</InlineCode> null.</>,
                                 <>Bila ERP mengirim 404, cari outlet di katalog dengan <InlineCode>slug</InlineCode> yang Anda simpan. Ambil <InlineCode>code</InlineCode> terbaru, lalu ulangi request.</>,
                             ]} />
                         </DocSection>
@@ -235,6 +235,8 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                         <MoreDetail label="Aturan lengkap">
                             <Bullets items={[
                                 <>Bila run gagal di tengah, pertahankan watermark lama dan ulangi dari awal.</>,
+                                <>Finished goods memakai <InlineCode>code</InlineCode> (kode SKU item) sebagai kunci upsert dan tidak punya <InlineCode>slug</InlineCode>. Outlet tetap memakai <InlineCode>slug</InlineCode>.</>,
+                                <>Cursor finished goods dari sebelum pembaruan ini memberi 422. Mulai ulang dengan full sync tanpa cursor.</>,
                                 <>Jangan ambil watermark dari <InlineCode>max(updated_at)</InlineCode>. Record yang ERP buat selama sync dapat terlewat.</>,
                                 <>ERP tetap mengirim barang nonaktif dengan status seperti <InlineCode>DISCONTINUE</InlineCode>.</>,
                                 <>Incremental sync tidak mengirim penghapusan permanen. Incremental sync juga tidak mengirim perubahan nama kategori, unit, atau ukuran. Full sync malam mengambil perubahan ini.</>,

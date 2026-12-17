@@ -58,11 +58,13 @@ export async function setOutletReserved(itemId: string, outletId: string, qty: n
 }
 
 // An integration client that manages the outlet (BR84): the outlet stays listed and writable in item stock.
-export async function assignIntegrationClient(prefix: string, outletId: string): Promise<void> {
+// S11 (BR16): it also refuses the ERP item writers. The code carries a random tail, so one test can assign several outlets.
+export async function assignIntegrationClient(prefix: string, outletId: string): Promise<string> {
     const client = await prisma.integrationClient.create({
-        data: { code: `${prefix}client`.toUpperCase().slice(0, 40), name: `${prefix}Client`, created_by: ACTOR },
+        data: { code: `${prefix}client-${randomUUID().slice(0, 8)}`.toUpperCase().slice(0, 40), name: `${prefix}Client`, created_by: ACTOR },
     });
     await prisma.integrationStockLocation.create({ data: { client_id: client.id, outlet_id: outletId, created_by: ACTOR } });
+    return client.id;
 }
 
 // Children before parents (Restrict): movements, condition documents (reversals first), balances, items, the integration rows, outlets.

@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { QueryIntegrationCatalogSchema, encodeIntegrationCatalogCursor, integrationCatalogPageOf, integrationCodeList, integrationOutletCode } from "./catalog.schema.js";
+import {
+  IntegrationCatalogFgCursorSchema, QueryIntegrationCatalogSchema, QueryIntegrationFGCatalogSchema,
+  encodeIntegrationCatalogCursor, encodeIntegrationCatalogFgCursor, integrationCatalogPageOf, integrationCodeList, integrationOutletCode,
+} from "./catalog.schema.js";
 import { ResponseIntegrationFGSchema } from "./fg/fg.schema.js";
 import { ResponseIntegrationOutletSchema } from "./outlet/outlet.schema.js";
 
@@ -40,15 +43,79 @@ test("cursor mode must match the sync mode; tampered cursors, page and unknown p
   expect(QueryIntegrationCatalogSchema.safeParse({ updated_sinse: "2026-10-01T00:00:00Z" }).success).toBe(false);
 });
 
+const b64url = (value: unknown): string =>
+  btoa(encodeURIComponent(JSON.stringify(value))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const CURSOR_MESSAGE = "Cursor tidak valid";
+
+test("FG cursor round-trips in full mode, keyed by SKU", () => {
+  const cursor = encodeIntegrationCatalogFgCursor({ mode: "full", sku: "GOR-30" });
+  expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+  expect(JSON.parse(decodeURIComponent(atob(cursor.replace(/-/g, "+").replace(/_/g, "/"))))).toEqual({ m: "fg-full", k: "GOR-30" });
+  expect(IntegrationCatalogFgCursorSchema.parse(cursor)).toEqual({ mode: "full", sku: "GOR-30" });
+  expect(QueryIntegrationFGCatalogSchema.parse({ cursor }).cursor).toEqual({ mode: "full", sku: "GOR-30" });
+});
+
+test("FG cursor round-trips in incremental mode, keyed by (updated_at, SKU)", () => {
+  const updated_at = new Date("2026-10-15T01:02:03.456Z");
+  const cursor = encodeIntegrationCatalogFgCursor({ mode: "incremental", updated_at, sku: "GOR-30" });
+  expect(JSON.parse(decodeURIComponent(atob(cursor.replace(/-/g, "+").replace(/_/g, "/"))))).toEqual({ m: "fg-inc", u: "2026-10-15T01:02:03.456Z", k: "GOR-30" });
+  const parsed = QueryIntegrationFGCatalogSchema.parse({ updated_since: "2026-10-01T00:00:00Z", cursor });
+  expect(parsed.cursor).toEqual({ mode: "incremental", updated_at, sku: "GOR-30" });
+});
+
+test("FG cursor accepts a SKU up to 100 characters and rejects 101 (items.sku width)", () => {
+  const sku = "S".repeat(100);
+  expect(IntegrationCatalogFgCursorSchema.parse(encodeIntegrationCatalogFgCursor({ mode: "full", sku }))).toEqual({ mode: "full", sku });
+  expect(IntegrationCatalogFgCursorSchema.safeParse(encodeIntegrationCatalogFgCursor({ mode: "full", sku: "S".repeat(101) })).success).toBe(false);
+});
+
+test("FG cursor refuses the old full and incremental payloads and plain text with 'Cursor tidak valid' (AC5)", () => {
+  const old = [
+    b64url({ m: "full", s: "edp-rose-30ml" }),
+    b64url({ m: "inc", u: "2026-10-15T01:02:03.456Z", s: "edp-rose-30ml" }),
+    "abc",
+  ];
+  for (const cursor of old) {
+    const direct = IntegrationCatalogFgCursorSchema.safeParse(cursor);
+    expect(direct.success, cursor).toBe(false);
+    expect(direct.error?.issues[0]?.message).toBe(CURSOR_MESSAGE);
+    const feed = QueryIntegrationFGCatalogSchema.safeParse({ cursor });
+    expect(feed.success, cursor).toBe(false);
+    expect(feed.error?.issues[0]?.message).toBe(CURSOR_MESSAGE);
+  }
+});
+
+test("the outlet catalog cursor does not accept an FG cursor, and the FG feed does not accept an outlet cursor", () => {
+  const fgCursor = encodeIntegrationCatalogFgCursor({ mode: "full", sku: "GOR-30" });
+  expect(QueryIntegrationCatalogSchema.safeParse({ cursor: fgCursor }).error?.issues[0]?.message).toBe(CURSOR_MESSAGE);
+  const outletCursor = encodeIntegrationCatalogCursor({ mode: "full", slug: "kemang" });
+  expect(QueryIntegrationFGCatalogSchema.safeParse({ cursor: outletCursor }).error?.issues[0]?.message).toBe(CURSOR_MESSAGE);
+});
+
+test("FG feed query keeps take, codes, search, and the mode rule of the outlet query", () => {
+  expect(QueryIntegrationFGCatalogSchema.parse({})).toEqual({ take: 100 });
+  expect(QueryIntegrationFGCatalogSchema.parse({ codes: "GOR-30, GOR-50", search: " rose ", take: "500" }))
+    .toEqual({ codes: ["GOR-30", "GOR-50"], search: "rose", take: 500 });
+  expect(QueryIntegrationFGCatalogSchema.safeParse({ take: "501" }).success).toBe(false);
+  expect(QueryIntegrationFGCatalogSchema.safeParse({ codes: "A,A" }).error?.issues[0]?.message).toBe("codes tidak boleh duplikat");
+  expect(QueryIntegrationFGCatalogSchema.safeParse({ updated_since: "kemarin" }).success).toBe(false);
+  expect(QueryIntegrationFGCatalogSchema.safeParse({ page: "2" }).success).toBe(false);
+  expect(QueryIntegrationFGCatalogSchema.safeParse({ status: "ACTIVE" }).success).toBe(false);
+  const full = encodeIntegrationCatalogFgCursor({ mode: "full", sku: "A" });
+  const inc = encodeIntegrationCatalogFgCursor({ mode: "incremental", updated_at: new Date(), sku: "A" });
+  expect(QueryIntegrationFGCatalogSchema.safeParse({ updated_since: "2026-10-01T00:00:00Z", cursor: full }).success).toBe(false);
+  expect(QueryIntegrationFGCatalogSchema.safeParse({ cursor: inc }).success).toBe(false);
+});
+
 const fg = {
-  slug: "edp-rose-30ml", code: "FG-001", name: "EDP Rose", gender: "WOMEN", status: "ACTIVE", size: 30,
+  code: "FG-001", name: "EDP Rose", gender: "WOMEN", status: "ACTIVE", size: 30,
   category: "EDP", unit: "PCS", description: null, is_others: false,
   created_at: "2026-10-15T00:00:00.000Z", updated_at: "2026-10-15T00:00:00.000Z", deleted_at: null,
 };
 
 test("FG item is strict and excludes internal fields", () => {
   expect(ResponseIntegrationFGSchema.safeParse(fg).success).toBe(true);
-  for (const extra of [{ id: "uuid" }, { updated_by: "a" }, { forecast_param: null }, { forecast_group: null }]) {
+  for (const extra of [{ slug: "edp-rose-30ml" }, { id: "uuid" }, { updated_by: "a" }, { forecast_param: null }, { forecast_group: null }]) {
     expect(ResponseIntegrationFGSchema.safeParse({ ...fg, ...extra }).success).toBe(false);
   }
 });

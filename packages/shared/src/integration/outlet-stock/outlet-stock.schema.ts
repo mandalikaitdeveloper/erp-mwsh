@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
-import { IntegrationCatalogCursorSchema, integrationCodeList, integrationOutletCode } from "../catalog/catalog.schema.js";
+import { IntegrationCatalogFgCursorSchema, integrationCodeList, integrationOutletCode } from "../catalog/catalog.schema.js";
 import { ResponseIntegrationOutletSchema } from "../catalog/outlet/outlet.schema.js";
 
 // Default take tanpa fg_codes. Dengan fg_codes, endpoint tidak memakai paging (spec U7).
@@ -14,7 +14,7 @@ export type ParamIntegrationOutletStockDTO = z.infer<typeof ParamIntegrationOutl
 export const QueryIntegrationOutletStockSchema = z.object({
   fg_codes: integrationCodeList("fg_codes").optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).optional(),
-  cursor: IntegrationCatalogCursorSchema.optional(),
+  cursor: IntegrationCatalogFgCursorSchema.optional(),
 }).strict().superRefine((query, ctx) => {
   if (query.cursor && query.cursor.mode !== "full") {
     ctx.addIssue({ code: "custom", path: ["cursor"], message: "cursor tidak valid untuk endpoint stok" });
@@ -35,8 +35,7 @@ export const ResponseIntegrationOutletStockOutletSchema = ResponseIntegrationOut
 export type ResponseIntegrationOutletStockOutletDTO = z.infer<typeof ResponseIntegrationOutletStockOutletSchema>;
 
 export const ResponseIntegrationOutletStockItemSchema = z.object({
-  fg_slug: z.string(),
-  fg_code: z.string(),
+  fg_code: z.string(), // the item SKU
   fg_name: z.string(),
   qty: z.number().int(),
   // null = ERP tidak punya baris as-of untuk FG ini di outlet ini (hanya terjadi dengan fg_codes).

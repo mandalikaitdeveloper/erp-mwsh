@@ -43,6 +43,42 @@ export const IntegrationCatalogCursorSchema = z.string().trim().min(1).max(512)
   });
 export type IntegrationCatalogCursorDTO = z.infer<typeof IntegrationCatalogCursorSchema>;
 
+// FG catalog cursor (S11 BR3): keyed by the item SKU. Its payload differs from the outlet cursor above
+// (`m: "fg-full" | "fg-inc"`, `k`), so a cursor made before S11 and any other text answer "Cursor tidak valid".
+const INTEGRATION_ITEM_SKU_MAX = 100; // items.sku width
+export type IntegrationCatalogFgFullCursor = { mode: "full"; sku: string };
+export type IntegrationCatalogFgIncrementalCursor = { mode: "incremental"; updated_at: Date; sku: string };
+
+const FgCursorPayloadSchema = z.discriminatedUnion("m", [
+  z.object({ m: z.literal("fg-full"), k: z.string().min(1).max(INTEGRATION_ITEM_SKU_MAX) }).strict(),
+  z.object({ m: z.literal("fg-inc"), u: z.iso.datetime({ offset: true }), k: z.string().min(1).max(INTEGRATION_ITEM_SKU_MAX) }).strict(),
+]);
+
+export const encodeIntegrationCatalogFgCursor = (cursor: IntegrationCatalogFgFullCursor | IntegrationCatalogFgIncrementalCursor): string =>
+  toBase64Url(encodeURIComponent(JSON.stringify(
+    cursor.mode === "full"
+      ? { m: "fg-full", k: cursor.sku }
+      : { m: "fg-inc", u: cursor.updated_at.toISOString(), k: cursor.sku },
+  )));
+
+export const IntegrationCatalogFgCursorSchema = z.string().trim().min(1).max(512)
+  .transform((raw, ctx): IntegrationCatalogFgFullCursor | IntegrationCatalogFgIncrementalCursor => {
+    try {
+      const decoded: unknown = JSON.parse(decodeURIComponent(fromBase64Url(raw)));
+      const parsed = FgCursorPayloadSchema.safeParse(decoded);
+      if (parsed.success) {
+        return parsed.data.m === "fg-full"
+          ? { mode: "full", sku: parsed.data.k }
+          : { mode: "incremental", updated_at: new Date(parsed.data.u), sku: parsed.data.k };
+      }
+    } catch {
+      // falls through to the issue below
+    }
+    ctx.addIssue({ code: "custom", message: "Cursor tidak valid" });
+    return z.NEVER;
+  });
+export type IntegrationCatalogFgCursorDTO = z.infer<typeof IntegrationCatalogFgCursorSchema>;
+
 // The integration key of an outlet is its code, the same bound as outlets.code (user decision 2026-10-26:
 // no slug as an identifier). Used by the outlet stock path, stock documents, and the client outlets.
 export const integrationOutletCode = (field: string) =>
@@ -73,6 +109,23 @@ export const QueryIntegrationCatalogSchema = z.object({
   }
 });
 export type QueryIntegrationCatalogDTO = z.infer<typeof QueryIntegrationCatalogSchema>;
+
+// The FG feed query: same fields as the outlet query, with the SKU cursor.
+export const QueryIntegrationFGCatalogSchema = z.object({
+  updated_since: z.iso.datetime({ offset: true, message: "updated_since harus ISO-8601 date-time" })
+    .transform((value) => new Date(value)).optional(),
+  cursor: IntegrationCatalogFgCursorSchema.optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(100),
+  codes: integrationCodeList("codes").optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+}).strict().superRefine((query, ctx) => {
+  if (!query.cursor) return;
+  const expected = query.updated_since ? "incremental" : "full";
+  if (query.cursor.mode !== expected) {
+    ctx.addIssue({ code: "custom", path: ["cursor"], message: "cursor tidak sesuai mode sync (full tanpa updated_since, incremental dengan updated_since)" });
+  }
+});
+export type QueryIntegrationFGCatalogDTO = z.infer<typeof QueryIntegrationFGCatalogSchema>;
 
 // server_time = jam server saat request diproses; consumer memakai server_time halaman pertama sebagai watermark (spec §7.6).
 export type IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null; server_time: Date };

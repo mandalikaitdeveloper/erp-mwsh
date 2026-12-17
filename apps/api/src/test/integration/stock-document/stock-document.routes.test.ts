@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test, setSystemTime } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test, setSystemTime } from "bun:test";
 import { ResponseIntegrationStockDocumentSchema } from "@erp/shared/integration/stock-document/stock-document.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -7,8 +7,8 @@ import { logger } from "../../../lib/logger.js";
 import { flushRedis, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { createIntegrationClientWithKey } from "../integration.fixture.js";
 import {
-    ISD, type IsdFixture, cleanupStockDocumentFixture, cleanupStockDocumentRows, createStockDocumentFixture, goodQty,
-    rawStockDocument, stockLine,
+    ISD, SEED_QTY, type IsdFixture, balanceQty, cleanupStockDocumentFixture, cleanupStockDocumentRows, createStockDocumentFixture,
+    rawStockDocument, seedStock, stockLine,
     FIXED_NOW,
 } from "./stock-document.fixture.js";
 
@@ -43,6 +43,10 @@ beforeAll(async () => {
     auth.revoked = (await createIntegrationClientWithKey({ code: "isd_revoked", scopes: ["integration:stock:write"], revoked: true })).authHeader;
     await flushRedis();
 });
+beforeEach(async () => {
+    await cleanupStockDocumentRows();
+    await seedStock(fx);
+});
 afterEach(async () => {
     await cleanupStockDocumentRows();
     await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "integration:it_isd" } } });
@@ -63,7 +67,7 @@ describe("POST /stock-documents — success (AC1, BR18)", () => {
         expect(json.status).toBe("success");
         const data = ResponseIntegrationStockDocumentSchema.parse(json.data);
         expect(data).toMatchObject({ document_id: body.document_id, status: "applied" });
-        expect(await goodQty(fx.fgIds.get(ISD.fg[0])!, fx.outletId, "2026-11")).toBe(-2);
+        expect(await balanceQty(fx.fgIds.get(ISD.fg[0])!, fx.outletId)).toBe(SEED_QTY - 2);
         const rows = await logRows();
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ activity: "CREATE" });
@@ -89,6 +93,59 @@ describe("POST /stock-documents — success (AC1, BR18)", () => {
 
         expect(res.status).toBe(409);
         expect(((await res.json()) as ErrorBody).code).toBe("IDEMPOTENCY_CONFLICT");
+    });
+});
+
+describe("POST /stock-documents — item rules (AC14, AC15, AC18, AC19, AC21; BR10, BR12)", () => {
+    const fgId = (code: string) => fx.fgIds.get(code)!;
+
+    test("AC14, AC15: a trashed FG item and an RM SKU answer 422 on lines.0.fg_code and store no header", async () => {
+        for (const code of [ISD.trashedFg, ISD.rm]) {
+            const body = rawStockDocument({ kind: "receipt", lines: [stockLine(code, 1)] });
+
+            const res = await send(body);
+
+            expect(res.status).toBe(422);
+            expect(((await res.json()) as ErrorBody).details?.[0]?.path).toEqual(["lines", 0, "fg_code"]);
+            expect(await prisma.integrationStockDocument.count({ where: { document_id: String(body.document_id) } })).toBe(0);
+        }
+    });
+
+    test("AC18: a shortage answers 400 STOCK_INSUFFICIENT with a detail per refused line; nothing is stored", async () => {
+        await prisma.itemStockBalance.updateMany({ where: { item_id: fgId(ISD.fg[0]), outlet_id: fx.outletId }, data: { qty: 1 } });
+        await prisma.itemStockBalance.updateMany({ where: { item_id: fgId(ISD.fg[2]), outlet_id: fx.outletId }, data: { qty: 0 } });
+        const body = rawStockDocument({ lines: [stockLine(ISD.fg[0], -2), stockLine(ISD.fg[1], -1), stockLine(ISD.fg[2], -1)] });
+
+        const res = await send(body);
+
+        expect(res.status).toBe(400);
+        const json = (await res.json()) as ErrorBody;
+        expect(json.code).toBe("STOCK_INSUFFICIENT");
+        expect(json.details?.map((detail) => detail.path).sort()).toEqual([["lines", 0, "qty"], ["lines", 2, "qty"]]);
+        // S05, API3: only path, fg_code, available_qty, and requested_qty; no internal id and no reservation data.
+        const byLine = new Map((json.details as unknown as Array<Record<string, unknown>>).map((detail) => [(detail.path as number[])[1], detail]));
+        expect(byLine.get(0)).toEqual({ path: ["lines", 0, "qty"], fg_code: ISD.fg[0], available_qty: 1, requested_qty: 2 });
+        expect(byLine.get(2)).toEqual({ path: ["lines", 2, "qty"], fg_code: ISD.fg[2], available_qty: 0, requested_qty: 1 });
+        const text = JSON.stringify(json);
+        for (const key of ["item_id", "outlet_id", "reserved_qty", "on_hand_qty", "stock_condition"]) expect(text).not.toContain(key);
+        expect(await prisma.integrationStockDocument.count({ where: { document_id: String(body.document_id) } })).toBe(0);
+        expect(await balanceQty(fgId(ISD.fg[1]), fx.outletId)).toBe(SEED_QTY);
+    });
+
+    test("AC19, AC21: the refused document applies later as a new attempt, then replays, and another body conflicts", async () => {
+        await prisma.itemStockBalance.updateMany({ where: { item_id: fgId(ISD.fg[0]), outlet_id: fx.outletId }, data: { qty: 1 } });
+        const body = rawStockDocument({ lines: [stockLine(ISD.fg[0], -2)] });
+        expect((await send(body)).status).toBe(400);
+        await send(rawStockDocument({ kind: "receipt", lines: [stockLine(ISD.fg[0], 5)] }));
+
+        const applied = await send(body);
+        const replayed = await send(body);
+        const conflict = await send({ ...body, lines: [stockLine(ISD.fg[0], -3)] });
+
+        expect(((await applied.json()) as { data: { status: string } }).data.status).toBe("applied");
+        expect(((await replayed.json()) as { data: { status: string } }).data.status).toBe("replayed");
+        expect(conflict.status).toBe(409);
+        expect(await balanceQty(fgId(ISD.fg[0]), fx.outletId)).toBe(4);
     });
 });
 
@@ -139,7 +196,7 @@ describe("POST /stock-documents — refusals (N3, BR16, AB7)", () => {
         const res = await send(body, {}, String(body.document_id).toUpperCase());
 
         expect(res.status).toBe(200);
-        expect(await goodQty(fx.fgIds.get(ISD.fg[0])!, fx.outletId, "2026-11")).toBe(-1);
+        expect(await balanceQty(fx.fgIds.get(ISD.fg[0])!, fx.outletId)).toBe(SEED_QTY - 1);
     });
 
     test("201 lines is 422 with an array path", async () => {

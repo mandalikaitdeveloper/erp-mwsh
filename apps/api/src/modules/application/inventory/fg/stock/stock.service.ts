@@ -12,8 +12,9 @@ import {
     periodMonthRange,
 } from "@erp/shared/lib/period-month";
 import { AppError, NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { integrationManagedLocationError } from "../../../../../lib/integration-managed-location.js";
 import {
-    integrationManagedLocationError, lockOutletsForStockWrite, lockStockItem, lockStockWarehouse, postStockEntries, stockRequestHash,
+    lockOutletsForStockWrite, lockStockItem, lockStockWarehouse, postStockEntries, stockRequestHash,
 } from "../../../../../lib/stock-ledger.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../types/index.js";
 import type {
