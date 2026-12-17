@@ -67,7 +67,7 @@ describe("IncomingLots boxes (final-decision BR1)", () => {
     const boxes = [{ box_content_qty: 300, box_count: 100 }];
     it("AC36 shows the boxes of the Packing List and the number to open before the count", () => {
         show(incomingWith([wireLot("lot-0012", { counted_at: null, received_qty: 30_000, packing_lines: boxes })]));
-        const row = screen.getByRole("row", { name: /LOT-0012/ }).textContent;
+        const row = screen.getByRole("row", { name: /^LOT-0012/ }).textContent;
         expect(row).toContain("100 box @ 300");
         expect(row).toContain("11 dari 100 box");
         expect(row).toContain("√100 + 1");
@@ -75,8 +75,8 @@ describe("IncomingLots boxes (final-decision BR1)", () => {
 
     it("AC36 shows the number of the count after it, and no number without boxes", () => {
         show(incomingWith([wireLot("lot-0012", { packing_lines: boxes, total_box_count: 99, counts: [wireCount("c-1", { opened_box_count: 12 })] }), wireLot("lot-0013", { counted_at: null })]));
-        expect(screen.getByRole("row", { name: /LOT-0012/ }).textContent).toContain("12 dari 99 box");
-        expect(screen.getByRole("row", { name: /LOT-0013/ }).textContent).not.toContain(" box");
+        expect(screen.getByRole("row", { name: /^LOT-0012/ }).textContent).toContain("12 dari 99 box");
+        expect(screen.getByRole("row", { name: /^LOT-0013/ }).textContent).not.toContain(" box");
     });
 });
 
@@ -89,14 +89,14 @@ describe("IncomingLots lot table", () => {
     const cells = (value: Record<string, unknown>) => {
         show(withItems(item({ sj_qty: 777, rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "PCS" }, lots: [lot(value)] })));
         const table = within(screen.getByRole("table"));
-        const row = within(table.getByRole("row", { name: /LOT-1/ })).getAllByRole("cell").slice(1, 4);
+        const row = within(table.getByRole("row", { name: /^LOT-1/ })).getAllByRole("cell").slice(1, 4);
         return row.map((cell) => [...cell.childNodes].slice(1).map((node) => node.textContent).join(""));
     };
 
     it("names the received quantity, the counted quantity, and the difference", () => {
         show(withItems(item({ lots: [lot({})] })));
         expect(screen.getAllByRole("columnheader").map((head) => head.textContent)).toEqual(
-            ["Lot / batch", "Jumlah diterima", "Hasil hitung", "Selisih", "Box dibuka", "Rencana Sampling", "Pekerjaan lot"]);
+            ["Lot / batch", "Jumlah diterima", "Hasil hitung", "Selisih", "Box dibuka", "Rencana Sampling"]);
     });
 
     it("compares the last active count with the received quantity, never with the SJ", () => {
@@ -124,8 +124,8 @@ it("T23.4 shows a dash in the plan column for a lot counted as zero without a pl
     }] })));
     const table = within(screen.getByRole("table"));
     const headers = table.getAllByRole("columnheader").map(head => head.textContent);
-    expect(headers.slice(3)).toEqual(["Selisih", "Box dibuka", "Rencana Sampling", "Pekerjaan lot"]);
-    const cell = within(table.getByRole("row", { name: /LOT-ZERO/ })).getAllByRole("cell")[5]!;
+    expect(headers.slice(3)).toEqual(["Selisih", "Box dibuka", "Rencana Sampling"]);
+    const cell = within(table.getByRole("row", { name: /^LOT-ZERO/ })).getAllByRole("cell")[5]!;
     expect(within(cell).getByText("—")).toBeDefined();
     expect(within(cell).queryByRole("button")).toBeNull();
 });
@@ -176,7 +176,7 @@ const balances = () => {
     return Object.fromEntries(screen.getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent]));
 };
 const DESTINATION = { slug: "gudang-rm", name: "Kandangan", kind: "RM" };
-const lotCell = () => within(screen.getByRole("row", { name: /LOT-0012/ })).getAllByRole("cell")[0]!.textContent;
+const lotCell = () => within(screen.getByRole("row", { name: /^LOT-0012/ })).getAllByRole("cell")[0]!.textContent;
 
 describe("Gudang QC on a lot (lot-release)", () => {
     const inQc = { stock_place: "QC_WAREHOUSE", destination_warehouse: DESTINATION };
@@ -232,10 +232,11 @@ describe("Dokumen of a lot (D14)", () => {
         return screen.getAllByRole("menuitem").map((entry) => entry.textContent?.trim());
     };
 
-    it("is in the cell of the lot work", () => {
+    it("is in the row of the lot work", () => {
         show(held(), { grants });
-        const cells = within(screen.getByRole("row", { name: /LOT-0012/ })).getAllByRole("cell");
-        expect(within(cells[6]!).getByRole("button", { name: "Dokumen LOT-0012" })).toBeTruthy();
+        const work = screen.getByRole("row", { name: /^(?!LOT-0012).*LOT-0012/ });
+        expect(within(work).getByRole("list", { name: "Pekerjaan LOT-0012" })).toBeTruthy();
+        expect(within(work).getByRole("button", { name: "Dokumen LOT-0012" })).toBeTruthy();
         expect(open()).toEqual(["Unduh BA BAH-202612-00001", "Unggah BA"]);
     });
 

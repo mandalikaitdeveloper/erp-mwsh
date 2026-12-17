@@ -408,7 +408,7 @@ describe("Incoming detail navigation", () => {
         heldPermissions.add(poPermission(incoming.po.category, "receive"));
         heldPermissions.add(poPermission(incoming.po.category, "read"));
         renderDetail();
-        const recorded = within(screen.getByRole("row", { name: /LOT-001/ }));
+        const recorded = within(screen.getByRole("row", { name: /^LOT-001/ }));
         expect(recorded.getByText("10 KG")).toBeDefined();
         expect(recorded.queryByText("12 KG")).toBeNull();
         expect(recorded.getByText("9 KG")).toBeDefined();

@@ -21,7 +21,7 @@ flowchart LR
   final -->|"Simpan & Transfer"| detail
 ```
 
-The column "Pekerjaan lot" has one line per step of the lot: "Cek Kuantitas", "Cek Kualitas", and "Keputusan Akhir" (BR28). Each line has its
+Under the quantities of each lot, a second row has one box per step of the lot: "Cek Kuantitas", "Cek Kualitas", and "Keputusan Akhir" (BR28). Each box has its
 status ("Belum dicek", "Menunggu cek ke-N", "Hold", "Selesai", "Menunggu kedua cek", "Siap diputuskan") and an outline button while the step
 is open. The button opens the dialog on that lot. A decided lot shows only its result. The header of the page has no button of a check.
 After a Hold the dialog stays on the lot and shows its Berita Acara with "Unduh BA" and "Unggah BA". A check that releases the

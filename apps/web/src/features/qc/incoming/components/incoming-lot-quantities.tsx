@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
@@ -37,11 +38,14 @@ function OpenedBoxes({ lot, opened }: { lot: Lot; opened: number | null | undefi
   return <>{formatQuantity(openedBoxes(total, 0))} dari {formatQuantity(total)} box<span className="block text-xs text-muted-foreground">√{formatQuantity(total)} + 1, dibulatkan ke atas</span></>;
 }
 
-/** The quantities of each lot of one item: what arrived, what QC counted, and the difference. */
+/**
+ * Two rows per lot of one item: what arrived, what QC counted, and the difference; then its checks with their buttons and
+ * its documents (final-decision BR28).
+ */
 export function IncomingLotQuantities({ incoming, item, locked, actions }: { incoming: ResponseQCIncomingDTO; item: Item; locked: boolean; actions: LotActions }) {
   const uom = item.rm.uom;
   return (
-    <Table aria-label={`Perbandingan hitung ${item.rm.name}`} className="max-md:block max-md:[&_td]:px-2 max-md:[&_td]:py-1">
+    <Table aria-label={`Perbandingan hitung ${item.rm.name}`} className="max-md:block [&_td]:align-top [&_td]:text-sm max-md:[&_td]:px-2 max-md:[&_td]:py-1">
       <TableHeader className="max-md:sr-only">
         <TableRow>
           <TableHead>Lot / batch</TableHead>
@@ -49,8 +53,7 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
           <TableHead className="text-right">Hasil hitung</TableHead>
           <TableHead className="text-right">Selisih</TableHead>
           <TableHead className="text-right">Box dibuka</TableHead>
-          <TableHead className="text-right">Rencana Sampling</TableHead>
-          <TableHead>Pekerjaan lot</TableHead>
+          <TableHead>Rencana Sampling</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody className="max-md:block">
@@ -60,7 +63,8 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
           const counted = lot.counted_at === null ? null : count?.actual_qty ?? lot.accepted_qty;
           const difference = counted === null ? null : round2(counted - lot.received_qty);
           return (
-            <TableRow key={lot.slug} className="max-md:grid max-md:grid-cols-2 max-md:py-2">
+            <Fragment key={lot.slug}>
+            <TableRow className="border-b-0 hover:bg-transparent max-md:grid max-md:grid-cols-2 max-md:pt-2">
               <TableCell className="whitespace-normal break-words max-md:col-span-2">
                 <strong>{lot.lot_code}</strong>
                 {lot.supplier_batch && <span className="block text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>}
@@ -85,17 +89,20 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
                 <span className="block text-xs text-muted-foreground md:hidden">Box dibuka</span>
                 <OpenedBoxes lot={lot} opened={count?.opened_box_count} />
               </TableCell>
-              <TableCell className="whitespace-normal md:text-right max-md:col-span-2">
+              <TableCell className="whitespace-normal max-md:col-span-2">
                 <span className="block text-xs text-muted-foreground md:hidden">Rencana Sampling</span>
                 <IncomingSamplingPlan plan={lot.sampling_plan} />
               </TableCell>
-              <TableCell className="max-md:col-span-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
+            </TableRow>
+            <TableRow className="hover:bg-transparent max-md:block max-md:pb-2">
+              <TableCell colSpan={6} className="whitespace-normal pt-0 max-md:block">
+                <div className="flex flex-wrap items-start gap-2 lg:flex-nowrap">
                   <IncomingLotWork lot={lot} uom={uom} actions={actions} />
-                  <LotDocumentsMenu incoming={incoming} item={item} lot={lot} locked={locked} />
+                  <div className="ml-auto lg:py-2"><LotDocumentsMenu incoming={incoming} item={item} lot={lot} locked={locked} /></div>
                 </div>
               </TableCell>
             </TableRow>
+            </Fragment>
           );
         })}
       </TableBody>
