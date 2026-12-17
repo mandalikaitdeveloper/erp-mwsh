@@ -197,3 +197,39 @@ describe("createGateApiClient", () => {
         }
     });
 });
+
+describe("createGateApiClient timeout (C04)", () => {
+    const hangingUntilAbort: FetchLike = (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+        });
+
+    test("C04: every request carries a timeout signal", async () => {
+        const signals: Array<AbortSignal | null | undefined> = [];
+        const fetchFake: FetchLike = async (_input, init) => {
+            signals.push(init?.signal);
+            return ok({ ok: true });
+        };
+        const api = client(fetchFake);
+
+        await api.get("/forecast");
+        await api.post("/forecast/run", {});
+
+        expect(signals).toHaveLength(2);
+        for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
+    });
+
+    test("C04: a request that passes the limit fails with a timeout message that holds no token", async () => {
+        const api = createGateApiClient({ baseUrl: "http://localhost:3101", token: TOKEN, fetch: hangingUntilAbort, timeoutMs: 20 });
+
+        try {
+            await api.get("/forecast");
+            throw new Error("must fail");
+        } catch (error) {
+            expect(error).toBeInstanceOf(GateApiError);
+            expect((error as Error).message).toContain("batas waktu");
+            expect((error as Error).message).not.toContain("redirect");
+            expect((error as Error).message).not.toContain(TOKEN);
+        }
+    });
+});

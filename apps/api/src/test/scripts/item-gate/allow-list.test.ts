@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ArgsError, parseExportArgs } from "../../../../scripts/item-gate/args.js";
-import { GateRefusal, assertAllowedApi, assertAllowedDatabase } from "../../../../scripts/item-gate/allow-list.js";
+import { GateRefusal, assertAllowedApi, assertAllowedDatabase, assertSideBinding } from "../../../../scripts/item-gate/allow-list.js";
 import { main } from "../../../../scripts/item-gate/index.js";
 
 describe("AB6: clone allow list", () => {
@@ -119,6 +119,49 @@ describe("export command path (S21)", () => {
         };
         const code = await main(
             ["export", "--side", "A", "--db", "postgresql://u:p@localhost/flamboyan_s12_gate_a", "--api", "http://localhost:3000", "--token", "/tmp/none", "--out", "/tmp/none.json"],
+            { fetch: fetchFake },
+        );
+        expect(code).toBe(1);
+        expect(calls).toEqual([]);
+    });
+});
+
+describe("S21: side binding of the clone", () => {
+    const dbA = "postgresql://u:p@localhost/flamboyan_s12_gate_a";
+    const dbB = "postgresql://u:p@localhost/flamboyan_s12_gate_b";
+
+    test("accepts side A with database a and port 3101, side B with database b and port 3102", () => {
+        expect(() => assertSideBinding("A", dbA, "http://localhost:3101")).not.toThrow();
+        expect(() => assertSideBinding("B", dbB, "http://127.0.0.1:3102")).not.toThrow();
+    });
+
+    test("refuses every other combination of side, database, and port", () => {
+        expect(() => assertSideBinding("A", dbA, "http://localhost:3102")).toThrow(GateRefusal);
+        expect(() => assertSideBinding("A", dbB, "http://localhost:3101")).toThrow(GateRefusal);
+        expect(() => assertSideBinding("B", dbB, "http://localhost:3101")).toThrow(GateRefusal);
+        expect(() => assertSideBinding("B", dbA, "http://localhost:3102")).toThrow(GateRefusal);
+    });
+
+    test("the refusal names the side, never the password", () => {
+        try {
+            assertSideBinding("A", "postgresql://admin:s3cret-pass@localhost/flamboyan_s12_gate_a", "http://localhost:3102");
+            throw new Error("must refuse");
+        } catch (error) {
+            const message = (error as Error).message;
+            expect(message).toContain("A");
+            expect(message).toContain("3101");
+            expect(message).not.toContain("s3cret-pass");
+        }
+    });
+
+    test("export refuses side A with the side B port before any request or token read", async () => {
+        const calls: string[] = [];
+        const fetchFake = async (input: string | URL): Promise<Response> => {
+            calls.push(String(input));
+            return new Response("{}");
+        };
+        const code = await main(
+            ["export", "--side", "A", "--db", dbA, "--api", "http://localhost:3102", "--token", "/tmp/none", "--out", "/tmp/none.json"],
             { fetch: fetchFake },
         );
         expect(code).toBe(1);

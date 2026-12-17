@@ -15,13 +15,18 @@ export class GateApiError extends Error {
 }
 
 const API_PREFIX = "/api/app";
+/** Limit of one request, response body included (C04). A forecast run answers at once; the tool polls its status. */
+const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
  * HTTP client of one clone build (N5). `fetch` is a parameter, so tests pass a fake. The token goes only into the
  * Authorization header: no message, log line, or result holds it. The base URL must pass the clone allow list.
  */
-export function createGateApiClient(options: { baseUrl: string; token: string; fetch?: FetchLike; allowedHosts?: readonly string[] }): GateApiClient {
+export function createGateApiClient(
+    options: { baseUrl: string; token: string; fetch?: FetchLike; allowedHosts?: readonly string[]; timeoutMs?: number },
+): GateApiClient {
     assertAllowedApi(options.baseUrl, options.allowedHosts);
+    const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
     const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
     const origin = new URL(options.baseUrl).origin;
 
@@ -34,10 +39,14 @@ export function createGateApiClient(options: { baseUrl: string; token: string; f
             response = await doFetch(url, {
                 method,
                 redirect: "error",
+                signal: AbortSignal.timeout(timeoutMs),
                 headers: { Authorization: `Bearer ${options.token}`, "Content-Type": "application/json", Accept: "application/json" },
                 ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             });
-        } catch {
+        } catch (error) {
+            if (error instanceof Error && error.name === "TimeoutError") {
+                throw new GateApiError(`${method} ${path} gagal: melewati batas waktu ${timeoutMs} ms`);
+            }
             throw new GateApiError(`${method} ${path} gagal: API tidak dapat dihubungi, atau API menjawab dengan redirect (redirect ditolak)`);
         }
         if (response.status >= 300 && response.status < 400) throw new GateApiError(`${method} ${path} gagal: API menjawab dengan redirect (redirect ditolak)`);

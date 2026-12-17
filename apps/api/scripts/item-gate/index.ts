@@ -5,12 +5,13 @@
  * clone build. The only writes are the forecast runs that the API starts on the clone.
  * Clone ports: `--api` must be `http://localhost:3101` (side A, `main` build) or `http://localhost:3102` (side B,
  * `staging` build). `--db` must name database flamboyan_s12_gate_a or _b on host localhost or 127.0.0.1.
+ * Side A binds to database _a and port 3101, side B to database _b and port 3102; any other combination is refused.
  * Any other port, host, or database is refused before the first request. A redirect from the API fails the export.
  * `compare <a.json> <b.json> [--intended <file>]... [--mapping <csv>] --out <report.md>` writes the GAP report.
  * Exit codes: 0 done (compare: no GAP), 1 refused, failed, or a GAP left, 2 bad command line.
  */
 import { readFile, writeFile } from "node:fs/promises";
-import { GateRefusal, assertAllowedApi, assertAllowedDatabase } from "./allow-list.js";
+import { GateRefusal, assertAllowedApi, assertAllowedDatabase, assertSideBinding } from "./allow-list.js";
 import { ArgsError, parseCompareArgs, parseExportArgs } from "./args.js";
 import { createGateApiClient, type FetchLike } from "./api-client.js";
 import { compareExports } from "./compare.js";
@@ -63,6 +64,7 @@ export async function main(argv: readonly string[], options: { fetch?: FetchLike
         // AB6: both refusals run before the database or the API is touched.
         assertAllowedDatabase(args.databaseUrl);
         assertAllowedApi(args.apiBaseUrl);
+        assertSideBinding(args.side, args.databaseUrl, args.apiBaseUrl);
         const token = (await readFile(args.tokenPath, "utf8")).trim();
         const client = createGateApiClient({ baseUrl: args.apiBaseUrl, token, ...(options.fetch ? { fetch: options.fetch } : {}) });
 

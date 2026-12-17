@@ -63,3 +63,24 @@ export function assertAllowedApi(
         throw new GateRefusal(`Port API "${url.port === "" ? "(default)" : url.port}" tidak ada di daftar clone (${allowedPorts.join(", ")})`);
     }
 }
+
+/** Side A is the `main` build on port 3101 and database _a. Side B is the `staging` build on port 3102 and database _b. */
+const SIDE_BINDING = {
+    A: { database: "flamboyan_s12_gate_a", port: 3101 },
+    B: { database: "flamboyan_s12_gate_b", port: 3102 },
+} as const;
+
+/**
+ * Binds `--side` to its own database and API port (S21). Run after `assertAllowedDatabase` and `assertAllowedApi`,
+ * before any connection or request: a forecast run of one build must never write into the database of the other side.
+ */
+export function assertSideBinding(side: "A" | "B", databaseUrl: string, apiBaseUrl: string): void {
+    const expected = SIDE_BINDING[side];
+    const name = databaseNameOf(databaseUrl);
+    const port = Number(parseUrl(apiBaseUrl, "--api").port);
+    if (name !== expected.database || port !== expected.port) {
+        throw new GateRefusal(
+            `Sisi ${side} hanya boleh memakai database "${expected.database}" dan port API ${expected.port}; diterima database "${name}" dan port ${port || "(default)"}`,
+        );
+    }
+}
