@@ -31,12 +31,15 @@ const defectSection = (decision: Decision, uom: string | null): PrintDocumentSec
   })),
 });
 
-/** The Laporan Kualitas of a RELEASE lot (BR9). Corrected decisions and reversed samples are not a result, so they stay out. */
+/** The Laporan Kualitas of a RELEASE lot, or the result so far of a lot on HOLD (BR9). Corrected decisions and reversed samples are not a result, so they stay out. */
 export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptions {
   const { item: { rm: { uom } }, lot } = source;
   const decisions = activeDecisions(lot);
   const sampled = decisions.find((decision) => decision.sample_defect_qty !== null);
   const plan = sampled?.sampling_plan ?? null;
+  // A lot on HOLD without a decided part has no GOOD and ISSUE yet.
+  const held = lot.quality_status === "HOLD";
+  const decided = !held || decisions.some((decision) => decision.result === "DECIDED");
   const total = (key: "good_qty" | "reject_qty") => round2(decisions.reduce((sum, decision) => sum + decision[key], 0));
   const count = lot.counts.filter((entry) => !entry.reversed && entry.outcome === "RELEASED").at(-1);
   const samples = decisions.flatMap((decision) => decision.samples).filter((sample) => !sample.reversed);
@@ -48,22 +51,23 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
   return {
     title: "Laporan Kualitas",
     documentNumber: lot.lot_code,
-    status: "RELEASE",
+    status: held ? "HOLD" : "RELEASE",
     fields: [
       ...lotSourceFields(source),
       { label: "Jumlah diterima", value: qty(lot.received_qty, uom) },
-      { label: "Hasil hitung", value: qty(lot.accepted_qty, uom) },
+      { label: "Hasil hitung", value: lot.counted_at === null ? "Belum selesai dihitung" : qty(lot.accepted_qty, uom) },
       { label: "Box fisik", value: formatOptional(lot.total_box_count) },
       { label: "Box dibuka", value: formatOptional(count?.opened_box_count) },
       ...planFields(plan),
       { label: "Issue sampel", value: defectTotal(sampled?.sample_defect_qty ?? null, plan, uom) },
       { label: "Rekomendasi", value: sampled?.recommendation ? (sampled.recommendation === "HOLD" ? "HOLD" : "Terima") : null },
-      { label: "GOOD", value: qty(total("good_qty"), uom) },
-      { label: "ISSUE", value: qty(total("reject_qty"), uom) },
+      ...(decided ? [{ label: "GOOD", value: qty(total("good_qty"), uom) }, { label: "ISSUE", value: qty(total("reject_qty"), uom) }] : []),
       { label: "Issue kuantitas", value: qty(missing, uom) },
-      { label: "Pengambilan sampel", value: qty(sampled_qty, uom) },
-      { label: "Total Good", value: qty(round2(total("good_qty") - sampled_qty), uom) },
-      { label: "Total Issue", value: qty(round2(missing + total("reject_qty") + sampled_qty), uom) },
+      ...(decided ? [
+        { label: "Pengambilan sampel", value: qty(sampled_qty, uom) },
+        { label: "Total Good", value: qty(round2(total("good_qty") - sampled_qty), uom) },
+        { label: "Total Issue", value: qty(round2(missing + total("reject_qty") + sampled_qty), uom) },
+      ] : []),
       ...(reason ? [{ label: bas.length > 0 ? "Alasan release sesudah Hold" : "Alasan release di atas batas", value: reason }] : []),
       ...(bas.length > 0 ? [{ label: "Berita Acara HOLD", value: bas.join(", ") }] : []),
     ],

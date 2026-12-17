@@ -13,6 +13,7 @@ import { checkSelection } from "../penyerahan-form.schema";
 import type { ReadySearch } from "../penyerahan-search";
 import { usePenyerahanLots } from "../use.penyerahan";
 import { HoldBaActions } from "./hold-ba-actions";
+import { LotReportsMenu } from "./lot-reports-menu";
 import { ListPanel } from "./list-panel";
 import { LotCode, PenyerahanList, type RowField, type RowSelection } from "./penyerahan-fields";
 
@@ -86,8 +87,13 @@ export function ReadyTab({ search, onChange, onHandOver }: ReadyTabProps) {
     id: "actions",
     header: "Aksi",
     wide: true,
-    cell: (row) => (row.quality_status === "HOLD" ? <HoldBaActions row={row} /> : canSubmit && row.destination_warehouse && (
-      <Button type="button" variant="outline" size="sm" className="max-sm:h-11" aria-label={`Serahkan ${row.lot_code}`} onClick={() => onHandOver([row])}>Serahkan</Button>
+    cell: (row) => (row.quality_status === "HOLD" ? <HoldBaActions row={row} /> : (
+      <div className="flex flex-wrap gap-2">
+        <LotReportsMenu row={row} />
+        {canSubmit && row.destination_warehouse && (
+          <Button type="button" variant="outline" size="sm" className="max-sm:h-11" aria-label={`Serahkan ${row.lot_code}`} onClick={() => onHandOver([row])}>Serahkan</Button>
+        )}
+      </div>
     )),
   }], [canSubmit, onHandOver]);
   const selection = useMemo<RowSelection<Row> | undefined>(() => (canSubmit ? {

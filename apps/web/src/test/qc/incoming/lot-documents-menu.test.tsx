@@ -33,7 +33,7 @@ afterEach(() => { vi.resetAllMocks(); });
 it("AC61 D14 a HOLD offers its BA and the upload, and the BA goes to the print tab", async () => {
   show([wireHold()]);
   openMenu();
-  expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unggah BA"]);
+  expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unggah BA", "Unduh Laporan Kualitas"]);
   fireEvent.click(screen.getByRole("menuitem", { name: /^Unduh BA/ }));
   await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
   const html = await printMock.mock.calls[0]![0]();
@@ -92,7 +92,7 @@ it("BR10 the label dialog ends when the lot is no longer RELEASE", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it.each(["HOLD", "REJECT", null])("AC9 AC10 status %s has no report and no label", (quality_status) => {
+it.each(["HOLD", "REJECT", null])("AC9 AC10 status %s without a quality check has no Laporan Kualitas and no label", (quality_status) => {
   show([], { lot: { quality_status, counts: [wireCount("c-1")] } });
   openMenu();
   expect(items()).toEqual(["Unduh Laporan Kuantitas"]);
@@ -105,10 +105,10 @@ it("a reader without the PO category key, and a corrected receive, have no menu"
   expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
 });
 
-it.each([["without qc:incoming:decide", { grants: ["qc:incoming:read", "purchase:po:local:read"] }], ["while a save is uncertain", { locked: true }]])("FS01 %s only the BA shows", (_case, options) => {
+it.each([["without qc:incoming:decide", { grants: ["qc:incoming:read", "purchase:po:local:read"] }], ["while a save is uncertain", { locked: true }]])("FS01 %s only the BA and the report show", (_case, options) => {
   show([wireHold()], options);
   openMenu();
-  expect(items()).toEqual(["Unduh BA BAH-202612-00001"]);
+  expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unduh Laporan Kualitas"]);
 });
 
 it("a refused upload keeps its message after the refresh ended the HOLD", async () => {

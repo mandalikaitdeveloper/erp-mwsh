@@ -12,10 +12,12 @@ import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.st
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { incomingQueries, qcIncomingKeys } from "../incoming/incoming.queries";
 import { renderBaHoldPrint } from "../incoming/prints/ba-hold-print";
+import { renderCountPrint } from "../incoming/prints/count-report-print";
+import { renderQualityReportPrint } from "../incoming/prints/quality-report-print";
 import { useActionLotPrint } from "../incoming/use.lot-print";
 import { useBaUploadPart } from "../incoming/use.ba-upload";
 import { useQCCommand } from "../use.qc-command";
-import { findHold } from "./penyerahan-hold";
+import { findHold, findLot } from "./penyerahan-hold";
 import type { PenyerahanSearch, ReadySearch } from "./penyerahan-search";
 import * as penyerahanService from "./penyerahan.service";
 import { penyerahanQueries, qcPenyerahanKeys } from "./penyerahan.queries";
@@ -38,6 +40,25 @@ export function useActionBaPrint() {
       return renderBaHoldPrint({ incoming: detail, ...found });
     });
   return { printBa, isPending };
+}
+
+/** "Laporan" of a row: the print reads the Incoming of the lot, so it shows the newest result of the check. */
+export function useActionReportPrint() {
+  const client = useQueryClient();
+  const store = useStore();
+  const scope = useAuthScope();
+  const { print, isPending } = useActionLotPrint();
+  const printReport = ({ incoming, slug }: ResponseQCPenyerahanLotDTO, report: "quality" | "count") =>
+    print(async () => {
+      const detail = await client.query({ ...incomingQueries.detail(incoming.slug, scope, () => authScopeFromStore(store)), staleTime: 0 });
+      const found = findLot(detail, slug);
+      if (!found) throw new ApiClientError(404, "Lot tidak ditemukan. Muat ulang daftar.");
+      if (report === "quality") return renderQualityReportPrint({ incoming: detail, ...found });
+      const count = found.lot.counts.filter((entry) => entry.outcome === "RELEASED" && !entry.reversed).at(-1);
+      if (!count) throw new ApiClientError(404, "Laporan Kuantitas belum ada karena cek kuantitas lot ini belum di-release.");
+      return renderCountPrint({ incoming: detail, ...found, count });
+    });
+  return { printReport, isPending };
 }
 
 // A Penyerahan moves stock out of Gudang QC, and its reversal moves it back: the lots, both stocks, and the PO change.

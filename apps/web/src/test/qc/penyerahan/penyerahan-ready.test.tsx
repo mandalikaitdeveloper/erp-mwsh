@@ -31,11 +31,11 @@ afterEach(() => { vi.resetAllMocks(); });
 
 const RELEASE_VALUES = {
   "PO / Supplier": "PO-0012PT Pemasok", Status: "RELEASE", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Issue: "3 Pcs", "Sampel & pengeluaran": "15 Pcs",
-  "Sudah diserahkan": "0 Pcs", "Dapat diserahkan": "982 Pcs", Aksi: "Serahkan",
+  "Sudah diserahkan": "0 Pcs", "Dapat diserahkan": "982 Pcs", Aksi: "Laporan Serahkan",
 };
 const HOLD_VALUES = {
   "PO / Supplier": "PO-0012PT Pemasok", Status: "HOLDBAH-202612-00001 · 1.000 Pcs", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Issue: "–", "Sampel & pengeluaran": "–",
-  "Sudah diserahkan": "–", "Dapat diserahkan": "–", Aksi: "Unduh BA Unggah BA",
+  "Sudah diserahkan": "–", "Dapat diserahkan": "–", Aksi: "Laporan Unduh BA Unggah BABuka Tindak Lanjut Hold",
 };
 
 it("AC11 AC12 AC22 shows a HOLD and a RELEASE lot, and ISSUE 3 is not in Dapat diserahkan", async () => {
@@ -96,6 +96,24 @@ it("AC13 Unduh BA prints the BA of the HOLD from its Incoming", async () => {
   expect(html).toContain("Tutup bocor");
 });
 
+it("BR14 Laporan prints the result of the quality check of a lot on HOLD, and says when the count has none", async () => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  incomingDetail.mockResolvedValue(heldIncoming());
+  printMock.mockImplementation(async (render: () => Promise<string>) => render());
+  const store = openPage(READER);
+  const choose = async (name: string) => {
+    fireEvent.keyDown(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Laporan LOT-0013" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name }));
+  };
+  await choose("Unduh Laporan Kualitas");
+  await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+  const html = await printMock.mock.results[0]!.value;
+  for (const text of ["Laporan Kualitas", "HOLD", "9 dari 80 unit", "Tutup bocor"]) expect(html).toContain(text);
+  expect(html).not.toContain("Total Good");
+  await choose("Unduh Laporan Kuantitas");
+  await waitFor(() => expect(store.get(errorAtom)?.message).toContain("Laporan Kuantitas belum ada"));
+});
+
 it("a HOLD that a correction removed gives a message and no print", async () => {
   listLots.mockResolvedValue(lotPage([wireHoldLot()]));
   incomingDetail.mockResolvedValue(incomingWith([wireLot("lot-0013")]));
@@ -117,11 +135,11 @@ it("AC13 Unggah BA sends the file with the version of the lot, and the list read
   // The row stays on HOLD and leads to the decision.
   const { row, values } = await waitFor(async () => {
     const found = await tableRow(/LOT-0013/);
-    expect(found.values.Aksi).toBe("Unduh BA Lihat BABA sudah diunggah. Lanjutkan di Cek Kualitas.");
+    expect(found.values.Aksi).toBe("Laporan Unduh BA Lihat BABA sudah diunggah. Buka Tindak Lanjut Hold");
     return found;
   });
   expect(values.Status).toContain("HOLD");
-  expect(within(row).getByRole("link", { name: "Lanjutkan di Cek Kualitas." }).getAttribute("href")).toBe("/qc/incoming/inc-1");
+  expect(within(row).getByRole("link", { name: "Buka Tindak Lanjut Hold" }).getAttribute("href")).toBe("/qc/incoming/inc-1");
   expect(within(row).queryByRole("button", { name: /Unggah BA/ })).toBeNull();
 });
 
@@ -136,8 +154,8 @@ it("Lihat BA opens the signed files of the HOLD", async () => {
 it("permission matrix: a reader has no upload, no selection, and no Serahkan", async () => {
   listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));
   openPage(READER);
-  expect((await tableRow(/LOT-0013/)).values.Aksi).toBe("Unduh BA");
-  expect((await tableRow(/LOT-0012/)).values.Aksi).toBe("");
+  expect((await tableRow(/LOT-0013/)).values.Aksi).toBe("Laporan Unduh BABuka Tindak Lanjut Hold");
+  expect((await tableRow(/LOT-0012/)).values.Aksi).toBe("Laporan");
   expect(screen.queryByRole("button", { name: /Serahkan/ })).toBeNull();
   expect(screen.queryByRole("checkbox")).toBeNull();
 });

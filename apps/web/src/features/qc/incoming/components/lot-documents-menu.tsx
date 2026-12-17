@@ -65,12 +65,8 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
             </DropdownMenuItem>
           ))}
           {hold && canUpload && <DropdownMenuItem onSelect={() => upload.open(baHoldOf({ item, lot }, hold))}><Upload aria-hidden /> Unggah BA</DropdownMenuItem>}
-          {released && (
-            <>
-              <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderQualityReportPrint(source))}><FileCheck aria-hidden /> Unduh Laporan Kualitas</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setLabels(true)}><Tag aria-hidden /> Cetak Label QC</DropdownMenuItem>
-            </>
-          )}
+          {(released || hold) && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderQualityReportPrint(source))}><FileCheck aria-hidden /> Unduh Laporan Kualitas</DropdownMenuItem>}
+          {released && <DropdownMenuItem onSelect={() => setLabels(true)}><Tag aria-hidden /> Cetak Label QC</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
       {/* A lot that is no longer RELEASE gets no label, also while the dialog is open (BR10). */}

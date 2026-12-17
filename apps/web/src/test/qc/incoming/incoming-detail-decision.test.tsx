@@ -225,7 +225,7 @@ it("ui.md Uncertain save: while a decision is uncertain, another lot on HOLD off
   // BR34: the held lot is no next lot of the check.
   await lost(p);
   await closeUnknown();
-  expect(await documents()).toEqual(["Unduh BA BAH-202612-00001"]);
+  expect(await documents()).toEqual(["Unduh BA BAH-202612-00001", "Unduh Laporan Kualitas"]);
 });
 
 const WRITER = [...grants, "qc:issue:write", "qc:incoming:create", "qc:incoming:correct"];

@@ -75,7 +75,7 @@ Cari item, lot, atau PO | Status: Semua
 12 lot · 2 dipilih | Serahkan @primary | Muat Ulang | Kolom
 [ ] | Lot / Item | PO / Supplier | Status | Gudang tujuan | Hasil hitung | Reject | Sampel & pengeluaran | Sudah diserahkan | Dapat diserahkan | Aksi @table
 [x] | LOT-0012 BOX PARFUM | PO-0012 | RELEASE | Kandangan | 1.000 | 3 | 15 | 0 | 982 | ...
-[ ] | LOT-0013 TUTUP BOTOL | PO-0012 | HOLD | Kandangan | 500 | – | – | – | – | Unduh BA, Unggah BA
+[ ] | LOT-0013 TUTUP BOTOL | PO-0012 | HOLD | Kandangan | 500 | – | – | – | – | Laporan, Unduh BA, Unggah BA
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -84,7 +84,7 @@ Cari item, lot, atau PO | Status: Semua
 | Search, filter Status | item, lot, or PO number; HOLD or RELEASE | same, page 1 | same | AC12 |
 | Serahkan (primary, toolbar) | active when one or more selected lots are RELEASE | → Serahkan dialog. With a HOLD lot in the selection: "1 lot HOLD tidak ikut." With two warehouses: "Pilih lot dengan gudang tujuan yang sama." and no dialog | `qc:penyerahan:submit` | AC13, AC15 |
 | Row, RELEASE | "Serahkan" | → Serahkan dialog with this lot | `qc:penyerahan:submit` | AC14 |
-| Row, HOLD | "Unduh BA"; "Unggah BA", or "Lihat BA" after the upload | BA print; → Unggah BA dialog | `qc:incoming:read`; upload: `qc:incoming:decide` | AC13 |
+| Row, HOLD | "Laporan" (also on a RELEASE row); "Unduh BA"; "Unggah BA", or "Lihat BA" after the upload | BA print; → Unggah BA dialog | `qc:incoming:read`; upload: `qc:incoming:decide` | AC13 |
 | Lot code | – | → `/qc/incoming/$slug` of the lot | `qc:incoming:read`; else plain text | – |
 
 At 1440 px the table scrolls sideways. "Lot / Item", "Dapat diserahkan", and "Aksi" start pinned.

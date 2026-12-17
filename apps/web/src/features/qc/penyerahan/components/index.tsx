@@ -46,7 +46,7 @@ function ScopedPenyerahanPage({ search, onSearch }: PenyerahanPageProps) {
   return (
     <BaUploadProvider upload={upload}>
     <div className="flex w-full flex-col gap-5">
-      <QCPageHeader title="Penyerahan" subtitle="Serahkan lot RELEASE dari Gudang QC ke gudang tujuannya. Lot HOLD menunggu Berita Acara." />
+      <QCPageHeader title="Penyerahan" subtitle="Serahkan lot RELEASE dari Gudang QC ke gudang tujuannya. Lot HOLD menunggu keputusan." />
       {unsure && !dialog && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <HandOverNotice create={create} />
