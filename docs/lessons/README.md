@@ -478,6 +478,7 @@ Lesson ids on staging differ from main for these lessons:
 - The review spec lesson L352 from main is L359, and the whoami fetch lesson L360 from main is L371 (merged earlier with an edited rule).
 - The CI Redis index lesson L388 from main is L431 (folded into `docs/testing/ci.md`).
 - The S3 presign limit lesson L536 from main is L569 (back-merge of #990). Main records of `s3-presign-long-filename` keep L536.
+- The Bun prototype spy lesson L537 from main is L571 (same rule from #991; back-merge of #992). Main records of `s3-test-spy-restore` keep L537.
 | L439 | 2026-12-05 | docs | Before discovery of a print change, read the DS-P rules in docs/DESIGN.md and the existing print colors. | print, DS-P01, grayscale, design, discovery | folded → .agents/skills/feature-discovery/SKILL.md |
 | L440 | 2026-12-05 | backend | Give each table-report projection value its own column; a cell holds one primitive and row keys match columns. | report, projection, ResponseTableReportSchema, ReportCellSchema, print, columns | folded → .agents/skills/export-csv/references/table-report-core.md |
 | L441 | 2026-12-05 | review | Assert the response columns and values in the route test of a new response projection, not only the status. | route, test, projection, response, status, print | folded → .agents/skills/backend-testing/SKILL.md |
