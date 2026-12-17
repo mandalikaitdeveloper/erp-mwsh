@@ -137,7 +137,7 @@ const decisionHash = (slug: string, data: DecideIncomingInput, item: DecisionIte
 });
 
 /** The PO category grant, checked before a file is read (api.md → Order of work, step 2). */
-export async function assertDecisionCategory(poId: string, actor: QCActor): Promise<void> {
+async function assertDecisionCategory(poId: string, actor: QCActor): Promise<void> {
     const po = await prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { supplier: { select: { is_fragrance: true, source: true } } } });
     if (!po) throw qcNotFound("PO tidak ditemukan");
     assertPurchaseCategory(actor, po.supplier, "read");

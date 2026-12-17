@@ -1,6 +1,6 @@
 # QC final decision (S4) — flow
 
-Status: planned.
+Status: implemented.
 
 ## States of a lot
 

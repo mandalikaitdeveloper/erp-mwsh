@@ -19726,10 +19726,10 @@
                     "counts"
                   ]
                 },
-                "description": "Count one lot from its boxes on the server date (lot-inspection BR1 to BR25). count_items holds exactly one lot: its box lines, the opened boxes, and the findings. A KG lot sends weights, one net weight per opened box, and no findings. The server computes the counted quantity, the difference, and the note; a typed quantity is refused with 422. opened_box_reason is required below the minimum number of opened boxes. over_receipt_reason is required when a surplus is above the PO remainder. confirm_over_tolerance is required above 110% of the received quantity (else 422 QC_COUNT_CONFIRMATION_REQUIRED with both quantities). A non-zero delta writes a PurchaseReceiptQuantityCorrection, moves the stock, and notifies Purchasing. Requires qc:incoming:count and the category read and receive keys. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), QC_LOT_ALREADY_COUNTED, STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Count one lot from its boxes on the server date (lot-inspection BR1 to BR25). count_items holds exactly one lot: its box lines, the opened boxes, and the findings. A KG lot sends weights, one net weight per opened box, and no findings. The server computes the counted quantity, the difference, and the note; a typed quantity is refused with 422. opened_box_reason is required below the minimum number of opened boxes. over_receipt_reason is required when a surplus is above the PO remainder. outcome is required when the count differs from the received quantity: RECHECK (Cek ulang, at most 3) and HOLD store the count and move no stock, and RELEASED posts it (final-decision BR4 to BR7). A HOLD gets a BA number, and the next count needs its signed BA file and can only be RELEASED. confirm_over_tolerance is required above 110% of the received quantity (else 422 QC_COUNT_CONFIRMATION_REQUIRED with both quantities). A non-zero delta writes a PurchaseReceiptQuantityCorrection, moves the stock, and notifies Purchasing. Requires qc:incoming:count and the category read and receive keys. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), QC_LOT_ALREADY_COUNTED, QC_RECHECK_LIMIT, QC_HOLD_BA_REQUIRED, STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"box_lines\": [{ \"box_content_qty\": 5, \"box_count\": 2, \"has_remainder_box\": false }],\n      \"opened_box_count\": 2,\n      \"findings\": [{ \"line_position\": 1, \"box_count\": 1, \"content_qty\": 4 }]\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"box_lines\": [{ \"box_content_qty\": 5, \"box_count\": 2, \"has_remainder_box\": false }],\n      \"opened_box_count\": 2,\n      \"findings\": [{ \"line_position\": 1, \"box_count\": 1, \"content_qty\": 4 }],\n      \"outcome\": \"RELEASED\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -19783,14 +19783,14 @@
                     "decisions"
                   ]
                 },
-                "description": "Keputusan Kualitas of one lot (lot-inspection BR36-BR57): multipart/form-data with part payload (JSON, at most 256 KiB) and 0-30 parts photos (JPEG/PNG/WebP, 10 MB each, 100 MB total). decision_items holds exactly one lot. result DECIDED needs good_qty and reject_qty; result HOLD sends none of them and no samples. The first decision needs defects of source SAMPLE, or no_defects true; a later one sends neither, no sampling_plan_key, and no version choice. defects[].photos names a new file by file_position (from 1) or a photo of a corrected decision by photo_slug. samples[] (at most 10) makes one Goods Issue each and also needs qc:issue:write. The server computes Jumlah cacat, Ac, Re, and the recommendation; a body with one of them answers 422. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, SAMPLING_PLAN_CHANGED, QC_HOLD_BA_REQUIRED (a lot on HOLD without an active BA file); 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, QC_HOLD_REQUIRED (at or above Re), QC_DEFECT_PHOTO_INVALID.",
+                "description": "Cek Kualitas of one lot (final-decision BR8 to BR14): multipart/form-data with part payload (JSON, at most 256 KiB) and 0-30 parts photos (JPEG/PNG/WebP, 10 MB each, 100 MB total). decision_items holds exactly one lot. result is RECHECK (Cek ulang, at most 3), HOLD, RELEASED, or REJECT_LOT (only after a HOLD). total_reject_qty must equal the sum of defects[].defect_qty. After a HOLD the lines are the defects found while sorting, and the body has no sampling_plan_key and no version choice. A RELEASED at or above Re needs deviation_reason. The lot then waits for \"Record the final decision\". defects[].photos names a new file by file_position (from 1) or a photo of a corrected decision by photo_slug. The server computes GOOD, Ac, Re, the recommendation, and the source of each line; a body with one of them answers 422. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, SAMPLING_PLAN_CHANGED, QC_RECHECK_LIMIT, QC_HOLD_BA_REQUIRED (a lot on HOLD without an active BA file); 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, QC_DEFECT_PHOTO_INVALID.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"DECIDED\",\n      \"good_qty\": 8,\n      \"reject_qty\": 1,\n      \"defects\": [\n        {\n          \"source\": \"SAMPLE\",\n          \"defect_qty\": 1,\n          \"reason\": \"Segel rusak\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"RELEASED\",\n      \"total_reject_qty\": 1,\n      \"defects\": [\n        {\n          \"defect_qty\": 1,\n          \"reason\": \"Segel rusak\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                     },
                     {
                       "key": "photos",
@@ -19846,14 +19846,14 @@
                     "decisions"
                   ]
                 },
-                "description": "\"Keputusan Kualitas\" with a version other than the default (sampling-standard-simplify BR12, BR13). Run \"QC Incoming sampling plans of a chosen version\" first: it stores the plan_key of the chosen version as qc_sampling_plan_key. Requires qc:incoming:decide, qc:incoming:sampling-choose, and the PO category read key. Each item with sampling_standard_slug needs sampling_reason (1 to 500 characters, not only spaces, no NUL character). The stored plan keeps the version, was_default, and chosen_reason. 201 new, 200 replay; 403 FORBIDDEN without qc:incoming:sampling-choose (nothing stored); 409 SAMPLING_PLAN_CHANGED (the chosen version is not PUBLISHED, the lot has no plan, or the plan is not the plan of its sampling_plan_key; nothing stored), STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 VALIDATION_ERROR (a reason without a slug, a slug without a reason, a reason above 500 characters or with a NUL character). The body is multipart, as in \"Record QC decisions\". Only the first decision of a lot takes a version.",
+                "description": "\"Cek Kualitas\" with a version other than the default (sampling-standard-simplify BR12, BR13). Run \"QC Incoming sampling plans of a chosen version\" first: it stores the plan_key of the chosen version as qc_sampling_plan_key. Requires qc:incoming:decide, qc:incoming:sampling-choose, and the PO category read key. Each item with sampling_standard_slug needs sampling_reason (1 to 500 characters, not only spaces, no NUL character). The stored plan keeps the version, was_default, and chosen_reason. 201 new, 200 replay; 403 FORBIDDEN without qc:incoming:sampling-choose (nothing stored); 409 SAMPLING_PLAN_CHANGED (the chosen version is not PUBLISHED, the lot has no plan, or the plan is not the plan of its sampling_plan_key; nothing stored), STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 VALIDATION_ERROR (a reason without a slug, a slug without a reason, a reason above 500 characters or with a NUL character). The body is multipart, as in \"Record QC decisions\". Only the first decision of a lot takes a version.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"DECIDED\",\n      \"good_qty\": 8,\n      \"reject_qty\": 1,\n      \"defects\": [\n        {\n          \"source\": \"SAMPLE\",\n          \"defect_qty\": 1,\n          \"reason\": \"Segel rusak\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\",\n      \"sampling_standard_slug\": \"{{qc_sampling_standard_slug}}\",\n      \"sampling_reason\": \"Botol kaca, supplier baru\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"RELEASED\",\n      \"total_reject_qty\": 1,\n      \"defects\": [\n        {\n          \"defect_qty\": 1,\n          \"reason\": \"Segel rusak\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\",\n      \"sampling_standard_slug\": \"{{qc_sampling_standard_slug}}\",\n      \"sampling_reason\": \"Botol kaca, supplier baru\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                     },
                     {
                       "key": "photos",
@@ -19907,14 +19907,14 @@
                     "decisions"
                   ]
                 },
-                "description": "Puts the undecided quantity of the lot on HOLD (lot-inspection BR39, BR49). It moves no stock and makes the number of the Berita Acara. Below Re, or without a sampling plan, deviation_reason is required. Same parts, keys, and errors as \"Record QC decisions\".",
+                "description": "Puts the undecided quantity of the lot on HOLD (final-decision BR12, BR13). It moves no stock and makes the number of the Berita Acara. Below Re, or without a sampling plan, deviation_reason is required. Same parts, keys, and errors as \"Record QC decisions\".",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"HOLD\",\n      \"defects\": [\n        {\n          \"source\": \"SAMPLE\",\n          \"defect_qty\": 9,\n          \"reason\": \"Tutup bocor\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"deviation_reason\": \"Tunggu jawaban supplier\",\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"HOLD\",\n      \"total_reject_qty\": 9,\n      \"defects\": [\n        {\n          \"defect_qty\": 9,\n          \"reason\": \"Tutup bocor\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"deviation_reason\": \"Tunggu jawaban supplier\",\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                     },
                     {
                       "key": "photos",
@@ -19935,6 +19935,68 @@
                       "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
                       "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
                       "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Record the final decision (Keputusan Akhir)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/final-decisions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "final-decisions"
+                  ]
+                },
+                "description": "Keputusan Akhir of a lot that Cek Kualitas released (final-decision BR15 to BR20). samples[] (at most 10) are the pcs for QC (SAMPLING), Prodev (PRODEV), or OTHER, and each one makes a Goods Issue that does not come back. The server computes Good, Reject, and the totals, posts GOOD and REJECT, and makes one Penyerahan of Total Good to the destination warehouse, all or nothing. A total or a warehouse in the body answers 422. Requires qc:incoming:decide and the category read key; with samples also qc:issue:write. 201 new, 200 replay; 400 QC_STATE_INVALID (no release from Cek Kualitas), WAREHOUSE_STOCK_ROLE_INVALID; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (samples above Good).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"lot_slug\": \"{{qc_lot_slug}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"samples\": [{ \"purpose\": \"SAMPLING\", \"recipient_name\": \"QC\", \"purpose_detail\": \"Uji segel\", \"qty\": 1 }],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
                       "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
                     ]
                   }
@@ -20078,7 +20140,7 @@
                 "description": "Koreksi Hitung: reverses the active count of a lot and records its replacement count in one transaction (count-decision-ux BR12, BR13; lot-inspection BR14). Requires qc:incoming:count and the category read and receive keys. count_items holds exactly one row for the lot of the source count, with the box entry of a count; a row for another lot, more than one row, or count_items on RECEIVE or DECISION gives 422 VALIDATION_ERROR. The replacement passes the count checks (opened boxes, surplus reason, confirmation above 110%). Any refusal rolls back both steps. 201 new, 200 replay; 409 IDEMPOTENCY_CONFLICT when the same key carries another replacement.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"correction_kind\": \"COUNT\",\n  \"source_event_slug\": \"{{qc_count_slug}}\",\n  \"reason\": \"Salah hitung, aktual 9\",\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"box_lines\": [{ \"box_content_qty\": 5, \"box_count\": 2, \"has_remainder_box\": false }],\n      \"opened_box_count\": 2,\n      \"findings\": [{ \"line_position\": 1, \"box_count\": 1, \"content_qty\": 4 }]\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"correction_kind\": \"COUNT\",\n  \"source_event_slug\": \"{{qc_count_slug}}\",\n  \"reason\": \"Salah hitung, aktual 9\",\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"box_lines\": [{ \"box_content_qty\": 5, \"box_count\": 2, \"has_remainder_box\": false }],\n      \"opened_box_count\": 2,\n      \"findings\": [{ \"line_position\": 1, \"box_count\": 1, \"content_qty\": 4 }],\n      \"outcome\": \"RELEASED\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -21134,6 +21196,79 @@
                   ]
                 },
                 "description": "Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_decision_slug}} (lot-inspection BR52). expected_version and owner_version are the version of the lot. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the decision is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "document_type",
+                      "value": "BERITA_ACARA",
+                      "type": "text"
+                    },
+                    {
+                      "key": "title",
+                      "value": "BA HOLD bertanda tangan",
+                      "type": "text"
+                    },
+                    {
+                      "key": "expected_version",
+                      "value": "{{qc_lot_version}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "idempotency_key",
+                      "value": "{{$guid}}",
+                      "type": "text"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_attachment_slug\", d.slug);",
+                      "if (d.owner_version) pm.collectionVariables.set(\"qc_lot_version\", String(d.owner_version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Upload a signed BA of a quantity HOLD",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/attachment/COUNT/{{qc_count_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "attachment",
+                    "COUNT",
+                    "{{qc_count_slug}}"
+                  ]
+                },
+                "description": "Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_count_slug}} (final-decision BR7). expected_version and owner_version are the version of the lot. Requires qc:incoming:count and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the count is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [

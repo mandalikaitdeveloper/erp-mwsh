@@ -1,6 +1,6 @@
 # QC final decision (S4) — data
 
-Status: planned. Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+Status: implemented. Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
 
 ## Changes
 

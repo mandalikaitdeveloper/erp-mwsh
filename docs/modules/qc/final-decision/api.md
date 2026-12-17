@@ -1,6 +1,6 @@
 # QC final decision (S4) — API
 
-Status: planned. Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
+Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
 
 | Method and path | Permission | Change | Consumer |
 |---|---|---|---|

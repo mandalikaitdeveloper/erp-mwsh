@@ -53,10 +53,10 @@ One session writes every track in order, on one branch. No parallel writer.
 - Team mode: `team`
 - Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
 - QA report: `docs/qa/2026-12-17-qc-final-decision.md`
-- Contract SHA: `PENDING`
+- Contract SHA: `5393d62be`
 - Fork SHA: n/a
 - Base commit: `49e92ee9a`
-- Environment per track: `PENDING`
+- Environment per track: one checkout; API 3220, DB `flamboyan_qc_final`, Redis 56390 index 13; tests on `flamboyan_qc_final_test` (port 5432) and Redis 6380
 
 ## Ledger
 

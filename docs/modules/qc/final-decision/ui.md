@@ -1,6 +1,6 @@
 # QC final decision (S4) — UI
 
-Status: planned. Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+Status: implemented. Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
 "Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
 
 ## Screen flow
@@ -9,17 +9,19 @@ Status: planned. Frame, accessibility, and uncertain saves: as [lot-inspection u
 flowchart LR
   detail["/qc/incoming/$slug (entry: QC staff)"] -->|"Cek Kuantitas"| count{{"Cek Kuantitas"}}
   count -->|"Cek Ulang"| count
-  count -->|"Hold"| detail
+  count -->|"Hold: BA in the same dialog"| count
   count -->|"Release"| quality{{"Cek Kualitas"}}
   detail -->|"Cek Kualitas"| quality
   quality -->|"Cek Ulang"| quality
-  quality -->|"Hold"| detail
+  quality -->|"Hold: BA in the same dialog"| quality
   quality -->|"Release"| final{{"Keputusan Akhir"}}
   detail -->|"Keputusan Akhir"| final
   final -->|"Simpan & Transfer"| detail
 ```
 
-The page shows one primary action per lot, from its stage. A Hold shows "Unggah BA" first.
+The page has one button per step that some lot waits for. The first step in the order of the diagram is the primary action, and the others are
+outline buttons. After a Hold the dialog stays on the lot and shows its Berita Acara with "Unduh BA" and "Unggah BA". A check that releases the
+last lot opens the next step. The close button is "Tutup" while the entries stay on the device, and "Batal" when they do not.
 
 ## Elements
 
@@ -29,7 +31,7 @@ The page shows one primary action per lot, from its stage. A Hold shows "Unggah 
 Cek Kuantitas @primary | Cek ke-1 @muted
 Jumlah diterima 1.000 Pcs
 Isi per Box | Jumlah Box Fisik | = 1.000 Pcs
-Jumlah Box Dibuka 8 (√40 + 1 = 8 box)
+Jumlah Box Dibuka 8 (Minimal √40 + 1 = 8 box, dibulatkan ke atas)
 Box tidak sesuai: Jumlah Box | Good per Box | Reject 2 Pcs | Tambah Box
 Good 998 · Reject 2 @card
 (x) Cek ulang (sisa 3) | ( ) Release | ( ) Hold
@@ -68,8 +70,8 @@ Simpan @success | Tutup @muted
 ```wireframe
 Keputusan Akhir @primary
 Good 995 | Reject Kuantitas 2 | Reject Kualitas 3 @card
-QC: Jumlah | Penerima | Keperluan @card
-Prodev: Jumlah | Penerima | Keperluan | Tambah Pengambilan @card
+Sampel QC: Jumlah | Keterangan @card
+Sampel Prodev: Jumlah | Keterangan | Tambah Pengambilan @card
 Total Good 978 · Total Reject 22 @primary
 Dikirim ke Gudang RM
 Simpan & Transfer @success | Tutup @muted
@@ -78,7 +80,7 @@ Simpan & Transfer @success | Tutup @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Card 1 | Good, Reject kuantitas, Reject kualitas; read-only | – | `qc:incoming:decide` + PO category `read` | AC15 |
-| Card 2 | lines QC and Prodev stand ready; an empty quantity is no sample | Tambah Pengambilan (choice "Lainnya"), remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
+| Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready; an empty quantity is no sample; an added line also has its Penerima | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
 | Totals | Total Good, Total Reject, the warehouse | – | same | AC16 |
 | Simpan & Transfer | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
 
