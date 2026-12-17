@@ -1,6 +1,6 @@
 # Item S12 — flows
 
-Status: designed; S12a planned ([plan](../../../plans/2026-12-17-item-s12a-migration-script.md)). Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented (QA pending; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12b–S12d designed. Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 ## 1. Release timeline
 
@@ -111,8 +111,10 @@ flowchart LR
 - The clone databases are local, named `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b`. The production dump needs
   the user's approval and the user's password (production SSH access). It is read-only.
 - The tool uses a token of a system account on the clone only. It never stores the token in the report.
-- The tool refuses a `--db` URL whose database name is not `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, and an
-  `--api` URL whose host is not `localhost` or `127.0.0.1` (AB6).
+- The tool refuses a `--db` URL whose host is not `localhost` or `127.0.0.1` or whose database name is not
+  `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, and an `--api` URL whose host is not `localhost` or `127.0.0.1` or
+  whose port is not 3101 (side A build) or 3102 (side B build). Requests never follow a redirect (AB6; S12a be-gate
+  security review).
 
 ## 5. Code removal (S12b)
 

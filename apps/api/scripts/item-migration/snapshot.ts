@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
+import { loadIncompleteItems, loadKeyCollisions, loadLongCategoryNames } from "./snapshot-items.js";
+import { loadFractionalIssuances, loadFractionalStock, loadInvalidRecipeQuantities, loadRefusedStock } from "./snapshot-quantities.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw" | "finishGood" | "rawMaterial" | "supplierMaterial">;
 
@@ -28,11 +30,11 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
         select: { id: true, barcode: true, name: true, paired_fg_id: true, deleted_at: true }, orderBy: [{ barcode: "asc" }, { id: "asc" }],
     });
     const materials = await db.supplierMaterial.findMany({
-        select: { raw_material_id: true, is_preferred: true, supplier: { select: { code: true } } },
+        select: { raw_material_id: true, is_preferred: true, lead_time: true, supplier: { select: { code: true } } },
         orderBy: [{ raw_material_id: "asc" }, { supplier_id: "asc" }],
     });
     const supplier_rows: SupplierRow[] = materials.map((row) => ({
-        rm_id: row.raw_material_id, supplier_code: row.supplier.code, is_preferred: row.is_preferred,
+        rm_id: row.raw_material_id, supplier_code: row.supplier.code, is_preferred: row.is_preferred, lead_time: row.lead_time,
     }));
 
     // An FG row and a paired RM row on one item_issuances key (item, channel, year, month) is Q20.
@@ -84,6 +86,13 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             supplier_rows,
             issuance_collisions,
             unknown_locations,
+            key_collisions: await loadKeyCollisions(db),
+            incomplete_items: await loadIncompleteItems(db),
+            category_names_too_long: await loadLongCategoryNames(db),
+            issuance_fractional: await loadFractionalIssuances(db),
+            recipe_quantity_invalid: await loadInvalidRecipeQuantities(db),
+            stock_fractional: await loadFractionalStock(db, month),
+            stock_refused: await loadRefusedStock(db, month),
         },
         counts: counts!,
     };

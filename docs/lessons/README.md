@@ -614,3 +614,4 @@ Lesson ids on staging differ from main for these lessons:
 | L571 | 2026-12-16 | backend | Restore every spy on a shared Bun prototype in afterAll; later files in the process need the real method. | spyOn, prototype, S3Client, mockRestore, afterAll, leak, ci, presign | active |
 | L572 | 2026-12-17 | process | Before a plan changes a read value's meaning, grep UI and docs prose about it; give each hit a task. | plan, meaning, prose, docs-panel, stale-text, qty, integration | active |
 | L573 | 2026-12-17 | backend | Cache no database id in a shared fixture, and give each test file its own finish good size. | serial, fixture, cache, leftover, size, 9961, readdir, ci, 890 | active |
+| L574 | 2026-12-17 | backend | Before a design moves rows into existing tables, list every CHECK and trigger of each target table from the migrations and map each one to a blocker or a write rule. | migration, script, check, owner, identity, lead_time, item_id, adr-0029, s12 | active |

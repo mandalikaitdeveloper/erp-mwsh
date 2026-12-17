@@ -1,6 +1,6 @@
 # Item S12 — migration, FG and RM removal, release
 
-Status: designed (branch `feature/item-s12-release`, tier Full)
+Status: S12a implemented, QA pending (branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b–S12d designed, not planned.
 Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
 Base path: none (no new endpoint expected)
 Plans: [S12a](../../../plans/2026-12-17-item-s12a-migration-script.md) (approved 2026-12-17); S12b–S12d plans follow after S12a merges. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
@@ -160,7 +160,7 @@ SKUs below are examples in the shape of the development data.
 | AC17 | BR10 | Given `fg_issuances` of `GOR-30`, channel Online, 2026-11, qty 120, locked, when the script runs, then `item_issuances` holds `GOR-30`, Online, 2026-11, 120, locked | item issuance | script test |
 | AC18 | BR11 | Given a `forecasts` row of FG `GOR-30` for 2027-01 with `item_id` NULL, when the script runs, then the row has the `item_id` of item `GOR-30`, its `fg_id` is NULL, and the report maps the old FG id to item `GOR-30` | `/forecast` | script test |
 | AC35 | BR11 | Given a POSTED legacy opname line of FG `GOR-30` (`stock_domain` LEGACY), when the script runs, then the line keeps `entity_id` and `item_id` stays NULL | - | script test |
-| AC19 | BR11, BR3 | Given a `rm_forecasts` row of the paired RM of `A30-GOR` and a row of FG item `A30-GOR` for the same month on the item key, when the dry run runs, then the collision is listed and nothing is written | - | script test |
+| AC19 | BR11, BR3 | Given legacy rows whose old unique keys hold (for example `paired_fg_id` unique, `purchase_order_items` unique `(po_id, rm_id)`), when the dry run runs the collision guard on every ADR 0029 mirror key, then it lists no false collision; a constructed collision on a mirror key is listed with its table and key (S12a T8: a real collision cannot arise from legacy data, because the map is injective and item rows cannot exist before the run, BR12) | - | script test |
 | AC20 | BR12 | Given one item exists, when the script runs, then it refuses with "Tabel item sudah berisi" and writes nothing | - | script test |
 | AC21 | BR12 | Given a legacy transfer in status SENT, when the script runs, then it refuses and lists the transfer number | - | script test |
 | AC22 | BR13 | Given a database failure in the stock stage, when the script runs, then no item, item stock, or `item_id` value exists afterwards | - | script test |

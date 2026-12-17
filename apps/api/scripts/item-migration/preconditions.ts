@@ -3,7 +3,7 @@ import { ITEM_KEY_TABLES } from "./item-key-tables.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
-export type PreconditionKind = "ITEM_TABLE_NOT_EMPTY" | "TRANSFER_OPEN" | "OPNAME_OPEN" | "CONDITION_DOCUMENT_OPEN" | "NEGATIVE_BALANCE";
+export type PreconditionKind = "ITEM_TABLE_NOT_EMPTY" | "TRANSFER_OPEN" | "OPNAME_OPEN" |"NEGATIVE_BALANCE" | "LOCK_TIMEOUT";
 export type Refusal = { kind: PreconditionKind; message: string };
 
 /** Item-world tables that must hold no row before the script runs (data.md §4). */
@@ -29,7 +29,6 @@ export async function checkPreconditions(db: Db): Promise<Refusal[]> {
         ...(await checkItemTables(db)),
         ...(await checkLegacyTransfers(db)),
         ...(await checkLegacyOpnames(db)),
-        ...(await checkLegacyConditionDocuments(db)),
         ...(await checkNegativeBalances(db, month)),
     ];
 }
@@ -63,15 +62,6 @@ export async function checkLegacyOpnames(db: Db): Promise<Refusal[]> {
         WHERE stock_domain = 'LEGACY' AND status NOT IN ('POSTED', 'CANCELLED')
         ORDER BY document_number`;
     return rows.map((row): Refusal => ({ kind: "OPNAME_OPEN", message: `Opname lama masih terbuka: ${row.document_number}` }));
-}
-
-/** The enum `ConditionDocumentStatus` holds only final values today; the check guards a value added later. */
-export async function checkLegacyConditionDocuments(db: Db): Promise<Refusal[]> {
-    const rows = await db.$queryRaw<Array<{ document_number: string }>>`
-        SELECT document_number FROM stock_condition_documents
-        WHERE status::text NOT IN ('POSTED', 'REVERSED')
-        ORDER BY document_number`;
-    return rows.map((row): Refusal => ({ kind: "CONDITION_DOCUMENT_OPEN", message: `Dokumen kondisi lama masih terbuka: ${row.document_number}` }));
 }
 
 /** BR9: a negative balance in the cutover month. Set-based: one query over both stock tables. */

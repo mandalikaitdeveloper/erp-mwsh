@@ -1,6 +1,6 @@
 # Item S12 — data
 
-Status: designed; S12a planned ([plan](../../../plans/2026-12-17-item-s12a-migration-script.md)). Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented (QA pending; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12b–S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 S12 adds no table and no endpoint. It moves rows from the legacy tables to the item tables (S12a), freezes the legacy
 tables (S12b), and drops the old keys (S12d).
@@ -56,6 +56,7 @@ the item module. Category rows that no FG or RM uses are copied too, so a later 
 | `fg_stocks`, `rm_stocks` (cutover month) | `item_stock_balances` + `item_stock_movements` | `(item_id, location, condition)` | One IN entry per nonzero row through `postItemStockEntries` (`lib/item-stock-ledger.ts:304`), reason "Migrasi saldo", one posting group per run. A paired RM row and its FG row on the same key add up; the control total (BR13) checks the sum |
 | `fg_issuances`, `rm_issuances` | `item_issuances` | `(item_id, channel_id, year, month)` | `qty`, `locked_at`, `locked_by`, `created_by`, `updated_by` copied. A collision on the target key (an FG and its paired RM in one channel and month) is a blocker that the user fixes in the old system (BR3, Q20); the mapping file has no row kind for it |
 | 24 ADR 0029 tables | same table | `item_id`, `item_type` | One `UPDATE … SET item_id, item_type, <old key> = NULL` per table from the temporary map (BR11, Q22; CHECK `*_owner_check` allows one owner per row). The report JSON keeps the map of each old FG or RM id to its item id. A collision on a mirror unique key is a blocker (BR3) |
+| `purchase_order_items` (extra columns) | same table | `unit_id`, `item_unit_ratio_n`, `item_unit_ratio_d` | CHECK `purchase_order_items_item_unit_check` needs them on an item line. Old lines hold quantities in the RM unit, so `unit_id` = the item unit and the ratio is 1/1 (S12a T8; a paired RM has the unit of its FG) |
 | `stock_opname_items`, `stock_transfer_items` (LEGACY domain) | – | – | Not touched (Q21): CHECK `*_identity_check` allows `item_id` only on `stock_domain` ITEM. The lines stay frozen history with their old keys |
 
 The 24 tables of ADR 0029 are listed in [README → Codebase findings](README.md#schema-apps-apiprismaschemaprisma-migrations).
@@ -83,6 +84,7 @@ KIND,SOURCE_TYPE,SOURCE_CODE,VALUE
 | `STATUS` | `FG` | FG code | `ACTIVE`, `NEW_LAUNCHING`, or `DISCONTINUE` | FG with status PENDING |
 | `PREFERRED_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | supplier rows without a preferred row |
 | `DROP_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | more than 5 supplier rows |
+| `LEAD_TIME` | `FG` or `RM` | code or barcode | `<supplier code>:<days>` with days a whole number of at least 1, or `<supplier code>:-` for no lead time | a supplier row whose lead time breaks CHECK `item_suppliers_lead_time_check` (NULL or at least 1; dev: 4 rows with 0; S12a T10) |
 
 Validation, all before any write:
 - Each row resolves exactly one open blocker. A row for a source that has no blocker is refused (AB3).
@@ -97,8 +99,23 @@ Validation, all before any write:
 | Any row in `items`, `item_stock_movements`, `item_issuances`, `production_recipes`, `item_suppliers`, or any ADR 0029 row with `item_id` set | `Tabel item sudah berisi` |
 | A legacy transfer not in a final status | `Transfer lama masih terbuka: <number>` |
 | A LEGACY opname not POSTED or CANCELLED | `Opname lama masih terbuka: <number>` |
-| A legacy condition document not final | `Dokumen kondisi lama masih terbuka: <number>` |
+
+Legacy condition documents need no check: enum `ConditionDocumentStatus` holds only POSTED and REVERSED, both final (S12a CODE review r1).
 | A negative balance in the cutover month | `Saldo negatif: <SKU> <location> <condition>` |
+
+Blockers found by the development rehearsal (S12a T10; README BR3 via Q18). The dry run lists each; the mapping file
+resolves only the supplier lead time (`LEAD_TIME`); the user fixes the others in the old system:
+
+| Blocker | Rule it protects |
+|---|---|
+| `SUPPLIER_LEAD_TIME_INVALID` | CHECK `item_suppliers_lead_time_check` (NULL or at least 1; dev: 4 rows with 0) |
+| `ISSUANCE_QTY_FRACTIONAL` | FG issuance quantities are whole numbers |
+| `RECIPE_QTY_INVALID` | CHECK `production_recipe_lines_quantity_check` |
+| `STOCK_QTY_FRACTIONAL` | FG item stock is a whole number (a paired RM decimal balance) |
+| `STOCK_CONDITION_REFUSED` | Conditions the item ledger allows at the location (outlets) |
+| `ITEM_INCOMPLETE` | Items NOT NULL columns and CHECK `items_type_fields_check` (S12a T8) |
+| `CATEGORY_NAME_TOO_LONG` | `item_categories.name` holds at most 100 characters; legacy names hold up to 255 (S12a CODE review r1) |
+| `KEY_COLLISION` | Mirror unique keys on `item_id` of the ADR 0029 tables (S12a T8) |
 
 ## 5. Frozen legacy tables (S12b, BR14, ASSUMPTION A3)
 

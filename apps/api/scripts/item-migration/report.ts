@@ -1,7 +1,9 @@
 import { BLOCKER_KIND_ORDER, type Blocker } from "./blockers.js";
+import type { ControlTotal } from "./control-totals.js";
 import type { MappingRefusal } from "./mapping-file.js";
 import type { Refusal } from "./preconditions.js";
 import type { SourceCounts } from "./snapshot.js";
+import type { ItemMapEntry } from "./stage.js";
 
 export type PlannedCounts = SourceCounts & { items: number; items_fg: number; items_rm: number };
 
@@ -14,6 +16,10 @@ export type RunReport = {
     refusals: Refusal[];
     mapping_refusals: MappingRefusal[];
     blockers: Blocker[];
+    /** Set by `--apply`: the control totals of every stage, source against target (BR13). */
+    control_totals?: ControlTotal[];
+    /** Set by `--apply`: the map of every old FG and RM id to its item (BR11). */
+    item_map?: ItemMapEntry[];
 };
 
 export function formatPreconditionRefusals(refusals: readonly Refusal[]): string[] {
