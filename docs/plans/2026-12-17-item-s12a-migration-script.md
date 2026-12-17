@@ -165,3 +165,6 @@ conflict there is expected and is the only allowed one.
 | review-CODE branch | r2 | codex:gpt-6-luna high | `af416c631` | delta | REVISE, 1 high outside delta (ID6-BOM too broad) | `docs/reviews/2026-12-17-item-s12a-code-branch-r2.md` |
 | fix | branch r2 | claude:sonnet (Orca) | `449de472f` → `20e23b734`, `07b68530a` | item-gate tests; `typecheck:heap`; `check:conventions` | 0; 0; 0 | ID6-BOM value-based (self-line contribution); 94 pass; orchestrator rerun 94 pass; merged `be9aa67fc`; one piped RED run (L110 slip, noted) |
 | review-CODE branch | r3 | codex:gpt-6-luna high | `be9aa67fc` | delta | REVISE, 1 medium (rounding rule differs) | `docs/reviews/2026-12-17-item-s12a-code-branch-r3.md` |
+| fix | branch r3 | claude:sonnet (Orca) | `abd47a391` → `c9383e011`, `3089f3506` | item-gate tests; `typecheck:heap`; `check:conventions` | 0; 0; 0 | one rounding rule (`normalizeValue`); 95 pass; orchestrator rerun 95 pass; merged `ba974caf8` |
+| review-CODE branch | r4 | codex:gpt-6-luna high | `ba974caf8` | delta | APPROVED, 0 open | `docs/reviews/2026-12-17-item-s12a-code-branch-r4.md` |
+| hand-off | T17 | orchestrator (ARC) | `ba974caf8` | records done (T16), CODE branch APPROVED | – | next QA (Mikael) |
