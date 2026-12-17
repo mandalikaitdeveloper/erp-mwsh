@@ -105,7 +105,7 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
     IntegrationOutletStockItem: {
         fg_code: "Kode SKU item finished goods. Nilai sama dengan code di katalog finished goods. Nilai tidak berubah.",
         fg_name: "Nama finished goods.",
-        qty: "Stok layak jual saat ini (kondisi GOOD). Stok reject tidak dihitung. Nilai 0 atau kurang berarti stok tidak tersedia. Nilai negatif berasal dari dokumen stok.",
+        qty: "Stok saat ini: saldo live kondisi GOOD ditambah kondisi RETURN. Stok reject tidak dihitung. Saldo tidak pernah negatif. Nilai 0 berarti stok tidak tersedia.",
         updated_at: "Waktu tulis terakhir pada data stok yang menentukan qty. Null bila ERP tidak punya data stok FG ini di outlet ini.",
     },
     IntegrationStockDocument: {
@@ -114,7 +114,7 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         part: "Isi hanya bila satu dokumen sumber dipecah menjadi beberapa dokumen. ERP menerapkan setiap part sendiri.",
         source: "Asal dokumen. ERP menyimpan nilai ini sebagai informasi.",
         location: "Outlet tempat stok berubah, dengan code outlet ERP. Hanya type outlet. Code harus ada, tidak terhapus, dan diatur untuk client ini oleh admin ERP.",
-        occurred_at: "Waktu kejadian dengan zona waktu. ERP menentukan bulan stok dari nilai ini (Asia/Jakarta). Maksimal 6 bulan ke belakang dan 24 jam ke depan; waktu di depan memakai bulan server.",
+        occurred_at: "Waktu kejadian dengan zona waktu. ERP menyimpan nilai ini sebagai informasi; mutasi stok memakai waktu server. Maksimal 6 bulan ke belakang dan 24 jam ke depan.",
         recorded_at: "Waktu aplikasi Anda menerima kejadian. ERP menyimpan nilai ini sebagai informasi.",
         ref: "Dokumen sumber di aplikasi Anda. ERP menyimpan nilai ini sebagai informasi.",
         lines: "Baris stok, 1–200. Hanya fg_code dan qty yang mengubah stok. qty adalah perubahan bertanda; 0 tidak mengubah stok. Tanda qty mengikuti kind: sale, transfer_out, dan write_off ≤ 0; refund, transfer_in, transfer_cancel, dan receipt ≥ 0.",
@@ -485,7 +485,7 @@ const OUTLET_STOCK_PARAMETERS = [
 const outletStockData = {
     type: "object", additionalProperties: false,
     required: ["outlet", "items", "last_updated_at", "next_cursor", "server_time"],
-    description: "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0 (termasuk negatif), urut fg_code. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
+    description: "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0, urut fg_code. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
     properties: {
         outlet: { ...ref("IntegrationOutletStockOutlet"), description: "Outlet dari code di path." },
         items: { type: "array", items: ref("IntegrationOutletStockItem"), description: "Stok per finished goods, urut fg_code." },
@@ -498,7 +498,7 @@ const outletStockData = {
 const outletStockOperation = {
     operationId: "getOutletStock",
     summary: "Stok outlet saat ini",
-    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Stok saat ini adalah saldo bulan berjalan (zona Asia/Jakarta). FG tanpa data di bulan berjalan memberi qty 0; saldo bulan lalu tidak dibawa. Koreksi ke bulan lama tidak mengubah stok saat ini. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
+    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Stok saat ini adalah saldo live item di outlet: kondisi GOOD ditambah kondisi RETURN. Tidak ada bulan stok. Item tanpa saldo memberi qty 0. Saldo tidak pernah negatif.",
     tags: ["outlet-stock"],
     parameters: OUTLET_STOCK_PARAMETERS,
     responses: {
@@ -516,7 +516,7 @@ const outletStockOperation = {
 const stockDocumentOperation = {
     operationId: "postStockDocument",
     summary: "Kirim dokumen stok",
-    description: "Terapkan satu dokumen stok FG di satu outlet dalam satu transaksi. Kirim ulang dokumen yang sama dengan aman: ERP menjawab replayed dengan movement_ids yang tersimpan. Saldo GOOD boleh negatif. Dokumen dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
+    description: "Terapkan satu dokumen stok FG di satu outlet dalam satu transaksi. Kirim ulang dokumen yang sama dengan aman: ERP menjawab replayed dengan movement_ids yang tersimpan. Saldo tidak boleh negatif: satu baris yang membuat saldo di bawah 0 menolak seluruh dokumen. Kind refund menambah stok RETURN; kind lain mengubah stok GOOD.",
     tags: ["stock-document"],
     parameters: [
         { name: "Idempotency-Key", in: "header", required: true, description: "Nilai sama dengan document_id di body. Nilai lain atau header kosong mendapat 422.", schema: { type: "string", format: "uuid" } },
@@ -524,7 +524,7 @@ const stockDocumentOperation = {
     requestBody: { required: true, content: { "application/json": { schema: ref("IntegrationStockDocument") } } },
     responses: {
         "200": successResponse(ref("IntegrationStockDocumentResult")),
-        "400": errorResponse("HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok."),
+        "400": errorResponse("HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_INSUFFICIENT: satu baris dokumen membuat saldo outlet di bawah 0. ERP tidak menyimpan dokumen dan tidak mengubah stok. details berisi satu objek per baris yang ditolak: path, fg_code, available_qty, requested_qty. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok."),
         "401": ERROR_401,
         "403": ERROR_403,
         "409": errorResponse("IDEMPOTENCY_CONFLICT. document_id sudah dipakai untuk isi dokumen lain. ERP tidak mengubah stok."),
@@ -583,7 +583,7 @@ export const buildIntegrationOpenApi = () => ({
                     success: { const: false },
                     error: { type: "string" },
                     message: { type: "string" },
-                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
+                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_INSUFFICIENT, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
                     requestId: { type: "string", description: "ID request. Sertakan ID ini saat Anda melapor masalah." },
                     details: { description: "Daftar masalah per field. Hanya ada pada VALIDATION_ERROR." },
                 },

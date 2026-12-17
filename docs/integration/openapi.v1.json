@@ -1164,7 +1164,7 @@
       "get": {
         "operationId": "getOutletStock",
         "summary": "Stok outlet saat ini",
-        "description": "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Stok saat ini adalah saldo bulan berjalan (zona Asia/Jakarta). FG tanpa data di bulan berjalan memberi qty 0; saldo bulan lalu tidak dibawa. Koreksi ke bulan lama tidak mengubah stok saat ini. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
+        "description": "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Stok saat ini adalah saldo live item di outlet: kondisi GOOD ditambah kondisi RETURN. Tidak ada bulan stok. Item tanpa saldo memberi qty 0. Saldo tidak pernah negatif.",
         "tags": [
           "outlet-stock"
         ],
@@ -1239,7 +1239,7 @@
                         "next_cursor",
                         "server_time"
                       ],
-                      "description": "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0 (termasuk negatif), urut fg_code. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
+                      "description": "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0, urut fg_code. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
                       "properties": {
                         "outlet": {
                           "$ref": "#/components/schemas/IntegrationOutletStockOutlet",
@@ -1370,7 +1370,7 @@
       "post": {
         "operationId": "postStockDocument",
         "summary": "Kirim dokumen stok",
-        "description": "Terapkan satu dokumen stok FG di satu outlet dalam satu transaksi. Kirim ulang dokumen yang sama dengan aman: ERP menjawab replayed dengan movement_ids yang tersimpan. Saldo GOOD boleh negatif. Dokumen dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
+        "description": "Terapkan satu dokumen stok FG di satu outlet dalam satu transaksi. Kirim ulang dokumen yang sama dengan aman: ERP menjawab replayed dengan movement_ids yang tersimpan. Saldo tidak boleh negatif: satu baris yang membuat saldo di bawah 0 menolak seluruh dokumen. Kind refund menambah stok RETURN; kind lain mengubah stok GOOD.",
         "tags": [
           "stock-document"
         ],
@@ -1421,7 +1421,7 @@
             }
           },
           "400": {
-            "description": "HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok.",
+            "description": "HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_INSUFFICIENT: satu baris dokumen membuat saldo outlet di bawah 0. ERP tidak menyimpan dokumen dan tidak mengubah stok. details berisi satu objek per baris yang ditolak: path, fg_code, available_qty, requested_qty. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2402,7 +2402,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Stok layak jual saat ini (kondisi GOOD). Stok reject tidak dihitung. Nilai 0 atau kurang berarti stok tidak tersedia. Nilai negatif berasal dari dokumen stok."
+            "description": "Stok saat ini: saldo live kondisi GOOD ditambah kondisi RETURN. Stok reject tidak dihitung. Saldo tidak pernah negatif. Nilai 0 berarti stok tidak tersedia."
           },
           "updated_at": {
             "anyOf": [
@@ -2520,7 +2520,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
-            "description": "Waktu kejadian dengan zona waktu. ERP menentukan bulan stok dari nilai ini (Asia/Jakarta). Maksimal 6 bulan ke belakang dan 24 jam ke depan; waktu di depan memakai bulan server."
+            "description": "Waktu kejadian dengan zona waktu. ERP menyimpan nilai ini sebagai informasi; mutasi stok memakai waktu server. Maksimal 6 bulan ke belakang dan 24 jam ke depan."
           },
           "recorded_at": {
             "type": "string",
@@ -3034,7 +3034,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY."
+            "description": "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_INSUFFICIENT, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY."
           },
           "requestId": {
             "type": "string",

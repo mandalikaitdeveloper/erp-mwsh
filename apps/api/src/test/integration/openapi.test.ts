@@ -309,13 +309,35 @@ test("stock document operation documents the key header, the body limits, and ev
     }
 });
 
-test("outlet stock texts say that stock documents change the stock and that negative rows are listed (BR19)", () => {
-    const op = buildIntegrationOpenApi().paths["/outlets/{code}/stock"].get;
+test("outlet stock texts say that stock documents change the stock and that the balance is live GOOD + RETURN, never negative (BR7, BR19)", () => {
+    const doc = buildIntegrationOpenApi();
+    const op = doc.paths["/outlets/{code}/stock"].get;
     const data = op.responses["200"].content["application/json"].schema.properties.data as { description: string };
     expect(data.description).toContain("qty selain 0");
+    expect(data.description).not.toContain("negatif");
     expect(op.description).toContain("dokumen stok");
-    expect(op.description).toContain("bulan-bulan sesudahnya");
+    expect(op.description).toContain("GOOD");
+    expect(op.description).toContain("RETURN");
+    expect(op.description).toContain("Tidak ada bulan stok");
+    expect(op.description).not.toContain("bulan-bulan sesudahnya");
+    expect(op.description).not.toContain("saldo bulan berjalan");
     expect(op.description).not.toContain("Penjualan di outlet tidak mengubah stok ERP");
+    const qty = (doc.components.schemas.IntegrationOutletStockItem as { properties: Record<string, { description: string }> }).properties.qty!.description;
+    expect(qty).toContain("RETURN");
+    expect(qty).toContain("tidak pernah negatif");
+    expect(qty).not.toContain("Nilai negatif berasal");
+});
+
+test("stock document 400 names STOCK_INSUFFICIENT with its details and the document is not stored (BR12)", () => {
+    const doc = buildIntegrationOpenApi();
+    const op = doc.paths["/stock-documents"].post;
+    const text = op.responses["400"].description;
+    expect(text).toContain("STOCK_INSUFFICIENT");
+    for (const key of ["path", "fg_code", "available_qty", "requested_qty"]) expect(text).toContain(key);
+    expect(text).toContain("ERP tidak menyimpan dokumen");
+    expect(op.description).not.toContain("Saldo GOOD boleh negatif");
+    expect(op.description).toContain("RETURN");
+    expect(JSON.stringify(doc.components.schemas.Error)).toContain("STOCK_INSUFFICIENT");
 });
 
 test("stock document texts name the plan-2 rules: client outlet, sign per kind, period window (BR4, BR9, BR12)", () => {
