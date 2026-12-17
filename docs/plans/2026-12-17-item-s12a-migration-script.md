@@ -178,3 +178,5 @@ conflict there is expected and is the only allowed one.
 | QA white box | T19 | claude:claude-opus-5-5 (QA) | `8158e8626` | WB1–WB15 per BR, exact test titles checked by script | – | `docs/qa/2026-12-17-item-s12a.md` |
 | self-review QA | T20 | claude:claude-opus-5-5 (QA) | `8158e8626` | `docs/qa/README.md` checklist | pass | every S12a AC has a BB case, every S12a BR a WB row, every finding a status; QA final review next |
 | review-QA final | r1 | codex:gpt-6-luna high | `b7158849b` | QA report, ledger, reviews | APPROVED, 2 low (fixed) | `docs/reviews/2026-12-17-item-s12a-qa-final-r1.md` |
+| review-QA final | r2 | codex:gpt-6-luna high | delta after r1 | delta | 1 low only (= APPROVED); link fixed and checked | `docs/reviews/2026-12-17-item-s12a-qa-final-r2.md` |
+| hand-off | T21 | QA (Mikael) | this commit | QA sign-off in `docs/qa/2026-12-17-item-s12a.md`; next `branch-finish` | – | end stop to the user |
