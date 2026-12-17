@@ -8,10 +8,39 @@ export type GateApiClient = {
 };
 
 export class GateApiError extends Error {
-    constructor(message: string) {
+    /** HTTP status of a non-2xx answer. */
+    readonly status?: number;
+    /** Error code of the API answer body (`code`), when the body holds a plain one. */
+    readonly code?: string;
+
+    constructor(message: string, details: { status?: number; code?: string } = {}) {
         super(message);
         this.name = "GateApiError";
+        if (details.status !== undefined) this.status = details.status;
+        if (details.code !== undefined) this.code = details.code;
     }
+}
+
+const ERROR_CODE = /^[A-Za-z0-9_]{1,64}$/;
+const MAX_SERVER_MESSAGE = 200;
+
+/** Reads `code` and `message` of an API error body. Anything else in the body is ignored; control characters and the token are removed. */
+async function readErrorBody(response: Response, token: string): Promise<{ code?: string; message?: string }> {
+    let body: unknown;
+    try {
+        body = await response.json();
+    } catch {
+        return {};
+    }
+    if (typeof body !== "object" || body === null) return {};
+    const { code, message } = body as { code?: unknown; message?: unknown };
+    const result: { code?: string; message?: string } = {};
+    if (typeof code === "string" && ERROR_CODE.test(code)) result.code = code;
+    if (typeof message === "string" && message !== "") {
+        const clean = message.split(token).join("[disembunyikan]").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").slice(0, MAX_SERVER_MESSAGE);
+        result.message = clean;
+    }
+    return result;
 }
 
 const API_PREFIX = "/api/app";
@@ -50,7 +79,13 @@ export function createGateApiClient(
             throw new GateApiError(`${method} ${path} gagal: API tidak dapat dihubungi, atau API menjawab dengan redirect (redirect ditolak)`);
         }
         if (response.status >= 300 && response.status < 400) throw new GateApiError(`${method} ${path} gagal: API menjawab dengan redirect (redirect ditolak)`);
-        if (!response.ok) throw new GateApiError(`${method} ${path} gagal: HTTP ${response.status}`);
+        if (!response.ok) {
+            const detail = await readErrorBody(response, options.token);
+            const text = [detail.code, detail.message].filter((part) => part !== undefined).join(": ");
+            throw new GateApiError(`${method} ${path} gagal: HTTP ${response.status}${text === "" ? "" : ` (${text})`}`, {
+                status: response.status, ...(detail.code === undefined ? {} : { code: detail.code }),
+            });
+        }
         const payload = await response.json() as { data?: T };
         if (payload.data === undefined) throw new GateApiError(`${method} ${path} gagal: respons tanpa data`);
         return payload.data;

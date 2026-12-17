@@ -1,5 +1,5 @@
 {
-  "notes": "Intended differences of S12 (docs/modules/item/release/data.md section 8). ID2 (stock history), ID3 (merged category names), and ID5 (mapping file SKUs) need no row: the export reads stock at the cutover month only, a merged name stays equal, and `compare --mapping` joins renamed SKUs. ID1 uses `count_fg_stock`: it matches only a `changed` difference of `recommendation_quantity` for the SKUs that the side A export lists in `count_fg_stock_skus` (live FGs with count_fg_stock_in_rm_planning on and a live paired RM). ID6 uses `paired_fg`: it matches only the FG SKUs that the side A export lists in `paired_fg_skus` (live rows with raw_materials.paired_fg_id). ID6-BOM adds `self_line_contribution`: a bom_need difference of a paired SKU and month is removed only when side A minus side B equals the self-line quantity times the side A FG Forecast (final_forecast) of that SKU and month, after two-decimal rounding; any other bom_need difference stays a GAP.",
+  "notes": "Intended differences of S12 (docs/modules/item/release/data.md section 8). ID2 (stock history), ID3 (merged category names), and ID5 (mapping file SKUs) need no row: the export reads stock at the cutover month only, a merged name stays equal, and `compare --mapping` joins renamed SKUs. ID1 uses `count_fg_stock`: it matches only a `changed` difference of `recommendation_quantity` for the SKUs that the side A export lists in `count_fg_stock_skus` (live FGs with count_fg_stock_in_rm_planning on and a live paired RM). ID6 uses `paired_fg`: it matches only the FG SKUs that the side A export lists in `paired_fg_skus` (live rows with raw_materials.paired_fg_id). ID6-BOM adds `self_line_contribution`: a bom_need difference of a paired SKU and month is removed only when side A minus side B equals the self-line quantity times the side A FG Forecast (final_forecast) of that SKU and month, after two-decimal rounding; any other bom_need difference stays a GAP. ID7 (values set by the mapping file) uses `mapping_value` and needs `compare --mapping`: STATUS removes master status PENDING to the mapped value; LEAD_TIME removes a suppliers lead_time whose side B value equals the mapped days (or is empty for `-`); PREFERRED_SUPPLIER removes is_preferred false to true of the named supplier; DROP_SUPPLIER removes the dropped supplier row missing on side B. Only the item and supplier of a mapping row match; the same field of another item stays a GAP.",
   "differences": [
     {
       "id": "ID1",
@@ -20,6 +20,26 @@
       "id": "ID6-BOM",
       "area": "BOM need of a paired FG no longer asks for its paired RM",
       "rule": { "group": "bom_need", "kind": "changed", "paired_fg": true, "self_line_contribution": true }
+    },
+    {
+      "id": "ID7-STATUS",
+      "area": "Values set by the mapping file: FG status PENDING to the mapped status",
+      "rule": { "group": "master", "field": "status", "kind": "changed", "mapping_value": "status" }
+    },
+    {
+      "id": "ID7-LEAD_TIME",
+      "area": "Values set by the mapping file: supplier lead time",
+      "rule": { "group": "suppliers", "field": "lead_time", "kind": "changed", "mapping_value": "lead_time" }
+    },
+    {
+      "id": "ID7-PREFERRED_SUPPLIER",
+      "area": "Values set by the mapping file: preferred supplier",
+      "rule": { "group": "suppliers", "field": "is_preferred", "kind": "changed", "mapping_value": "preferred_supplier" }
+    },
+    {
+      "id": "ID7-DROP_SUPPLIER",
+      "area": "Values set by the mapping file: dropped supplier row",
+      "rule": { "group": "suppliers", "field": "(row)", "kind": "missing_in_b", "mapping_value": "drop_supplier" }
     }
   ]
 }

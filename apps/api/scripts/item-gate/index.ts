@@ -17,6 +17,7 @@ import { createGateApiClient, type FetchLike } from "./api-client.js";
 import { compareExports } from "./compare.js";
 import { renderGapReport } from "./gap-report.js";
 import { applyIntended, loadIntendedFiles, selfLineContributions } from "./intended.js";
+import { buildMapping, renameSku, type BuiltMapping } from "./mapping.js";
 import { parseMappingFile } from "../item-migration/mapping-file.js";
 import { runDataExport, type DataExport } from "./export-data.js";
 import { exportResults, type ResultExport } from "./export-results.js";
@@ -30,14 +31,12 @@ function currentPeriod(now: Date): { startMonth: number; startYear: number } {
     return { startMonth: value("month"), startYear: value("year") };
 }
 
-/** SKU rows of the mapping file as a side A → side B rename map (ID5). A refused row stops the compare. */
-async function readSkuMap(mappingPath: string | null): Promise<Map<string, string>> {
-    const skuMap = new Map<string, string>();
-    if (mappingPath === null) return skuMap;
+/** The mapping file as a SKU rename map per source (ID5, Q2) and the values it sets (ID7). A refused row stops the compare. */
+async function readMapping(mappingPath: string | null): Promise<BuiltMapping> {
+    if (mappingPath === null) return buildMapping([]);
     const parsed = parseMappingFile(Buffer.from(await readFile(mappingPath)));
     if (parsed.refusals.length > 0) throw new ArgsError(`Berkas mapping ditolak di baris ${parsed.refusals[0]!.line}: ${parsed.refusals[0]!.reason}`);
-    for (const row of parsed.rows) if (row.kind === "SKU") skuMap.set(row.source_code, row.value);
-    return skuMap;
+    return buildMapping(parsed.rows);
 }
 
 /** `compare`: reads two exports, writes the GAP report, exits 1 when a GAP is left (BR20, BR21). */
@@ -47,13 +46,14 @@ async function runCompare(argv: readonly string[]): Promise<number> {
     const b = JSON.parse(await readFile(args.bPath, "utf8")) as GateExport;
     if (a.side !== "A" || b.side !== "B") throw new ArgsError("Argumen pertama harus ekspor sisi A, argumen kedua ekspor sisi B");
     const intended = await loadIntendedFiles(args.intendedPaths);
-    const skuMap = await readSkuMap(args.mappingPath);
-    // The paired FG SKUs are side A SKUs; a GAP carries the side B SKU, so they pass the mapping too.
-    const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => skuMap.get(sku) ?? sku));
-    const countFgStockSkus = new Set((a.count_fg_stock_skus ?? []).map((sku) => skuMap.get(sku) ?? sku));
-    const selfLineContribution = selfLineContributions(a, skuMap);
-    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMap }), intended, { pairedFgSkus, countFgStockSkus, selfLineContribution });
-    await writeFile(args.outPath, renderGapReport({ gaps, applied }));
+    const { skuMapping, values: mappingValues } = await readMapping(args.mappingPath);
+    // The paired FG SKUs are side A FG codes; a GAP carries the side B SKU, so they pass the FG mapping rows too.
+    const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
+    const countFgStockSkus = new Set((a.count_fg_stock_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
+    const selfLineContribution = selfLineContributions(a, skuMapping);
+    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMapping }), intended, { pairedFgSkus, countFgStockSkus, selfLineContribution, mappingValues });
+    const runStates = { a: { fg_run: a.results.fg_run, rm_run: a.results.rm_run }, b: { fg_run: b.results.fg_run, rm_run: b.results.rm_run } };
+    await writeFile(args.outPath, renderGapReport({ gaps, applied, runStates }));
     console.log(`Laporan GAP: ${gaps.length} GAP, ${args.outPath}`);
     return gaps.length === 0 ? 0 : 1;
 }

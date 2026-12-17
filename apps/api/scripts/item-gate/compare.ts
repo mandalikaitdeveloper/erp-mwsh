@@ -1,4 +1,5 @@
 import { DATA_GROUPS, type DataGroup, type DataRow } from "./export-data.js";
+import { renameSku, type SkuMapping } from "./mapping.js";
 import type { GateExport } from "./index.js";
 
 /**
@@ -61,12 +62,19 @@ export function normalizeValue(value: string | number | boolean | null | undefin
 const periodOf = (year: unknown, month: unknown): string | null =>
     year === undefined || year === null || month === undefined || month === null ? null : `${year}-${String(month).padStart(2, "0")}`;
 
-function dataRecords(group: DataGroup, rows: readonly DataRow[], rename: (sku: string) => string): Record_[] {
+/** Source columns of a side A row (Q2): they pick the mapping row, and they are never compared. */
+const SOURCE_COLUMNS: readonly string[] = ["src_type", "src_id", "component_src_type", "component_src_id"];
+
+/** Renames a SKU by the type and id of its source. Side B passes the identity. */
+type Rename = (sku: string, type: unknown, id: unknown) => string;
+
+function dataRecords(group: DataGroup, rows: readonly DataRow[], rename: Rename): Record_[] {
     const keyColumns = DATA_KEYS[group];
     return rows.map((row) => {
         const mapped: DataRow = { ...row };
-        if (typeof mapped.sku === "string") mapped.sku = rename(mapped.sku);
-        if (typeof mapped.component_sku === "string") mapped.component_sku = rename(mapped.component_sku);
+        if (typeof mapped.sku === "string") mapped.sku = rename(mapped.sku, row.src_type, row.src_id);
+        if (typeof mapped.component_sku === "string") mapped.component_sku = rename(mapped.component_sku, row.component_src_type, row.component_src_id);
+        for (const column of SOURCE_COLUMNS) delete mapped[column];
         const values: Record<string, Cell> = {};
         for (const [column, value] of Object.entries(mapped)) {
             if (!keyColumns.includes(column)) values[column] = normalizeValue(value);
@@ -76,18 +84,19 @@ function dataRecords(group: DataGroup, rows: readonly DataRow[], rename: (sku: s
     });
 }
 
-function resultRecords(results: GateExport["results"], rename: (sku: string) => string): Record_[] {
+/** FG Forecast rows are FG rows; BOM need and RM Recommendation rows are RM rows named by their code (ADR 0031). */
+function resultRecords(results: GateExport["results"], rename: Rename): Record_[] {
     const records: Record_[] = [];
     for (const row of results.fg) {
         for (const entry of row.monthly) {
             records.push({
-                group: "fg_forecast", sku: rename(row.sku), period: periodOf(entry.year, entry.month), key: "",
+                group: "fg_forecast", sku: rename(row.sku, "FG", null), period: periodOf(entry.year, entry.month), key: "",
                 values: { base_forecast: normalizeValue(entry.base_forecast), gross_forecast: normalizeValue(entry.gross_forecast), final_forecast: normalizeValue(entry.final_forecast) },
             });
         }
     }
     for (const row of results.rm) {
-        const sku = rename(row.sku);
+        const sku = rename(row.sku, "RM", null);
         records.push({ group: "bom_need", sku, period: null, key: "total", values: { total_need: normalizeValue(row.total_need) } });
         for (const entry of row.monthly) {
             records.push({ group: "bom_need", sku, period: periodOf(entry.year, entry.month), key: "", values: { effective_need: normalizeValue(entry.effective_need) } });
@@ -106,8 +115,8 @@ const byValues = (left: Record_, right: Record_): number => {
 };
 
 export type CompareOptions = {
-    /** Side A SKU → side B SKU, from the SKU rows of the mapping file (ID5). */
-    skuMap?: ReadonlyMap<string, string>;
+    /** The SKU rows of the mapping file (ID5); a row applies only to the rows of its source type and source (Q2). */
+    skuMapping?: SkuMapping;
 };
 
 function groupBySlot(records: Record_[]): Map<string, Record_[]> {
@@ -129,9 +138,8 @@ const RESULT_KINDS_AND_DATA: readonly GapGroup[] = [...DATA_GROUPS, ...RESULT_KI
  * other key columns); two rows in one slot pair by sorted value. Side A SKUs pass the mapping first.
  */
 export function compareExports(a: GateExport, b: GateExport, options: CompareOptions = {}): Gap[] {
-    const skuMap = options.skuMap;
-    const renameA = (sku: string): string => skuMap?.get(sku) ?? sku;
-    const identity = (sku: string): string => sku;
+    const renameA: Rename = (sku, type, id) => renameSku(options.skuMapping, sku, type, id);
+    const identity: Rename = (sku) => sku;
 
     const recordsA: Record_[] = [];
     const recordsB: Record_[] = [];
