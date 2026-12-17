@@ -12,8 +12,9 @@ import { useQCSession } from "@/features/qc/use.qc-session";
 import { PENYERAHAN_STATUS } from "../../components/qc-labels";
 import { QCError, QCField, QCLoading, QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { formatAuditTime, formatBusinessDate } from "../../qc-format";
+import { hasReceipt, isTakenBack, receiverLabel } from "../penyerahan-print";
 import { parsePenyerahanSearch } from "../penyerahan-search";
-import { usePenyerahanDetail, usePenyerahanReverse, type PenyerahanReverse } from "../use.penyerahan";
+import { usePenyerahanDetail, usePenyerahanReceive, usePenyerahanReverse, type PenyerahanReceive, type PenyerahanReverse } from "../use.penyerahan";
 import { PenyerahanActions } from "./penyerahan-actions";
 import { FieldBlocks, LotCode, type RowField } from "./penyerahan-fields";
 
@@ -35,17 +36,24 @@ const FIELDS: RowField<Line>[] = [
   { id: "batch", header: "Batch", cell: (line) => <span className="text-sm">{line.lot.supplier_batch ?? "—"}</span> },
   { id: "qty", header: "Jumlah", numeric: true, cell: (line) => <QCQty value={line.qty} uom={line.rm.uom} className="text-sm font-bold" /> },
 ];
+const RECEIVED_FIELD: RowField<Line> = {
+  id: "received", header: "Diterima", numeric: true,
+  cell: (line) => <QCQty value={line.received_qty ?? 0} uom={line.rm.uom} className={cn("text-sm font-bold", line.received_qty !== line.qty && "text-destructive")} />,
+};
 
-type PenyerahanDetailViewProps = { document: ResponseQCPenyerahanDTO; reverse: PenyerahanReverse };
+type PenyerahanDetailViewProps = { document: ResponseQCPenyerahanDTO; receive: PenyerahanReceive; reverse: PenyerahanReverse };
 
-function PenyerahanDetailView({ document, reverse }: PenyerahanDetailViewProps) {
+function PenyerahanDetailView({ document, receive, reverse }: PenyerahanDetailViewProps) {
   usePageTitle(document.handover_number);
   const lines = document.items ?? [];
+  const fields = hasReceipt(document) ? [...FIELDS, RECEIVED_FIELD] : FIELDS;
   return (
     <div className="flex w-full flex-col gap-5">
-      <Link to="/qc/penyerahan" search={parsePenyerahanSearch({ tab: "history" })} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
+      <Link to="/qc/penyerahan" search={parsePenyerahanSearch({ tab: document.status === "SENT" ? "waiting" : "history" })} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke Penyerahan
       </Link>
+      {receive.uncertain && <QCCommandNotice command={receive.command} subject="penerimaan" onCheck={() => void receive.check()} />}
+      {receive.saved === "failed" && <QCSavedNotice what="Penerimaan" onReload={() => void receive.check()} />}
       {reverse.uncertain && <QCCommandNotice command={reverse.command} subject="pembatalan" onCheck={() => void reverse.check()} />}
       {reverse.saved === "failed" && <QCSavedNotice what="Pembatalan" onReload={() => void reverse.check()} />}
       <Card className="rounded-md border-border shadow-none">
@@ -54,7 +62,7 @@ function PenyerahanDetailView({ document, reverse }: PenyerahanDetailViewProps) 
             <h1 className="font-mono text-lg font-bold text-foreground">{document.handover_number}</h1>
             <QCStatusBadge {...PENYERAHAN_STATUS[document.status]} />
           </div>
-          <PenyerahanActions document={document} reverse={reverse} />
+          <PenyerahanActions document={document} receive={receive} reverse={reverse} />
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -62,8 +70,18 @@ function PenyerahanDetailView({ document, reverse }: PenyerahanDetailViewProps) 
             <QCField label="Gudang asal">{document.source_warehouse.name}</QCField>
             <QCField label="Gudang tujuan">{document.destination_warehouse.name}</QCField>
             <QCField label="Diserahkan oleh">{document.handed_over_by}</QCField>
+            {document.received_by && <QCField label={receiverLabel(document)}>{document.received_by} · {formatAuditTime(document.received_at)}</QCField>}
           </div>
-          {document.status === "REVERSED" && (
+          {document.status === "SENT" && (
+            <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
+              {document.can_receive ? "Hitung barang yang datang, lalu tekan Terima. Stok baru pindah setelah itu."
+                : `Barang masih tercatat di ${document.source_warehouse.name} sampai petugas ${document.destination_warehouse.name} menerimanya. Orang yang merilis atau menyerahkan barang tidak dapat menerimanya.`}
+            </p>
+          )}
+          {document.difference_reason && (
+            <p className="break-words rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">Alasan selisih: {document.difference_reason}</p>
+          )}
+          {isTakenBack(document) && (
             <p className="break-words rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               Dibatalkan oleh {document.reversed_by ?? "—"} ({formatAuditTime(document.reversed_at)}): {document.reverse_reason ?? "—"}
             </p>
@@ -76,15 +94,15 @@ function PenyerahanDetailView({ document, reverse }: PenyerahanDetailViewProps) 
           <div className="hidden overflow-x-auto rounded-md border border-border sm:block">
             <Table>
               <TableCaption className="sr-only">Lot pada penyerahan</TableCaption>
-              <TableHeader><TableRow>{FIELDS.map((field) => <TableHead key={field.id} className={cn(field.numeric && "text-right")}>{field.header}</TableHead>)}</TableRow></TableHeader>
+              <TableHeader><TableRow>{fields.map((field) => <TableHead key={field.id} className={cn(field.numeric && "text-right")}>{field.header}</TableHead>)}</TableRow></TableHeader>
               <TableBody>
                 {lines.map((line) => (
-                  <TableRow key={line.slug}>{FIELDS.map((field) => <TableCell key={field.id} className={cn(field.numeric && "text-right")}>{field.cell(line)}</TableCell>)}</TableRow>
+                  <TableRow key={line.slug}>{fields.map((field) => <TableCell key={field.id} className={cn(field.numeric && "text-right")}>{field.cell(line)}</TableCell>)}</TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
-          <FieldBlocks label="Lot" fields={FIELDS} rows={lines} getRowId={(line) => line.slug} />
+          <FieldBlocks label="Lot" fields={fields} rows={lines} getRowId={(line) => line.slug} />
         </CardContent>
       </Card>
     </div>
@@ -101,13 +119,14 @@ export function PenyerahanDetailPage({ slug }: PenyerahanDetailPageProps) {
 function ScopedPenyerahanDetail({ slug }: PenyerahanDetailPageProps) {
   const { data, isLoading, isError, error, refetch } = usePenyerahanDetail(slug);
   // The attempt lives on this page, so it outlives its dialog (L472).
+  const receive = usePenyerahanReceive(slug);
   const reverse = usePenyerahanReverse(slug);
   if (isLoading) return <QCLoading />;
-  // A temporary read failure keeps the document while a reversal needs an answer. A lost access never does.
-  const keep = reverse.pending && !terminalIncomingError(error);
+  // A temporary read failure keeps the document while a write needs an answer. A lost access never does.
+  const keep = (receive.pending || reverse.pending) && !terminalIncomingError(error);
   if (!data || (isError && !keep)) {
     const notFound = error instanceof ApiClientError && error.status === 404;
     return <QCError message={notFound ? "Penyerahan tidak ditemukan atau tidak dapat diakses." : "Gagal memuat penyerahan."} onRetry={notFound ? undefined : () => void refetch()} />;
   }
-  return <PenyerahanDetailView document={data} reverse={reverse} />;
+  return <PenyerahanDetailView document={data} receive={receive} reverse={reverse} />;
 }

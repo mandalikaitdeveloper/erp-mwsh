@@ -7,6 +7,10 @@ Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspec
 | `POST /qc/incoming/:slug/counts` | `qc:incoming:count` + PO category `read`, `receive` | `count_items[].outcome`; `opened_box_reason` goes away. A Release with the quantity of the open HOLD also needs `qc:incoming:release` (BR36) | Cek Kuantitas |
 | `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | `result` is `RECHECK`, `HOLD`, `RELEASED`, or `REJECT_LOT`; `total_reject_qty`; no GOOD, REJECT, defect source, or samples. `REJECT_LOT`, and `RELEASED` on a held lot without a new sample, also need `qc:incoming:release` (BR36) | Cek Kualitas |
 | `POST /qc/incoming/:slug/final-decisions` | `qc:incoming:release` (BR36) + PO category `read`; with samples also `qc:issue:write` | new | Keputusan Akhir |
+| `POST /qc/penyerahan/:slug/receive` | `qc:penyerahan:receive` + access to the destination warehouse (BR39) | new: `expected_version`, `idempotency_key`, `items[].item_slug`, `items[].received_qty`, `reason` | Terima |
+| `POST /qc/penyerahan`, `POST /qc/penyerahan/:slug/reverse` | as before | the document starts as `SENT`; a reversal of `SENT` gives `CANCELLED` (BR37, BR40) | Serahkan, Batalkan Penyerahan |
+| `GET /qc/penyerahan`, `/:slug` | `qc:penyerahan:read` + PO category `read`, or the keys of a receiver | status `SENT`, `REJECTED`, `CANCELLED`; `received_by`, `received_at`, `difference_reason`, `items[].received_qty`; the detail has `can_receive` | Penyerahan |
+| `GET /qc/penyerahan/lots` | as before | `sent_qty` | Penyerahan |
 | `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
 | `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].packing_lines`; the part `packing_list_files`; `sj_number`, `sj_date`, and `sj_files` are optional only when the incoming has them (BR24); the `payload` part is at most 128 KiB | Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
@@ -72,6 +76,7 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 | Code | Status | When |
 |---|---|---|
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
-| `QC_STATE_INVALID` | 400 | a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
+| `QC_RECEIVER_INVALID` | 409 | the sender, or the person who released a lot, receives the goods (AB13) |
+| `QC_STATE_INVALID` | 400 | a receipt or a reversal of a document that no longer waits; a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39, and `QC_HOLD_BA_REQUIRED` with S2 BR53.

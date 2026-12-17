@@ -64,3 +64,11 @@ access to the browser profile of a shared device can still read it. A draft ends
 - FS01: "Keputusan Akhir", "Putuskan", "Tolak seluruh lot", and the Release of a held lot show only with `qc:incoming:release`. The server checks the key again.
 - FS04, FS11: the link of "Putuskan" holds the lot slug and a step from a fixed list. `parseIncomingWorkSearch` drops every other value.
 - No new storage, HTML output, or dependency.
+
+## Delta: the receipt by the warehouse (BR37–BR40)
+
+- FS01: "Terima" shows only with `qc:penyerahan:receive` and `can_receive` of the server. The server checks both again.
+- FS10, FS12: the detail page owns the key and the payload. A lost answer locks the values, and "Kirim Ulang" sends the same request.
+- FF05, FS09: the request has the typed quantities and the reason only. The difference on the screen is for display.
+- FS03: the receiver and the reason go to the print through the builder that escapes every value.
+- FS11: the URL holds the tab, the search, and the page. No new storage or dependency.

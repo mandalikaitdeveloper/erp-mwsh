@@ -3,6 +3,7 @@ import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/bounda
 import { QCHandoverStatusEnumSchema } from "../../enums.js";
 import {
   RMStockBalanceQuantitySchema,
+  RMStockNonnegativeQuantitySchema,
   RMStockQuantitySchema,
   StockBusinessDateSchema,
   StockReasonSchema,
@@ -57,6 +58,20 @@ export const RequestQCPenyerahanReverseSchema = z.strictObject({
 });
 export type RequestQCPenyerahanReverseDTO = z.input<typeof RequestQCPenyerahanReverseSchema>;
 
+// The receipt by the warehouse (final-decision BR37, BR38): what arrived of each line, 0 when nothing did. The server asks for the
+// reason when a line is short, because only it knows the sent quantities for sure.
+export const RequestQCPenyerahanReceiveSchema = z.strictObject({
+  expected_version: QCVersionSchema,
+  idempotency_key: QCIdempotencyKeySchema,
+  items: z
+    .array(z.strictObject({ item_slug: StockSlugSchema, received_qty: RMStockNonnegativeQuantitySchema }))
+    .min(1, "Minimal 1 lot")
+    .max(QC_PENYERAHAN_MAX_LINES, "Maksimal 50 lot")
+    .refine((items) => new Set(items.map((item) => item.item_slug)).size === items.length, "Lot tidak boleh duplikat"),
+  reason: refuseNulCharacter(StockReasonSchema).optional(),
+});
+export type RequestQCPenyerahanReceiveDTO = z.input<typeof RequestQCPenyerahanReceiveSchema>;
+
 // ─── Queries / Param ─────────────────────────────────────────────────────────
 const penyerahanListFields = {
   // Search on the item, the lot, or the PO number; on the document list also the document number.
@@ -70,8 +85,9 @@ const penyerahanListFields = {
 export const QCPenyerahanLotStatusSchema = z.enum(["WAITING", "RELEASE"], { error: "Status lot harus WAITING atau RELEASE" });
 export type QCPenyerahanLotStatusDTO = z.infer<typeof QCPenyerahanLotStatusSchema>;
 
-// A Penyerahan posts at once, so a document is RECEIVED or REVERSED. The other values belong to the old handover.
-export const QCPenyerahanStatusSchema = QCHandoverStatusEnumSchema.extract(["RECEIVED", "REVERSED"], { error: "Status penyerahan harus RECEIVED atau REVERSED" });
+// SENT waits for the warehouse. RECEIVED moved the stock. REJECTED: the warehouse received nothing. CANCELLED: QC took it back before
+// the receipt, and REVERSED after it. The other values of the enum belong to the old handover.
+export const QCPenyerahanStatusSchema = QCHandoverStatusEnumSchema.extract(["SENT", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"], { error: "Status penyerahan tidak valid" });
 export type QCPenyerahanStatusDTO = z.infer<typeof QCPenyerahanStatusSchema>;
 
 // The lots of a hand over as they are now: their slugs, as one comma-separated string. A longer hand over reads in parts.
@@ -120,6 +136,8 @@ export const ResponseQCPenyerahanLotSchema = z.object({
   reject_qty: RMStockBalanceQuantitySchema,
   // "Sampel & pengeluaran": permanent issues and open loans.
   issued_qty: RMStockBalanceQuantitySchema,
+  // Sent, and not received by the warehouse yet (final-decision BR37).
+  sent_qty: RMStockBalanceQuantitySchema,
   handed_over_qty: RMStockBalanceQuantitySchema,
   // Dapat diserahkan (BR12).
   available_qty: RMStockBalanceQuantitySchema,
@@ -143,7 +161,10 @@ const QCPenyerahanItemResponseSchema = z.object({
   rm: QCRawMaterialReferenceSchema,
   // The FG that this line posted; null for an RM warehouse.
   fg: QCFinishedGoodReferenceSchema.nullable(),
+  // What QC sent.
   qty: RMStockBalanceQuantitySchema,
+  // What the warehouse received. Null until the receipt, and for a cancelled document.
+  received_qty: RMStockBalanceQuantitySchema.nullable(),
 });
 
 // One projection for list and detail. The detail adds the lines; the print reads it (BR18).
@@ -157,11 +178,18 @@ export const ResponseQCPenyerahanSchema = z.object({
   destination_warehouse: QCDestinationWarehouseReferenceSchema,
   lot_count: z.number().int().nonnegative(),
   handed_over_by: z.string(),
+  // Who received or rejected the goods. Null before that, and for a document before 2026-12-17, which posted at once.
+  received_by: z.string().nullable(),
+  received_at: zDate.nullable(),
+  difference_reason: z.string().nullable(),
+  // Who took the document back, before the receipt (CANCELLED) or after it (REVERSED).
   reversed_by: z.string().nullable(),
   reversed_at: zDate.nullable(),
   reverse_reason: z.string().nullable(),
   created_at: zDate,
   items: z.array(QCPenyerahanItemResponseSchema).optional(),
+  // Detail only: the reader can receive the goods now (final-decision BR39).
+  can_receive: z.boolean().optional(),
   // Mutation responses: true when an idempotent replay returns the first result.
   replayed: z.boolean().optional(),
 });

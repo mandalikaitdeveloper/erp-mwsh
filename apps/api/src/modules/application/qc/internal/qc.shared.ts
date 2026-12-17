@@ -68,21 +68,22 @@ const CATEGORY_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseCate
 export const purchaseCategoryOf = (supplier: SupplierCategory): PurchaseOrderCategoryDTO =>
     supplier.is_fragrance ? "FRAGRANCE" : supplier.source === "IMPORT" ? "IMPORT" : "LOCAL";
 
-const holds = (actor: QCActor, key: PermissionKey) => actor.is_system || actor.perms.includes(key);
+/** True when the actor has the key (is_system bypasses keys only). */
+export const holdsPermission = (actor: QCActor, key: PermissionKey): boolean => actor.is_system || actor.perms.includes(key);
 
 /** Every QC action shows the PO references, so receive and reverse also need the category read key. */
 export function assertPurchaseCategory(actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): void {
     const keys = CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)];
     for (const key of action === "read" ? [keys.read] : [keys.read, keys[action]]) {
-        if (!holds(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
+        if (!holdsPermission(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
     }
 }
 
 export const hasPurchaseCategory = (actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): boolean =>
-    holds(actor, CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)][action]);
+    holdsPermission(actor, CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)][action]);
 
 export const readablePurchaseCategories = (actor: QCActor): PurchaseOrderCategoryDTO[] =>
-    (Object.keys(CATEGORY_PERMISSIONS) as PurchaseOrderCategoryDTO[]).filter((category) => holds(actor, CATEGORY_PERMISSIONS[category].read));
+    (Object.keys(CATEGORY_PERMISSIONS) as PurchaseOrderCategoryDTO[]).filter((category) => holdsPermission(actor, CATEGORY_PERMISSIONS[category].read));
 
 /** True when the actor reads every PO category, so a category filter on a list matches every row. */
 export const readsEveryPurchaseCategory = (categories: readonly PurchaseOrderCategoryDTO[]): boolean =>
@@ -342,12 +343,17 @@ export const hasDownstream = (lot: Pick<LockedLot, "good_qty" | "reject_qty" | "
     [lot.good_qty, lot.reject_qty, lot.issued_permanent_qty, lot.loan_outstanding_qty, lot.handed_over_qty, lot.allocated_good_qty]
         .some((value) => new Prisma.Decimal(value).gt(0));
 
-/** BR20 (lot-release): a lot with a Penyerahan that is not reversed keeps its receive, count, and decisions. The caller holds the lot lock. */
-export async function assertNotHandedOver(tx: QCClient, lot: Pick<LockedLot, "id" | "handed_over_qty">): Promise<void> {
-    if (!lot.handed_over_qty.gt(0)) return;
+/**
+ * BR20 (lot-release): a lot with a Penyerahan that is not taken back keeps its receive, count, and decisions, also while the
+ * document waits for its warehouse. The caller holds the lot lock.
+ */
+export async function assertNotHandedOver(tx: QCClient, lot: Pick<LockedLot, "id" | "handed_over_qty" | "allocated_good_qty">): Promise<void> {
+    if (!lot.handed_over_qty.gt(0) && !lot.allocated_good_qty.gt(0)) return;
     const documents = await tx.qCHandover.findMany({
-        where: { status: "RECEIVED", items: { some: { lot_id: lot.id } } }, orderBy: { handover_number: "asc" }, select: { handover_number: true },
+        where: { status: { in: ["SENT", "RECEIVED"] }, items: { some: { lot_id: lot.id } } }, orderBy: { handover_number: "asc" }, select: { handover_number: true },
     });
+    // GOOD that only a draft of the old handover reserves; the balance checks of the caller refuse it.
+    if (documents.length === 0 && !lot.handed_over_qty.gt(0)) return;
     throw downstreamExists(`Lot sudah diserahkan dengan ${documents.map((row) => row.handover_number).join(", ")}. Batalkan penyerahan itu dulu.`);
 }
 
@@ -475,5 +481,5 @@ export function assertLotCategories(actor: QCActor, lots: ReadonlyArray<{ incomi
 
 /** Permission check inside a service, for a key chosen by business state (is_system bypasses keys only). */
 export function assertPermission(actor: QCActor, key: PermissionKey): void {
-    if (!holds(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
+    if (!holdsPermission(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
 }

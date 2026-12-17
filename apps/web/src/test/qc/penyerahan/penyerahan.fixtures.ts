@@ -11,7 +11,7 @@ export const FG_WAREHOUSE = { slug: "wh-fg", name: "Gudang FG", kind: "FG" };
 export const wireReadyLot = (fields: Wire = {}): Wire => ({
   slug: "lot-0012", lot_code: "LOT-0012", version: 4, supplier_batch: "B-77", incoming: { slug: "inc-1", incoming_number: "QCI-2026-0001" },
   po: { slug: "po-1", po_number: "PO-0012" }, supplier: { slug: "sup-1", name: "PT Pemasok" }, rm: { slug: "rm-1", code: "RM01", name: "BOX PARFUM", uom: "Pcs" },
-  fg: null, destination_warehouse: RM_WAREHOUSE, status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, handed_over_qty: 0,
+  fg: null, destination_warehouse: RM_WAREHOUSE, status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, sent_qty: 0, handed_over_qty: 0,
   available_qty: 982, holds: [], ...fields,
 });
 export const wireHoldLot = (ba_file_count = 0, fields: Wire = {}): Wire => wireReadyLot({
@@ -20,13 +20,16 @@ export const wireHoldLot = (ba_file_count = 0, fields: Wire = {}): Wire => wireR
 });
 export const wireDocument = (fields: Wire = {}): Wire => ({
   slug: "qch-1", handover_number: "QCH-202612-00001", version: 1, status: "RECEIVED", occurred_on: "2026-12-16", source_warehouse: { slug: "wh-qc", name: "Gudang QC" },
-  destination_warehouse: RM_WAREHOUSE, lot_count: 1, handed_over_by: "sari@example.com", reversed_by: null, reversed_at: null, reverse_reason: null,
+  destination_warehouse: RM_WAREHOUSE, lot_count: 1, handed_over_by: "sari@example.com", received_by: "gudang@example.com",
+  received_at: "2026-12-16T04:00:00.000Z", difference_reason: null, reversed_by: null, reversed_at: null, reverse_reason: null,
   created_at: "2026-12-16T03:00:00.000Z", ...fields,
 });
 export const wireLine = (fields: Wire = {}): Wire => ({
   slug: "qchi-1", lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "B-77" }, incoming_slug: "inc-1", po: { slug: "po-1", po_number: "PO-0012" },
-  rm: { slug: "rm-1", code: "RM01", name: "BOX PARFUM", uom: "Pcs" }, fg: null, qty: 982, ...fields,
+  rm: { slug: "rm-1", code: "RM01", name: "BOX PARFUM", uom: "Pcs" }, fg: null, qty: 982, received_qty: 982, ...fields,
 });
+/** A document that waits for its warehouse (final-decision BR37). */
+export const wireSent = (fields: Wire = {}): Wire => wireDocument({ status: "SENT", received_by: null, received_at: null, can_receive: false, items: [wireLine({ received_qty: null })], ...fields });
 export const wireReversed = (fields: Wire = {}): Wire => wireDocument({
   status: "REVERSED", version: 2, reversed_by: "kepala@example.com", reversed_at: "2026-12-16T05:00:00.000Z", reverse_reason: "Salah gudang", ...fields,
 });

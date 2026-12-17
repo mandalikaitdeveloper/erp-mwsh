@@ -8,7 +8,7 @@ import { ValidationError } from "../../../../lib/errors.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { isActivePairFg } from "../internal/destination-warehouse.shared.js";
 import { destinationKind } from "../internal/goods-issue.shared.js";
-import { handoverDestinationOf, handoverLotSource, lockHandoverFgs, lockHandoverWarehouses, postHandover, type HandoverDestination } from "../internal/handover.shared.js";
+import { handoverDestinationOf, handoverLotSource, lockHandoverWarehouses, sendHandover, type HandoverDestination } from "../internal/handover.shared.js";
 import { readLotUnits } from "../internal/lot-unit.shared.js";
 import {
     assertFgWholeQuantities,
@@ -40,7 +40,7 @@ import {
 } from "./internal/incoming-lock.shared.js";
 
 // QC Incoming, final decision of a lot (docs/modules/qc/final-decision/): the samples, the stock, and the Penyerahan to the
-// destination warehouse, all or nothing (BR19). Lock order: PO, Incoming, lot, document numbers, warehouses, FG, RM, ledger.
+// destination warehouse, all or nothing (BR19). The goods stay in Gudang QC until that warehouse receives them (BR37). Lock order: PO, Incoming, lot, document numbers, warehouses, RM, ledger.
 
 export type FinalDecisionInput = z.output<typeof RequestQCIncomingFinalDecisionSchema>;
 
@@ -115,10 +115,7 @@ async function decideLot(
     const sampleNumbers = samples.length > 0 ? await nextQcNumbers(tx, "QCG", samples.length) : [];
     const [handoverNumber] = destination ? await nextQcNumbers(tx, "QCH") : [];
     // Both warehouses are locked in id order before the first posting, as a Penyerahan does, so the two never wait for each other.
-    if (destination) {
-        await lockHandoverWarehouses(tx, lot.qc_warehouse_id, destination);
-        await lockHandoverFgs(tx, [lot.rm_id], destination);
-    }
+    if (destination) await lockHandoverWarehouses(tx, lot.qc_warehouse_id, destination);
 
     const decision = await storeDecision(tx, { ...locked, occurredOn, actor, idempotency }, {
         result: "DECIDED",
@@ -131,7 +128,7 @@ async function decideLot(
     if (destination) {
         // The samples changed the balances of the lot.
         const [current] = await lockLots(tx, [lot.id]);
-        await postHandover(tx, [{ lot: current!, qty: totalGood }], { number: handoverNumber!, destination, posting: occurredOn, actor });
+        await sendHandover(tx, [{ lot: current!, qty: totalGood }], { number: handoverNumber!, destination, posting: occurredOn, actor });
     }
     await refreshIncomingStatuses(tx, [incoming.id]);
     return storeResult(tx, idempotency, incoming.id, { active });

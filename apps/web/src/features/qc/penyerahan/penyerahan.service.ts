@@ -6,6 +6,7 @@ import {
   type QueryQCPenyerahanDTO,
   type QueryQCPenyerahanLotDTO,
   type RequestQCPenyerahanDTO,
+  type RequestQCPenyerahanReceiveDTO,
   type RequestQCPenyerahanReverseDTO,
   type ResponseQCPenyerahanDTO,
   type ResponseQCPenyerahanListDTO,
@@ -32,6 +33,9 @@ export const detail = async (slug: string): Promise<ResponseQCPenyerahanDTO> =>
 /** A lost answer is an ApiOutcomeUnknownError, so the hook keeps the attempt with its key (FS12). */
 export const create = async (body: RequestQCPenyerahanDTO, isCurrent: () => boolean): Promise<ResponseQCPenyerahanDTO> =>
   parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(BASE, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }), INVALID);
+
+export const receive = async (slug: string, body: RequestQCPenyerahanReceiveDTO, isCurrent: () => boolean): Promise<ResponseQCPenyerahanDTO> =>
+  parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(`${path(slug)}/receive`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }), INVALID);
 
 export const reverse = async (slug: string, body: RequestQCPenyerahanReverseDTO, isCurrent: () => boolean): Promise<ResponseQCPenyerahanDTO> =>
   parseQCResponse(ResponseQCPenyerahanSchema, await apiFetch<unknown>(`${path(slug)}/reverse`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }), INVALID);

@@ -17,7 +17,7 @@ import { PenyerahanDetailPage } from "@/features/qc/penyerahan/components";
 import * as penyerahanService from "@/features/qc/penyerahan/penyerahan.service";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
-import { FG_WAREHOUSE, documentOf, documentPage, lotPage, wireDocument, wireLine, wireReversed } from "./penyerahan.fixtures";
+import { FG_WAREHOUSE, documentOf, documentPage, lotPage, wireDocument, wireLine, wireReversed, wireSent } from "./penyerahan.fixtures";
 import { READER, block, onSearch, openPage, tableRow } from "./penyerahan.render";
 
 const list = vi.mocked(penyerahanService.list);
@@ -25,7 +25,7 @@ const detail = vi.mocked(penyerahanService.detail);
 afterEach(() => { vi.resetAllMocks(); });
 
 describe("tab Riwayat (AC18)", () => {
-  const VALUES = { Tanggal: "16 Des 2026", "Gudang tujuan": "Kandangan", "Jumlah lot": "1", "Diserahkan oleh": "sari@example.com", Status: "Diserahkan" };
+  const VALUES = { Tanggal: "16 Des 2026", "Gudang tujuan": "Kandangan", "Jumlah lot": "1", "Diserahkan oleh": "sari@example.com", Status: "Diterima gudang" };
 
   it("lists every document, also a reversed one, in the table and in the blocks", async () => {
     list.mockResolvedValue(documentPage([wireDocument(), wireReversed({ slug: "qch-2", handover_number: "QCH-202612-00002" })]));
@@ -60,6 +60,24 @@ describe("tab Riwayat (AC18)", () => {
   });
 });
 
+describe("tab Menunggu Diterima (final-decision BR37)", () => {
+  it("lists only the sent documents, without a status, and its reset keeps them", async () => {
+    list.mockResolvedValue(documentPage([wireSent({ items: undefined })]));
+    openPage(READER, { tab: "waiting", search: "QCH" });
+    expect((await tableRow(/QCH-202612-00001/)).values).toEqual({ Nomor: "QCH-202612-00001", Tanggal: "16 Des 2026", "Gudang tujuan": "Kandangan", "Jumlah lot": "1", "Diserahkan oleh": "sari@example.com" });
+    expect(screen.queryByRole("combobox", { name: "Filter status" })).toBeNull();
+    expect(list.mock.calls).toEqual([[{ page: 1, take: 25, search: "QCH", status: "SENT" }]]);
+    fireEvent.click(screen.getByRole("button", { name: /Reset/ }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ page: 1, take: 25, search: undefined, status: "SENT" }));
+  });
+
+  it("an empty tab says that nothing waits", async () => {
+    list.mockResolvedValue(documentPage([]));
+    openPage(READER, { tab: "waiting" });
+    expect(await screen.findByText("Tidak ada barang yang menunggu diterima.")).toBeTruthy();
+  });
+});
+
 describe("detail (AC18, AC19)", () => {
   const open = (grants = READER) => render(<Provider store={signInWith(grants)}><PenyerahanDetailPage slug="qch-1" /></Provider>, { wrapper: setupQueryClient().wrapper });
 
@@ -67,8 +85,8 @@ describe("detail (AC18, AC19)", () => {
     detail.mockResolvedValue(documentOf());
     open();
     expect(await screen.findByRole("heading", { level: 1, name: "QCH-202612-00001" })).toBeTruthy();
-    for (const value of ["Diserahkan", "16 Des 2026", "Gudang QC", "Kandangan", "sari@example.com"]) expect(screen.getByText(value)).toBeTruthy();
-    const line = { PO: "PO-0012", Batch: "B-77", Jumlah: "982 Pcs" };
+    for (const value of ["Diterima gudang", "16 Des 2026", "Gudang QC", "Kandangan", "sari@example.com"]) expect(screen.getByText(value)).toBeTruthy();
+    const line = { PO: "PO-0012", Batch: "B-77", Jumlah: "982 Pcs", Diterima: "982 Pcs" };
     expect((await tableRow(/LOT-0012/)).values).toEqual({ "Lot / Item": "LOT-0012BOX PARFUM", ...line });
     expect(block("Lot", /LOT-0012/).values).toEqual(line);
     expect(screen.queryByText(/Dibatalkan oleh/)).toBeNull();

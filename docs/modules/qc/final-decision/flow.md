@@ -36,8 +36,8 @@ A correction takes the lot back one step. It needs the later steps reversed firs
 
 ## Save the final decision
 
-Lock order: PO, Incoming, lot, document numbers, warehouses, paired FG, RM, balances. The FG comes before the RM, because a reversal
-of a `Penyerahan` locks them in that order (D14). A pair of RM and FG that changed before the locks answers 409 `FG_PAIR_INVALID`.
+Lock order: PO, Incoming, lot, document numbers, warehouses, RM, balances (D14). An FG warehouse needs an active paired FG, else the
+save answers 409 `FG_PAIR_INVALID`.
 
 1. Check the permission, the PO category, and the replay of the key.
 2. Lock the rows. Check the versions, the count, and the quality Release (BR28).
@@ -45,7 +45,29 @@ of a `Penyerahan` locks them in that order (D14). A pair of RM and FG that chang
 4. Check the samples against Good (BR18).
 5. Post GOOD and REJECT, write the `DECIDED` row with a link to the sample, and make the reject follow-up.
 6. Post one Goods Issue per sample.
-7. When Total Good is above 0, the stock is in Gudang QC, and a destination is chosen or stored: post one `Penyerahan` of Total Good.
+7. When Total Good is above 0, the stock is in Gudang QC, and a destination is chosen or stored: send one `Penyerahan` of Total Good.
+   It moves no stock. It reserves the quantity in `allocated_good_qty` (BR37).
 8. Store the answer with the key.
 
 Any refusal rolls back every step (AC19). A lot without a chosen or stored destination stays on the `Penyerahan` list.
+
+## Receive a Penyerahan (BR37–BR40)
+
+```mermaid
+stateDiagram-v2
+  [*] --> SENT: final decision, or Serahkan
+  SENT --> RECEIVED: Terima, something arrived
+  SENT --> REJECTED: Terima with 0 on every line
+  SENT --> CANCELLED: Batalkan Penyerahan
+  RECEIVED --> REVERSED: Batalkan Penyerahan
+```
+
+Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the same order, so the first of the two wins (AB15).
+
+1. Check the permission, the warehouse of the actor, and the replay of the key.
+2. Lock the document. Check the status, the version, and the sender (BR39).
+3. Check each line: every line once, at most the sent quantity, whole numbers for an FG warehouse, and a reason for a difference.
+4. Lock the lots and both warehouses. Read the paired FG again.
+5. Post the received quantities: RM out of Gudang QC, and RM or paired FG into the warehouse.
+6. On each lot: release the reservation, lower GOOD, and raise `handed_over_qty` by the received quantity.
+7. Write the receiver, the reason, the audit event, and the answer with the key.

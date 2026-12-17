@@ -1,12 +1,12 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
-import { lockStockItem, lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
+import { BadRequestError } from "../../../../lib/errors.js";
+import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { assertPostedFgsActive, resolvePairedFgs } from "./fg-pair.shared.js";
 import { applyLotChanges } from "./goods-issue.shared.js";
 import { assertWarehouseNotArchived, writeAuditEvents, type BusinessDate, type LockedLot, type QCActor, type QCClient, type QCIdempotency } from "./qc.shared.js";
 
-// Posting of a Penyerahan, shared by `qc/penyerahan` and by the final decision of a lot (lot-release BR17, final-decision BR19).
+// The sending of a Penyerahan, shared by `qc/penyerahan` and by the final decision of a lot (final-decision BR19, BR37), and its receipt.
 // The caller holds the locks of the Incoming documents and the lots, and it gives the document number.
 
 /** The newest Penyerahan of a lot, also a reversed one. QC can choose its warehouse in the final decision (final-decision BR26). */
@@ -73,22 +73,6 @@ export async function lockHandoverWarehouses(tx: QCClient, sourceId: string, des
     }
 }
 
-/**
- * Locks the paired FG of each lot, then its RM. The ledger locks FG before RM, so a command that posts RM in an earlier statement
- * than the Penyerahan calls this before its first posting (D14). Without it, a reversal of another lot of the same items can
- * deadlock. The RM lock keeps the pair, so a pair that changed before it is refused.
- */
-export async function lockHandoverFgs(tx: QCClient, rmIds: readonly string[], destination: HandoverDestination): Promise<void> {
-    if (destination.kind !== "FG") return;
-    const locked = await resolvePairedFgs(tx, rmIds);
-    for (const id of [...new Set(locked.values())].sort()) await lockStockItem(tx, "FG", id);
-    for (const id of [...new Set(rmIds)].sort()) await lockStockItem(tx, "RM", id);
-    const pairs = await resolvePairedFgs(tx, rmIds);
-    if ([...pairs].some(([rmId, fgId]) => locked.get(rmId) !== fgId)) {
-        throw new ConflictError("FG pasangan RM Kertas Tester baru saja berubah. Muat ulang lalu simpan lagi", "FG_PAIR_INVALID");
-    }
-}
-
 /** The stock of one line (lot-release BR17): the RM leaves Gudang QC, and the RM or its paired FG arrives. A reversal passes the negative quantity. */
 export function handoverEntries(
     lot: Pick<LockedLot, "rm_id" | "qc_warehouse_id">, qty: Prisma.Decimal, destinationId: string, fgId: string | null, period: Date,
@@ -101,7 +85,7 @@ export function handoverEntries(
 }
 
 /** The name on the document (lot-release BR18): the user of the account, or its email. */
-async function actorName(tx: QCClient, actor: QCActor): Promise<string> {
+export async function actorName(tx: QCClient, actor: QCActor): Promise<string> {
     const user = await tx.user.findUnique({ where: { account_id: actor.id }, select: { first_name: true, last_name: true } });
     return [user?.first_name, user?.last_name].filter(Boolean).join(" ") || actor.email;
 }
@@ -117,37 +101,63 @@ type HandoverContext = {
 };
 
 /**
- * Posts one Penyerahan: the stock, the document with its lines, the lot balances, and the audit event. The stock moves at once,
- * without an approval by the receiver. The caller checked the quantities and called `lockHandoverWarehouses`. All lines take
- * their stock from one Gudang QC.
+ * Sends one Penyerahan to its warehouse (final-decision BR37): the document with its lines, the reserved GOOD of each lot, and the
+ * audit event. No stock moves: the goods stay in Gudang QC until the warehouse receives them. The caller checked the quantities
+ * and called `lockHandoverWarehouses`. All lines take their stock from one Gudang QC.
  */
-export async function postHandover(tx: QCClient, lines: readonly HandoverLine[], { number, destination, posting, actor, idempotency }: HandoverContext): Promise<{ id: string }> {
+export async function sendHandover(tx: QCClient, lines: readonly HandoverLine[], { number, destination, posting, actor, idempotency }: HandoverContext): Promise<{ id: string }> {
     const sourceWarehouseId = lines[0]!.lot.qc_warehouse_id;
+    // A missing pair is refused here, before the goods wait for a receipt that cannot post. The receipt reads the pair again.
     const pairs = destination.kind === "FG" ? await resolvePairedFgs(tx, lines.map(({ lot }) => lot.rm_id)) : new Map<string, string>();
-    const fgOf = (lot: LockedLot) => pairs.get(lot.rm_id) ?? null;
-    const postingGroupId = crypto.randomUUID();
-    const entries = lines.flatMap(({ lot, qty }) => handoverEntries(lot, qty, destination.id, fgOf(lot), posting.period));
-    await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Penyerahan ${number}` });
-    await assertPostedFgsActive(tx, entries);
     const document = await tx.qCHandover.create({
         data: {
-            slug: `qch-${crypto.randomUUID()}`, handover_number: number, status: "RECEIVED",
+            slug: `qch-${crypto.randomUUID()}`, handover_number: number, status: "SENT",
             source_warehouse_id: sourceWarehouseId, destination_warehouse_id: destination.id, destination_kind: destination.kind,
             occurred_on: posting.date, surrendered_by_id: actor.id, surrendered_by_name: await actorName(tx, actor),
-            received_at: new Date(), receive_posting_group_id: postingGroupId, created_by: actor.email, created_by_id: actor.id,
+            created_by: actor.email, created_by_id: actor.id,
         },
         select: { id: true },
     });
     await tx.qCHandoverItem.createMany({
         data: lines.map(({ lot, qty }) => ({
             slug: `qchi-${crypto.randomUUID()}`, handover_id: document.id, lot_id: lot.id,
-            source_warehouse_id: sourceWarehouseId, destination_warehouse_id: destination.id, qty, fg_id: fgOf(lot),
+            source_warehouse_id: sourceWarehouseId, destination_warehouse_id: destination.id, qty, fg_id: pairs.get(lot.rm_id) ?? null,
         })),
     });
-    await applyLotChanges(tx, lines.map(({ lot, qty }) => ({ lotId: lot.id, good: qty.negated(), handed_over: qty })));
+    await applyLotChanges(tx, lines.map(({ lot, qty }) => ({ lotId: lot.id, allocated: qty })));
     await writeAuditEvents(tx, [{
-        event_type: "HANDOVER_RECEIVED", owner: { handover_id: document.id }, actor, ...(idempotency && { idempotency }), posting_group_id: postingGroupId,
+        event_type: "HANDOVER_SUBMITTED", owner: { handover_id: document.id }, actor, ...(idempotency && { idempotency }),
         payload: { items: lines.map(({ lot, qty }) => ({ lot: lot.lot_code, qty: qty.toFixed(2) })) },
     }]);
     return document;
+}
+
+/** One line of a sent document under its locks. `received` is at most `sent`. */
+export type ReceivedLine = { item_id: string; lot: LockedLot; sent: Prisma.Decimal; received: Prisma.Decimal };
+
+/**
+ * Posts the receipt of a sent document (final-decision BR38): each received quantity leaves Gudang QC and arrives in the warehouse.
+ * The rest of a line is free GOOD in Gudang QC again. The caller holds the document, the lots, and both warehouses. Returns the
+ * posting group, or null when nothing was received.
+ */
+export async function postReceipt(
+    tx: QCClient, lines: readonly ReceivedLine[], { number, destination, posting, actor }: Pick<HandoverContext, "number" | "destination" | "posting" | "actor">,
+): Promise<string | null> {
+    const arrived = lines.filter(({ received }) => received.gt(0));
+    const pairs = destination.kind === "FG" ? await resolvePairedFgs(tx, arrived.map(({ lot }) => lot.rm_id)) : new Map<string, string>();
+    const postingGroupId = arrived.length > 0 ? crypto.randomUUID() : null;
+    if (postingGroupId) {
+        const entries = arrived.flatMap(({ lot, received }) => handoverEntries(lot, received, destination.id, pairs.get(lot.rm_id) ?? null, posting.period));
+        await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Penyerahan ${number}` });
+        await assertPostedFgsActive(tx, entries);
+    }
+    // The line keeps the FG that this posting used, so a reversal gives the same one back.
+    const rows = lines.map(({ item_id, lot, received }) => Prisma.sql`(${item_id}::uuid, ${received.toFixed(2)}::numeric, ${pairs.get(lot.rm_id) ?? null}::text)`);
+    await tx.$executeRaw`
+        UPDATE qc_handover_items AS item
+        SET received_qty = line.received_qty, fg_id = COALESCE(line.fg_id, item.fg_id), updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(rows)}) AS line(id, received_qty, fg_id)
+        WHERE item.id = line.id`;
+    await applyLotChanges(tx, lines.map(({ lot, sent, received }) => ({ lotId: lot.id, allocated: sent.negated(), good: received.negated(), handed_over: received })));
+    return postingGroupId;
 }

@@ -202,6 +202,7 @@ const CATALOG = {
     issueReverse: { key: "qc:issue:reverse", description: "Balik pengeluaran, pengembalian, atau penyelesaian", group: "QC — Goods Issue" },
     penyerahanRead: { key: "qc:penyerahan:read", description: "Lihat daftar dan dokumen penyerahan", group: "QC — Penyerahan" },
     penyerahanSubmit: { key: "qc:penyerahan:submit", description: "Serahkan lot RELEASE ke gudang RM atau FG", group: "QC — Penyerahan" },
+    penyerahanReceive: { key: "qc:penyerahan:receive", description: "Terima barang penyerahan di gudang tujuan", group: "QC — Penyerahan" },
     penyerahanReverse: { key: "qc:penyerahan:reverse", description: "Batalkan penyerahan", group: "QC — Penyerahan" },
     samplingStandardRead: { key: "qc:sampling-standard:read", description: "Lihat versi standar sampling", group: "QC — Standar Sampling" },
     samplingStandardWrite: { key: "qc:sampling-standard:write", description: "Buat, ubah, dan hapus draft standar sampling", group: "QC — Standar Sampling" },

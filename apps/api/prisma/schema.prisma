@@ -3200,6 +3200,7 @@ enum QCHandoverStatus {
   PENDING_QC_APPROVAL
   PENDING_RM_APPROVAL
   APPROVED
+  SENT
   RECEIVED
   REJECTED
   CANCELLED
@@ -3867,6 +3868,8 @@ model QCHandover {
   received_by_id           String?           @db.VarChar(36)
   received_by_name         String?           @db.VarChar(255)
   received_at              DateTime?
+  // Why the warehouse received less than QC sent (final-decision BR38).
+  difference_reason        String?           @db.VarChar(500)
   receive_posting_group_id String?           @unique @db.Uuid
   reversed_by              String?           @db.VarChar(100)
   reversed_by_id           String?           @db.VarChar(36)
@@ -3895,7 +3898,7 @@ model QCHandover {
   @@map("qc_handovers")
 }
 
-// Allocation of GOOD from one lot; active until the handover is RECEIVED, REJECTED, or CANCELLED.
+// One lot of a Penyerahan. While the document is SENT, `qty` is reserved in `allocated_good_qty` of the lot.
 model QCHandoverItem {
   id                       String   @id @default(uuid()) @db.Uuid
   slug                     String   @unique @db.VarChar(255)
@@ -3904,6 +3907,8 @@ model QCHandoverItem {
   source_warehouse_id      String   @db.VarChar(255)
   destination_warehouse_id String   @db.VarChar(255)
   qty                      Decimal  @db.Decimal(18, 2)
+  // What the warehouse received, at most `qty`. Null until the receipt, and for a cancelled document.
+  received_qty             Decimal? @db.Decimal(18, 2)
   // Paired FG posted at an FG receive; the reverse posts this FG back. Null for an RM handover.
   fg_id                    String?
   created_at               DateTime @default(now())

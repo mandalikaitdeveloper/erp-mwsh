@@ -97,7 +97,7 @@ export function HandOverDialog({ draft, create, onSent, onSaved, onClose }: Hand
     <>
       <Dialog open onOpenChange={(open) => { if (!open && !busy) guard.requestClose(); }}>
         <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
-          <QCDialogHeader icon={PackageCheck} title={`Serahkan ke ${warehouse?.name ?? "gudang tujuan"}`} description="Stok langsung pindah dari Gudang QC setelah disimpan." />
+          <QCDialogHeader icon={PackageCheck} title={`Serahkan ke ${warehouse?.name ?? "gudang tujuan"}`} description="Barang menunggu diterima gudang. Stok pindah saat gudang menekan Terima." />
           <QCForm methods={form} onSubmit={save} className="flex min-h-0 flex-1 flex-col gap-3">
             <div ref={body} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
               {uncertain && <HandOverNotice create={create} />}

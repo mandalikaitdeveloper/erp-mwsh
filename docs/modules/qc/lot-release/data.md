@@ -19,9 +19,9 @@ erDiagram
 |---|---|---|---|
 | `QCLot` | new column `stock_place` | Where the undecided, GOOD, and REJECT stock of the lot is: Gudang QC, or its destination | BR1–BR3, BR5 |
 | `QCLot` | `handed_over_qty` in use again | The quantity of its `Penyerahan` without the reversed ones | BR12 |
-| `QCHandover`, `QCHandoverItem` | in use again, no new column | One `Penyerahan` and its lines | BR15–BR19 |
+| `QCHandover`, `QCHandoverItem` | in use again; the receipt adds two columns ([final-decision](../final-decision/data.md)) | One `Penyerahan` and its lines | BR15–BR19 |
 
-`allocated_good_qty`, the approvals, and the revision of the old handover stay unused: a `Penyerahan` posts in one step (BR17).
+The approvals and the revision of the old handover stay unused. `allocated_good_qty` reserves a `Penyerahan` that waits for its warehouse.
 
 ## Enums
 
@@ -29,7 +29,7 @@ erDiagram
 |---|---|---|
 | `QCLotStockPlace` | `QC_WAREHOUSE`, `DESTINATION` | new |
 | `QCAuditEventType` | adds `LOT_PLACE_DECIDED` | new value: the release step moved the lot, or the lot stays in the direct flow, with the reason |
-| `QCHandoverStatus` | in use: `RECEIVED`, `REVERSED` | no change. The screens say "Diserahkan" and "Dibatalkan" |
+| `QCHandoverStatus` | in use: `SENT`, `RECEIVED`, `REJECTED`, `CANCELLED`, `REVERSED` | new value `SENT`. The labels are in final-decision ui.md |
 
 `QCIncomingCoverageRule` does not change. New incomings stay `DIRECT`, so the PO Open quantity falls at `Terima Fisik` (BR2). From this change on,
 each stock posting reads its warehouse from `stock_place` of the lot. The rule names the PO coverage, and the condition of a Goods Issue: GOOD for a `DIRECT` lot

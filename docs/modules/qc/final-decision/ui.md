@@ -24,6 +24,10 @@ flowchart LR
   quality -->|"Release, count done"| final
   detail -->|"Keputusan Akhir"| final
   final -->|"Simpan & Transfer"| detail
+  final -.->|"waits for the warehouse"| waiting["Penyerahan, tab Menunggu Diterima (entry: warehouse)"]
+  waiting -->|"open the number"| handover["/qc/penyerahan/$slug"]
+  handover -->|"Terima"| receive{{"Terima QCH-..."}}
+  receive -->|"Terima / Tolak Semua"| handover
 ```
 
 Under the quantities of each lot, a second row has one box per step of the lot: "Cek Kuantitas", "Cek Kualitas", and "Keputusan Akhir" (BR28). Each box has its
@@ -132,6 +136,27 @@ Simpan & Transfer @success | Tutup @muted
 | Gudang tujuan | the destination of Tandai Tiba, filled in; RM warehouses, and FG warehouses for an item with a paired FG. Hidden when the goods are not in Gudang QC; off when nothing is left | select; `GET /qc/incoming/destination-warehouses` | same | AC35 |
 | Totals | Total Good, Total Issue, the quantity and its warehouse | – | same | AC16 |
 | Simpan & Transfer | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
+
+### Terima dialog (Penyerahan detail)
+
+```wireframe
+Terima QCH-202612-00005 @primary
+LOT-0012 BOX PARFUM: Dikirim QC 997 Pcs | Jumlah diterima 970
+Alasan selisih: Kurang satu box
+Selisih 27 Pcs kembali ke Gudang QC @primary
+Terima @success | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tab Menunggu Diterima | the documents with status `SENT`; paged; search by number, item, or PO. Empty: "Tidak ada barang yang menunggu diterima." | open the number; `GET /qc/penyerahan?status=SENT` | `qc:penyerahan:read` | AC46 |
+| Terima (header of the detail) | only when the server answers `can_receive`. Without it a note says who can receive | opens the dialog | `qc:penyerahan:receive` + the warehouse | AC46, AB13 |
+| Jumlah diterima | one per lot, filled in with the sent quantity | – | same | AC46, AC47 |
+| Alasan selisih | shows while a line is short; required | – | same | AC47 |
+| Terima, Tolak Semua | "Tolak Semua" when every line is 0 | `POST /qc/penyerahan/:slug/receive` | same | AC46–AC48 |
+| Detail after the receipt | the column "Diterima", who and when, and the reason of a difference | – | `qc:penyerahan:read` | AC46, AC47 |
+
+Status labels: "Menunggu diterima gudang", "Diterima gudang", "Ditolak gudang", "Dibatalkan".
 
 ### Prints
 

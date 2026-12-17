@@ -12,6 +12,8 @@ describe("parsePenyerahanSearch", () => {
     expect(parsePenyerahanSearch({ tab: "ready", status: "WAITING", page: "2" })).toEqual({ tab: "ready", status: "WAITING", page: 2, take: 25 });
     expect(parsePenyerahanSearch({ tab: "history", status: "WAITING", search: "QCH" })).toEqual({ tab: "history", search: "QCH", page: 1, take: 25 });
     expect(parsePenyerahanSearch({ tab: "history", status: "REVERSED" })).toMatchObject({ status: "REVERSED" });
+    // The waiting documents are always the sent ones.
+    expect(parsePenyerahanSearch({ tab: "waiting", status: "REVERSED", search: "QCH" })).toEqual({ tab: "waiting", status: "SENT", search: "QCH", page: 1, take: 25 });
     // A REJECT lot never joins the list (BR13).
     expect(parsePenyerahanSearch({ status: "REJECT" })).not.toHaveProperty("status");
   });

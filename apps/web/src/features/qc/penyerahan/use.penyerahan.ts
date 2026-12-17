@@ -2,7 +2,8 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useStore } from "jotai";
 import {
   QC_PENYERAHAN_MAX_LOTS_READ,
-  type QueryQCPenyerahanDTO, type QueryQCPenyerahanLotDTO, type RequestQCPenyerahanDTO, type RequestQCPenyerahanReverseDTO,
+  type QueryQCPenyerahanDTO, type QueryQCPenyerahanLotDTO, type RequestQCPenyerahanDTO, type RequestQCPenyerahanReceiveDTO,
+  type RequestQCPenyerahanReverseDTO,
   type ResponseQCPenyerahanDTO, type ResponseQCPenyerahanLotDTO, type ResponseQCPenyerahanLotListDTO,
 } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
@@ -64,7 +65,7 @@ export function useActionReportPrint() {
   return { printReport, isPending };
 }
 
-// A Penyerahan moves stock out of Gudang QC, and its reversal moves it back: the lots, both stocks, and the PO change.
+// A Penyerahan reserves stock in Gudang QC, its receipt moves it, and a reversal gives it back: the lots, both stocks, and the PO change.
 const MOVED = [qcPenyerahanKeys.all, qcIncomingKeys.all, purchasePoKeys.all];
 const refreshStocks = (client: QueryClient) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]);
 
@@ -118,6 +119,26 @@ export function usePenyerahanBaUpload(search: PenyerahanSearch) {
   });
 }
 
+export type ReceivePayload = Omit<RequestQCPenyerahanReceiveDTO, "idempotency_key">;
+// The reads that a receipt or a reversal changes, besides the document itself.
+const refreshMoved = (client: QueryClient) => {
+  for (const queryKey of [qcPenyerahanKeys.lots(), qcPenyerahanKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
+  void refreshStocks(client);
+};
+
+/** "Terima" of the warehouse (final-decision BR38, FS10, FS12). The detail page owns the attempt. */
+export function usePenyerahanReceive(slug: string) {
+  return useQCCommand<ReceivePayload, ResponseQCPenyerahanDTO>({
+    target: slug,
+    send: (payload, idempotency_key, isCurrent, target) => penyerahanService.receive(target, { ...payload, idempotency_key }, isCurrent),
+    postReplayCodes: ["STALE_VERSION", "QC_STATE_INVALID", "QC_RECEIVER_INVALID", "QC_FG_QTY_NOT_WHOLE"],
+    refreshQueryKeys: [qcPenyerahanKeys.detail(slug)],
+    savedTitle: ({ handover_number, status }) => `Penyerahan ${handover_number} ${status === "REJECTED" ? "ditolak" : "diterima"}`,
+    onCommit: refreshMoved,
+  });
+}
+export type PenyerahanReceive = ReturnType<typeof usePenyerahanReceive>;
+
 export type ReversePayload = Omit<RequestQCPenyerahanReverseDTO, "idempotency_key">;
 
 /** "Batalkan Penyerahan" (BR19, FS10, FS12). The detail page owns the attempt. */
@@ -129,10 +150,7 @@ export function usePenyerahanReverse(slug: string) {
     postReplayCodes: ["STALE_VERSION", "QC_STATE_INVALID"],
     refreshQueryKeys: [qcPenyerahanKeys.detail(slug)],
     savedTitle: ({ handover_number }) => `Penyerahan ${handover_number} dibatalkan`,
-    onCommit: (client) => {
-      for (const queryKey of [qcPenyerahanKeys.lots(), qcPenyerahanKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
-      void refreshStocks(client);
-    },
+    onCommit: refreshMoved,
   });
 }
 export type PenyerahanReverse = ReturnType<typeof usePenyerahanReverse>;

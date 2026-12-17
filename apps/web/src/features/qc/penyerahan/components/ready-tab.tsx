@@ -65,7 +65,12 @@ const FIELDS: RowField<Row>[] = [
   { id: "accepted", header: "Hasil hitung", numeric: true, cell: (row) => (row.holds.some(({ owner }) => owner === "COUNT") ? "–" : amount(row.accepted_qty, row.rm.uom)) },
   { id: "reject", header: "Issue", numeric: true, cell: (row) => result(row, row.reject_qty) },
   { id: "issued", header: "Sampel & pengeluaran", numeric: true, cell: (row) => result(row, row.issued_qty) },
-  { id: "handed_over", header: "Sudah diserahkan", numeric: true, cell: (row) => result(row, row.handed_over_qty) },
+  { id: "handed_over", header: "Sudah diserahkan", numeric: true, cell: (row) => (
+    <>
+      {result(row, row.handed_over_qty)}
+      {row.sent_qty > 0 && <span className="block text-xs text-muted-foreground">{qty(row.sent_qty, row.rm.uom)} menunggu gudang</span>}
+    </>
+  ) },
   {
     id: "available",
     header: "Dapat diserahkan",

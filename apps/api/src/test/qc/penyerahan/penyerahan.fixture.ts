@@ -1,8 +1,10 @@
+import type { ResponseQCPenyerahanDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
-import { balanceOf, jakartaDate, jakartaPeriod, KT_FG_PREFIX, seedQcContext, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { balanceOf, jakartaDate, jakartaPeriod, KT_FG_PREFIX, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedHold } from "../incoming/incoming.decision-place.fixture.js";
 import { seedWarehouse } from "../incoming/incoming.direct.fixture.js";
 import { lotState, receiveAndCount, type CountedLot } from "../qc-flow.fixture.js";
@@ -57,7 +59,7 @@ export const seedHeldLot = async (input: Pick<LotInput, "qty" | "category" | "be
     return { ...lot, hold: await seedHold(lot.lotId) };
 };
 
-type DocumentInput = { qty?: number; status?: "RECEIVED" | "REVERSED" | "DRAFT"; created_at?: Date };
+type DocumentInput = { qty?: number; status?: "SENT" | "RECEIVED" | "REVERSED" | "DRAFT"; created_at?: Date };
 /** One document with one line per lot; seed the second lot `beside` the first. It moves no stock. */
 export const seedDocument = async (lots: readonly WaitingLot[], input: DocumentInput = {}): Promise<{ id: string; slug: string; number: string }> => {
     const [first] = lots;
@@ -70,8 +72,9 @@ export const seedDocument = async (lots: readonly WaitingLot[], input: DocumentI
             slug: `qch-${crypto.randomUUID()}`, handover_number: number, status, source_warehouse_id: source, destination_warehouse_id: first!.destination.id,
             destination_kind: first!.fg ? "FG" : "RM", occurred_on: new Date(now.toISOString().slice(0, 10)), created_at: now, ...ACTOR,
             ...(status !== "DRAFT" && {
-                surrendered_by_id: ACTOR.created_by_id, surrendered_by_name: "Sari QC", received_at: now, receive_posting_group_id: crypto.randomUUID(),
+                surrendered_by_id: ACTOR.created_by_id, surrendered_by_name: "Sari QC",
             }),
+            ...((status === "RECEIVED" || status === "REVERSED") && { received_at: now, receive_posting_group_id: crypto.randomUUID() }),
             ...(status === "REVERSED" && {
                 reversed_by: "kepala-qc@test.local", reversed_by_id: "kepala-qc", reversed_at: now, reverse_reason: "Salah lot", reverse_posting_group_id: crypto.randomUUID(),
             }),
@@ -92,8 +95,22 @@ export const handOverBody = async (lines: ReadonlyArray<{ lot: WaitingLot; qty: 
     idempotency_key: crypto.randomUUID(),
     items: await Promise.all(lines.map(async ({ lot, qty }) => ({ lot_slug: lot.lotSlug, expected_lot_version: (await lotState(lot.lotSlug)).version, qty }))),
 });
-export const handOver = async (lines: ReadonlyArray<{ lot: WaitingLot; qty: number }>) =>
+/** Sends the lines. The document waits for its warehouse. */
+export const sendOver = async (lines: ReadonlyArray<{ lot: WaitingLot; qty: number }>) =>
     (await penyerahanService.create(await handOverBody(lines), SYSTEM_ACTOR)).penyerahan;
+
+/** A warehouse person who sent and released nothing. */
+export const RECEIVER = staffActor([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.qc.penyerahanReceive, PERMISSIONS.warehouse.read], "qc-receiver", "gudang@test.local");
+/** The request of a receipt. Each line arrives in full, or with the quantity of `received` at its place. */
+export const receiveBody = (document: ResponseQCPenyerahanDTO, received: readonly number[] = [], reason?: string) => ({
+    expected_version: document.version, idempotency_key: crypto.randomUUID(), ...(reason !== undefined && { reason }),
+    items: document.items!.map((item, index) => ({ item_slug: item.slug, received_qty: received[index] ?? item.qty })),
+});
+/** Receives the whole document as the warehouse. */
+export const receiveAll = async (slug: string) =>
+    (await penyerahanService.receive(slug, receiveBody(await penyerahanService.detail(slug, SYSTEM_ACTOR)), RECEIVER)).penyerahan;
+/** A document that its warehouse received in full. */
+export const handOver = async (lines: ReadonlyArray<{ lot: WaitingLot; qty: number }>) => receiveAll((await sendOver(lines)).slug);
 
 /** GOOD of the lot in Gudang QC and in its warehouse (RM), and of its paired FG there. No balance row counts as 0. */
 export const stockOf = async (lot: WaitingLot) => {

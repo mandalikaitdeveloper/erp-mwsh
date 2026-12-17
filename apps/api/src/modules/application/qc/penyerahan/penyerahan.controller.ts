@@ -3,7 +3,7 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
-import type { ParamQCPenyerahanDTO, QueryQCPenyerahanDTO, QueryQCPenyerahanLotDTO, RequestQCPenyerahanDTO, RequestQCPenyerahanReverseDTO } from "./penyerahan.schema.js";
+import type { ParamQCPenyerahanDTO, QueryQCPenyerahanDTO, QueryQCPenyerahanLotDTO, RequestQCPenyerahanDTO, RequestQCPenyerahanReceiveDTO, RequestQCPenyerahanReverseDTO } from "./penyerahan.schema.js";
 import * as penyerahanService from "./penyerahan.service.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
@@ -25,9 +25,16 @@ export const createHandler = async (c: QCContext) => {
     return sendSuccess(c, { ...penyerahan, replayed }, 201);
 };
 
+export const receiveHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCPenyerahanDTO>(c, "param");
+    const { penyerahan, replayed } = await penyerahanService.receive(slug, getValidated<RequestQCPenyerahanReceiveDTO>(c, "json"), c.get("user"));
+    if (!replayed) await logActivity(c, "UPDATE", `${penyerahan.status === "REJECTED" ? "Rejected" : "Received"} Penyerahan ${penyerahan.handover_number} (${penyerahan.slug})`);
+    return sendSuccess(c, { ...penyerahan, replayed }, 200);
+};
+
 export const reverseHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCPenyerahanDTO>(c, "param");
     const { penyerahan, replayed } = await penyerahanService.reverse(slug, getValidated<RequestQCPenyerahanReverseDTO>(c, "json"), c.get("user"));
-    if (!replayed) await logActivity(c, "UPDATE", `Reversed Penyerahan ${penyerahan.handover_number} (${penyerahan.slug})`);
+    if (!replayed) await logActivity(c, "UPDATE", `${penyerahan.status === "CANCELLED" ? "Cancelled" : "Reversed"} Penyerahan ${penyerahan.handover_number} (${penyerahan.slug})`);
     return sendSuccess(c, { ...penyerahan, replayed }, 200);
 };

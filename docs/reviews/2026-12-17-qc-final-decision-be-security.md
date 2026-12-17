@@ -81,3 +81,16 @@ Each abuse case AB1–AB7 has an API test.
 - S05: `GET /qc/penyerahan/lots` still leaves out the PO categories that the account cannot read. The new status reads only the newest count and check of each lot.
 - Deploy: no role gets the key from a migration. Until an administrator grants it, only a system account can release a lot.
 - Tests: `incoming.final-decision.test.ts`, `incoming.decision-hold.test.ts`, `incoming.count-outcome.test.ts`, `penyerahan.list.test.ts`.
+
+## Delta: the receipt by the warehouse (BR37–BR40)
+
+- S01: `POST /qc/penyerahan/:slug/receive` needs the new key `qc:penyerahan:receive`. No role gets it from a migration.
+- S05: the destination warehouse must be in the warehouse scope of the actor, else 404. The list and the detail show a receiver only the documents of their own warehouses.
+- Accepted: a receiver reads the PO number, the item, and the batch of those documents without a PO category key. The answer has no price and no supplier.
+- S14: the sender and the person who released a lot cannot receive it. A system account has no exception. A CHECK repeats the rule for the sender.
+- S10: the request has no status, receiver, warehouse, or difference. The server computes them. S12: CHECK 0 to the sent quantity.
+- S11, D12, D14: the key and the hash are stored with the effect. The document lock comes first in a receipt and in a reversal, so one of the two wins (AB15).
+- S13: a posted document never changes. A reversal gives back the received quantity with its own posting.
+- D13: `allocated_good_qty` has the CHECK "at most GOOD", so reserved goods cannot leave twice.
+- D09: the receipt updates its lines with one statement.
+- Tests: `penyerahan.receive.test.ts`, `penyerahan.create.test.ts`, `penyerahan.reverse.test.ts`, `incoming.final-decision.test.ts`, `qc-handover-receipt.migration.test.ts`.

@@ -5,6 +5,7 @@ import {
   QC_PENYERAHAN_MAX_LOTS_READ,
   QueryQCPenyerahanLotSchema,
   QueryQCPenyerahanSchema,
+  RequestQCPenyerahanReceiveSchema,
   RequestQCPenyerahanReverseSchema,
   RequestQCPenyerahanSchema,
   ResponseQCPenyerahanLotSchema,
@@ -48,6 +49,16 @@ test("a reversal needs the version of the document and a reason of 1 to 500 char
   expect(paths(RequestQCPenyerahanReverseSchema.safeParse({ ...request, expected_version: undefined }))).toEqual(["expected_version"]);
 });
 
+test("a receipt names each line once, also with 0, and its reason is optional (final-decision BR38)", () => {
+  const item = { item_slug: "qchi-a", received_qty: 970 };
+  const request = { expected_version: 1, idempotency_key: KEY, items: [item] };
+  const of = (extra: object) => paths(RequestQCPenyerahanReceiveSchema.safeParse({ ...request, ...extra }));
+  expect([of({}), of({ items: [{ ...item, received_qty: 0 }], reason: "Tidak datang" })]).toEqual([[], []]);
+  expect([of({ items: [] }), of({ items: [item, item] }), of({ items: [{ ...item, received_qty: -1 }] }), of({ items: [{ ...item, received_qty: 1.005 }] }), of({ reason: " " })])
+    .toEqual([["items"], ["items"], ["items.0.received_qty"], ["items.0.received_qty"], ["reason"]]);
+  for (const extra of [{ received_by: "Budi" }, { status: "RECEIVED" }]) expect(RequestQCPenyerahanReceiveSchema.safeParse({ ...request, ...extra }).success).toBe(false);
+});
+
 describe("list queries", () => {
   test("the lots filter by WAITING or RELEASE (BR13)", () => {
     expect(QueryQCPenyerahanLotSchema.parse({ page: "2", take: "50", status: "WAITING", search: " BOX " })).toEqual({ page: 2, take: 50, status: "WAITING", search: "BOX" });
@@ -63,8 +74,8 @@ describe("list queries", () => {
     for (const lots of ["", "lot-a,", "lot-a,lot-a", many(QC_PENYERAHAN_MAX_LOTS_READ + 1), "lot-a, lot-a"]) expect(QueryQCPenyerahanLotSchema.safeParse({ lots }).success).toBe(false);
   });
 
-  test("the documents filter by RECEIVED or REVERSED, not by a status of the old handover", () => {
-    expect(QueryQCPenyerahanSchema.parse({ status: "REVERSED" }).status).toBe("REVERSED");
+  test("the documents filter by a status of the Penyerahan, not by a status of the old handover", () => {
+    for (const status of ["SENT", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"] as const) expect(QueryQCPenyerahanSchema.parse({ status }).status).toBe(status);
     expect(QueryQCPenyerahanSchema.safeParse({ status: "PENDING_QC_APPROVAL" }).success).toBe(false);
   });
 });
@@ -74,7 +85,7 @@ const rm = { slug: "rm-a", code: "RM-1", name: "BOX PARFUM", uom: "PCS" };
 const lotRow = {
   slug: "lot-a", lot_code: "LOT-0012", version: 3, supplier_batch: null, incoming: { slug: "qci-a", incoming_number: "QCI-1" },
   po: { slug: "po-a", po_number: "PO-0012" }, supplier: { slug: "sup", name: "PT Box" }, rm, fg: null, destination_warehouse: warehouse,
-  status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, handed_over_qty: 0, available_qty: 982, holds: [],
+  status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, sent_qty: 0, handed_over_qty: 0, available_qty: 982, holds: [],
 };
 
 describe("responses", () => {
@@ -89,14 +100,16 @@ describe("responses", () => {
   test("a document holds its lines only on the detail (BR18)", () => {
     const document = {
       slug: "qch-a", handover_number: "QCH-202612-00001", version: 1, status: "RECEIVED", occurred_on: "2026-12-16",
-      source_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: warehouse, lot_count: 1, handed_over_by: "Sari",
+      source_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: warehouse, lot_count: 1, handed_over_by: "Sari", received_by: null, received_at: null, difference_reason: null,
       reversed_by: null, reversed_at: null, reverse_reason: null, created_at: "2026-12-16T02:00:00.000Z",
     };
     expect(paths(ResponseQCPenyerahanSchema.safeParse(document))).toEqual([]);
     const item = {
       slug: "qchi-a", lot: { slug: "lot-a", lot_code: "LOT-0012", supplier_batch: "B-77" }, incoming_slug: "qci-a",
-      po: { slug: "po-a", po_number: "PO-0012" }, rm, fg: null, qty: 982,
+      po: { slug: "po-a", po_number: "PO-0012" }, rm, fg: null, qty: 982, received_qty: null,
     };
     expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, items: [item], replayed: true }))).toEqual([]);
+    expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, status: "SENT", items: [item], can_receive: true }))).toEqual([]);
+    expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, status: "DRAFT" }))).toEqual(["status"]);
   });
 });

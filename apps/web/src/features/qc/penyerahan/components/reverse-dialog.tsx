@@ -34,7 +34,7 @@ export function ReverseDialog({ document, reverse, onClose }: ReverseDialogProps
     <>
       <Dialog open onOpenChange={(open) => { if (!open && !busy) leave.requestClose(); }}>
         <DialogContent role="alertdialog" className="sm:max-w-md" onCloseAutoFocus={returnFocus}>
-          <QCDialogHeader icon={RotateCcw} title={`Batalkan Penyerahan ${document.handover_number}?`} description={`${returnedText(document)} kembali ke Gudang QC.`} />
+          <QCDialogHeader icon={RotateCcw} title={`Batalkan Penyerahan ${document.handover_number}?`} description={document.status === "SENT" ? `${returnedText(document)} tetap di Gudang QC dan dapat diserahkan lagi.` : `${returnedText(document)} kembali ke Gudang QC.`} />
           <QCForm methods={form} onSubmit={save} className="flex flex-col gap-3">
             {uncertain && <QCCommandNotice command={command} subject="pembatalan" onCheck={() => void check()} />}
             <fieldset disabled={uncertain || busy} className="min-w-0">

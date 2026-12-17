@@ -57,9 +57,12 @@ export const PENYERAHAN_LOT_STATUS: Record<QCPenyerahanLotStatusDTO, StatusLabel
   RELEASE: LOT_QUALITY_STATUS.RELEASE,
 };
 
-// A Penyerahan posts at once, so a document is handed over or reversed (lot-release BR17, BR19).
+// A Penyerahan waits for its warehouse, and QC can take it back before and after the receipt (final-decision BR37 to BR40).
 export const PENYERAHAN_STATUS: Record<QCPenyerahanStatusDTO, StatusLabel> = {
-  RECEIVED: { label: "Diserahkan", tone: "success" },
+  SENT: { label: "Menunggu diterima gudang", tone: "warning" },
+  RECEIVED: { label: "Diterima gudang", tone: "success" },
+  REJECTED: { label: "Ditolak gudang", tone: "destructive" },
+  CANCELLED: { label: "Dibatalkan", tone: "destructive" },
   REVERSED: { label: "Dibatalkan", tone: "destructive" },
 };
 

@@ -64,7 +64,7 @@ describe("GET /qc/penyerahan", () => {
 
     test("an unknown document answers 404, and a wrong query answers 422", async () => {
         expect((await get("/qch-unknown", tokens.reader)).status).toBe(404);
-        for (const path of ["?status=HOLD", "?page=0", "?take=0", "/lots?status=REJECT", "/lots?page=0", `/lots?search=${"x".repeat(101)}`]) {
+        for (const path of ["?status=HOLD", "?status=DRAFT", "?page=0", "?take=0", "/lots?status=REJECT", "/lots?page=0", `/lots?search=${"x".repeat(101)}`]) {
             expect((await get(path, tokens.reader)).status).toBe(422);
         }
     });

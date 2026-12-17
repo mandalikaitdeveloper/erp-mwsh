@@ -16,7 +16,7 @@ flowchart TB
   decide2 -->|"GOOD"| release
   decide2 -->|"REJECT"| reject
   release -->|"sampel, pinjaman"| issue["Goods Issue"]
-  release -->|"Penyerahan, jumlah bersih"| target["Gudang RM atau FG"]
+  release -->|"Penyerahan, lalu Terima oleh gudang"| target["Gudang RM atau FG"]
   target -->|"Batalkan Penyerahan"| release
 ```
 

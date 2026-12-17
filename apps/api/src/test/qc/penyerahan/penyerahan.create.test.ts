@@ -10,7 +10,7 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { cleanupQcIncoming, jakartaDate, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState } from "../qc-flow.fixture.js";
-import { handOver, handOverBody, issueFrom, seedHeldLot, seedWaitingLot, stockOf, type WaitingLot } from "./penyerahan.fixture.js";
+import { handOverBody, issueFrom, seedHeldLot, seedWaitingLot, sendOver, stockOf, type WaitingLot } from "./penyerahan.fixture.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -30,64 +30,65 @@ const nothingSaved = async (lot: WaitingLot, before: unknown) => {
 const stateOf = async (lot: WaitingLot) => ({ lot: await lotState(lot.lotSlug), stock: await stockOf(lot) });
 
 describe("a Penyerahan to an RM warehouse", () => {
-    test("AC16: 982 leave Gudang QC and arrive in the RM warehouse at once; REJECT 3 stays", async () => {
+    test("AC16, AC46: 982 wait for the RM warehouse: they stay in Gudang QC and are reserved; REJECT 3 stays", async () => {
         const lot = await seedLotOfAc11();
-        const document = await handOver([{ lot, qty: 982 }]);
+        const document = await sendOver([{ lot, qty: 982 }]);
         expect(document).toMatchObject({
-            status: "RECEIVED", version: 1, lot_count: 1, occurred_on: jakartaDate(), source_warehouse: { slug: lot.ctx.qcWarehouse.slug },
-            destination_warehouse: { slug: lot.destination.slug, kind: "RM" }, items: [{ lot: { slug: lot.lotSlug }, qty: 982, fg: null }],
+            status: "SENT", version: 1, received_by: null, received_at: null, lot_count: 1, occurred_on: jakartaDate(), source_warehouse: { slug: lot.ctx.qcWarehouse.slug },
+            destination_warehouse: { slug: lot.destination.slug, kind: "RM" }, items: [{ lot: { slug: lot.lotSlug }, qty: 982, received_qty: null, fg: null }],
         });
         expect(document.handover_number).toMatch(/^QCH-\d{6}-00001$/);
-        expect(await stockOf(lot)).toEqual({ qc: 0, rm: 982, fg: 0 });
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 0, reject: 3, issued: 15 });
+        expect(await stockOf(lot)).toEqual({ qc: 982, rm: 0, fg: 0 });
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 982, reject: 3, issued: 15 });
         const row = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId } });
-        expect({ handed: Number(row.handed_over_qty), status: row.quality_status }).toEqual({ handed: 982, status: "RELEASE" });
+        expect({ handed: Number(row.handed_over_qty), reserved: Number(row.allocated_good_qty), status: row.quality_status }).toEqual({ handed: 0, reserved: 982, status: "RELEASE" });
 
         const saved = await prisma.qCHandover.findUniqueOrThrow({ where: { slug: document.slug }, include: { audit_events: true } });
-        const movements = await prisma.stockMovement.findMany({ where: { posting_group_id: saved.receive_posting_group_id } });
-        expect(movements).toHaveLength(2);
-        expect(saved.audit_events).toMatchObject([{ event_type: "HANDOVER_RECEIVED", posting_group_id: saved.receive_posting_group_id }]);
+        expect(saved.receive_posting_group_id).toBeNull();
+        expect(saved.audit_events).toMatchObject([{ event_type: "HANDOVER_SUBMITTED", posting_group_id: null }]);
+        // A Goods Issue cannot take the reserved goods.
+        expect(await refusal(issueFrom(lot, 1))).toMatchObject({ statusCode: 400 });
     });
 
     test("AC11, AC14: a loan lowers the limit until its return; 400 leaves 582, and 583 is refused with the line and the limit", async () => {
         const lot = await seedLotOfAc11();
         const loan = await issueFrom(lot, 10, { loan: true });
-        expect(await refusal(handOver([{ lot, qty: 973 }]))).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
+        expect(await refusal(sendOver([{ lot, qty: 973 }]))).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
         await issueService.recordReturns(loan.slug, {
             expected_version: loan.version, idempotency_key: crypto.randomUUID(),
             event_items: [{ issue_item_slug: loan.items![0]!.slug, qty: 10, expected_lot_version: (await lotState(lot.lotSlug)).version }],
         }, SYSTEM_ACTOR);
 
-        await handOver([{ lot, qty: 400 }]);
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 582 });
+        await sendOver([{ lot, qty: 400 }]);
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 982 });
         const before = await stateOf(lot);
-        expect(await refusal(handOver([{ lot, qty: 583 }]))).toMatchObject({
+        expect(await refusal(sendOver([{ lot, qty: 583 }]))).toMatchObject({
             statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "qty"], message: "Paling banyak 582 KG" }],
         });
         expect(await stateOf(lot)).toEqual(before);
-        expect((await handOver([{ lot, qty: 582 }])).handover_number).toMatch(/-00002$/);
-        expect(await stockOf(lot)).toMatchObject({ qc: 0, rm: 982 });
+        expect((await sendOver([{ lot, qty: 582 }])).handover_number).toMatch(/-00002$/);
+        expect(await stockOf(lot)).toMatchObject({ qc: 982, rm: 0 });
     });
 
     test("AB1: one line above its limit refuses the whole document, and the error names that line", async () => {
         const first = await seedWaitingLot({ qty: 100, good: 100 });
         const second = await seedWaitingLot({ qty: 50, good: 50, beside: first });
         const before = await stateOf(first);
-        expect(await refusal(handOver([{ lot: first, qty: 100 }, { lot: second, qty: 50.01 }]))).toMatchObject({ statusCode: 422, details: [{ path: ["items", 1, "qty"] }] });
+        expect(await refusal(sendOver([{ lot: first, qty: 100 }, { lot: second, qty: 50.01 }]))).toMatchObject({ statusCode: 422, details: [{ path: ["items", 1, "qty"] }] });
         await nothingSaved(first, before);
-        const document = await handOver([{ lot: first, qty: 99.5 }, { lot: second, qty: 50 }]);
+        const document = await sendOver([{ lot: first, qty: 99.5 }, { lot: second, qty: 50 }]);
         expect(document.items!.map((item) => item.qty).sort()).toEqual([50, 99.5]);
-        expect([await stockOf(first), await stockOf(second)]).toEqual([{ qc: 0.5, rm: 99.5, fg: 0 }, { qc: 0, rm: 50, fg: 0 }]);
+        expect([await stockOf(first), await stockOf(second)]).toEqual([before.stock, { qc: 50, rm: 0, fg: 0 }]);
     });
 });
 
 describe("a Penyerahan to an FG warehouse", () => {
-    test("AC17: 500 of the RM leave Gudang QC, and 500 of the paired FG arrive; the line stores that FG", async () => {
+    test("AC17: the line for an FG warehouse stores the paired FG, and a fraction is refused", async () => {
         const lot = await seedWaitingLot({ qty: 500, good: 500, fg: true });
-        expect(await refusal(handOver([{ lot, qty: 10.5 }]))).toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE", details: [{ path: ["items", 0, "qty"] }] });
-        const document = await handOver([{ lot, qty: 500 }]);
+        expect(await refusal(sendOver([{ lot, qty: 10.5 }]))).toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE", details: [{ path: ["items", 0, "qty"] }] });
+        const document = await sendOver([{ lot, qty: 500 }]);
         expect(document).toMatchObject({ destination_warehouse: { kind: "FG" }, items: [{ qty: 500, fg: { code: lot.fg!.code } }] });
-        expect(await stockOf(lot)).toEqual({ qc: 0, rm: 0, fg: 500 });
+        expect(await stockOf(lot)).toEqual({ qc: 500, rm: 0, fg: 0 });
         expect(await prisma.qCHandoverItem.findFirstOrThrow({ where: { lot_id: lot.lotId } })).toMatchObject({ fg_id: lot.fg!.id });
     });
 
@@ -95,7 +96,7 @@ describe("a Penyerahan to an FG warehouse", () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10, fg: true });
         await prisma.rawMaterial.update({ where: { id: lot.rmId }, data: { paired_fg_id: null } });
         const before = await stateOf(lot);
-        expect(await refusal(handOver([{ lot, qty: 10 }]))).toMatchObject({ statusCode: 409, code: "FG_PAIR_INVALID" });
+        expect(await refusal(sendOver([{ lot, qty: 10 }]))).toMatchObject({ statusCode: 409, code: "FG_PAIR_INVALID" });
         await nothingSaved(lot, before);
     });
 });
@@ -107,26 +108,26 @@ describe("a refused Penyerahan", () => {
         const lots = [await seedHeldLot({ qty: 10 }), await seedWaitingLot({ qty: 10 }), await seedWaitingLot({ qty: 10, reject: 10 }), direct];
         for (const lot of lots) {
             const before = await stateOf(lot);
-            expect(await refusal(handOver([{ lot, qty: 3 }]))).toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+            expect(await refusal(sendOver([{ lot, qty: 3 }]))).toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
             await nothingSaved(lot, before);
         }
     });
 
-    test("AB10: GOOD that a draft of the old handover still reserves is refused, not a database error", async () => {
+    test("AB10: GOOD that another document reserves is refused, not a database error", async () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         await prisma.qCLot.update({ where: { id: lot.lotId }, data: { allocated_good_qty: 4 } });
         const before = await stateOf(lot);
-        expect(await refusal(handOver([{ lot, qty: 7 }]))).toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "qty"], message: "Paling banyak 6 KG" }] });
+        expect(await refusal(sendOver([{ lot, qty: 7 }]))).toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "qty"], message: "Paling banyak 6 KG" }] });
         await nothingSaved(lot, before);
-        await handOver([{ lot, qty: 6 }]);
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 4 });
+        await sendOver([{ lot, qty: 6 }]);
+        expect(Number((await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId } })).allocated_good_qty)).toBe(10);
     });
 
     test("AC22: the REJECT part of a lot is never handed over", async () => {
         const lot = await seedWaitingLot({ qty: 1000, good: 997, reject: 3 });
-        await handOver([{ lot, qty: 997 }]);
-        expect(await refusal(handOver([{ lot, qty: 3 }]))).toMatchObject({ statusCode: 422, details: [{ message: expect.stringContaining("Tidak ada sisa") }] });
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 0, reject: 3 });
+        await sendOver([{ lot, qty: 997 }]);
+        expect(await refusal(sendOver([{ lot, qty: 3 }]))).toMatchObject({ statusCode: 422, details: [{ message: expect.stringContaining("Tidak ada sisa") }] });
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 997, reject: 3 });
     });
 
     test("AC15: lots of two warehouses, of two Gudang QC, or without a warehouse are refused", async () => {
@@ -136,11 +137,11 @@ describe("a refused Penyerahan", () => {
         const otherQc = await seedWaitingLot({ qty: 10, good: 10 });
         await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: otherQc.incoming.slug } }, data: { destination_warehouse_id: rm.destination.id } });
         for (const other of [fg, otherQc]) {
-            expect(await refusal(handOver([{ lot: rm, qty: 10 }, { lot: other, qty: 10 }]))).toMatchObject({ statusCode: 400, code: "QC_DESTINATION_MISMATCH" });
+            expect(await refusal(sendOver([{ lot: rm, qty: 10 }, { lot: other, qty: 10 }]))).toMatchObject({ statusCode: 400, code: "QC_DESTINATION_MISMATCH" });
         }
         await nothingSaved(rm, before);
         await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: rm.incoming.slug } }, data: { destination_warehouse_id: null, destination_kind: null } });
-        expect(await refusal(handOver([{ lot: rm, qty: 10 }]))).toMatchObject({ statusCode: 400, code: "QC_DESTINATION_MISMATCH" });
+        expect(await refusal(sendOver([{ lot: rm, qty: 10 }]))).toMatchObject({ statusCode: 400, code: "QC_DESTINATION_MISMATCH" });
         await nothingSaved(rm, before);
     });
 
@@ -149,9 +150,9 @@ describe("a refused Penyerahan", () => {
         const before = await stateOf(lot);
         const change = (data: Parameters<typeof prisma.warehouse.update>[0]["data"]) => prisma.warehouse.update({ where: { id: lot.destination.id }, data });
         await change({ deleted_at: new Date() });
-        expect(await refusal(handOver([{ lot, qty: 10 }]))).toMatchObject({ statusCode: 409, code: "WAREHOUSE_ARCHIVED" });
+        expect(await refusal(sendOver([{ lot, qty: 10 }]))).toMatchObject({ statusCode: 409, code: "WAREHOUSE_ARCHIVED" });
         await change({ deleted_at: null, stock_role: "QC_INCOMING" });
-        expect(await refusal(handOver([{ lot, qty: 10 }]))).toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
+        expect(await refusal(sendOver([{ lot, qty: 10 }]))).toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
         await nothingSaved(lot, before);
     });
 
@@ -189,7 +190,7 @@ describe("parallel and repeated requests", () => {
         const bodies = [await handOverBody([{ lot, qty: 982 }]), await handOverBody([{ lot, qty: 982 }])];
         expect(await race(lot, bodies.map((body) => () => penyerahanService.create(body, SYSTEM_ACTOR)))).toEqual(["STALE_VERSION", "saved"]);
         expect(await prisma.qCHandover.count()).toBe(1);
-        expect(await stockOf(lot)).toEqual({ qc: 0, rm: 982, fg: 0 });
+        expect(await stockOf(lot)).toEqual({ qc: 982, rm: 0, fg: 0 });
     });
 
     test("AB6: a Goods Issue and a Penyerahan of one lot never take more than its GOOD", async () => {
@@ -200,8 +201,9 @@ describe("parallel and repeated requests", () => {
             idempotency_key: crypto.randomUUID(), items: [{ ...body.items[0]!, source_condition: "GOOD" as const, qty: 8 }],
         };
         expect(await race(lot, [() => penyerahanService.create(body, SYSTEM_ACTOR), () => issueService.create(issue, SYSTEM_ACTOR)])).toEqual(["STALE_VERSION", "saved"]);
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2 });
-        expect((await stockOf(lot)).qc).toBe(2);
+        const { good_qty, allocated_good_qty } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId } });
+        // Either 8 left with the Goods Issue, or 8 of the 10 wait for the warehouse.
+        expect([[2, 0], [10, 8]]).toContainEqual([Number(good_qty), Number(allocated_good_qty)]);
     });
 
     test("AB3: the same request twice, also in parallel, gives one document; another body with its key is a conflict", async () => {
@@ -211,19 +213,8 @@ describe("parallel and repeated requests", () => {
         const replay = await penyerahanService.create(body, SYSTEM_ACTOR);
         expect(replay).toMatchObject({ replayed: true, penyerahan: { items: [{ qty: 4 }] } });
         expect(await prisma.qCHandover.count()).toBe(1);
-        expect(await stockOf(lot)).toMatchObject({ qc: 6, rm: 4 });
+        expect(await stockOf(lot)).toMatchObject({ qc: 10, rm: 0 });
         expect(await refusal(penyerahanService.create({ ...body, items: [{ ...body.items[0]!, qty: 5 }] }, SYSTEM_ACTOR))).toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
-    });
-
-    test("an FG that is deleted while the document is saved refuses it", async () => {
-        const lot = await seedWaitingLot({ qty: 10, good: 10, fg: true });
-        const body = await handOverBody([{ lot, qty: 4 }]);
-        const deleting = await holdLock(async (tx) => { await tx.finishGood.update({ where: { id: lot.fg!.id }, data: { deleted_at: new Date() } }); });
-        const running = refusal(penyerahanService.create(body, SYSTEM_ACTOR));
-        await waitForLockWaiters(1);
-        await deleting.release();
-        expect(await running).toMatchObject({ statusCode: 409, code: "FG_PAIR_INVALID" });
-        expect(await stockOf(lot)).toEqual({ qc: 10, rm: 0, fg: 0 });
     });
 
     test("AB4: a replay needs the category key too", async () => {

@@ -32,7 +32,7 @@ flowchart LR
 
 | Screen | Route | File route | Feature folder | Permission | Status |
 |---|---|---|---|---|---|
-| Penyerahan (two tabs) | `/qc/penyerahan` | `apps/web/src/app/(application)/qc/penyerahan/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | implemented (new) |
+| Penyerahan (three tabs) | `/qc/penyerahan` | `apps/web/src/app/(application)/qc/penyerahan/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | implemented (new) |
 | Penyerahan detail | `/qc/penyerahan/$slug` | `apps/web/src/app/(application)/qc/penyerahan/$slug/index.tsx` | `qc/penyerahan` | `qc:penyerahan:read` | implemented (new) |
 | Incoming detail | `/qc/incoming/$slug` | existing | `qc/incoming` | `qc:incoming:read` | implemented (delta) |
 | RM Recommendation, with its planning view | `/forecast/rm` | existing | `forecast/rm` | `forecast:rm:read` | implemented (one hint) |
@@ -41,7 +41,7 @@ flowchart LR
 
 | ID | Decision | Not chosen, and why | Rules |
 |---|---|---|---|
-| D1 | `Penyerahan` is a list report with two tabs: "Siap Diserahkan" (lots) and "Riwayat" (documents). Paged (user 2026-12-16) | Two menu items: the same task and the same users | BR13, BR18, DS-F02 |
+| D1 | `Penyerahan` is a list report with three tabs: "Siap Diserahkan" (lots), "Menunggu Diterima" (sent documents, final-decision BR37), and "Riwayat" (all documents). Paged (user 2026-12-16) | Two menu items: the same task and the same users | BR13, BR18, DS-F02 |
 | D2 | QC selects lots in the list, then enters the quantities in a dialog (user 2026-12-16). Each quantity starts with Dapat diserahkan | A page (DS-F04): more room, but one more page for a short task. Known deviation, as the count and the decision | BR15 |
 | D3 | The lots that wait for the release decision and the RELEASE lots are in one list, newest decision first. A waiting row has its own actions, and no quantity to hand over | A tab per status: the user asked for one list with both | BR13, BR14 |
 | D4 | The user never picks the warehouse. The list shows it, and the dialog repeats it in its title | A select in the dialog: it can send goods to the wrong warehouse | BR16, AB5 |
@@ -113,7 +113,7 @@ Detail floorplan: object page. The header shows the number and the status "Diser
 
 ```wireframe
 < Penyerahan @muted
-QCH-202612-00001 @primary | Diserahkan | Cetak | Batalkan Penyerahan @destructive
+QCH-202612-00001 @primary | Diterima gudang | Cetak | Batalkan Penyerahan @destructive
 Tanggal 16 Des 2026 | Gudang tujuan Kandangan | Diserahkan oleh Sari
 Lot / Item | PO | Batch | Jumlah @table
 LOT-0012 BOX PARFUM | PO-0012 | B-77 | 982 Pcs
@@ -124,7 +124,7 @@ LOT-0012 BOX PARFUM | PO-0012 | B-77 | 982 Pcs
 | Riwayat list | number, date, warehouse, number of lots, who, status; search by number, item, or PO; filter by status | `GET /api/app/qc/penyerahan` | `qc:penyerahan:read` | AC18 |
 | Detail | the lines, the date, who; after a reversal: who, when, and the reason | `GET /api/app/qc/penyerahan/:slug` | same | AC18, AC19 |
 | Cetak | number, date, both warehouses, lines, signature boxes QC and Penerima. A reversed document has the watermark "DIBATALKAN" | document print | same | AC18 |
-| Batalkan Penyerahan | dialog "Batalkan Penyerahan QCH-202612-00001?" with a required reason: "982 Pcs kembali ke Gudang QC." | `POST /api/app/qc/penyerahan/:slug/reverse` | `qc:penyerahan:reverse` | AC19, AC20 |
+| Batalkan Penyerahan | dialog "Batalkan Penyerahan QCH-202612-00001?" with a required reason: "982 Pcs kembali ke Gudang QC.", or before the receipt "982 Pcs tetap di Gudang QC dan dapat diserahkan lagi." | `POST /api/app/qc/penyerahan/:slug/reverse` | `qc:penyerahan:reverse` | AC19, AC20 |
 
 ### Cetak Label QC dialog
 
@@ -155,7 +155,7 @@ The print window must use the paper size of the label printer, scale 100%, and n
 | Action (permission) | RM or FG warehouse staff | QC staff | Kepala QC | QC reader |
 |---|---|---|---|---|
 | Print Laporan Kualitas, Label QC (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
-| See both tabs and the detail, print a `Penyerahan` (`qc:penyerahan:read` + PO category `read`) | allow | allow | allow | allow |
+| See the tabs and the detail, print a `Penyerahan` (`qc:penyerahan:read` + PO category `read`) | allow | allow | allow | allow |
 | Serahkan (`qc:penyerahan:submit` + PO category `read`) | deny | allow | allow | deny |
 | Batalkan Penyerahan (`qc:penyerahan:reverse` + PO category `read`) | deny | deny | allow | deny |
 | Unggah BA (`qc:incoming:decide` + PO category `read`) | deny | allow | allow | deny |

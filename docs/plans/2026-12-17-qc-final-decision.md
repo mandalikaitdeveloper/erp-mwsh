@@ -102,6 +102,7 @@ One session writes every track in order, on one branch. No parallel writer.
 | verify | T16 | claude:opus-5-5 | 1dee76e69 | `test:migration` on PostgreSQL 17 | 1 | 662 pass, 1 known fail (QA Q4); no lesson |
 | build | after T19 | claude:opus-5-5 | 1dee76e69 → b7b54bfa2 | QC tests per change | 0 | direct changes that the user asked for during the local trial; BR26–BR35 in the module README |
 | build | BR36 | claude:opus-5-5 | b7b54bfa2 → the commit of this row | three gates, API QC tests, web QC tests, parity | 0 | the release key; no model review after ca4d8ff82, no browser run, no QA rows |
+| build | BR37–BR40 | claude:opus-5-5 | 6259d4857 → the commit of this row | three gates, API QC tests, `test:ui`, the new migration test, parity | 0 | the warehouse accepts a Penyerahan; no model review, no browser run, no QA rows; no lesson |
 
 The reviewer question, the doc review, and the browser question were covered by the waiver of the user. The final report names them.
 Lessons: L570, L571.

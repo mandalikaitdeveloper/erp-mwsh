@@ -85,7 +85,7 @@ export async function assertQcWarehouse(tx: QCClient, warehouseId: string): Prom
     }
 }
 
-const LOT_COLUMNS = ["good", "hold", "reject", "issued", "loan", "handed_over"] as const;
+const LOT_COLUMNS = ["good", "hold", "reject", "issued", "loan", "handed_over", "allocated"] as const;
 export type LotChange = { lotId: string } & Partial<Record<(typeof LOT_COLUMNS)[number], Prisma.Decimal>>;
 
 /**
@@ -97,18 +97,18 @@ export type LotChange = { lotId: string } & Partial<Record<(typeof LOT_COLUMNS)[
 export async function applyLotChanges(tx: QCClient, changes: readonly LotChange[]): Promise<void> {
     const totals = new Map<string, Record<(typeof LOT_COLUMNS)[number], Prisma.Decimal>>();
     for (const change of changes) {
-        const total = totals.get(change.lotId) ?? { good: ZERO, hold: ZERO, reject: ZERO, issued: ZERO, loan: ZERO, handed_over: ZERO };
+        const total = totals.get(change.lotId) ?? { good: ZERO, hold: ZERO, reject: ZERO, issued: ZERO, loan: ZERO, handed_over: ZERO, allocated: ZERO };
         for (const column of LOT_COLUMNS) total[column] = total[column].plus(change[column] ?? ZERO);
         totals.set(change.lotId, total);
     }
     const rows = [...totals].map(([lotId, total]) => Prisma.sql`(${lotId}::uuid, ${total.good.toFixed(2)}::numeric,
         ${total.hold.toFixed(2)}::numeric, ${total.reject.toFixed(2)}::numeric,
-        ${total.issued.toFixed(2)}::numeric, ${total.loan.toFixed(2)}::numeric, ${total.handed_over.toFixed(2)}::numeric)`);
+        ${total.issued.toFixed(2)}::numeric, ${total.loan.toFixed(2)}::numeric, ${total.handed_over.toFixed(2)}::numeric, ${total.allocated.toFixed(2)}::numeric)`);
     await tx.$executeRaw`
         UPDATE qc_lots AS lot
         SET good_qty = lot.good_qty + change.good, hold_qty = lot.hold_qty + change.hold, reject_qty = lot.reject_qty + change.reject,
             issued_permanent_qty = lot.issued_permanent_qty + change.issued, loan_outstanding_qty = lot.loan_outstanding_qty + change.loan,
-            handed_over_qty = lot.handed_over_qty + change.handed_over,
+            handed_over_qty = lot.handed_over_qty + change.handed_over, allocated_good_qty = lot.allocated_good_qty + change.allocated,
             quality_status = CASE
                 WHEN lot.quality_status IN ('HOLD', 'REJECT') THEN lot.quality_status
                 WHEN lot.accepted_qty > lot.hold_qty + change.hold + lot.reject_qty + change.reject AND EXISTS (
@@ -118,7 +118,7 @@ export async function applyLotChanges(tx: QCClient, changes: readonly LotChange[
                 ) THEN 'RELEASE'::"QCLotQualityStatus"
             END,
             version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
-        FROM (VALUES ${Prisma.join(rows)}) AS change(id, good, hold, reject, issued, loan, handed_over)
+        FROM (VALUES ${Prisma.join(rows)}) AS change(id, good, hold, reject, issued, loan, handed_over, allocated)
         WHERE lot.id = change.id
     `;
 }

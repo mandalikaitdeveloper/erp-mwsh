@@ -19,7 +19,7 @@ The count, the decision, HOLD, the BA HOLD, and the samples belong to [lot-inspe
 - Who: QC staff, the RM and FG warehouse staff, and the planner who reads the RM stock.
 - Outcome: only checked goods reach the RM or FG warehouse, with the net quantity. QC prints its documents from the lot.
 - Success signal: AC1–AC29 pass. No stock of a new incoming reaches RM or FG without a `Penyerahan`.
-- Non-goals: an exit for REJECT goods (return to the supplier, disposal), an approval by the receiver, a label printer
+- Non-goals: an exit for REJECT goods (return to the supplier, disposal), a label printer
   connection, and the items of `staging` (PO and QC on items).
 - Affected data: stock of `QC_INCOMING` warehouses, the lots, the dormant handover tables, the forecast column "Di QC".
 
@@ -91,6 +91,7 @@ Decision: this feature goes live together with the quality slice of S2 (W4, user
 | QC staff, QC reader | Print the Laporan Kualitas and the Label QC | `qc:incoming:read` and the PO category `read` key | PO categories of the role | implemented |
 | QC staff, warehouse staff | See the `Penyerahan` list and its history, and print a `Penyerahan` | `qc:penyerahan:read` and the PO category `read` key | PO categories of the role | implemented (new key) |
 | QC staff | Hand over | `qc:penyerahan:submit` and the PO category `read` key | PO categories of the role | implemented (new key) |
+| Warehouse staff | Receive a `Penyerahan` | `qc:penyerahan:receive` and access to the destination warehouse (final-decision BR39) | their warehouses | implemented (new key) |
 | Kepala QC | Reverse a `Penyerahan` | `qc:penyerahan:reverse` and the PO category `read` key | PO categories of the role | implemented (new key) |
 | QC staff | Upload the BA from the `Penyerahan` list | as S2 BR52 | as S2 | implemented |
 
@@ -130,14 +131,14 @@ Out of scope: `Problem and impact` → Non-goals.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR12 | Dapat diserahkan = GOOD of the decisions − Goods Issues and samples − open loans − earlier `Penyerahan`. A returned loan is GOOD again | user 2026-12-16 ("hasil total yang sudah dikurangi dll"); loan: user 2026-12-16 (A6), as a direct lot today | service | implemented |
+| BR12 | Dapat diserahkan = GOOD of the decisions − Goods Issues and samples − open loans − earlier `Penyerahan`, also one that waits for its warehouse. A returned loan is GOOD again | user 2026-12-16 ("hasil total yang sudah dikurangi dll"); loan: user 2026-12-16 (A6), as a direct lot today | service | implemented |
 | BR13 | A lot of the final decision goes out by itself since 2026-12-17 (final-decision BR19). The `Penyerahan` list shows every lot that waits for the release decision ("Menunggu keputusan rilis", final-decision BR36), and every RELEASE lot with Dapat diserahkan above 0. It shows the status and the quantities, and it filters by status | user 2026-12-16 ("daftar penyerahan hold dan release") | service, page | implemented |
 | BR14 | A HOLD lot cannot be handed over. Its row offers the BA HOLD to download and to upload (S2 BR51, BR52), and Kepala QC gets "Putuskan", which opens the open step of the lot in its Incoming. Every row has "Laporan" with the Laporan Kualitas and the Laporan Kuantitas | user 2026-12-16 ("kalo hold ada upload berita acara") | service, page | implemented |
 | BR15 | The final decision makes its own `Penyerahan` since 2026-12-17 (final-decision BR19). A `Penyerahan` goes to one warehouse and takes one or more RELEASE lots. Each quantity is above 0 and at most Dapat diserahkan. A part of a lot is allowed | user 2026-12-16 ("hanya bisa menyerahkan ke dua gudang") | service, form | implemented |
 | BR16 | The warehouse is the destination of the lot from its shipment: an RM warehouse, or an FG warehouse for a Kertas Tester with a paired FG | arrival-document BR12–BR14; user 2026-12-16 (A7) | service | implemented |
-| BR17 | The save moves the stock at once, without an approval by the receiver. For an FG warehouse, the RM leaves Gudang QC, and the same whole number of the paired FG arrives | user 2026-12-16 (A8; `staging` BR40); handover-to-fg BR5–BR7 | service | implemented |
+| BR17 | Since 2026-12-17 the stock moves when the warehouse receives the goods (final-decision BR37–BR39). For an FG warehouse, the RM leaves Gudang QC, and the same whole number of the paired FG arrives | user 2026-12-16 (A8; `staging` BR40); handover-to-fg BR5–BR7 | service | implemented |
 | BR18 | Each `Penyerahan` has a number and a print with the signature boxes QC and Penerima. The history lists every document | user 2026-12-16 (A8) | service, print | implemented |
-| BR19 | Kepala QC can reverse a `Penyerahan` once, with a reason. It is refused when the warehouse no longer holds the quantity | handover-to-fg BR8; user 2026-12-16 (A9) | service | implemented |
+| BR19 | Kepala QC can reverse a `Penyerahan` once, with a reason, before or after its receipt (final-decision BR40). After the receipt it is refused when the warehouse no longer holds the quantity | handover-to-fg BR8; user 2026-12-16 (A9) | service | implemented |
 | BR20 | While a lot has a `Penyerahan` that is not reversed, its count and its decisions cannot be corrected | `staging` BR45; user 2026-12-16 (A9) | service | implemented |
 
 ## Acceptance criteria
@@ -161,8 +162,8 @@ The lot of S2 AC42 is BOX PARFUM, 1.000 Pcs, n unit 80, Ac 7, Re 8.
 | AC13 | BR14 | Given a HOLD lot, then its row has no "Serahkan", and QC can download and upload its BA there. A direct request with this lot is refused | Penyerahan | API test + FE UI test |
 | AC14 | BR15 | Given the lot of AC11, when QC hands over 400, then 582 is left. A quantity of 583 is then refused, and nothing is saved | Penyerahan | API test + FE UI test |
 | AC15 | BR15, BR16 | Given one lot for an RM warehouse and one for an FG warehouse, when QC selects both for one `Penyerahan`, then it is refused with a message | Penyerahan | API test + FE UI test |
-| AC16 | BR17 | Given the lot of AC11, when QC hands over 982, then Gudang QC holds GOOD 0 and REJECT 3, and the RM warehouse holds 982 | Penyerahan | API test |
-| AC17 | BR16, BR17 | Given a Kertas Tester lot with GOOD 500 and an FG destination, when QC hands over 500, then Gudang QC loses 500 RM, and the FG warehouse gets 500 of the paired FG. A quantity of 10,5 is refused | Penyerahan | API test |
+| AC16 | BR17 | Given the lot of AC11, when QC hands over 982 and the warehouse receives it, then Gudang QC holds GOOD 0 and REJECT 3, and the RM warehouse holds 982 | Penyerahan | API test |
+| AC17 | BR16, BR17 | Given a Kertas Tester lot with GOOD 500 and an FG destination, when QC hands over 500 and the warehouse receives it, then Gudang QC loses 500 RM, and the FG warehouse gets 500 of the paired FG. A quantity of 10,5 is refused | Penyerahan | API test |
 | AC18 | BR18 | Given the document of AC16, then its print shows the number, the date, the lot, 982, the warehouse, and the boxes QC and Penerima | Penyerahan | FE UI test + QA black box |
 | AC19 | BR19 | Given the document of AC16, when Kepala QC reverses it with a reason, then Gudang QC holds GOOD 982 and the RM warehouse 0. A second reversal is refused | Penyerahan | API test |
 | AC20 | BR19 | Given the document of AC16 and an RM warehouse that holds 900 now, when Kepala QC reverses it, then it is refused, and no stock moves | Penyerahan | API test |
@@ -251,7 +252,7 @@ Confirmed by the user on 2026-12-16 (proposed as assumptions, A2 and A5 changed)
 - A5: the label also shows the lot code, and its date is the decision date. The size is 2,5 × 2,5 cm → BR10
 - A6: a returned loan is GOOD again without a new check → BR12
 - A7: the warehouse comes from the shipment. `Terima Fisik` asks for it only when it is missing or refused (user 2026-12-17). The `Penyerahan` cannot change it → BR16
-- A8: QC hands over in one step; the receiver signs the print → BR17, BR18
+- A8: QC hands over in one step; the receiver signs the print → BR17, BR18. Replaced on 2026-12-17: the warehouse receives the goods in the system (final-decision BR37)
 - A9: only Kepala QC reverses a `Penyerahan`, once. Corrections wait for that reversal → BR19, BR20
 
 ### Session 2026-12-16 (design)

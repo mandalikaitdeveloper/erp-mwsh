@@ -224,6 +224,10 @@
       "value": "1"
     },
     {
+      "key": "qc_penyerahan_item_slug",
+      "value": ""
+    },
+    {
       "key": "anchor_group_id",
       "value": "1"
     },
@@ -20907,7 +20911,7 @@
                     "penyerahan"
                   ]
                 },
-                "description": "Moves GOOD of 1-50 RELEASE lots from Gudang QC to their RM or FG warehouse at once (lot-release BR12, BR14-BR17). The body is strict: a warehouse, a date, or a net quantity answers 422. Requires qc:penyerahan:submit and the category read key of each lot. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_DESTINATION_MISMATCH, WAREHOUSE_STOCK_ROLE_INVALID; 403; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, FG_PAIR_INVALID, WAREHOUSE_ARCHIVED, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (above Dapat diserahkan), QC_FG_QTY_NOT_WHOLE.",
+                "description": "Sends GOOD of 1-50 RELEASE lots to their RM or FG warehouse (lot-release BR12, BR14-BR17). The document is SENT and the goods are reserved in Gudang QC until the warehouse receives them (final-decision BR37). The body is strict: a warehouse, a date, or a net quantity answers 422. Requires qc:penyerahan:submit and the category read key of each lot. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_DESTINATION_MISMATCH, WAREHOUSE_STOCK_ROLE_INVALID; 403; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, FG_PAIR_INVALID, WAREHOUSE_ARCHIVED, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (above Dapat diserahkan), QC_FG_QTY_NOT_WHOLE.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"qty\": 1\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -20925,6 +20929,64 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_penyerahan_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_penyerahan_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_penyerahan_item_slug\", d.items[0].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Receive Penyerahan (Terima)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/{{qc_penyerahan_slug}}/receive",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    "{{qc_penyerahan_slug}}",
+                    "receive"
+                  ]
+                },
+                "description": "The destination warehouse receives a SENT document once (final-decision BR37-BR39). The received quantity moves from Gudang QC; a difference needs a reason and is free in Gudang QC again; 0 on every line gives REJECTED without a posting. Requires qc:penyerahan:receive and access to the destination warehouse; the sender and the person who released a lot cannot receive it. 200 (new or replay); 400 QC_STATE_INVALID, WAREHOUSE_STOCK_ROLE_INVALID; 403; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, QC_RECEIVER_INVALID, FG_PAIR_INVALID, WAREHOUSE_ARCHIVED, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR, QC_FG_QTY_NOT_WHOLE.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_penyerahan_version}},\n  \"items\": [\n    {\n      \"item_slug\": \"{{qc_penyerahan_item_slug}}\",\n      \"received_qty\": 1\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
                       "const d = pm.response.json().data;",
                       "pm.collectionVariables.set(\"qc_penyerahan_slug\", d.slug);",
                       "pm.collectionVariables.set(\"qc_penyerahan_version\", String(d.version));"
@@ -20964,7 +21026,7 @@
                     "reverse"
                   ]
                 },
-                "description": "Moves the stock back to Gudang QC, once and with a reason (lot-release BR19). Requires qc:penyerahan:reverse and the category read key of each lot. 200 (new or replay); 400 QC_STATE_INVALID (reversed before), STOCK_INSUFFICIENT (the warehouse holds less now); 403; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT; 422.",
+                "description": "Takes a document back, once and with a reason (lot-release BR19). Before the receipt it only frees the goods (CANCELLED, final-decision BR40); after it, the received quantity goes back to Gudang QC (REVERSED). Requires qc:penyerahan:reverse and the category read key of each lot. 200 (new or replay); 400 QC_STATE_INVALID (reversed before), STOCK_INSUFFICIENT (the warehouse holds less now); 403; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT; 422.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_penyerahan_version}},\n  \"reason\": \"Salah gudang\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",

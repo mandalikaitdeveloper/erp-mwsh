@@ -24,7 +24,7 @@ function lotBalances(lot: Lot): [string, number][] {
     ["GOOD bebas", lot.free_good_qty],
     [inQc ? "ISSUE di Gudang Issue QC" : "ISSUE", lot.reject_qty],
     ...(inQc ? [["Dapat diserahkan", lot.available_qty], ["Sudah diserahkan", lot.handed_over_qty]] satisfies [string, number][] : []),
-    ["Teralokasi", lot.allocated_good_qty],
+    ["Menunggu diterima gudang", lot.allocated_good_qty],
     ["Pemakaian", lot.permanent_issue_qty],
     ["Pinjaman", lot.outstanding_loan_qty],
   ];

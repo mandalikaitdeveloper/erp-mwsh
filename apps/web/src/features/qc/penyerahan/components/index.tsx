@@ -46,7 +46,7 @@ function ScopedPenyerahanPage({ search, onSearch }: PenyerahanPageProps) {
   return (
     <BaUploadProvider upload={upload}>
     <div className="flex w-full flex-col gap-5">
-      <QCPageHeader title="Penyerahan" subtitle="Lot yang di-hold atau selesai dicek menunggu keputusan rilis Kepala QC. Sesudah dirilis, barang keluar dari Gudang QC." />
+      <QCPageHeader title="Penyerahan" subtitle="Lot yang di-hold atau selesai dicek menunggu keputusan rilis Kepala QC. Sesudah dirilis, barang menunggu diterima gudang tujuan. Stok pindah saat gudang menekan Terima." />
       {unsure && !dialog && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <HandOverNotice create={create} />
@@ -58,6 +58,7 @@ function ScopedPenyerahanPage({ search, onSearch }: PenyerahanPageProps) {
       <Tabs value={search.tab} onValueChange={(tab) => onSearch(parsePenyerahanSearch({ tab, take: search.take }))} className="gap-5">
         <TabsList>
           <TabsTrigger value="ready">Siap Diserahkan</TabsTrigger>
+          <TabsTrigger value="waiting">Menunggu Diterima</TabsTrigger>
           <TabsTrigger value="history">Riwayat</TabsTrigger>
         </TabsList>
         <TabsContent value={search.tab} className="flex flex-col gap-5">

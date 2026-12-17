@@ -23,7 +23,7 @@ rules stay, except the rows of "Rules that this change replaces".
 - Problem: a closed or reloaded form loses its entries.
 - Who: QC staff, the warehouse that waits for the goods, and Purchasing, which reads the shortage.
 - Outcome: one lot goes from receipt to the destination warehouse in three short forms, with a document per outcome.
-- Success signal: AC1–AC45 pass.
+- Success signal: AC1–AC50 pass.
 - Non-goals: a claim to the supplier for a sample, an approval by the receiver, and a draft that moves to another device.
 - Affected data: counts, decisions, attachments, Goods Issues, `Penyerahan`, and stock of Gudang QC and the destination.
 
@@ -62,10 +62,11 @@ Weak points (told to the user):
 | QC staff | Save a quality check | `qc:incoming:decide` + PO category `read` key | PO categories of the role | implemented |
 | Kepala QC, or another holder of the key | Save the final decision of a lot; release a held lot without a new check; reject a whole lot (BR36) | `qc:incoming:release` + PO category `read` key. The key needs `qc:incoming:read`, `count`, and `decide` | PO categories of the role | implemented |
 | Kepala QC | Add samples to the final decision | also `qc:issue:write` | as above | implemented |
+| Warehouse staff | See the `Penyerahan` of their own warehouse, and receive it (BR37–BR39) | `qc:penyerahan:receive`, which needs `qc:penyerahan:read`, and access to the destination warehouse. No PO category key | their warehouses | implemented |
 | QC reader | Print the reports and the BA | `qc:incoming:read` + PO category `read` key | as above | implemented |
 
-One new key, `qc:incoming:release`. No role gets it by itself: an administrator gives it to the position of Kepala QC before the release, else
-only a system account can release a lot. The final decision moves the goods without `qc:penyerahan:submit`, because the transfer is part of the decision.
+Two new keys, `qc:incoming:release` and `qc:penyerahan:receive`. No role gets them by itself: an administrator gives the first to Kepala QC and the
+second to the warehouse staff before the release, else only a system account can do that step. The final decision sends the goods without `qc:penyerahan:submit`, because the transfer is part of the decision.
 
 ## Business rules
 
@@ -107,6 +108,12 @@ only a system account can release a lot. The final decision moves the goods with
 | BR34 | A held lot has the button "Tindak Lanjut Hold" in its step, beside "Unduh BA". It offers "Cek lagi", Release, and, for quality only, "Tolak seluruh lot". Only "Cek lagi" opens the next check. That check can end in Cek ulang, Hold, or Release. In Cek Kualitas it takes a new sample, and its result replaces the Hold; the two are not added up. A held lot is not in the list of the lots to check | user 2026-12-17 ("kalo hold yaudah di hold"; "kalo statusnya dihold yaudah outputnya BA aja"; "ok" to the proposed flow); replace, not add: agent | service, form, page | implemented |
 | BR35 | A Release that follows a Hold without a new result needs a typed reason: every quality Release without a new sample, and a count Release with the counted quantity of the Hold. The follow-up of a quantity Hold sends the boxes of that Hold again | user 2026-12-17 ("kalo hold yaudah di hold"; "kalo statusnya dihold yaudah outputnya BA aja"; "ok" to the proposed flow) | service, form | implemented |
 | BR36 | Every lot waits for the release decision of Kepala QC. "Release" in a check only ends that check. Only a holder of `qc:incoming:release` saves the final decision, releases a held lot without a new result, or rejects the whole lot. A lot waits from a Hold of either check, or from the Release of both, until that decision. The status is "Menunggu keputusan rilis" | user 2026-12-17 ("menunggu keputusan rilis hanya bisa diupdate oleh kepala qc atau orang yang memiliki hak aksesnya"; "semua harusnya menunggu kepala qc") | route, service, form | implemented |
+| BR37 | A `Penyerahan` waits for its warehouse: "Menunggu diterima gudang". Until the receipt the goods stay GOOD in Gudang QC and are reserved. A Goods Issue or a second `Penyerahan` cannot take them | user 2026-12-17 ("iya 1 kerjakan dulu") | service, page | implemented |
+| BR38 | The warehouse types what arrived of each lot, from 0 to the sent quantity, and presses "Terima". Only then the received quantity moves. A difference needs a reason, and it is free GOOD in Gudang QC again. When nothing arrived, the document is "Ditolak gudang" and no stock moves | user 2026-12-17 | service, form | implemented |
+| BR39 | Only a holder of `qc:penyerahan:receive` with access to the destination warehouse receives. The person who sent the goods or released one of the lots cannot, also with a system account | user 2026-12-17; warehouse transfer, the checker of a receipt | route, service | implemented |
+| BR40 | "Batalkan Penyerahan" also works before the receipt. It then only frees the goods. After the receipt it takes back the received quantity | user 2026-12-17; S3 BR19 | service | implemented |
+
+Example for BR38: QC sends 997 and 970 arrive. The warehouse gets 970, and 27 wait in "Siap Diserahkan" again.
 
 Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Total Good is 970 and Total Reject is 30. Together they are 1.000.
 `Good − Total Reject` would subtract the 15 rejected units twice, because Good is already without them.
@@ -121,6 +128,7 @@ Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Tota
 | S2 BR45 | The photo is optional (BR10) |
 | S2 BR54, BR55 | The samples move from the quality check to the final decision (BR16) |
 | S3 BR7, BR8 | The SPK goes away (BR25) |
+| S3 BR17, BR19 | The stock moves at the receipt, not at the save. A reversal also works before the receipt (BR37–BR40) |
 | S3 BR13, BR15 | A lot of the new flow goes out with its final decision. The `Penyerahan` screen keeps the history, the reversal, and lots without a destination |
 | arrival-document BR3, BR4 | Terima Fisik needs the Packing List file and the Surat Jalan (BR24) |
 | S2 ui.md D5 | "Buang perubahan?" goes away, because the entries stay (BR21) |
@@ -148,7 +156,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC15 | BR15 | Given AC14, then Card 1 shows Good 995, Reject kuantitas 2, and Reject kualitas 3, without an input | Keputusan Akhir | FE UI test |
 | AC16 | BR16, BR17 | Given samples QC 5, Prodev 10, and one more line of 2, then Total Good is 978 and Total Reject is 22 | Keputusan Akhir | shared test, FE UI test |
 | AC17 | BR18 | Given samples of 996, then the save is refused with "Paling banyak 995 Pcs" | Keputusan Akhir | API test, FE UI test |
-| AC18 | BR19 | Given AC16 is saved, then Gudang RM holds 978, Gudang QC holds REJECT 3 and GOOD 0, and one `Penyerahan` of 978 and three Goods Issues exist | Keputusan Akhir | API test |
+| AC18 | BR19 | Given AC16 is saved, then Gudang QC holds REJECT 3 and GOOD 978 that waits for Gudang RM, and one `Penyerahan` of 978 and three Goods Issues exist | Keputusan Akhir | API test |
 | AC19 | BR19 | Given a destination that is archived, when QC saves AC16, then it is refused and no stock moves | Keputusan Akhir | API test |
 | AC20 | BR19 | Given samples of 995, then the save makes no `Penyerahan` | Keputusan Akhir | API test |
 | AC21 | BR20 | Given AC18, then "Tindak Lanjut REJECT" of the PO shows 3, not 22 | PO detail | API test |
@@ -176,8 +184,13 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC43 | BR7, BR13, BR35 | Given AC2 or 9 rejects of 80, when QC presses Hold, then the dialog closes and the row shows "Hold", "Unduh BA", and "Tindak Lanjut Hold". A Release there without a reason is refused; with one it is saved without a BA file | Cek Kuantitas, Cek Kualitas | API test, FE UI test |
 | AC44 | BR34 | Given a quality Hold with 9 rejects, when QC starts "Cek lagi" and releases with 2, then the final decision has Reject kualitas 2, not 11. A quantity Hold takes a new Cek ulang, Hold, or Release in "Cek 2" | Cek Kuantitas, Cek Kualitas | API test, FE UI test |
 | AC45 | BR36 | Given a held lot, or a lot that both checks released, then Penyerahan shows it with "Menunggu keputusan rilis". Kepala QC presses "Putuskan" and gets the dialog of that step. QC staff without the key has no "Putuskan" and no "Keputusan Akhir", and can start "Cek lagi" | Penyerahan, Incoming | API test, FE UI test |
+| AC46 | BR37, BR38 | Given 978 sent to Gudang RM, then Gudang RM holds 0 and the document waits. When the warehouse presses "Terima" with 978, then Gudang RM holds 978, Gudang QC holds GOOD 0, and the document names the receiver | Penyerahan | API test, FE UI test |
+| AC47 | BR38 | Given 997 sent, when the warehouse types 970 without a reason, then it is refused. With a reason Gudang RM gets 970, and "Siap Diserahkan" shows the lot with 27 | Penyerahan | API test, FE UI test |
+| AC48 | BR38 | Given 10 sent, when the warehouse types 0 with a reason, then the document is "Ditolak gudang", no stock moves, and QC can send 10 again | Penyerahan | API test, FE UI test |
+| AC49 | BR40 | Given a document that waits, when Kepala QC reverses it, then it is "Dibatalkan", the goods are free, and the warehouse cannot receive it | Penyerahan | API test, FE UI test |
+| AC50 | BR37 | Given a document that waits, when QC corrects the decision of its lot, then it is refused with the number of the document | Incoming | API test |
 
-QA scope: report needed: black box AC1–AC45, white box BR1–BR36.
+QA scope: report needed: black box AC1–AC50, white box BR1–BR40.
 
 ## Abuse cases
 
@@ -195,6 +208,9 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR36.
 | AB10 | Own number of opened boxes | A direct request opens 5 or 7 of 21 boxes, also with a typed reason | 422; no count | BR1 | API test | implemented |
 | AB11 | Replay with another file | The key of a saved receive comes again with a file of another type | 409 `IDEMPOTENCY_CONFLICT` | S11, BR24 | API test | implemented |
 | AB12 | Release without Kepala QC | An account with `qc:incoming:decide` and `count` only sends a final decision, a Release of a held lot, or "Tolak seluruh lot" | 403; nothing is stored | S01, BR36 | API test | implemented |
+| AB13 | Own goods | The person who released the lot or sent the document receives it | 409 `QC_RECEIVER_INVALID`; no stock moves | S14, BR39 | API test | implemented |
+| AB14 | Another warehouse | Staff of another warehouse open, list, or receive the document | 403 on the detail, not listed, 404 on the receipt | S05, BR39 | API test | implemented |
+| AB15 | Double receipt | Two receipts, or a receipt and a reversal, at the same time; the same request twice | One posting; the other is refused or replays | S11, D14 | API test | implemented |
 
 ## SOP decisions
 
@@ -203,10 +219,11 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR36.
 | Outcomes | New values on the count and on the decision result, not new tables. The history, the BA, and the correction then work as they do | A08 |
 | Final decision | Its own endpoint. The decision endpoint keeps the checks and the rejection of a whole lot | S10 |
 | Transfer | The posting of `Penyerahan` moves to `qc/internal/`, and both services call it | A04 |
+| Waiting goods | `allocated_good_qty` of the lot reserves them, and no new stock place. So every balance and the forecast column "Di QC" stay correct | D13 |
 | Limit of 3 | Counted under the lot lock, from the stored checks that are not corrected | D14 |
 | Entries that stay | IndexedDB in the browser, per account, lot, and form. It can hold photos; `localStorage` cannot. No token or key goes in it | FS02 |
 | Boxes of the Packing List | Their own table and an optional request field. An old client and a replay of an old request keep working | S11 |
-| Undo | Reverse the `Penyerahan` and the samples, then correct the final decision, as today | S3 BR20 |
+| Undo | Reverse the `Penyerahan`, received or not, and the samples, then correct the final decision, as today | S3 BR20 |
 
 ## Coverage
 
@@ -215,16 +232,16 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR36.
 | C1 | Problem and outcome | Clear | user 2026-12-17 |
 | C2 | Actors, permissions, scope | Clear | S2 and S3 keys |
 | C3 | Scope and non-goals | Clear | user 2026-12-17 |
-| C4 | Rules and examples | Clear | BR1–BR36, AC1–AC45 |
+| C4 | Rules and examples | Clear | BR1–BR40, AC1–AC50 |
 | C5 | Data, lifecycle, delete strategy | Clear | nothing is deleted; a correction reverses |
 | C6 | States and transitions | Clear | [flow.md](flow.md) |
 | C7 | UX flow and list mode | Clear | dialogs (S2 D1); no new list |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB12 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB15 |
 | C9 | Integrations and background work | N/A | none |
 | C10 | Non-functional, privacy, compliance | Clear | entries stay on the device only (BR21) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | S2 and S3 terms |
-| C13 | Completion signal | Clear | AC1–AC45 |
+| C13 | Completion signal | Clear | AC1–AC50 |
 
 ## Clarifications
 
@@ -247,6 +264,8 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR36.
 - Q: Is the SPK still needed? → A: no, because QC does both checks in the form. It replaces S3 BR7 (user)
 - Q: Must the signed BA be uploaded before a held lot goes on? → A: no. Hold ends the check with its BA as the output, and the follow-up is its own step. It replaces DEC29 of 2026-12-16 (user)
 - Q: Do only held lots wait for Kepala QC, or every lot? → A: first "hanya untuk lot hold", then "semua harusnya menunggu kepala qc" (user). The last answer applies (BR36)
+- Q: May the goods move without the warehouse? → A: no. The warehouse accepts them first, with the quantity that arrived (user)
+- ASSUMPTION: the warehouse gets no notification yet. It opens the tab "Menunggu Diterima" (agent, told to the user).
 - ASSUMPTION: a lot without box lines needs its boxes typed once in Cek Kuantitas (agent, told to the user).
 - ASSUMPTION: an item with two supplier batches has two lots, and each lot has its own number of boxes to open (agent).
 - ASSUMPTION: an item without boxes is not skipped silently; it needs "Item ini tidak datang" (agent, told to the user).

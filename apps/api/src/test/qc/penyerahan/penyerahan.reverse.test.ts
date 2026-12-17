@@ -32,13 +32,13 @@ describe("Batalkan Penyerahan", () => {
         await issueFrom(lot, 15);
         const document = await handOver([{ lot, qty: 982 }]);
         const { penyerahan } = await penyerahanService.reverse(document.slug, reversal(document), SYSTEM_ACTOR);
-        expect(penyerahan).toMatchObject({ status: "REVERSED", version: 2, reversed_by: SYSTEM_ACTOR.email, reverse_reason: "Salah gudang", items: [{ qty: 982 }] });
+        expect(penyerahan).toMatchObject({ status: "REVERSED", version: 3, reversed_by: SYSTEM_ACTOR.email, reverse_reason: "Salah gudang", items: [{ qty: 982 }] });
         expect(await stockOf(lot)).toEqual({ qc: 982, rm: 0, fg: 0 });
         expect(await lotState(lot.lotSlug)).toMatchObject({ good: 982, reject: 3, issued: 15 });
         expect(await handedOver(lot)).toBe(0);
         const saved = await prisma.qCHandover.findUniqueOrThrow({ where: { slug: document.slug }, include: { audit_events: { orderBy: { created_at: "asc" } } } });
         expect(saved.audit_events.map((event) => [event.event_type, event.posting_group_id])).toEqual([
-            ["HANDOVER_RECEIVED", saved.receive_posting_group_id], ["HANDOVER_REVERSED", saved.reverse_posting_group_id],
+            ["HANDOVER_SUBMITTED", null], ["HANDOVER_RECEIVED", saved.receive_posting_group_id], ["HANDOVER_REVERSED", saved.reverse_posting_group_id],
         ]);
         expect(await refusal(penyerahanService.reverse(document.slug, reversal(penyerahan), SYSTEM_ACTOR))).toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
         // The lot can be handed over again.
@@ -54,7 +54,7 @@ describe("Batalkan Penyerahan", () => {
         expect(error).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
         expect(error!.message).toContain(first.destination.name);
         expect([await stockOf(first), await stockOf(second)]).toMatchObject([{ qc: 0, rm: 900 }, { qc: 0, rm: 50 }]);
-        expect(await penyerahanService.detail(document.slug, SYSTEM_ACTOR)).toMatchObject({ status: "RECEIVED", version: 1 });
+        expect(await penyerahanService.detail(document.slug, SYSTEM_ACTOR)).toMatchObject({ status: "RECEIVED", version: 2 });
     });
 
     test("an FG line gives back the stored FG after the pair changed", async () => {
@@ -71,7 +71,7 @@ describe("Batalkan Penyerahan", () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const document = await handOver([{ lot, qty: 4 }]);
         const draft = await seedDocument([lot], { status: "DRAFT" });
-        expect(await refusal(penyerahanService.reverse(document.slug, reversal({ version: 2 }), SYSTEM_ACTOR))).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        expect(await refusal(penyerahanService.reverse(document.slug, reversal({ version: 1 }), SYSTEM_ACTOR))).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
         for (const slug of ["qch-unknown", draft.slug]) expect(await refusal(penyerahanService.reverse(slug, reversal(document), SYSTEM_ACTOR))).toMatchObject({ statusCode: 404 });
     });
 

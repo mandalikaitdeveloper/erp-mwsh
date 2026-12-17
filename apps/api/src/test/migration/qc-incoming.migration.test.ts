@@ -42,7 +42,7 @@ const QC_ENUMS: Record<string, string[]> = {
   QCApprovalDecision: ["APPROVED", "REJECTED"],
   QCApprovalStage: ["QC", "RM"],
   QCAttachmentOwnerType: ["INCOMING", "ISSUE", "HANDOVER", "DECISION", "COUNT"],
-  QCHandoverStatus: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"],
+  QCHandoverStatus: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "SENT", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"],
   QCIncomingCorrectionKind: ["RECEIVE", "COUNT", "DECISION"],
   QCIncomingStatus: ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"],
   QCIssueCorrectionKind: ["ISSUE", "RETURN", "SETTLEMENT"],

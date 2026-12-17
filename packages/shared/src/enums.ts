@@ -160,9 +160,9 @@ export const QCDecisionRecommendation = ["ACCEPT", "HOLD"] as const;
 export const QCDefectSource = ["SAMPLE", "SORTING"] as const;
 export const QCLotQualityStatus = ["HOLD", "RELEASE", "REJECT"] as const;
 export const QCLotStockPlace = ["QC_WAREHOUSE", "DESTINATION"] as const;
-// Prisma enum QCHandoverStatus. A Penyerahan uses RECEIVED and REVERSED only; the rest belongs to the removed handover.
+// Prisma enum QCHandoverStatus. DRAFT, PENDING_*, and APPROVED belong to the removed handover.
 export const QCHandoverStatus = [
-  "DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED",
+  "DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "SENT", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED",
 ] as const;
 // QC sampling standard (docs/modules/qc/sampling-standard/data.md → Enums; sampling-standard-simplify/data.md adds ARCHIVED
 // and the three event types). Each array matches the Prisma enum with the same name.

@@ -158,7 +158,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   return (
     <>
       <LotDialogFrame
-        icon={PackageCheck} title="Keputusan Akhir" description="Isi barang yang diambil dan gudang tujuannya. Sisa barang langsung dikirim saat disimpan."
+        icon={PackageCheck} title="Keputusan Akhir" description="Isi barang yang diambil dan gudang tujuannya. Sisa barang menunggu diterima gudang tujuan setelah disimpan."
         lots={rows.map((entry) => ({ slug: entry.lot.slug, label: `${entry.lot.lot_code} · ${entry.item.rm.name}` }))} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => onLotChange(slug))}
         fact={<>Jumlah diterima <strong>{qty(lot.received_qty, uom)}</strong></>}

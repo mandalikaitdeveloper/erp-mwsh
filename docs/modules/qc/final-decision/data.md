@@ -13,6 +13,10 @@ Status: implemented. Base tables: [lot-inspection data](../lot-inspection/data.m
 | `QCAttachmentOwnerType` | new value `COUNT` | BR7 |
 | `qc_attachments.count_id` | foreign key to `qc_counts`, with an index on (`count_id`, `deleted_at`) | BR7 |
 | `qc_lot_box_lines` | new table: the boxes of the Packing List per lot (`position`, `box_content_qty`, `box_count`), with a foreign key to `qc_lots`. A lot from before the release has no row | BR22 |
+| `QCHandoverStatus` | new value `SENT` | BR37 |
+| `qc_handover_items.received_qty` | new, null until the receipt. The lines of posted documents get their `qty` | BR38 |
+| `qc_handovers.difference_reason` | new, up to 500 characters | BR38 |
+| `qc_lots.allocated_good_qty` | in use again: the GOOD of documents that wait | BR37 |
 
 ## Invariants
 
@@ -26,6 +30,9 @@ Status: implemented. Base tables: [lot-inspection data](../lot-inspection/data.m
 | I6 | A line of `qc_lot_box_lines` has a position, contents, and at least one box. It never changes after the save | CHECK `qc_lot_box_lines_values_check`, trigger `qc_lot_box_lines_frozen_guard` |
 | I7 | The lines of a lot add up to its `received_qty` | `@erp/shared` request schema; `received_qty` never changes |
 | I8 | An arrival past the receive has an active `PACKING_LIST` file. An older arrival that never had one keeps the Surat Jalan rule | service, under the row lock; function `qc_arrival_sj_document_check` at commit, for a row with `sj_document_required` = true. The receive always sets it |
+| I9 | A `SENT` document has a sender, and no receipt and no posting | CHECK `qc_handovers_sent_check` |
+| I10 | A received quantity is from 0 to the sent quantity | CHECK `qc_handover_items_received_qty_check` |
+| I11 | The sender is never the receiver. The person who released the lot is checked in the service | CHECK `qc_handovers_receiver_check`, service |
 
 I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_counts.opened_box_reason` stays for older counts; a new count leaves it empty.
 
@@ -49,3 +56,7 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
 3. `20261217100000_qc_lot_box_lines`: the table of BR22 with its key, CHECK, and trigger. It changes no row.
 4. `20261217120000_qc_receive_packing_list`: drops the CHECK `qc_incomings_sj_after_receipt_check` and changes the function of I8. It
    changes no row. A rollback fails while a received arrival has no SJ number, because the old CHECK refuses that row.
+5. `20261217140000_qc_handover_sent_status`: the enum value `SENT`, alone.
+6. `20261217140100_qc_handover_receipt`: the two columns and the CHECKs I9 to I11. It fills `received_qty` of the posted documents.
+   It fails when an old document has the same sender and receiver; the production dump of 2026-12-16 has none. Before a rollback of
+   the API, receive or reverse every `SENT` document, because the old API does not know that status.
