@@ -152,19 +152,24 @@ export function decisionContext(lot: IncomingLot, uom: string | null, plan: QCSa
   };
 }
 
-/** The last corrected first check: its baris reject and photos start the new one (lot-inspection ui.md → Start values). */
-export const correctedFirstDecision = (lot: IncomingLot): LotDecisionResponse | undefined =>
+/**
+ * The check whose baris issue start the new first check: the last Cek ulang (final-decision BR32) or corrected check
+ * (lot-inspection ui.md → Start values). A lot with an active sample has none: its next rejects come on top of that sample.
+ */
+export const startingCheck = (lot: IncomingLot): LotDecisionResponse | undefined =>
   activeDecisions(lot.decisions).some((decision) => decision.sample_defect_qty !== null) ? undefined
-    : lot.decisions.filter((decision) => decision.reversed && decision.result !== "RECHECK" && decision.sample_defect_qty !== null && decision.defects.length > 0).at(-1);
+    : lot.decisions.filter((decision) => (decision.result === "RECHECK") !== decision.reversed && decision.sample_defect_qty !== null && decision.defects.length > 0).at(-1);
 
 export function startDecisionValues(lot: IncomingLot): DecisionFormValues {
-  const defects = (correctedFirstDecision(lot)?.defects ?? []).filter((defect) => defect.source === "SAMPLE");
+  const before = startingCheck(lot);
+  const defects = (before?.defects ?? []).filter((defect) => defect.source === "SAMPLE");
   return {
     total_reject_qty: defects.length > 0 ? formatQuantity(round2(defects.reduce((sum, defect) => sum + defect.defect_qty, 0))) : "",
     defects: defects.map((defect) => ({
       defect_qty: formatQuantity(defect.defect_qty),
       reason: defect.reason,
-      photos: defect.photos.map(({ slug, original_name }) => ({ slug, original_name })),
+      // Only the photos of a corrected check can be used again (AB11). Those of a Cek ulang stay with that check.
+      photos: before?.reversed ? defect.photos.map(({ slug, original_name }) => ({ slug, original_name })) : [],
     })),
     result: "", deviation_reason: "", notes: "", standard: "", standard_reason: "",
   };
@@ -205,13 +210,15 @@ export function defectSum(values: DecisionFormValues, context: DecisionContext):
   return { matches: message === null, text: message ?? `Jumlah baris ${formatQuantity(total)} dari ${formatQuantity(total)}` };
 }
 
-/** Good of this check: of the units to check for a first check with a plan, else of the lot (final-decision BR9). Null without a Total Reject. */
+/** What this check looks at: the units to check for a first check with a plan, else the rest of the lot (final-decision BR9). */
+export const checkedQuantity = ({ lot, stage }: DecisionContext): number =>
+  stage === "FIRST" && lot.plan ? lot.plan.sample_size : startDecisionQuantities(lot).good_qty;
+
+/** Good of this check. Null without a Total Reject. */
 export function checkedGood(values: DecisionFormValues, context: DecisionContext): number | null {
   if (rejectsLot(values, context)) return 0;
   if (values.total_reject_qty.trim() === "" || !isReadable(values.total_reject_qty)) return null;
-  const { lot, stage } = context;
-  const checked = stage === "FIRST" && lot.plan ? lot.plan.sample_size : startDecisionQuantities(lot).good_qty;
-  return Math.max(0, round2(checked - readQuantity(values.total_reject_qty)));
+  return Math.max(0, round2(checkedQuantity(context) - readQuantity(values.total_reject_qty)));
 }
 
 /** The entry that the shared rules read: the same values as the request. A check without a choice reads as "Cek ulang", which asks for nothing more. */

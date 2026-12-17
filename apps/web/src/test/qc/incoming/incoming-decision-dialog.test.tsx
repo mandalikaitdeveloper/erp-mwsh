@@ -44,9 +44,10 @@ import { IncomingDecisionDialog as DecisionDialog } from "@/features/qc/incoming
 const planKey = "a".repeat(64);
 const nextKey = "b".repeat(64);
 const SAVE = "Simpan";
-/** Finds the plan line of the lot by its whole text: the number of units is in its own element. */
+/** Finds the list of "Rumus pengecekan" by its units and limits. */
 const limits = (size: number, ac: number) => (_text: string, node: Element | null) =>
-  node?.tagName === "P" && node.textContent === `Periksa ${size} Pcs · Terima sampai ${ac} (Ac) · Tolak mulai ${ac + 1} (Re)`;
+  node?.tagName === "DL" && node.textContent!.includes(`Diperiksa${size} Pcs`)
+  && node.textContent!.includes(`Diterima${ac > 0 ? "Issue 0–" : "Issue "}${ac} Pcs (Ac ${ac})DitahanIssue ${ac + 1} Pcs atau lebih (Re ${ac + 1})`);
 const reasonPlan = (unit: string, plan_key = planKey): QCSamplingPlanLiveDTO => ({ state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit, plan_key });
 const applicable = (sample_size: number, ac: number, plan_key = planKey): QCSamplingPlanLiveDTO => ({
   state: "APPLICABLE", standard: { slug: "std-1", version_number: plan_key === planKey ? 1 : 2, document_code: "STD", revision: "01" },
@@ -468,7 +469,7 @@ describe("T18 version choice", () => {
 
   it("T18.2 AC15 shows the version as text without the choose key", () => {
     openChoice(oneLot(), DECIDER);
-    expect(screen.getByText("Standar sampling: Umum AQL 4,0 (Default)")).toBeTruthy();
+    expect(screen.getByText("Umum AQL 4,0 (Default)")).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Ubah Standar" })).toBeNull();
     expect(listMock).not.toHaveBeenCalled();

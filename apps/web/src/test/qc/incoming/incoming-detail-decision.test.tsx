@@ -470,7 +470,7 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
     await waitFor(() => expect(standard.hasAttribute("disabled")).toBe(false));
     fireEvent.click(standard);
     fireEvent.click(await screen.findByRole("option", { name: "Kritis AQL 1,0" }));
-    await waitFor(() => expect(screen.getByRole("dialog").textContent).toContain("Periksa 13 Pcs · Terima sampai 0 (Ac) · Tolak mulai 1 (Re)"));
+    await waitFor(() => expect(screen.getByRole("dialog").textContent).toContain("Diperiksa13 Pcs"));
     fireEvent.change(screen.getByRole("textbox", { name: /^Alasan memakai standar ini/ }), { target: { value: "Lot kaca" } });
     fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });
     click("Simpan");
@@ -482,7 +482,7 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
     await waitFor(() => expect(p.read.mock.calls.length).toBeGreaterThanOrEqual(2));
     await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" });
     click("Tampilkan Rencana Terbaru");
-    expect(screen.getByRole("dialog").textContent).toContain("Periksa 20 Pcs · Terima sampai 1 (Ac) · Tolak mulai 2 (Re)");
+    expect(screen.getByRole("dialog").textContent).toContain("Diperiksa20 Pcs");
     expect(screen.getByText("Rencana berubah")).toBeTruthy();
     expect(p.write).toHaveBeenCalledTimes(1);
   });

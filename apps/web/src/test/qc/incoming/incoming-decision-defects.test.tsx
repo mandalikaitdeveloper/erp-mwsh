@@ -34,7 +34,12 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 describe("the first check of a lot with a plan", () => {
   it("AC7 shows the units to check with the opened boxes, and Good follows Total Issue", () => {
     openDecision(pcs({ counts: [wireCount("c-1")] }));
-    expect(screen.getByText((_text, node) => node?.tagName === "P" && node.textContent === "Periksa 80 Pcs dari 8 box yang dibuka · Terima sampai 7 (Ac) · Tolak mulai 8 (Re)")).toBeTruthy();
+    const formula = screen.getByRole("group", { name: "Rumus pengecekan" }).textContent;
+    expect(formula).toContain("Jumlah lot1.000 PcsMasuk rentang 501–1.200, level II");
+    expect(formula).toContain("Diperiksa80 Pcs dari 8 box yang dibuka10 Pcs per box");
+    expect(formula).toContain("DiterimaIssue 0–7 Pcs (Ac 7)DitahanIssue 8 Pcs atau lebih (Re 8)");
+    expect(screen.getByRole("status", { name: "Diperiksa" }).textContent).toBe("80 Pcs");
+    expect(screen.getByText("Total issue belum diisi")).toBeTruthy();
     expect(good()).toBe("—");
     typeTotal("3");
     expect(good()).toBe("77 Pcs");
@@ -123,7 +128,7 @@ describe("the first check of a lot with a plan", () => {
     await waitFor(() => expect(item()).toMatchObject({ result: "RELEASED", total_reject_qty: 8, deviation_reason: "Disetujui Kepala QC" }));
   });
 
-  it("Cek ulang keeps the dialog on the lot and starts the next check empty (final-decision BR12)", async () => {
+  it("Cek ulang keeps the dialog on the lot and starts the next check from its lines, without its photos (final-decision BR12, BR32)", async () => {
     const { onOpenChange, onFinal, update } = openDecision(pcs());
     typeTotal("1");
     await fillDefect(1, "1", "Salah lihat");
@@ -134,7 +139,10 @@ describe("the first check of a lot with a plan", () => {
     await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK" }));
     update(fresh);
     expect(await screen.findByText("Cek ke-2 · Hasil hitung 1.000 Pcs")).toBeTruthy();
-    expect(total().value).toBe("");
+    expect(total().value).toBe("1");
+    expect(screen.getByDisplayValue("Salah lihat")).toBeTruthy();
+    expect(screen.getByText("Diisi dari Cek 1. Periksa lagi.")).toBeTruthy();
+    expect(screen.queryByText("foto-1.jpg")).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(onFinal).not.toHaveBeenCalled();
   });

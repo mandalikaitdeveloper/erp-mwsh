@@ -169,6 +169,13 @@ describe("start values, stored entries, and field paths", () => {
         expect(form.command()).toMatchObject({ photos: [], decision_items: [{ defects: [{ photos: [{ photo_slug: "photo-1" }] }] }] });
     });
 
+    test("BR32 a Cek ulang gives its lines without its photos; a HOLD gives nothing, because its rejects come on top", () => {
+        const recheck = wireDecision("qcd-1", { result: "RECHECK", sample_defect_qty: 3, defects: [wireDefect(1, 3, "Bocor")] });
+        expect(startDecisionValues(lotOf({ decisions: [recheck] }))).toMatchObject({ total_reject_qty: "3", result: "", defects: [{ defect_qty: "3", reason: "Bocor", photos: [] }] });
+        expect(startDecisionValues(lotOf({ decisions: [recheck, wireHold([])] }))).toMatchObject({ total_reject_qty: "", defects: [] });
+        expect(startDecisionValues(lotOf({ decisions: [{ ...recheck, reversed: true }] }))).toMatchObject({ total_reject_qty: "", defects: [] });
+    });
+
     test("entries with a File come back; another shape is refused (final-decision BR21)", () => {
         const { entered } = formOf({}, { total_reject_qty: "1", defects: [line("1")] });
         expect(parseDecisionDraft(entered)).toEqual(entered);

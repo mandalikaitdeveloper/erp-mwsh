@@ -1,11 +1,12 @@
 import { canRejectLot, startDecisionQuantities } from "@erp/shared/qc/incoming/decision-calculation";
+import type { ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import { samplingPlanReason } from "../../components/qc-labels";
 import { qty } from "../../qc-format";
 import {
-  asksDeviationReason, blankDefectLine, checkedGood, correctedFirstDecision, defectSum, entryResult, readQuantity, rejectsLot, shownRecommendation, showsDefects,
+  asksDeviationReason, blankDefectLine, checkedGood, checkedQuantity, defectSum, entryResult, readQuantity, rejectsLot, shownRecommendation, showsDefects, startingCheck,
   type DecisionContext, type DecisionFormValues, type IncomingLot,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
@@ -19,30 +20,57 @@ import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
 const REASON_MAX = 500;
 const NOTES_MAX = 2000;
 
-type DecisionPlanLineProps = { plan: IncomingDecisionForm["plan"]; context: DecisionContext; isDefault: boolean; changed: boolean; loading: boolean };
+type DecisionPlanCardProps = { plan: IncomingDecisionForm["plan"]; context: DecisionContext; isDefault: boolean; changed: boolean; loading: boolean; children?: ReactNode };
 
-/** How many units QC checks and where they come from (final-decision BR8), or that the lot has no plan (BR42). */
-export function DecisionPlanLine({ plan, context, isDefault, changed, loading }: DecisionPlanLineProps) {
-  if (loading) return <p role="status" className="text-sm text-muted-foreground">Memuat rencana sampling...</p>;
-  if (!plan) return null;
-  const boxes = context.opened_boxes;
+const CARD = "flex flex-col gap-3 rounded-md border border-border bg-muted/40 px-3 py-2.5";
+
+/** "± 17 Pcs per box": the units to check, spread over the opened boxes. */
+function perBoxText(units: number, boxes: number, uom: string | null): string {
+  const each = units / boxes;
+  return `${Number.isInteger(each) ? "" : "± "}${qty(Math.max(1, Math.round(each)), uom)} per box`;
+}
+
+function PlanRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5 text-sm">
-      {plan.state === "APPLICABLE" ? (
-        <>
-          <p className="tabular-nums">
-            Periksa <strong>{qty(plan.sample_size, context.uom)}</strong>{boxes !== null && ` dari ${formatNumber(boxes)} box yang dibuka`} · Terima sampai {formatNumber(plan.ac)} (Ac) · Tolak mulai {formatNumber(plan.re)} (Re)
-          </p>
-          <p className="text-xs text-muted-foreground">Standar sampling: {samplingVersionName(plan.standard)}{isDefault && " (Default)"}</p>
-        </>
-      ) : (
-        <>
+    <div className="grid grid-cols-[6.5rem_1fr] gap-3 py-1.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="tabular-nums text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+/** "Rumus pengecekan": how many units QC checks, where the number comes from, and its limits (final-decision BR8, BR33), or that the lot has no plan (BR42). */
+export function DecisionPlanCard({ plan, context, isDefault, changed, loading, children }: DecisionPlanCardProps) {
+  if (!plan && !loading) return null;
+  const { opened_boxes: boxes, uom } = context;
+  return (
+    <section role="group" aria-labelledby="check-formula" className={CARD}>
+      <h3 id="check-formula" className="text-sm font-semibold text-foreground">Rumus pengecekan</h3>
+      {loading ? <p role="status" className="text-sm text-muted-foreground">Memuat rencana sampling...</p> : plan?.state === "APPLICABLE" ? (
+        <dl className="divide-y divide-border text-sm">
+          <PlanRow label="Jumlah lot">
+            {qty(plan.lot_qty, uom)}
+            <span className="block text-xs text-muted-foreground">
+              Masuk rentang {formatNumber(plan.lot_min)}{plan.lot_max === null ? " ke atas" : `–${formatNumber(plan.lot_max)}`}, level {plan.level}
+            </span>
+          </PlanRow>
+          <PlanRow label="Diperiksa">
+            <strong>{qty(plan.sample_size, uom)}</strong>{boxes !== null && ` dari ${formatNumber(boxes)} box yang dibuka`}
+            {boxes !== null && boxes > 0 && <span className="block text-xs text-muted-foreground">{perBoxText(plan.sample_size, boxes, uom)}</span>}
+          </PlanRow>
+          <PlanRow label="Diterima">Issue {plan.ac > 0 && "0–"}{qty(plan.ac, uom)} <span className="text-xs text-muted-foreground">(Ac {formatNumber(plan.ac)})</span></PlanRow>
+          <PlanRow label="Ditahan">Issue {qty(plan.re, uom)} atau lebih <span className="text-xs text-muted-foreground">(Re {formatNumber(plan.re)})</span></PlanRow>
+          <PlanRow label="Standar">{samplingVersionName(plan.standard)}{isDefault && " (Default)"}</PlanRow>
+        </dl>
+      ) : plan && (
+        <div className="flex flex-col gap-0.5 text-sm">
           <p>Lot ini tidak memakai rencana sampling.{boxes !== null && ` Periksa dari ${formatNumber(boxes)} box yang dibuka.`}</p>
           <p className="text-xs text-muted-foreground">{samplingPlanReason(plan)}</p>
-        </>
+        </div>
       )}
       {changed && <p className="text-xs font-semibold">Rencana berubah</p>}
-    </div>
+      {children}
+    </section>
   );
 }
 
@@ -59,6 +87,17 @@ const HOLD_HINT: Record<DecisionFormValues["result"], string> = {
   REJECT_LOT: "Semua barang yang belum diputuskan menjadi ISSUE. Tidak ada yang dikirim ke gudang tujuan.",
 };
 const REASON_LABEL = { RECHECK: "Alasan", RELEASED: "Alasan release di atas batas", HOLD: "Alasan menahan lot", REJECT_LOT: "Alasan menolak lot" } as const;
+
+/** One number of "Diperiksa − Total Issue = Good" that QC does not type. */
+function Amount({ id, label, htmlFor, children }: { id: string; label: string; htmlFor?: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <p id={id} className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</p>
+      <output aria-labelledby={id} htmlFor={htmlFor} className="flex h-9 items-center text-sm font-semibold tabular-nums max-sm:h-11">{children}</output>
+    </div>
+  );
+}
+const Sign = ({ children }: { children: string }) => <span aria-hidden className="mt-5 flex h-9 items-center text-sm text-muted-foreground max-sm:h-11">{children}</span>;
 
 type DecisionLotFormProps = {
   form: UseFormReturn<DecisionFormValues>;
@@ -80,6 +119,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   const result = entryResult(values, context);
   const asksTotal = !held || values.result === "RELEASED";
   const rejected = readQuantity(values.total_reject_qty);
+  const before = startingCheck(lot);
   const sum = defectSum(values, context);
   const good = checkedGood(values, context);
   const outcome = (
@@ -98,27 +138,31 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
       )}
       {held && outcome}
       {asksTotal && (
-        <div className="grid grid-cols-2 items-start gap-3">
-          <InputForm name="total_reject_qty" control={form.control} label={stage === "FIRST" ? "Total Issue" : "Total Issue Hasil Sortir"} required
-            inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField}
-            suffix={context.uom && <span className="text-xs text-muted-foreground">{context.uom}</span>}
-            onChange={(event) => {
-              // The first line opens by itself (final-decision BR10).
-              if (readQuantity(event.target.value) > 0 && form.getValues("defects").length === 0) form.setValue("defects", [blankDefectLine()]);
-            }} />
-          <div className="space-y-1.5">
-            <p id="checked-good" className="text-[10px] font-extrabold uppercase text-muted-foreground">Good</p>
-            <output aria-labelledby="checked-good" htmlFor="total_reject_qty" className="flex h-9 items-center text-sm font-semibold tabular-nums max-sm:h-11">
-              {good === null ? "—" : qty(good, context.uom)}
-            </output>
+        <section role="group" aria-labelledby="check-result" className={CARD}>
+          <div>
+            <h3 id="check-result" className="text-sm font-semibold text-foreground">{stage === "FIRST" ? "Hasil pemeriksaan" : "Hasil sortir"}</h3>
+            <p className="text-xs text-muted-foreground">Isi jumlah issue saja. Good terhitung otomatis. Isi 0 bila tidak ada issue.</p>
           </div>
-        </div>
+          <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-start gap-x-3">
+            <Amount id="checked-quantity" label="Diperiksa">{qty(checkedQuantity(context), context.uom)}</Amount>
+            <Sign>−</Sign>
+            <InputForm name="total_reject_qty" control={form.control} label={stage === "FIRST" ? "Total Issue" : "Total Issue Hasil Sortir"} required
+              inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField}
+              suffix={context.uom && <span className="text-xs text-muted-foreground">{context.uom}</span>}
+              onChange={(event) => {
+                // The first line opens by itself (final-decision BR10).
+                if (readQuantity(event.target.value) > 0 && form.getValues("defects").length === 0) form.setValue("defects", [blankDefectLine()]);
+              }} />
+            <Sign>=</Sign>
+            <Amount id="checked-good" label="Good" htmlFor="total_reject_qty">{good === null ? "—" : qty(good, context.uom)}</Amount>
+          </div>
+        </section>
       )}
       {showsDefects(values, context) && (
         <DecisionDefectLines form={form} whole={whole} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto}
           hint={<>
             Satu pcs dicatat satu kali. Jumlah semua baris harus sama dengan total issue.
-            {correctedFirstDecision(lot) && <span className="block font-semibold text-foreground">Diisi dari pemeriksaan yang dikoreksi. Periksa lagi.</span>}
+            {before && <span className="block font-semibold text-foreground">Diisi dari {before.reversed ? "pemeriksaan yang dikoreksi" : `Cek ${context.check_number - 1}`}. Periksa lagi.</span>}
           </>}>
           {/* The region stays mounted, so a screen reader hears each change. */}
           <p aria-live="polite" className={cn("text-sm font-semibold tabular-nums", sum?.matches === false && "text-destructive")}>
@@ -143,7 +187,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
 export function decisionSummary(values: DecisionFormValues, context: DecisionContext): string {
   if (rejectsLot(values, context)) return `ISSUE ${qty(context.lot.undecided_qty, context.uom)}`;
   const good = checkedGood(values, context);
-  if (good === null) return "Good — · Issue —";
+  if (good === null) return "Total issue belum diisi";
   const typed = readQuantity(values.total_reject_qty);
   // After a HOLD the rejects of its sample count too, so Good and Reject add up to the lot (final-decision BR13).
   const sampled = context.stage === "FIRST" ? 0 : startDecisionQuantities(context.lot).reject_qty;

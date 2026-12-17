@@ -100,6 +100,8 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR29 | In Terima Fisik, Isi per Box fills Jumlah Box: the full boxes of the sent quantity that no other line holds. A new line with 1 box takes the rest. QC can change both, and a typed Jumlah Box stays | user 2026-12-17 ("diisi otomatis input boxnya berdasarkan dari input pcs"; "muncul kolom input baru berdasarkan rekomendasinya"); a typed count stays: agent | form | implemented |
 | BR30 | The QC screens, messages, and prints say "Issue" for rejected goods, and "ISSUE" for the stock condition REJECT. The code, the API, and the database keep `reject` and `REJECT`. In these docs, "reject" names the same goods | user 2026-12-17 ("jangan pernah menggunakan kata reject ganti dengan issue di qc") | page, shared messages | implemented |
 | BR31 | Cek Kuantitas shows, in this order: the total, Jumlah box dibuka, Good, and Issue. QC can type the boxes of Good or of Issue, and the other one follows, so both together are Jumlah box dibuka. The boxes that stay closed count with their stated contents, so the Good of the lot covers all boxes | user 2026-12-17 ("1. total pcs, 2. jumlah box dibuka, 3. inputan jumlah good, 4. inputan jumlah issue"; "jumlah box ini harusnya ngikutin box dari sampel"); the link of both fields: agent | form | implemented |
+| BR32 | The next check starts with the entries of the check before it, and QC can change each one. The last check is the result; checks are not added up. The weights of a KG lot and the photos start empty. After a Hold, Cek Kualitas starts empty, because its rejects come on top of the sample | user 2026-12-17 ("iya ikuti saranmu") | form | implemented |
+| BR33 | Cek Kualitas shows "Rumus pengecekan" in its own card: the lot quantity with its range and level, the units to check with the units per box, the limits, and the standard. A second card shows Diperiksa − Total Issue = Good, and QC types only Total Issue | user 2026-12-17 ("buatin kan card tersendiri untuk informasi rumus pengecekan") | form | implemented |
 
 Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Total Good is 970 and Total Reject is 30. Together they are 1.000.
 `Good − Total Reject` would subtract the 15 rejected units twice, because Good is already without them.
@@ -163,8 +165,10 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC38 | BR28 | Given a received lot without a check, then its row shows "Cek Kuantitas" and "Cek Kualitas". A quality Release before the count is stored and moves no stock. "Keputusan Akhir" shows only after both are released; a request for it before the count is refused | Incoming detail | FE UI test, API test |
 | AC39 | BR29 | Given 5.952 Pcs sent, when QC types Isi per Box 200, then Jumlah Box is 29 and a new line shows 1 box of 152. With Jumlah Box typed as 10, it stays 10 and the line of the rest goes | Terima Fisik | FE logic test, FE UI test |
 | AC40 | BR31 | Given 12 boxes of 1.000, then 5 are opened and Good shows 5. When QC types 4 in Good, then Issue has 1 box and waits for its pcs. With Issue 2 the lot has Good 11.998. With 6 in Good, the save is refused: "Paling banyak 5 box dibuka" | Cek Kuantitas | FE logic test, FE UI test |
+| AC41 | BR32 | Given Cek 1 with 1 box that misses 2 and Cek ulang, then Cek 2 opens with 1 box and 2. When QC changes it to 1 box and 5, then the lot has Issue 5, not 7 | Cek Kuantitas, Cek Kualitas | FE logic test, FE UI test |
+| AC42 | BR33 | Given a lot of 1.000 with 8 opened boxes, then the card shows 80 to check, 10 per box, accepted at 0–7, and held from 8. With Total Issue 3 the second card shows 80 − 3 = 77 | Cek Kualitas | FE UI test |
 
-QA scope: report needed: black box AC1–AC40, white box BR1–BR31.
+QA scope: report needed: black box AC1–AC42, white box BR1–BR33.
 
 ## Abuse cases
 

@@ -274,7 +274,11 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     show(countIncoming([countLot("a", 1_000, next), countLot("b", 600)], "PCS", 4));
     await waitFor(() => expect(dialogText()).toContain("Cek ke-2 · Jumlah diterima 1.000 PCS"));
     if (outcome === "HOLD") expect(dialog().getByRole("heading", { name: "Berita Acara BAK-202612-00001" })).toBeDefined();
-    else expect(field("Isi per Box")).toHaveProperty("value", "");
+    if (outcome === "HOLD") return;
+    // BR32: the next check starts with the boxes and the issue of the saved one.
+    await waitFor(() => expect(field("Isi per Box")).toHaveProperty("value", "25"));
+    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    expect(dialogText()).toContain("Issue diisi dari Cek 1. Periksa lagi.");
   });
 
   it("after 3 Cek ulang only Release and Hold are left", () => {

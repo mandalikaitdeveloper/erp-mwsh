@@ -103,6 +103,16 @@ export function countStartValues(count: Pick<Count, "box_lines" | "over_receipt_
   };
 }
 
+/**
+ * The start of "Cek ke-N": the boxes and the issues of the check before it, so QC changes only what differs (final-decision BR32).
+ * The weights of a KG lot start empty, because each check weighs its boxes again. The first check starts with the Packing List.
+ */
+export function nextCheckValues({ checks, packing_lines, unit }: { checks: readonly Pick<Count, "box_lines" | "over_receipt_reason">[]; packing_lines: readonly QCPackingLineDTO[]; unit: string | null }): CountFormValues {
+  const before = checks.at(-1);
+  if (!before || before.box_lines.length === 0) return packingStartValues(packing_lines);
+  return { ...countStartValues(before, unit), weights: [], over_receipt_reason: "" };
+}
+
 type Finding = CountFormValues["findings"][number];
 const issueBoxes = (row: Finding): number => (row.is_surplus ? 0 : parseQCNumber(row.box_count) ?? 0);
 

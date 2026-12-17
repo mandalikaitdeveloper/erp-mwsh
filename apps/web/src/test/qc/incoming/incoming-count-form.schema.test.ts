@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { goodBoxCount, withGoodBoxes,
-  blankCountValues, countFormPath, countFormSchema, countStartValues, growWeights, isPackingEntry, packingStartValues, readCountForm, removeBoxLine,
+  blankCountValues, countFormPath, countFormSchema, countStartValues, growWeights, isPackingEntry, nextCheckValues, packingStartValues, readCountForm, removeBoxLine,
   type CountFormLot, type CountFormValues,
 } from "@/features/qc/incoming/incoming-count-form.schema";
 import { QCCountItemInputSchema } from "@erp/shared/qc/incoming/incoming-count.schema";
@@ -219,6 +219,13 @@ describe("Koreksi Hitung", () => {
     }));
     expect(readCountForm(start, lot(39_000)).summary).toMatchObject({ counted_qty: 38_998.5 });
     expect(errorsOf(start, lot(39_000, { is_correction: true }))).toMatchObject({ reason: "Alasan koreksi wajib diisi" });
+  });
+
+  test("BR32 the next check starts with the last check; the first one starts with the Packing List", () => {
+    const packing_lines = [{ box_content_qty: 30, box_count: 1_300 }];
+    expect(nextCheckValues({ checks: [], packing_lines, unit: "PCS" })).toEqual(packingStartValues(packing_lines));
+    expect(nextCheckValues({ checks: [count], packing_lines, unit: "PCS" })).toEqual(entry({ box_lines: [line("30", "1.300", false)], findings: [finding("1", "1,5")] }));
+    expect(nextCheckValues({ checks: [count], packing_lines, unit: "KG" })).toMatchObject({ weights: [], findings: [finding("", "")] });
   });
 
   test("a KG count starts with its weights, and a count without lines starts empty (BR43)", () => {

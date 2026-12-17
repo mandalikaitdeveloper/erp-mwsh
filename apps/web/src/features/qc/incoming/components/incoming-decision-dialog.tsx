@@ -17,7 +17,7 @@ import { useActionLotPrint } from "../use.lot-print";
 import { useBaUpload } from "./ba-upload-provider";
 import { DecisionHoldPanel } from "./decision-hold-panel";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
-import { DecisionLotForm, DecisionPlanLine, decisionSummary } from "./incoming-decision-lot";
+import { DecisionLotForm, DecisionPlanCard, decisionSummary } from "./incoming-decision-lot";
 import { DecisionStandardField } from "./incoming-decision-standard";
 import { DecisionPlanAlert, DecisionStatusNotice } from "./incoming-decision-status";
 import { useStandardSearch } from "./incoming-sampling-standard-combobox";
@@ -130,8 +130,11 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
             <>
               {onHold && <DecisionHoldPanel context={context} row={row} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
                 onPrint={(hold) => void print(() => renderBaHoldPrint({ incoming, item: row.item, lot: row.lot, hold }))} />}
-              {!onHold && <DecisionPlanLine plan={plan} context={context} isDefault={context.stage === "FIRST" && values.standard === ""} changed={decision.changed} loading={standard.loading} />}
-              {picks && <DecisionStandardField form={form} standard={standard} open={pickerOpen} onOpen={() => setPickerFor(row.lot.slug)} disabled={uncertain || busy} search={search} />}
+              {!onHold && (
+                <DecisionPlanCard plan={plan} context={context} isDefault={context.stage === "FIRST" && values.standard === ""} changed={decision.changed} loading={standard.loading}>
+                  {picks && <DecisionStandardField form={form} standard={standard} open={pickerOpen} onOpen={() => setPickerFor(row.lot.slug)} disabled={uncertain || busy} search={search} />}
+                </DecisionPlanCard>
+              )}
               {!needsBa && <DecisionLotForm form={form} values={values} context={context} lot={row.lot} onPreparing={decision.onPreparing} onOpenPhoto={setPhoto} />}
             </>
           )}

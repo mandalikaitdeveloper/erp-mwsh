@@ -116,8 +116,16 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
       else top.current?.scrollIntoView({ block: "nearest" });
     }, 0);
   };
+  // The next check of the same lot starts from the saved one, so it waits for the fresh Incoming (final-decision BR32).
+  const [savedCheck, setSavedCheck] = useState<{ slug: string; number: number } | null>(null);
+  useEffect(() => {
+    if (!savedCheck || waiting || (lot.slug === savedCheck.slug && lot.check_number <= savedCheck.number)) return;
+    setSavedCheck(null);
+    if (lot.slug === savedCheck.slug) form.reset(startOf(lot));
+  }, [savedCheck, waiting, lot, startOf, form]);
   const finish = (version: number) => {
     draft.clear();
+    setSavedCheck(after.current === "stay" ? { slug: lot.slug, number: lot.check_number } : null);
     if (after.current !== "close") startLot(after.current === "next" && next ? next : lot);
     onSaved(after.current, version);
   };
@@ -242,6 +250,9 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
                 </p>
               </section>
               {reading.weighed && <CountWeights form={form} reading={reading} unit={lot.unit} />}
+              {!lot.is_correction && !reading.weighed && lot.checks.at(-1)?.box_lines.some((line) => line.findings.length > 0) && (
+                <p className="text-xs font-semibold text-foreground">Issue diisi dari Cek {lot.check_number - 1}. Periksa lagi.</p>
+              )}
               <CountColumnsField form={form} reading={reading} unit={lot.unit} receivedQty={lot.received_qty} />
               {asksSurplusReason && (
                 <TextareaForm name="over_receipt_reason" control={form.control} label="Alasan jumlah melebihi sisa PO" required maxLength={500}

@@ -90,8 +90,8 @@ Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 
 ```wireframe
 Cek Kualitas @primary | Cek ke-1 @muted
-Periksa 80 Pcs dari 8 box yang dibuka · Ac 7 · Re 8 | Ubah Standar @muted
-Total Issue 3 | Good 77
+Rumus pengecekan: Jumlah lot 1.000 | Diperiksa 80 Pcs dari 8 box, 10 per box | Diterima 0–7 | Ditahan 8 atau lebih | Standar, Ubah Standar @card
+Hasil pemeriksaan: Diperiksa 80 − Total Issue 3 = Good 77 @card
 Jumlah | Keterangan | Foto (opsional) | Tambah Keterangan
 Jumlah baris 3 dari 3 @card
 (x) Cek ulang (sisa 3) | ( ) Release | ( ) Hold
@@ -100,7 +100,8 @@ Simpan @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Total Issue, Good | typed; Good is read-only | – | `qc:incoming:decide` + PO category `read` | AC7 |
+| Rumus pengecekan | Jumlah lot with its range and level, Diperiksa with the units per box, Diterima (Ac), Ditahan (Re), Standar | Ubah Standar | same as the dialog | AC42 |
+| Hasil pemeriksaan | Diperiksa − Total Issue = Good. Only Total Issue is typed. After a HOLD the title is "Hasil sortir" | – | `qc:incoming:decide` + PO category `read` | AC7 |
 | Baris issue | quantity, reason, photos; the first line opens by itself above 0 | Tambah Keterangan, remove | same | AC8 |
 | Jumlah baris | the sum against Total Issue; "Simpan" is off while they differ | – | same | AC9 |
 | Hasil pilihan, Alasan | as above; a red notice at or above Re; the reason of BR12 | – | same | AC10, AC11 |
