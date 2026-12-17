@@ -91,6 +91,11 @@ const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.p
 });
 
 const dialog = () => within(screen.getByRole("dialog"));
+/** "N box @ X" of the item, as the Surat Jalan states it (final-decision BR22). */
+const enterBoxes = (boxes: string, content: string, line = "") => {
+  fireEvent.change(dialog().getByRole("spinbutton", { name: `Jumlah Box Bahan A${line}` }), { target: { value: boxes } });
+  fireEvent.change(dialog().getByRole("spinbutton", { name: `Isi per Box Bahan A${line}` }), { target: { value: content } });
+};
 const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
 const chooseFile = (name: string) => {
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
@@ -117,6 +122,7 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
     const onOpenChange = vi.fn();
     receiveMock.mockResolvedValueOnce(storedSjIncoming());
     render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
     fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
@@ -135,6 +141,7 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
     render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
     fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
@@ -150,6 +157,7 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
     render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
     fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
@@ -164,6 +172,7 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
   it("AC9: refuses an empty SJ number with a field error on the SJ number and sends nothing", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
     chooseFile("SJ-01.pdf");
@@ -177,6 +186,7 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
     receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Tanggal terima tidak boleh sebelum tanggal SJ", { code: "STOCK_DATE_INVALID" }));
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2026-12-10" } });
     fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
@@ -193,6 +203,7 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
   it("AC18: lists the Packing List file and still asks for the SJ number, SJ date, and SJ file", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     expect(dialog().getByText("Dokumen tersimpan")).toBeDefined();
     expect(dialog().getByText("att-pl.pdf")).toBeDefined();
@@ -211,6 +222,7 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
     const { wrapper } = setupQueryClient();
     const both = ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, packingList] });
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={both} />, { wrapper });
+    enterBoxes("10", "10");
 
     expect(dialog().getByText("sj-0123.pdf")).toBeDefined();
     expect(dialog().getByText("att-pl.pdf")).toBeDefined();
@@ -224,6 +236,7 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
     const { wrapper } = setupQueryClient();
     const deleted = { ...packingList, deleted_at: new Date("2026-12-09T03:00:00.000Z") };
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, deleted] })} />, { wrapper });
+    enterBoxes("10", "10");
     expect(dialog().queryByText("att-pl.pdf")).toBeNull();
   });
 
@@ -233,6 +246,7 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
     render(<ReceiveHost onOpenChange={onOpenChange} incoming={storedSjIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2026-12-11" } });
     submit();
@@ -248,6 +262,7 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
     receiveMock.mockResolvedValueOnce(storedSjIncoming());
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     expect((dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("SJ-01");
     expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("2026-12-08");
@@ -285,6 +300,7 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
   it("AC32: shows the stored destination of each item in the Tujuan select, with the note on Gudang QC", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-a");
     expect(dialog().getByText(`Barang masuk stok ${wireIncoming.qc_warehouse.name} dan belum diputuskan. Stok gudang tujuan bertambah setelah Penyerahan.`)).toBeTruthy();
@@ -295,6 +311,7 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
     render(<ReceiveHost onOpenChange={onOpenChange} incoming={directIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-rm-b" } });
     submit();
@@ -308,6 +325,7 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
     receiveMock.mockResolvedValueOnce(directIncoming());
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     await destinationSelect("Tujuan Bahan A");
     submit();
@@ -319,6 +337,7 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
   it("AC32: an old-flow incoming has no destination note and no select", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming("LEGACY")} />, { wrapper });
+    enterBoxes("10", "10");
 
     expect(dialog().getByText(`Barang masuk stok ${wireIncoming.qc_warehouse.name} dan belum diputuskan. Item yang tidak datang tetap menjadi sisa PO.`)).toBeTruthy();
     expect(dialog().queryByLabelText("Tujuan Bahan A")).toBeNull();
@@ -336,6 +355,7 @@ describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => 
   it("AC31: only a Kertas Tester item offers FG warehouses in its Tujuan select", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     const select = await destinationSelect("Tujuan Bahan A");
     expect(within(select).queryByRole("option", { name: "Gudang FG A" })).toBeNull();
@@ -344,6 +364,7 @@ describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => 
   it("AC31: a Kertas Tester item with a paired FG offers the FG warehouse in its Tujuan select", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={pairedIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     const select = await destinationSelect("Tujuan Bahan A");
     expect(within(select).getByRole("option", { name: "Gudang FG A" })).toBeTruthy();
@@ -354,6 +375,7 @@ describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => 
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
     render(<ReceiveHost onOpenChange={onOpenChange} incoming={pairedIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-fg-a" } });
     submit();
@@ -370,6 +392,7 @@ describe("IncomingReceiveDialog destination lookup (FS01-B1)", () => {
     const lookup = vi.mocked(service.destinationWarehouses);
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     const select = await destinationSelect("Tujuan Bahan A");
     expect(lookup).toHaveBeenCalledTimes(1);
@@ -388,6 +411,7 @@ describe("BRB-F1: a destination rejection of a resend", () => {
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
     render(<ReceiveHost onOpenChange={onOpenChange} incoming={directIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
 
     fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-rm-b" } });
     submit();
@@ -421,7 +445,7 @@ describe("IncomingReceiveDialog quantity of its own shipment (AC28, AC29)", () =
     const { wrapper } = setupQueryClient();
     receiveMock.mockResolvedValue(shipped());
     render(<ReceiveHost incoming={shipped()} onOpenChange={vi.fn()} />, { wrapper });
-    fireEvent.change(dialog().getByRole("spinbutton", { name: /^Jumlah diterima/ }), { target: { value: quantity } });
+    enterBoxes("1", quantity);
   };
 
   it("receives 7.200 without a reason field, although the PO remainder is 6.000 (AC28)", async () => {
@@ -450,5 +474,79 @@ describe("IncomingReceiveDialog quantity of its own shipment (AC28, AC29)", () =
     submit();
     expect(await dialog().findByText("Paling banyak 7.920 Pcs (110% dari jumlah kiriman)")).toBeDefined();
     expect(receiveMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("IncomingReceiveDialog boxes of the Surat Jalan (final-decision BR22)", () => {
+  const boxed = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+    ...storedSjIncoming(),
+    items: [
+      { ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 3100, allocated_qty: 3100 },
+      { ...item, slug: "item-b", po_item_slug: "po-item-b", rm: { ...item.rm, slug: "rm-b", name: "Bahan B", uom: "Pcs" }, sj_qty: 50, allocated_qty: 50 },
+    ],
+  });
+  const show = () => {
+    const { wrapper } = setupQueryClient();
+    receiveMock.mockResolvedValue(boxed());
+    render(<ReceiveHost incoming={boxed()} onOpenChange={vi.fn()} />, { wrapper });
+  };
+  const itemOf = (name: string) => within(dialog().getByRole("group", { name }));
+  const textOf = (name: string) => (dialog().getByRole("group", { name }).textContent ?? "").replace(/\s+/g, " ");
+  const absent = (name: string) => fireEvent.click(itemOf(name).getByRole("checkbox", { name: "Item ini tidak datang" }));
+  const sentItems = () => receiveMock.mock.calls[0]?.[1].items;
+
+  it("AC26: 10 box @ 200 and 11 box @ 100 give 3.100, and the receive sends the lines", async () => {
+    show();
+    expect(dialog().queryByRole("spinbutton", { name: /Jumlah diterima/ })).toBeNull();
+    enterBoxes("10", "200");
+    expect(textOf("Bahan A")).toContain("Kurang 1.100 Pcs dari surat jalan");
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah Isi Lain" }));
+    enterBoxes("11", "100", " baris 2");
+    expect(textOf("Bahan A")).toContain("21 box · Jumlah diterima 3.100 Pcs");
+    expect(textOf("Bahan A")).not.toContain("dari surat jalan");
+    absent("Bahan B");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 3100, sj_box_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] }]);
+  });
+
+  it("AC27: an item without boxes stops the save until QC marks that it did not arrive", async () => {
+    show();
+    enterBoxes("31", "100");
+    submit();
+    expect(await itemOf("Bahan B").findByText("Jumlah box wajib diisi")).toBeDefined();
+    expect(receiveMock).not.toHaveBeenCalled();
+
+    absent("Bahan B");
+    expect(itemOf("Bahan B").queryByRole("spinbutton")).toBeNull();
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentItems()).toHaveLength(1);
+  });
+
+  it("a removed batch takes its own boxes with it", async () => {
+    show();
+    absent("Bahan B");
+    enterBoxes("10", "200");
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah batch" }));
+    fireEvent.change(dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan A batch 2" }), { target: { value: "11" } });
+    fireEvent.change(dialog().getByRole("spinbutton", { name: "Isi per Box Bahan A batch 2" }), { target: { value: "100" } });
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Hapus batch 1 Bahan A" }));
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 1100, sj_box_lines: [{ box_count: 11, box_content_qty: 100 }] }]);
+  });
+
+  it("a removed line leaves the others", async () => {
+    show();
+    absent("Bahan B");
+    enterBoxes("10", "200");
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah Isi Lain" }));
+    enterBoxes("11", "100", " baris 2");
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Hapus baris box 1 Bahan A" }));
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 1100, sj_box_lines: [{ box_count: 11, box_content_qty: 100 }] }]);
   });
 });

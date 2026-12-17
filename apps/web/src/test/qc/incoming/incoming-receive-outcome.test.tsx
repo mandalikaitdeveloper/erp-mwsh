@@ -92,7 +92,11 @@ function page() {
 const dialog = () => within(screen.getByRole("dialog"));
 const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
 const resendButton = () => dialog().getByRole("button", { name: "Kirim Ulang" });
-const openReceive = async () => fireEvent.click(await screen.findByRole("button", { name: "Terima Fisik" }));
+const openReceive = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Terima Fisik" }));
+  fireEvent.change(dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan" }), { target: { value: "10" } });
+  fireEvent.change(dialog().getByRole("spinbutton", { name: "Isi per Box Bahan" }), { target: { value: "10" } });
+};
 const sjNumberInput = () => dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement;
 // `:disabled` also sees a disabled ancestor fieldset, which is how the locked form is read-only.
 const isReadOnly = () => sjNumberInput().matches(":disabled");

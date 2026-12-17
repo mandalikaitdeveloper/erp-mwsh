@@ -32,6 +32,11 @@ Kujangga holds SA, ARC, BE, FE, and QA. Hand-offs stay in this session.
 | T10 | be, fe | BE, FE | security gates | `docs/reviews/` | `backend-security-review`, `frontend-security-review` | S01–S22 | `bun run check:security` | T9 |
 | T11 | docs | ARC | records | `docs/modules/`, `docs/prd/README.md`, Postman | `module-documentation` | – | `bun run --cwd apps/api postman:validate` | T10 |
 | T12 | qa | QA | black box, white box, CODE review | `docs/qa/2026-12-17-qc-final-decision.md`, `docs/reviews/` | `backend-code-review`, `frontend-code-review` | – | QA result PASS; review `APPROVED` | T11 |
+| T13 | contract, be | ARC, BE | boxes of the Surat Jalan | `packages/shared/src/qc/incoming/`, `apps/api/prisma/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/test/` | `backend-database`, `backend-endpoint` | D13, S10, S11, S22 | `bun run --cwd apps/api test src/test/qc/` (fails first) | T12 |
+| T14 | fe | FE | Terima Fisik, start of Cek Kuantitas | `apps/web/src/features/qc/incoming/` | `frontend-forms`, `frontend-ui` | FF06, FS12 | `bun run --cwd apps/web test:ui src/test/qc` | T13 |
+| T15 | docs, qa | ARC, QA | records, CODE review of the delta | `docs/` | `module-documentation` | – | `postman:validate`; review `APPROVED` | T14 |
+
+T13–T15 come from the first trial of the user on 2026-12-17 (README → Clarifications).
 
 ## Ownership
 

@@ -8,7 +8,13 @@ Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspec
 | `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | `result` is `RECHECK`, `HOLD`, `RELEASED`, or `REJECT_LOT`; `total_reject_qty`; no GOOD, REJECT, defect source, or samples | Cek Kualitas |
 | `POST /qc/incoming/:slug/final-decisions` | `qc:incoming:decide` + PO category `read`; with samples also `qc:issue:write` | new | Keputusan Akhir |
 | `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
-| `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`. The client gets the step of a lot from `lotStage` and `rechecksLeft` of `@erp/shared` | Incoming detail |
+| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].sj_box_lines`; the `payload` part is at most 128 KiB | Terima Fisik |
+| `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].sj_box_lines`. The client gets the step of a lot from `lotStage` and `rechecksLeft` of `@erp/shared` | Incoming detail |
+
+## Boxes of the Surat Jalan
+
+`items[].sj_box_lines` has 1 to 20 lines of `{ "box_content_qty": 200, "box_count": 10 }`. Their total must equal `received_qty`; a
+difference answers 422 at `items.<i>.sj_box_lines` (AB9). The field is optional for an old client. The web app always sends it.
 
 ## Quality check item
 

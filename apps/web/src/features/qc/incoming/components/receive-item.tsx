@@ -1,0 +1,133 @@
+import { useFieldArray, type UseFormReturn } from "react-hook-form";
+import { Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CheckboxForm } from "@/components/ui/form/checkbox";
+import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
+import { QC_COUNT_MAX_BOX_LINES, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
+import { formatQuantity } from "@/lib/utils";
+import { QCQty } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
+import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, type ReceiveRow } from "../incoming-forms";
+import type { useReceiveDestinationOptions } from "../use.incoming";
+
+export type ReceiveFormValues = {
+  received_on: string;
+  notes: string;
+  rows: ReceiveRow[];
+  /** The items that did not arrive, by PO item slug. */
+  absent: Record<string, boolean>;
+  sj_number: string;
+  sj_date: string;
+  sj_files: QCFileSelection[];
+  // Part B (BR14): the destination warehouse of each item, keyed by PO item slug.
+  destinations: Record<string, string>;
+};
+type Form = UseFormReturn<ReceiveFormValues>;
+type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
+
+/** "10 box @ 200" per line, as the Surat Jalan states it (final-decision BR22). `name`: the item, and its batch when it has several. */
+function ReceiveBoxLines({ form, row, name, unit }: { form: Form; row: number; name: string; unit: string | null }) {
+  const { fields, append, remove } = useFieldArray({ control: form.control, name: `rows.${row}.boxes` });
+  const boxes = form.watch(`rows.${row}.boxes`) ?? [];
+  return (
+    <div className="flex flex-col gap-2">
+      {fields.map((field, index) => {
+        const place = fields.length > 1 ? ` baris ${index + 1}` : "";
+        const box = boxes[index];
+        const total = box ? receivedQuantity({ po_item_slug: "", boxes: [box], supplier_batch: "", over_receipt_reason: "" }) : 0;
+        return (
+          <div key={field.id} className="grid grid-cols-2 items-start gap-2 sm:grid-cols-[1fr_1fr_minmax(7rem,auto)_auto]">
+            <InputForm name={`rows.${row}.boxes.${index}.box_count`} control={form.control} type="number" step="1" min="0" blankNumberValue={null} required
+              label="Jumlah Box" aria-label={`Jumlah Box ${name}${index > 0 ? place : ""}`} />
+            <InputForm name={`rows.${row}.boxes.${index}.box_content_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} required
+              label={unit ? `Isi per Box (${unit})` : "Isi per Box"} aria-label={`Isi per Box ${name}${index > 0 ? place : ""}`} />
+            <p className="self-center text-sm font-semibold tabular-nums text-foreground sm:pt-5">= {total === 0 ? "—" : qty(total, unit)}</p>
+            {fields.length > 1 && (
+              <Button type="button" variant="ghost" size="icon" className="justify-self-end sm:mt-5" aria-label={`Hapus baris box ${index + 1} ${name}`} onClick={() => remove(index)}>
+                <Trash2 className="size-4" aria-hidden />
+              </Button>
+            )}
+          </div>
+        );
+      })}
+      {fields.length < QC_COUNT_MAX_BOX_LINES && (
+        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => append(blankReceiveBox())}>
+          <Plus className="mr-1 size-3.5" aria-hidden /> Tambah Isi Lain
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** One item of Terima Fisik: its boxes per batch, its destination, and the mark that it did not arrive. */
+export function ReceiveItem({ form, item, rows, references, direct, destinations, onAddBatch, onRemoveBatch }: {
+  form: Form;
+  item: Item;
+  /** The batches of this item: the key and the place of each form row. */
+  rows: readonly { id: string; index: number }[];
+  references: ReadonlyMap<string, number>;
+  direct: boolean;
+  destinations: ReturnType<typeof useReceiveDestinationOptions>;
+  onAddBatch: () => void;
+  onRemoveBatch: (index: number) => void;
+}) {
+  const { name, uom } = item.rm;
+  const all = form.watch("rows");
+  const absent = form.watch(`absent.${item.po_item_slug}`) === true;
+  const over = isOverReceived(all, item.po_item_slug, references);
+  const total = receivedTotal(all, item.po_item_slug);
+  const boxCount = all.filter((row) => row.po_item_slug === item.po_item_slug).flatMap((row) => row.boxes).reduce((sum, box) => sum + (box.box_count ?? 0), 0);
+  const difference = total > 0 ? sjDifferenceText(total, item.sj_qty, uom) : null;
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+      <legend className="px-1 text-sm font-bold text-foreground">{name}</legend>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          SJ <QCQty value={item.sj_qty} uom={uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={uom} />
+        </p>
+        <CheckboxForm name={`absent.${item.po_item_slug}`} control={form.control} label="Item ini tidak datang" className="text-xs font-medium normal-case text-foreground" />
+      </div>
+      {!absent && (
+        <>
+          {direct && (
+            <SelectForm
+              name={`destinations.${item.po_item_slug}`}
+              control={form.control}
+              label={`Tujuan ${name}`}
+              // BR14: a Kertas Tester item with a paired FG may also go to an FG warehouse (BR13).
+              options={item.paired_fg ? [...destinations.options, ...destinations.finishGoodsOptions] : destinations.options}
+              placeholder="Pilih gudang tujuan"
+              isLoading={destinations.isLoading}
+              error={destinations.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : form.formState.errors.destinations?.[item.po_item_slug]}
+            />
+          )}
+          {rows.map(({ id, index }, batch) => (
+            <div key={id} className="flex flex-col gap-2">
+              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} />
+              <div className="flex items-start gap-2">
+                <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier (opsional)" maxLength={100} />
+                {rows.length > 1 && (
+                  <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus batch ${batch + 1} ${name}`} onClick={() => onRemoveBatch(index)}>
+                    <Trash2 className="size-4" aria-hidden />
+                  </Button>
+                )}
+              </div>
+              {over && <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terima" required maxLength={500} />}
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onAddBatch}>
+              <Plus className="mr-1 size-3.5" aria-hidden /> Tambah batch
+            </Button>
+            <p className="text-sm tabular-nums text-foreground" role="status">
+              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong>
+              {difference && <span className="block text-xs text-warning">{difference}</span>}
+            </p>
+          </div>
+        </>
+      )}
+    </fieldset>
+  );
+}

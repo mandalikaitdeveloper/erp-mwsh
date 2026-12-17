@@ -7,7 +7,7 @@ import { withoutControlChars } from "../../../../lib/log-text.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
-import { ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
+import { RECEIVE_MAX_PAYLOAD_BYTES, ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
 import type { ParamQCIncomingDTO, QueryQCIncomingDTO } from "./incoming.schema.js";
 import * as incomingCountService from "./incoming.count.service.js";
 import * as incomingReceiveService from "./incoming.receive.service.js";
@@ -61,6 +61,7 @@ export const receiveHandler = async (c: QCContext) => {
         payloadField: QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
         knownParts: [QC_INCOMING_RECEIVE_SJ_FILES_FIELD],
         schema: ReceiveIncomingPayloadSchema,
+        payloadMaxBytes: RECEIVE_MAX_PAYLOAD_BYTES,
         invalidMessage: "Data penerimaan tidak valid",
     });
     const sjFiles = filesOf(parts[QC_INCOMING_RECEIVE_SJ_FILES_FIELD], QC_INCOMING_RECEIVE_SJ_FILES_FIELD);

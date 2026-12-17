@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  findCountBoxIssues,
+  boxLinesQuantity, findCountBoxIssues,
   findCountOutcomeIssue, isAboveTolerance, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, remainderBoxContent,
   resolveCountBoxLines, summarizeCountBoxes, surplusRemainder, tolerableDeficiency, toleranceLimit, type CountBoxEntry,
 } from "./count-calculation.js";
@@ -233,4 +233,15 @@ test("a difference needs an outcome, and a count without one is a Release (final
   expect(findCountOutcomeIssue(undefined, 0)).toBeNull();
   expect(findCountOutcomeIssue("RELEASED", 0)).toBeNull();
   for (const outcome of ["RECHECK", "HOLD"] as const) expect(findCountOutcomeIssue(outcome, 0)?.path).toEqual(["outcome"]);
+});
+
+describe("boxLinesQuantity (final-decision BR22)", () => {
+  test("10 box @ 200 and 11 box @ 100 are 3.100", () => {
+    expect(boxLinesQuantity([{ box_content_qty: 200, box_count: 10 }, { box_content_qty: 100, box_count: 11 }])).toBe(3_100);
+  });
+
+  test("decimals add up without a float error, and no line is 0", () => {
+    expect(boxLinesQuantity([{ box_content_qty: 0.1, box_count: 3 }, { box_content_qty: 24.75, box_count: 2 }])).toBe(49.8);
+    expect(boxLinesQuantity([])).toBe(0);
+  });
 });

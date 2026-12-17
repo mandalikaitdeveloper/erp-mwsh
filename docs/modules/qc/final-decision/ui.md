@@ -7,7 +7,9 @@ Status: implemented. Frame, accessibility, and uncertain saves: as [lot-inspecti
 
 ```mermaid
 flowchart LR
-  detail["/qc/incoming/$slug (entry: QC staff)"] -->|"Cek Kuantitas"| count{{"Cek Kuantitas"}}
+  detail["/qc/incoming/$slug (entry: QC staff)"] -->|"Terima Fisik"| receive{{"Terima Fisik"}}
+  receive -->|"Terima ke Gudang QC"| detail
+  detail -->|"Cek Kuantitas"| count{{"Cek Kuantitas"}}
   count -->|"Cek Ulang"| count
   count -->|"Hold: BA in the same dialog"| count
   count -->|"Release"| quality{{"Cek Kualitas"}}
@@ -25,12 +27,34 @@ last lot opens the next step. The close button is "Tutup" while the entries stay
 
 ## Elements
 
+### Terima Fisik dialog
+
+The item part changes. The Surat Jalan fields, the files, and the notes stay.
+
+```wireframe
+BOTOL KACA 30 ML: SJ 3.100 Pcs | [ ] Item ini tidak datang @primary
+Jumlah Box 10 | Isi per Box 200 | = 2.000 Pcs
+Jumlah Box 11 | Isi per Box 100 | = 1.100 Pcs
+Tambah Isi Lain
+Batch supplier (opsional) | Tambah batch
+21 box · Jumlah diterima 3.100 Pcs @card
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Baris box | Jumlah Box and Isi per Box, typed from the Surat Jalan; the total of the line is read-only | Tambah Isi Lain, remove | `qc:incoming:receive` + PO category `receive` | AC26 |
+| Jumlah diterima | boxes and quantity of the item; "Kurang 1.100 Pcs dari surat jalan" or "Lebih …" when it differs | – | same | AC26 |
+| Item ini tidak datang | hides the fields of the item; the item stays in the PO remainder | – | same | AC27 |
+| Batch | each supplier batch has its own boxes and becomes its own lot | Tambah batch, remove | same | AC26 |
+| Terima ke Gudang QC | – | `POST /qc/incoming/:slug/receive` | same | AC26, AC27 |
+
 ### Cek Kuantitas dialog
 
 ```wireframe
 Cek Kuantitas @primary | Cek ke-1 @muted
 Jumlah diterima 1.000 Pcs
-Isi per Box | Jumlah Box Fisik | = 1.000 Pcs
+Surat jalan 40 box (40 @ 25). Ubah kalau jumlah fisik berbeda. @muted
+Jumlah Box Fisik 40 | Isi per Box 25 | = 1.000 Pcs
 Jumlah Box Dibuka 8 (Minimal √40 + 1 = 8 box, dibulatkan ke atas)
 Box tidak sesuai: Jumlah Box | Good per Box | Reject 2 Pcs | Tambah Box
 Good 998 · Reject 2 @card
@@ -40,6 +64,7 @@ Simpan @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
+| Isi box | filled from the boxes of the Surat Jalan, which stay readable above the lines. Empty for a lot from before the release | Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29 |
 | Jumlah Box Dibuka | filled from the formula until QC types; the formula below it | – | `qc:incoming:count` + PO category keys | AC1 |
 | Box tidak sesuai | Jumlah Box, Good per Box; Reject is read-only | Tambah Box, remove | same | AC2 |
 | Hasil pilihan | shows with a difference; "Cek ulang" names what is left, and it is off at 0 | – | same | AC3, AC4 |

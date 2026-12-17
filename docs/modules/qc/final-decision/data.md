@@ -12,6 +12,7 @@ Status: implemented. Base tables: [lot-inspection data](../lot-inspection/data.m
 | `QCDecisionResult` | new values `RECHECK` and `RELEASED`. `DECIDED` is the final decision | BR12, BR14 |
 | `QCAttachmentOwnerType` | new value `COUNT` | BR7 |
 | `qc_attachments.count_id` | foreign key to `qc_counts`, with an index on (`count_id`, `deleted_at`) | BR7 |
+| `qc_lot_box_lines` | new table: the boxes of the Surat Jalan per lot (`position`, `box_content_qty`, `box_count`), with a foreign key to `qc_lots`. A lot from before the release has no row | BR22 |
 
 ## Invariants
 
@@ -22,6 +23,8 @@ Status: implemented. Base tables: [lot-inspection data](../lot-inspection/data.m
 | I3 | Only a count or a decision owns `BERITA_ACARA` files, and it owns no other type | CHECKs of `qc_attachments` |
 | I4 | `counted_at` is set only by a `RELEASED` count | service, under the lot lock |
 | I5 | At most 3 `RECHECK` rows per lot and per check, without the corrected ones | service, under the lot lock |
+| I6 | A line of `qc_lot_box_lines` has a position, contents, and at least one box. It never changes after the save | CHECK `qc_lot_box_lines_values_check`, trigger `qc_lot_box_lines_frozen_guard` |
+| I7 | The lines of a lot add up to its `received_qty` | `@erp/shared` request schema; `received_qty` never changes |
 
 `actual_qty` of a `RECHECK` or `HOLD` count keeps what QC counted. `qc_counts_reason_check` already accepts it.
 
@@ -40,3 +43,4 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
 
 1. `<ts>_qc_check_outcome_enum_values`: the new enum values, alone (PostgreSQL cannot use them in the same transaction).
 2. `<ts>_qc_check_outcome`: the enum, the columns, the index, the keys, and the CHECKs. It changes no row and removes no row.
+3. `20261217100000_qc_lot_box_lines`: the table of BR22 with its key, CHECK, and trigger. It changes no row.

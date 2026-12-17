@@ -106,7 +106,7 @@ Keputusan: GOOD 995, REJECT 3 · 3 cacat dari 80 unit · Rekomendasi Terima | [f
 
 ### Terima Fisik dialog — delta
 
-Only the reason field and its limit change. The layout stays.
+Only the reason field and its limit change. [final-decision](../final-decision/ui.md) replaces the quantity field with box lines.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|

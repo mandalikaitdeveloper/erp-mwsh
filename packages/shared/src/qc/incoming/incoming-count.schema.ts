@@ -1,14 +1,13 @@
 import { z } from "zod";
 import { RMStockNonnegativeQuantitySchema, RMStockQuantitySchema, StockReasonSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
 import { QCCountOutcomeEnumSchema } from "../../enums.js";
-import { QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
+import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
 
 // Count of one lot from its boxes (docs/modules/qc/lot-inspection/api.md → Count request). The client sends what QC sees.
 // The server computes the contents of the box sisa, the minimum, T, the quantity, the Selisih, and the note. Every object
 // is strict, so a body with one of those values answers 422 (BR11, AB1).
 
-export const QC_COUNT_MAX_BOX_LINES = 20;
-export const QC_COUNT_MAX_BOXES_PER_LINE = 100_000;
+export { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE };
 export const QC_COUNT_MAX_FINDINGS = 500;
 export const QC_COUNT_MAX_WEIGHTS = 500;
 

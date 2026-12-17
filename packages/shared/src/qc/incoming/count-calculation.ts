@@ -104,6 +104,10 @@ export function tolerableDeficiency(contentQty: number): number {
   return Number(steps) / 10_000;
 }
 
+/** The quantity of box lines: the sum of boxes × contents (final-decision BR22). */
+export const boxLinesQuantity = (lines: readonly { box_content_qty: number; box_count: number }[]): number =>
+  fromHundredths(lines.reduce((sum, line) => sum + toHundredths(line.box_content_qty) * BigInt(line.box_count), 0n));
+
 /** Contents of the box sisa: the remainder of Jumlah diterima ÷ Isi per box. 0 when it divides evenly (BR5). */
 export function remainderBoxContent(receivedQty: number, boxContentQty: number): number {
   const content = toHundredths(boxContentQty);

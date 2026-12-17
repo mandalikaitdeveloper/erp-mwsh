@@ -42,6 +42,7 @@ const StoredLotSchema = z.looseObject({ counts: z.array(StoredCountSchema), deci
     available_qty: 0,
     handed_over_qty: 0,
     total_box_count: null,
+    sj_box_lines: [],
     ...lot,
 }));
 

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import prisma from "../../../../config/prisma.js";
+import type { QCSjBoxLineDTO } from "./incoming.schema.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { loadPurchaseOrderCoverageStatus, nextPurchaseReceiptNumber } from "../../purchase/internal/purchase.coverage.shared.js";
@@ -68,6 +69,8 @@ export type ReceiveIncomingInput = {
         supplier_batch?: string | undefined;
         /** QC change of the destination of this row (BR14); absent keeps the stored destination. */
         destination_warehouse_slug?: string | undefined;
+        /** The boxes of the Surat Jalan (final-decision BR22). The request schema checks that they add up to `received_qty`. */
+        sj_box_lines?: QCSjBoxLineDTO[] | undefined;
     }>;
     /** The SJ number and SJ date of the receive (BR4). A missing value keeps the stored one (N2). */
     sj_number?: string | undefined;
@@ -81,7 +84,7 @@ export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDes
     listDestinationWarehouseOptions(prisma);
 
 // ─── Receive into QC HOLD (Q05) ──────────────────────────────────────────────
-// S11: the QC destination of a row joins the hash only when the request sends it, so a key of an old request keeps its hash.
+// S11: the QC destination and the boxes of a row join the hash only when the request sends them, so a key of an old request keeps its hash.
 const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
     items.map((item) => ({
         po_item_slug: item.po_item_slug,
@@ -89,6 +92,9 @@ const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
         over_receipt_reason: item.over_receipt_reason?.trim() || null,
         supplier_batch: item.supplier_batch?.trim() || null,
         ...(item.destination_warehouse_slug === undefined ? {} : { destination_warehouse_slug: item.destination_warehouse_slug }),
+        ...(item.sj_box_lines === undefined ? {} : {
+            sj_box_lines: item.sj_box_lines.map((line) => ({ box_content_qty: new Prisma.Decimal(line.box_content_qty).toFixed(2), box_count: line.box_count })),
+        }),
     })).sort((left, right) => `${left.po_item_slug}|${left.supplier_batch ?? ""}`.localeCompare(`${right.po_item_slug}|${right.supplier_batch ?? ""}`));
 
 /** The SJ fields and the SHA-256 of each new file join the hash only when the request sends them (S11, L464). */
@@ -281,6 +287,11 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 accepted_qty: row.received_qty,
                 hold_qty: row.received_qty,
             })),
+        });
+        await tx.qCLotBoxLine.createMany({
+            data: rows.flatMap(({ row, lotId }) => (row.sj_box_lines ?? []).map((line, index) => ({
+                lot_id: lotId, position: index + 1, box_content_qty: line.box_content_qty, box_count: line.box_count,
+            }))),
         });
         // Receive consumes the allocation of every item; items that did not arrive return to the PO remainder.
         const receivedByItem = incomingItems.map((item) => Prisma.sql`(${item.id}::uuid, ${sumDecimal(

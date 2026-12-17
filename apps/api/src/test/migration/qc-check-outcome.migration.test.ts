@@ -84,3 +84,21 @@ describe("qc_attachments owner (I3)", () => {
         expect(await violated("qc_attachments", { ...file, decision_id: UUID })).toBe("qc_attachments_owner_check");
     });
 });
+
+// Checks 20261217100000_qc_lot_box_lines (final-decision data.md I6).
+describe("qc_lot_box_lines (I6)", () => {
+    const line = { id: UUID, lot_id: UUID, position: 1, box_content_qty: 200, box_count: 10 };
+
+    it("a line has a position, contents, and at least one box", async () => {
+        expect(await violated("qc_lot_box_lines", line)).toBeNull();
+        for (const wrong of [{ position: 0 }, { box_content_qty: 0 }, { box_count: 0 }]) {
+            expect(await violated("qc_lot_box_lines", { ...line, ...wrong })).toBe("qc_lot_box_lines_values_check");
+        }
+    });
+
+    it("a saved line is frozen", async () => {
+        const { rows } = await client.query(`SELECT 1 FROM pg_trigger WHERE "tgrelid" = 'public.qc_lot_box_lines'::regclass
+            AND "tgfoid" = 'public.qc_inspection_lines_frozen_guard'::regproc`);
+        expect(rows).toHaveLength(1);
+    });
+});

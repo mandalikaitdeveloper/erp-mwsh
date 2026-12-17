@@ -91,17 +91,17 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
     });
 });
 
-describe("BE-SEC-03: the receive payload cap counts bytes (16 KiB)", () => {
+describe("BE-SEC-03: the receive payload cap counts bytes (128 KiB)", () => {
     // The payload is valid JSON: 6 bytes of prefix, filler, and 2 bytes of suffix. A euro sign is 3 bytes, one UTF-16 unit.
     const euroPayload = (bytes: number) => {
         const filler = (bytes - 8) / 3;
         return `{"x":"${"€".repeat(filler)}"}`;
     };
 
-    test("BE-SEC-03: a payload of 16 KiB + 1 byte in multibyte characters is refused with 422", async () => {
-        const payload = euroPayload(16 * 1024 + 1);
-        expect(Buffer.byteLength(payload, "utf8")).toBe(16 * 1024 + 1);
-        expect(payload.length).toBeLessThanOrEqual(16 * 1024);
+    test("BE-SEC-03: a payload of 128 KiB + 3 bytes in multibyte characters is refused with 422", async () => {
+        const payload = euroPayload(128 * 1024 + 3);
+        expect(Buffer.byteLength(payload, "utf8")).toBe(128 * 1024 + 3);
+        expect(payload.length).toBeLessThanOrEqual(128 * 1024);
 
         const res = await app.request(`${BASE}/qci-unknown-${crypto.randomUUID()}/receive`, {
             method: "POST",
@@ -110,13 +110,13 @@ describe("BE-SEC-03: the receive payload cap counts bytes (16 KiB)", () => {
         });
 
         expect(res.status).toBe(422);
-        expect(((await res.json()) as { message?: string }).message).toBe("Bagian payload terlalu besar (maksimal 16 KiB)");
+        expect(((await res.json()) as { message?: string }).message).toBe("Bagian payload terlalu besar (maksimal 128 KiB)");
     });
 
-    test("BE-SEC-03: a payload of exactly 16 KiB in multibyte characters passes the size check", async () => {
-        // "é" is 2 bytes: 8 bytes of prefix and suffix plus 8188 letters make exactly 16 KiB.
-        const payload = `{"x":"${"é".repeat((16 * 1024 - 8) / 2)}"}`;
-        expect(Buffer.byteLength(payload, "utf8")).toBe(16 * 1024);
+    test("BE-SEC-03: a payload of exactly 128 KiB in multibyte characters passes the size check", async () => {
+        // "é" is 2 bytes: 8 bytes of prefix and suffix plus 65532 letters make exactly 128 KiB.
+        const payload = `{"x":"${"é".repeat((128 * 1024 - 8) / 2)}"}`;
+        expect(Buffer.byteLength(payload, "utf8")).toBe(128 * 1024);
 
         const res = await app.request(`${BASE}/qci-unknown-${crypto.randomUUID()}/receive`, {
             method: "POST",
@@ -124,6 +124,6 @@ describe("BE-SEC-03: the receive payload cap counts bytes (16 KiB)", () => {
             body: receiveForm(payload),
         });
 
-        expect(((await res.json()) as { message?: string }).message).not.toBe("Bagian payload terlalu besar (maksimal 16 KiB)");
+        expect(((await res.json()) as { message?: string }).message).not.toBe("Bagian payload terlalu besar (maksimal 128 KiB)");
     });
 });

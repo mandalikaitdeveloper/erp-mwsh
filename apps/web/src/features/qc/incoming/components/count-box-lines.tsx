@@ -6,14 +6,20 @@ import { InputForm } from "@/components/ui/form/input";
 import { QC_COUNT_MAX_BOX_LINES } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { summarizeCountBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import { qty } from "../../qc-format";
+import { sjBoxText, type CountLot } from "../incoming-count-forms";
 import { removeBoxLine, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
 import { useFocusAfterRender } from "../use.focus-after-render";
 import { touchField } from "./lot-fields";
 
 export const COUNT_FIELD_CLASS = touchField;
 
-/** Baris isi: "Isi per Box" and "Jumlah Box Fisik" per line, with the box sisa of a single line (BR1, BR5). */
-export function CountBoxLines({ form, reading, unit }: { form: UseFormReturn<CountFormValues>; reading: CountFormReading; unit: string | null }) {
+/** Baris isi: "Jumlah Box Fisik" and "Isi per Box" per line, with the box sisa of a single line (BR1, BR5). */
+export function CountBoxLines({ form, reading, unit, sjLines }: {
+  form: UseFormReturn<CountFormValues>;
+  reading: CountFormReading;
+  unit: string | null;
+  sjLines: CountLot["sj_box_lines"];
+}) {
   const { fields, append } = useFieldArray({ control: form.control, name: "box_lines" });
   const [addButton, focusAddButton] = useFocusAfterRender<HTMLButtonElement>();
   const { errors } = form.formState;
@@ -29,6 +35,7 @@ export function CountBoxLines({ form, reading, unit }: { form: UseFormReturn<Cou
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold text-foreground">Isi box</h3>
+      {sjLines.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">Surat jalan {sjBoxText(sjLines)}. Ubah kalau jumlah fisik berbeda.</p>}
       {fields.map((field, index) => {
         const place = several ? ` baris ${index + 1}` : "";
         const error = errors.box_lines?.[index];
@@ -37,11 +44,11 @@ export function CountBoxLines({ form, reading, unit }: { form: UseFormReturn<Cou
         const total = line ? summarizeCountBoxes([{ ...line, findings: [] }], 0).counted_qty : null;
         return (
           <div key={field.id} className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[1fr_1fr_minmax(7rem,auto)_auto]">
+            <InputForm name={`box_lines.${index}.box_count`} control={form.control} label="Jumlah Box Fisik" aria-label={`Jumlah Box Fisik${place}`}
+              inputMode="numeric" autoComplete="off" required className={COUNT_FIELD_CLASS} error={error?.box_count} />
             <InputForm name={`box_lines.${index}.box_content_qty`} control={form.control} label="Isi per Box" aria-label={`Isi per Box${place}`}
               inputMode="decimal" autoComplete="off" required suffix={unit && <span className="text-xs text-muted-foreground">{unit}</span>}
               className={COUNT_FIELD_CLASS} error={error?.box_content_qty} />
-            <InputForm name={`box_lines.${index}.box_count`} control={form.control} label="Jumlah Box Fisik" aria-label={`Jumlah Box Fisik${place}`}
-              inputMode="numeric" autoComplete="off" required className={COUNT_FIELD_CLASS} error={error?.box_count} />
             <p className="self-center text-sm font-semibold tabular-nums text-foreground sm:pt-5">= {total === null ? "—" : qty(total, unit)}</p>
             {several && (
               <Button type="button" variant="ghost" size="icon" className="justify-self-end max-sm:size-11 sm:mt-5" aria-label={`Hapus baris isi ${index + 1}`} onClick={() => remove(index)}>

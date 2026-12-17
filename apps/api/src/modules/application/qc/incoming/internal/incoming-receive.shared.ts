@@ -4,8 +4,11 @@ import { QCIncomingItemInputSchema, RequestQCIncomingSchema, validateQCIncomingR
 // Receive payload (multipart part `payload`). The route requires the SJ number and the SJ date (BR4). The service
 // keeps the stored values when a caller omits them (N2).
 const ReceiveItemSchema = QCIncomingItemInputSchema
-    .pick({ po_item_slug: true, received_qty: true, over_receipt_reason: true, supplier_batch: true, destination_warehouse_slug: true })
+    .pick({ po_item_slug: true, received_qty: true, over_receipt_reason: true, supplier_batch: true, destination_warehouse_slug: true, sj_box_lines: true })
     .required({ received_qty: true });
+
+/** 100 items with 20 box lines each are about 100 KB of JSON (S22). */
+export const RECEIVE_MAX_PAYLOAD_BYTES = 128 * 1024;
 
 export const ReceiveIncomingPayloadSchema = RequestQCIncomingSchema
     .pick({

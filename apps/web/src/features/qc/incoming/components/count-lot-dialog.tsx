@@ -16,7 +16,7 @@ import { showQCApiError } from "../../qc-form";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
 import { useQCDraft } from "../../use.qc-draft";
-import { blankCountValues, countFormPath, countFormSchema, CountFormFieldsSchema, growWeights, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
+import { countFormPath, countFormSchema, CountFormFieldsSchema, growWeights, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
 import { countBreakdown, countResultText, openedBoxFormula, type CountLot } from "../incoming-count-forms";
 import { activeBaFiles, baCountHoldOf } from "../incoming-decision-forms";
 import { terminalIncomingError } from "../incoming-errors";
@@ -59,9 +59,9 @@ type CountLotDialogProps = {
   lots: readonly CountLot[];
   lot: CountLot;
   onLotChange: (slug: string) => void;
-  /** Another lot follows: the dialog offers "Simpan & Lanjut". */
-  hasNext: boolean;
-  start: CountFormValues;
+  /** The lot that follows: with one, the dialog offers "Simpan & Lanjut". */
+  next?: CountLot | undefined;
+  startOf: (lot: CountLot) => CountFormValues;
   bodyOf: (item: QCCountItemInputDTO, values: CountFormValues) => CountCommand["body"];
   recovery: CountRecovery;
   reload: () => Promise<boolean>;
@@ -80,7 +80,7 @@ type CountLotDialogProps = {
  * The form of Cek Kuantitas and Koreksi Hitung: the boxes of one lot (ui.md). The page owns the attempt, so an unknown
  * result outlives this dialog; a reopened dialog shows the entries of that attempt, read-only (DS-M07, L472).
  */
-export function CountLotDialog({ incoming, title, description, saveLabel, lots, lot, onLotChange, hasNext, start, bodyOf, recovery, reload, onSaved, onClose,
+export function CountLotDialog({ incoming, title, description, saveLabel, lots, lot, onLotChange, next, startOf, bodyOf, recovery, reload, onSaved, onClose,
   waiting = false, keepsDraft = false, notice, children }: CountLotDialogProps) {
   const { command, saved } = recovery;
   const busy = command.isSaving;
@@ -91,7 +91,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const top = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const facts = { ...lot, surplus_reason_required: surplusReasonRequired };
-  const form = useForm<CountFormValues>({ defaultValues: start, resolver: zodResolver(countFormSchema(facts)), shouldFocusError: false });
+  const form = useForm<CountFormValues>({ defaultValues: startOf(lot), resolver: zodResolver(countFormSchema(facts)), shouldFocusError: false });
   const { errors, isDirty } = form.formState;
   const values = form.watch();
   const reading = readCountForm(values, facts);
@@ -110,8 +110,8 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     if (kept) form.reset(kept, { keepDefaultValues: true });
   }, [kept, form]);
 
-  const startLot = () => {
-    form.reset(blankCountValues());
+  const startLot = (started: CountLot) => {
+    form.reset(startOf(started));
     setSurplusReasonRequired(false);
   };
   // The error text needs one render before its field can be found. The first error in reading order gets the focus (DS-O04).
@@ -124,7 +124,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   };
   const finish = (version: number) => {
     draft.clear();
-    if (after.current !== "close") startLot();
+    if (after.current !== "close") startLot(after.current === "next" && next ? next : lot);
     onSaved(after.current, version);
   };
   // "Jumlah Box Dibuka" can fill itself, so the weight fields follow the shown number (BR16).
@@ -178,8 +178,8 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
       // The outcome layer keeps the answer: the effect above shows a refusal, and the notice shows an unknown result.
     }
   };
-  const save = (next: AfterCount) => form.handleSubmit((entered) => {
-    after.current = next;
+  const save = (then: AfterCount) => form.handleSubmit((entered) => {
+    after.current = then;
     return send(entered, false);
   }, focusFirstError);
   const resend = () => {
@@ -198,20 +198,20 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     <>
       <LotDialogFrame
         icon={ClipboardCheck} title={title} description={description} lots={lots} lot={lot.slug}
-        onLotChange={(slug) => guard.requestLot(() => { startLot(); onLotChange(slug); })}
+        onLotChange={(slug) => guard.requestLot(() => { startLot(lots.find((entry) => entry.slug === slug) ?? lot); onLotChange(slug); })}
         fact={<>Cek ke-{lot.check_number} · Jumlah diterima <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
         tools={<LotSpkButton incoming={incoming} lotSlug={lot.slug} />}
-        onClose={guard.requestClose} methods={form} onSubmit={save(hasNext && !stays ? "next" : "close")} locked={busy || uncertain} loading={waiting}
+        onClose={guard.requestClose} methods={form} onSubmit={save(next && !stays ? "next" : "close")} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
           {notice}
-          {draft.restored && !waiting && <LotDraftNotice onRestart={() => { draft.clear(); startLot(); }} />}
+          {draft.restored && !waiting && <LotDraftNotice onRestart={() => { draft.clear(); startLot(lot); }} />}
           <QCFormError message={errors.root?.message} />
         </div>}
         summary={waiting || needsBa ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Reject —"}
         actions={needsBa && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
-          : <LotSaveActions saveLabel={saveLabel} onSaveStay={hasNext && !stays ? () => void save("close")() : undefined} busy={busy} waiting={waiting || upload.uncertain}
+          : <LotSaveActions saveLabel={saveLabel} onSaveStay={next && !stays ? () => void save("close")() : undefined} busy={busy} waiting={waiting || upload.uncertain}
             uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept} />}
       >
         <div ref={body} className="flex min-w-0 flex-col gap-5">
@@ -231,7 +231,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           )}
           {!needsBa && (
             <>
-              <CountBoxLines form={form} reading={reading} unit={lot.unit} />
+              <CountBoxLines form={form} reading={reading} unit={lot.unit} sjLines={lot.sj_box_lines} />
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1 sm:max-w-xs">
                   <InputForm name="opened_box_count" shownValue={reading.openedText} control={form.control} label="Jumlah Box Dibuka" inputMode="numeric" autoComplete="off" required

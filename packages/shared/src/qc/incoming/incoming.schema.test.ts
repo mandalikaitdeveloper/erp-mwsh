@@ -203,6 +203,33 @@ const incoming = {
   },
 };
 
+describe("box lines of the Surat Jalan (final-decision BR22)", () => {
+  const Receive = RequestQCIncomingSchema.pick({ items: true }).required({ items: true }).superRefine(validateQCIncomingRequest);
+  const check = (received_qty: number, sj_box_lines: unknown) => Receive.safeParse({ items: [{ po_item_slug: "poi-1", received_qty, sj_box_lines }] });
+  const lines = [{ box_content_qty: 200, box_count: 10 }, { box_content_qty: 100, box_count: 11 }];
+
+  test("accepts lines that add up to the received quantity, and a row without lines", () => {
+    expect(check(3_100, lines).success).toBe(true);
+    expect(check(0.3, [{ box_content_qty: 0.1, box_count: 3 }]).success).toBe(true);
+    expect(check(3_100, undefined).success).toBe(true);
+  });
+
+  test("refuses another received quantity at the lines", () => {
+    expect(check(3_000, lines).error?.issues).toEqual([expect.objectContaining({ path: ["items", 0, "sj_box_lines"], message: "Jumlah diterima harus sama dengan total isi box" })]);
+  });
+
+  test.each([
+    ["no line", []],
+    ["21 lines", Array.from({ length: 21 }, () => ({ box_content_qty: 1, box_count: 1 }))],
+    ["no box", [{ box_content_qty: 10, box_count: 0 }]],
+    ["half a box", [{ box_content_qty: 10, box_count: 1.5 }]],
+    ["an empty box", [{ box_content_qty: 0, box_count: 1 }]],
+    ["another field", [{ box_content_qty: 10, box_count: 1, total: 10 }]],
+  ])("refuses %s", (_case, value) => {
+    expect(check(10, value).success).toBe(false);
+  });
+});
+
 describe("ResponseQCIncomingSchema", () => {
   // lot-release BR12 gives the lot its Sudah diserahkan again; the summary of the Incoming still has none.
   test("BR5 (remove-qc-handover): the summary carries no handed_over_qty, even when a payload sends it", () => {

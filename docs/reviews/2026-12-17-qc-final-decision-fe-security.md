@@ -46,3 +46,9 @@ access to the browser profile of a shared device can still read it. A draft ends
 - API3 Object properties: not found. A draft holds the photo copy without the place data of the phone.
 - API4 Resource consumption: not found. The limits of the shared schemas apply.
 - API7 SSRF, API9 Inventory, API10 Third-party APIs: n/a.
+
+## Delta: Terima Fisik with boxes (T14)
+
+- The dialog uses the same hook, service, idempotency key, and uncertain state as before. A resend keeps its key and payload (FS12).
+- `received_qty` is the total of the typed boxes. The server checks it against the lines again (FF05, S10).
+- Cek Kuantitas reads the boxes from the Incoming detail. No new storage, route, permission, or HTML output.

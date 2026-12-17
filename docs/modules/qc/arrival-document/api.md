@@ -40,7 +40,7 @@ The parts and limits of arrival-sj-document stay, with these changes:
 
 ## Receive request (multipart, new encoding)
 
-- Part `payload`: one JSON text, at most 16 KiB. It holds the present receive fields
+- Part `payload`: one JSON text, at most 128 KiB (final-decision BR22). It holds the present receive fields
   (`expected_version`, `expected_po_version`, `idempotency_key`, `received_on`, `notes`, `items`)
   plus `sj_number` (required, trimmed, 1–100 characters) and `sj_date` (required, business date).
   An invalid field answers 422 (AC9).
@@ -88,7 +88,7 @@ The parts and limits of arrival-sj-document stay, with these changes:
 | 400 | `QC_SJ_DOCUMENT_REQUIRED` | The receive would leave the incoming without an active Surat Jalan file. `details` path `["sj_files"]` | implemented (new use of the code) |
 | 400 | `STOCK_DATE_INVALID` | The receive date is before the SJ date of the request | implemented (source of `sj_date` changes) |
 | 400 | `VALIDATION_ERROR` | The receive request is not multipart, or its `payload` part is missing or not JSON | implemented |
-| 422 | `VALIDATION_ERROR` | The receive `payload` lacks `sj_number` or `sj_date`, has an invalid field, an unknown part, or is over 16 KiB | implemented |
+| 422 | `VALIDATION_ERROR` | The receive `payload` lacks `sj_number` or `sj_date`, has an invalid field, an unknown part, or is over 128 KiB | implemented |
 | 409 | `QC_ATTACHMENT_LOCKED` | A delete after the receive | implemented |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | A file over 50 MB, or the files of one request over 100 MB | implemented (now also on receive) |
 | 400 | existing file codes | Content not PDF, JPEG, PNG, or WebP; `details` path names the part and the index | implemented (now also on receive) |

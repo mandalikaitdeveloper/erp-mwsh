@@ -349,7 +349,7 @@ describe("qc_lot_quality on the migrated database", () => {
         const { rows: triggers } = await client.query<{ table: string }>(`
             SELECT c."relname"::text AS "table" FROM pg_trigger t JOIN pg_class c ON c."oid" = t."tgrelid" JOIN pg_namespace n ON n."oid" = c."relnamespace"
              WHERE n."nspname" = 'public' AND t."tgfoid" = 'public.qc_inspection_lines_frozen_guard'::regproc ORDER BY 1`);
-        expect(triggers.map((row) => row.table)).toEqual(["qc_count_box_findings", "qc_count_box_lines", "qc_decision_defect_photos", "qc_decision_defects"]);
+        expect(triggers.map((row) => row.table)).toEqual(["qc_count_box_findings", "qc_count_box_lines", "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_box_lines"]);
         const { rows: indexes } = await client.query(`SELECT 1 FROM pg_indexes WHERE "schemaname" = 'public' AND "indexname" = 'qc_lots_handover_list_idx'`);
         expect(indexes).toHaveLength(1);
     });

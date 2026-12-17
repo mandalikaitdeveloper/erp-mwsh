@@ -45,7 +45,7 @@ export type MultipartPayloadOptions<T> = {
     schema: z.ZodType<T>;
     /** The message of a schema failure (422) with the field paths of the JSON route. */
     invalidMessage: string;
-    /** The byte cap of the payload text; the default is the 16 KiB of the arrival and receive routes. */
+    /** The byte cap of the payload text; the default is 16 KiB. */
     payloadMaxBytes?: number;
 };
 

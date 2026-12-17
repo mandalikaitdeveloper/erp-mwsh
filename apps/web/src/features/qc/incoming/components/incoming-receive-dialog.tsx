@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
 import { useFieldArray, useForm, type FieldPath, type UseFormSetError } from "react-hook-form";
-import { PackageCheck, Plus, Trash2 } from "lucide-react";
+import { PackageCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
-import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import {
   RequestQCIncomingSchema,
@@ -20,23 +18,14 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
-import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, isOverReceived, receiveProblems, receiveReferences, type ReceiveRow } from "../incoming-forms";
+import { SJ_FILE_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveProblems, receiveReferences } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
+import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { ArrivalFileAreaField } from "./arrival-files";
+import { ReceiveItem, type ReceiveFormValues as Values } from "./receive-item";
 
-type Values = {
-  received_on: string;
-  notes: string;
-  rows: ReceiveRow[];
-  sj_number: string;
-  sj_date: string;
-  sj_files: QCFileSelection[];
-  // Part B (BR14): the destination warehouse of each item, keyed by PO item slug.
-  destinations: Record<string, string>;
-};
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type ReceiveCommand = ReturnType<typeof useIncomingReceive>;
 type ReceivePayload = Parameters<ReceiveCommand["submit"]>[0];
@@ -47,7 +36,7 @@ const ReceiveCheckSchema = RequestQCIncomingSchema
   .required({ received_on: true, items: true })
   .superRefine(validateQCIncomingRequest);
 
-const ROW_FIELDS = ["received_qty", "supplier_batch", "over_receipt_reason"] as const;
+const ROW_FIELDS = ["supplier_batch", "over_receipt_reason"] as const;
 const isRowField = (value: string | undefined): value is (typeof ROW_FIELDS)[number] => ROW_FIELDS.some((field) => field === value);
 
 // `wireItemSlugs` are the PO item slugs of the request items in their order: a refused destination of item N belongs to
@@ -56,6 +45,12 @@ const pathMapper = (wireRows: readonly number[], wireItemSlugs: readonly string[
   if (path === "received_on" || path === "notes" || path === "sj_number" || path === "sj_date") return path;
   // A refused Surat Jalan file (size, type, or the file rule of the server) shows on the file area.
   if (path === "sj_files" || path.startsWith("sj_files.")) return "sj_files";
+  // The quantity is the total of the boxes, so its error shows on the first box line.
+  const box = /^items\.(\d+)\.(?:received_qty|sj_box_lines(?:\.(\d+)\.(box_count|box_content_qty))?)$/.exec(path);
+  if (box) {
+    const row = wireRows[Number(box[1])];
+    return row === undefined ? null : `rows.${row}.boxes.${Number(box[2] ?? 0)}.${box[3] === "box_content_qty" ? "box_content_qty" : "box_count"}`;
+  }
   const match = /^items\.(\d+)(?:\.(\w+))?$/.exec(path);
   if (match?.[2] === "destination_warehouse_slug") {
     const poItemSlug = wireItemSlugs[Number(match[1])];
@@ -68,9 +63,6 @@ const pathMapper = (wireRows: readonly number[], wireItemSlugs: readonly string[
   return isRowField(field) ? `rows.${row}.${field}` : null;
 };
 
-const initialRows = (items: Item[]): ReceiveRow[] =>
-  items.map((item) => ({ po_item_slug: item.po_item_slug, received_qty: item.sj_qty, supplier_batch: "", over_receipt_reason: "" }));
-
 // The stored destination of each item (BR14). An old-flow item has none.
 const storedDestinations = (items: Item[]): Record<string, string> =>
   Object.fromEntries(items.flatMap((item) => (item.destination_warehouse ? [[item.po_item_slug, item.destination_warehouse.slug]] : [])));
@@ -79,7 +71,8 @@ const storedDestinations = (items: Item[]): Record<string, string> =>
 const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
   received_on: todayInJakarta(),
   notes: "",
-  rows: initialRows(incoming.items ?? []),
+  rows: (incoming.items ?? []).map((item) => blankReceiveRow(item.po_item_slug)),
+  absent: {},
   sj_number: incoming.sj_number ?? "",
   sj_date: incoming.sj_date ?? "",
   sj_files: [],
@@ -88,23 +81,28 @@ const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
 
 // The values a pending receive was sent with. A dialog that opens on an uncertain attempt shows them read-only (FS12-1).
 // An item the attempt did not change shows its stored destination.
-const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO): Values => ({
-  received_on: payload.received_on,
-  notes: payload.notes ?? "",
-  rows: payload.items.map((item) => ({
-    po_item_slug: item.po_item_slug,
-    received_qty: item.received_qty,
-    supplier_batch: item.supplier_batch ?? "",
-    over_receipt_reason: item.over_receipt_reason ?? "",
-  })),
-  sj_number: payload.sj_number ?? "",
-  sj_date: payload.sj_date ?? "",
-  sj_files: [...(payload.sj_files ?? [])],
-  destinations: {
-    ...storedDestinations(incoming.items ?? []),
-    ...Object.fromEntries(payload.items.flatMap((item) => (item.destination_warehouse_slug ? [[item.po_item_slug, item.destination_warehouse_slug]] : []))),
-  },
-});
+const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO): Values => {
+  // An item that did not arrive keeps an empty row, so QC can still fill it after a refused attempt.
+  const missing = (incoming.items ?? []).map((item) => item.po_item_slug).filter((slug) => !payload.items.some((row) => row.po_item_slug === slug));
+  return {
+    received_on: payload.received_on,
+    notes: payload.notes ?? "",
+    rows: [...payload.items.map((item) => ({
+      po_item_slug: item.po_item_slug,
+      boxes: item.sj_box_lines ?? [],
+      supplier_batch: item.supplier_batch ?? "",
+      over_receipt_reason: item.over_receipt_reason ?? "",
+    })), ...missing.map(blankReceiveRow)],
+    absent: Object.fromEntries(missing.map((slug) => [slug, true])),
+    sj_number: payload.sj_number ?? "",
+    sj_date: payload.sj_date ?? "",
+    sj_files: [...(payload.sj_files ?? [])],
+    destinations: {
+      ...storedDestinations(incoming.items ?? []),
+      ...Object.fromEntries(payload.items.flatMap((item) => (item.destination_warehouse_slug ? [[item.po_item_slug, item.destination_warehouse_slug]] : []))),
+    },
+  };
+};
 
 // BR14: a destination goes on the row only when QC changed it; the stored one stays otherwise.
 const withChangedDestinations = <T extends Pick<QCIncomingItemInputDTO, "po_item_slug">>(wireItems: T[], destinations: Record<string, string>, items: Item[]): T[] => {
@@ -158,7 +156,6 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const startRequest = useQCDialogSession(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors, isSubmitting } = form.formState;
-  const watched = form.watch("rows");
   const sjFiles = form.watch("sj_files");
   // The attempt of the page: an uncertain one locks the whole form; a sending one locks it while the request runs.
   const uncertain = receive.status === "uncertain";
@@ -177,23 +174,25 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const refusal = receive.firstSendFailure ?? receive.postReplayRejection;
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
-    const wireRows = buildReceiveItems(form.getValues("rows"), references).wireRows;
+    const wireRows = buildReceiveItems(form.getValues("rows"), references, form.getValues("absent")).wireRows;
     showReceiveError(refusal.error, form.setError, pathMapper(wireRows, refusal.attempt.payload.items.map((row) => row.po_item_slug)));
   }, [open, refusal, receive.acknowledge, form]);
 
   const submit = form.handleSubmit(async (values) => {
-    const { items: wireItems, wireRows } = buildReceiveItems(values.rows, references);
+    const { items: wireItems, wireRows } = buildReceiveItems(values.rows, references, values.absent);
     const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
     const body = { received_on: values.received_on, notes: optionalText(values.notes), items: sentItems };
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = sjProblems(values, storedSj.length > 0);
-    if (!checked.success) applyQCIssues(checked.error.issues, form.setError, mapPath);
+    const rowProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.rm.uom])), values.absent);
+    // receiveProblems names each wrong box field, so the same fault of the request is not shown again.
+    const issues = checked.success ? [] : checked.error.issues.filter((issue) => issue.path[2] !== "received_qty" && issue.path[2] !== "sj_box_lines");
+    applyQCIssues(issues, form.setError, mapPath);
     for (const problem of problems) form.setError(problem.field, { type: "validate", message: problem.message });
-    const quantityProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.rm.uom])));
-    quantityProblems.forEach(({ row, field, message }, index) =>
+    rowProblems.forEach(({ row, field, message }, index) =>
       form.setError(`rows.${row}.${field}`, { type: "validate", message }, { shouldFocus: index === 0 && problems.length === 0 }));
-    if (!checked.success || problems.length > 0 || quantityProblems.length > 0) return;
+    if (!checked.success || problems.length > 0 || rowProblems.length > 0) return;
     const isCurrent = startRequest();
     const result = await receive.submit({
       ...body,
@@ -284,54 +283,11 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                 />
               </fieldset>
               <div className="flex flex-col gap-3">
-                {items.map((item) => {
-                  const over = isOverReceived(watched, item.po_item_slug, references);
-                  return (
-                    <fieldset key={item.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
-                      <legend className="px-1 text-sm font-bold text-foreground">{item.rm.name}</legend>
-                      <p className="text-xs text-muted-foreground">
-                        SJ <QCQty value={item.sj_qty} uom={item.rm.uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={item.rm.uom} />
-                      </p>
-                      {direct && (
-                        <SelectForm
-                          name={`destinations.${item.po_item_slug}`}
-                          control={form.control}
-                          label={`Tujuan ${item.rm.name}`}
-                          // BR14: a Kertas Tester item with a paired FG may also go to an FG warehouse (BR13).
-                          options={item.paired_fg ? [...destinationWarehouses.options, ...destinationWarehouses.finishGoodsOptions] : destinationWarehouses.options}
-                          placeholder="Pilih gudang tujuan"
-                          isLoading={destinationWarehouses.isLoading}
-                          error={destinationWarehouses.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : errors.destinations?.[item.po_item_slug]}
-                        />
-                      )}
-                      {rows.fields.map((field, index) => field.po_item_slug === item.po_item_slug && (
-                        <div key={field.id} className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto] md:items-start">
-                          <InputForm name={`rows.${index}.received_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah diterima" />
-                          <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier (opsional)" maxLength={100} />
-                          {watched.filter((row) => row.po_item_slug === item.po_item_slug).length > 1 && (
-                            <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus baris batch ${item.rm.name}`} onClick={() => rows.remove(index)}>
-                              <Trash2 className="size-4" aria-hidden />
-                            </Button>
-                          )}
-                          {over && (
-                            <div className="md:col-span-3">
-                              <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terima" required maxLength={500} />
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="w-fit"
-                        onClick={() => rows.append({ po_item_slug: item.po_item_slug, received_qty: null, supplier_batch: "", over_receipt_reason: "" })}
-                      >
-                        <Plus className="mr-1 size-3.5" aria-hidden /> Tambah batch
-                      </Button>
-                    </fieldset>
-                  );
-                })}
+                {items.map((item) => (
+                  <ReceiveItem key={item.slug} form={form} item={item} references={references} direct={direct} destinations={destinationWarehouses}
+                    rows={rows.fields.flatMap((field, index) => (field.po_item_slug === item.po_item_slug ? [{ id: field.id, index }] : []))}
+                    onAddBatch={() => rows.append(blankReceiveRow(item.po_item_slug))} onRemoveBatch={rows.remove} />
+                ))}
               </div>
               <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
             </fieldset>

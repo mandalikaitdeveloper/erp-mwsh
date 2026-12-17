@@ -7,7 +7,8 @@ Plans: [2026-12-17-qc-final-decision](../../../plans/2026-12-17-qc-final-decisio
 
 ## Purpose
 
-A lot passes three steps after `Terima Fisik`: the quantity check, the quality check, and the final decision.
+`Terima Fisik` records the boxes of the Surat Jalan. A lot then passes three steps: the quantity check, the quality check, and the
+final decision.
 Each check ends with an outcome: check again, hold, or release. The final decision shows the result, takes the samples, and
 moves the good quantity to the destination warehouse in the same save.
 
@@ -22,7 +23,7 @@ rules stay, except the rows of "Rules that this change replaces".
 - Problem: a closed or reloaded form loses its entries.
 - Who: QC staff, the warehouse that waits for the goods, and Purchasing, which reads the shortage.
 - Outcome: one lot goes from receipt to the destination warehouse in three short forms, with a document per outcome.
-- Success signal: AC1–AC24 pass.
+- Success signal: AC1–AC29 pass.
 - Non-goals: a claim to the supplier for a sample, an approval by the receiver, and a draft that moves to another device.
 - Affected data: counts, decisions, attachments, Goods Issues, `Penyerahan`, and stock of Gudang QC and the destination.
 
@@ -80,6 +81,8 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR19 | The save posts GOOD and REJECT, the samples, and one `Penyerahan` of Total Good to the destination, all or nothing | user 2026-12-17 ("langsung otomatis") | service | implemented |
 | BR20 | A sample is never a REJECT of the supplier: it makes no "Tindak Lanjut REJECT" | S2 BR55 | service | implemented |
 | BR21 | The entries of the three forms stay after a close, a reload, and a lost session, on the same device and account. A save or "Mulai dari awal" removes them | user 2026-12-17 | form | implemented |
+| BR22 | Terima Fisik records the boxes of the Surat Jalan per item: lines of Jumlah box and Isi per box. Jumlah diterima is their total; QC does not type it. An item without boxes needs the mark "Item ini tidak datang" | user 2026-12-17 ("10 box @ 200pcs, 11 box @ 100pcs"); the mark: agent | service, form | implemented |
+| BR23 | The quantity check starts with the lines of BR22. Jumlah box dibuka comes from the total boxes of the lot (BR1). QC changes the lines when the physical boxes differ. A lot without lines starts empty | user 2026-12-17 ("per item") | form | implemented |
 
 Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Total Good is 970 and Total Reject is 30. Together they are 1.000.
 `Good − Total Reject` would subtract the 15 rejected units twice, because Good is already without them.
@@ -125,8 +128,12 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC23 | BR21 | Given a saved form, or "Mulai dari awal", then the next open is empty. Another account on the device does not see the entries | all three | FE UI test |
 | AC24 | BR19 | Given a surplus of 10 (1.010 counted) and 3 rejects, then Good is 1.007 | Keputusan Akhir | shared test, API test |
 | AC25 | BR13 | Given an older lot with GOOD 600 and a held rest of 400 with its BA file, when QC rejects the rest without lines, then it is refused. With Release and 400 sorted defects, the final decision gives REJECT 400 | Cek Kualitas | API test, FE UI test |
+| AC26 | BR22 | Given 10 boxes of 200 and 11 boxes of 100 on the Surat Jalan, then Jumlah diterima is 3.100 and the lot keeps both lines. A request with another total is refused | Terima Fisik | shared test, API test, FE UI test |
+| AC27 | BR22 | Given a second item without boxes, then the save is refused at that item. With "Item ini tidak datang" it is saved without that item | Terima Fisik | FE UI test |
+| AC28 | BR23, BR1 | Given the lot of AC26, then Cek Kuantitas shows both lines and Jumlah box dibuka 6, from √21 + 1. QC can save without typing | Cek Kuantitas | FE UI test |
+| AC29 | BR23, BR3 | Given the lot of AC26 with 9 boxes of 200, then Good is 2.900 and Reject is 200. The Surat Jalan still shows 10 boxes | Cek Kuantitas | FE UI test |
 
-QA scope: report needed: black box AC1–AC24, white box BR1–BR21.
+QA scope: report needed: black box AC1–AC29, white box BR1–BR23.
 
 ## Abuse cases
 
@@ -140,6 +147,7 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21.
 | AB6 | Wrong warehouse | The final decision names a warehouse | 422; the server reads the destination | S10 | API test | implemented |
 | AB7 | Mismatched lines | A direct request sends lines that differ from its Total Reject | 422 | BR11 | API test | implemented |
 | AB8 | Goods leave before the decision | A Goods Issue takes the undecided goods of an older lot after its quality Release | Refused; no stock moves | BR14 | API test | implemented |
+| AB9 | Boxes that do not add up | A direct request sends boxes with another total than `received_qty`, or replays its key with other boxes | 422; 409 `IDEMPOTENCY_CONFLICT` | S10, S11, BR22 | API test | implemented |
 
 ## SOP decisions
 
@@ -150,6 +158,7 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21.
 | Transfer | The posting of `Penyerahan` moves to `qc/internal/`, and both services call it | A04 |
 | Limit of 3 | Counted under the lot lock, from the stored checks that are not corrected | D14 |
 | Entries that stay | IndexedDB in the browser, per account, lot, and form. It can hold photos; `localStorage` cannot. No token or key goes in it | FS02 |
+| Boxes of the Surat Jalan | Their own table and an optional request field. An old client and a replay of an old request keep working | S11 |
 | Undo | Reverse the `Penyerahan` and the samples, then correct the final decision, as today | S3 BR20 |
 
 ## Coverage
@@ -159,16 +168,16 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21.
 | C1 | Problem and outcome | Clear | user 2026-12-17 |
 | C2 | Actors, permissions, scope | Clear | S2 and S3 keys |
 | C3 | Scope and non-goals | Clear | user 2026-12-17 |
-| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC24 |
+| C4 | Rules and examples | Clear | BR1–BR23, AC1–AC29 |
 | C5 | Data, lifecycle, delete strategy | Clear | nothing is deleted; a correction reverses |
 | C6 | States and transitions | Clear | [flow.md](flow.md) |
 | C7 | UX flow and list mode | Clear | dialogs (S2 D1); no new list |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB7 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB9 |
 | C9 | Integrations and background work | N/A | none |
 | C10 | Non-functional, privacy, compliance | Clear | entries stay on the device only (BR21) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | S2 and S3 terms |
-| C13 | Completion signal | Clear | AC1–AC24 |
+| C13 | Completion signal | Clear | AC1–AC29 |
 
 ## Clarifications
 
@@ -181,6 +190,10 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21.
 - Q: Is a photo required per defect line? → A: no. It replaces DEC14 and DEC16 of 2026-12-16 (user)
 - Q: Total Good = good − total reject? → A: BR17. The literal formula subtracts the rejects twice (agent, told to the user)
 - The user asked to work without approval stops: "ayo kerjakan gausah minta approval apapun tapi kalo ga jelas tanyakan".
+- Q: What is the first step? → A: Terima Fisik, filled from the Surat Jalan with Jumlah box and pcs per box, for example 10 box @ 200 and
+  11 box @ 100. The quantity check then computes the boxes to open from them, per item (user, after the first trial)
+- ASSUMPTION: an item with two supplier batches has two lots, and each lot has its own number of boxes to open (agent).
+- ASSUMPTION: an item without boxes is not skipped silently; it needs "Item ini tidak datang" (agent, told to the user).
 
 ## Ready
 
