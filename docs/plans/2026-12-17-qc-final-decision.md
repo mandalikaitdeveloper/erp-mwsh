@@ -32,7 +32,7 @@ Kujangga holds SA, ARC, BE, FE, and QA. Hand-offs stay in this session.
 | T10 | be, fe | BE, FE | security gates | `docs/reviews/` | `backend-security-review`, `frontend-security-review` | S01–S22 | `bun run check:security` | T9 |
 | T11 | docs | ARC | records | `docs/modules/`, `docs/prd/README.md`, Postman | `module-documentation` | – | `bun run --cwd apps/api postman:validate` | T10 |
 | T12 | qa | QA | black box, white box, CODE review | `docs/qa/2026-12-17-qc-final-decision.md`, `docs/reviews/` | `backend-code-review`, `frontend-code-review` | – | QA result PASS; review `APPROVED` | T11 |
-| T13 | contract, be | ARC, BE | boxes of the Surat Jalan | `packages/shared/src/qc/incoming/`, `apps/api/prisma/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/test/` | `backend-database`, `backend-endpoint` | D13, S10, S11, S22 | `bun run --cwd apps/api test src/test/qc/` (fails first) | T12 |
+| T13 | contract, be | ARC, BE | boxes of the Packing List | `packages/shared/src/qc/incoming/`, `apps/api/prisma/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/test/` | `backend-database`, `backend-endpoint` | D13, S10, S11, S22 | `bun run --cwd apps/api test src/test/qc/` (fails first) | T12 |
 | T14 | fe | FE | Terima Fisik, start of Cek Kuantitas | `apps/web/src/features/qc/incoming/` | `frontend-forms`, `frontend-ui` | FF06, FS12 | `bun run --cwd apps/web test:ui src/test/qc` | T13 |
 | T15 | docs, qa | ARC, QA | records, CODE review of the delta | `docs/` | `module-documentation` | – | `postman:validate`; review `APPROVED` | T14 |
 
@@ -85,6 +85,8 @@ One session writes every track in order, on one branch. No parallel writer.
 | self-review FE | T6–T9 | claude:opus-5-5 | 6686e2e41 → 6c57fd352 | security self-review; web gate, `test:ui` | 0 | [fe](../reviews/2026-12-17-qc-final-decision-fe-security.md) |
 | self-review QA | T12 | claude:opus-5-5 | 821ccdbcb | BB and WB rows, evidence without secrets | 0 | the sign-off of the holder is pending |
 | integration | – | claude:opus-5-5 | 64817dc5e → 7e9a651c3 | merge of `main`; three gates, full API suite, `check:security`, `check:positions`, `check:plan-gate`, `check:golden`, parity | 0 | 10502 pass; L537 of this branch is now L572 (L118) |
+| build | T13, T14 | claude:opus-5-5 | 85a5a2dd0 → c1086261e | three gates, QC tests, full API suite, `test:ui` | 0 | 10503 API tests pass |
+| CODE review | r5 | codex:gpt-6.3-astra | c1086261e | delta of T13 and T14, and the fix of r4 | – | REVISE, 4 findings; all fixed, [r5](../reviews/2026-12-17-qc-final-decision-code-r5.md) |
 
 The reviewer question, the doc review, and the browser question were covered by the waiver of the user. The final report names them.
 Lessons: L570, L571.

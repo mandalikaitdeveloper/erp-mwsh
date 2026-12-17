@@ -1,4 +1,4 @@
--- The boxes of a lot as its Surat Jalan states them (docs/modules/qc/final-decision/data.md -> Migrations). A new table only:
+-- The boxes of a lot as the Packing List states them (docs/modules/qc/final-decision/data.md -> Migrations). A new table only:
 -- it changes no row, and a lot that was received before has no lines.
 
 -- CreateTable

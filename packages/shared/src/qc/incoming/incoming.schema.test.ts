@@ -203,9 +203,9 @@ const incoming = {
   },
 };
 
-describe("box lines of the Surat Jalan (final-decision BR22)", () => {
+describe("box lines of the Packing List (final-decision BR22)", () => {
   const Receive = RequestQCIncomingSchema.pick({ items: true }).required({ items: true }).superRefine(validateQCIncomingRequest);
-  const check = (received_qty: number, sj_box_lines: unknown) => Receive.safeParse({ items: [{ po_item_slug: "poi-1", received_qty, sj_box_lines }] });
+  const check = (received_qty: number, packing_lines: unknown) => Receive.safeParse({ items: [{ po_item_slug: "poi-1", received_qty, packing_lines }] });
   const lines = [{ box_content_qty: 200, box_count: 10 }, { box_content_qty: 100, box_count: 11 }];
 
   test("accepts lines that add up to the received quantity, and a row without lines", () => {
@@ -215,7 +215,7 @@ describe("box lines of the Surat Jalan (final-decision BR22)", () => {
   });
 
   test("refuses another received quantity at the lines", () => {
-    expect(check(3_000, lines).error?.issues).toEqual([expect.objectContaining({ path: ["items", 0, "sj_box_lines"], message: "Jumlah diterima harus sama dengan total isi box" })]);
+    expect(check(3_000, lines).error?.issues).toEqual([expect.objectContaining({ path: ["items", 0, "packing_lines"], message: "Jumlah diterima harus sama dengan total isi box" })]);
   });
 
   test.each([
@@ -648,4 +648,10 @@ describe("QC list shipment ETA (N2, BR19)", () => {
       expect(ResponseQCIncomingSchema.safeParse({ ...incoming, shipment: { ...shipment, overdue_days } }).success).toBe(false);
     }
   });
+});
+
+test("contents beyond the number range are a field error, not a crash of the total (final-decision AB9)", () => {
+  const Receive = z.strictObject({ items: z.array(QCIncomingItemInputSchema) }).superRefine(validateQCIncomingRequest);
+  const result = Receive.safeParse({ items: [{ po_item_slug: "poi-a", received_qty: 1, packing_lines: [{ box_count: 1, box_content_qty: 1e21 }] }] });
+  expect(result.error?.issues.map((issue) => issue.path.join("."))).toContain("items.0.packing_lines.0.box_content_qty");
 });

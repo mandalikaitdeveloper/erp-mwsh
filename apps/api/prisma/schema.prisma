@@ -3423,7 +3423,7 @@ model QCLot {
   incoming_item QCIncomingItem      @relation(fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
   receipt_item  PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
 
-  sj_box_lines        QCLotBoxLine[]
+  packing_lines       QCLotBoxLine[]
   counts              QCCount[]
   decisions           QCDecision[]
   receive_corrections QCIncomingCorrection[]
@@ -3445,7 +3445,7 @@ model QCLot {
   @@map("qc_lots")
 }
 
-// The boxes of a lot as its Surat Jalan states them (final-decision BR22). Written once, with the receive.
+// The boxes of a lot as the Packing List states them (final-decision BR22). Written once, with the receive.
 // SQL only (migration): the CHECK qc_lot_box_lines_values_check.
 model QCLotBoxLine {
   id              String  @id @default(uuid()) @db.Uuid

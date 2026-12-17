@@ -521,30 +521,30 @@ describe("Cek Kuantitas: refusals and unknown results", () => {
   });
 });
 
-describe("Cek Kuantitas starts from the boxes of the Surat Jalan (final-decision BR23)", () => {
+describe("Cek Kuantitas starts from the boxes of the Packing List (final-decision BR23)", () => {
   const lines = [{ box_content_qty: 200, box_count: 10 }, { box_content_qty: 100, box_count: 11 }];
   const value = (name: string) => (field(name) as HTMLInputElement).value;
 
   it("AC28: fills both lines and opens 6 of the 21 boxes, and a matching lot needs no typing", async () => {
-    openCount(countIncoming([countLot("a", 3_100, { sj_box_lines: lines })]));
+    openCount(countIncoming([countLot("a", 3_100, { packing_lines: lines })]));
     expect([value("Jumlah Box Fisik baris 1"), value("Isi per Box baris 1"), value("Jumlah Box Fisik baris 2"), value("Isi per Box baris 2")]).toEqual(["10", "200", "11", "100"]);
     expect(value("Jumlah Box Dibuka")).toBe("6");
     expect(dialogText()).toContain("Minimal √21 + 1 = 6 box, dibulatkan ke atas");
-    expect(dialogText()).toContain("Surat jalan 21 box (10 @ 200, 11 @ 100)");
+    expect(dialogText()).toContain("Packing list 21 box (10 @ 200, 11 @ 100)");
     click("Simpan");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(sentItem()).toMatchObject({ opened_box_count: 6, box_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] });
   });
 
-  it("AC29: a missing box changes the count, and the Surat Jalan stays as it was", () => {
-    openCount(countIncoming([countLot("a", 3_100, { sj_box_lines: lines })]));
+  it("AC29: a missing box changes the count, and the Packing List stays as it was", () => {
+    openCount(countIncoming([countLot("a", 3_100, { packing_lines: lines })]));
     type("Jumlah Box Fisik baris 1", "9");
     expect(dialogText()).toContain("Good 2.900 PCS · Reject 200 PCS");
-    expect(dialogText()).toContain("Surat jalan 21 box (10 @ 200, 11 @ 100)");
+    expect(dialogText()).toContain("Packing list 21 box (10 @ 200, 11 @ 100)");
   });
 
   it("each lot starts from its own boxes", async () => {
-    openCount(countIncoming([countLot("a", 2_000, { sj_box_lines: [lines[0]] }), countLot("b", 1_100, { sj_box_lines: [lines[1]] })]));
+    openCount(countIncoming([countLot("a", 2_000, { packing_lines: [lines[0]] }), countLot("b", 1_100, { packing_lines: [lines[1]] })]));
     expect(value("Jumlah Box Fisik")).toBe("10");
     pick(dialog().getByRole("combobox", { name: "Lot 1 dari 2" }), /Bahan b/);
     await waitFor(() => expect(value("Jumlah Box Fisik")).toBe("11"));

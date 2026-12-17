@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import prisma from "../../../../config/prisma.js";
-import type { QCSjBoxLineDTO } from "./incoming.schema.js";
+import { matchesPackingTotal, QC_PACKING_TOTAL_MESSAGE, type QCPackingLineDTO } from "./incoming.schema.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { loadPurchaseOrderCoverageStatus, nextPurchaseReceiptNumber } from "../../purchase/internal/purchase.coverage.shared.js";
@@ -69,8 +69,8 @@ export type ReceiveIncomingInput = {
         supplier_batch?: string | undefined;
         /** QC change of the destination of this row (BR14); absent keeps the stored destination. */
         destination_warehouse_slug?: string | undefined;
-        /** The boxes of the Surat Jalan (final-decision BR22). The request schema checks that they add up to `received_qty`. */
-        sj_box_lines?: QCSjBoxLineDTO[] | undefined;
+        /** The boxes of the Packing List (final-decision BR22). They add up to `received_qty`. */
+        packing_lines?: QCPackingLineDTO[] | undefined;
     }>;
     /** The SJ number and SJ date of the receive (BR4). A missing value keeps the stored one (N2). */
     sj_number?: string | undefined;
@@ -92,8 +92,8 @@ const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
         over_receipt_reason: item.over_receipt_reason?.trim() || null,
         supplier_batch: item.supplier_batch?.trim() || null,
         ...(item.destination_warehouse_slug === undefined ? {} : { destination_warehouse_slug: item.destination_warehouse_slug }),
-        ...(item.sj_box_lines === undefined ? {} : {
-            sj_box_lines: item.sj_box_lines.map((line) => ({ box_content_qty: new Prisma.Decimal(line.box_content_qty).toFixed(2), box_count: line.box_count })),
+        ...(item.packing_lines === undefined ? {} : {
+            packing_lines: item.packing_lines.map((line) => ({ box_content_qty: new Prisma.Decimal(line.box_content_qty).toFixed(2), box_count: line.box_count })),
         }),
     })).sort((left, right) => `${left.po_item_slug}|${left.supplier_batch ?? ""}`.localeCompare(`${right.po_item_slug}|${right.supplier_batch ?? ""}`));
 
@@ -117,6 +117,8 @@ async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void
  */
 export const receive = async (slug: string, data: ReceiveIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     // api.md → Receive request, steps 1–7: counts and sizes, grants, read and hash, replay, store, transaction, discard.
+    const wrongTotal = data.items.findIndex((item) => !matchesPackingTotal(item));
+    if (wrongTotal >= 0) throw new ValidationError(QC_PACKING_TOTAL_MESSAGE, [{ path: ["items", wrongTotal, "packing_lines"], message: QC_PACKING_TOTAL_MESSAGE }]);
     const sjFiles = checkReceiveSjFiles(data.sj_files ?? []);
     const identity = await findIncomingIdentity(prisma, slug);
     await assertReceiveCategory(identity.po_id, actor);
@@ -289,7 +291,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             })),
         });
         await tx.qCLotBoxLine.createMany({
-            data: rows.flatMap(({ row, lotId }) => (row.sj_box_lines ?? []).map((line, index) => ({
+            data: rows.flatMap(({ row, lotId }) => (row.packing_lines ?? []).map((line, index) => ({
                 lot_id: lotId, position: index + 1, box_content_qty: line.box_content_qty, box_count: line.box_count,
             }))),
         });

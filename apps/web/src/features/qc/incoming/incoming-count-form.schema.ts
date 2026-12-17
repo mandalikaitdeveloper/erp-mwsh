@@ -9,7 +9,7 @@ import {
   type CountBoxIssue, type CountSummary,
 } from "@erp/shared/qc/incoming/count-calculation";
 import { QCCountOutcome } from "@erp/shared/enums";
-import type { QCSjBoxLineDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCPackingLineDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { formatQuantity } from "@/lib/utils";
 import { keepRows, optionalText } from "../qc-form";
 import { QC_NUMBER_MESSAGE, parseQCNumber } from "./qc-number";
@@ -60,8 +60,8 @@ export const blankCountValues = (): CountFormValues => ({
   box_lines: [blankLine()], opened_box_count: "", opened_touched: false, opened_box_reason: "", findings: [], weights: [], over_receipt_reason: "", outcome: "", reason: "",
 });
 
-/** The start of a count: the boxes of the Surat Jalan (final-decision BR23). A lot without them starts empty. */
-export const sjStartValues = (lines: readonly QCSjBoxLineDTO[]): CountFormValues => lines.length === 0 ? blankCountValues() : {
+/** The start of a count: the boxes of the Packing List (final-decision BR23). A lot without them starts empty. */
+export const packingStartValues = (lines: readonly QCPackingLineDTO[]): CountFormValues => lines.length === 0 ? blankCountValues() : {
   ...blankCountValues(),
   box_lines: lines.map((line) => ({ box_content_qty: formatQuantity(line.box_content_qty), box_count: formatQuantity(line.box_count), has_remainder_box: true })),
 };

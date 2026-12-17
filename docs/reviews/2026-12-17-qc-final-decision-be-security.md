@@ -54,9 +54,9 @@ New route: `POST /api/app/qc/incoming/:slug/final-decisions`. Changed: the count
 Each rule BR2–BR7 and BR10–BR20 has an API or shared test. BR1, BR8, BR9, BR15, and BR21 live in the form: their tests are in the web track.
 Each abuse case AB1–AB7 has an API test.
 
-## Delta: boxes of the Surat Jalan (T13)
+## Delta: boxes of the Packing List (T13)
 
-- `POST /qc/incoming/:slug/receive` keeps its permission keys and its locks. The request gets `items[].sj_box_lines`, at most 20 lines per item.
+- `POST /qc/incoming/:slug/receive` keeps its permission keys and its locks. The request gets `items[].packing_lines`, at most 20 lines per item.
 - S10: the server refuses lines whose total differs from `received_qty` (422). S11: the lines are part of the request hash when they are sent.
 - S13: a trigger refuses an update and a delete of a saved line. D13: a CHECK refuses a line without boxes or contents.
 - S22: the `payload` part grows from 16 KiB to 128 KiB on this route only. 100 items with 20 lines each fit. The two writes are `createMany`.

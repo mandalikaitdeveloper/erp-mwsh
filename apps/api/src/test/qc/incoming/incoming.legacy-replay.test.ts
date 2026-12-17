@@ -16,7 +16,7 @@ type Incoming = Awaited<ReturnType<typeof incomingService.receive>>["incoming"];
 const lotOf = (incoming: Incoming) => incoming.items![0]!.lots[0]!;
 
 const COUNT_FIELDS = ["opened_box_count", "minimum_opened_box_count", "opened_box_reason", "over_receipt_reason", "note", "box_lines"];
-const LOT_FIELDS = ["surplus_remainder_qty", "quality_status", "stock_place", "available_qty", "handed_over_qty", "total_box_count", "sj_box_lines"];
+const LOT_FIELDS = ["surplus_remainder_qty", "quality_status", "stock_place", "available_qty", "handed_over_qty", "total_box_count", "packing_lines"];
 const DECISION_FIELDS = ["result", "defects", "sample_defect_qty", "recommendation", "deviation_reason", "sample_decision_slug", "ba_number", "held_qty", "ba_files", "samples"];
 
 /** Removes every response field of this release from a stored result. */

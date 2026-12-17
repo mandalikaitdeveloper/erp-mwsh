@@ -12,7 +12,7 @@ Status: implemented. Base tables: [lot-inspection data](../lot-inspection/data.m
 | `QCDecisionResult` | new values `RECHECK` and `RELEASED`. `DECIDED` is the final decision | BR12, BR14 |
 | `QCAttachmentOwnerType` | new value `COUNT` | BR7 |
 | `qc_attachments.count_id` | foreign key to `qc_counts`, with an index on (`count_id`, `deleted_at`) | BR7 |
-| `qc_lot_box_lines` | new table: the boxes of the Surat Jalan per lot (`position`, `box_content_qty`, `box_count`), with a foreign key to `qc_lots`. A lot from before the release has no row | BR22 |
+| `qc_lot_box_lines` | new table: the boxes of the Packing List per lot (`position`, `box_content_qty`, `box_count`), with a foreign key to `qc_lots`. A lot from before the release has no row | BR22 |
 
 ## Invariants
 

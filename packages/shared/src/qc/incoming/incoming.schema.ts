@@ -198,13 +198,13 @@ export type QCSamplingPlanStoredDTO = z.infer<typeof QCSamplingPlanStoredSchema>
 export const QCSamplingPlanSchema = z.union([QCSamplingPlanLiveSchema, QCSamplingPlanStoredSchema]);
 export type QCSamplingPlanDTO = z.infer<typeof QCSamplingPlanSchema>;
 
-// ─── Boxes of the Surat Jalan ────────────────────────────────────────────────
+// ─── Boxes of the Packing List ────────────────────────────────────────────────
 // Limits of the box lines of the receive and of the count. The count starts from the lines of the receive (final-decision BR23).
 export const QC_COUNT_MAX_BOX_LINES = 20;
 export const QC_COUNT_MAX_BOXES_PER_LINE = 100_000;
 
-// "10 box @ 200 Pcs" on the Surat Jalan (final-decision BR22).
-export const QCSjBoxLineSchema = z.strictObject({
+// "10 box @ 200 Pcs" on the Packing List (final-decision BR22).
+export const QCPackingLineSchema = z.strictObject({
   box_content_qty: RMStockQuantitySchema,
   box_count: z
     .number({ error: "Jumlah box wajib diisi" })
@@ -212,7 +212,7 @@ export const QCSjBoxLineSchema = z.strictObject({
     .min(1, "Jumlah box minimal 1")
     .max(QC_COUNT_MAX_BOXES_PER_LINE, "Maksimal 100.000 box per baris"),
 });
-export type QCSjBoxLineDTO = z.infer<typeof QCSjBoxLineSchema>;
+export type QCPackingLineDTO = z.infer<typeof QCPackingLineSchema>;
 
 // ─── Request items ───────────────────────────────────────────────────────────
 // Create/edit send sj_qty; receive sends received_qty and an optional supplier batch.
@@ -226,7 +226,7 @@ export const QCIncomingItemInputSchema = z.strictObject({
   // Part B (BR14): QC may change the destination of a receive row; without it the arrival destination stays.
   destination_warehouse_slug: StockSlugSchema.optional(),
   // The receive form always sends them. Optional, so a request from before this field keeps its answer (S11).
-  sj_box_lines: z.array(QCSjBoxLineSchema).min(1, "Minimal 1 baris box").max(QC_COUNT_MAX_BOX_LINES, "Maksimal 20 baris box").optional(),
+  packing_lines: z.array(QCPackingLineSchema).min(1, "Minimal 1 baris box").max(QC_COUNT_MAX_BOX_LINES, "Maksimal 20 baris box").optional(),
 });
 export type QCIncomingItemInputDTO = z.input<typeof QCIncomingItemInputSchema>;
 
@@ -258,11 +258,16 @@ type QCIncomingRequestRules = {
     po_item_slug: string;
     supplier_batch?: string | undefined;
     received_qty?: number | undefined;
-    sj_box_lines?: readonly QCSjBoxLineDTO[] | undefined;
+    packing_lines?: readonly QCPackingLineDTO[] | undefined;
   }> | undefined;
   correction_kind?: string | undefined;
   source_event_slug?: string | undefined;
 };
+
+export const QC_PACKING_TOTAL_MESSAGE = "Jumlah diterima harus sama dengan total isi box";
+/** False when readable box lines have another total than the received quantity (final-decision I7). A wrong line has its own field error. */
+export const matchesPackingTotal = (item: { received_qty?: number | undefined; packing_lines?: readonly QCPackingLineDTO[] | undefined }): boolean =>
+  !item.packing_lines?.every((line) => QCPackingLineSchema.safeParse(line).success) || boxLinesQuantity(item.packing_lines) === item.received_qty;
 
 // Cross-field rules. Zod rejects .pick()/.partial() on a refined object, so the base stays unrefined.
 export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.RefinementCtx): void {
@@ -271,8 +276,8 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
     const key = `${item.po_item_slug}\u0000${item.supplier_batch ?? ""}`;
     if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["items", index], message: "Item PO dan batch supplier tidak boleh duplikat" });
     seen.add(key);
-    if (item.sj_box_lines && boxLinesQuantity(item.sj_box_lines) !== item.received_qty) {
-      ctx.addIssue({ code: "custom", path: ["items", index, "sj_box_lines"], message: "Jumlah diterima harus sama dengan total isi box" });
+    if (!matchesPackingTotal(item)) {
+      ctx.addIssue({ code: "custom", path: ["items", index, "packing_lines"], message: QC_PACKING_TOTAL_MESSAGE });
     }
   });
 
@@ -433,8 +438,8 @@ const QCIncomingLotResponseSchema = z.object({
   handed_over_qty: RMStockBalanceQuantitySchema,
   // lot-release BR11: all physical boxes of the last count; null when that count has no boxes.
   total_box_count: z.number().int().nonnegative().nullable(),
-  // Additive: the boxes of the Surat Jalan (final-decision BR22). Empty or absent for a lot that was received before them.
-  sj_box_lines: z.array(QCSjBoxLineSchema).optional(),
+  // Additive: the boxes of the Packing List (final-decision BR22). Empty or absent for a lot that was received before them.
+  packing_lines: z.array(QCPackingLineSchema).optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({

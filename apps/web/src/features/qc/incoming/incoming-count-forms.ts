@@ -1,4 +1,4 @@
-import type { QCSjBoxLineDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCPackingLineDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { rechecksLeft, rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { formatQuantity } from "@/lib/utils";
 import { round2 } from "../qc-form";
@@ -16,8 +16,8 @@ export type CountLot = CountFormLot & {
   check_number: number;
   /** The quantity HOLD that this count ends (final-decision BR7). */
   hold: LotCount | undefined;
-  /** The boxes of the Surat Jalan (final-decision BR22). */
-  sj_box_lines: readonly QCSjBoxLineDTO[];
+  /** The boxes of the Packing List (final-decision BR22). */
+  packing_lines: readonly QCPackingLineDTO[];
 };
 
 /** The open HOLD of the quantity check: the newest active count of a lot without a released count. */
@@ -33,7 +33,7 @@ export const countLots = (incoming: ResponseQCIncomingDTO, corrected?: string): 
     const hold = corrected === undefined ? openCountHold(lot) : undefined;
     return {
       slug: lot.slug, version: lot.version, unit: item.rm.uom, received_qty: lot.received_qty, surplus_remainder_qty: lot.surplus_remainder_qty,
-      lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold, sj_box_lines: lot.sj_box_lines ?? [],
+      lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold, packing_lines: lot.packing_lines ?? [],
       // A correction of the Release after a HOLD opens that HOLD again, so its new count can only be a Release.
       after_hold: hold !== undefined || (corrected !== undefined && checks.at(-1)?.outcome === "HOLD"),
       check_number: checks.length + 1, rechecks_left: rechecksLeft(checks.map((count) => ({ result: count.outcome, reversed: false }))),
@@ -54,8 +54,8 @@ export function openedBoxFormula(boxes: number, minimum: number): string {
   return `Minimal √${formatQuantity(boxes)} + 1 = ${formatQuantity(minimum)} box${Number.isInteger(root) ? "" : ", dibulatkan ke atas"}`;
 }
 
-/** "21 box (10 @ 200, 11 @ 100)": the boxes of the Surat Jalan. */
-export const sjBoxText = (lines: readonly QCSjBoxLineDTO[]): string =>
+/** "21 box (10 @ 200, 11 @ 100)": the boxes of the Packing List. */
+export const packingText = (lines: readonly QCPackingLineDTO[]): string =>
   `${formatQuantity(lines.reduce((sum, line) => sum + line.box_count, 0))} box (${lines.map((line) => `${formatQuantity(line.box_count)} @ ${formatQuantity(line.box_content_qty)}`).join(", ")})`;
 
 type BreakdownLine = {

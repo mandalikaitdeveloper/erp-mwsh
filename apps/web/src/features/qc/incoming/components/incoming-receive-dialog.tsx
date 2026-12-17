@@ -18,7 +18,7 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
-import { SJ_FILE_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveProblems, receiveReferences } from "../incoming-forms";
+import { SJ_FILE_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveProblems, receiveReferences, syncReceiveRows } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
@@ -46,7 +46,7 @@ const pathMapper = (wireRows: readonly number[], wireItemSlugs: readonly string[
   // A refused Surat Jalan file (size, type, or the file rule of the server) shows on the file area.
   if (path === "sj_files" || path.startsWith("sj_files.")) return "sj_files";
   // The quantity is the total of the boxes, so its error shows on the first box line.
-  const box = /^items\.(\d+)\.(?:received_qty|sj_box_lines(?:\.(\d+)\.(box_count|box_content_qty))?)$/.exec(path);
+  const box = /^items\.(\d+)\.(?:received_qty|packing_lines(?:\.(\d+)\.(box_count|box_content_qty))?)$/.exec(path);
   if (box) {
     const row = wireRows[Number(box[1])];
     return row === undefined ? null : `rows.${row}.boxes.${Number(box[2] ?? 0)}.${box[3] === "box_content_qty" ? "box_content_qty" : "box_count"}`;
@@ -89,7 +89,7 @@ const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO)
     notes: payload.notes ?? "",
     rows: [...payload.items.map((item) => ({
       po_item_slug: item.po_item_slug,
-      boxes: item.sj_box_lines ?? [],
+      boxes: item.packing_lines ?? [],
       supplier_batch: item.supplier_batch ?? "",
       over_receipt_reason: item.over_receipt_reason ?? "",
     })), ...missing.map(blankReceiveRow)],
@@ -169,6 +169,15 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     if (open) form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
   }, [open, form]);
 
+  // A reload can add or remove an item. Its row must exist, or the check of BR22 would not see it. A pending attempt keeps its rows.
+  const itemSlugs = items.map((item) => item.po_item_slug).join("\n");
+  useEffect(() => {
+    if (!open || receive.attempt) return;
+    const present = form.getValues("rows");
+    const next = syncReceiveRows(present, itemSlugs ? itemSlugs.split("\n") : []);
+    if (next.length !== present.length || next.some((row, index) => row !== present[index])) rows.replace(next);
+  }, [open, receive.attempt, itemSlugs, form, rows.replace]);
+
   // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) unlocks the form.
   // The error shows on its field, then the slot releases the attempt. The values are the ones the attempt was sent with.
   const refusal = receive.firstSendFailure ?? receive.postReplayRejection;
@@ -186,8 +195,10 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = sjProblems(values, storedSj.length > 0);
     const rowProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.rm.uom])), values.absent);
-    // receiveProblems names each wrong box field, so the same fault of the request is not shown again.
-    const issues = checked.success ? [] : checked.error.issues.filter((issue) => issue.path[2] !== "received_qty" && issue.path[2] !== "sj_box_lines");
+    // receiveProblems names the wrong box fields of a row, so the same fault of the request is not shown again.
+    const named = new Set(rowProblems.map((problem) => problem.row));
+    const issues = checked.success ? [] : checked.error.issues.filter((issue) =>
+      (issue.path[2] !== "received_qty" && issue.path[2] !== "packing_lines") || !named.has(wireRows[Number(issue.path[1])] ?? -1));
     applyQCIssues(issues, form.setError, mapPath);
     for (const problem of problems) form.setError(problem.field, { type: "validate", message: problem.message });
     rowProblems.forEach(({ row, field, message }, index) =>

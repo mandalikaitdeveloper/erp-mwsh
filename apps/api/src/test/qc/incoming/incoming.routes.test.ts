@@ -113,12 +113,12 @@ describe("POST /qc/incoming/:slug/receive", () => {
         expect((await sendReceive(tokens.local, path, { ...payload, items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60, sj_qty: 60 }] })).status).toBe(422);
         expect((await sendReceive(tokens.local, path, { ...payload, items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 0 }] })).status).toBe(422);
         // final-decision AB9: lines that do not add up to the received quantity, and the same lines in a request of 100 items (S22).
-        const boxed = (received_qty: number) => ({ po_item_slug: ctx.po.po_item_slugs[0], received_qty, sj_box_lines: [{ box_count: 3, box_content_qty: 20 }] });
+        const boxed = (received_qty: number) => ({ po_item_slug: ctx.po.po_item_slugs[0], received_qty, packing_lines: [{ box_count: 3, box_content_qty: 20 }] });
         const wrong = await sendReceive(tokens.local, path, { ...payload, items: [boxed(61)] });
         expect(wrong.status).toBe(422);
-        expect(JSON.stringify(await wrong.json())).toContain("sj_box_lines");
+        expect(JSON.stringify(await wrong.json())).toContain("packing_lines");
         const lines = Array.from({ length: 20 }, () => ({ box_count: 100_000, box_content_qty: 123_456.78 }));
-        const large = await sendReceive(tokens.local, path, { ...payload, items: Array.from({ length: 100 }, (_row, index) => ({ po_item_slug: `po-item-${"x".repeat(40)}-${index}`, received_qty: 1, sj_box_lines: lines })) });
+        const large = await sendReceive(tokens.local, path, { ...payload, items: Array.from({ length: 100 }, (_row, index) => ({ po_item_slug: `po-item-${"x".repeat(40)}-${index}`, received_qty: 1, packing_lines: lines })) });
         expect(JSON.stringify(await large.json())).not.toContain("payload terlalu besar");
 
         const first = await sendReceive(tokens.local, path, payload);

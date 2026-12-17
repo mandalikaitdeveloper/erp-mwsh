@@ -27,12 +27,13 @@ export type ReceiveFormValues = {
 type Form = UseFormReturn<ReceiveFormValues>;
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 
-/** "10 box @ 200" per line, as the Surat Jalan states it (final-decision BR22). `name`: the item, and its batch when it has several. */
+/** "10 box @ 200" per line, as the Packing List states it (final-decision BR22). `name`: the item, and its batch when it has several. */
 function ReceiveBoxLines({ form, row, name, unit }: { form: Form; row: number; name: string; unit: string | null }) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: `rows.${row}.boxes` });
   const boxes = form.watch(`rows.${row}.boxes`) ?? [];
   return (
     <div className="flex flex-col gap-2">
+      <p className="text-xs text-muted-foreground">Isi box sesuai Packing List</p>
       {fields.map((field, index) => {
         const place = fields.length > 1 ? ` baris ${index + 1}` : "";
         const box = boxes[index];

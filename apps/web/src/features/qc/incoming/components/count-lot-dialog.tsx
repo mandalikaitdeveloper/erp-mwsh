@@ -231,7 +231,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           )}
           {!needsBa && (
             <>
-              <CountBoxLines form={form} reading={reading} unit={lot.unit} sjLines={lot.sj_box_lines} />
+              <CountBoxLines form={form} reading={reading} unit={lot.unit} packingLines={lot.packing_lines} />
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1 sm:max-w-xs">
                   <InputForm name="opened_box_count" shownValue={reading.openedText} control={form.control} label="Jumlah Box Dibuka" inputMode="numeric" autoComplete="off" required

@@ -1,5 +1,5 @@
 import { boxLinesQuantity, isAboveTolerance, toleranceLimit } from "@erp/shared/qc/incoming/count-calculation";
-import { QCSjBoxLineSchema, type QCIncomingItemInputDTO, type QCSjBoxLineDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QCPackingLineSchema, type QCIncomingItemInputDTO, type QCPackingLineDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
@@ -9,7 +9,7 @@ import { qty } from "../qc-format";
 // Form rows of Terima Fisik (an arrival is created from Tracking, not here). Number inputs give null when blank.
 // The forms after the receipt: incoming-count-forms.ts and incoming-decision-forms.ts.
 export type ReceiveBox = { box_count: number | null; box_content_qty: number | null };
-/** One batch of an item with its boxes on the Surat Jalan. The received quantity is their total (final-decision BR22). */
+/** One batch of an item with its boxes on the Packing List. The received quantity is their total (final-decision BR22). */
 export type ReceiveRow = { po_item_slug: string; boxes: ReceiveBox[]; supplier_batch: string; over_receipt_reason: string };
 /** The items that QC marked as not arrived, by PO item slug. */
 export type AbsentItems = Readonly<Record<string, boolean>>;
@@ -17,8 +17,14 @@ export type AbsentItems = Readonly<Record<string, boolean>>;
 export const blankReceiveBox = (): ReceiveBox => ({ box_count: null, box_content_qty: null });
 export const blankReceiveRow = (po_item_slug: string): ReceiveRow => ({ po_item_slug, boxes: [blankReceiveBox()], supplier_batch: "", over_receipt_reason: "" });
 
+/** The rows of the current items. Another user can add or remove an item while the dialog is open; a new item gets an empty row. */
+export function syncReceiveRows(rows: readonly ReceiveRow[], poItemSlugs: readonly string[]): ReceiveRow[] {
+  const kept = rows.filter((row) => poItemSlugs.includes(row.po_item_slug));
+  return [...kept, ...poItemSlugs.filter((slug) => !kept.some((row) => row.po_item_slug === slug)).map(blankReceiveRow)];
+}
+
 /** The lines that can be read. A line that is not complete counts as nothing until receiveProblems names its field. */
-const readBoxes = (row: ReceiveRow): QCSjBoxLineDTO[] => row.boxes.flatMap((box) => QCSjBoxLineSchema.safeParse(box).data ?? []);
+const readBoxes = (row: ReceiveRow): QCPackingLineDTO[] => row.boxes.flatMap((box) => QCPackingLineSchema.safeParse(box).data ?? []);
 export const receivedQuantity = (row: ReceiveRow): number => boxLinesQuantity(readBoxes(row));
 
 export const SJ_FILE_REQUIRED_MESSAGE = "File Surat Jalan wajib diunggah";
@@ -74,7 +80,7 @@ const BOX_REQUIRED: Record<keyof ReceiveBox, string> = { box_count: "Jumlah box 
 /** The fields of the box lines that cannot be read. */
 const boxProblems = (row: ReceiveRow, index: number): ReceiveProblem[] => row.boxes.flatMap((box, line) =>
   (["box_count", "box_content_qty"] as const).flatMap((name): ReceiveProblem[] => {
-    const message = box[name] === null ? BOX_REQUIRED[name] : QCSjBoxLineSchema.shape[name].safeParse(box[name]).error?.issues[0]?.message;
+    const message = box[name] === null ? BOX_REQUIRED[name] : QCPackingLineSchema.shape[name].safeParse(box[name]).error?.issues[0]?.message;
     return message ? [{ row: index, field: `boxes.${line}.${name}`, message }] : [];
   }));
 
@@ -112,7 +118,7 @@ export function sjDifferenceText(receivedQty: number, sjQty: number, unit: strin
 export const buildReceiveItems = (rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, absent: AbsentItems) =>
   keepRows(rows, (row) => !absent[row.po_item_slug], (row) => {
     const item: Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch">
-      & Required<Pick<QCIncomingItemInputDTO, "received_qty" | "sj_box_lines">> = { po_item_slug: row.po_item_slug, received_qty: receivedQuantity(row), sj_box_lines: readBoxes(row) };
+      & Required<Pick<QCIncomingItemInputDTO, "received_qty" | "packing_lines">> = { po_item_slug: row.po_item_slug, received_qty: receivedQuantity(row), packing_lines: readBoxes(row) };
     const batch = optionalText(row.supplier_batch);
     const reason = optionalText(row.over_receipt_reason);
     if (batch) item.supplier_batch = batch;

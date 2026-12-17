@@ -6,7 +6,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { QC_COUNT_MAX_BOX_LINES } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { summarizeCountBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import { qty } from "../../qc-format";
-import { sjBoxText, type CountLot } from "../incoming-count-forms";
+import { packingText, type CountLot } from "../incoming-count-forms";
 import { removeBoxLine, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
 import { useFocusAfterRender } from "../use.focus-after-render";
 import { touchField } from "./lot-fields";
@@ -14,11 +14,11 @@ import { touchField } from "./lot-fields";
 export const COUNT_FIELD_CLASS = touchField;
 
 /** Baris isi: "Jumlah Box Fisik" and "Isi per Box" per line, with the box sisa of a single line (BR1, BR5). */
-export function CountBoxLines({ form, reading, unit, sjLines }: {
+export function CountBoxLines({ form, reading, unit, packingLines }: {
   form: UseFormReturn<CountFormValues>;
   reading: CountFormReading;
   unit: string | null;
-  sjLines: CountLot["sj_box_lines"];
+  packingLines: CountLot["packing_lines"];
 }) {
   const { fields, append } = useFieldArray({ control: form.control, name: "box_lines" });
   const [addButton, focusAddButton] = useFocusAfterRender<HTMLButtonElement>();
@@ -35,7 +35,7 @@ export function CountBoxLines({ form, reading, unit, sjLines }: {
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold text-foreground">Isi box</h3>
-      {sjLines.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">Surat jalan {sjBoxText(sjLines)}. Ubah kalau jumlah fisik berbeda.</p>}
+      {packingLines.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">Packing list {packingText(packingLines)}. Ubah kalau jumlah fisik berbeda.</p>}
       {fields.map((field, index) => {
         const place = several ? ` baris ${index + 1}` : "";
         const error = errors.box_lines?.[index];

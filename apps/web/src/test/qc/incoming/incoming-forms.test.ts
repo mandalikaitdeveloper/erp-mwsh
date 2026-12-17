@@ -84,8 +84,8 @@ describe("buildReceiveItems", () => {
       receiveRow("poi-1", [box(1, 5)], { supplier_batch: " B-2 ", over_receipt_reason: " Kirim lebih " }),
     ], new Map([["poi-1", 100], ["poi-2", 50]]), { "poi-2": true });
     expect(result.items).toEqual([
-      { po_item_slug: "poi-1", received_qty: 100, sj_box_lines: [box(10, 8), box(2, 10)] },
-      { po_item_slug: "poi-1", received_qty: 5, sj_box_lines: [box(1, 5)], supplier_batch: "B-2", over_receipt_reason: "Kirim lebih" },
+      { po_item_slug: "poi-1", received_qty: 100, packing_lines: [box(10, 8), box(2, 10)] },
+      { po_item_slug: "poi-1", received_qty: 5, packing_lines: [box(1, 5)], supplier_batch: "B-2", over_receipt_reason: "Kirim lebih" },
     ]);
     expect(result.wireRows).toEqual([0, 2]);
   });

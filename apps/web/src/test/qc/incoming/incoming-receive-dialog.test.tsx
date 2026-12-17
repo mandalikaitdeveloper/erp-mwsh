@@ -91,7 +91,7 @@ const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.p
 });
 
 const dialog = () => within(screen.getByRole("dialog"));
-/** "N box @ X" of the item, as the Surat Jalan states it (final-decision BR22). */
+/** "N box @ X" of the item, as the Packing List states it (final-decision BR22). */
 const enterBoxes = (boxes: string, content: string, line = "") => {
   fireEvent.change(dialog().getByRole("spinbutton", { name: `Jumlah Box Bahan A${line}` }), { target: { value: boxes } });
   fireEvent.change(dialog().getByRole("spinbutton", { name: `Isi per Box Bahan A${line}` }), { target: { value: content } });
@@ -477,7 +477,7 @@ describe("IncomingReceiveDialog quantity of its own shipment (AC28, AC29)", () =
   });
 });
 
-describe("IncomingReceiveDialog boxes of the Surat Jalan (final-decision BR22)", () => {
+describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)", () => {
   const boxed = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...storedSjIncoming(),
     items: [
@@ -508,7 +508,7 @@ describe("IncomingReceiveDialog boxes of the Surat Jalan (final-decision BR22)",
     submit();
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
-    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 3100, sj_box_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] }]);
+    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 3100, packing_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] }]);
   });
 
   it("AC27: an item without boxes stops the save until QC marks that it did not arrive", async () => {
@@ -535,7 +535,7 @@ describe("IncomingReceiveDialog boxes of the Surat Jalan (final-decision BR22)",
     fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Hapus batch 1 Bahan A" }));
     submit();
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
-    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 1100, sj_box_lines: [{ box_count: 11, box_content_qty: 100 }] }]);
+    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 1100, packing_lines: [{ box_count: 11, box_content_qty: 100 }] }]);
   });
 
   it("a removed line leaves the others", async () => {
@@ -547,6 +547,30 @@ describe("IncomingReceiveDialog boxes of the Surat Jalan (final-decision BR22)",
     fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Hapus baris box 1 Bahan A" }));
     submit();
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
-    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 1100, sj_box_lines: [{ box_count: 11, box_content_qty: 100 }] }]);
+    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 1100, packing_lines: [{ box_count: 11, box_content_qty: 100 }] }]);
+  });
+
+  it("an item that another user adds while the dialog is open must be filled or marked too", async () => {
+    const { wrapper } = setupQueryClient();
+    receiveMock.mockResolvedValue(boxed());
+    const one = ResponseQCIncomingSchema.parse({ ...boxed(), items: boxed().items!.slice(0, 1) });
+    const view = render(<ReceiveHost incoming={one} onOpenChange={vi.fn()} />, { wrapper });
+    enterBoxes("31", "100");
+    view.rerender(<ReceiveHost incoming={{ ...boxed(), version: one.version + 1 }} onOpenChange={vi.fn()} />);
+    submit();
+    expect(await itemOf("Bahan B").findByText("Jumlah box wajib diisi")).toBeDefined();
+    expect(receiveMock).not.toHaveBeenCalled();
+    expect((dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan A" }) as HTMLInputElement).value).toBe("31");
+  });
+
+  it("a total above the limit of the request shows its message at the boxes", async () => {
+    const { wrapper } = setupQueryClient();
+    const large = ResponseQCIncomingSchema.parse({ ...boxed(), items: [{ ...boxed().items![0]!, sj_qty: 1_000_000_000, allocated_qty: 1_000_000_000 }] });
+    render(<ReceiveHost incoming={large} onOpenChange={vi.fn()} />, { wrapper });
+    enterBoxes("100000", "10500");
+    fireEvent.change(dialog().getByRole("textbox", { name: /Alasan kelebihan terima/ }), { target: { value: "Kirim lebih" } });
+    submit();
+    await waitFor(() => expect(dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan A" }).getAttribute("aria-invalid")).toBe("true"));
+    expect(receiveMock).not.toHaveBeenCalled();
   });
 });

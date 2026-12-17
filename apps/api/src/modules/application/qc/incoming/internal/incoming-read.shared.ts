@@ -69,7 +69,7 @@ const incomingInclude = {
                 include: {
                     receipt_item: { select: { slug: true } },
                     receive_corrections: { select: { id: true } },
-                    sj_box_lines: { orderBy: { position: "asc" }, select: { box_content_qty: true, box_count: true } },
+                    packing_lines: { orderBy: { position: "asc" }, select: { box_content_qty: true, box_count: true } },
                     ...countLotInclude,
                     ...decisionLotInclude,
                 },
@@ -183,7 +183,7 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
         free_good_qty: toQty(lot.good_qty.minus(lot.allocated_good_qty)),
         permanent_issue_qty: toQty(lot.issued_permanent_qty),
         outstanding_loan_qty: toQty(lot.loan_outstanding_qty),
-        sj_box_lines: lot.sj_box_lines.map((line) => ({ box_content_qty: toQty(line.box_content_qty), box_count: line.box_count })),
+        packing_lines: lot.packing_lines.map((line) => ({ box_content_qty: toQty(line.box_content_qty), box_count: line.box_count })),
         corrections: row.corrections.filter((correction) => correctionLotId(correction) === lot.id).map((correction) => ({
             slug: correction.slug,
             kind: correction.kind,

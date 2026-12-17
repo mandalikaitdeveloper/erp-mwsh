@@ -45,11 +45,11 @@ const receiveInput = (ctx: QcContext, items: Array<{ index?: number; qty: number
         received_qty: item.qty,
         ...(item.batch !== undefined && { supplier_batch: item.batch }),
         ...(item.reason !== undefined && { over_receipt_reason: item.reason }),
-        ...(item.boxes && { sj_box_lines: item.boxes.map(([box_count, box_content_qty]) => ({ box_count, box_content_qty })) }),
+        ...(item.boxes && { packing_lines: item.boxes.map(([box_count, box_content_qty]) => ({ box_count, box_content_qty })) }),
     })),
 });
 
-describe("QC receive with the boxes of the Surat Jalan (final-decision BR22)", () => {
+describe("QC receive with the boxes of the Packing List (final-decision BR22)", () => {
     test("stores the lines of each lot in their order, and the detail shows them (AC26)", async () => {
         const ctx = await seedQcContext({ ordered: [3_100, 50] });
         const incoming = await arrival(ctx, [3_100, 50]);
@@ -57,15 +57,22 @@ describe("QC receive with the boxes of the Surat Jalan (final-decision BR22)", (
         const { incoming: received } = await incomingService.receive(incoming.slug, input, SYSTEM_ACTOR);
 
         const lotOf = (index: number) => received.items!.find((item) => item.po_item_slug === ctx.po.po_item_slugs[index])!.lots[0]!;
-        expect(lotOf(0)).toMatchObject({ received_qty: 3_100, sj_box_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] });
-        expect(lotOf(1).sj_box_lines).toEqual([]);
-        expect((await incomingService.detail(incoming.slug, SYSTEM_ACTOR)).items!.flatMap((item) => item.lots).flatMap((lot) => lot.sj_box_lines ?? [])).toHaveLength(2);
+        expect(lotOf(0)).toMatchObject({ received_qty: 3_100, packing_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] });
+        expect(lotOf(1).packing_lines).toEqual([]);
+        expect((await incomingService.detail(incoming.slug, SYSTEM_ACTOR)).items!.flatMap((item) => item.lots).flatMap((lot) => lot.packing_lines ?? [])).toHaveLength(2);
 
         // The same key with the same boxes is a replay; other boxes with the same total are another request (S11).
         expect((await incomingService.receive(incoming.slug, input, SYSTEM_ACTOR)).replayed).toBe(true);
-        const other = { ...input, items: [{ ...input.items[0]!, sj_box_lines: [{ box_count: 31, box_content_qty: 100 }] }, input.items[1]!] };
+        const other = { ...input, items: [{ ...input.items[0]!, packing_lines: [{ box_count: 31, box_content_qty: 100 }] }, input.items[1]!] };
         await expect(incomingService.receive(incoming.slug, other, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         expect(await prisma.qCLotBoxLine.count()).toBe(2);
+    });
+
+    test("the service refuses boxes with another total, and nothing is received (AB9)", async () => {
+        const ctx = await seedQcContext({ ordered: [60] });
+        const incoming = await arrival(ctx, [60]);
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60, boxes: [[3, 19]] }]), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        expect(await prisma.qCLot.count({ where: { incoming: { slug: incoming.slug } } })).toBe(0);
     });
 });
 
