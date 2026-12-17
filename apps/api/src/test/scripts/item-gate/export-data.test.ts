@@ -212,6 +212,30 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         expect(b.paired_fg_skus).toEqual([]);
     });
 
+    test("count_fg_stock_skus lists only a flagged FG with a live paired RM (ID1); side B lists none", async () => {
+        await buildFixture();
+        const fgCategory = await createFgCategory("GATE Cat FG2");
+        const rmCategory = await createRmCategory("GATE Cat RM2");
+        const unitId = await fixtureUnit();
+        const flaggedLive = await createFg({ code: `${PREFIX}FG2`, category_id: fgCategory, unit_id: unitId });
+        await createRm({ barcode: `${PREFIX}FG2`, paired_fg_id: flaggedLive.id, category_id: rmCategory, unit_id: unitId });
+        const flaggedNoPair = await createFg({ code: `${PREFIX}FG3`, category_id: fgCategory, unit_id: unitId });
+        const flaggedDeletedPair = await createFg({ code: `${PREFIX}FG4`, category_id: fgCategory, unit_id: unitId });
+        await createRm({ barcode: `${PREFIX}FG4`, paired_fg_id: flaggedDeletedPair.id, category_id: rmCategory, unit_id: unitId, deleted_at: new Date() });
+        const flaggedDeletedFg = await createFg({ code: `${PREFIX}FG5`, category_id: fgCategory, unit_id: unitId, deleted_at: new Date() });
+        await createRm({ barcode: `${PREFIX}FG5`, paired_fg_id: flaggedDeletedFg.id, category_id: rmCategory, unit_id: unitId });
+        // FG1 of the fixture has a live pair but no flag.
+        await prisma.finishGood.updateMany({
+            where: { id: { in: [flaggedLive.id, flaggedNoPair.id, flaggedDeletedPair.id, flaggedDeletedFg.id] } },
+            data: { count_fg_stock_in_rm_planning: true },
+        });
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(a.count_fg_stock_skus.filter((sku) => sku.startsWith(PREFIX))).toEqual([`${PREFIX}FG2`]);
+        expect(b.count_fg_stock_skus).toEqual([]);
+    });
+
     test("a changed value on side B shows as a different row", async () => {
         const { itemRm, warehouse } = await buildFixture();
         await prisma.itemStockBalance.update({

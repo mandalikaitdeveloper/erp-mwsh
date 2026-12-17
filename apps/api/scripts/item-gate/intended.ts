@@ -24,6 +24,8 @@ const RuleSchema = z.strictObject({
     self_line: z.boolean().optional(),
     /** Only the FG SKUs that side A export lists in `paired_fg_skus` (ID1, ID6). */
     paired_fg: z.boolean().optional(),
+    /** Only the FG SKUs that side A export lists in `count_fg_stock_skus` (ID1): live paired FGs with the stock flag on. */
+    count_fg_stock: z.boolean().optional(),
 });
 
 const DifferenceSchema = z.strictObject({ id: z.string().min(1), area: z.string().min(1), rule: RuleSchema, note: z.string().optional() });
@@ -72,7 +74,7 @@ export async function loadIntendedFiles(extraPaths: readonly string[]): Promise<
 }
 
 /** Facts that the exports hold and the rules use. `pairedFgSkus` are side B SKUs (the mapping is applied). */
-export type IntendedContext = { pairedFgSkus?: ReadonlySet<string> };
+export type IntendedContext = { pairedFgSkus?: ReadonlySet<string>; countFgStockSkus?: ReadonlySet<string> };
 
 function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolean {
     if (rule.group !== gap.group) return false;
@@ -80,6 +82,7 @@ function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolea
     if (rule.kind !== undefined && rule.kind !== gap.kind) return false;
     if (rule.skus !== undefined && !rule.skus.includes(gap.sku)) return false;
     if (rule.paired_fg === true && context.pairedFgSkus?.has(gap.sku) !== true) return false;
+    if (rule.count_fg_stock === true && context.countFgStockSkus?.has(gap.sku) !== true) return false;
     if (rule.a !== undefined && rule.a !== gap.a) return false;
     if (rule.b !== undefined && rule.b !== gap.b) return false;
     if (rule.self_line === true && gap.key !== `component_sku=${gap.sku}`) return false;
