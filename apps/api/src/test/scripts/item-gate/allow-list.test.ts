@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ArgsError, parseExportArgs } from "../../../../scripts/item-gate/args.js";
 import { GateRefusal, assertAllowedApi, assertAllowedDatabase } from "../../../../scripts/item-gate/allow-list.js";
+import { main } from "../../../../scripts/item-gate/index.js";
 
 describe("AB6: clone allow list", () => {
     test("accepts the two clone databases", () => {
@@ -29,9 +30,45 @@ describe("AB6: clone allow list", () => {
         expect(() => assertAllowedDatabase("not a url")).toThrow(GateRefusal);
     });
 
-    test("accepts localhost and 127.0.0.1 API hosts, any port", () => {
-        expect(() => assertAllowedApi("http://localhost:3000")).not.toThrow();
-        expect(() => assertAllowedApi("http://127.0.0.1:3100/api/app")).not.toThrow();
+    test("accepts localhost and 127.0.0.1 API hosts on the clone ports 3101 and 3102", () => {
+        expect(() => assertAllowedApi("http://localhost:3101")).not.toThrow();
+        expect(() => assertAllowedApi("http://127.0.0.1:3102/api/app")).not.toThrow();
+    });
+
+    test("S21: refuses any API port outside 3101 and 3102 before the first request", () => {
+        expect(() => assertAllowedApi("http://localhost:3000")).toThrow(GateRefusal);
+        expect(() => assertAllowedApi("http://127.0.0.1:3100")).toThrow(GateRefusal);
+        expect(() => assertAllowedApi("http://localhost:3103")).toThrow(GateRefusal);
+        expect(() => assertAllowedApi("http://localhost")).toThrow(GateRefusal);
+        expect(() => assertAllowedApi("https://localhost")).toThrow(GateRefusal);
+    });
+
+    test("S21: the port refusal names the allowed ports", () => {
+        try {
+            assertAllowedApi("http://localhost:3000");
+            throw new Error("must refuse");
+        } catch (error) {
+            expect((error as Error).message).toContain("3101");
+            expect((error as Error).message).toContain("3102");
+        }
+    });
+
+    test("S21: the host of --db must be localhost or 127.0.0.1", () => {
+        expect(() => assertAllowedDatabase("postgresql://u:p@127.0.0.1:5432/flamboyan_s12_gate_a")).not.toThrow();
+        expect(() => assertAllowedDatabase("postgresql://u:p@other-host:5432/flamboyan_s12_gate_a")).toThrow(GateRefusal);
+        expect(() => assertAllowedDatabase("postgresql://u:p@localhost.evil.example/flamboyan_s12_gate_b")).toThrow(GateRefusal);
+        expect(() => assertAllowedDatabase("postgresql:///flamboyan_s12_gate_a")).toThrow(GateRefusal);
+    });
+
+    test("S21: the host refusal prints the host, never the password", () => {
+        try {
+            assertAllowedDatabase("postgresql://admin:s3cret-pass@other-host:5432/flamboyan_s12_gate_a");
+            throw new Error("must refuse");
+        } catch (error) {
+            const message = (error as Error).message;
+            expect(message).toContain("other-host");
+            expect(message).not.toContain("s3cret-pass");
+        }
     });
 
     test("refuses any other API host, including look-alikes", () => {
@@ -43,7 +80,8 @@ describe("AB6: clone allow list", () => {
 
     test("an injected allow list replaces the default", () => {
         expect(() => assertAllowedDatabase("postgresql://u:p@localhost/flamboyan_s12_gate_test", ["flamboyan_s12_gate_test"])).not.toThrow();
-        expect(() => assertAllowedApi("http://gate.local", ["gate.local"])).not.toThrow();
+        expect(() => assertAllowedApi("http://gate.local:4000", ["gate.local"], [4000])).not.toThrow();
+        expect(() => assertAllowedDatabase("postgresql://u:p@db.local/flamboyan_s12_gate_a", undefined, ["db.local"])).not.toThrow();
     });
 });
 
@@ -69,5 +107,21 @@ describe("parseExportArgs", () => {
         } catch (error) {
             expect((error as Error).message).not.toContain("topsecret");
         }
+    });
+});
+
+describe("export command path (S21)", () => {
+    test("refuses a non-clone API port with exit 1 before any request", async () => {
+        const calls: string[] = [];
+        const fetchFake = async (input: string | URL): Promise<Response> => {
+            calls.push(String(input));
+            return new Response("{}");
+        };
+        const code = await main(
+            ["export", "--side", "A", "--db", "postgresql://u:p@localhost/flamboyan_s12_gate_a", "--api", "http://localhost:3000", "--token", "/tmp/none", "--out", "/tmp/none.json"],
+            { fetch: fetchFake },
+        );
+        expect(code).toBe(1);
+        expect(calls).toEqual([]);
     });
 });

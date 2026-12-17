@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { GateRefusal } from "../../../../scripts/item-gate/allow-list.js";
-import { createGateApiClient } from "../../../../scripts/item-gate/api-client.js";
+import { GateApiError, createGateApiClient } from "../../../../scripts/item-gate/api-client.js";
 import { exportResults, type FetchLike } from "../../../../scripts/item-gate/export-results.js";
 
 type Call = { method: string; path: string; auth: string | null; body: unknown };
@@ -62,7 +62,7 @@ function fakeApi(options: { fgKey?: "sku" | "fg_code"; rmKey?: "sku" | "rm_code"
 }
 
 const RUN = { startMonth: 1, startYear: 2027, horizon: 2, take: 1 };
-const client = (fetchFake: FetchLike) => createGateApiClient({ baseUrl: "http://localhost:3000", token: TOKEN, fetch: fetchFake });
+const client = (fetchFake: FetchLike) => createGateApiClient({ baseUrl: "http://localhost:3101", token: TOKEN, fetch: fetchFake });
 const noSleep = async () => {};
 
 describe("exportResults (N5, fake fetch)", () => {
@@ -156,5 +156,44 @@ describe("createGateApiClient", () => {
         const { fetchFake, calls } = fakeApi();
         expect(() => createGateApiClient({ baseUrl: "https://erp.example.com", token: TOKEN, fetch: fetchFake })).toThrow(GateRefusal);
         expect(calls).toEqual([]);
+    });
+
+    test("S21: refuses the dev API port before any call", () => {
+        const { fetchFake, calls } = fakeApi();
+        expect(() => createGateApiClient({ baseUrl: "http://localhost:3000", token: TOKEN, fetch: fetchFake })).toThrow(GateRefusal);
+        expect(calls).toEqual([]);
+    });
+
+    test("S21/L169: every request sets redirect error, so the bearer token never follows a redirect", async () => {
+        const seen: Array<RequestInit["redirect"]> = [];
+        const fetchFake: FetchLike = async (_input, init) => {
+            seen.push(init?.redirect);
+            return ok({ ok: true });
+        };
+        const api = client(fetchFake);
+
+        await api.get("/forecast", { page: 1 });
+        await api.post("/forecast/run", {});
+
+        expect(seen).toEqual(["error", "error"]);
+    });
+
+    test("S21/L169: a redirect fails with a clear message that holds no token", async () => {
+        const redirecting: FetchLike = async () => {
+            throw new TypeError("Redirect was encountered; redirect mode is error");
+        };
+        const status302: FetchLike = async () => new Response(null, { status: 302, headers: { Location: "http://evil.example/steal" } });
+
+        for (const fetchFake of [redirecting, status302]) {
+            try {
+                await client(fetchFake).get("/forecast");
+                throw new Error("must fail");
+            } catch (error) {
+                expect(error).toBeInstanceOf(GateApiError);
+                expect((error as Error).message).toContain("redirect");
+                expect((error as Error).message).not.toContain(TOKEN);
+                expect((error as Error).message).not.toContain("evil.example");
+            }
+        }
     });
 });

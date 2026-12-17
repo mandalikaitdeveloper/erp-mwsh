@@ -28,11 +28,19 @@ export function createGateApiClient(options: { baseUrl: string; token: string; f
     async function call<T>(method: "GET" | "POST", path: string, query?: Record<string, string | number>, body?: unknown): Promise<T> {
         const url = new URL(`${origin}${API_PREFIX}${path}`);
         for (const [key, value] of Object.entries(query ?? {})) url.searchParams.set(key, String(value));
-        const response = await doFetch(url, {
-            method,
-            headers: { Authorization: `Bearer ${options.token}`, "Content-Type": "application/json", Accept: "application/json" },
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
+        let response: Response;
+        try {
+            // redirect "error": the bearer token never follows a redirect to another host (S21, L169).
+            response = await doFetch(url, {
+                method,
+                redirect: "error",
+                headers: { Authorization: `Bearer ${options.token}`, "Content-Type": "application/json", Accept: "application/json" },
+                ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            });
+        } catch {
+            throw new GateApiError(`${method} ${path} gagal: API tidak dapat dihubungi, atau API menjawab dengan redirect (redirect ditolak)`);
+        }
+        if (response.status >= 300 && response.status < 400) throw new GateApiError(`${method} ${path} gagal: API menjawab dengan redirect (redirect ditolak)`);
         if (!response.ok) throw new GateApiError(`${method} ${path} gagal: HTTP ${response.status}`);
         const payload = await response.json() as { data?: T };
         if (payload.data === undefined) throw new GateApiError(`${method} ${path} gagal: respons tanpa data`);

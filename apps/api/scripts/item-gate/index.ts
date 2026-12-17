@@ -3,6 +3,9 @@
  * Run by hand: `bun run --cwd apps/api item:gate -- export --side A|B --db <url> --api <base url> --token <file> --out <json>`.
  * `export` reads the data groups of BR20 in one READ ONLY transaction and the forecast results through the API of the
  * clone build. The only writes are the forecast runs that the API starts on the clone.
+ * Clone ports: `--api` must be `http://localhost:3101` (side A, `main` build) or `http://localhost:3102` (side B,
+ * `staging` build). `--db` must name database flamboyan_s12_gate_a or _b on host localhost or 127.0.0.1.
+ * Any other port, host, or database is refused before the first request. A redirect from the API fails the export.
  * `compare <a.json> <b.json> [--intended <file>]... [--mapping <csv>] --out <report.md>` writes the GAP report.
  * Exit codes: 0 done (compare: no GAP), 1 refused, failed, or a GAP left, 2 bad command line.
  */
@@ -55,7 +58,7 @@ async function runCompare(argv: readonly string[]): Promise<number> {
 export async function main(argv: readonly string[], options: { fetch?: FetchLike; now?: Date } = {}): Promise<number> {
     try {
         if (argv[0] === "compare") return await runCompare(argv);
-        if (argv[0] !== "export") throw new ArgsError("Perintah yang ada: export, compare");
+        if (argv[0] !== "export") throw new ArgsError("Perintah yang ada: export, compare. Port API clone: 3101 (sisi A, build main) dan 3102 (sisi B, build staging)");
         const args = parseExportArgs(argv);
         // AB6: both refusals run before the database or the API is touched.
         assertAllowedDatabase(args.databaseUrl);

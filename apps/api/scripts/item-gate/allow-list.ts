@@ -25,16 +25,41 @@ export function databaseNameOf(databaseUrl: string): string {
     return decodeURIComponent(parseUrl(databaseUrl, "--db").pathname.replace(/^\//, ""));
 }
 
-export function assertAllowedDatabase(databaseUrl: string, allowed: readonly string[] = DEFAULT_ALLOWED_DATABASES): void {
+/** Hosts of `--db`: the clone databases run on this machine (S21). */
+export const DEFAULT_ALLOWED_DATABASE_HOSTS: readonly string[] = ["localhost", "127.0.0.1"];
+
+export function assertAllowedDatabase(
+    databaseUrl: string,
+    allowed: readonly string[] = DEFAULT_ALLOWED_DATABASES,
+    allowedHosts: readonly string[] = DEFAULT_ALLOWED_DATABASE_HOSTS,
+): void {
+    const url = parseUrl(databaseUrl, "--db");
     const name = databaseNameOf(databaseUrl);
     if (!allowed.includes(name)) {
         throw new GateRefusal(`Database "${name}" tidak ada di daftar clone (${allowed.join(", ")})`);
     }
+    if (!allowedHosts.includes(url.hostname)) {
+        throw new GateRefusal(`Host database "${url.hostname}" tidak ada di daftar clone (${allowedHosts.join(", ")})`);
+    }
 }
 
-export function assertAllowedApi(apiBaseUrl: string, allowedHosts: readonly string[] = DEFAULT_ALLOWED_API_HOSTS): void {
-    const host = parseUrl(apiBaseUrl, "--api").hostname;
-    if (!allowedHosts.includes(host)) {
-        throw new GateRefusal(`Host API "${host}" tidak ada di daftar clone (${allowedHosts.join(", ")})`);
+/**
+ * API ports of the two clone builds: 3101 is side A (`main` build) and 3102 is side B (`staging` build). The forecast
+ * runs write into the database of the build behind the port, so any other port is refused (S21).
+ */
+export const DEFAULT_ALLOWED_API_PORTS: readonly number[] = [3101, 3102];
+
+export function assertAllowedApi(
+    apiBaseUrl: string,
+    allowedHosts: readonly string[] = DEFAULT_ALLOWED_API_HOSTS,
+    allowedPorts: readonly number[] = DEFAULT_ALLOWED_API_PORTS,
+): void {
+    const url = parseUrl(apiBaseUrl, "--api");
+    if (!allowedHosts.includes(url.hostname)) {
+        throw new GateRefusal(`Host API "${url.hostname}" tidak ada di daftar clone (${allowedHosts.join(", ")})`);
+    }
+    // An empty port is the scheme default (80 or 443): never a clone port.
+    if (url.port === "" || !allowedPorts.includes(Number(url.port))) {
+        throw new GateRefusal(`Port API "${url.port === "" ? "(default)" : url.port}" tidak ada di daftar clone (${allowedPorts.join(", ")})`);
     }
 }
