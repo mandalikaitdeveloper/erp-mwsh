@@ -84,6 +84,7 @@ KIND,SOURCE_TYPE,SOURCE_CODE,VALUE
 | `STATUS` | `FG` | FG code | `ACTIVE`, `NEW_LAUNCHING`, or `DISCONTINUE` | FG with status PENDING |
 | `PREFERRED_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | supplier rows without a preferred row |
 | `DROP_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | more than 5 supplier rows |
+| `LEAD_TIME` | `FG` or `RM` | code or barcode | `<supplier code>:<days>` with days a whole number of at least 1, or `<supplier code>:-` for no lead time | a supplier row whose lead time breaks CHECK `item_suppliers_lead_time_check` (NULL or at least 1; dev: 4 rows with 0; S12a T10) |
 
 Validation, all before any write:
 - Each row resolves exactly one open blocker. A row for a source that has no blocker is refused (AB3).
