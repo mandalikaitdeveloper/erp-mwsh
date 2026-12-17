@@ -118,7 +118,7 @@ Rate limit (429) cases stay QA black box only (L190); the integration rate limit
 | Q4 | medium | CODE be-catalog C6-F1 (retry rule for `STOCK_INSUFFICIENT`) | fixed in T20 `877f0caf4` |
 | Q5 | medium | CODE fe F4-F2 (sample key assertion) | fixed `25ce7cea6` |
 | Q6 | medium | CODE branch W3-F1, W3-F2 (OpenAPI stock texts) | fixed `2e3a99d8d` |
-| Q7 | medium | Live QA LB5: web docs block "Aturan stok outlet" kept the old stock meaning (BR7, BR20) | fixed `00a979823`; lesson L569 |
+| Q7 | medium | Live QA LB5: web docs block "Aturan stok outlet" kept the old stock meaning (BR7, BR20) | fixed `00a979823`; lesson L572 |
 | Q8 | low | Outlet picker hint said "hanya" client documents change the stock; ERP item transfers also do (BR16) | fixed `ddcacf05f` |
 
 No open high or medium finding.

@@ -1,4 +1,4 @@
-# L569 — Stale UI prose after a value changes meaning
+# L572 — Stale UI prose after a value changes meaning
 
 Date: 2026-12-17 · Area: process · Source: browser · Status: active
 Keywords: plan, meaning, prose, docs-panel, stale-text, qty, integration

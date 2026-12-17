@@ -474,6 +474,19 @@ describe("QC attachment download disposition (BR11, AC20, AC21, AB5)", () => {
         }
     });
 
+    test("a long non-Latin file name is shortened so the query-encoded header stays within 512 characters, and keeps its extension", async () => {
+        const { lot, attachment } = await seedIncomingFile("200000pcs 清单模板(货代发的, 要加产品图,打印一份纸质版随货, 发货前确认数量和包装要求) (2).pdf");
+
+        for (const disposition of ["inline", "attachment"] as const) {
+            await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR, disposition);
+            // Bun keeps A-Za-z0-9-_.~ raw and counts every other byte as 3 characters.
+            const queryLength = Array.from(new TextEncoder().encode(headerOf())).reduce((n, b) => n + (/[A-Za-z0-9\-_.~]/.test(String.fromCharCode(b)) ? 1 : 3), 0);
+            expect(queryLength).toBeLessThanOrEqual(512);
+            expect(headerOf()).toStartWith(`${disposition}; filename*=UTF-8''`);
+            expect(headerOf()).toEndWith(".pdf");
+        }
+    });
+
     test("AB5: a quote and CR/LF in the file name never reach the header raw, for both dispositions", async () => {
         const { lot, attachment } = await seedIncomingFile('sj"\r\nX-Evil: 1.pdf');
 
