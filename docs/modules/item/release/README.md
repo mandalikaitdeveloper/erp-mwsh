@@ -122,7 +122,7 @@ Out of scope:
 | BR8 | Each FG recipe becomes the production recipe of its FG item. Each line keeps its quantity and size flag; its component is the mapped item (a paired RM maps to the FG item, BR2); its unit is the component item unit (F1 default). A line whose component maps to the recipe's own item is dropped; a recipe with no line left is not created. | User Q2, Q19; F1; CHECK `production_recipe_lines_not_self_check` | script | draft |
 | BR9 | For each item, Warehouse or outlet, and condition with a nonzero balance in the cutover month of `fg_stocks` or `rm_stocks`, the script posts one IN movement of that balance at the cutover time with the reason "Migrasi saldo". A negative balance is a blocker (BR3). Older months are not copied. | User Q5; ADR 0023 | script | draft |
 | BR10 | Each `fg_issuances` and `rm_issuances` row becomes an `item_issuances` row with the same channel, year, month, quantity, and lock state. | User Q2 | script | draft |
-| BR11 | On every table of ADR 0029, the script sets `item_id` and `item_type` from the old key by the map of BR1 and BR2. The old key stays until S12d. Exception: lines of legacy transfer and opname documents (`stock_domain` = LEGACY) stay as they are, frozen history with their old keys. | User Q2, Q21; ADR 0029 item 7 | script | draft |
+| BR11 | On every table of ADR 0029, the script sets `item_id` and `item_type` from the old key by the map of BR1 and BR2 and clears the old key in the same row (CHECK `*_owner_check`: one owner per row, ADR 0029 item 3). The report file keeps the map of every old id to its item. Exception: lines of legacy transfer and opname documents (`stock_domain` = LEGACY) stay as they are, frozen history with their old keys. | User Q2, Q21, Q22; ADR 0029 items 3, 7 | script | draft |
 | BR12 | The script refuses to start when any item-world table holds a row, or when a legacy transfer, opname, or condition document is not closed. | User Q9, Q10 | script | draft |
 | BR13 | The script runs in one database transaction: a failure writes nothing. It prints record counts and control totals (quantity sums) per stage for the source and the target. | User Q10; ERPNext validate the migration | script | draft |
 | BR14 | S12b removes every reader and writer of the legacy tables from the API, web, `@erp/shared`, queues, scripts, and tests. An arch test refuses any new reference to a legacy table or delegate. The legacy tables stay in the database, frozen. | User Q3; brief S12 items 3, 7, 8, 9 | arch test | draft |
@@ -158,7 +158,7 @@ SKUs below are examples in the shape of the development data.
 | AC15 | BR9 | Given a zero balance of `BTL-30` at `grm-kdn` in the cutover month, when the script runs, then no movement exists for that pair | - | script test |
 | AC16 | BR9, BR3 | Given an FG GOOD balance of −5 for `GOR-30` at `gfg-bdg` in the cutover month, when the script runs, then it refuses and lists the row (RM stock cannot be negative: CHECK `rm_stocks_qty_nonnegative_check`) | - | script test |
 | AC17 | BR10 | Given `fg_issuances` of `GOR-30`, channel Online, 2026-11, qty 120, locked, when the script runs, then `item_issuances` holds `GOR-30`, Online, 2026-11, 120, locked | item issuance | script test |
-| AC18 | BR11 | Given a `forecasts` row of FG `GOR-30` for 2027-01 with `item_id` NULL, when the script runs, then the row has the `item_id` of item `GOR-30` and keeps its `fg_id` | `/forecast` | script test |
+| AC18 | BR11 | Given a `forecasts` row of FG `GOR-30` for 2027-01 with `item_id` NULL, when the script runs, then the row has the `item_id` of item `GOR-30`, its `fg_id` is NULL, and the report maps the old FG id to item `GOR-30` | `/forecast` | script test |
 | AC35 | BR11 | Given a POSTED legacy opname line of FG `GOR-30` (`stock_domain` LEGACY), when the script runs, then the line keeps `entity_id` and `item_id` stays NULL | - | script test |
 | AC19 | BR11, BR3 | Given a `rm_forecasts` row of the paired RM of `A30-GOR` and a row of FG item `A30-GOR` for the same month on the item key, when the dry run runs, then the collision is listed and nothing is written | - | script test |
 | AC20 | BR12 | Given one item exists, when the script runs, then it refuses with "Tabel item sudah berisi" and writes nothing | - | script test |
@@ -259,6 +259,9 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - Q21 (S12a build, T6 report): Lines of legacy opname and transfer documents cannot take an `item_id`
   (CHECK `*_identity_check` allows it only on `stock_domain` ITEM; dev: 2,048 LEGACY opname lines). → A: Freeze them as
   history; the script does not touch them; S12d keeps their old key columns (user). Applied: BR11, BR17, AC35.
+- Q22 (S12a build, T12 report): 22 CHECKs `*_owner_check` hold `num_nonnulls(<old key>, item_id) = 1`, so a row
+  cannot keep its old key next to `item_id`. → A: Swap the keys in the same row; the report JSON keeps the map of old
+  ids to items; the frozen legacy tables keep the SKU link (user). Applied: BR11, AC18.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
