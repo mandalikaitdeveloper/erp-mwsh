@@ -12,7 +12,8 @@ import type { SupplierReadAccess } from "../../../modules/application/item/item-
 // S8 T13: the forecast columns of the FG item import (BR12; AC18). Real Postgres and Redis; the worker runs through `processItemImportJob`.
 const PREFIX = "IFI-";
 const UNIT = `${PREFIX}UNIT`;
-const SIZE = 9961;
+// Own size: the production/recipe suites seed PRD- FGs of size 9961 and leave them to the global reset (#890).
+const SIZE = 9973;
 const ACTOR = "item-import-forecast@test.local";
 const ACCESS: SupplierReadAccess = { general: true, fragrance: true };
 const DENIED = "Tidak punya izin mengubah forecast.";
