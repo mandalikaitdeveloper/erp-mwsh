@@ -139,7 +139,9 @@ User decision (2026-12-07, at the S3b discovery). It binds S3b and every later i
 
 The slice texts below that say "expand", "new module", or "(Lama)" are older than this decision. Each slice rewrites its text at its own discovery.
 
-`[ ]` = open. Status on `staging` (2026-12-07): S1 (PR #494), S1b (PR #510), S2 (PR #565), S2B (PR #575), S3a-1 (PR #621), and S7a–S7g (table in S7) are merged. S3a-2 is open. Production (`main`) has no item slice (D5).
+`[ ]` = open. Status on `staging` (2026-12-17): S1 (PR #494), S1b (PR #510), S2 (PR #565), S2B (PR #575), S3a-1 (PR #621), S3a-2 (F2, PR #816), S7a–S7g (table in S7), S8 (PR #840), S3b (PRs #856 and #873), S4 (PRs #930 and #951), S9 (PR #966), S10 (PR #977), and S11 (PR #994) are merged. S5 is folded into S12 (docs PR #967). The staging CI drift #890 is fixed by PR #996. Only S12 is open (branch `feature/item-s12-release`, started 2026-12-17). Production (`main`) has no item slice (D5).
+
+History (2026-12-07): the status line of that date listed S1, S1b, S2, S2B, S3a-1, and S7a–S7g as merged and S3a-2 as open.
 
 ### Decision 2026-12-08: stock module refactor and legacy scope
 
@@ -200,11 +202,13 @@ The recommendation computes the need in the recipe unit, converts it to the stoc
 
 Between two module moves, the parts that are not moved yet can stop on `staging`. Production does not see this (D5).
 
-**C. Outside this order (when a need appears):** item stock Follow-ups 4–7, 9, and 10 ([item stock README → Follow-ups](../warehouse/item-stock/README.md)).
+**C. After S12 (user, 2026-12-17):** item stock Follow-ups 4–7, 9, and 10 ([item stock README → Follow-ups](../warehouse/item-stock/README.md)) start only after S12 is done. History: before 2026-12-17 this part read "Outside this order (when a need appears)".
 
 ### S0 — Preparation (no schema change, behavior-neutral; one small PR each)
 
-- [ ] **S0.1 Integration wire baseline** (Foundation F4, deferred 2026-12-08). Rule: the integration endpoints keep the same
+- [x] **S0.1 Integration wire baseline** (Foundation F4, deferred 2026-12-08). Closed 2026-12-17: S8, S4, and S11 saved
+  the baseline per endpoint as the rule below says (`apps/api/src/test/integration/*.baseline.test.ts` and the shape files in
+  `apps/api/src/test/integration/baseline/`). S11 then changed the wire shape on purpose (S11 section). The text below is history. Rule: the integration endpoints keep the same
   wire shape for the clients (field names, types, null, pagination and error envelopes, status codes). No BR row holds this
   rule yet; the item README BR18 and AC22 mean other things. A slice that first changes an integration endpoint saves its
   baseline as its first task: S8 (forecast group), S4 (purchase order), S11 (the rest).
@@ -216,12 +220,15 @@ Between two module moves, the parts that are not moved yet can stop on `staging`
   - A strict `@erp/shared` schema parse is weak: the slice changes the schema and the code together.
   - Proposed style (not decided): one frozen shape JSON per endpoint (status, keys sorted, type and null per field),
     edited by hand only. The OpenAPI document stays out; `openapi.test.ts` already checks its drift.
-- [ ] **S0.2 Stock table helper.** Move the direct SQL on `fg_stocks` / `rm_stocks` / `stock_movements` behind
+- [x] **S0.2 Stock table helper.** Closed 2026-12-17 as moot: item stock uses its own tables (ADR 0023). The direct SQL on
+  the old stock tables (still in `forecast/internal/forecast.stock.shared.ts`, `inventory/{fg,rm}/stock`, `warehouse/transfer/carry`,
+  `warehouse/stock-opname/count`, `purchase/po/receipt`, and others on 2026-12-17) goes away in S12. The text below is history. Move the direct SQL on `fg_stocks` / `rm_stocks` / `stock_movements` behind
   `lib/stock-ledger.ts`: `warehouse/transfer/carry/carry.service.ts`, `warehouse/transfer/transfer.service.ts`,
   `warehouse/stock-opname/count/*`, `warehouse/stock/stock.service.ts`, `warehouse/warehouse.service.ts`,
   `forecast/internal/forecast.stock.shared.ts`, `outlet/stock/stock.service.ts`,
   `integration/outlet-stock/outlet-stock.service.ts`, `integration/stock-document/stock-document.service.ts`.
-- [ ] **S0.3 FG status helper.** Replace `status <> 'PENDING'` and the other inline status filters
+- [x] **S0.3 FG status helper.** Closed 2026-12-17 as moot: the remaining inline filters (`inventory/issuance/fg/issuance.service.ts`
+  `fg.status <> 'PENDING'`, 2026-12-17) read the old FG master, which S12 removes. The text below is history. Replace `status <> 'PENDING'` and the other inline status filters
   (for example `forecast/sales-analytics/sales-analytics.service.ts:116`) with one helper per rule.
 
 ### S1 — Item identity and SKU (expand) · `feature/items-fg-rm` · done as a new module
@@ -334,7 +341,7 @@ Foundation F2. Needs S3a-1.
 
 Rewritten at its discovery (2026-12-09): [forecast rm-items README](../forecast/rm-items/README.md) holds the scope, BR1–BR27, the intended differences ID1–ID8, and the `staging` gaps. Split: S3b-1 FG mode ([plan](../../plans/2026-12-09-item-s3b1-rm-recommendation.md), implemented on `feature/item-s3b-rm-recommendation`), S3b-2 RM_ENGINE mode ([plan](../../plans/2026-12-10-item-s3b2-rm-engine.md), implemented on `feature/item-s3b2-rm-engine`; restores the tests of S3b-1 plan note N6). The checklist below is history.
 
-In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+In place ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)). History: the archive tables of that decision were replaced on 2026-12-08 by an `item_id` key on the existing tables ([ADR 0029](../../architecture/0029-item-key-on-legacy-tables.md)).
 
 Was S3 until 2026-11-30. Needs S3a (item recipe, module `production`) and item stock (a later slice, not yet defined). The text below uses the expand approach: rewrite it at its own discovery.
 
@@ -370,7 +377,7 @@ The largest single module: 19 API files, 3 shared files, 30 API test files, 11 w
 
 Rewritten at its discovery (2026-12-11): [PO and QC on items README](../purchase/po-qc-items/README.md) holds the scope, the BR and AC rows, and the intended differences. Split: S4-1 PO is done ([plan](../../plans/2026-12-11-item-s4-1-po.md), implemented on `feature/item-s4-po-qc`; the integration purchase order is removed, BR19). S4-2 QC follows on `feature/item-s4-2-qc`: S4-2a (main Warehouse) and S4-2b (QC on items at the QC Warehouse, `Penyerahan`) are done ([plan S4-2b](../../plans/2026-12-15-item-s4-2b-qc-warehouse.md)); S4-2c (REJECT exits: release, disposal, opname at the QC Warehouse) is done, so S4-2 is complete; QA runs for S4-2b and S4-2c together. The checklist below is history.
 
-In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+In place ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)). History: the archive tables of that decision were replaced on 2026-12-08 by an `item_id` key on the existing tables ([ADR 0029](../../architecture/0029-item-key-on-legacy-tables.md)).
 
 Note from item stock (2026-12-02): when this slice moves a receipt to items, the receipt writes to the item stock ledger (`postItemStockEntries`), not to `fg_stocks` or `rm_stocks`. It posts at the posting time and never back-dates a movement (ADR 0023 decision 3). The line about `stock_movements` below describes the old ledger; rewrite it at the discovery of this slice.
 
@@ -456,7 +463,7 @@ Items of the first draft (status 2026-12-07):
 
 Rewritten at its discovery (2026-12-08): [forecast fg-items README](../forecast/fg-items/README.md) holds the scope, BR1–BR18, and the intended differences ID1–ID6. Discontinue moves in S9; the BOM projection on the item recipe moves in S3b; the old `forecast/recipe` screens and import are removed in S8. The checklist below is history.
 
-In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+In place ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)). History: the archive tables of that decision were replaced on 2026-12-08 by an `item_id` key on the existing tables ([ADR 0029](../../architecture/0029-item-key-on-legacy-tables.md)).
 
 Note from item stock (2026-12-02): a forecast that reads item stock uses the live balance (`readItemStockBalances`) or the ledger for a past month, never a month row. A write that needs stock posts at the posting time and never back-dates (ADR 0023).
 
@@ -472,7 +479,7 @@ Note from item stock (2026-12-02): a forecast that reads item stock uses the liv
 
 Status 2026-12-17: merged into `staging` (PR #966; S9a Prodev and S9b Forecast Discontinue): [plan S9a](../../plans/2026-12-16-item-s9a-prodev.md), [plan S9b](../../plans/2026-12-16-item-s9b-discontinue.md), module docs [prodev items](../prodev/items/README.md) and [discontinue items](../forecast/discontinue-items/README.md). The checklist below is history.
 
-In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+In place ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)). History: the archive tables of that decision were replaced on 2026-12-08 by an `item_id` key on the existing tables ([ADR 0029](../../architecture/0029-item-key-on-legacy-tables.md)).
 
 - [ ] `ProdevProjectionMember` (`fg_id`, `reference_fg_id`), `ProdevForecast`, `ProdevSalesCopy`,
   `ProdevRecommendationCorrection` → `item_id`.
@@ -498,13 +505,15 @@ BR1–BR21, and the intended differences ID1–ID11. The wire shape is not kept:
 refused negative balances from stock documents, and moved `refund` to RETURN (breaking for POS and Ecommerce; Rollout in
 that README). No table gets `item_id` (ADR 0029 does not apply): the catalog and the outlet stock read items and the
 item stock; the stock documents post to the item stock ledger. The ERP item outlet writers refuse an outlet that an
-integration client owns. Branch `feature/item-s11-integration`. Status 2026-12-17: implemented (QA pending; PR into `staging`). Next slice: S12. The checklist below is history.
+integration client owns. Branch `feature/item-s11-integration`. Status 2026-12-17: merged into `staging` (PR #994, 1a2ac5166). Next slice: S12. The checklist below is history.
 
 - [ ] `integration/catalog`, `forecast-group`, `outlet-stock`, `stock-document`; the S0.1 baseline stays green.
 - [ ] `lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`, `apps/api/scripts/integration-openapi.ts`,
   web `integration-client/integration-docs.openapi.ts`, Postman collection (`apps/api/scripts/sync-postman.ts`).
 
 ### S12 — Contract and release
+
+Status 2026-12-17: discovery started on branch `feature/item-s12-release` (tier Full). Item stock Follow-ups 4–7, 9, and 10 wait until S12 is done (part C).
 
 - [ ] Drop every old `fg_id` / `rm_id` / `raw_material_id` / `anchor_rm_id` / `reference_fg_id` key that a slice replaced.
 - [ ] Decide the end shape of `finish_goods` / `raw_materials`: detail tables of `items`, or merged into it.
