@@ -1,4 +1,4 @@
-# L537 — A setValue per field array leaves an empty row
+# L572 — A setValue per field array leaves an empty row
 
 Date: 2026-12-16 · Area: frontend · Source: execution · Status: active
 Keywords: react-hook-form, useFieldArray, setValue, reset, remove, ghost, row
