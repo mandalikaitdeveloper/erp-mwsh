@@ -5,10 +5,10 @@ Keywords: migration, script, check, owner, identity, lead_time, item_id, adr-002
 
 ## Symptom
 
-The S12 design said the script fills `item_id` and keeps the old key until S12d. Workers found three target rules the
-design had missed: CHECK `*_owner_check` (`num_nonnulls(<old key>, item_id) = 1`) on 22 tables, CHECK
-`*_identity_check` that allows `item_id` only on `stock_domain` ITEM, and CHECK `item_suppliers_lead_time_check`
-(4 development rows with lead time 0 rolled the first rehearsal back). The DESIGN review approved the design.
+The S12 design said the script fills `item_id` and keeps the old key until S12d. The DESIGN review approved it.
+Workers then found three target rules that the design missed. CHECK `*_owner_check` allows one key per row on 22
+tables. CHECK `*_identity_check` allows `item_id` only on `stock_domain` ITEM. CHECK `item_suppliers_lead_time_check`
+refused 4 development rows with lead time 0 and rolled the first rehearsal back.
 
 ## Cause
 
@@ -17,8 +17,7 @@ show CHECKs, and ADR 0029 item 3 states the owner rule only in prose.
 
 ## Rule
 
-Before a design moves rows into existing tables, list every CHECK and trigger of each target table from the migrations
-(`grep -n "CHECK" apps/api/prisma/migrations/*/migration.sql` per table) and map each one to a blocker or a write rule.
+List every CHECK and trigger of each target table before a design moves rows into existing tables.
 
 ## Guard
 
