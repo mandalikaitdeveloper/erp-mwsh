@@ -3,6 +3,7 @@ import { normalizeSlug } from "../../src/lib/utils/normalize-slug.js";
 import { ITEM_CATEGORY_NAME_MAX } from "./blockers.js";
 import type { ControlTotal } from "./control-totals.js";
 import type { PlannedItem } from "./identity-map.js";
+import { itemDescription, rmWithoutBarcodeLabel } from "./item-label.js";
 import { asTotal, chunksOf, MigrationRefusal, SCRIPT_ACTOR, type Stage, type StageContext } from "./stage.js";
 
 /** Stage 1 (data.md §1, BR1, BR2, BR5, BR6): item categories, then one item per FG and per unpaired RM. */
@@ -100,7 +101,7 @@ function assertRequiredFields(items: readonly PlannedItem[], source: ItemSource)
             if (rm.raw_mat_categories_id === null) missing.push("kategori");
             if (rm.unit_id === null) missing.push("unit");
         }
-        if (missing.length > 0) problems.push(`  - ${item.type} ${item.sku ?? item.source_code ?? `id:${item.source_id}`}: tanpa ${missing.join(", ")}`);
+        if (missing.length > 0) problems.push(`  - ${itemDescription(item.type, item.sku ?? rmWithoutBarcodeLabel(item.name, item.source_id))}: tanpa ${missing.join(", ")}`);
     }
     if (problems.length > 0) {
         throw new MigrationRefusal([`DITOLAK: ${problems.length} FG/RM belum lengkap untuk menjadi item, tidak ada yang ditulis.`, ...problems]);

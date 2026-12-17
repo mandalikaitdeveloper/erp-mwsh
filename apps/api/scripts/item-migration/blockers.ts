@@ -1,6 +1,7 @@
 import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import { ITEM_MAX_SUPPLIERS } from "@erp/shared/item/item-supplier.schema";
 import { buildIdentityMap, type IdentityMap, type ItemStatusValue, type LegacyFg, type LegacyRm, type PlannedItem } from "./identity-map.js";
+import { itemDescription, rmWithoutBarcodeLabel } from "./item-label.js";
 import { sanitizeEcho, splitLeadTime, type MappingRefusal, type MappingRow } from "./mapping-file.js";
 
 export type SupplierRow = { rm_id: string; supplier_code: string; is_preferred: boolean; lead_time: number | null };
@@ -85,7 +86,7 @@ const statusResolver = (fgId: string): string => `STATUS|FG|${fgId}`;
 const preferredResolver = (itemRef: string): string => `PREF|${itemRef}`;
 const dropResolver = (itemRef: string): string => `DROP|${itemRef}`;
 const leadTimeResolver = (itemRef: string, supplierCode: string): string => `LEAD|${leadTimeKey(itemRef, supplierCode)}`;
-const labelOf = (item: PlannedItem): string => item.sku ?? item.source_code ?? `id:${item.source_id}`;
+const labelOf = (item: PlannedItem): string => item.sku ?? rmWithoutBarcodeLabel(item.name, item.source_id);
 
 /**
  * Every open blocker of BR3 and BR4 for the given mapping, in one list (the dry run prints all of them).
@@ -131,7 +132,7 @@ export function collectBlockers(snapshot: LegacySnapshot, applied: AppliedMappin
         })),
         ...snapshot.incomplete_items.map((row): Blocker => ({
             kind: "ITEM_INCOMPLETE", resolvers: [],
-            message: `${row.type} ${row.label} belum lengkap untuk menjadi item: tanpa ${row.missing.join(", ")}`,
+            message: `${itemDescription(row.type, row.label)} belum lengkap untuk menjadi item: tanpa ${row.missing.join(", ")}`,
         })),
     ];
     return blockers.sort((a, b) => BLOCKER_KIND_ORDER.indexOf(a.kind) - BLOCKER_KIND_ORDER.indexOf(b.kind) || a.message.localeCompare(b.message));

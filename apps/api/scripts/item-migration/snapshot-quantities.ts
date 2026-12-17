@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { rmLabelSql } from "./item-label.js";
 import type { FractionalIssuance, FractionalStock, InvalidRecipeQuantity, RefusedStock } from "./blockers.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
@@ -24,7 +25,7 @@ export async function loadFractionalIssuances(db: Db): Promise<FractionalIssuanc
  */
 export async function loadInvalidRecipeQuantities(db: Db): Promise<InvalidRecipeQuantity[]> {
     return db.$queryRaw<InvalidRecipeQuantity[]>`
-        SELECT fg.code AS sku, COALESCE(pfg.code, rm.barcode, 'id:' || rm.id) AS component, i.quantity::text AS quantity
+        SELECT fg.code AS sku, ${rmLabelSql({ paired: true })} AS component, i.quantity::text AS quantity
         FROM fg_recipe_items i
         JOIN finish_goods fg ON fg.id = i.fg_id
         JOIN raw_materials rm ON rm.id = i.rm_id
@@ -60,7 +61,7 @@ export async function loadRefusedStock(db: Db, month: string): Promise<RefusedSt
                 SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS stock_condition, false AS is_rm_item, s.qty::numeric AS qty
                 FROM fg_stocks s JOIN finish_goods fg ON fg.id = s.fg_id WHERE s.period_month = ${month}::date
                 UNION ALL
-                SELECT COALESCE(pfg.code, rm.barcode, 'id:' || rm.id), s.location_id, s.stock_condition::text, rm.paired_fg_id IS NULL, s.qty
+                SELECT ${rmLabelSql({ paired: true })}, s.location_id, s.stock_condition::text, rm.paired_fg_id IS NULL, s.qty
                 FROM rm_stocks s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
                 WHERE s.period_month = ${month}::date
             ) balance

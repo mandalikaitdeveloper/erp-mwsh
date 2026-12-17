@@ -334,3 +334,31 @@ describe("collectBlockers: item keys and item fields (T8)", () => {
         ]);
     });
 });
+
+describe("collectBlockers: an RM without a barcode has a stable label in every text (QA Q4)", () => {
+    const label = (id: string, name: string) => `RM tanpa barcode ${name} (id:${id})`;
+
+    test.each([[null], [""], ["   "]])("a barcode of %p names the RM by name and id in each supplier blocker", (barcode) => {
+        const rows = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "S11"].map((code) => sup("r1", code, false));
+        const snap = snapshot({
+            rms: [rm("r1", barcode, { name: "Botol lama" })],
+            supplier_rows: [...rows, { ...sup("r1", "S1", false), lead_time: 0 }],
+        });
+
+        const messages = collectBlockers(snap, emptyMapping()).filter((blocker) => blocker.kind.startsWith("SUPPLIER")).map((blocker) => blocker.message);
+
+        expect(messages.length).toBeGreaterThan(3);
+        for (const message of messages) {
+            expect(message).toContain(label("r1", "Botol lama"));
+        }
+    });
+
+    test("a mapped SKU is the label once the mapping file gives one", () => {
+        const snap = snapshot({ rms: [rm("r1", null, { name: "Botol lama" })], supplier_rows: [sup("r1", "S1", false)] });
+        const { applied } = resolveMapping([row(2, "SKU", "RM", "id:r1", "BTL-NEW")], snap);
+
+        const messages = collectBlockers(snap, applied).map((blocker) => blocker.message);
+
+        expect(messages).toEqual(["Supplier utama belum dipilih: BTL-NEW"]);
+    });
+});
