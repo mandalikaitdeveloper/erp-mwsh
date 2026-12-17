@@ -1,0 +1,269 @@
+import type { FGStatus, ItemStatus, ItemType, MovementType, StockCondition, StockTransferStatus, StockOpnameStatus } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import { TEST_SUPERADMIN_ID } from "../../setup.js";
+
+// Shared fixture builder of the item migration script tests (plan N6, T6–T10). It inserts legacy rows
+// (FG, RM, categories, suppliers, stock, issuance, documents) and item-world rows into the test database.
+// Every created row is tracked by id; `cleanupLegacyFixtures` removes exactly those rows (children first).
+
+const created = {
+    fg: [] as string[],
+    rm: [] as string[],
+    fgCategory: [] as number[],
+    rmCategory: [] as number[],
+    supplier: [] as number[],
+    warehouse: [] as string[],
+    channel: [] as number[],
+    unit: [] as number[],
+    transfer: [] as string[],
+    opname: [] as string[],
+    conditionDocument: [] as string[],
+    item: [] as string[],
+    itemCategory: [] as number[],
+    forecast: [] as number[],
+    size: [] as number[],
+};
+
+let counter = 0;
+const next = (): number => {
+    counter += 1;
+    return counter;
+};
+const uid = (prefix: string): string => `${prefix}-${next()}-${Math.random().toString(36).slice(2, 8)}`;
+
+export async function createUnit(): Promise<number> {
+    const unit = await prisma.unit.create({ data: { slug: uid("imig-unit"), name: uid("IMIG Unit") } });
+    created.unit.push(unit.id);
+    return unit.id;
+}
+
+let sharedUnit: number | null = null;
+/** One unit for a test: FG and RM of a pair need the same unit (trigger fg_rm_pair_invariant). */
+export async function fixtureUnit(): Promise<number> {
+    if (sharedUnit === null || !(await prisma.unit.findUnique({ where: { id: sharedUnit } }))) sharedUnit = await createUnit();
+    return sharedUnit;
+}
+
+export async function createFgCategory(name: string): Promise<number> {
+    const row = await prisma.finishGoodCategory.create({ data: { slug: uid("imig-fgc"), name } });
+    created.fgCategory.push(row.id);
+    return row.id;
+}
+
+export async function createRmCategory(name: string): Promise<number> {
+    const row = await prisma.rawMatCategories.create({ data: { slug: uid("imig-rmc"), name } });
+    created.rmCategory.push(row.id);
+    return row.id;
+}
+
+export type FgFixture = { code: string; status?: FGStatus; deleted_at?: Date | null; name?: string; category_id?: number | null; unit_id?: number | null };
+
+export async function createFg(input: FgFixture) {
+    const row = await prisma.finishGood.create({
+        data: {
+            code: input.code,
+            slug: uid("imig-fg"),
+            name: input.name ?? `IMIG FG ${input.code}`,
+            status: input.status ?? "ACTIVE",
+            deleted_at: input.deleted_at ?? null,
+            category_id: input.category_id ?? null,
+            unit_id: input.unit_id === undefined ? await fixtureUnit() : input.unit_id,
+        },
+    });
+    created.fg.push(row.id);
+    return row;
+}
+
+export type RmFixture = { barcode: string | null; paired_fg_id?: string | null; deleted_at?: Date | null; name?: string; category_id?: number | null; unit_id?: number | null };
+
+export async function createRm(input: RmFixture) {
+    const row = await prisma.rawMaterial.create({
+        data: {
+            barcode: input.barcode,
+            slug: uid("imig-rm"),
+            name: input.name ?? `IMIG RM ${input.barcode ?? "tanpa barcode"}`,
+            paired_fg_id: input.paired_fg_id ?? null,
+            deleted_at: input.deleted_at ?? null,
+            raw_mat_categories_id: input.category_id ?? null,
+            unit_id: input.unit_id === undefined ? await fixtureUnit() : input.unit_id,
+        },
+    });
+    created.rm.push(row.id);
+    return row;
+}
+
+/** An FG and the RM paired to it (equal code and barcode, equal unit). */
+export async function createPair(code: string) {
+    const fg = await createFg({ code });
+    const rm = await createRm({ barcode: code, paired_fg_id: fg.id });
+    return { fg, rm };
+}
+
+export async function createSupplier(code: string): Promise<number> {
+    const row = await prisma.supplier.create({ data: { code, name: `IMIG ${code}`, slug: uid("imig-sup") } });
+    created.supplier.push(row.id);
+    return row.id;
+}
+
+export async function createSupplierMaterial(rmId: string, supplierId: number, isPreferred: boolean, unitPrice = 1500) {
+    return prisma.supplierMaterial.create({
+        data: { raw_material_id: rmId, supplier_id: supplierId, unit_price: unitPrice, currency: "IDR", is_preferred: isPreferred },
+    });
+}
+
+export async function createWarehouse(): Promise<string> {
+    const row = await prisma.warehouse.create({ data: { slug: uid("imig-wh"), name: uid("IMIG WH"), type: ["FINISH_GOODS", "RAW_MATERIAL"] } });
+    created.warehouse.push(row.id);
+    return row.id;
+}
+
+export async function createChannel(code: string): Promise<number> {
+    const row = await prisma.issuanceChannel.create({ data: { code, name: `IMIG ${code}`, created_by: "imig-test" } });
+    created.channel.push(row.id);
+    return row.id;
+}
+
+/** The month the script reads: the month of `now()` in Asia/Jakarta (data.md A2), as a UTC midnight Date. */
+export async function cutoverMonthDate(): Promise<Date> {
+    const [row] = await prisma.$queryRaw<Array<{ month: string }>>`
+        SELECT (date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta'))::date::text AS month`;
+    return new Date(`${row!.month}T00:00:00.000Z`);
+}
+
+export async function createFgStock(fgId: string, locationId: string, qty: number, month: Date, condition: StockCondition = "GOOD") {
+    return prisma.fGStock.create({ data: { fg_id: fgId, location_id: locationId, qty, period_month: month, stock_condition: condition } });
+}
+
+export async function createRmStock(rmId: string, locationId: string, qty: number, month: Date, condition: StockCondition = "GOOD") {
+    return prisma.rMStock.create({ data: { rm_id: rmId, location_id: locationId, qty, period_month: month, stock_condition: condition } });
+}
+
+export async function createFgIssuance(fgId: string, channelId: number, year: number, month: number, qty: number) {
+    return prisma.fGIssuance.create({ data: { fg_id: fgId, channel_id: channelId, year, month, qty, created_by: "imig-test" } });
+}
+
+export async function createRmIssuance(rmId: string, channelId: number, year: number, month: number, qty: number) {
+    return prisma.rMIssuance.create({ data: { rm_id: rmId, channel_id: channelId, year, month, qty, created_by: "imig-test" } });
+}
+
+export async function createLegacyTransfer(status: StockTransferStatus, documentNumber: string, warehouses: [string, string]) {
+    // CHECKs stock_transfers_send_check and stock_transfers_cancel_check ask for these columns in these statuses.
+    const sent = status === "IN_TRANSIT" || status === "COMPLETED";
+    const cancelled = status === "CANCELLED";
+    const row = await prisma.stockTransfer.create({
+        data: {
+            slug: uid("imig-tr"), document_number: documentNumber, entity_type: "FG", stock_domain: "LEGACY", status,
+            source_warehouse_id: warehouses[0], destination_warehouse_id: warehouses[1],
+            created_by_id: TEST_SUPERADMIN_ID, created_by: "imig-test",
+            ...(sent ? { send_posting_group_id: crypto.randomUUID(), sent_by_id: TEST_SUPERADMIN_ID, sent_at: new Date() } : {}),
+            ...(cancelled ? { cancel_reason: "imig test", cancelled_by_id: TEST_SUPERADMIN_ID, cancelled_at: new Date() } : {}),
+        },
+    });
+    created.transfer.push(row.id);
+    return row;
+}
+
+export async function createLegacyOpname(status: StockOpnameStatus, documentNumber: string, warehouseId: string) {
+    const row = await prisma.stockOpname.create({
+        data: {
+            slug: uid("imig-op"), document_number: documentNumber, warehouse_id: warehouseId, stock_domain: "LEGACY", status,
+            scheduled_on: new Date("2026-12-01T00:00:00.000Z"), stock_period: new Date("2026-12-01T00:00:00.000Z"), tolerance_pct: 0,
+            pj_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID,
+            create_idempotency_key: crypto.randomUUID(), create_request_hash: "imig-hash",
+        },
+    });
+    created.opname.push(row.id);
+    return row;
+}
+
+/** Item-world rows (plan T6 AC20 and the item-world refusal tests). */
+export async function createItemCategory(name: string): Promise<number> {
+    const row = await prisma.itemCategory.create({ data: { slug: uid("imig-ic"), name } });
+    created.itemCategory.push(row.id);
+    return row.id;
+}
+
+/** CHECK items_type_fields_check: an FG item needs a size and a gender; an RM item has neither. */
+export async function createItemRow(input: { sku: string; type?: ItemType; status?: ItemStatus }) {
+    const type = input.type ?? "RM";
+    let size_id: number | null = null;
+    if (type === "FG") {
+        const size = await prisma.finishGoodSize.create({ data: { size: 900_000 + next() } });
+        created.size.push(size.id);
+        size_id = size.id;
+    }
+    const row = await prisma.item.create({
+        data: {
+            sku: input.sku, type, name: `IMIG item ${input.sku}`, status: input.status ?? "ACTIVE",
+            category_id: await createItemCategory(uid("IMIG cat")), unit_id: await fixtureUnit(),
+            size_id, gender: type === "FG" ? "UNISEX" : null,
+        },
+    });
+    created.item.push(row.id);
+    return row;
+}
+
+export async function createItemMovement(itemId: string, itemType: ItemType, warehouseId: string, movementType: MovementType = "IN") {
+    return prisma.itemStockMovement.create({
+        data: {
+            item_id: itemId, item_type: itemType, warehouse_id: warehouseId, stock_condition: "GOOD", movement_type: movementType,
+            qty: 1, qty_before: 0, qty_after: 1, reason: "imig test", actor: "imig-test", posting_group_id: crypto.randomUUID(),
+        },
+    });
+}
+
+export async function createItemRecipe(fgItemId: string) {
+    return prisma.productionRecipe.create({ data: { item_id: fgItemId, item_type: "FG", created_by: "imig-test" } });
+}
+
+export async function createItemSupplierRow(itemId: string, supplierId: number) {
+    // The deferred trigger item_suppliers_one_preferred_check needs one preferred row per item.
+    return prisma.itemSupplier.create({ data: { item_id: itemId, supplier_id: supplierId, unit_price: 1, currency: "IDR", is_preferred: true } });
+}
+
+export async function createItemIssuanceRow(itemId: string, itemType: ItemType, channelId: number) {
+    return prisma.itemIssuance.create({ data: { item_id: itemId, item_type: itemType, channel_id: channelId, year: 2026, month: 11, qty: 1, created_by: "imig-test" } });
+}
+
+export async function createItemForecast(itemId: string) {
+    const row = await prisma.forecast.create({
+        data: {
+            item_id: itemId, item_type: "FG", month: 1, year: 2027, base_forecast: 1, final_forecast: 1,
+            forecast_for: new Date("2027-01-01T00:00:00.000Z"), generated_in: new Date("2026-12-01T00:00:00.000Z"),
+        },
+    });
+    created.forecast.push(row.id);
+    return row;
+}
+
+export async function cleanupLegacyFixtures(): Promise<void> {
+    await prisma.forecast.deleteMany({ where: { id: { in: created.forecast } } });
+    await prisma.itemStockMovement.deleteMany({ where: { item_id: { in: created.item } } });
+    await prisma.itemStockBalance.deleteMany({ where: { item_id: { in: created.item } } });
+    await prisma.itemIssuance.deleteMany({ where: { item_id: { in: created.item } } });
+    await prisma.productionRecipe.deleteMany({ where: { item_id: { in: created.item } } });
+    await prisma.itemSupplier.deleteMany({ where: { item_id: { in: created.item } } });
+    await prisma.item.deleteMany({ where: { id: { in: created.item } } });
+    await prisma.itemCategory.deleteMany({ where: { id: { in: created.itemCategory } } });
+    await prisma.finishGoodSize.deleteMany({ where: { id: { in: created.size } } });
+    await prisma.stockOpnameItem.deleteMany({ where: { stock_opname_id: { in: created.opname } } });
+    await prisma.stockOpname.deleteMany({ where: { id: { in: created.opname } } });
+    await prisma.stockTransferItem.deleteMany({ where: { transfer_id: { in: created.transfer } } });
+    await prisma.stockTransfer.deleteMany({ where: { id: { in: created.transfer } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: created.conditionDocument } } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: created.rm } } });
+    await prisma.fGIssuance.deleteMany({ where: { fg_id: { in: created.fg } } });
+    await prisma.rMIssuance.deleteMany({ where: { rm_id: { in: created.rm } } });
+    await prisma.fGStock.deleteMany({ where: { fg_id: { in: created.fg } } });
+    await prisma.rMStock.deleteMany({ where: { rm_id: { in: created.rm } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: created.rm } } });
+    await prisma.finishGood.deleteMany({ where: { id: { in: created.fg } } });
+    await prisma.supplier.deleteMany({ where: { id: { in: created.supplier } } });
+    await prisma.issuanceChannel.deleteMany({ where: { id: { in: created.channel } } });
+    await prisma.warehouse.deleteMany({ where: { id: { in: created.warehouse } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { id: { in: created.fgCategory } } });
+    await prisma.rawMatCategories.deleteMany({ where: { id: { in: created.rmCategory } } });
+    await prisma.unit.deleteMany({ where: { id: { in: created.unit } } });
+    sharedUnit = null;
+    for (const list of Object.values(created)) list.length = 0;
+}
