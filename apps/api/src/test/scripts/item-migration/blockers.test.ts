@@ -85,8 +85,7 @@ describe("collectBlockers: SKU", () => {
         const open = collectBlockers(snap, emptyMapping());
         expect(open).toHaveLength(1);
         expect(open[0]).toMatchObject({ kind: "SKU_MISSING" });
-        expect(open[0]!.message).toContain("Botol lama");
-        expect(open[0]!.message).toContain("id:0b6f");
+        expect(open[0]!.message).toBe("RM tanpa barcode Botol lama (id:0b6f)");
 
         const { applied, refusals } = resolveMapping([row(2, "SKU", "RM", "id:0b6f", "BTL-NEW")], snap);
         expect(refusals).toEqual([]);
