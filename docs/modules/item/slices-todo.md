@@ -513,7 +513,7 @@ integration client owns. Branch `feature/item-s11-integration`. Status 2026-12-1
 
 ### S12 — Contract and release
 
-Status 2026-12-17: discovery started on branch `feature/item-s12-release` (tier Full). Item stock Follow-ups 4–7, 9, and 10 wait until S12 is done (part C).
+Status 2026-12-17: designed ([item release](release/README.md), ADR 0031), split into S12a–S12d (two releases). S12a (migration script `item:migrate` and release gate tool `item:gate`) implemented on branch `feature/item-s12-release`, QA pending; the development rehearsal moved 374 FG and 465 RM (77 paired) into 762 items with every control total equal. S12b–S12d follow after S12a merges. Item stock Follow-ups 4–7, 9, and 10 wait until S12 is done (part C).
 
 - [ ] Drop every old `fg_id` / `rm_id` / `raw_material_id` / `anchor_rm_id` / `reference_fg_id` key that a slice replaced.
 - [ ] Decide the end shape of `finish_goods` / `raw_materials`: detail tables of `items`, or merged into it.
@@ -523,7 +523,7 @@ Status 2026-12-17: discovery started on branch `feature/item-s12-release` (tier 
 - [ ] Module docs with FG/RM terms: `docs/modules/{inventory,forecast,prodev,purchase,qc,warehouse,integration}`,
   `docs/modules/table-reports.md`, `docs/product-context.md` (item, SKU, type).
 - [ ] Runbook and a rehearsal on a fresh production copy (production database is never reset).
-- [ ] Pair removal, step 1 (S5, D4): the migration script maps the history rows of a paired RM to the FG item with the same SKU. Development database tables with rows: `rm_stocks`, `stock_opname_items`, `stock_movements`, `purchase_order_items`, `rm_work_orders`, `fg_recipe_items`, `supplier_materials`, `rm_anchor_group_items`. The script checks unique-key collisions on the FG item before it writes.
+- [x] Pair removal, step 1 (S5, D4), S12a: the migration script maps the history rows of a paired RM to the FG item with the same SKU. Development database tables with rows: `rm_stocks`, `stock_opname_items`, `stock_movements`, `purchase_order_items`, `rm_work_orders`, `fg_recipe_items`, `supplier_materials`, `rm_anchor_group_items`. The script checks unique-key collisions on the FG item before it writes.
 - [ ] Pair removal, step 2 (S5): after the script, remove the pair: `raw_materials.paired_fg_id`; the triggers `fg_rm_pair_invariant_rm` and `fg_rm_pair_invariant_fg` (migration `20261112090000_fg_rm_pair_invariant`); `finish_goods.count_fg_stock_in_rm_planning` (F1–F3); the pair code in `inventory/fg` (`pair-rm.service.ts`, `paired-rm/`, builder, import bulk) and `inventory/rm` (`rm.service.ts`, `rm-write.service.ts`, `rm-trash.service.ts`); `inventory/inventory-pair.service.ts`; the pair read in `forecast/rm/internal/rm-planning.legacy.shared.ts`; the web pair UI (`features/inventory/fg/components/form/*paired-rm*`, `features/inventory/fg/components/table/row-actions.tsx`); `apps/api/scripts/backfill-paired-rm.ts`; and the pair tests.
 - [ ] Pair removal, step 3 (S5): update or archive `docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, and `docs/testing/fg-paired-rm-fe-uit.md`.
 

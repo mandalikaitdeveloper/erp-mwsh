@@ -1,6 +1,6 @@
 # Item S12 — data
 
-Status: designed; S12a planned ([plan](../../../plans/2026-12-17-item-s12a-migration-script.md)). Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented (QA pending; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12b–S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 S12 adds no table and no endpoint. It moves rows from the legacy tables to the item tables (S12a), freezes the legacy
 tables (S12b), and drops the old keys (S12d).
