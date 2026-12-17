@@ -113,7 +113,7 @@ export function StockOutletPicker({ value, onChange, clientCode, initialOutlets,
                 </div>
             )}
             <p className="text-[11px] text-muted-foreground">
-                Stok outlet terpilih hanya berubah lewat dokumen dari client ini. Adjust, pindah kondisi, dan Impor Penjualan Outlet dari ERP ditolak di outlet ini.
+                Stok outlet terpilih berubah lewat dokumen dari client ini dan lewat transfer item ERP. Adjust, pindah kondisi, dan Impor Penjualan Outlet dari ERP ditolak di outlet ini.
             </p>
             {error && <p className="text-[11px] text-destructive">{error}</p>}
         </div>
