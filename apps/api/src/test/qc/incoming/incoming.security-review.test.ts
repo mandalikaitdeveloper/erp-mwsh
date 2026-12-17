@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -44,6 +44,7 @@ const receiveForm = (payloadText: string): FormData => {
     const form = new FormData();
     form.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, payloadText);
     form.append(QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, pdfFile());
+    form.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, pdfFile("sj.pdf", "sj"));
     return form;
 };
 

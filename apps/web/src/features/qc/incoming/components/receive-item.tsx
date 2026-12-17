@@ -8,7 +8,7 @@ import { QC_COUNT_MAX_BOX_LINES, type ResponseQCIncomingDTO } from "@erp/shared/
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { formatQuantity } from "@/lib/utils";
 import { qty } from "../../qc-format";
-import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, type ReceiveRow } from "../incoming-forms";
+import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, suggestBoxes, type ReceiveRow } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
 
 export type ReceiveFormValues = {
@@ -27,13 +27,36 @@ export type ReceiveFormValues = {
 type Form = UseFormReturn<ReceiveFormValues>;
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 
-/** "10 box @ 200" per line, as the Packing List states it (final-decision BR22). `name`: the item, and its batch when it has several. */
-function ReceiveBoxLines({ form, row, name, unit }: { form: Form; row: number; name: string; unit: string | null }) {
+/**
+ * "10 box @ 200" per line, as the Packing List states it (final-decision BR22). Isi per Box fills Jumlah Box from the sent
+ * quantity, and a new line takes the rest (BR29). `name`: the item, and its batch when it has several.
+ */
+function ReceiveBoxLines({ form, row, name, unit, sentQty }: { form: Form; row: number; name: string; unit: string | null; sentQty: number }) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: `rows.${row}.boxes` });
   const boxes = form.watch(`rows.${row}.boxes`) ?? [];
+  const suggest = (line: number, edited: "box_count" | "box_content_qty") => {
+    const all = form.getValues("rows");
+    const current = all[row]!;
+    const openQty = sentQty - receivedTotal(all.filter((_, index) => index !== row), current.po_item_slug);
+    const { box_count, suggested, rest } = suggestBoxes(current.boxes, line, edited, openQty);
+    const path = `rows.${row}.boxes.${line}` as const;
+    form.setValue(`${path}.suggested`, suggested);
+    if (edited === "box_content_qty" && box_count !== current.boxes[line]?.box_count) {
+      form.setValue(`${path}.box_count`, box_count);
+      form.clearErrors(`${path}.box_count`);
+    }
+    const restLine = current.boxes.findIndex((box, index) => index !== line && box.suggested === "REST");
+    if (restLine < 0) {
+      if (rest !== null) append({ box_count: 1, box_content_qty: rest, suggested: "REST" }, { shouldFocus: false });
+    } else if (rest === null) {
+      remove(restLine);
+    } else {
+      form.setValue(`rows.${row}.boxes.${restLine}.box_content_qty`, rest);
+    }
+  };
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">Isi box sesuai Packing List</p>
+      <p className="text-xs text-muted-foreground">Isi per Box dari Packing List. Jumlah Box dihitung dari jumlah kiriman; ubah bila Packing List berbeda.</p>
       {fields.map((field, index) => {
         const place = fields.length > 1 ? ` baris ${index + 1}` : "";
         const box = boxes[index];
@@ -41,9 +64,9 @@ function ReceiveBoxLines({ form, row, name, unit }: { form: Form; row: number; n
         return (
           <div key={field.id} className="grid grid-cols-2 items-start gap-2 sm:grid-cols-[1fr_1fr_minmax(7rem,auto)_auto]">
             <InputForm name={`rows.${row}.boxes.${index}.box_count`} control={form.control} type="number" step="1" min="0" blankNumberValue={null} required
-              label="Jumlah Box" aria-label={`Jumlah Box ${name}${index > 0 ? place : ""}`} />
+              onChange={() => suggest(index, "box_count")} label="Jumlah Box" aria-label={`Jumlah Box ${name}${index > 0 ? place : ""}`} />
             <InputForm name={`rows.${row}.boxes.${index}.box_content_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} required
-              label={unit ? `Isi per Box (${unit})` : "Isi per Box"} aria-label={`Isi per Box ${name}${index > 0 ? place : ""}`} />
+              onChange={() => suggest(index, "box_content_qty")} label={unit ? `Isi per Box (${unit})` : "Isi per Box"} aria-label={`Isi per Box ${name}${index > 0 ? place : ""}`} />
             <p className="self-center text-sm font-semibold tabular-nums text-foreground sm:pt-5">= {total === 0 ? "—" : qty(total, unit)}</p>
             {fields.length > 1 && (
               <Button type="button" variant="ghost" size="icon" className="justify-self-end sm:mt-5" aria-label={`Hapus baris box ${index + 1} ${name}`} onClick={() => remove(index)}>
@@ -116,7 +139,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
           )}
           {rows.map(({ id, index }, batch) => (
             <div key={id} className="flex flex-col gap-2">
-              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} />
+              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={item.sj_qty} />
               <div className="flex items-start gap-2">
                 <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier (opsional)" maxLength={100} />
                 {rows.length > 1 && (

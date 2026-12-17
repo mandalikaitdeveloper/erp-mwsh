@@ -1,5 +1,5 @@
 import prisma from "../../config/prisma.js";
-import { attachPackingList } from "./qc.fixture.js";
+import { attachReceiveDocuments } from "./qc.fixture.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import type { ResponseQCIncomingDTO } from "../../modules/application/qc/incoming/incoming.schema.js";
 import { createArrivalWithFile, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming/incoming.fixture.js";
@@ -26,7 +26,7 @@ export const receiveAndCount = async (
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: qty }], expected_po_version: po.version,
         }), SYSTEM_ACTOR);
     // final-decision BR24: a legacy incoming (no arrival file) needs one active Packing List file before its receive.
-    if (!viaArrival) await attachPackingList(incoming.slug);
+    if (!viaArrival) await attachReceiveDocuments(incoming.slug);
     let current = (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty }],

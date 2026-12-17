@@ -2,26 +2,29 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 
-// final-decision BR24: a receive needs one active Packing List file. A legacy fixture incoming has none, so each
-// suite that receives it calls this helper after the create. It inserts the row only; no S3 call happens.
-// The attachment row is not a stored file: the fake file_key is never read back by these suites.
-export const attachPackingList = async (incomingSlug: string, tag = crypto.randomUUID().slice(0, 8)): Promise<void> => {
+// final-decision BR24: a receive needs one active Packing List file and one active Surat Jalan file. A legacy fixture incoming
+// has none, so each suite that receives it calls this helper after the create. It inserts the rows only; no S3 call happens.
+// The attachment rows are not stored files: the fake file_key is never read back by these suites.
+export const attachReceiveDocuments = async (incomingSlug: string, kinds: readonly ("PACKING_LIST" | "SURAT_JALAN")[] = ["PACKING_LIST", "SURAT_JALAN"]): Promise<void> => {
     const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { id: true } });
-    await prisma.qCAttachment.create({
-        data: {
-            slug: `qcat-pl-${tag}`,
-            owner_type: "INCOMING",
-            incoming_id: incoming.id,
-            document_type: "PACKING_LIST",
-            title: `Packing List fixture ${tag}`,
-            file_key: `qc-fixture/pl-${tag}.pdf`,
-            original_name: "pl-fixture.pdf",
-            mime_type: "application/pdf",
-            size_bytes: 1024,
-            uploaded_by: "qc-fixture@test.local",
-            idempotency_key: crypto.randomUUID(),
-            request_hash: createHash("sha256").update(`pl-fixture-${tag}`).digest("hex"),
-        },
+    await prisma.qCAttachment.createMany({
+        data: kinds.map((document_type) => {
+            const tag = crypto.randomUUID().slice(0, 8);
+            return {
+                slug: `qcat-fx-${tag}`,
+                owner_type: "INCOMING" as const,
+                incoming_id: incoming.id,
+                document_type,
+                title: `${document_type} fixture ${tag}`,
+                file_key: `qc-fixture/${tag}.pdf`,
+                original_name: "fixture.pdf",
+                mime_type: "application/pdf",
+                size_bytes: 1024,
+                uploaded_by: "qc-fixture@test.local",
+                idempotency_key: crypto.randomUUID(),
+                request_hash: createHash("sha256").update(`fixture-${tag}`).digest("hex"),
+            };
+        }),
     });
 };
 

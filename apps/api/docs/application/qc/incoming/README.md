@@ -572,7 +572,7 @@ Rules:
 - Allocation per PO item: remaining = supplier open − allocations of other `AWAITING_RECEIPT` Incoming documents. `allocated_qty = min(sj_qty, remaining)`. If remaining is 0 or less, the API returns `QC_QUANTITY_MISMATCH`.
 - Edit and cancel: only `AWAITING_RECEIPT`. Edit with `items` replaces the item set and allocates again. Cancel sets every `allocated_qty` to 0.
 - Receive: `received_on` must not be after today, must be in the correction window (current month and 6 months back, Asia/Jakarta), and must not be before `sj_date` when the Incoming has one.
-- Receive: needs one active Packing List file, stored or new; otherwise 400 `QC_PACKING_LIST_REQUIRED`. The Surat Jalan is optional ([rule](../../../../../../docs/modules/qc/final-decision/README.md), BR24).
+- Receive: needs one active Packing List file, stored or new; otherwise 400 `QC_PACKING_LIST_REQUIRED`. It also needs an SJ number, date, and file, stored or sent; otherwise 400 `QC_SJ_REQUIRED` ([rule](../../../../../../docs/modules/qc/final-decision/README.md), BR24).
 - Receive: each row is one lot. Rows of one PO item must differ by `supplier_batch`. Every row must belong to an item of this Incoming.
 - Receive over-receipt guard per PO item: remaining = supplier open − allocations of other active Incoming documents. Above the remaining quantity, every row needs `over_receipt_reason`. Above 110% of the remaining quantity, the API refuses the request.
 - Receive posts one `PurchaseReceipt` (`type = RECEIPT`, `warehouse_id` = QC warehouse, `receipt_date` = `received_on`) and one receipt item per lot. The PO destination stays the RM warehouse.

@@ -8,7 +8,7 @@ Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspec
 | `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | `result` is `RECHECK`, `HOLD`, `RELEASED`, or `REJECT_LOT`; `total_reject_qty`; no GOOD, REJECT, defect source, or samples | Cek Kualitas |
 | `POST /qc/incoming/:slug/final-decisions` | `qc:incoming:decide` + PO category `read`; with samples also `qc:issue:write` | new | Keputusan Akhir |
 | `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
-| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].packing_lines`; the part `packing_list_files`; `sj_number` and `sj_date` are optional; the `payload` part is at most 128 KiB | Terima Fisik |
+| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].packing_lines`; the part `packing_list_files`; `sj_number`, `sj_date`, and `sj_files` are optional only when the incoming has them (BR24); the `payload` part is at most 128 KiB | Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
 
 ## Boxes of the Packing List
@@ -21,8 +21,10 @@ difference answers 422 at `items.<i>.packing_lines` (AB9). The field is optional
 - Parts `packing_list_files` and `sj_files`: together at most 5 new files, at most 50 MB per file and 100 MB per request.
 - After the request, the incoming has at least one active `PACKING_LIST` file. Otherwise the answer is 400 `QC_PACKING_LIST_REQUIRED`
   at `["packing_list_files"]` (BR24, AC33). The check runs under the incoming row lock, and no file stays in storage.
-- An omitted `sj_number` or `sj_date` keeps the stored value. A receive date before the SJ date is refused only when an SJ date exists.
-- The title of a new file holds the SJ number, or the incoming number when there is none.
+- An omitted `sj_number` or `sj_date` keeps the stored value. Without a number, a date, or an active
+  `SURAT_JALAN` file after the request, the answer is 400 `QC_SJ_REQUIRED` at `["sj_number"]`, `["sj_date"]`, or `["sj_files"]` (AC32).
+  A receive date before the SJ date is refused.
+- The title of a new file holds the SJ number.
 
 ## Opened boxes
 

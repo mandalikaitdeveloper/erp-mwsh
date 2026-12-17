@@ -114,6 +114,10 @@ async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void
     assertPurchaseCategory(actor, po.supplier, "receive");
 }
 
+/** final-decision BR24: Terima Fisik needs the number, the date, and a file of the Surat Jalan. */
+const sjRequired = (missing: Array<{ path: string[]; message: string }>) =>
+    new ValidationError(missing.map(({ message }) => message).join(". "), missing, 400, "QC_SJ_REQUIRED");
+
 /**
  * Receives the physical arrival into HOLD at Gudang QC in one transaction (lot-release BR1): the PO receipt
  * (warehouse = QC warehouse, receipt_date = received_on), one lot and one receipt item per received row,
@@ -160,24 +164,30 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         assertReceivablePo(po, ARRIVED_GOODS_PO_STATUSES);
         // BR15, BR16: the receive date is not before the ship date; the shipment ATA becomes the receive date. A later refusal rolls both back.
         if (shipment) await recordShipmentArrival(tx, { shipment, receivedOn: receivedOn.date, actorEmail: actor.email });
-        // final-decision BR24: the SJ number and date are optional. The request values win, or the stored ones stay.
+        // final-decision BR24: the SJ number, date, and file are required. The request values win, or the stored ones stay.
         const sjNumber = data.sj_number?.trim() || incoming.sj_number;
         const sjDate = data.sj_date ? new Date(`${data.sj_date}T00:00:00.000Z`) : incoming.sj_date;
-        if (sjDate && receivedOn.date < sjDate) {
+        if (!sjNumber || !sjDate) {
+            throw sjRequired([...(sjNumber ? [] : [{ path: ["sj_number"], message: "Nomor SJ wajib diisi" }]), ...(sjDate ? [] : [{ path: ["sj_date"], message: "Tanggal SJ wajib diisi" }])]);
+        }
+        if (receivedOn.date < sjDate) {
             throw new BadRequestError("Tanggal terima tidak boleh sebelum tanggal SJ", "STOCK_DATE_INVALID");
         }
         // The SJ data and the new files are written under the incoming lock. The deferred trigger and the check below count the
-        // stored and the new Packing List files together.
+        // stored and the new files together.
         await tx.qCIncoming.update({ where: { id: incoming.id }, data: { sj_number: sjNumber, sj_date: sjDate, sj_document_required: true } });
         const attachments = stored.length === 0 ? [] : await createIncomingAttachments(tx, {
             incomingId: incoming.id,
             files: stored,
-            title: (file) => `${file.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incoming.incoming_number}`,
+            title: (file) => `${file.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber}`,
             uploadedBy: actor.email,
         });
         if (await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "PACKING_LIST", deleted_at: null } }) === 0) {
             const message = "File Packing List wajib dilampirkan";
             throw new ValidationError(message, [{ path: ["packing_list_files"], message }], 400, "QC_PACKING_LIST_REQUIRED");
+        }
+        if (await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "SURAT_JALAN", deleted_at: null } }) === 0) {
+            throw sjRequired([{ path: ["sj_files"], message: "File Surat Jalan wajib dilampirkan" }]);
         }
 
         const incomingItems = await tx.qCIncomingItem.findMany({

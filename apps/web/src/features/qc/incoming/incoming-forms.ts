@@ -1,5 +1,5 @@
 import { boxLinesQuantity, isAboveTolerance, toleranceLimit } from "@erp/shared/qc/incoming/count-calculation";
-import { QCPackingLineSchema, type QCIncomingItemInputDTO, type QCPackingLineDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCPackingLineSchema, type QCIncomingItemInputDTO, type QCPackingLineDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
@@ -8,7 +8,8 @@ import { qty } from "../qc-format";
 
 // Form rows of Terima Fisik (an arrival is created from Tracking, not here). Number inputs give null when blank.
 // The forms after the receipt: incoming-count-forms.ts and incoming-decision-forms.ts.
-export type ReceiveBox = { box_count: number | null; box_content_qty: number | null };
+/** `suggested`: the form filled the count ("COUNT") or the whole line ("REST"), so it may fill it again (final-decision BR29). */
+export type ReceiveBox = { box_count: number | null; box_content_qty: number | null; suggested?: "COUNT" | "REST" | undefined };
 /** One batch of an item with its boxes on the Packing List. The received quantity is their total (final-decision BR22). */
 export type ReceiveRow = { po_item_slug: string; boxes: ReceiveBox[]; supplier_batch: string; over_receipt_reason: string };
 /** The items that QC marked as not arrived, by PO item slug. */
@@ -24,8 +25,27 @@ export function syncReceiveRows(rows: readonly ReceiveRow[], poItemSlugs: readon
 }
 
 /** The lines that can be read. A line that is not complete counts as nothing until receiveProblems names its field. */
-const readBoxes = (row: ReceiveRow): QCPackingLineDTO[] => row.boxes.flatMap((box) => QCPackingLineSchema.safeParse(box).data ?? []);
+const readBoxes = (row: ReceiveRow): QCPackingLineDTO[] => row.boxes.flatMap(({ box_count, box_content_qty }) => QCPackingLineSchema.safeParse({ box_count, box_content_qty }).data ?? []);
 export const receivedQuantity = (row: ReceiveRow): number => boxLinesQuantity(readBoxes(row));
+
+/**
+ * The boxes that fit the sent quantity after an edit of one line (final-decision BR29): the full boxes of that line, and
+ * the contents of one more box for the rest. A count that QC typed stays. `openQty`: the sent quantity without the other batches.
+ */
+export function suggestBoxes(
+  boxes: readonly ReceiveBox[], line: number, edited: BoxFieldName, openQty: number,
+): Pick<ReceiveBox, "box_count" | "suggested"> & { rest: number | null } {
+  const box = boxes[line]!;
+  const others = boxes.filter((other, index) => index !== line && other.suggested !== "REST");
+  const open = Math.round(openQty * 100) - Math.round(receivedQuantity({ ...blankReceiveRow(""), boxes: others }) * 100);
+  const content = Math.round((box.box_content_qty ?? 0) * 100);
+  const fills = edited === "box_content_qty" && (box.box_count === null || box.suggested !== undefined);
+  const full = content > 0 ? Math.floor(open / content) : 0;
+  const count = fills ? (full >= 1 && full <= QC_COUNT_MAX_BOXES_PER_LINE ? full : null) : box.box_count;
+  const rest = count === null ? 0 : open - count * content;
+  const hasRest = rest > 0 && rest < content && others.length + 1 < QC_COUNT_MAX_BOX_LINES;
+  return { box_count: count, suggested: fills ? "COUNT" : undefined, rest: hasRest ? rest / 100 : null };
+}
 
 export const PACKING_LIST_REQUIRED_MESSAGE = "File Packing List wajib diunggah";
 export const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
@@ -72,10 +92,11 @@ export const receivedTotal = (rows: readonly ReceiveRow[], poItemSlug: string): 
 export const isOverReceived = (rows: readonly ReceiveRow[], poItemSlug: string, references: ReadonlyMap<string, number>): boolean =>
   receivedTotal(rows, poItemSlug) > (references.get(poItemSlug) ?? 0);
 
-type BoxField = `boxes.${number}.${keyof ReceiveBox}`;
+type BoxFieldName = "box_count" | "box_content_qty";
+type BoxField = `boxes.${number}.${BoxFieldName}`;
 export type ReceiveProblem = { row: number; field: BoxField | "over_receipt_reason"; message: string };
 
-const BOX_REQUIRED: Record<keyof ReceiveBox, string> = { box_count: "Jumlah box wajib diisi", box_content_qty: "Isi per box wajib diisi" };
+const BOX_REQUIRED: Record<BoxFieldName, string> = { box_count: "Jumlah box wajib diisi", box_content_qty: "Isi per box wajib diisi" };
 
 /** The fields of the box lines that cannot be read. */
 const boxProblems = (row: ReceiveRow, index: number): ReceiveProblem[] => row.boxes.flatMap((box, line) =>

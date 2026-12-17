@@ -12,13 +12,11 @@ import type { ReceiveFormValues } from "./receive-item";
 
 type FileField = "sj_files" | "packing_list_files";
 
-/** The documents of Terima Fisik: a Packing List is required, and the Surat Jalan is optional (final-decision BR24). */
-export function ReceiveDocuments({ form, stored, storedSjDate, locked, onPreview }: {
+/** The documents of Terima Fisik: a Packing List file and the SJ number, date, and file are required (final-decision BR24). */
+export function ReceiveDocuments({ form, stored, locked, onPreview }: {
   form: UseFormReturn<ReceiveFormValues>;
   /** Every active stored document of the arrival (arrival-document BR14). */
   stored: readonly ResponseQCAttachmentDTO[];
-  /** A stored SJ date can change, but it cannot be emptied. */
-  storedSjDate: string | null;
   locked: boolean;
   /** Undefined without the download right. */
   onPreview?: ((attachment: ResponseQCAttachmentDTO) => void) | undefined;
@@ -27,6 +25,7 @@ export function ReceiveDocuments({ form, stored, storedSjDate, locked, onPreview
   const sjFiles = form.watch("sj_files");
   const packingListFiles = form.watch("packing_list_files");
   const packingLists = stored.filter((attachment) => attachment.document_type === "PACKING_LIST");
+  const hasSjFile = stored.some((attachment) => attachment.document_type === "SURAT_JALAN");
   const others = stored.filter((attachment) => attachment.document_type !== "PACKING_LIST");
   const change = (field: FileField) => (files: QCFileSelection[]) => {
     form.setValue(field, files);
@@ -42,14 +41,13 @@ export function ReceiveDocuments({ form, stored, storedSjDate, locked, onPreview
           error={errors.packing_list_files?.message} disabled={locked} />
       </fieldset>
       <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
-        <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan (opsional)</legend>
+        <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan</legend>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <InputForm name="sj_number" control={form.control} label="Nomor SJ" maxLength={100} error={errors.sj_number} />
-          <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" error={errors.sj_date}
-            clearable={!storedSjDate} onClear={() => { form.setValue("sj_date", ""); form.clearErrors("sj_date"); }} />
+          <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
+          <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
         </div>
         <StoredDocuments title="Dokumen tersimpan" documents={others} onPreview={onPreview} />
-        <UploadArea stored={others.some((attachment) => attachment.document_type === "SURAT_JALAN")} area="sj" title="Tambah file Surat Jalan" hint="PDF atau foto, kalau ada" files={sjFiles} otherFiles={packingListFiles}
+        <UploadArea stored={hasSjFile} area="sj" title="Tambah file Surat Jalan" hint={hasSjFile ? "Halaman atau file lain" : "Wajib: PDF atau foto Surat Jalan"} files={sjFiles} otherFiles={packingListFiles}
           onChange={change("sj_files")} error={errors.sj_files?.message} disabled={locked} />
       </fieldset>
     </>

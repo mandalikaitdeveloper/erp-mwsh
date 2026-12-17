@@ -7,7 +7,7 @@ import { loadSupplierCoverage } from "../../../modules/application/purchase/inte
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { attachPackingList } from "../qc.fixture.js";
+import { attachReceiveDocuments } from "../qc.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
 import { decide, finalRequestOf, finish, issuePaths, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
 import { balanceOf, cleanupQcIncoming, createInput, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -33,7 +33,7 @@ type Lot = Awaited<ReturnType<typeof seedReceived>>;
 const seedReceived = async () => {
     const ctx = await seedQcContext({ ordered: [1000] });
     const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 1000 }] }), SYSTEM_ACTOR);
-    await attachPackingList(incoming.slug);
+    await attachReceiveDocuments(incoming.slug);
     await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 1000 }],

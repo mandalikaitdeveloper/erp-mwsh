@@ -37,8 +37,8 @@ The documents and the item part change. The notes stay.
 Packing List @primary
 Packing List tersimpan: packing-list.pdf | Lihat
 + Tambah file Packing List @muted
-Surat Jalan (opsional) @muted
-Nomor SJ | Tanggal SJ | Tambah File Surat Jalan
+Surat Jalan @primary
+Nomor SJ * | Tanggal SJ * | Tambah File Surat Jalan
 BOTOL KACA 30 ML: Jumlah dikirim supplier 3.100 Pcs | [ ] Item ini tidak datang @primary
 Masuk ke Gudang QC
 Isi box sesuai Packing List @muted
@@ -52,9 +52,9 @@ Batch supplier (opsional) | Tambah batch
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Packing List | the stored files with "Lihat"; a new file is required when none is stored ("File Packing List wajib diunggah"). With a stored file, the upload area opens only from "Tambah file Packing List"; the Surat Jalan does the same | Pilih file, sent as `packing_list_files` | `qc:incoming:receive` + PO category `receive` | AC32, AC33 |
-| Surat Jalan (opsional) | Nomor SJ, Tanggal SJ, the stored files. A stored number or date cannot be emptied | Pilih file, sent as `sj_files` | same | AC32 |
+| Surat Jalan | Nomor SJ, Tanggal SJ, and a file, all required: "Nomor SJ wajib diisi", "Tanggal SJ wajib diisi", "File Surat Jalan wajib diunggah". A stored file counts. A stored number or date cannot be emptied | Pilih file, sent as `sj_files` | same | AC32 |
 | Gudang | text "Masuk ke Gudang QC". The select "Gudang sesudah QC" shows only for an item whose destination is missing or refused | – | same | arrival-document AC32 |
-| Baris box | Jumlah Box and Isi per Box, typed from the Packing List; the total of the line is read-only | Tambah Isi Lain, remove | `qc:incoming:receive` + PO category `receive` | AC26 |
+| Baris box | Isi per Box from the Packing List fills Jumlah Box and a line for the rest (BR29), and QC can change them; the total of the line is read-only | Tambah Isi Lain, remove | `qc:incoming:receive` + PO category `receive` | AC26, AC39 |
 | Jumlah diterima | boxes and quantity of the item; "Kurang 1.100 Pcs dari jumlah dikirim" or "Lebih …" when it differs | – | same | AC26 |
 | Item ini tidak datang | hides the fields of the item; the item stays in the PO remainder | – | same | AC27 |
 | Batch | each supplier batch has its own boxes and becomes its own lot | Tambah batch, remove | same | AC26 |

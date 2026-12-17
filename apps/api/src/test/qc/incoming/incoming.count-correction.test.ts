@@ -12,7 +12,7 @@ import {
     SYSTEM_ACTOR,
     type QcContext,
 } from "./incoming.fixture.js";
-import { attachPackingList } from "../qc.fixture.js";
+import { attachReceiveDocuments } from "../qc.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { openQtyOf, receiveInDirectFlow, seedDirectScenario } from "./incoming.direct.fixture.js";
@@ -30,7 +30,7 @@ const receivedLot = async (ctx: QcContext, sjQty: number, receivedQty: number): 
     const { incoming } = await incomingService.create(createInput(ctx, {
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: sjQty }],
     }), SYSTEM_ACTOR);
-    await attachPackingList(incoming.slug);
+    await attachReceiveDocuments(incoming.slug);
     return (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: receivedQty }],
@@ -122,7 +122,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
-        await attachPackingList(created.slug);
+        await attachReceiveDocuments(created.slug);
         const received = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [

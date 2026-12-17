@@ -1,4 +1,4 @@
-import { QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, QC_INCOMING_RECEIVE_PAYLOAD_FIELD, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -34,14 +34,15 @@ export const legacyIncoming = async (input: ReturnType<typeof createInput>): Pro
     return { data: incoming };
 };
 
-// T26: the receive route is multipart (api.md → Receive request). Part `payload` holds the JSON fields; `files` are Packing List files.
+// T26: the receive route is multipart (api.md → Receive request). Part `payload` holds the JSON fields; `files` are Packing List files. Without them the form has one file of each kind (BR24).
 export const SJ_FIELDS = { sj_number: "SJ-ROUTE-01", sj_date: jakartaDate() };
-export const receiveForm = (payload: Record<string, unknown>, files: File[] = [pdfFile()]): FormData => {
+export const receiveForm = (payload: Record<string, unknown>, files?: File[]): FormData => {
     // A test file that restored its own spies still stores its files without S3 (same as arrivalFiles).
     fakeS3Storage();
     const form = new FormData();
     form.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify({ ...SJ_FIELDS, ...payload }));
-    for (const file of files) form.append(QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, file);
+    if (!files) form.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, pdfFile("sj.pdf", "sj"));
+    for (const file of files ?? [pdfFile()]) form.append(QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, file);
     return form;
 };
 export const sendReceive = (t: string, path: string, payload: Record<string, unknown>, files?: File[]) =>

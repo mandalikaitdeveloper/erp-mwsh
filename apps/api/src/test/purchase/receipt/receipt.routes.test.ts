@@ -14,7 +14,7 @@ import {
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
-import { attachPackingList } from "../../qc/qc.fixture.js";
+import { attachReceiveDocuments } from "../../qc/qc.fixture.js";
 
 let receiptCreateToken: string;
 let receiptReverseToken: string;
@@ -164,7 +164,7 @@ describe("receipt route lifecycle", () => {
   test("400 QC_RECEIPT_REQUIRED: the legacy reversal cannot reverse a receipt item of a QC lot", async () => {
     const ctx = await seedQcContext({ ordered: [10] });
     const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
-    await attachPackingList(incoming.slug);
+    await attachReceiveDocuments(incoming.slug);
     const { incoming: received } = await incomingService.receive(incoming.slug, {
       expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
       items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 10 }],

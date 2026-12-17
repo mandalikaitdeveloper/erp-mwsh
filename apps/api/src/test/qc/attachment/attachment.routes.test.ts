@@ -157,8 +157,8 @@ describe("QC attachment routes", () => {
         const refused = await removeRequest(tokens.writer, `${BASE}/INCOMING/${slug}/${added.slug}`, { expected_version: await versionOf(slug), idempotency_key: crypto.randomUUID(), reason: "Salah" });
         expect(refused.status).toBe(409);
         expect(((await refused.json()) as ErrorBody).code).toBe("QC_ATTACHMENT_LOCKED");
-        // The Surat Jalan file of the create and the added file both stay.
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, deleted_at: null } })).toBe(2);
+        // The two files of the create and the added file stay.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, deleted_at: null } })).toBe(3);
     });
 
     test("upload and download check the key of the owner type before the body limit and the owner lookup (SEC-QC-04)", async () => {

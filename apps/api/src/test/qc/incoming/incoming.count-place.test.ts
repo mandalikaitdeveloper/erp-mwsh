@@ -4,7 +4,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import { handOver, pairFg, seedHeldLot, seedWaitingLot } from "../penyerahan/penyerahan.fixture.js";
-import { attachPackingList } from "../qc.fixture.js";
+import { attachReceiveDocuments } from "../qc.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
 import { fgBalance, receiveInDirectFlow, seedDirectScenario, seedWarehouse } from "./incoming.direct.fixture.js";
 import { balanceOf, cleanupQcIncoming, createInput, jakartaDate, jakartaPeriod, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -23,7 +23,7 @@ const receivedInGudangQc = async (qty: number, kind: "RM" | "FG" = "RM") => {
     const destination = await seedWarehouse(`Gudang ${kind}`, [kind === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL"]);
     const rmId = ctx.po.rm_ids[0]!;
     const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: qty }] }), SYSTEM_ACTOR);
-    await attachPackingList(incoming.slug);
+    await attachReceiveDocuments(incoming.slug);
     await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty }],

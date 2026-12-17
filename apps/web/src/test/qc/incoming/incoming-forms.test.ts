@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PACKING_LIST_REQUIRED_MESSAGE, buildReceiveItems, receiveProblems, receiveReferences, receivedQuantity, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
+import { PACKING_LIST_REQUIRED_MESSAGE, buildReceiveItems, receiveProblems, receiveReferences, receivedQuantity, suggestBoxes, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
 
 const fileOf = (name: string, size: number, type: string): File => {
   const file = new File(["x"], name, { type });
@@ -152,5 +152,33 @@ describe("receiveProblems (AC28, AC29)", () => {
 
   test("half a box and an empty box are refused at their fields", () => {
     expect(receiveProblems([receiveRow("poi-1", [box(1.5, 0)])], references, units, {}).map((problem) => problem.field)).toEqual(["boxes.0.box_count", "boxes.0.box_content_qty"]);
+  });
+});
+
+describe("suggestBoxes (final-decision BR29)", () => {
+  const blank = { box_count: null, box_content_qty: null };
+
+  test("AC39: 5.952 sent with 200 per box gives 29 boxes and a rest of 152", () => {
+    expect(suggestBoxes([{ ...blank, box_content_qty: 200 }], 0, "box_content_qty", 5952)).toEqual({ box_count: 29, suggested: "COUNT", rest: 152 });
+  });
+
+  test("an even division has no rest, and decimals stay exact", () => {
+    expect(suggestBoxes([{ ...blank, box_content_qty: 100 }], 0, "box_content_qty", 300)).toEqual({ box_count: 3, suggested: "COUNT", rest: null });
+    expect(suggestBoxes([{ ...blank, box_content_qty: 0.1 }], 0, "box_content_qty", 0.35)).toEqual({ box_count: 3, suggested: "COUNT", rest: 0.05 });
+  });
+
+  test("a typed count stays, and a suggested one follows the contents", () => {
+    expect(suggestBoxes([{ box_count: 10, box_content_qty: 200 }], 0, "box_content_qty", 5952)).toEqual({ box_count: 10, suggested: undefined, rest: null });
+    expect(suggestBoxes([{ box_count: 29, box_content_qty: 100, suggested: "COUNT" }], 0, "box_content_qty", 5952)).toEqual({ box_count: 59, suggested: "COUNT", rest: 52 });
+  });
+
+  test("the next line takes what the other lines leave, without the old line of the rest", () => {
+    const boxes = [{ box_count: 10, box_content_qty: 200 }, { box_count: 1, box_content_qty: 152, suggested: "REST" as const }, { ...blank, box_content_qty: 100 }];
+    expect(suggestBoxes(boxes, 2, "box_content_qty", 5952)).toEqual({ box_count: 39, suggested: "COUNT", rest: 52 });
+  });
+
+  test("contents above the sent quantity, or empty contents, give no count", () => {
+    expect(suggestBoxes([{ ...blank, box_content_qty: 6000 }], 0, "box_content_qty", 5952)).toEqual({ box_count: null, suggested: "COUNT", rest: null });
+    expect(suggestBoxes([{ box_count: 29, box_content_qty: null, suggested: "COUNT" }], 0, "box_content_qty", 5952)).toEqual({ box_count: null, suggested: "COUNT", rest: null });
   });
 });

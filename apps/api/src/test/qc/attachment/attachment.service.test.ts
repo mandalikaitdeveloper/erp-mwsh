@@ -84,8 +84,8 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
         expect(putSpy).toHaveBeenCalledTimes(1);
         expect(await incomingVersion(lot)).toBe(version + 1);
         const events = await prisma.qCAuditEvent.findMany({ where: { incoming: { slug: lot.incoming.slug }, event_type: "ATTACHMENT_ADDED" } });
-        // One event for the Surat Jalan file of the create, one for this upload.
-        expect(events).toHaveLength(2);
+        // One event for each of the two files of the create, one for this upload.
+        expect(events).toHaveLength(3);
     });
 
     test("a fake MIME, an empty file, and an oversize file are refused before the object upload", async () => {
@@ -132,8 +132,8 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
             .rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
         expect(putSpy).toHaveBeenCalledTimes(1);
         expect(deleteSpy).toHaveBeenCalledTimes(1);
-        // The Surat Jalan file of the create plus the first upload.
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: lot.incoming.slug } } })).toBe(2);
+        // The two files of the create plus the first upload.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: lot.incoming.slug } } })).toBe(3);
     });
 
     test("a retry of an upload or a delete returns the first response, also after the delete (F5)", async () => {

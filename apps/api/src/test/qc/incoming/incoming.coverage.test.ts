@@ -19,7 +19,7 @@ import {
 } from "./incoming.coverage.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
 import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
-import { attachPackingList } from "../qc.fixture.js";
+import { attachReceiveDocuments } from "../qc.fixture.js";
 import { arrivalRoomQty, toItemQuantities } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 
 // bun test --serial src/test/qc/incoming/incoming.coverage.test.ts
@@ -192,7 +192,7 @@ describe("AC17: a LEGACY incoming keeps today's postings (BR12)", () => {
         const ctx = await seedQcContext({ ordered: [1000] });
         try {
             const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 300 }] }), SYSTEM_ACTOR);
-            await attachPackingList(incoming.slug);
+            await attachReceiveDocuments(incoming.slug);
             const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { coverage_rule: true } });
             expect(stored.coverage_rule).toBe("LEGACY");
 

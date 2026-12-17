@@ -115,15 +115,17 @@ const withChangedDestinations = <T extends Pick<QCIncomingItemInputDTO, "po_item
   });
 };
 
-type DocumentProblem = { field: "sj_number" | "sj_date" | "packing_list_files"; message: string };
+type DocumentProblem = { field: "sj_number" | "sj_date" | "sj_files" | "packing_list_files"; message: string };
 
-// final-decision BR24: a Packing List is required unless one is stored. The Surat Jalan is optional, but the receive cannot
-// remove an SJ number or date that is stored.
-const documentProblems = (values: Values, incoming: ResponseQCIncomingDTO, hasPackingList: boolean): DocumentProblem[] => {
+// final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts.
+const documentProblems = (values: Values, incoming: ResponseQCIncomingDTO, stored: { packingList: boolean; sj: boolean }): DocumentProblem[] => {
   const problems: DocumentProblem[] = [];
-  if (!hasPackingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
-  if (incoming.sj_number && values.sj_number.trim() === "") problems.push({ field: "sj_number", message: `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` });
-  if (incoming.sj_date && !values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ sudah tersimpan dan tidak bisa dikosongkan" });
+  if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
+  if (values.sj_number.trim() === "") {
+    problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
+  }
+  if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
+  if (!stored.sj && values.sj_files.length === 0) problems.push({ field: "sj_files", message: "File Surat Jalan wajib diunggah" });
   return problems;
 };
 
@@ -149,7 +151,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const items = incoming.items ?? [];
   // Every active stored document shows (BR14); only a stored Packing List lifts the file rule (final-decision BR24).
   const storedDocuments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
-  const hasPackingList = storedDocuments.some((attachment) => attachment.document_type === "PACKING_LIST");
+  const storedKinds = { packingList: storedDocuments.some((attachment) => attachment.document_type === "PACKING_LIST"), sj: storedDocuments.some((attachment) => attachment.document_type === "SURAT_JALAN") };
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
@@ -217,7 +219,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const body = { received_on: values.received_on, notes: optionalText(values.notes), items: sentItems };
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
-    const problems = documentProblems(values, incoming, hasPackingList);
+    const problems = documentProblems(values, incoming, storedKinds);
     const rowProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.rm.uom])), values.absent);
     // receiveProblems names the wrong box fields of a row, so the same fault of the request is not shown again.
     const named = new Set(rowProblems.map((problem) => problem.row));
@@ -279,7 +281,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             )}
             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
-              <ReceiveDocuments form={form} stored={storedDocuments} storedSjDate={incoming.sj_date} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
+              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
               <div className="flex flex-col gap-3">
                 {items.map((item) => (
                   <ReceiveItem key={item.slug} form={form} item={item} references={references} qcWarehouse={incoming.qc_warehouse.name} shipped={Boolean(incoming.shipment)} direct={direct} destinations={destinationWarehouses}

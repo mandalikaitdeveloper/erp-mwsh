@@ -96,6 +96,10 @@ const openReceive = async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Terima Fisik" }));
   fireEvent.change(dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan" }), { target: { value: "10" } });
   fireEvent.change(dialog().getByRole("spinbutton", { name: "Isi per Box Bahan" }), { target: { value: "10" } });
+  // final-decision BR24: the Surat Jalan is required.
+  fireEvent.change(sjNumberInput(), { target: { value: "SJ-01" } });
+  fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
+  chooseFile("SJ-01.pdf");
 };
 const sjNumberInput = () => dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement;
 // `:disabled` also sees a disabled ancestor fieldset, which is how the locked form is read-only.
@@ -173,7 +177,7 @@ describe("FS12-1: receive outcome on the incoming detail page", () => {
     await waitFor(() => expect(p.write).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(isReadOnly()).toBe(false));
     expect(dialog().queryByText(uncertainTitle)).toBeNull();
-    expect(sjNumberInput().value).toBe("SJ-001");
+    expect(sjNumberInput().value).toBe("SJ-01");
     expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
   });
 

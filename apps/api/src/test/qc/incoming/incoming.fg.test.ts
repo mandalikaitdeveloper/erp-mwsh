@@ -12,7 +12,7 @@ import {
     SYSTEM_ACTOR,
     type QcContext,
 } from "./incoming.fixture.js";
-import { attachPackingList } from "../qc.fixture.js";
+import { attachReceiveDocuments } from "../qc.fixture.js";
 import { checkItem, decisionBody, defectItem } from "./incoming.decision-body.fixture.js";
 
 // README handover-to-fg BR3, BR6: a Kertas Tester PO to an FG warehouse goes through QC Incoming.
@@ -31,7 +31,7 @@ describe("QC Incoming to an FG warehouse (Kertas Tester)", () => {
     test("AC2: create keeps the FG destination, stores kind FG, and receive posts RM HOLD in QC", async () => {
         const ctx = await seedKtContext({ ordered: [100] });
         const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }), SYSTEM_ACTOR);
-        await attachPackingList(incoming.slug);
+        await attachReceiveDocuments(incoming.slug);
         expect(incoming.destination_warehouse?.slug).toBe(ctx.destination.slug);
         expect(incoming.destination_kind).toBe("FG");
         expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug } })).destination_kind).toBe("FG");
@@ -55,7 +55,7 @@ describe("QC Incoming to an FG warehouse (Kertas Tester)", () => {
     test("AC5: an FG lot rejects a fractional receive with 422 QC_FG_QTY_NOT_WHOLE; an RM lot keeps decimals", async () => {
         const ctx = await seedKtContext({ ordered: [100] });
         const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }), SYSTEM_ACTOR);
-        await attachPackingList(incoming.slug);
+        await attachReceiveDocuments(incoming.slug);
         await expect(incomingService.receive(incoming.slug, receiveInput(ctx, 10.5), SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBeNull();

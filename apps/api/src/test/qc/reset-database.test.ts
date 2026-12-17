@@ -14,7 +14,7 @@ describe("resetDatabase with Surat Jalan arrivals left in the test database", ()
         const ctx = await seedQcContext({ ordered: [100] });
         await createArrivalWithFile(ctx);
         expect(await prisma.qCIncoming.count({ where: { sj_document_required: true } })).toBe(1);
-        expect(await prisma.qCAttachment.count()).toBe(1);
+        expect(await prisma.qCAttachment.count()).toBe(2);
 
         await expect(resetDatabase()).resolves.toBeUndefined();
 

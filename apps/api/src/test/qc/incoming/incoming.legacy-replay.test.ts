@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { attachPackingList } from "../qc.fixture.js";
+import { attachReceiveDocuments } from "../qc.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -45,7 +45,7 @@ const arrived = async (): Promise<{ slug: string; receive: Parameters<typeof inc
     const ctx = await seedQcContext({ ordered: [100] });
     const item = ctx.po.po_item_slugs[0]!;
     const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: item, sj_qty: 30 }] }), SYSTEM_ACTOR);
-    await attachPackingList(incoming.slug);
+    await attachReceiveDocuments(incoming.slug);
     return { slug: incoming.slug, receive: {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: item, received_qty: 30 }],

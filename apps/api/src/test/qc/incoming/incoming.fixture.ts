@@ -145,7 +145,7 @@ export const pdfFile = (name = "sj.pdf", variant = ""): File =>
 export const arrivalFiles = (variant = ""): ArrivalFilesInput => {
     // A test file that restored its own spies still arrives without S3.
     fakeS3Storage();
-    return { sj_files: [], packing_list_files: [pdfFile("pl.pdf", variant)] };
+    return { sj_files: [pdfFile("sj.pdf", `${variant}-sj`)], packing_list_files: [pdfFile("pl.pdf", variant)] };
 };
 
 const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], email: "qc-system@test.local", is_system: true };
