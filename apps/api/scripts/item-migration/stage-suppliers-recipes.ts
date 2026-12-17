@@ -1,0 +1,75 @@
+import type { Prisma } from "@prisma/client";
+import type { ControlTotal } from "./control-totals.js";
+import { asTotal, chunksOf, SCRIPT_ACTOR, type Stage } from "./stage.js";
+
+/**
+ * Stage 2 (data.md §2, BR7, BR8): item suppliers, then production recipes with their lines.
+ * Every source row maps through the identity map, so a paired RM lands on the FG item (BR2).
+ */
+export const suppliersRecipesStage: Stage = {
+    name: "suppliers-recipes",
+
+    async run({ tx, identity, applied, itemIdByRef }) {
+        const itemId = (ref: string): string => itemIdByRef.get(ref)!;
+
+        // BR7: one item_suppliers row per supplier_materials row, minus the rows of a DROP_SUPPLIER mapping row.
+        const materials = await tx.supplierMaterial.findMany({
+            select: { raw_material_id: true, supplier_id: true, unit_price: true, currency: true, min_buy: true, lead_time: true, is_preferred: true, supplier: { select: { code: true } } },
+            orderBy: { id: "asc" },
+        });
+        const supplierRows: Prisma.ItemSupplierCreateManyInput[] = [];
+        for (const row of materials) {
+            const item = identity.itemOfRm(row.raw_material_id);
+            if (applied.drop.get(item.ref)?.has(row.supplier.code)) continue;
+            supplierRows.push({
+                item_id: itemId(item.ref), supplier_id: row.supplier_id, unit_price: row.unit_price, currency: row.currency,
+                min_buy: row.min_buy, lead_time: row.lead_time,
+                is_preferred: row.is_preferred || applied.preferred.get(item.ref) === row.supplier.code,
+            });
+        }
+        for (const chunk of chunksOf(supplierRows)) await tx.itemSupplier.createMany({ data: chunk });
+
+        // BR8: a line whose component maps to the recipe's own item is dropped; a recipe with no line left is not created.
+        // The unit stays NULL: the unit of the component item (F1 default).
+        const recipes = await tx.fGRecipe.findMany({ select: { fg_id: true, description: true } });
+        const lines = await tx.fGRecipeItem.findMany({ select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true }, orderBy: { id: "asc" } });
+        const keptLines: Prisma.ProductionRecipeLineCreateManyInput[] = [];
+        for (const line of lines) {
+            const recipeItem = identity.itemOfFg(line.fg_id);
+            const component = identity.itemOfRm(line.rm_id);
+            if (component.ref === recipeItem.ref) continue;
+            keptLines.push({ recipe_item_id: itemId(recipeItem.ref), component_item_id: itemId(component.ref), quantity: line.quantity, use_size_calc: line.use_size_calc });
+        }
+        const recipesWithLines = new Set(keptLines.map((line) => line.recipe_item_id));
+        const recipeRows: Prisma.ProductionRecipeCreateManyInput[] = recipes
+            .map((recipe) => ({ item_id: itemId(identity.itemOfFg(recipe.fg_id).ref), item_type: "FG" as const, description: recipe.description, created_by: SCRIPT_ACTOR }))
+            .filter((recipe) => recipesWithLines.has(recipe.item_id));
+        for (const chunk of chunksOf(recipeRows)) await tx.productionRecipe.createMany({ data: chunk });
+        for (const chunk of chunksOf(keptLines)) await tx.productionRecipeLine.createMany({ data: chunk });
+    },
+
+    async totals({ tx, applied }) {
+        // The source side reads the legacy tables with its own SQL (not the rows that stage 2 wrote from).
+        // A recipe line of a paired FG whose RM is the FG's own pair is the self line of BR8.
+        const [recipeSource] = await tx.$queryRaw<Array<{ recipes: number; lines: number; quantity_sum: string }>>`
+            SELECT count(DISTINCT i.fg_id)::int AS recipes, count(*)::int AS lines,
+                   COALESCE(sum(i.quantity), 0)::numeric(30, 6)::text AS quantity_sum
+            FROM fg_recipe_items i
+            JOIN raw_materials rm ON rm.id = i.rm_id
+            WHERE rm.paired_fg_id IS DISTINCT FROM i.fg_id`;
+        const [recipeTarget] = await tx.$queryRaw<Array<{ recipes: number; lines: number; quantity_sum: string }>>`
+            SELECT (SELECT count(*) FROM production_recipes)::int AS recipes,
+                   (SELECT count(*) FROM production_recipe_lines)::int AS lines,
+                   (SELECT COALESCE(sum(quantity), 0) FROM production_recipe_lines)::numeric(30, 6)::text AS quantity_sum`;
+        const [legacySuppliers] = await tx.$queryRaw<Array<{ rows: number }>>`SELECT count(*)::int AS rows FROM supplier_materials`;
+        const [targetSuppliers] = await tx.$queryRaw<Array<{ rows: number }>>`SELECT count(*)::int AS rows FROM item_suppliers`;
+        const dropped = [...applied.drop.values()].reduce((sum, codes) => sum + codes.size, 0);
+
+        return [
+            { name: "supplier_rows", source: asTotal(legacySuppliers!.rows - dropped), target: asTotal(targetSuppliers!.rows) },
+            { name: "recipes", source: asTotal(recipeSource!.recipes), target: asTotal(recipeTarget!.recipes) },
+            { name: "recipe_lines", source: asTotal(recipeSource!.lines), target: asTotal(recipeTarget!.lines) },
+            { name: "recipe_quantity_sum", source: recipeSource!.quantity_sum, target: recipeTarget!.quantity_sum },
+        ] satisfies ControlTotal[];
+    },
+};

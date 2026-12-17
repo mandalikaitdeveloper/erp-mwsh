@@ -8,12 +8,12 @@ import { readFile, writeFile } from "node:fs/promises";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import prisma from "../../src/config/prisma.js";
 import { ArgsError, assertConfirmDb, parseArgs } from "./args.js";
-import { collectBlockers, resolveMapping, type Blocker } from "./blockers.js";
-import { buildIdentityMap } from "./identity-map.js";
+import { runApply } from "./apply.js";
+import type { Blocker } from "./blockers.js";
 import { parseMappingFile, type MappingRefusal } from "./mapping-file.js";
-import { checkPreconditions, readCutoverMonth, type Refusal } from "./preconditions.js";
+import { readPlan } from "./plan.js";
+import { checkPreconditions, type Refusal } from "./preconditions.js";
 import { formatBlockers, formatCounts, formatMappingRefusals, formatPreconditionRefusals, type RunReport } from "./report.js";
-import { loadSnapshot } from "./snapshot.js";
 
 type TransactionRunner = Pick<PrismaClient, "$transaction">;
 
@@ -47,18 +47,7 @@ export async function runDryRun(db: TransactionRunner, options: { mapping: Buffe
             };
         }
 
-        const month = await readCutoverMonth(tx);
-        const { snapshot, counts } = await loadSnapshot(tx, month);
-        const { applied, refusals: semantic } = resolveMapping(parsed.rows, snapshot);
-        const refusals = [...parsed.refusals, ...semantic].sort((a, b) => a.line - b.line);
-        const blockers = collectBlockers(snapshot, applied);
-        const items = buildIdentityMap(snapshot, { sku: applied.sku, status: applied.status }).items;
-        const planned = {
-            ...counts,
-            items: items.length,
-            items_fg: items.filter((item) => item.type === "FG").length,
-            items_rm: items.filter((item) => item.type === "RM").length,
-        };
+        const { month, refusals, blockers, planned } = await readPlan(tx, parsed);
 
         const lines: string[] = [];
         if (refusals.length > 0) lines.push(...formatMappingRefusals(refusals));
@@ -80,14 +69,15 @@ export async function main(argv: readonly string[], env: Record<string, string |
         const args = parseArgs(argv);
         // AB1 guard: runs before any connection is used for writes.
         assertConfirmDb(args, env.DATABASE_URL ?? "");
-        if (args.apply) {
-            console.error("--apply belum tersedia: tahap tulis dibuat di T7.");
-            return 1;
-        }
         const mapping = args.mappingPath ? await readFile(args.mappingPath) : null;
-        const result = await runDryRun(db, { mapping });
+        const result = args.apply ? await runApply(db, { mapping }) : await runDryRun(db, { mapping });
         for (const line of result.lines) console.log(line);
-        if (args.reportPath) await writeFile(args.reportPath, `${JSON.stringify(result.report, null, 2)}\n`);
+        // flow.md §2 step 6: `--apply` always leaves a JSON report; the default path holds the timestamp of the run.
+        const reportPath = args.reportPath ?? (args.apply ? `/tmp/item-migration-${new Date().toISOString().replace(/[:.]/g, "-")}.json` : null);
+        if (reportPath) {
+            await writeFile(reportPath, `${JSON.stringify(result.report, null, 2)}\n`);
+            if (args.apply) console.log(`Laporan JSON: ${reportPath}`);
+        }
         return result.exitCode;
     } catch (error) {
         if (error instanceof ArgsError) {
