@@ -88,8 +88,8 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | `PENDING` (BE executor) | `feature/item-s12-release-be` (worktree from the Fork SHA) | `apps/api/scripts/item-migration/`, `apps/api/src/test/scripts/item-migration/`, `apps/api/package.json` (only the `item:migrate` line), `docs/reviews/2026-12-17-item-s12a-be-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `packages/`, `apps/web/`, `apps/api/scripts/item-gate/` |
-| be-gate | `PENDING` (BE executor) | `feature/item-s12-release-be-gate` (worktree from the T6 commit) | `apps/api/scripts/item-gate/`, `apps/api/src/test/scripts/item-gate/`, `apps/api/package.json` (only the `item:gate` line), `docs/reviews/2026-12-17-item-s12a-be-gate-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `packages/`, `apps/web/`, `apps/api/scripts/item-migration/` |
+| be | claude:sonnet (Orca worker) | `feature/item-s12-release-be` (worktree from the Fork SHA) | `apps/api/scripts/item-migration/`, `apps/api/src/test/scripts/item-migration/`, `apps/api/package.json` (only the `item:migrate` line), `docs/reviews/2026-12-17-item-s12a-be-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `packages/`, `apps/web/`, `apps/api/scripts/item-gate/` |
+| be-gate | claude:sonnet (Orca worker) | `feature/item-s12-release-be-gate` (worktree from the T6 commit) | `apps/api/scripts/item-gate/`, `apps/api/src/test/scripts/item-gate/`, `apps/api/package.json` (only the `item:gate` line), `docs/reviews/2026-12-17-item-s12a-be-gate-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `packages/`, `apps/web/`, `apps/api/scripts/item-migration/` |
 | docs | ARC (orchestrator session) | `feature/item-s12-release`, after both tracks merge | `docs/modules/item/`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
 | qa | QA (Mikael) | `feature/item-s12-release`, after the records commit | `docs/qa/2026-12-17-item-s12a.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -98,14 +98,14 @@ conflict there is expected and is the only allowed one.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user start bundle 2026-12-17)
 - Transport: `orca` (roster 2026-12-17)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna`, effort medium, `codex exec -s read-only`, parallel slices
 - Main executor: `n/a` (no contract track)
-- Parallel executors: `be = PENDING; be-gate = PENDING`
-- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = n/a; be run shape = PENDING; fe run shape = n/a; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Parallel executors: `be = claude:sonnet (Orca worker); be-gate = claude:sonnet (Orca worker)` (user start bundle 2026-12-17)
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = n/a; be run shape = pipeline, two parallel be tracks (be-gate forks from the T6 commit); fe run shape = n/a; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
 - Code reviewer: `codex:gpt-6-luna`, effort medium, `codex exec -s read-only`, slices of at most 140 diff lines (L513)
 - Review cap: 5 (Full)
 - Finish: push + draft PR to `staging` + CI check
@@ -121,8 +121,8 @@ conflict there is expected and is the only allowed one.
 ## GitHub
 
 - Milestone: #85
-- Phase issues: SA #997 (closed), ARC #998, BE #999, FE #1000 (`n/a`: close at approval), QA #1001
-- Issues: `PENDING` (be, be-gate)
+- Phase issues: SA #997 (closed), ARC #998, BE #999, FE #1000 (closed, `n/a`), QA #1001
+- Issues: be #1002, be-gate #1003
 - Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
 
 ## Ledger

@@ -1,6 +1,6 @@
 # Item S12 — flows
 
-Status: designed (plan pending). Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: designed; S12a planned ([plan](../../../plans/2026-12-17-item-s12a-migration-script.md)). Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 ## 1. Release timeline
 

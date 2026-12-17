@@ -1,6 +1,6 @@
 # 0031 Item release: migration script, frozen legacy tables, two releases
 
-Status: Proposed (S12 design, 2026-12-17). Module docs: [item release](../modules/item/release/README.md),
+Status: Accepted (user start bundle, 2026-12-17). Module docs: [item release](../modules/item/release/README.md),
 [data](../modules/item/release/data.md), [flow](../modules/item/release/flow.md).
 Builds on [ADR 0029](0029-item-key-on-legacy-tables.md) item 7 and the Decision 2026-12-07 items 6 and 8 in
 [item slices](../modules/item/slices-todo.md).

@@ -3,7 +3,7 @@
 Status: designed (branch `feature/item-s12-release`, tier Full)
 Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
 Base path: none (no new endpoint expected)
-Plans: none yet. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
+Plans: [S12a](../../../plans/2026-12-17-item-s12a-migration-script.md) (approved 2026-12-17); S12b–S12d plans follow after S12a merges. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
 
 ## Purpose
 
