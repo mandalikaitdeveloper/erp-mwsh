@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { ArgsError } from "./args.js";
 import { DATA_GROUPS } from "./export-data.js";
-import { RESULT_DECIMALS, RESULT_KINDS, type Gap } from "./compare.js";
+import { normalizeValue, RESULT_KINDS, type Gap } from "./compare.js";
 import type { GateExport } from "./index.js";
 
 /**
@@ -88,8 +88,6 @@ export type SelfLineContribution = ReadonlyMap<string, ReadonlyMap<string, numbe
 /** Facts that the exports hold and the rules use. SKU sets and maps hold side B SKUs (the mapping is applied). */
 export type IntendedContext = { pairedFgSkus?: ReadonlySet<string>; countFgStockSkus?: ReadonlySet<string>; selfLineContribution?: SelfLineContribution };
 
-const toCents = (value: number): number => Math.round((value + Number.EPSILON) * 10 ** RESULT_DECIMALS);
-
 /**
  * What the self line adds to the side A BOM need (data.md §8 ID6): per SKU, the summed quantity of its recipe lines whose
  * component is the SKU itself (the paired RM of the recipe's own FG, T12) times the side A FG Forecast of each month.
@@ -128,7 +126,8 @@ function isSelfLineContribution(gap: Gap, context: IntendedContext): boolean {
     const expected = context.selfLineContribution?.get(gap.sku)?.get(isTotal ? TOTAL_PERIOD : gap.period!);
     if (expected === undefined) return false;
     const difference = Number(gap.a) - Number(gap.b);
-    return Number.isFinite(difference) && toCents(difference) === toCents(expected);
+    // The same rounding as the compare step, so a boundary value such as 1.005 cannot round two ways.
+    return Number.isFinite(difference) && normalizeValue(difference) === normalizeValue(expected);
 }
 
 function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolean {
