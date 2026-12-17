@@ -1,4 +1,4 @@
-import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { describe, test, expect, mock, beforeEach, afterAll } from "bun:test";
 import { StorageError } from "../../lib/errors.js";
 
 // --- Mock setup MUST come before any import of s3.ts ---
@@ -19,8 +19,14 @@ import {
     keyFromUrl,
 } from "../../lib/s3.js";
 
-spyOn(S3Client.prototype, "file").mockImplementation((_key: string) => {
+const fileSpy = spyOn(S3Client.prototype, "file").mockImplementation((_key: string) => {
     return { write: mockWrite, delete: mockDelete, presign: mockPresign } as any;
+});
+
+// The spy patches the shared Bun prototype; a later file in the same process (s3.presign-limit.test.ts)
+// needs the real presign, so restore it.
+afterAll(() => {
+    fileSpy.mockRestore();
 });
 
 beforeEach(() => {
