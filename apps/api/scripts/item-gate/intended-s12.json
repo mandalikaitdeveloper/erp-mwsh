@@ -1,0 +1,27 @@
+{
+  "notes": "Intended differences of S12 (docs/modules/item/release/data.md section 8). ID2 (stock history), ID3 (merged category names), and ID5 (mapping file SKUs) need no row: the export reads stock at the cutover month only, a merged name stays equal, and `compare --mapping` joins renamed SKUs. ID1 and the BOM part of ID6 depend on data the export cannot see: add the FG SKUs with count_fg_stock_in_rm_planning on, or a paired RM, to `skus` before the run.",
+  "differences": [
+    {
+      "id": "ID1",
+      "area": "RM planning of a paired FG",
+      "note": "Fill skus with the FG SKUs whose count_fg_stock_in_rm_planning is on. Empty matches no GAP.",
+      "rule": { "group": "rm_recommendation", "skus": [] }
+    },
+    {
+      "id": "ID4",
+      "area": "FG status FAVOURITE",
+      "rule": { "group": "master", "field": "status", "kind": "changed", "a": "FAVOURITE", "b": "ACTIVE" }
+    },
+    {
+      "id": "ID6",
+      "area": "Recipe of a paired FG: the self line is dropped",
+      "rule": { "group": "recipe_lines", "kind": "missing_in_b", "self_line": true }
+    },
+    {
+      "id": "ID6-BOM",
+      "area": "BOM need of a paired FG no longer asks for its paired RM",
+      "note": "Fill skus with the paired FG SKUs. Empty matches no GAP.",
+      "rule": { "group": "bom_need", "skus": [] }
+    }
+  ]
+}

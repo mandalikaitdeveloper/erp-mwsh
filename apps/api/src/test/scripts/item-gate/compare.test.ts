@@ -1,0 +1,223 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ArgsError, parseCompareArgs } from "../../../../scripts/item-gate/args.js";
+import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
+import { applyIntended, loadIntendedFiles, parseIntended } from "../../../../scripts/item-gate/intended.js";
+import { renderGapReport } from "../../../../scripts/item-gate/gap-report.js";
+import { main, type GateExport } from "../../../../scripts/item-gate/index.js";
+import { DATA_GROUPS, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
+
+const emptyGroups = (): Record<DataGroup, DataRow[]> => ({
+    master: [], stock: [], issuance: [], recipe_lines: [], suppliers: [], open_po_lines: [], work_orders: [],
+});
+
+const makeExport = (side: "A" | "B", data: Partial<Record<DataGroup, DataRow[]>> = {}, results: Partial<GateExport["results"]> = {}): GateExport => ({
+    side, data: { ...emptyGroups(), ...data }, results: { fg: [], rm: [], ...results },
+});
+
+// One row per data group (the equal case); each case below changes one value (the GAP case).
+const ROWS: Record<DataGroup, DataRow> = {
+    master: { sku: "GOR-30", type: "FG", name: "Gorgeous", category: "EDP", unit: "PCS", status: "ACTIVE", gender: "UNISEX", size: 30, min_stock: null, is_others: false, deleted: false },
+    stock: { sku: "GOR-30", location_id: "gfg-bdg", condition: "GOOD", qty: "12.00" },
+    issuance: { sku: "GOR-30", channel: "ONLINE", year: 2027, month: 1, qty: "5.00" },
+    recipe_lines: { sku: "GOR-30", component_sku: "RM-001", quantity: "0.500000", use_size_calc: true },
+    suppliers: { sku: "RM-001", supplier_code: "SUP-1", unit_price: "100.0000", currency: "IDR", min_buy: "1.00", lead_time: 7, is_preferred: true },
+    open_po_lines: { sku: "RM-001", po_number: "PO-1", ordered_qty: "10.00", cancelled_qty: "0.00", unit_price: "100.0000" },
+    work_orders: { sku: "RM-001", year: 2027, month: 1, quantity: "3.00", status: "OPEN", source: "MANUAL" },
+};
+const CHANGED_FIELD: Record<DataGroup, { field: string; value: string | number | boolean }> = {
+    master: { field: "name", value: "Gorgeous 2" },
+    stock: { field: "qty", value: "11.00" },
+    issuance: { field: "qty", value: "6.00" },
+    recipe_lines: { field: "quantity", value: "0.600000" },
+    suppliers: { field: "unit_price", value: "110.0000" },
+    open_po_lines: { field: "ordered_qty", value: "11.00" },
+    work_orders: { field: "quantity", value: "4.00" },
+};
+
+describe("AC30: equal data gives no GAP", () => {
+    test("GOR-30 GOOD 12 at gfg-bdg on both sides gives no GAP for that row", () => {
+        const a = makeExport("A", { stock: [ROWS.stock] });
+        const b = makeExport("B", { stock: [{ ...ROWS.stock }] });
+        expect(compareExports(a, b)).toEqual([]);
+    });
+
+    for (const group of DATA_GROUPS) {
+        test(`${group}: equal rows give no GAP`, () => {
+            expect(compareExports(makeExport("A", { [group]: [ROWS[group]] }), makeExport("B", { [group]: [{ ...ROWS[group] }] }))).toEqual([]);
+        });
+
+        test(`${group}: one changed value gives one GAP naming the group and the field`, () => {
+            const { field, value } = CHANGED_FIELD[group];
+            const gaps = compareExports(makeExport("A", { [group]: [ROWS[group]] }), makeExport("B", { [group]: [{ ...ROWS[group], [field]: value }] }));
+            expect(gaps).toHaveLength(1);
+            expect(gaps[0]).toMatchObject({ group, field, kind: "changed", sku: ROWS[group].sku as string });
+            expect(gaps[0]!.a).not.toBe(gaps[0]!.b);
+        });
+
+        test(`${group}: a row only on side B and a row only on side A each give one GAP`, () => {
+            const onlyA = compareExports(makeExport("A", { [group]: [ROWS[group]] }), makeExport("B"));
+            const onlyB = compareExports(makeExport("A"), makeExport("B", { [group]: [ROWS[group]] }));
+            expect(onlyA.map((gap) => gap.kind)).toEqual(["missing_in_b"]);
+            expect(onlyB.map((gap) => gap.kind)).toEqual(["missing_in_a"]);
+        });
+    }
+
+    test("numeric text compares by value: 12 equals 12.00, and a real change stays a GAP", () => {
+        const a = makeExport("A", { stock: [{ ...ROWS.stock, qty: "12.50" }] });
+        expect(compareExports(a, makeExport("B", { stock: [{ ...ROWS.stock, qty: "12.5" }] }))).toEqual([]);
+        expect(compareExports(a, makeExport("B", { stock: [{ ...ROWS.stock, qty: "12.51" }] }))).toHaveLength(1);
+    });
+
+    test("two lines with one key pair by order and a missing second line is one GAP", () => {
+        const line = (qty: string): DataRow => ({ ...ROWS.open_po_lines, ordered_qty: qty });
+        const gaps = compareExports(makeExport("A", { open_po_lines: [line("1.00"), line("2.00")] }), makeExport("B", { open_po_lines: [line("1.00")] }));
+        expect(gaps).toHaveLength(1);
+        expect(gaps[0]!.kind).toBe("missing_in_b");
+    });
+});
+
+const fgResult = (sku: string, final: number | null, month = 1) => ({
+    sku, monthly: [{ month, year: 2027, base_forecast: 100, gross_forecast: 100, final_forecast: final }],
+});
+const rmResult = (sku: string, need: number, recommendation: number | null, total = need) => ({
+    sku, total_need: total, recommendation_quantity: recommendation, monthly: [{ month: 1, year: 2027, effective_need: need }],
+});
+
+describe("AC31: result kinds", () => {
+    test("FG Forecast 95 on side B and 100 on side A for GOR-30 in 2027-01 gives one GAP", () => {
+        const gaps = compareExports(makeExport("A", {}, { fg: [fgResult("GOR-30", 100)] }), makeExport("B", {}, { fg: [fgResult("GOR-30", 95)] }));
+        expect(gaps).toHaveLength(1);
+        expect(gaps[0]).toMatchObject({ group: "fg_forecast", sku: "GOR-30", period: "2027-01", field: "final_forecast", a: "100", b: "95", kind: "changed" });
+    });
+
+    test("fg_forecast: equal gives no GAP; a missing month is a GAP", () => {
+        expect(compareExports(makeExport("A", {}, { fg: [fgResult("GOR-30", 100)] }), makeExport("B", {}, { fg: [fgResult("GOR-30", 100)] }))).toEqual([]);
+        const gaps = compareExports(makeExport("A", {}, { fg: [fgResult("GOR-30", 100, 2)] }), makeExport("B", {}, { fg: [fgResult("GOR-30", 100, 1)] }));
+        expect(gaps.map((gap) => gap.kind).sort()).toEqual(["missing_in_a", "missing_in_b"]);
+    });
+
+    test("bom_need: equal gives no GAP; a changed monthly need is one GAP", () => {
+        expect(compareExports(makeExport("A", {}, { rm: [rmResult("RM-001", 3, 5)] }), makeExport("B", {}, { rm: [rmResult("RM-001", 3, 5)] }))).toEqual([]);
+        const gaps = compareExports(makeExport("A", {}, { rm: [rmResult("RM-001", 3, 5, 3)] }), makeExport("B", {}, { rm: [rmResult("RM-001", 4, 5, 3)] }));
+        expect(gaps).toHaveLength(1);
+        expect(gaps[0]).toMatchObject({ group: "bom_need", sku: "RM-001", period: "2027-01", field: "effective_need", a: "3", b: "4" });
+    });
+
+    test("rm_recommendation: equal gives no GAP; a changed recommendation is one GAP without a month", () => {
+        expect(compareExports(makeExport("A", {}, { rm: [rmResult("RM-001", 3, 5)] }), makeExport("B", {}, { rm: [rmResult("RM-001", 3, 5)] }))).toEqual([]);
+        const gaps = compareExports(makeExport("A", {}, { rm: [rmResult("RM-001", 3, 5)] }), makeExport("B", {}, { rm: [rmResult("RM-001", 3, 6)] }));
+        expect(gaps).toHaveLength(1);
+        expect(gaps[0]).toMatchObject({ group: "rm_recommendation", sku: "RM-001", period: null, field: "recommendation_quantity", a: "5", b: "6" });
+    });
+
+    test("a result SKU only on one side is a GAP", () => {
+        const gaps = compareExports(makeExport("A", {}, { rm: [rmResult("RM-001", 3, 5)] }), makeExport("B"));
+        expect(gaps.some((gap) => gap.group === "rm_recommendation" && gap.kind === "missing_in_b")).toBe(true);
+        expect(gaps.some((gap) => gap.group === "bom_need" && gap.kind === "missing_in_b")).toBe(true);
+    });
+
+    test("results compare after rounding to two decimals", () => {
+        const a = makeExport("A", {}, { rm: [rmResult("RM-001", 3.001, 5, 3)] });
+        expect(compareExports(a, makeExport("B", {}, { rm: [rmResult("RM-001", 3.004, 5, 3)] }))).toEqual([]);
+        expect(compareExports(a, makeExport("B", {}, { rm: [rmResult("RM-001", 3.02, 5, 3)] }))).toHaveLength(1);
+    });
+});
+
+describe("SKU mapping (ID5)", () => {
+    test("a renamed SKU on side A joins its new SKU on side B", () => {
+        const a = makeExport("A", { stock: [{ ...ROWS.stock, sku: "OLD-1" }] }, { fg: [fgResult("OLD-1", 100)] });
+        const b = makeExport("B", { stock: [{ ...ROWS.stock, sku: "NEW-1" }] }, { fg: [fgResult("NEW-1", 100)] });
+        expect(compareExports(a, b)).not.toEqual([]);
+        expect(compareExports(a, b, { skuMap: new Map([["OLD-1", "NEW-1"]]) })).toEqual([]);
+    });
+});
+
+const gap = (overrides: Partial<Gap> = {}): Gap => ({
+    group: "master", sku: "GOR-30", period: null, key: "", field: "status", kind: "changed", a: "FAVOURITE", b: "ACTIVE", ...overrides,
+});
+
+describe("intended differences", () => {
+    test("an intended row removes the GAP it matches and counts its use", () => {
+        const intended = parseIntended(JSON.stringify({ differences: [{ id: "ID4", area: "FG status", rule: { group: "master", field: "status", a: "FAVOURITE", b: "ACTIVE" } }] }), "x.json");
+        const result = applyIntended([gap(), gap({ sku: "GOR-50", b: "DISCONTINUE" })], intended);
+        expect(result.gaps).toHaveLength(1);
+        expect(result.gaps[0]!.sku).toBe("GOR-50");
+        expect(result.applied).toEqual([{ id: "ID4", area: "FG status", count: 1 }]);
+    });
+
+    test("a rule limited to SKUs does not match another SKU", () => {
+        const intended = parseIntended(JSON.stringify({ differences: [{ id: "ID1", area: "paired", rule: { group: "rm_recommendation", skus: ["GOR-30"] } }] }), "x.json");
+        const result = applyIntended([gap({ group: "rm_recommendation", sku: "GOR-50" })], intended);
+        expect(result.gaps).toHaveLength(1);
+    });
+
+    test("self_line matches only a recipe line whose component is its own SKU", () => {
+        const intended = parseIntended(JSON.stringify({ differences: [{ id: "ID6", area: "paired recipe", rule: { group: "recipe_lines", kind: "missing_in_b", self_line: true } }] }), "x.json");
+        const self = gap({ group: "recipe_lines", kind: "missing_in_b", key: "component_sku=GOR-30", field: "(row)", a: "component_sku=GOR-30", b: null });
+        const other = gap({ group: "recipe_lines", kind: "missing_in_b", key: "component_sku=RM-001", field: "(row)", a: "component_sku=RM-001", b: null });
+        expect(applyIntended([self, other], intended).gaps).toEqual([other]);
+    });
+
+    test("a rule without a group is refused, as is a bad file", () => {
+        expect(() => parseIntended(JSON.stringify({ differences: [{ id: "X", area: "x", rule: {} }] }), "x.json")).toThrow(ArgsError);
+        expect(() => parseIntended("not json", "x.json")).toThrow(ArgsError);
+        expect(() => parseIntended(JSON.stringify({ differences: [{ id: "X", area: "x", rule: { group: "master" } }, { id: "X", area: "y", rule: { group: "stock" } }] }), "x.json")).toThrow(ArgsError);
+    });
+
+    test("the default S12 file removes the FAVOURITE to ACTIVE status change and the dropped self line", async () => {
+        const intended = await loadIntendedFiles([]);
+        const self = gap({ group: "recipe_lines", kind: "missing_in_b", sku: "GOR-30", key: "component_sku=GOR-30", field: "(row)", a: "component_sku=GOR-30", b: null });
+        expect(applyIntended([gap(), self], intended).gaps).toEqual([]);
+        expect(applyIntended([gap({ b: "DISCONTINUE" })], intended).gaps).toHaveLength(1);
+    });
+});
+
+describe("GAP report", () => {
+    test("is Markdown with one table row per GAP and escapes pipes", () => {
+        const report = renderGapReport({ gaps: [gap(), gap({ sku: "A|B", group: "fg_forecast", period: "2027-01", field: "final_forecast", a: "100", b: "95" })], applied: [{ id: "ID4", area: "FG status", count: 2 }] });
+        const rows = report.split("\n").filter((line) => line.startsWith("| GAP-"));
+        expect(rows).toHaveLength(2);
+        expect(report).toContain("A\\|B");
+        expect(report).toContain("2027-01");
+        expect(report).toContain("ID4");
+        expect(report).toContain("2 GAP");
+    });
+
+    test("a run without GAP says so", () => {
+        const report = renderGapReport({ gaps: [], applied: [] });
+        expect(report).toContain("0 GAP");
+        expect(report.split("\n").filter((line) => line.startsWith("| GAP-"))).toHaveLength(0);
+    });
+});
+
+describe("compare command", () => {
+    test("parses the flags and rejects a missing file", () => {
+        expect(parseCompareArgs(["compare", "a.json", "b.json", "--intended", "i.json", "--out", "r.md"])).toEqual({
+            aPath: "a.json", bPath: "b.json", intendedPaths: ["i.json"], outPath: "r.md", mappingPath: null,
+        });
+        expect(() => parseCompareArgs(["compare", "a.json", "b.json"])).toThrow(ArgsError);
+        expect(() => parseCompareArgs(["compare", "a.json", "--out", "r.md"])).toThrow(ArgsError);
+    });
+
+    async function run(a: GateExport, b: GateExport): Promise<{ code: number; report: string }> {
+        const dir = await mkdtemp(join(tmpdir(), "item-gate-compare-"));
+        await writeFile(join(dir, "a.json"), JSON.stringify(a));
+        await writeFile(join(dir, "b.json"), JSON.stringify(b));
+        const code = await main(["compare", join(dir, "a.json"), join(dir, "b.json"), "--out", join(dir, "report.md")]);
+        return { code, report: await readFile(join(dir, "report.md"), "utf8") };
+    }
+
+    test("AC31: exits 1 and writes one GAP row when side B holds 95 against 100", async () => {
+        const { code, report } = await run(makeExport("A", {}, { fg: [fgResult("GOR-30", 100)] }), makeExport("B", {}, { fg: [fgResult("GOR-30", 95)] }));
+        expect(code).toBe(1);
+        expect(report).toContain("GOR-30");
+    });
+
+    test("AC30: exits 0 when both sides agree", async () => {
+        const { code } = await run(makeExport("A", { stock: [ROWS.stock] }), makeExport("B", { stock: [ROWS.stock] }));
+        expect(code).toBe(0);
+    });
+});
