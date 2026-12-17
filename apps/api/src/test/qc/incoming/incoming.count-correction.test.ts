@@ -12,7 +12,7 @@ import {
     SYSTEM_ACTOR,
     type QcContext,
 } from "./incoming.fixture.js";
-import { attachSjFile } from "../qc.fixture.js";
+import { attachPackingList } from "../qc.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { openQtyOf, receiveInDirectFlow, seedDirectScenario } from "./incoming.direct.fixture.js";
@@ -30,7 +30,7 @@ const receivedLot = async (ctx: QcContext, sjQty: number, receivedQty: number): 
     const { incoming } = await incomingService.create(createInput(ctx, {
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: sjQty }],
     }), SYSTEM_ACTOR);
-    await attachSjFile(incoming.slug);
+    await attachPackingList(incoming.slug);
     return (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: receivedQty }],
@@ -122,7 +122,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
-        await attachSjFile(created.slug);
+        await attachPackingList(created.slug);
         const received = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [
@@ -175,7 +175,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
         expect(first.replayed).toBe(false);
         expect(retry.replayed).toBe(true);
         expect(await prisma.qCCount.count({ where: { lot: { slug: lotOf(counted).slug } } })).toBe(2);
-        await expect(incomingService.correct(counted.slug, { ...input, count_items: [{ ...input.count_items![0], opened_box_reason: "Alasan lain" }] }, SYSTEM_ACTOR))
+        await expect(incomingService.correct(counted.slug, { ...input, count_items: [{ ...input.count_items![0], over_receipt_reason: "Alasan lain" }] }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         await expect(incomingService.correct(counted.slug, { ...input, count_items: undefined }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });

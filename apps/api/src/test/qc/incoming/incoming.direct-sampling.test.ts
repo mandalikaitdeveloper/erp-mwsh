@@ -4,7 +4,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { fgBalance, receiveInDirectFlow, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
-import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
+import { countBody, countedAs, countItem, NO_WEIGHT } from "./incoming.count-body.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { giveRmUnit, PLAN_UNIT_PREFIX, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
 
@@ -38,7 +38,7 @@ const countedDirectLot = async (): Promise<Scenario> => {
     await prisma.qCIncomingItem.updateMany({ where: { incoming_id: await incomingIdOf(s), rm_id: s.po.rm_ids[0]! }, data: { uom_snapshot: "PCS" } });
     await receiveInDirectFlow(s, [{ index: 0, qty: 60 }]);
     const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
-    await incomingService.recordCounts(s.incoming.slug, countBody(incoming, [countItem(await lotOf(s), countedAs(58, "Selisih hitung"))]), SYSTEM_ACTOR);
+    await incomingService.recordCounts(s.incoming.slug, countBody(incoming, [countItem(await lotOf(s), { ...countedAs(58, "Selisih hitung"), ...NO_WEIGHT })]), SYSTEM_ACTOR);
     return s;
 };
 

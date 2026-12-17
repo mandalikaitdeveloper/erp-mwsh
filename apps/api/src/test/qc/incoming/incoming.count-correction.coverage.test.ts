@@ -127,7 +127,7 @@ describe("Koreksi Hitung with a replacement on a COUNT incoming (BR12)", () => {
         const settled = await stateOf(po, incomingSlug);
 
         expect([first.replayed, retry.replayed]).toEqual([false, true]);
-        await expect(incomingService.correct(incomingSlug, { ...input, count_items: [{ ...input.count_items![0], opened_box_reason: "Alasan lain" }] }, SYSTEM_ACTOR))
+        await expect(incomingService.correct(incomingSlug, { ...input, count_items: [{ ...input.count_items![0], over_receipt_reason: "Alasan lain" }] }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         expect(await stateOf(po, incomingSlug)).toEqual(settled);
         expect((await incomingOf(incomingSlug)).items![0]!.lots[0]!.counts).toHaveLength(2);

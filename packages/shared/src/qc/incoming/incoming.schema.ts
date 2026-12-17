@@ -81,7 +81,8 @@ export const QCLotReferenceSchema = z.object({
   incoming_number: z.string(),
   po_slug: z.string(),
   po_number: z.string().nullable(),
-  sj_number: z.string(),
+  // Null when the goods came without a Surat Jalan number (final-decision BR24).
+  sj_number: z.string().nullable(),
   rm: QCRawMaterialReferenceSchema,
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for a lot of an old arrival; a new arrival takes the destination of its shipment (shipment-arrival).
@@ -295,11 +296,11 @@ export const QC_ARRIVAL_MAX_FILES = 5;
 export const QC_ARRIVAL_MAX_PACKING_LIST_FILES = QC_ARRIVAL_MAX_FILES;
 export const QC_ARRIVAL_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 
-// Multipart part names of the receive command (arrival-document api.md): part `payload` holds the JSON text and
-// `sj_files` holds up to QC_INCOMING_RECEIVE_MAX_SJ_FILES Surat Jalan files. The route and the service enforce the counts.
+// Multipart part names of the receive command (arrival-document api.md): part `payload` holds the JSON text, and `sj_files` and
+// `packing_list_files` hold the new files. The limits above apply to both together. The route and the service enforce the counts.
 export const QC_INCOMING_RECEIVE_PAYLOAD_FIELD = "payload";
 export const QC_INCOMING_RECEIVE_SJ_FILES_FIELD = "sj_files";
-export const QC_INCOMING_RECEIVE_MAX_SJ_FILES = QC_ARRIVAL_MAX_FILES;
+export const QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD = "packing_list_files";
 
 // ─── Response ────────────────────────────────────────────────────────────────
 // The stored lines of a count from boxes, with the values that count-calculation.ts derives from them (lot-inspection BR13).

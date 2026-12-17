@@ -4,7 +4,7 @@ import { loadSupplierCoverage } from "../../../modules/application/purchase/inte
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { attachSjFile } from "../qc.fixture.js";
+import { attachPackingList } from "../qc.fixture.js";
 import {
     balanceOf,
     cleanupQcIncoming,
@@ -32,7 +32,7 @@ const receivedLot = async (ctx: QcContext, sjQty: number, receivedQty: number, r
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: sjQty }],
         ...(sjDate !== undefined && { sj_date: sjDate }),
     }), SYSTEM_ACTOR);
-    await attachSjFile(incoming.slug);
+    await attachPackingList(incoming.slug);
     return (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: receivedOn,
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: receivedQty }],
@@ -113,7 +113,7 @@ describe("QC count (QC-05, QC-06, QC-07)", () => {
             ...createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 2 }] }),
             expected_po_version: counted.po.version,
         }, SYSTEM_ACTOR);
-        await attachSjFile(followUp.slug);
+        await attachPackingList(followUp.slug);
         expect(followUp.items?.[0]?.allocated_qty).toBe(2);
         const { incoming: done } = await incomingService.receive(followUp.slug, {
             expected_version: 1, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -171,7 +171,7 @@ describe("QC count (QC-05, QC-06, QC-07)", () => {
         expect(retry.replayed).toBe(true);
         expect(await prisma.qCCount.count({ where: { lot: { slug: lotOf(received).slug } } })).toBe(1);
         expect(lotOf(retry.incoming).version).toBe(lotOf(first.incoming).version);
-        await expect(incomingService.recordCounts(received.slug, { ...input, count_items: [{ ...input.count_items[0], opened_box_reason: "Alasan lain" }] }, SYSTEM_ACTOR))
+        await expect(incomingService.recordCounts(received.slug, { ...input, count_items: [{ ...input.count_items[0], over_receipt_reason: "Alasan lain" }] }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
         await expect(incomingService.recordCounts(received.slug, countInput(first.incoming, MATCHES_SJ, { expected_lot_version: 1 }), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
@@ -279,7 +279,7 @@ describe("COUNT correction that reverses a negative count (Q12R CR-3)", () => {
             ...createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: followUp }] }),
             expected_po_version: counted.po.version,
         }, SYSTEM_ACTOR);
-        await attachSjFile(next.slug);
+        await attachPackingList(next.slug);
         const { incoming: delivered } = await incomingService.receive(next.slug, {
             expected_version: 1, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: followUp }],
@@ -315,7 +315,7 @@ describe("QC corrections on a lot that a RECEIVE correction cancelled (Q12R code
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: slugA, sj_qty: 100 }, { po_item_slug: slugB, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
-        await attachSjFile(created.slug);
+        await attachPackingList(created.slug);
         let current = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: slugA, received_qty: 100 }, { po_item_slug: slugB, received_qty: 100 }],
@@ -446,7 +446,7 @@ describe("the reference of a count is Jumlah diterima (lot-inspection BR6)", () 
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
-        await attachSjFile(created.slug);
+        await attachPackingList(created.slug);
         let current = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [

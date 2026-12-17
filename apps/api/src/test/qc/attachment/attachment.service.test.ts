@@ -5,7 +5,7 @@ import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { cleanupQcIncoming, createArrivalWithFile, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupQcIncoming, createArrivalWithFile, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -44,7 +44,7 @@ const seedLot = async (input: Parameters<typeof seedCountedLot>[0]) => {
 /** An arrival that still waits for the receive (status AWAITING_RECEIPT) with the one Surat Jalan file of its create. */
 const seedAwaiting = async () => {
     const ctx = await seedQcContext({ ordered: [100] });
-    const { incoming } = await createArrivalWithFile(ctx);
+    const { incoming } = await createArrivalWithFile(ctx, { files: { sj_files: [pdfFile("sj.pdf")] } });
     putSpy.mockClear();
     deleteSpy.mockClear();
     return { ctx, slug: incoming.slug, version: incoming.version, initialSj: incoming.attachments![0]!.slug };

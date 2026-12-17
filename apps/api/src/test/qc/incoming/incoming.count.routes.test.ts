@@ -28,10 +28,10 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         const noCount = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingReceive, ...LOCAL_PURCHASE_KEYS]);
         expect((await send(noCount, "POST", countPath, request)).status).toBe(403);
         expect((await send(tokens.local, "POST", countPath, { ...request, count_items: [{ ...request.count_items[0], opened_box_count: undefined }] })).status).toBe(422);
-        // 0 of 1 box opened is below the minimum, so the box reason is the field that the service asks for.
-        const noReason = await send(tokens.local, "POST", countPath, { ...request, count_items: [{ ...request.count_items[0], opened_box_reason: undefined }] });
-        expect(noReason.status).toBe(422);
-        expect(await noReason.json()).toMatchObject({ code: "VALIDATION_ERROR", details: [{ path: ["count_items", 0, "opened_box_reason"] }] });
+        // 0 of 1 box opened is below the formula.
+        const tooFew = await send(tokens.local, "POST", countPath, { ...request, count_items: [{ ...request.count_items[0], opened_box_count: 0, weights: [] }] });
+        expect(tooFew.status).toBe(422);
+        expect(await tooFew.json()).toMatchObject({ code: "VALIDATION_ERROR", details: [{ path: ["count_items", 0, "opened_box_count"] }] });
         const counted = await send(tokens.local, "POST", countPath, request);
         expect(counted.status).toBe(201);
         const countedBody = (await counted.json()) as { data: ResponseQCIncomingDTO };
@@ -80,7 +80,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(correctedBody.data.items![0]!.lots[0]).toMatchObject({ accepted_qty: 99 });
         expect(correctedBody.data.items![0]!.lots[0]!.counts).toHaveLength(2);
         expect((await send(tokens.local, "POST", path, body)).status).toBe(200);
-        const conflict = await send(tokens.local, "POST", path, { ...body, count_items: [{ ...body.count_items[0], opened_box_reason: "Alasan lain" }] });
+        const conflict = await send(tokens.local, "POST", path, { ...body, count_items: [{ ...body.count_items[0], over_receipt_reason: "Alasan lain" }] });
         expect(conflict.status).toBe(409);
         expect(await conflict.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     });
@@ -143,7 +143,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(body.data.items![0]!.lots[0]!.counts[0]).toMatchObject({ delta_qty: 0, reason: null });
     });
 
-    test("AC9, BR8: findings for 3 of 2 opened boxes give 422 at the opened boxes; 2 of 2 are counted", async () => {
+    test("AC9, BR8: findings for 4 of 3 opened boxes give 422 at the opened boxes; 2 of 3 are counted", async () => {
         const received = await receivedIncoming(ctx, tokens.local);
         const lot = received.items![0]!.lots[0]!;
         // A typed finding needs a lot that is not weighed (BR16).
@@ -152,11 +152,11 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
             ...countBody(received, [countItem(lot, countedAs(100))]),
             count_items: [{
                 lot_slug: lot.slug, expected_lot_version: lot.version, outcome: "RELEASED", box_lines: [{ box_content_qty: 25, box_count: 4, has_remainder_box: false }],
-                opened_box_count: 2, opened_box_reason: "Forklift rusak", findings: [{ line_position: 1, box_count, content_qty: 24 }],
+                opened_box_count: 3, findings: [{ line_position: 1, box_count, content_qty: 24 }],
             }],
         });
 
-        const refused = await send(tokens.local, "POST", `${BASE}/${received.slug}/counts`, withFindings(3));
+        const refused = await send(tokens.local, "POST", `${BASE}/${received.slug}/counts`, withFindings(4));
         expect(refused.status).toBe(422);
         expect(((await refused.json()) as { details: Array<{ path: unknown }> }).details.map((issue) => issue.path)).toEqual([["count_items", 0, "opened_box_count"]]);
         expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(0);
@@ -176,6 +176,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
             ["Sesuai SJ", [{ ...valid, matches_sj: true }]],
             ["typed difference", [{ ...valid, difference_qty: 0 }]],
             ["typed reason of a difference", [{ ...valid, reason: "Kurang 2" }]],
+            ["typed reason of too few opened boxes", [{ ...valid, opened_box_reason: "Forklift rusak" }]],
             ["typed minimum", [{ ...valid, minimum_opened_box_count: 0 }]],
             ["normal boxes", [{ ...valid, box_lines: [{ ...line, normal_box_count: 4 }] }]],
             ["contents of the box sisa", [{ ...valid, box_lines: [{ ...line, remainder_qty: 5 }] }]],

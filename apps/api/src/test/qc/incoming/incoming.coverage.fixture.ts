@@ -100,7 +100,11 @@ export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: strin
     }, SYSTEM_ACTOR)).incoming;
 };
 
-export const countInputOf = (current: IncomingView, row: CountRow) => countBody(current, [countItem(current.items![0]!.lots[0]!, row)]);
+/** The row takes the unit of the item, so a KG lot gets its weight. */
+export const countInputOf = (current: IncomingView, row: CountRow) => {
+    const item = current.items![0]!;
+    return countBody(current, [countItem(item.lots[0]!, { unit: item.rm.uom ?? "", ...row })]);
+};
 
 export const countLot = async (incomingSlug: string, row: CountRow): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);

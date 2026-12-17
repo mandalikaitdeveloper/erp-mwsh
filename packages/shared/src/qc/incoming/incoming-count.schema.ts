@@ -52,8 +52,6 @@ export const QCCountItemFieldsSchema = z.strictObject({
     .number({ error: "Jumlah box dibuka wajib diisi" })
     .int("Jumlah box dibuka harus bilangan bulat")
     .min(0, "Jumlah box dibuka minimal 0"),
-  // Required below the minimum number of opened boxes (BR10). The server knows the minimum.
-  opened_box_reason: CountReasonSchema.optional(),
   findings: z.array(QCCountBoxFindingInputSchema).max(QC_COUNT_MAX_FINDINGS, "Maksimal 500 temuan").optional(),
   weights: z.array(QCCountBoxWeightInputSchema).max(QC_COUNT_MAX_WEIGHTS, "Maksimal 500 berat bersih").optional(),
   // A surplus above the PO remainder needs it (BR24).

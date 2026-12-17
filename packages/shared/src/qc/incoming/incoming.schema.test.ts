@@ -22,7 +22,7 @@ import {
   QC_ARRIVAL_MAX_FILES,
   QC_ARRIVAL_MAX_PACKING_LIST_FILES,
   QC_ARRIVAL_MAX_TOTAL_BYTES,
-  QC_INCOMING_RECEIVE_MAX_SJ_FILES,
+  QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD,
   QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   QCIncomingItemInputSchema,
@@ -392,7 +392,7 @@ describe("receive multipart parts (arrival-document api.md)", () => {
   test("names the payload and SJ file parts and caps SJ files at 5", () => {
     expect(QC_INCOMING_RECEIVE_PAYLOAD_FIELD).toBe("payload");
     expect(QC_INCOMING_RECEIVE_SJ_FILES_FIELD).toBe("sj_files");
-    expect(QC_INCOMING_RECEIVE_MAX_SJ_FILES).toBe(5);
+    expect(QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD).toBe("packing_list_files");
   });
 });
 

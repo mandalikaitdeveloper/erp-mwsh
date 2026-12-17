@@ -136,7 +136,6 @@ async function createCount(
     { lines, summary }: { lines: readonly CountBoxLine[]; summary: CountSummary },
     posting: { outcome: QCCountOutcome; delta: Prisma.Decimal; groupId: string | null; baNumber?: string },
 ): Promise<string> {
-    const isBelowMinimum = item.opened_box_count < summary.minimum_opened_box_count;
     const { id } = await tx.qCCount.create({
         data: {
             slug: `qcc-${crypto.randomUUID()}`,
@@ -152,7 +151,6 @@ async function createCount(
             ba_number: posting.baNumber ?? null,
             opened_box_count: item.opened_box_count,
             minimum_opened_box_count: summary.minimum_opened_box_count,
-            opened_box_reason: isBelowMinimum ? item.opened_box_reason!.trim() : null,
             posting_group_id: posting.groupId,
             occurred_on: occurredOn.date,
             created_by: actor.email,

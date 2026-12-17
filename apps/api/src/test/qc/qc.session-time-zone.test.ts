@@ -10,7 +10,7 @@ import { TEST_STAFF_ID } from "../setup.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "./qc-flow.fixture.js";
 import { recordSplit, splitBody } from "./incoming/incoming.split-decision.fixture.js";
-import { attachSjFile } from "./qc.fixture.js";
+import { attachPackingList } from "./qc.fixture.js";
 
 // UIT D1: every QC raw write must store UTC in the timestamp columns that Prisma reads as UTC, whatever the session time zone is.
 // Each service transaction starts with SET LOCAL TIME ZONE 'Asia/Jakarta', so the result does not depend on the server default.
@@ -57,7 +57,7 @@ describe("QC raw writes in a non-UTC session time zone (UIT D1)", () => {
     test("Incoming receive stores UTC in qc_incoming_items.updated_at", async () => {
         const ctx = await seedQcContext({ ordered: [10] });
         const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
-        await attachSjFile(incoming.slug);
+        await attachPackingList(incoming.slug);
         const startedAt = Date.now();
         await incomingService.receive(incoming.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),

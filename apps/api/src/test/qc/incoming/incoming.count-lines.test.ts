@@ -143,24 +143,16 @@ describe("the server computes the quantity from the boxes (BR1-BR8, S10)", () =>
     });
 });
 
-describe("the number of opened boxes (BR9, BR10)", () => {
-    test("AC11, AB6: 16 of 240 boxes without a reason gives 422; with a reason the count keeps 16 of 17", async () => {
+describe("the number of opened boxes (BR9, final-decision BR1)", () => {
+    test("AC30, AB10: 16 of 240 boxes gives 422 and stores nothing; 17 and more are stored without a reason", async () => {
         const { po, slug } = await receivedLotOf({ received: 7200 });
         const before = await stateOf(po, slug);
 
-        await expect(count(slug, { box_lines: [line(240, 30)], opened_box_count: 16 })).rejects.toMatchObject(fieldIssue("opened_box_reason"));
+        await expect(count(slug, { box_lines: [line(240, 30)], opened_box_count: 16 })).rejects.toMatchObject(fieldIssue("opened_box_count"));
         expect(await stateOf(po, slug)).toEqual(before);
 
-        await count(slug, { box_lines: [line(240, 30)], opened_box_count: 16, opened_box_reason: "Forklift rusak" });
-        expect(await storedCount(slug)).toMatchObject({ opened: 16, minimum: 17, opened_reason: "Forklift rusak" });
-    });
-
-    test("a reason that the minimum does not need is not stored", async () => {
-        const { slug } = await receivedLotOf({ received: 7200 });
-
-        await count(slug, { box_lines: [line(240, 30)], opened_box_count: 17, opened_box_reason: "Forklift rusak" });
-
-        expect(await storedCount(slug)).toMatchObject({ opened: 17, opened_reason: null });
+        await count(slug, { box_lines: [line(240, 30)], opened_box_count: 17 });
+        expect(await storedCount(slug)).toMatchObject({ opened: 17, minimum: 17, opened_reason: null });
     });
 });
 
@@ -193,7 +185,7 @@ describe("a lot in KG is weighed (BR16-BR19)", () => {
         const kilos = await receivedLotOf({ received: 500, unit: "kg" });
 
         await expect(count(pieces.slug, weighed(25))).rejects.toMatchObject(fieldIssue("weights"));
-        await expect(count(kilos.slug, { box_lines: [line(20, 25)], opened_box_count: 0, opened_box_reason: "Timbangan rusak", findings: [finding(24)] }))
+        await expect(count(kilos.slug, { box_lines: [line(20, 25)], opened_box_count: 6, weights: Array.from({ length: 6 }, () => weight(25)), findings: [finding(24)] }))
             .rejects.toMatchObject(fieldIssue("findings"));
         await expect(count(kilos.slug, { box_lines: [line(20, 25)], opened_box_count: 6 })).rejects.toMatchObject(fieldIssue("weights"));
         expect((await stateOf(kilos.po, kilos.slug)).counts).toBe(0);
@@ -367,10 +359,10 @@ describe("the count in the detail (BR12, BR13, BR24, BR43)", () => {
     test("AC13: a missing box has a note without a finding; a surplus shows its reason", async () => {
         const short = await receivedLotOf({ received: 9000 });
         const over = await receivedLotOf({ received: 9000 });
-        await count(short.slug, { box_lines: [line(299, 30)], opened_box_count: 16, opened_box_reason: "Forklift rusak" });
+        await count(short.slug, { box_lines: [line(299, 30)], opened_box_count: 19 });
         await count(over.slug, { box_lines: [line(301, 30)], opened_box_count: 19, over_receipt_reason: "Supplier mengirim lebih" });
 
-        expect((await lotOf(short.slug)).counts[0]).toMatchObject({ note: "1 box kurang (\u221230)", opened_box_count: 16, minimum_opened_box_count: 19, opened_box_reason: "Forklift rusak" });
+        expect((await lotOf(short.slug)).counts[0]).toMatchObject({ note: "1 box kurang (\u221230)", opened_box_count: 19, minimum_opened_box_count: 19, opened_box_reason: null });
         expect((await lotOf(over.slug)).counts[0]).toMatchObject({ note: "1 box lebih (+30)", over_receipt_reason: "Supplier mengirim lebih" });
     });
 

@@ -25,7 +25,7 @@ describe("RequestQCIncomingCountSchema", () => {
   test("accepts the weights of a KG lot, the reasons, and the confirmation", () => {
     expect(pathsOf(body({
       ...item, box_lines: [line(25, 1, true)], opened_box_count: 1, weights: [weight(9.9, true)],
-      opened_box_reason: "Forklift rusak", over_receipt_reason: "Bonus supplier", confirm_over_tolerance: true,
+      over_receipt_reason: "Bonus supplier", confirm_over_tolerance: true,
     }))).toEqual([]);
   });
 
@@ -101,8 +101,8 @@ describe("RequestQCIncomingCountSchema", () => {
   test("bounds the decimals and the reasons", () => {
     expect(pathsOf(body({ ...item, box_lines: [line(30.001, 300)] }))).toEqual(["count_items.0.box_lines.0.box_content_qty"]);
     expect(pathsOf(body({ ...item, box_lines: [line(30, 300.5)] }))).toEqual(["count_items.0.box_lines.0.box_count"]);
-    expect(pathsOf(body({ ...item, opened_box_reason: " " }))).toEqual(["count_items.0.opened_box_reason"]);
-    expect(pathsOf(body({ ...item, opened_box_reason: "x".repeat(501) }))).toEqual(["count_items.0.opened_box_reason"]);
+    expect(pathsOf(body({ ...item, over_receipt_reason: " " }))).toEqual(["count_items.0.over_receipt_reason"]);
+    expect(pathsOf(body({ ...item, over_receipt_reason: "x".repeat(501) }))).toEqual(["count_items.0.over_receipt_reason"]);
     expect(pathsOf(body({ ...item, over_receipt_reason: "a\u0000b" }))).toEqual(["count_items.0.over_receipt_reason"]);
   });
 });

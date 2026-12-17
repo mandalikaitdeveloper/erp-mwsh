@@ -28,9 +28,8 @@ export const quantityMismatch = (message: string) => new BadRequestError(message
 export const downstreamExists = (message: string) => new BadRequestError(message, "QC_DOWNSTREAM_EXISTS");
 export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukupi") => new BadRequestError(message, "STOCK_INSUFFICIENT");
 export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
-// Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
+// The file guard of a received Incoming (arrival-sj-document BR7).
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
-export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
 // Arrival document (BR1, BR5): one file of type Surat Jalan or Packing List must stay on an arrival before the receive.
 export const arrivalDocumentRequired = (message = "Lampirkan minimal 1 file Surat Jalan atau Packing List") =>
     new BadRequestError(message, "QC_ARRIVAL_DOCUMENT_REQUIRED");
@@ -415,18 +414,6 @@ export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly strin
     return lockLots(tx, unique);
 }
 
-/**
- * SJ number and date of an incoming past the receive. The CHECK qc_incomings_sj_after_receipt_check refuses
- * a NULL here (data.md I1), so a NULL means a broken invariant: throw a plain Error. errorHandler logs it once
- * and answers the generic 500, so no internal text reaches the client (BE-SEC-02).
- */
-export const receivedSjOf = (incoming: { sj_number: string | null; sj_date: Date | null }): { sj_number: string; sj_date: Date } => {
-    if (incoming.sj_number === null || incoming.sj_date === null) {
-        throw new Error("QC_SJ_DATA_MISSING: received incoming has no SJ number or SJ date");
-    }
-    return { sj_number: incoming.sj_number, sj_date: incoming.sj_date };
-};
-
 // ─── Lot reference for issue responses ──────────────────────────
 export const lotReferenceSelect = {
     id: true,
@@ -436,7 +423,7 @@ export const lotReferenceSelect = {
     version: true,
     incoming: {
         select: {
-            slug: true, incoming_number: true, sj_number: true, sj_date: true, destination_kind: true,
+            slug: true, incoming_number: true, sj_number: true, destination_kind: true,
             qc_warehouse: { select: { slug: true, name: true } },
             destination_warehouse: { select: { slug: true, name: true } },
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
@@ -460,7 +447,7 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
     incoming_number: lot.incoming.incoming_number,
     po_slug: lot.incoming.po.slug,
     po_number: lot.incoming.po.po_number,
-    sj_number: receivedSjOf(lot.incoming).sj_number,
+    sj_number: lot.incoming.sj_number,
     rm: {
         slug: lot.incoming_item.po_item.rm.slug,
         code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.barcode,

@@ -9,7 +9,6 @@ export type CountBoxWeightInput = { line_position: number; weight_qty: number; i
 export type CountBoxEntry = {
   box_lines: readonly CountBoxLineInput[];
   opened_box_count: number;
-  opened_box_reason?: string | null | undefined;
   findings?: readonly CountBoxFindingInput[] | undefined;
   weights?: readonly CountBoxWeightInput[] | undefined;
 };
@@ -81,6 +80,14 @@ export function minimumOpenedBoxes(totalBoxCount: number): number {
   let root = Math.floor(Math.sqrt(totalBoxCount));
   while (root * root < totalBoxCount) root += 1;
   return Math.min(root + 1, totalBoxCount);
+}
+
+/**
+ * "Jumlah box dibuka" of a count (final-decision BR1): the minimum, or the boxes with other contents when QC found more of them.
+ * QC does not type it.
+ */
+export function openedBoxes(totalBoxCount: number, findingBoxCount: number): number {
+  return Math.min(Math.max(minimumOpenedBoxes(totalBoxCount), findingBoxCount), totalBoxCount);
 }
 
 /**
@@ -220,16 +227,14 @@ function boxNotes(lines: readonly CountBoxLine[], received: bigint, expected: bi
 }
 
 /**
- * The box rules that need the lot or a calculation: the minimum of opened boxes (BR10), the unit (BR16), and the box sisa
+ * The box rules that need the lot or a calculation: the minimum of opened boxes (final-decision BR1), the unit (BR16), and the box sisa
  * (BR5). The request schema checks the rules that the entry alone can break. Paths start at the count item.
  */
 export function findCountBoxIssues(entry: CountBoxEntry, lot: { unit: string | null; received_qty: number }): CountBoxIssue[] {
   const issues: CountBoxIssue[] = [];
   const weights = entry.weights ?? [];
   const minimum = minimumOpenedBoxes(entry.box_lines.reduce((sum, line) => sum + line.box_count, 0));
-  if (entry.opened_box_count < minimum && !entry.opened_box_reason?.trim()) {
-    issues.push({ path: ["opened_box_reason"], message: `Alasan wajib diisi: box dibuka kurang dari minimal ${minimum} box` });
-  }
+  if (entry.opened_box_count < minimum) issues.push({ path: ["opened_box_count"], message: `Minimal ${minimum} box dibuka` });
   if (isWeighedCountUnit(lot.unit)) {
     if ((entry.findings ?? []).length > 0) issues.push({ path: ["findings"], message: "Lot dengan satuan KG memakai berat bersih per box, bukan temuan" });
     if (weights.length !== entry.opened_box_count) issues.push({ path: ["weights"], message: "Berat bersih wajib diisi untuk setiap box yang dibuka" });

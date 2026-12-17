@@ -4,7 +4,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
-import { attachSjFile } from "../qc.fixture.js";
+import { attachPackingList } from "../qc.fixture.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
 import { auth, BASE, legacyIncoming, receivedIncoming, receiveForm, routeTokens, send, sendReceive, SJ_FIELDS, token } from "./incoming.routes.fixture.js";
 
@@ -168,7 +168,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
 
     test("AC11: an Incoming with a stored SJ-01 file and SJ date 2026-12-08 receives with the same SJ data and no new file (BR4)", async () => {
         const created = await legacyIncoming(createInput(ctx, { sj_number: "SJ-01", sj_date: "2026-12-08" }));
-        await attachSjFile(created.data.slug);
+        await attachPackingList(created.data.slug);
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: "2026-12-08",
@@ -184,7 +184,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
         expect(stored).toEqual({ sj_number: "SJ-01", status: "QUANTITY_CHECK" });
     });
 
-    test("AB2: a receive without the SJ fields answers 422, and SJ fields without an SJ file answer 400 QC_SJ_DOCUMENT_REQUIRED and keep AWAITING_RECEIPT", async () => {
+    test("AC32, AC33: a receive without a Packing List answers 400 QC_PACKING_LIST_REQUIRED; with one and no SJ fields it answers 201", async () => {
         const created = await legacyIncoming(createInput(ctx));
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
@@ -192,13 +192,13 @@ describe("POST /qc/incoming/:slug/receive", () => {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
         };
 
-        expect((await sendReceive(tokens.local, path, { ...payload, sj_number: undefined, sj_date: undefined })).status).toBe(422);
         const noFile = await sendReceive(tokens.local, path, payload, []);
-
         expect(noFile.status).toBe(400);
-        expect((await noFile.json() as { code?: string }).code).toBe("QC_SJ_DOCUMENT_REQUIRED");
+        expect(await noFile.json()).toMatchObject({ code: "QC_PACKING_LIST_REQUIRED", details: [{ path: ["packing_list_files"] }] });
         const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: created.data.slug }, select: { status: true } });
         expect(stored.status).toBe("AWAITING_RECEIPT");
+
+        expect((await sendReceive(tokens.local, path, { ...payload, sj_number: undefined, sj_date: undefined })).status).toBe(201);
     });
 
     test("AB4: a receive by an actor without the PO category receive grant answers 403 and stores no file", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   boxLinesQuantity, findCountBoxIssues,
-  findCountOutcomeIssue, isAboveTolerance, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, remainderBoxContent,
+  findCountOutcomeIssue, isAboveTolerance, isWeighedCountUnit, minimumOpenedBoxes, openedBoxes, needsSurplusReason, remainderBoxContent,
   resolveCountBoxLines, summarizeCountBoxes, surplusRemainder, tolerableDeficiency, toleranceLimit, type CountBoxEntry,
 } from "./count-calculation.js";
 
@@ -159,16 +159,22 @@ describe("weighed boxes (BR16 to BR21)", () => {
   });
 });
 
+describe("openedBoxes (final-decision BR1)", () => {
+  test.each([
+    ["the formula", 21, 0, 6], ["fewer differing boxes than the formula", 21, 5, 6], ["more differing boxes than the formula", 21, 8, 8],
+    ["never more than the boxes", 21, 30, 21], ["one box", 1, 0, 1], ["no box", 0, 0, 0],
+  ])("%s", (_name, total, findings, expected) => {
+    expect(openedBoxes(total, findings)).toBe(expected);
+  });
+});
+
 describe("findCountBoxIssues", () => {
   const pcs = { unit: "PCS", received_qty: 1_800 };
   const pathsOf = (entry: CountBoxEntry, lot: Parameters<typeof findCountBoxIssues>[1]) => findCountBoxIssues(entry, lot).map((issue) => issue.path.join("."));
 
-  test("BR10: fewer opened boxes than the minimum need a reason that is not blank", () => {
+  test("final-decision BR1: fewer opened boxes than the minimum are refused", () => {
     expect(pathsOf({ box_lines: [line(30, 60)], opened_box_count: 9 }, pcs)).toEqual([]);
-    for (const opened_box_reason of [undefined, null, "  "]) {
-      expect(pathsOf({ box_lines: [line(30, 60)], opened_box_count: 8, opened_box_reason }, pcs)).toEqual(["opened_box_reason"]);
-    }
-    expect(pathsOf({ box_lines: [line(30, 60)], opened_box_count: 0, opened_box_reason: "Forklift rusak" }, pcs)).toEqual([]);
+    expect(findCountBoxIssues({ box_lines: [line(30, 60)], opened_box_count: 8 }, pcs)).toEqual([{ path: ["opened_box_count"], message: "Minimal 9 box dibuka" }]);
   });
 
   test("BR5: no box sisa when Jumlah diterima divides evenly", () => {

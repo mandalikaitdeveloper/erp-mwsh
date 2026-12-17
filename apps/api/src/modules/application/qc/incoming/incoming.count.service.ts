@@ -40,7 +40,6 @@ export const countItemHash = (item: CountItemInput) => ({
     expected_lot_version: item.expected_lot_version,
     box_lines: item.box_lines.map((line) => ({ ...line, box_content_qty: decimalText(line.box_content_qty) })),
     opened_box_count: item.opened_box_count,
-    opened_box_reason: item.opened_box_reason?.trim() || null,
     findings: (item.findings ?? []).map((finding) => ({ ...finding, content_qty: decimalText(finding.content_qty) })),
     weights: (item.weights ?? []).map((weight) => ({ ...weight, weight_qty: decimalText(weight.weight_qty) })),
     over_receipt_reason: item.over_receipt_reason?.trim() || null,

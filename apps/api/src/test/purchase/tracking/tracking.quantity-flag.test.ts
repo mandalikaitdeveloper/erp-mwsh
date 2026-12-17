@@ -10,7 +10,7 @@ import {
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { countBody, countedAs, countItem } from "../../qc/incoming/incoming.count-body.fixture.js";
+import { countBody, countedAs, countItem, NO_WEIGHT } from "../../qc/incoming/incoming.count-body.fixture.js";
 import { arriveDirect, cleanupCoverage, countLot, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import { TRACKING_PERMS, TRACKING_READER, day, seedShipment, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
@@ -176,7 +176,7 @@ describe("Count result of a shipment (BR32)", () => {
 
         expect(result).toMatchObject({ received_qty: 1800, counted_qty: 1860, difference_qty: 60 });
         expect(result?.lots).toEqual([
-            { lot_code: expect.any(String), note: expect.any(String), opened_box_reason: "Box tidak dibuka", over_receipt_reason: REASON },
+            { lot_code: expect.any(String), note: expect.any(String), opened_box_reason: null, over_receipt_reason: REASON },
         ]);
     });
 
@@ -187,7 +187,7 @@ describe("Count result of a shipment (BR32)", () => {
         for (const outcome of ["RECHECK", "HOLD"] as const) {
             const view = await incomingOf(incoming);
             const lot = view.items![0]!.lots[0]!;
-            await incomingService.recordCounts(incoming, countBody(view, [{ ...countItem(lot, countedAs(1760)), outcome }]), SYSTEM_ACTOR);
+            await incomingService.recordCounts(incoming, countBody(view, [{ ...countItem(lot, { ...countedAs(1760), ...NO_WEIGHT }), outcome }]), SYSTEM_ACTOR);
             expect((await resultsOf(po)).get(1800)).toEqual({ received_qty: 1800, counted_qty: null, difference_qty: null, lots: [] });
         }
     });
@@ -200,7 +200,7 @@ describe("Count result of a shipment (BR32)", () => {
 
         await incomingService.correct(incoming, {
             expected_version: counted.version, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(),
-            correction_kind: "COUNT", source_event_slug: lot.counts.at(-1)!.slug, reason: "Salah hitung", count_items: [countItem(lot, countedAs(1790))],
+            correction_kind: "COUNT", source_event_slug: lot.counts.at(-1)!.slug, reason: "Salah hitung", count_items: [countItem(lot, { ...countedAs(1790), ...NO_WEIGHT })],
         }, SYSTEM_ACTOR);
 
         const result = (await resultsOf(po)).get(1800);

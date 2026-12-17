@@ -5,6 +5,7 @@ import * as s3Lib from "../../../lib/s3.js";
 import * as ledger from "../../../lib/stock-ledger.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { lotReferenceSelect, toLotReference } from "../../../modules/application/qc/internal/qc.shared.js";
 import {
     balanceOf,
     cleanupQcIncoming,
@@ -19,7 +20,7 @@ import {
     type QcContext,
 } from "./incoming.fixture.js";
 import { createArrivalWithFile, pdfFile } from "./incoming.fixture.js";
-import { attachSjFile } from "../qc.fixture.js";
+import { attachPackingList } from "../qc.fixture.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -28,8 +29,8 @@ const arrival = async (ctx: QcContext, sjQty: number[] = ctx.po.po_item_slugs.ma
     const { incoming } = await incomingService.create(createInput(ctx, {
         items: ctx.po.po_item_slugs.map((slug, index) => ({ po_item_slug: slug, sj_qty: sjQty[index]! })),
     }), SYSTEM_ACTOR);
-    // BR3: the legacy create holds no Surat Jalan file, so the receive needs one.
-    await attachSjFile(incoming.slug);
+    // final-decision BR24: the legacy create holds no Packing List file, so the receive needs one.
+    await attachPackingList(incoming.slug);
     return incoming;
 };
 
@@ -318,32 +319,50 @@ describe("QC receive with SJ data and SJ file (BR3, BR4, BR9)", () => {
         expect(types).toEqual(["PACKING_LIST", "SURAT_JALAN"]);
     });
 
-    test("AC8: refuses a receive without an SJ file, keeps AWAITING_RECEIPT, and stores no object", async () => {
+    const packingOnly = { sj_files: [], packing_list_files: [pdfFile("pl.pdf", "pl")] };
+    const sjOnly = { sj_files: [pdfFile("sj.pdf", "sj")] };
+
+    test("AC32: a Packing List only arrival is received without an SJ number, date, and file; a Goods Issue reads the lot without them", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
-        const { incoming } = await createArrivalWithFile(ctx, { sj_data: false, files: { sj_files: [], packing_list_files: [pdfFile("pl.pdf", "pl")] } });
-        const put = spyOn(s3Lib, "putObject");
-        const del = spyOn(s3Lib, "deleteObject");
-        put.mockClear();
-        del.mockClear();
+        const { incoming } = await createArrivalWithFile(ctx, { sj_data: false, files: packingOnly });
 
-        await expect(incomingService.receive(incoming.slug, sjReceive(ctx, incoming, { sj_files: undefined }), SYSTEM_ACTOR))
-            .rejects.toMatchObject({ statusCode: 400, code: "QC_SJ_DOCUMENT_REQUIRED", details: [{ path: ["sj_files"] }] });
+        const { incoming: received } = await incomingService.receive(incoming.slug, sjReceive(ctx, incoming, { sj_number: undefined, sj_date: undefined, sj_files: undefined }), SYSTEM_ACTOR);
 
-        const row = await prisma.qCIncoming.findUniqueOrThrow({ where: { id: await idOf(incoming.slug) }, select: { status: true, sj_number: true, sj_date: true } });
-        expect(row).toEqual({ status: "AWAITING_RECEIPT", sj_number: null, sj_date: null });
-        expect(put).not.toHaveBeenCalled();
-        expect(del).not.toHaveBeenCalled();
+        expect(received).toMatchObject({ status: "QUANTITY_CHECK", sj_number: null, sj_date: null });
+        expect((received.attachments ?? []).map((file) => file.document_type)).toEqual(["PACKING_LIST"]);
+        const audit = await prisma.qCAuditEvent.findFirstOrThrow({ where: { incoming_id: await idOf(incoming.slug), event_type: "INCOMING_RECEIVED" }, select: { payload: true } });
+        expect(audit.payload).toMatchObject({ sj_number: null, sj_date: null, attachments: [] });
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incoming.slug } }, select: lotReferenceSelect });
+        expect(toLotReference(lot).sj_number).toBeNull();
     });
 
-    test("AC9: refuses an SJ file with an empty SJ number with a field error on sj_number", async () => {
+    test("AC33: an arrival with a Surat Jalan only is refused until a Packing List comes, and the stored SJ data stays", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
-        const { incoming } = await createArrivalWithFile(ctx, { sj_data: false, files: { sj_files: [], packing_list_files: [pdfFile("pl.pdf", "pl")] } });
+        const { incoming } = await createArrivalWithFile(ctx, { sj_number: "SJ-07", files: sjOnly });
+        const put = spyOn(s3Lib, "putObject");
+        put.mockClear();
+        const input = { ...sjReceive(ctx, incoming, { sj_number: undefined, sj_date: undefined, sj_files: undefined }), received_on: jakartaDate() };
 
-        await expect(incomingService.receive(incoming.slug, sjReceive(ctx, incoming, { sj_number: "" }), SYSTEM_ACTOR))
-            .rejects.toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["sj_number"] }] });
+        await expect(incomingService.receive(incoming.slug, input, SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_PACKING_LIST_REQUIRED", details: [{ path: ["packing_list_files"] }] });
+        expect(await prisma.qCIncoming.findUniqueOrThrow({ where: { id: await idOf(incoming.slug) }, select: { status: true } })).toEqual({ status: "AWAITING_RECEIPT" });
+        expect(put).not.toHaveBeenCalled();
 
-        const row = await prisma.qCIncoming.findUniqueOrThrow({ where: { id: await idOf(incoming.slug) }, select: { status: true } });
-        expect(row.status).toBe("AWAITING_RECEIPT");
+        const { incoming: received } = await incomingService.receive(incoming.slug, { ...input, packing_list_files: packingOnly.packing_list_files }, SYSTEM_ACTOR);
+        expect(received).toMatchObject({ status: "QUANTITY_CHECK", sj_number: "SJ-07" });
+        const packing = (received.attachments ?? []).find((file) => file.document_type === "PACKING_LIST");
+        expect(packing?.title).toBe("Packing List SJ-07");
+    });
+
+    test("AB11: the same key with a file of another type is a conflict", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const { incoming } = await createArrivalWithFile(ctx, { sj_data: false, files: packingOnly });
+        const key = crypto.randomUUID();
+        const file = pdfFile("extra.pdf", "extra");
+        await incomingService.receive(incoming.slug, sjReceive(ctx, incoming, { idempotency_key: key, sj_files: [file] }), SYSTEM_ACTOR);
+
+        await expect(incomingService.receive(incoming.slug, sjReceive(ctx, incoming, { idempotency_key: key, sj_files: [], packing_list_files: [file] }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
     });
 
     test("AC10: refuses a receive dated before the SJ date with the existing SJ date message", async () => {
@@ -368,9 +387,9 @@ describe("QC receive with SJ data and SJ file (BR3, BR4, BR9)", () => {
         expect((received.attachments ?? []).filter((file) => file.document_type === "SURAT_JALAN")).toHaveLength(1);
     });
 
-    test("AC21: receives an incoming with stored SJ data and SJ file without new input", async () => {
+    test("AC21: receives an incoming with stored SJ data, SJ file, and Packing List without new input", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
-        const { incoming } = await createArrivalWithFile(ctx, { sj_number: "SJ-LEGACY", files: { sj_files: [pdfFile("sj.pdf", "legacy")] } });
+        const { incoming } = await createArrivalWithFile(ctx, { sj_number: "SJ-LEGACY", files: { sj_files: [pdfFile("sj.pdf", "legacy")], packing_list_files: [pdfFile("pl.pdf", "legacy-pl")] } });
 
         const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }], {
             expected_version: incoming.version, expected_po_version: incoming.po.version,
@@ -391,7 +410,7 @@ describe("QC receive with SJ data and SJ file (BR3, BR4, BR9)", () => {
         const sjFile = (received.attachments ?? []).find((file) => file.document_type === "SURAT_JALAN");
         expect(sjFile).toBeDefined();
         const audit = await prisma.qCAuditEvent.findFirstOrThrow({ where: { incoming_id: await idOf(incoming.slug), event_type: "INCOMING_RECEIVED" }, select: { payload: true, actor_email: true } });
-        expect(audit.payload).toMatchObject({ sj_number: "SJ-01", sj_date: "2026-12-08", sj_attachments: [{ slug: sjFile!.slug, document_type: "SURAT_JALAN" }] });
+        expect(audit.payload).toMatchObject({ sj_number: "SJ-01", sj_date: "2026-12-08", attachments: [{ slug: sjFile!.slug, document_type: "SURAT_JALAN" }] });
         expect(audit.actor_email).toBe(SYSTEM_ACTOR.email);
     });
 

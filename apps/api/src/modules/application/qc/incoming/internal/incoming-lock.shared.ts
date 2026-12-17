@@ -31,11 +31,11 @@ export type IncomingResult = { incoming: ResponseQCIncomingDTO; replayed: boolea
 
 export const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
 
-export type LockedIncoming = { id: string; po_id: string; tracking_shipment_id: string | null; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string | null; destination_kind: QCDestinationKind | null; coverage_rule: QCIncomingCoverageRule; sj_number: string | null; sj_date: Date | null };
+export type LockedIncoming = { id: string; incoming_number: string; po_id: string; tracking_shipment_id: string | null; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string | null; destination_kind: QCDestinationKind | null; coverage_rule: QCIncomingCoverageRule; sj_number: string | null; sj_date: Date | null };
 
 export async function lockIncoming(tx: QCClient, id: string): Promise<LockedIncoming> {
     const [row] = await tx.$queryRaw<LockedIncoming[]>`
-        SELECT id, po_id, tracking_shipment_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, coverage_rule, sj_number, sj_date
+        SELECT id, incoming_number, po_id, tracking_shipment_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, coverage_rule, sj_number, sj_date
         FROM qc_incomings WHERE id = ${id}::uuid FOR UPDATE
     `;
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");

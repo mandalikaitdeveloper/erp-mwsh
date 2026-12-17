@@ -8,7 +8,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
-import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, seedQcContext, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 // Q12: every attachment route has a validator and a permission; the owner permission is checked in the service.
@@ -52,7 +52,7 @@ type ErrorBody = { code: string };
 /** An arrival that still waits for the receive (the only status that lets a file go, BR7), with the Surat Jalan file of its create. */
 const seedAwaiting = async () => {
     const ctx = await seedQcContext({ ordered: [100] });
-    const { incoming } = await createArrivalWithFile(ctx);
+    const { incoming } = await createArrivalWithFile(ctx, { files: { sj_files: [pdfFile("sj.pdf")] } });
     return { slug: incoming.slug, initialSj: incoming.attachments![0]!.slug };
 };
 const versionOf = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug } })).version;

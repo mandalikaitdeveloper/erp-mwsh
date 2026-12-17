@@ -8,7 +8,6 @@ import {
     QC_ARRIVAL_MAX_FILES,
     QC_ARRIVAL_MAX_PACKING_LIST_FILES,
     QC_ARRIVAL_MAX_TOTAL_BYTES,
-    QC_INCOMING_RECEIVE_MAX_SJ_FILES,
 } from "../incoming.schema.js";
 
 // Internal primitives of the QC Incoming aggregate for the files of the Tracking arrival (README BR1, BR2, BR9; plan N9).
@@ -32,7 +31,7 @@ export const atFile = (error: AppError, field: string, index: number) =>
     new ValidationError(error.message, [{ path: [field, index], message: error.message }], error.statusCode, error.code);
 
 /**
- * Checks the count and the sizes before any byte is read: one file of either type at least (BR1; `allowEmpty` for an edit), at most 5 files in all,
+ * Checks the count and the sizes before any byte is read: one file of either type at least (BR1; `allowEmpty` for an edit and for the receive), at most 5 files in all,
  * at most 5 Packing List files, and 100 MB in total (BR9). The sizes come from the File objects, so an oversize request
  * never reaches the buffer copy.
  */
@@ -51,30 +50,17 @@ export function checkArrivalFiles(data: ArrivalFilesInput, options: { allowEmpty
         ...data.sj_files.map((file, index) => ({ kind: "SURAT_JALAN" as const, field: "sj_files", index, file })),
         ...packing.map((file, index) => ({ kind: "PACKING_LIST" as const, field: "packing_list_files", index, file })),
     ];
-    checkFileSizes(entries, "Total ukuran file per kedatangan maksimal 100 MB");
-    return entries;
-}
-
-/**
- * Checks the Surat Jalan files of one receive (api.md → Receive request): at most QC_INCOMING_RECEIVE_MAX_SJ_FILES files
- * (zero is valid when the incoming already holds one), 50 MB each, 100 MB in total. Runs before any byte is read.
- */
-export function checkReceiveSjFiles(files: readonly File[]): CheckedArrivalFiles {
-    if (files.length > QC_INCOMING_RECEIVE_MAX_SJ_FILES) {
-        throw new BadRequestError(`Maksimal ${QC_INCOMING_RECEIVE_MAX_SJ_FILES} file Surat Jalan per penerimaan`, "DOCUMENT_LIMIT_REACHED");
-    }
-    const entries: CheckedArrivalFiles = files.map((file, index) => ({ kind: "SURAT_JALAN" as const, field: "sj_files", index, file }));
-    checkFileSizes(entries, "Total ukuran file per penerimaan maksimal 100 MB");
+    checkFileSizes(entries);
     return entries;
 }
 
 /** Each file at most 50 MB (a per-file error names its part and index); all files together at most 100 MB (BR9). */
-function checkFileSizes(entries: CheckedArrivalFiles, totalMessage: string): void {
+function checkFileSizes(entries: CheckedArrivalFiles): void {
     for (const { field, index, file } of entries) {
         if (file.size > DOCUMENT_FILE_MAX_BYTES) throw atFile(arrivalFilesTooLarge("Ukuran file maksimal 50 MB"), field, index);
     }
     if (entries.reduce((total, { file }) => total + file.size, 0) > QC_ARRIVAL_MAX_TOTAL_BYTES) {
-        throw arrivalFilesTooLarge(totalMessage);
+        throw arrivalFilesTooLarge("Total ukuran file per kedatangan maksimal 100 MB");
     }
 }
 

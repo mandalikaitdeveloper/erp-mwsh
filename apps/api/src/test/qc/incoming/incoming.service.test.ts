@@ -4,7 +4,7 @@ import { loadSupplierCoverage, loadSupplierCoverageForItems } from "../../../mod
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { QueryQCIncomingSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
-import { attachSjFile } from "../qc.fixture.js";
+import { attachPackingList } from "../qc.fixture.js";
 import { seedOrderedPo } from "../../purchase/receipt/receipt.fixtures.js";
 import {
     cleanupQcIncoming,
@@ -245,7 +245,7 @@ describe("QC Incoming list rows (ADR 0026 §3: the list read stays equal to the 
         // C: received, then the RECEIVE correction cancels the document and drops its lot from the summary.
         const ctxC = await seedQcContext({ ordered: [100] });
         const created = (await incomingService.create(createInput(ctxC, { items: [{ po_item_slug: ctxC.po.po_item_slugs[0]!, sj_qty: 20 }] }), SYSTEM_ACTOR)).incoming;
-        await attachSjFile(created.slug);
+        await attachPackingList(created.slug);
         const received = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: ctxC.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctxC.po.po_item_slugs[0]!, received_qty: 20 }],
