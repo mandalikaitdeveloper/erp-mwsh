@@ -220,6 +220,18 @@ describe("QC Incoming Purchase category access (QC-24)", () => {
         expect(cancelledOnly.items).toHaveLength(0);
         expect(bySj.items[0]?.items).toBeUndefined();
     });
+
+    test("list puts an arrival without a SJ date last in both directions (arrival-document AC5)", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const make = () => incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
+        const dated = (await make()).incoming.slug;
+        const undated = (await make()).incoming.slug;
+        await prisma.qCIncoming.update({ where: { slug: undated }, data: { sj_number: null, sj_date: null } });
+        for (const sortOrder of ["asc", "desc"] as const) {
+            const list = await incomingService.list({ page: 1, take: 25, sortBy: "sj_date", sortOrder, po_slug: ctx.po.po_slug }, SYSTEM_ACTOR);
+            expect(list.items.map((item) => item.slug)).toEqual([dated, undated]);
+        }
+    });
 });
 
 describe("QC Incoming PO quantity", () => {

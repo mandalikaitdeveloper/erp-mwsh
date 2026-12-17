@@ -15,7 +15,7 @@ QC and the warehouse:
 
 ```mermaid
 flowchart LR
-  incoming["/qc/incoming/$slug (entry: QC staff)"] -->|"Dokumen: SPK, Laporan Kualitas"| print(["Print window"])
+  incoming["/qc/incoming/$slug (entry: QC staff)"] -->|"Dokumen: Laporan Kualitas"| print(["Print window"])
   incoming -->|"Dokumen: Label QC"| label{{"Cetak Label QC"}}
   label -->|"Cetak"| print
   list["/qc/penyerahan, tab Siap Diserahkan (entry: QC staff)"] -->|"Serahkan"| form{{"Serahkan ke gudang"}}
@@ -56,14 +56,13 @@ The menu "Dokumen" of a lot (lot-inspection D14) holds these items. An item show
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| SPK | after `Terima Fisik`, in every status | SPK print; data: `GET /api/app/qc/incoming/:slug`, `GET /api/app/qc/incoming/:slug/sampling-plans` | `qc:incoming:read` + PO category `read` key | AC7, AC8 |
 | Laporan Kualitas | status RELEASE | report print; data: `GET /api/app/qc/incoming/:slug` | same | AC9 |
 | Label QC | status RELEASE | → Cetak Label QC dialog | same | AC10 |
 | Gudang QC field (existing) | the QC warehouse and "Tujuan" per lot | – | `qc:incoming:read` | AC1 |
 | Lot quantities | Dapat diserahkan and Sudah diserahkan next to GOOD and REJECT; "Gudang Reject QC" names the REJECT part | – | same | AC3, AC11 |
 | Koreksi with a `Penyerahan` | the server message names the document: "Lot sudah diserahkan dengan QCH-202612-00001. Batalkan penyerahan itu dulu." | – | as today | AC21 |
 
-The dialogs "Hitung Kuantitas" and "Keputusan Kualitas" have "Unduh SPK" beside the lot select (BR7).
+The dialogs have no "Unduh SPK" since 2026-12-17 (final-decision BR25).
 
 ### Penyerahan `/qc/penyerahan` — tab Siap Diserahkan
 
@@ -145,7 +144,6 @@ LOT-0012 BOX PARFUM | PO-0012 | B-77 | 982 Pcs
 
 | Print | Page | Content beyond the rule |
 |---|---|---|
-| SPK | A4, one lot | Two empty tables: boxes (Box, Isi sebenarnya or Berat) and defects (Jumlah, Alasan). Signatures: Petugas QC, Kepala QC |
 | Laporan Kualitas | A4, one lot | One row per baris cacat. A later decision adds its own block. Signatures: QC, Kepala QC |
 | Label QC | 2,5 × 2,5 cm, margin 1,5 mm | Four parts from top to bottom: RELEASE (bold), date `16/12/2026`, item name in at most 5 lines (then "…"), lot code. A test print (2026-12-16) shows the longest item name of the seed in full |
 | Penyerahan | A4 | as its detail |
@@ -156,7 +154,7 @@ The print window must use the paper size of the label printer, scale 100%, and n
 
 | Action (permission) | RM or FG warehouse staff | QC staff | Kepala QC | QC reader |
 |---|---|---|---|---|
-| Print SPK, Laporan Kualitas, Label QC (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
+| Print Laporan Kualitas, Label QC (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
 | See both tabs and the detail, print a `Penyerahan` (`qc:penyerahan:read` + PO category `read`) | allow | allow | allow | allow |
 | Serahkan (`qc:penyerahan:submit` + PO category `read`) | deny | allow | allow | deny |
 | Batalkan Penyerahan (`qc:penyerahan:reverse` + PO category `read`) | deny | deny | allow | deny |

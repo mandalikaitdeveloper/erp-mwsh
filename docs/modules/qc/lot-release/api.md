@@ -36,7 +36,7 @@ Changed behavior without a new shape:
 | The forecast reads with "Di QC" | BR4, BR21 |
 
 `GET /api/app/qc/incoming/:slug` gets three values per lot: Dapat diserahkan, Sudah diserahkan, and where its stock is. It also gets the total
-of the physical boxes of the last count (BR11). The SPK, the Laporan Kualitas, and the Label QC read it. They need no endpoint of their own.
+of the physical boxes of the last count (BR11). The Laporan Kualitas and the Label QC read it. They need no endpoint of their own.
 
 ## Requests
 

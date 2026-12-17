@@ -279,7 +279,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             )}
             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
-              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
+              <ReceiveDocuments form={form} stored={storedDocuments} storedSjDate={incoming.sj_date} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
               <div className="flex flex-col gap-3">
                 {items.map((item) => (
                   <ReceiveItem key={item.slug} form={form} item={item} references={references} direct={direct} destinations={destinationWarehouses}

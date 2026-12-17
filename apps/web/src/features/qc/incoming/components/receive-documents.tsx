@@ -11,10 +11,12 @@ import type { ReceiveFormValues } from "./receive-item";
 type FileField = "sj_files" | "packing_list_files";
 
 /** The documents of Terima Fisik: a Packing List is required, and the Surat Jalan is optional (final-decision BR24). */
-export function ReceiveDocuments({ form, stored, locked, onPreview }: {
+export function ReceiveDocuments({ form, stored, storedSjDate, locked, onPreview }: {
   form: UseFormReturn<ReceiveFormValues>;
   /** Every active stored document of the arrival (arrival-document BR14). */
   stored: readonly ResponseQCAttachmentDTO[];
+  /** A stored SJ date can change, but it cannot be emptied. */
+  storedSjDate: string | null;
   locked: boolean;
   /** Undefined without the download right. */
   onPreview?: ((attachment: ResponseQCAttachmentDTO) => void) | undefined;
@@ -40,7 +42,8 @@ export function ReceiveDocuments({ form, stored, locked, onPreview }: {
         <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan (opsional)</legend>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <InputForm name="sj_number" control={form.control} label="Nomor SJ" maxLength={100} error={errors.sj_number} />
-          <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" error={errors.sj_date} />
+          <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" error={errors.sj_date}
+            clearable={!storedSjDate} onClear={() => { form.setValue("sj_date", ""); form.clearErrors("sj_date"); }} />
         </div>
         <StoredDocuments title="Dokumen tersimpan" documents={stored.filter((attachment) => attachment.document_type !== "PACKING_LIST")} onPreview={onPreview} />
         <ArrivalFileAreaField area="sj" title="Tambah file Surat Jalan" hint="PDF atau foto, kalau ada" files={sjFiles} otherFiles={packingListFiles}

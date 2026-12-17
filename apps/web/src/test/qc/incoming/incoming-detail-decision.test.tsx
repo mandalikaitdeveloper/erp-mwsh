@@ -225,7 +225,7 @@ it("ui.md Uncertain save: while a decision is uncertain, another lot on HOLD off
   expect(await documents()).toContain("Unggah BA");
   await lost(p, "Simpan & Lanjut");
   await closeUnknown();
-  expect(await documents()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001"]);
+  expect(await documents()).toEqual(["Unduh BA BAH-202612-00001"]);
 });
 
 const WRITER = [...grants, "qc:issue:write", "qc:incoming:create", "qc:incoming:correct"];

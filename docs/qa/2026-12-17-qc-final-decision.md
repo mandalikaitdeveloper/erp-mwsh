@@ -5,7 +5,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 Head commit: `821ccdbcb` · Team mode: team · QA holder: kujangga
 Result: PENDING (the QA holder signs) · Sign-off: pending
 
-Scope: BR1–BR24, AC1–AC33, AB1–AB11.
+Scope: BR1–BR25, AC1–AC34, AB1–AB11.
 
 ## Environment
 
@@ -77,6 +77,7 @@ Scope: BR1–BR24, AC1–AC33, AB1–AB11.
 | BB40 | AC28 | main | a received arrival of the production copy: 80 boxes of three sizes; nothing saved in this check | 80 boxes as text, 10 box dibuka | as expected | PASS | `prod-count.png` |
 | BB41 | AC31 | main | a lot without box lines | empty fields, filled once | – | PASS | Test |
 | BB42 | AB11 | negative | a replay with the same file as another type | 409 | – | PASS | Test |
+| BB43 | AC34 | main | the two checks and the menu of a lot before its count | no "Unduh SPK", no empty menu | – | PASS | Test |
 
 ## White box
 

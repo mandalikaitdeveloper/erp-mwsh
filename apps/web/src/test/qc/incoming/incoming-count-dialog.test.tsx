@@ -547,6 +547,16 @@ describe("Cek Kuantitas starts from the boxes of the Packing List (final-decisio
     await waitFor(() => expect(boxes()).toEqual(["11 box @ 100 PCS = 1.100 PCS"]));
   });
 
+  it("a lot in KG has its weight fields again after a move to the next lot", async () => {
+    const kg = { packing_lines: [{ box_content_qty: 25, box_count: 20 }] };
+    openCount(countIncoming([countLot("a", 500, kg), countLot("b", 500, kg)], "KG"));
+    const weights = () => dialog().queryAllByRole("group", { name: /^Box dibuka \d/ });
+    await waitFor(() => expect(weights()).toHaveLength(6));
+    pick(dialog().getByRole("combobox", { name: "Lot 1 dari 2" }), /Bahan b/);
+    await dialog().findByRole("combobox", { name: "Lot 2 dari 2" });
+    await waitFor(() => expect(weights()).toHaveLength(6));
+  });
+
   it("a lot without boxes of Terima Fisik asks for them once", () => {
     openCount(countIncoming([countLot("a", 2_000)]));
     expect(dialog().queryByRole("button", { name: "Jumlah box berbeda" })).toBeNull();

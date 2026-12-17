@@ -219,12 +219,12 @@ describe("Dokumen of a lot (D14)", () => {
         show(held(), { grants });
         const cells = within(screen.getByRole("row", { name: /LOT-0012/ })).getAllByRole("cell");
         expect(within(cells[5]!).getByRole("button", { name: "Dokumen LOT-0012" })).toBeTruthy();
-        expect(open()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001", "Unggah BA"]);
+        expect(open()).toEqual(["Unduh BA BAH-202612-00001", "Unggah BA"]);
     });
 
     it("offers no upload while a save of the Incoming is uncertain", () => {
         show(held(), { grants, locked: true });
-        expect(open()).toEqual(["Unduh SPK", "Unduh BA BAH-202612-00001"]);
+        expect(open()).toEqual(["Unduh BA BAH-202612-00001"]);
     });
 });
 

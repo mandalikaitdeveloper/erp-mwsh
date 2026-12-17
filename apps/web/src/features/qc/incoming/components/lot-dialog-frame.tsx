@@ -19,8 +19,6 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
   onLotChange: (slug: string) => void;
   /** The quantity that the work starts from, for example "Jumlah diterima 1.000 Pcs". */
   fact?: ReactNode;
-  /** Actions on the shown lot that write nothing. They stay usable while the fields are locked. */
-  tools?: ReactNode;
   /** Esc, the close button, and a click outside. The owner asks before it drops entries. */
   onClose: () => void;
   /** A save runs or its result is unknown: the fields are read-only. */
@@ -39,7 +37,7 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
  * The frame of "Cek Kuantitas", "Koreksi Hitung", "Cek Kualitas", and "Keputusan Akhir" (ui.md → D1, D2, D7): one lot per view,
  * and only the body scrolls. Mount it while the dialog is open.
  */
-export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, tools, onClose, methods, onSubmit, locked, loading = false,
+export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, onClose, methods, onSubmit, locked, loading = false,
   notice, summary, actions, children }: LotDialogFrameProps) {
   const body = useRef<HTMLFieldSetElement>(null);
   const opener = useRef<Element | null>(null);
@@ -87,10 +85,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
                     </Select>
                   </div>
                 ) : <p className="min-w-0 break-words font-semibold text-foreground">{shown.label}</p>}
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  {fact && <p className="tabular-nums text-foreground">{fact}</p>}
-                  {tools}
-                </div>
+                {fact && <p className="shrink-0 tabular-nums text-foreground">{fact}</p>}
               </div>
             )}
           </div>

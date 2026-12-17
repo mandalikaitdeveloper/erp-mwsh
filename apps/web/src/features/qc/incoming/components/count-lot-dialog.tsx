@@ -35,7 +35,6 @@ import { LotDraftNotice } from "./lot-draft-notice";
 import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
-import { LotSpkButton } from "./lot-spk-button";
 
 const OUTCOME_HINT: Record<CountFormValues["outcome"], string> = {
   "": "Jumlah tidak sesuai. Pilih kelanjutan lot ini.",
@@ -127,13 +126,14 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     if (after.current !== "close") startLot(after.current === "next" && next ? next : lot);
     onSaved(after.current, version);
   };
-  // The weight fields follow the number of opened boxes (BR16).
+  // The weight fields follow the number of opened boxes (BR16). A reset to another lot empties them, so their number counts too.
+  const weightRows = values.weights.length;
   useEffect(() => {
     if (!reading.weighed) return;
     const weights = form.getValues("weights");
     const grown = growWeights(weights, reading.opened);
     if (grown !== weights) form.setValue("weights", grown);
-  }, [reading.weighed, reading.opened, form]);
+  }, [reading.weighed, reading.opened, weightRows, form]);
 
   // A confirmed refusal unlocks the form. Its error shows once, then the page lets the attempt go.
   const refusal = command.firstSendFailure ?? command.postReplayRejection;
@@ -200,7 +200,6 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         icon={ClipboardCheck} title={title} description={description} lots={lots} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => { startLot(lots.find((entry) => entry.slug === slug) ?? lot); onLotChange(slug); })}
         fact={<>Cek ke-{lot.check_number} · Jumlah diterima <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
-        tools={<LotSpkButton incoming={incoming} lotSlug={lot.slug} />}
         onClose={guard.requestClose} methods={form} onSubmit={save(next && !stays ? "next" : "close")} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}

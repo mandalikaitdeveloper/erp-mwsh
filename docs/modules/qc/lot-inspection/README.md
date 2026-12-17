@@ -13,7 +13,7 @@ records what QC finds per box, computes the quantity, recommends accept or HOLD,
 Purchasing about each shortage and surplus.
 
 The way of a lot after the decision is a separate feature: [lot-release](../lot-release/README.md) (S3) holds Gudang QC,
-the `Penyerahan`, the SPK, the quality report, and the Label QC.
+the `Penyerahan`, the quality report, and the Label QC.
 
 ## Problem and impact
 

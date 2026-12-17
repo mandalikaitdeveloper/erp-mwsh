@@ -38,8 +38,9 @@ Kujangga holds SA, ARC, BE, FE, and QA. Hand-offs stay in this session.
 | T16 | contract, be | ARC, BE | opened boxes from the formula; Packing List required at Terima Fisik | `packages/shared/src/qc/incoming/`, `apps/api/prisma/`, `apps/api/src/modules/application/qc/`, `apps/api/src/test/` | `backend-database`, `backend-endpoint` | D13, S10, S11, S19 | `bun run --cwd apps/api test`; migration test | T15 |
 | T17 | fe | FE | boxes as text in Cek Kuantitas; documents of Terima Fisik | `apps/web/src/features/qc/` | `frontend-forms`, `frontend-ui` | FF06, FS12 | `bun run --cwd apps/web test:ui src/test/qc` | T16 |
 | T18 | docs, qa | ARC, QA | records, CODE review of the delta | `docs/` | `module-documentation` | – | `postman:validate`; review `APPROVED` | T17 |
+| T19 | fe, docs | FE, SA | remove the SPK | `apps/web/src/features/qc/incoming/`, `docs/modules/qc/` | `frontend-ui` | FU | `bun run --cwd apps/web test:ui src/test/qc` | T17 |
 
-T13–T15 come from the first trial of the user on 2026-12-17, and T16–T18 from the second (README → Clarifications).
+T13–T15 come from the first trial of the user on 2026-12-17, and T16–T19 from the second (README → Clarifications).
 
 ## Ownership
 

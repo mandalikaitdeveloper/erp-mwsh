@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ClipboardList, FileCheck, FileText, Tag, Upload } from "lucide-react";
+import { ChevronDown, FileCheck, FileText, Tag, Upload } from "lucide-react";
 import { QC_BA_MAX_ACTIVE } from "@erp/shared/qc/attachment/attachment.schema";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,7 +12,6 @@ import { renderBaHoldPrint } from "../prints/ba-hold-print";
 import { renderCountPrint } from "../prints/count-report-print";
 import type { LotPrint } from "../prints/lot-document";
 import { renderQualityReportPrint } from "../prints/quality-report-print";
-import { renderSpkPrint } from "../prints/spk-print";
 import { useActionLotPrint, useCanPrintLot } from "../use.lot-print";
 import { useBaUpload } from "./ba-upload-provider";
 import { LotLabelDialog } from "./lot-label-dialog";
@@ -21,7 +20,7 @@ type LotDocumentsMenuProps = LotPrint & { locked?: boolean };
 
 /**
  * "Dokumen" of one lot (D14): only what its status allows. A HOLD keeps its Berita Acara after it ended (BR51), and each
- * released count keeps its Laporan Kuantitas (final-decision BR6).
+ * released count keeps its Laporan Kuantitas (final-decision BR6). A lot without a document has no menu (final-decision BR25).
  * `locked`: a save of the Incoming has an unknown result, so no other write starts (ui.md → Uncertain save).
  */
 export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDocumentsMenuProps) {
@@ -41,6 +40,9 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
   const canUploadCount = !locked && [PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "receive")].every(has) && activeBaFiles(countHold).length < QC_BA_MAX_ACTIVE;
   const released = lot.quality_status === "RELEASE";
   const counted = lot.counts.filter((count) => count.outcome === "RELEASED" && !count.reversed).at(-1);
+  const countHolds = lot.counts.filter((count) => count.outcome === "HOLD");
+  const holds = lot.decisions.filter((decision) => decision.result === "HOLD");
+  if (!counted && !released && countHolds.length + holds.length === 0) return null;
   return (
     <>
       <DropdownMenu>
@@ -50,15 +52,14 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderSpkPrint(source))}><ClipboardList aria-hidden /> Unduh SPK</DropdownMenuItem>
           {counted && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderCountPrint({ ...source, count: counted }))}><FileCheck aria-hidden /> Unduh Laporan Kuantitas</DropdownMenuItem>}
-          {lot.counts.filter((count) => count.outcome === "HOLD").map((count) => (
+          {countHolds.map((count) => (
             <DropdownMenuItem key={count.slug} disabled={isPending} onSelect={() => void print(() => renderCountPrint({ ...source, count }))}>
               <FileText aria-hidden /> Unduh BA Kuantitas {count.ba_number}{count.reversed && " (Dibatalkan)"}
             </DropdownMenuItem>
           ))}
           {countHold && canUploadCount && <DropdownMenuItem onSelect={() => upload.open(baCountHoldOf({ item, lot }, countHold))}><Upload aria-hidden /> Unggah BA Kuantitas</DropdownMenuItem>}
-          {lot.decisions.filter((decision) => decision.result === "HOLD").map((decision) => (
+          {holds.map((decision) => (
             <DropdownMenuItem key={decision.slug} disabled={isPending} onSelect={() => void print(() => renderBaHoldPrint({ ...source, hold: decision }))}>
               <FileText aria-hidden /> Unduh BA {decision.ba_number}{decision.reversed && " (Dibatalkan)"}
             </DropdownMenuItem>

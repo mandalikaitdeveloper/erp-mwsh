@@ -176,9 +176,13 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
         and.push({ OR: [{ incoming_number: { startsWith: query.search.toUpperCase() } }, { sj_number: { startsWith: query.search } }, { po: { po_number: { startsWith: query.search.toUpperCase() } } }] });
     }
     const where: Prisma.QCIncomingWhereInput = { AND: and };
+    // Only the SJ date can be empty, and an empty date is last in both directions (arrival-document AC5).
+    const order: Prisma.QCIncomingOrderByWithRelationInput = query.sortBy === "sj_date"
+        ? { sj_date: { sort: query.sortOrder, nulls: "last" } }
+        : { [query.sortBy]: query.sortOrder };
     const [rows, total] = await Promise.all([
         prisma.qCIncoming.findMany({
-            where, select: incomingListSelect, skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }],
+            where, select: incomingListSelect, skip, take, orderBy: [order, { id: "asc" }],
         }),
         prisma.qCIncoming.count({ where }),
     ]);

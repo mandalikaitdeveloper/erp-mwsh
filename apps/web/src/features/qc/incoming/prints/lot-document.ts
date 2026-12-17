@@ -8,7 +8,7 @@ import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
 /** What every document of a lot prints from. */
 export type LotPrint = DecisionLotRow & { incoming: ResponseQCIncomingDTO };
 
-/** Where the lot comes from: the same fields on the SPK, the Berita Acara, and the Laporan Kualitas. */
+/** Where the lot comes from: the same fields on the Berita Acara and the two reports. */
 export const lotSourceFields = ({ incoming, item, lot }: LotPrint): PrintDocumentField[] => [
   { label: "Nomor PO", value: incoming.po.po_number },
   { label: "Supplier", value: incoming.supplier.name },

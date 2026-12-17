@@ -8,7 +8,7 @@ Plans: [quality and release](../../../plans/2026-12-16-qc-lot-quality-release.md
 ## Purpose
 
 Received goods wait in Gudang QC until QC has checked them. QC then hands the accepted quantity over to the RM or FG
-warehouse. Each step has its document: SPK, BA HOLD, Laporan Kualitas, and Label QC.
+warehouse. Each step has its document: BA HOLD, Laporan Kualitas, and Label QC.
 
 The count, the decision, HOLD, the BA HOLD, and the samples belong to [lot-inspection](../lot-inspection/README.md) (S2).
 
@@ -34,7 +34,7 @@ UI words stay Indonesian. The terms of [lot-inspection](../lot-inspection/README
 | RELEASE | Status of a lot with GOOD from a decision and without an open HOLD |
 | Penyerahan | The document that moves GOOD from Gudang QC to one RM or FG warehouse |
 | Dapat diserahkan | The net quantity of a lot that a `Penyerahan` can still take (BR12) |
-| SPK | Surat Perintah Kerja: the work sheet of one lot for the count and the quality check |
+| SPK | Surat Perintah Kerja: the former work sheet of one lot. Removed on 2026-12-17 (final-decision BR25) |
 | Laporan Kualitas | The quality report of one lot with the status RELEASE |
 | Label QC | The sticker on one box: date, status, and item name |
 
@@ -88,7 +88,7 @@ Decision: this feature goes live together with the quality slice of S2 (W4, user
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| QC staff, QC reader | Print the SPK, the Laporan Kualitas, and the Label QC | `qc:incoming:read` and the PO category `read` key | PO categories of the role | implemented |
+| QC staff, QC reader | Print the Laporan Kualitas and the Label QC | `qc:incoming:read` and the PO category `read` key | PO categories of the role | implemented |
 | QC staff, warehouse staff | See the `Penyerahan` list and its history, and print a `Penyerahan` | `qc:penyerahan:read` and the PO category `read` key | PO categories of the role | implemented (new key) |
 | QC staff | Hand over | `qc:penyerahan:submit` and the PO category `read` key | PO categories of the role | implemented (new key) |
 | Kepala QC | Reverse a `Penyerahan` | `qc:penyerahan:reverse` and the PO category `read` key | PO categories of the role | implemented (new key) |
@@ -118,8 +118,8 @@ Out of scope: `Problem and impact` → Non-goals.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR7 | After `Terima Fisik`, QC can download one SPK per lot, from the lot and from the count and decision dialogs. It shows the PO, supplier, SJ, item, lot, supplier batch, quantity, n unit, and Ac / Re, with empty columns for the box count and the defects | user 2026-12-16 ("SPK nah ini nanti bisa diunduh", "per item"); contents: user 2026-12-16 (A3) | print | implemented |
-| BR8 | Before the count, the SPK uses Jumlah diterima. After the count, it uses the counted quantity | follows S2 BR6 | print | implemented |
+| BR7 | After `Terima Fisik`, QC can download one SPK per lot, from the lot and from the count and decision dialogs. It shows the PO, supplier, SJ, item, lot, supplier batch, quantity, n unit, and Ac / Re, with empty columns for the box count and the defects | user 2026-12-16 ("SPK nah ini nanti bisa diunduh", "per item"); contents: user 2026-12-16 (A3) | print | removed on 2026-12-17 (final-decision BR25) |
+| BR8 | Before the count, the SPK uses Jumlah diterima. After the count, it uses the counted quantity | follows S2 BR6 | print | removed on 2026-12-17 (final-decision BR25) |
 | BR9 | A lot with the status RELEASE has a Laporan Kualitas. It shows the lot data, the count, the sample, each baris cacat, GOOD, REJECT, the samples, and the BA number of an earlier HOLD | user 2026-12-16 ("unduh laporan kualitas"); signatures: user 2026-12-16 (A4) | print | implemented |
 | BR10 | A lot with the status RELEASE has Label QC, one per box. A label is 2,5 × 2,5 cm and one print page, for a label printer. It shows the date of the decision, "RELEASE", the item name, and the lot code | user 2026-12-16 ("tanggal, status, nama item", "satu per box"); size, printer, lot code, and date: user 2026-12-16 (A5) | print | implemented |
 | BR11 | The number of labels starts with Jumlah box fisik of the last count, or with 1 when the count has no boxes. QC can change it before the print | user 2026-12-16 | form | implemented |
@@ -152,8 +152,8 @@ The lot of S2 AC42 is BOX PARFUM, 1.000 Pcs, n unit 80, Ac 7, Re 8.
 | AC4 | BR4 | Given a need of 2.000 without other stock and Open 0, and the lot of AC3, then "Di QC" is 997 and the recommendation is 1.003. After a `Penyerahan` of 997, "Di QC" is 0, the stock is 997, and the recommendation is still 1.003 | RM Recommendation | API test |
 | AC5 | BR5 | Given a lot of 500 that got the decision GOOD 490 and REJECT 10 before the release, then the release moves nothing. The RM warehouse still holds GOOD 490, and the lot is not on the `Penyerahan` list | Incoming, Penyerahan | API test |
 | AC6 | BR6 | Given the HOLD of S2 AC45 with its BA, when QC sorts GOOD 900 and REJECT 100, then the status is RELEASE. When QC rejects 1.000 instead, then it is REJECT, and the lot is not on the `Penyerahan` list | Incoming | API test |
-| AC7 | BR7 | Given an incoming with two items, when QC downloads the SPK of BOX PARFUM, then it shows that lot only, with 1.000, n unit 80, and Ac 7 / Re 8 | Incoming | FE UI test + QA black box |
-| AC8 | BR8 | Given Jumlah diterima 1.000 and a count of 990, then the SPK shows 1.000 before the count and 990 after it | Incoming | FE UI test |
+| AC7 | BR7 | Given an incoming with two items, when QC downloads the SPK of BOX PARFUM, then it shows that lot only, with 1.000, n unit 80, and Ac 7 / Re 8 | Incoming | FE UI test + QA black box; removed (final-decision BR25) |
+| AC8 | BR8 | Given Jumlah diterima 1.000 and a count of 990, then the SPK shows 1.000 before the count and 990 after it | Incoming | FE UI test; removed (final-decision BR25) |
 | AC9 | BR9 | Given the lot of AC3, then the Laporan Kualitas shows 3 of 80, GOOD 997, REJECT 3, and each baris cacat. A HOLD lot has no Laporan Kualitas | Incoming | FE UI test + QA black box |
 | AC10 | BR10, BR11 | Given the lot of AC3 with 40 boxes, when QC opens Label QC, then the number is 40. QC changes it to 39, and the print has 39 labels. The number 0 shows an error. A HOLD lot has no Label QC | Incoming | FE UI test + QA black box |
 | AC11 | BR12 | Given the lot of AC3 with the samples QC 5 and Prodev 10, then Dapat diserahkan is 982. After a loan of 10 it is 972, and after its return 982 | Penyerahan | API test |

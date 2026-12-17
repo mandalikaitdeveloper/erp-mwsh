@@ -286,13 +286,13 @@ describe("ResponseQCIncomingSchema", () => {
     expect(parsed.sj_date).toBeNull();
   });
 
-  test("lot reference refuses a null SJ number", () => {
+  test("lot reference accepts a lot without a SJ number (final-decision BR24)", () => {
     expect(QCLotReferenceSchema.safeParse({
       slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: "B1", version: 3,
       incoming_slug: "incoming-a", incoming_number: "QCI-202610-0001", po_slug: "po-a", po_number: "PO-202610-0001",
       sj_number: null, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
       qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
-    }).success).toBe(false);
+    }).success).toBe(true);
   });
 
   test("lot reference keeps PO, SJ, and warehouse snapshots", () => {

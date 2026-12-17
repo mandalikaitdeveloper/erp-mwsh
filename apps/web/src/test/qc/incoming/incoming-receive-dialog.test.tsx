@@ -154,6 +154,21 @@ describe("IncomingReceiveDialog documents before the receive (final-decision BR2
     expect(body).toMatchObject({ sj_files: [], packing_list_files: [] });
   });
 
+  it("AC32: a SJ date that was picked by mistake can be emptied, and a stored one cannot", async () => {
+    const { wrapper } = setupQueryClient();
+    receiveMock.mockResolvedValueOnce(plOnlyIncoming());
+    const { unmount } = render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+    fireEvent.change(dialog().getByLabelText("Tanggal SJ"), { target: { value: "2026-12-08" } });
+    fireEvent.click(dialog().getByRole("button", { name: "Hapus Tanggal SJ" }));
+    enterBoxes("10", "10");
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1]).not.toHaveProperty("sj_date");
+    unmount();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={sjOnlyIncoming()} />, { wrapper });
+    expect(dialog().queryByRole("button", { name: "Hapus Tanggal SJ" })).toBeNull();
+  });
+
   it("AC33: refuses an arrival without a Packing List, and sends the new file after it is chosen", async () => {
     const { wrapper } = setupQueryClient();
     receiveMock.mockResolvedValueOnce(storedSjIncoming());

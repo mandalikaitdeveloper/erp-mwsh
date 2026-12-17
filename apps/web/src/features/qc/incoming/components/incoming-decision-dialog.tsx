@@ -25,7 +25,6 @@ import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { LotDraftNotice } from "./lot-draft-notice";
-import { LotSpkButton } from "./lot-spk-button";
 
 const lotLabel = ({ item, lot }: DecisionLotRow) => ({ slug: lot.slug, label: `${lot.lot_code} · ${item.rm.name}` });
 
@@ -100,7 +99,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose, onFin
     <>
       <LotDialogFrame
         icon={ShieldCheck} title="Cek Kualitas" description={needsBa ? "Unggah BA bertanda tangan, lalu tentukan kelanjutan lot ini." : onHold ? "Tentukan kelanjutan lot ini sesudah sortir." : "Ambil sampel dari box yang dibuka, lalu isi total reject."}
-        lots={lots} lot={row?.lot.slug ?? ""} fact={fact} tools={row && <LotSpkButton incoming={incoming} lotSlug={row.lot.slug} />} onClose={guard.requestClose}
+        lots={lots} lot={row?.lot.slug ?? ""} fact={fact} onClose={guard.requestClose}
         onLotChange={(slug) => changeLot(rows.find(({ lot }) => lot.slug === slug))}
         methods={form} onSubmit={(event) => { event.preventDefault(); save(onNext ? "next" : "close"); }}
         locked={uncertain || busy} loading={decision.moving}
