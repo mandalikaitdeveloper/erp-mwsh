@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { loadSupplierCoverageForItems, toItemQuantities, type SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
 import { dateOnly, purchaseCategoryOf, qcNotFound, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
+import { lastHandoverDestination, lastHandoverSelect } from "../../internal/handover.shared.js";
 import { effectiveLotUnit } from "../../internal/lot-unit.shared.js";
 import { countLotInclude, mapCountPart } from "./incoming-count-view.shared.js";
 import {
@@ -72,6 +73,7 @@ const incomingInclude = {
                     packing_lines: { orderBy: { position: "asc" }, select: { box_content_qty: true, box_count: true } },
                     ...countLotInclude,
                     ...decisionLotInclude,
+                    ...lastHandoverSelect,
                 },
             },
         },
@@ -229,14 +231,14 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 // BR13: the active paired FG of the item RM; null without a pair.
                 paired_fg: pairedFg && pairedFg.deleted_at === null ? { slug: pairedFg.slug, name: pairedFg.name } : null,
                 // README handover-to-fg: an FG incoming shows the paired FG each lot becomes.
-                lots: item.lots.map((lot) => ({
+                lots: item.lots.map((lot) => ({ lot, last: lastHandoverDestination(lot) })).map(({ lot, last }) => ({
                     ...mapLot(lot, unit),
                     // A DIRECT item carries its own destination kind (BR15); a legacy lot uses the incoming kind.
-                    fg: (row.coverage_rule === "DIRECT" ? item.destination_kind : row.destination_kind) === "FG" && item.po_item.rm.paired_fg
+                    fg: (last?.kind ?? (row.coverage_rule === "DIRECT" ? item.destination_kind : row.destination_kind)) === "FG" && item.po_item.rm.paired_fg
                         ? { code: item.po_item.rm.paired_fg.code, name: item.po_item.rm.paired_fg.name }
                         : null,
-                    // The destination of a DIRECT lot is the destination of its item (BR14).
-                    destination_warehouse: lot.destination_warehouse_id ? destination : null,
+                    // The destination of a DIRECT lot is the one of its item (BR14), until a Penyerahan went to another warehouse.
+                    destination_warehouse: last ? { slug: last.slug, name: last.name, kind: last.kind } : lot.destination_warehouse_id ? destination : null,
                 })),
             };
         }),

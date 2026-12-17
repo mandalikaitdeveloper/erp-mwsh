@@ -46,11 +46,17 @@ A lot that has GOOD already, or that lost goods to a Goods Issue, answers 422 at
   "lot_slug": "qcl-…",
   "expected_lot_version": 4,
   "samples": [{ "purpose": "SAMPLING", "recipient_name": "Rina", "purpose_detail": "Retain sample", "qty": 5 }],
+  "destination_warehouse_slug": "gudang-rm",
   "notes": "optional"
 }
 ```
 
-`purpose` is `SAMPLING` (QC), `PRODEV`, or `OTHER`. The object is strict: a total or a warehouse answers 422 (AB1, AB6).
+`purpose` is `SAMPLING` (QC), `PRODEV`, or `OTHER`. The object is strict: a total answers 422 (AB1).
+
+`destination_warehouse_slug` is optional. Without it the goods go to the stored destination of the lot (BR26). A refused warehouse
+answers 422 at `destination_warehouse_slug`: `WAREHOUSE_STOCK_ROLE_INVALID`, or `QC_DESTINATION_NOT_ALLOWED` for an FG warehouse
+without an active paired FG (AB6). The choices come from `GET /qc/incoming/destination-warehouses`, which takes
+`qc:incoming:receive` or `qc:incoming:decide`.
 
 ## New error codes
 

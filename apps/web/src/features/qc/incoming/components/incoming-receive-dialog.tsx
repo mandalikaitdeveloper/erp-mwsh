@@ -282,7 +282,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
               <ReceiveDocuments form={form} stored={storedDocuments} storedSjDate={incoming.sj_date} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
               <div className="flex flex-col gap-3">
                 {items.map((item) => (
-                  <ReceiveItem key={item.slug} form={form} item={item} references={references} qcWarehouse={incoming.qc_warehouse.name} direct={direct} destinations={destinationWarehouses}
+                  <ReceiveItem key={item.slug} form={form} item={item} references={references} qcWarehouse={incoming.qc_warehouse.name} shipped={Boolean(incoming.shipment)} direct={direct} destinations={destinationWarehouses}
                     rows={rows.fields.flatMap((field, index) => (field.po_item_slug === item.po_item_slug ? [{ id: field.id, index }] : []))}
                     onAddBatch={() => rows.append(blankReceiveRow(item.po_item_slug))} onRemoveBatch={rows.remove} />
                 ))}

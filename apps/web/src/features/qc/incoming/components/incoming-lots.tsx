@@ -67,7 +67,7 @@ export function IncomingLots({ incoming, locked = false }: { incoming: ResponseQ
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="break-words text-base font-semibold">{item.rm.name} <span className="text-xs font-normal text-muted-foreground">{item.rm.code}</span></h3>
-                <p className="text-sm text-muted-foreground">Jumlah surat jalan · {qty(item.sj_qty, item.rm.uom)}</p>
+                <p className="text-sm text-muted-foreground">{incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} · {qty(item.sj_qty, item.rm.uom)}</p>
               </div>
               {activeLots.length > 0 && <span className="text-xs text-muted-foreground">{countedLots.length} dari {activeLots.length} lot dihitung</span>}
             </div>

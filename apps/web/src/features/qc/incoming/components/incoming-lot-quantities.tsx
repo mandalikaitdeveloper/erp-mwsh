@@ -1,5 +1,6 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatSignedQuantity } from "@/lib/utils";
+import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
+import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
@@ -28,6 +29,14 @@ function LotPlace({ lot, qcWarehouse }: { lot: Lot; qcWarehouse: string }) {
   );
 }
 
+/** "11 dari 100 box": the boxes that QC opens for Cek Kuantitas (final-decision BR1). A counted lot shows the number of its count. */
+function OpenedBoxes({ lot, opened }: { lot: Lot; opened: number | null | undefined }) {
+  const total = (lot.packing_lines ?? []).reduce((sum, line) => sum + line.box_count, 0);
+  if (opened) return <>{formatQuantity(opened)}{lot.total_box_count ? ` dari ${formatQuantity(lot.total_box_count)}` : ""} box</>;
+  if (total === 0) return <>—</>;
+  return <>{formatQuantity(openedBoxes(total, 0))} dari {formatQuantity(total)} box<span className="block text-xs text-muted-foreground">√{formatQuantity(total)} + 1, dibulatkan ke atas</span></>;
+}
+
 /** The quantities of each lot of one item: what arrived, what QC counted, and the difference. */
 export function IncomingLotQuantities({ incoming, item, locked }: { incoming: ResponseQCIncomingDTO; item: Item; locked: boolean }) {
   const uom = item.rm.uom;
@@ -39,6 +48,7 @@ export function IncomingLotQuantities({ incoming, item, locked }: { incoming: Re
           <TableHead className="text-right">Jumlah diterima</TableHead>
           <TableHead className="text-right">Hasil hitung</TableHead>
           <TableHead className="text-right">Selisih</TableHead>
+          <TableHead className="text-right">Box dibuka</TableHead>
           <TableHead className="text-right">Rencana Sampling</TableHead>
           <TableHead>Pekerjaan lot</TableHead>
         </TableRow>
@@ -59,6 +69,9 @@ export function IncomingLotQuantities({ incoming, item, locked }: { incoming: Re
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Jumlah diterima</span>
                 <QCQty value={lot.received_qty} uom={uom} />
+                {lot.packing_lines?.map((line, index) => (
+                  <span key={index} className="block text-xs tabular-nums text-muted-foreground">{formatQuantity(line.box_count)} box @ {formatQuantity(line.box_content_qty)}</span>
+                ))}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Hasil hitung</span>
@@ -67,6 +80,10 @@ export function IncomingLotQuantities({ incoming, item, locked }: { incoming: Re
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>
                 {difference === null ? "—" : <span className={difference !== 0 ? "font-semibold tabular-nums text-warning" : "tabular-nums"}>{formatSignedQuantity(difference, uom)}</span>}
+              </TableCell>
+              <TableCell className="tabular-nums md:text-right">
+                <span className="block text-xs text-muted-foreground md:hidden">Box dibuka</span>
+                <OpenedBoxes lot={lot} opened={count?.opened_box_count} />
               </TableCell>
               <TableCell className="whitespace-normal md:text-right max-md:col-span-2">
                 <span className="block text-xs text-muted-foreground md:hidden">Rencana Sampling</span>

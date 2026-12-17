@@ -9,13 +9,15 @@ import { qty } from "../qc-format";
 import { numberProblem } from "./incoming-decision-form.schema";
 import { decisionContext, readQuantity, type DecisionLotRow } from "./incoming-decision-forms";
 
-// The form of "Keputusan Akhir" (docs/modules/qc/final-decision/ui.md). QC types the samples only. The totals use the shared
+// The form of "Keputusan Akhir" (docs/modules/qc/final-decision/ui.md). QC types the samples and chooses the warehouse. The totals use the shared
 // calculation of the API, and the server computes them again (final-decision BR18).
 
 const text = z.string();
 const FinalFormFieldsSchema = z.object({
   samples: z.array(z.object({ purpose: QCDecisionSamplePurposeSchema, recipient_name: text, qty: text, purpose_detail: text }))
     .max(QC_DECISION_MAX_SAMPLES, `Maksimal ${QC_DECISION_MAX_SAMPLES} pengambilan`),
+  /** The slug of the warehouse that the good quantity goes to (final-decision BR26). */
+  destination: text,
   notes: text,
 });
 export type FinalFormValues = z.infer<typeof FinalFormFieldsSchema>;
@@ -24,7 +26,9 @@ export type SampleLine = FinalFormValues["samples"][number];
 /** The lines of QC and Prodev stand ready (final-decision BR16). QC can add more lines after them. */
 export const FIXED_SAMPLES = 2;
 export const blankSampleLine = (): SampleLine => ({ purpose: "OTHER", recipient_name: "", qty: "", purpose_detail: "" });
-export const blankFinalValues = (): FinalFormValues => ({
+/** `destination`: the stored warehouse of the lot, which QC can change. */
+export const blankFinalValues = (destination = ""): FinalFormValues => ({
+  destination,
   samples: [
     { purpose: "SAMPLING", recipient_name: "QC", qty: "", purpose_detail: "" },
     { purpose: "PRODEV", recipient_name: "Prodev", qty: "", purpose_detail: "" },
@@ -53,11 +57,15 @@ export function finalSummary(values: FinalFormValues, { item, lot }: DecisionLot
   return summarizeFinalDecision({ received_qty: lot.received_qty, lot: decisionContext(lot, item.rm.uom, lot.sampling_plan).lot, samples });
 }
 
-/** What the save sends next to the versions. */
-export function toFinalContent(values: FinalFormValues, canSample: boolean): { samples?: QCDecisionSampleInputDTO[]; notes?: string } {
+/** Goods are left after the samples, and they are still in Gudang QC, so the save moves them to a warehouse. */
+export const movesGoods = (values: FinalFormValues, row: DecisionLotRow, canSample: boolean): boolean =>
+  row.lot.stock_place === "QC_WAREHOUSE" && finalSummary(values, row, canSample).total_good_qty > 0;
+
+/** What the save sends next to the versions. `moves`: the save names the chosen warehouse. */
+export function toFinalContent(values: FinalFormValues, canSample: boolean, moves = false): { samples?: QCDecisionSampleInputDTO[]; destination_warehouse_slug?: string; notes?: string } {
   const { items } = usedSamples(values, canSample);
   const notes = optionalText(values.notes);
-  return { ...(items.length > 0 && { samples: items }), ...(notes && { notes }) };
+  return { ...(items.length > 0 && { samples: items }), ...(moves && values.destination && { destination_warehouse_slug: values.destination }), ...(notes && { notes }) };
 }
 
 /** The form of one lot. `canSample`: the user may post a Goods Issue, so Card 2 shows. */
@@ -77,12 +85,14 @@ export const finalFormSchema = (row: DecisionLotRow, canSample: boolean) => Fina
       if (issue.path[0] !== "qty" || (!problem && item.qty <= 0)) add(line, String(issue.path[0]), issue.message);
     }
   });
+  if (!values.destination && movesGoods(values, row, canSample)) ctx.addIssue({ code: "custom", path: ["destination"], message: "Gudang tujuan wajib dipilih" });
 });
 
 /** Maps a path of the request to the field that the user sees. */
 export const finalPathMapper = (values: FinalFormValues, canSample: boolean) => (path: string): FieldPath<FinalFormValues> | null => {
   const { wireRows } = usedSamples(values, canSample);
   if (path === "notes") return "notes";
+  if (path === "destination_warehouse_slug") return "destination";
   if (path === "samples") return wireRows.length > 0 ? `samples.${wireRows.at(-1)!}.qty` : null;
   const sample = /^samples\.(\d+)\.(\w+)/.exec(path);
   const line = sample && wireRows[Number(sample[1])];

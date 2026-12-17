@@ -534,11 +534,11 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     show();
     expect(dialog().queryByRole("spinbutton", { name: /Jumlah diterima/ })).toBeNull();
     enterBoxes("10", "200");
-    expect(textOf("Bahan A")).toContain("Kurang 1.100 Pcs dari surat jalan");
+    expect(textOf("Bahan A")).toContain("Kurang 1.100 Pcs dari jumlah dikirim");
     fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah Isi Lain" }));
     enterBoxes("11", "100", " baris 2");
     expect(textOf("Bahan A")).toContain("21 box · Jumlah diterima 3.100 Pcs");
-    expect(textOf("Bahan A")).not.toContain("dari surat jalan");
+    expect(textOf("Bahan A")).not.toContain("dari jumlah dikirim");
     absent("Bahan B");
     submit();
 

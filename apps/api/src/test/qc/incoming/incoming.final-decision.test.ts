@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import type { FinalDecisionInput } from "../../../modules/application/qc/incoming/incoming.final-decision.service.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -122,6 +123,46 @@ describe("save", () => {
         await finish(lot, await finalRequestOf(lot, { samples: AC16 }));
         expect(await fgBalance(lot.fg!.id, lot.gudang.id)).toBe(978);
         expect((await handoversOf(lot))[0]).toMatchObject({ destination_kind: "FG", items: [{ fg_id: lot.fg!.id }] });
+    });
+
+    describe("QC chooses the warehouse (final-decision BR26)", () => {
+        const lotOf = async (lot: Lot) => (await incomingService.detail(lot.slug, SYSTEM_ACTOR)).items![0]!.lots[0]!;
+
+        test("AC35: the goods go to the chosen warehouse, not to the one of Tandai Tiba, also after a reversal", async () => {
+            const lot = await seedReleased();
+            const other = await seedWarehouse("Gudang RM lain", ["RAW_MATERIAL"]);
+            await finish(lot, await finalRequestOf(lot, { samples: [sampleOf(5)], destination_warehouse_slug: other.slug }));
+            const [handover] = await handoversOf(lot);
+            expect(handover).toMatchObject({ destination_warehouse_id: other.id, destination_kind: "RM" });
+            expect(await balanceOf(lot.rm_ids[0]!, other.id, "GOOD", jakartaPeriod())).toBe(990);
+            expect(await lot.stock()).toEqual({ destination: 0, good: 0, hold: 0, reject: 3 });
+            expect((await lotOf(lot)).destination_warehouse).toEqual({ slug: other.slug, name: other.name, kind: "RM" });
+
+            await penyerahanService.reverse(handover!.slug, { expected_version: handover!.version, idempotency_key: crypto.randomUUID(), reason: "Salah" }, SYSTEM_ACTOR);
+            expect((await lotOf(lot)).destination_warehouse?.slug).toBe(other.slug);
+        });
+
+        test("AC35: a lot without a destination takes the chosen one", async () => {
+            const lot = await seedReleased({ destination: false });
+            await finish(lot, await finalRequestOf(lot, { destination_warehouse_slug: lot.gudang.slug }));
+            expect(await lot.stock()).toEqual({ destination: 995, good: 0, hold: 0, reject: 3 });
+        });
+
+        test("AB6: an unknown, QC, or archived warehouse is refused, and an FG warehouse needs a paired FG", async () => {
+            const lot = await seedReleased();
+            const fg = await seedWarehouse("Gudang FG", ["FINISH_GOODS"]);
+            const gone = await seedWarehouse("Gudang lama", ["RAW_MATERIAL"]);
+            await prisma.warehouse.update({ where: { id: gone.id }, data: { deleted_at: new Date() } });
+            const qc = await prisma.warehouse.findUniqueOrThrow({ where: { id: lot.qc_warehouse_id }, select: { slug: true } });
+            const before = await everything(lot);
+            for (const [slug, code] of [["tidak-ada", "WAREHOUSE_STOCK_ROLE_INVALID"], [qc.slug, "WAREHOUSE_STOCK_ROLE_INVALID"], [gone.slug, "WAREHOUSE_STOCK_ROLE_INVALID"], [fg.slug, "QC_DESTINATION_NOT_ALLOWED"]] as const) {
+                await expect(finish(lot, await finalRequestOf(lot, { destination_warehouse_slug: slug }))).rejects.toMatchObject({ statusCode: 422, code });
+            }
+            expect(await everything(lot)).toEqual(before);
+            const paired = await pairFg(lot.rm_ids[0]!);
+            await finish(lot, await finalRequestOf(lot, { destination_warehouse_slug: fg.slug }));
+            expect(await fgBalance(paired.id, fg.id)).toBe(995);
+        });
     });
 
     test("D09 T09: ten samples take as many statements as two", async () => {
@@ -300,7 +341,7 @@ describe("correction", () => {
     });
 });
 
-test("the route: 401, 403 without each key, 422 for own totals or a warehouse, then 201 and 200 (AB1, AB4, AB6)", async () => {
+test("the route: 401, 403 without each key, 422 for own totals or an unknown warehouse, then 201 and 200 (AB1, AB4, AB6)", async () => {
     const { local } = await routeTokens();
     const lot = await seedReleased();
     const path = `${BASE}/${lot.slug}/final-decisions`;
@@ -313,7 +354,7 @@ test("the route: 401, 403 without each key, 422 for own totals or a warehouse, t
     expect((await send(await token([P.incomingRead, P.issueWrite, ...LOCAL_PURCHASE_KEYS]), "POST", path, request)).status).toBe(403);
     expect((await send(await token([P.incomingRead, P.incomingDecide, ...LOCAL_PURCHASE_KEYS]), "POST", path, request)).status).toBe(403);
     expect((await send(await token([P.incomingRead, P.incomingDecide, P.issueWrite]), "POST", path, request)).status).toBe(403);
-    for (const extra of [{ good_qty: 995 }, { reject_qty: 0 }, { total_good_qty: 998 }, { destination_warehouse_slug: "gudang-lain" }]) {
+    for (const extra of [{ good_qty: 995 }, { reject_qty: 0 }, { total_good_qty: 998 }]) {
         expect((await send(local, "POST", path, { ...request, ...extra })).status).toBe(422);
     }
     expect((await send(local, "POST", path, { ...request, samples: Array.from({ length: 11 }, () => sampleOf(1)) })).status).toBe(422);
@@ -322,6 +363,7 @@ test("the route: 401, 403 without each key, 422 for own totals or a warehouse, t
 
     // Without a sample the Goods Issue key is not needed.
     const decideOnly = await token([P.incomingRead, P.incomingDecide, ...LOCAL_PURCHASE_KEYS]);
+    expect((await send(decideOnly, "POST", path, { ...withoutSamples, destination_warehouse_slug: "gudang-lain" })).status).toBe(422);
     expect((await send(decideOnly, "POST", path, withoutSamples)).status).toBe(201);
     expect((await send(decideOnly, "POST", path, withoutSamples)).status).toBe(200);
     expect(await prisma.loggingActivity.count({ where: { description: { contains: lot.lot_slugs[0]! } } })).toBe(1);

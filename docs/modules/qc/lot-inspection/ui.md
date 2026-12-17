@@ -98,7 +98,7 @@ Keputusan: GOOD 995, REJECT 3 · 3 cacat dari 80 unit · Rekomendasi Terima | [f
 | Status | pill per lot: "HOLD", "RELEASE", "REJECT". Without one: "Belum dihitung" or "Belum diputuskan 1.000" | – | `qc:incoming:read` | AC45, AC60 |
 | Dokumen (menu per lot) | "Unduh BA" and "Unggah BA" for a HOLD. The other documents: [lot-release](../lot-release/ui.md#incoming-detail-qcincomingslug--delta) | BA print; → Unggah BA dialog | `qc:incoming:read`; upload: `qc:incoming:decide` + PO category `read` key | AC61, AC62 |
 | Keputusan Kualitas | shows while a counted lot has an undecided quantity | → Keputusan Kualitas dialog, first such lot | `qc:incoming:decide` + PO category `read` key | AC42, AC49 |
-| Lot table | Jumlah diterima (`received_qty`, was "Acuan hitung"), Hasil hitung (was "Hasil fisik"), Selisih, plan, work state | – | `qc:incoming:read` | AC1, AC6 |
+| Lot table | Jumlah diterima (`received_qty`, was "Acuan hitung"), Hasil hitung (was "Hasil fisik"), Selisih, the boxes of the Packing List and "Box dibuka" ([final-decision](../final-decision/README.md) AC36), plan, work state | – | `qc:incoming:read` | AC1, AC6 |
 | Riwayat, count line | counted quantity, Selisih, box numbers, opened and minimum, automatic note, typed reasons, average and strong warning. A count from before the release shows its quantity only | – | `qc:incoming:read` | AC11, AC13, AC14, AC21, AC22, AC48 |
 | Koreksi (count line) | the last count of the lot | → Koreksi Hitung dialog | `qc:incoming:count` + PO category `read` and `receive` keys | AC15 |
 | Riwayat, HOLD line | "HOLD", the BA number, its files, the typed reason, "Dibatalkan" after a correction | open a file; Koreksi (existing dialog with a reason) | `qc:incoming:read`; Koreksi: `qc:incoming:correct` | AC61, AC65 |

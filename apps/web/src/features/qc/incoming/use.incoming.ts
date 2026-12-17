@@ -43,8 +43,8 @@ export function useDestinationWarehouseOptions({ enabled }: { enabled: boolean }
   return useDestinationChoices(lookup, enabled);
 }
 
-// Destination choices of Terima Fisik (BR14). The QC route needs qc:incoming:receive only (FS01-B1); the receive dialog
-// uses this hook, never the Tandai Tiba lookup. No request while disabled.
+// Destination choices of Terima Fisik (BR14) and Keputusan Akhir (final-decision BR26). The QC route needs
+// qc:incoming:receive or qc:incoming:decide only (FS01-B1); both dialogs use this hook, never the Tandai Tiba lookup. No request while disabled.
 export function useReceiveDestinationOptions({ enabled }: { enabled: boolean }) {
   const lookup = useQuery({
     ...incomingQueries.destinationWarehouses(),

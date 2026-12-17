@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { PackageCheck } from "lucide-react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { apiErrorCode } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -14,7 +15,8 @@ import { useQCRefusal } from "../../use.qc-command";
 import { useQCDraft } from "../../use.qc-draft";
 import { finalLots, type DecisionLotRow } from "../incoming-decision-forms";
 import { terminalIncomingError } from "../incoming-errors";
-import { blankFinalValues, finalFormSchema, finalPathMapper, finalSummary, parseFinalDraft, toFinalContent, type FinalFormValues } from "../incoming-final-form.schema";
+import { blankFinalValues, finalFormSchema, finalPathMapper, finalSummary, movesGoods, parseFinalDraft, toFinalContent, type FinalFormValues } from "../incoming-final-form.schema";
+import { useReceiveDestinationOptions } from "../use.incoming";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
 import { useReturnFocusToPage } from "../use.return-focus";
@@ -92,7 +94,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const canSample = has(PERMISSIONS.qc.issueWrite);
   const goOn = useRef(false);
   const body = useRef<HTMLDivElement>(null);
-  const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
+  const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
+  const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
   const { isDirty, errors } = form.formState;
   const draft = useQCDraft<FinalFormValues>({
@@ -131,7 +134,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     onSend({ row, values: entered });
     try {
       const result = await command.submit({ kind: "FINAL", lot_code: lot.lot_code, body: {
-        expected_version: incoming.version, lot_slug: lot.slug, expected_lot_version: lot.version, ...toFinalContent(entered, canSample),
+        expected_version: incoming.version, lot_slug: lot.slug, expected_lot_version: lot.version, ...toFinalContent(entered, canSample, movesGoods(entered, row, canSample)),
       } });
       if (result.sent) finish(result.response.version);
     } catch {
@@ -143,22 +146,26 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   };
 
   const summary = finalSummary(values, row, canSample);
-  const destination = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
+  const inQc = lot.stock_place === "QC_WAREHOUSE";
+  const warehouses = useReceiveDestinationOptions({ enabled: inQc });
+  // BR26: only a Kertas Tester with a paired FG can go to an FG warehouse.
+  const options = item.paired_fg ? [...warehouses.options, ...warehouses.finishGoodsOptions] : warehouses.options;
+  const destinationName = options.find((option) => option.value === values.destination)?.label ?? (values.destination === stored?.slug ? stored?.name : undefined);
   // A lot of the direct flow is at its destination already.
   const overdrawn = summary.total_good_qty < 0;
-  const moves = lot.stock_place === "QC_WAREHOUSE" && summary.total_good_qty > 0;
+  const moves = movesGoods(values, row, canSample);
   const cards: [string, number][] = [["Good", summary.good_qty], ["Reject kuantitas", summary.reject_quantity_qty], ["Reject kualitas", summary.reject_quality_qty]];
   return (
     <>
       <LotDialogFrame
-        icon={PackageCheck} title="Keputusan Akhir" description="Isi barang yang diambil, lalu simpan. Sisanya langsung dikirim ke gudang tujuan."
+        icon={PackageCheck} title="Keputusan Akhir" description="Isi barang yang diambil dan gudang tujuannya. Sisa barang langsung dikirim saat disimpan."
         lots={rows.map((entry) => ({ slug: entry.lot.slug, label: `${entry.lot.lot_code} · ${entry.item.rm.name}` }))} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => onLotChange(slug))}
         fact={<>Jumlah diterima <strong>{qty(lot.received_qty, uom)}</strong></>}
         onClose={guard.requestClose} methods={form} onSubmit={save(hasNext)} locked={busy || uncertain} loading={waiting}
         notice={<>
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
-          {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues()); }} />}
+          {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
         summary={!waiting && (overdrawn ? "Total Good — · Total Reject —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Reject ${qty(summary.total_reject_qty, uom)}`)}
         actions={<LotSaveActions saveLabel="Simpan & Transfer" onSaveStay={hasNext ? () => void save(false)() : undefined} busy={busy} waiting={waiting}
@@ -174,11 +181,16 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
             </dl>
           </section>
           {canSample && <FinalSamples form={form} uom={uom} />}
+          {inQc && (
+            <SelectForm name="destination" control={form.control} label="Gudang tujuan" required options={options} placeholder="Pilih gudang tujuan" canSearching isLoading={warehouses.isLoading}
+              triggerClassName={touchField} disabled={!moves && !overdrawn}
+              error={errors.destination ?? (warehouses.isError ? { message: "Pilihan gudang gagal dimuat. Tutup lalu buka lagi form ini." } : undefined)} />
+          )}
           <div className="text-sm">
             <p>Total Good = Good − pengambilan. Total Reject = reject kuantitas + reject kualitas + pengambilan.</p>
             <p className="mt-1 font-semibold empty:hidden">
-              {overdrawn ? null : moves ? destination ? `${qty(summary.total_good_qty, uom)} dikirim ke ${destination.name}` : "Lot ini belum punya gudang tujuan, jadi barang tetap di gudang QC."
-                : summary.total_good_qty > 0 ? `Barang sudah berada di ${destination?.name ?? "gudang tujuan"}` : "Tidak ada barang yang dikirim"}
+              {overdrawn ? null : moves ? destinationName ? `${qty(summary.total_good_qty, uom)} dikirim ke ${destinationName}` : "Pilih gudang tujuan untuk barang ini."
+                : summary.total_good_qty > 0 ? `Barang sudah berada di ${stored?.name ?? "gudang tujuan"}` : "Tidak ada barang yang dikirim"}
             </p>
           </div>
           <InputForm name="notes" control={form.control} label="Catatan (opsional)" maxLength={NOTES_MAX} autoComplete="off" className={touchField} />

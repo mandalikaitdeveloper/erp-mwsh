@@ -12,7 +12,7 @@ const rowOf = (fields = {}, uom = "Pcs") =>
 
 const withSamples = (qc: string, prodev: string, more: FinalFormValues["samples"] = []): FinalFormValues => {
     const [first, second] = blankFinalValues().samples;
-    return { notes: "", samples: [{ ...first!, qty: qc, purpose_detail: qc && " Uji segel " }, { ...second!, qty: prodev, purpose_detail: prodev && "Uji aroma" }, ...more] };
+    return { notes: "", destination: "wh-rm", samples: [{ ...first!, qty: qc, purpose_detail: qc && " Uji segel " }, { ...second!, qty: prodev, purpose_detail: prodev && "Uji aroma" }, ...more] };
 };
 const errorsOf = (values: FinalFormValues, canSample = true, row = rowOf()) =>
     Object.fromEntries((finalFormSchema(row, canSample).safeParse(values).error?.issues ?? []).map((issue) => [issue.path.join("."), issue.message]));
@@ -20,7 +20,7 @@ const errorsOf = (values: FinalFormValues, canSample = true, row = rowOf()) =>
 describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     test("Card 1 has Good and both rejects before a sample is typed", () => {
         expect(finalSummary(blankFinalValues(), rowOf(), true)).toMatchObject({ good_qty: 985, reject_quantity_qty: 5, reject_quality_qty: 10, total_good_qty: 985, total_reject_qty: 15 });
-        expect(errorsOf(blankFinalValues())).toEqual({});
+        expect(errorsOf(blankFinalValues("wh-rm"))).toEqual({});
         expect(toFinalContent(blankFinalValues(), true)).toEqual({});
     });
 
@@ -70,6 +70,15 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
         const row = rowOf({ decisions: [released, reject] });
         expect(finalSummary(blankFinalValues(), row, true)).toMatchObject({ good_qty: 0, reject_quality_qty: 995, total_reject_qty: 1000 });
         expect(errorsOf(withSamples("1", ""), true, row)).toEqual({ "samples.0.qty": "Paling banyak 0 Pcs" });
+    });
+
+    test("AC35 goods that move need a warehouse, and the save names it only then (final-decision BR26)", () => {
+        expect(errorsOf(blankFinalValues())).toEqual({ destination: "Gudang tujuan wajib dipilih" });
+        expect(errorsOf({ ...withSamples("985", ""), destination: "" })).toEqual({});
+        expect(errorsOf(blankFinalValues(), true, rowOf({ stock_place: "DESTINATION" }))).toEqual({});
+        expect(toFinalContent(blankFinalValues("wh-b"), true, true)).toEqual({ destination_warehouse_slug: "wh-b" });
+        expect(toFinalContent(blankFinalValues("wh-b"), true, false)).toEqual({});
+        expect(finalPathMapper(blankFinalValues("wh-b"), true)("destination_warehouse_slug")).toBe("destination");
     });
 
     test("a server path reaches the line that the user sees, also when an earlier line is empty", () => {

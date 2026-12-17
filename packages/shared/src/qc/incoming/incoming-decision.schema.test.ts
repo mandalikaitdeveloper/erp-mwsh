@@ -122,8 +122,13 @@ describe("RequestQCIncomingFinalDecisionSchema (final-decision BR16, BR18)", () 
     expect(finalPaths({ ...request, samples: Array.from({ length: QC_DECISION_MAX_SAMPLES + 1 }, () => sample) })).toEqual(["samples"]);
   });
 
-  test("refuses each total and a warehouse (AB1, AB6)", () => {
-    for (const extra of [{ good_qty: 1 }, { reject_qty: 0 }, { total_good_qty: 1 }, { destination_warehouse_slug: "rm" }]) {
+  test("takes the chosen warehouse, and refuses an empty one (BR26)", () => {
+    expect(RequestQCIncomingFinalDecisionSchema.safeParse({ ...request, destination_warehouse_slug: "rm" }).success).toBe(true);
+    expect(finalPaths({ ...request, destination_warehouse_slug: "" })).toEqual(["destination_warehouse_slug"]);
+  });
+
+  test("refuses each total (AB1)", () => {
+    for (const extra of [{ good_qty: 1 }, { reject_qty: 0 }, { total_good_qty: 1 }]) {
       expect(RequestQCIncomingFinalDecisionSchema.safeParse({ ...request, ...extra }).success).toBe(false);
     }
   });

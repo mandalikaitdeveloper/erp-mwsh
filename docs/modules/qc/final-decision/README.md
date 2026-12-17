@@ -94,6 +94,7 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR23 | The quantity check shows the boxes of BR22 as text and computes from them at once. "Jumlah box berbeda" opens the fields when the physical boxes differ. A lot without box lines shows the fields, and QC fills them once | user 2026-12-17 ("tampil, ada tombol koreksi"); the lot without lines: agent | form | implemented |
 | BR24 | Terima Fisik needs at least one active Packing List file, stored or new. The Surat Jalan number, date, and file are optional there | user 2026-12-17 ("packing list wajib") | service, DB trigger, form | implemented |
 | BR25 | There is no SPK. The forms of the two checks replace the paper sheet. The Laporan Kuantitas, the Laporan Kualitas, the Berita Acara, and the Label QC stay. A lot without one of them has no "Dokumen" menu | user 2026-12-17 ("gaperlu spk lagi di uji kuantitas dan kualitas") | form | implemented |
+| BR26 | QC chooses the destination warehouse in Keputusan Akhir. The warehouse of Tandai Tiba is filled in. Goods that move need one: an active STANDARD RM warehouse, or an FG warehouse for a Kertas Tester with an active paired FG. The lot then shows the warehouse of its `Penyerahan` | user 2026-12-17 ("di form keputusan akhir nanti ada ditransfer ke gudang mana") | service, form | implemented |
 
 Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Total Good is 970 and Total Reject is 30. Together they are 1.000.
 `Good − Total Reject` would subtract the 15 rejected units twice, because Good is already without them.
@@ -151,8 +152,10 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC32 | BR24 | Given an arrival with a Packing List file and no Surat Jalan, when the warehouse receives it, then the lot is HOLD in Gudang QC and the SJ number stays empty | Terima Fisik | API test, FE UI test |
 | AC33 | BR24 | Given an arrival with only a Surat Jalan file, then the receive is refused with "File Packing List wajib dilampirkan". With a new Packing List file it is saved | Terima Fisik | API test, FE UI test |
 | AC34 | BR25 | Given a received lot before its count, then Cek Kuantitas and Cek Kualitas show no "Unduh SPK", and the lot has no "Dokumen" menu. After a released count the menu has the Laporan Kuantitas | Incoming | FE UI test |
+| AC35 | BR26 | Given AC16 with another RM warehouse chosen, then that warehouse gets 978 and the lot shows it. Without a stored or chosen warehouse the form asks for one | Keputusan Akhir | API test, FE UI test |
+| AC36 | BR1 | Given a received lot of 100 boxes of 300, then the lot table shows "100 box @ 300" and "11 dari 100 box" before the count. After the count it shows the number of the count | Incoming | FE UI test |
 
-QA scope: report needed: black box AC1–AC34, white box BR1–BR25.
+QA scope: report needed: black box AC1–AC36, white box BR1–BR26.
 
 ## Abuse cases
 
@@ -163,7 +166,7 @@ QA scope: report needed: black box AC1–AC34, white box BR1–BR25.
 | AB3 | Skipped step | A final decision without a quality Release, or a quality check during a quantity Hold | Refused | BR7, BR14 | API test | implemented |
 | AB4 | Cross-scope | An account without the PO category key saves a check or a final decision | 403 | S05 | API test | implemented |
 | AB5 | Fourth check in parallel | Two Cek ulang at the limit run at the same time | One is saved, one is refused | D12–D14 | API test | implemented |
-| AB6 | Wrong warehouse | The final decision names a warehouse | 422; the server reads the destination | S10 | API test | implemented |
+| AB6 | Wrong warehouse | The final decision names an unknown, archived, or QC warehouse, or an FG warehouse without a paired FG | 422; no stock moves | BR26 | API test | implemented |
 | AB7 | Mismatched lines | A direct request sends lines that differ from its Total Reject | 422 | BR11 | API test | implemented |
 | AB8 | Goods leave before the decision | A Goods Issue takes the undecided goods of an older lot after its quality Release | Refused; no stock moves | BR14 | API test | implemented |
 | AB9 | Boxes that do not add up | A direct request sends boxes with another total than `received_qty`, or replays its key with other boxes | 422; 409 `IDEMPOTENCY_CONFLICT` | S10, S11, BR22 | API test | implemented |

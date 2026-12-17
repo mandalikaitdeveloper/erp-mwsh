@@ -32,7 +32,7 @@ of a `Penyerahan` locks them in that order (D14). A pair of RM and FG that chang
 4. Check the samples against Good (BR18).
 5. Post GOOD and REJECT, write the `DECIDED` row with a link to the sample, and make the reject follow-up.
 6. Post one Goods Issue per sample.
-7. When Total Good is above 0, the stock is in Gudang QC, and the lot has a destination: post one `Penyerahan` of Total Good.
+7. When Total Good is above 0, the stock is in Gudang QC, and a destination is chosen or stored: post one `Penyerahan` of Total Good.
 8. Store the answer with the key.
 
-Any refusal rolls back every step (AC19). A lot without a destination stays on the `Penyerahan` list.
+Any refusal rolls back every step (AC19). A lot without a chosen or stored destination stays on the `Penyerahan` list.

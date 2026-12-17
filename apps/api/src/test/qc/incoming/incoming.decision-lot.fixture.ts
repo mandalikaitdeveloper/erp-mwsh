@@ -35,7 +35,7 @@ export const requestOf = async (seeded: Lots, entry: Entry, lot = 0): Promise<De
 export const decide = (seeded: { slug: string }, request: DecideIncomingInput) => incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR);
 
 /** The final decision of one lot on a fresh detail read. */
-export const finalRequestOf = async (seeded: Lots, content: Pick<FinalDecisionInput, "samples" | "notes"> = {}, lot = 0): Promise<FinalDecisionInput> => {
+export const finalRequestOf = async (seeded: Lots, content: Pick<FinalDecisionInput, "samples" | "notes" | "destination_warehouse_slug"> = {}, lot = 0): Promise<FinalDecisionInput> => {
     const { view, row } = await readLot(seeded, lot);
     return { expected_version: view.version, idempotency_key: crypto.randomUUID(), lot_slug: row.slug, expected_lot_version: row.version, ...content };
 };

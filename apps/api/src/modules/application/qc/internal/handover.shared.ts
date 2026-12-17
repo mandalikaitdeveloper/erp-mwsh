@@ -9,8 +9,18 @@ import { assertWarehouseNotArchived, writeAuditEvents, type BusinessDate, type L
 // Posting of a Penyerahan, shared by `qc/penyerahan` and by the final decision of a lot (lot-release BR17, final-decision BR19).
 // The caller holds the locks of the Incoming documents and the lots, and it gives the document number.
 
+/** The newest Penyerahan of a lot, also a reversed one. QC can choose its warehouse in the final decision (final-decision BR26). */
+export const lastHandoverSelect = {
+    handover_items: {
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        take: 1,
+        select: { handover: { select: { destination_kind: true, destination_warehouse: { select: { id: true, slug: true, name: true } } } } },
+    },
+} satisfies Prisma.QCLotSelect;
+
 // The fields that name a lot, its PO, and its warehouse.
 export const handoverLotSource = {
+    ...lastHandoverSelect,
     incoming: {
         select: {
             slug: true, incoming_number: true, coverage_rule: true, destination_kind: true,
@@ -35,8 +45,19 @@ export type HandoverLotSource = Prisma.QCLotGetPayload<{ select: typeof handover
 
 export type HandoverDestination = { id: string; slug: string; name: string; kind: "RM" | "FG" };
 
-/** lot-release BR16: the destination of a DIRECT lot is the one of its item, and of an older lot the one of its Incoming. Null without one. */
+/** The warehouse that the newest Penyerahan of the lot went to. Null before the first one. */
+export function lastHandoverDestination(lot: Prisma.QCLotGetPayload<{ select: typeof lastHandoverSelect }>): HandoverDestination | null {
+    const last = lot.handover_items[0]?.handover;
+    return last ? { ...last.destination_warehouse, kind: last.destination_kind } : null;
+}
+
+/**
+ * The destination of a lot: the warehouse of its newest Penyerahan, so that a reversed one goes to the same place again. Before
+ * that, a DIRECT lot takes the one of its item, and an older lot the one of its Incoming (lot-release BR16). Null without one.
+ */
 export function handoverDestinationOf(lot: HandoverLotSource): HandoverDestination | null {
+    const last = lastHandoverDestination(lot);
+    if (last) return last;
     const source = lot.incoming.coverage_rule === "DIRECT" ? lot.incoming_item : lot.incoming;
     return source.destination_warehouse && source.destination_kind ? { ...source.destination_warehouse, kind: source.destination_kind } : null;
 }

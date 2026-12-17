@@ -12,6 +12,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 }));
 
 import { incomingWith, planFields, wireDecision, wireDefect, wireLot } from "./decision.fixtures";
+import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { click, DECIDE_GRANTS, field, openFinal, type } from "./decision.render";
 
 const SAVE = "Simpan & Transfer";
@@ -32,6 +33,8 @@ const card = () => Object.fromEntries(within(screen.getByRole("region", { name: 
 const sent = (call = 0) => decideFinalMock.mock.calls[call]![1];
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.spyOn(incomingService, "destinationWarehouses").mockResolvedValue([{ slug: "wh-rm", name: "Gudang RM", kind: "RM" }, { slug: "wh-b", name: "Gudang RM B", kind: "RM" }, { slug: "wh-fg", name: "Gudang FG", kind: "FG" }]);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   decideFinalMock.mockResolvedValue({ ...one({ hold_qty: 0, good_qty: 985, reject_qty: 10 }), version: 4 });
 });
@@ -46,7 +49,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     expect(screen.getByText("985 Pcs dikirim ke Gudang RM")).toBeTruthy();
   });
 
-  it("AC16 samples for QC, Prodev, and one more lower Total Good, and only the samples are sent", async () => {
+  it("AC16 samples for QC, Prodev, and one more lower Total Good, and only the samples and the warehouse are sent", async () => {
     const { onOpenChange } = openFinal(one());
     fill("Sampel QC", "8", "Uji segel");
     fill("Sampel Prodev", "5", "Uji aroma");
@@ -60,7 +63,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(sent()).toEqual({
-      expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String),
+      expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String), destination_warehouse_slug: "wh-rm",
       samples: [
         { purpose: "SAMPLING", recipient_name: "QC", qty: 8, purpose_detail: "Uji segel" },
         { purpose: "PRODEV", recipient_name: "Prodev", qty: 5, purpose_detail: "Uji aroma" },
@@ -102,16 +105,34 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     openFinal(one(), DECIDE_GRANTS);
     expect(screen.queryByRole("region", { name: "Pengambilan barang" })).toBeNull();
     click(SAVE);
-    await waitFor(() => expect(sent()).toEqual({ expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String) }));
+    await waitFor(() => expect(sent()).toEqual({ expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String), destination_warehouse_slug: "wh-rm" }));
   });
 
   it.each([
-    ["no destination", {}, { destination_warehouse: null }, "Lot ini belum punya gudang tujuan, jadi barang tetap di gudang QC."],
+    ["no destination", {}, { destination_warehouse: null }, "Pilih gudang tujuan untuk barang ini."],
     ["the destination of its own lot", { destination_warehouse: { slug: "wh-fg", name: "Gudang FG", kind: "FG" } }, {}, "985 Pcs dikirim ke Gudang FG"],
     ["goods that are at their destination", { stock_place: "DESTINATION" }, {}, "Barang sudah berada di Gudang RM"],
   ])("%s: the dialog says where the goods go", (_name, lot, fields, text) => {
     openFinal(incomingWith([finalLot("lot-0012", lot)], fields));
     expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it("AC35 QC picks another warehouse; an FG warehouse is no choice without a paired FG (final-decision BR26)", async () => {
+    openFinal(one());
+    fireEvent.click(await screen.findByRole("combobox", { name: /Gudang tujuan/ }));
+    expect(await screen.findByRole("option", { name: "Gudang RM B" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Gudang FG" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Gudang RM B" }));
+    expect(await screen.findByText("985 Pcs dikirim ke Gudang RM B")).toBeTruthy();
+    click(SAVE);
+    await waitFor(() => expect(sent()).toMatchObject({ destination_warehouse_slug: "wh-b" }));
+  });
+
+  it("AC35 a lot without a destination is not saved before QC picks a warehouse", async () => {
+    openFinal(incomingWith([finalLot()], { destination_warehouse: null }));
+    click(SAVE);
+    expect(await screen.findByText("Gudang tujuan wajib dipilih")).toBeTruthy();
+    expect(decideFinalMock).not.toHaveBeenCalled();
   });
 
   it("'Simpan & Lanjut' waits for the fresh Incoming, then shows the next lot empty", async () => {

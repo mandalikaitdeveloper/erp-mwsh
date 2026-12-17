@@ -14,7 +14,7 @@ export const tag = () => crypto.randomUUID().slice(0, 8);
 export const seedWarehouse = (name: string, type: Array<"RAW_MATERIAL" | "FINISH_GOODS">) =>
     prisma.warehouse.create({
         data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: `${name} ${tag()}`, type, stock_role: "STANDARD", updated_by: DIRECT_WRITER },
-        select: { id: true, slug: true },
+        select: { id: true, slug: true, name: true },
     });
 
 // A Kertas Tester: the RM gets an active FG pair (handover-to-fg BR2, 1:1). The code keeps the prefix the fixture cleanup removes.

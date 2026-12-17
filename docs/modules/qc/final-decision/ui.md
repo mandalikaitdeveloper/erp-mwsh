@@ -37,14 +37,14 @@ Packing List tersimpan: packing-list.pdf | Lihat
 + Tambah file Packing List @muted
 Surat Jalan (opsional) @muted
 Nomor SJ | Tanggal SJ | Tambah File Surat Jalan
-BOTOL KACA 30 ML: SJ 3.100 Pcs | [ ] Item ini tidak datang @primary
+BOTOL KACA 30 ML: Jumlah dikirim supplier 3.100 Pcs | [ ] Item ini tidak datang @primary
 Masuk ke Gudang QC
 Isi box sesuai Packing List @muted
 Jumlah Box 10 | Isi per Box 200 | = 2.000 Pcs
 Jumlah Box 11 | Isi per Box 100 | = 1.100 Pcs
 Tambah Isi Lain
 Batch supplier (opsional) | Tambah batch
-21 box · Jumlah diterima 3.100 Pcs @card
+21 box · Jumlah diterima 3.100 Pcs dari 3.100 Pcs @card
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -53,7 +53,7 @@ Batch supplier (opsional) | Tambah batch
 | Surat Jalan (opsional) | Nomor SJ, Tanggal SJ, the stored files. A stored number or date cannot be emptied | Pilih file, sent as `sj_files` | same | AC32 |
 | Gudang | text "Masuk ke Gudang QC". The select "Gudang sesudah QC" shows only for an item whose destination is missing or refused | – | same | arrival-document AC32 |
 | Baris box | Jumlah Box and Isi per Box, typed from the Packing List; the total of the line is read-only | Tambah Isi Lain, remove | `qc:incoming:receive` + PO category `receive` | AC26 |
-| Jumlah diterima | boxes and quantity of the item; "Kurang 1.100 Pcs dari surat jalan" or "Lebih …" when it differs | – | same | AC26 |
+| Jumlah diterima | boxes and quantity of the item; "Kurang 1.100 Pcs dari jumlah dikirim" or "Lebih …" when it differs | – | same | AC26 |
 | Item ini tidak datang | hides the fields of the item; the item stays in the PO remainder | – | same | AC27 |
 | Batch | each supplier batch has its own boxes and becomes its own lot | Tambah batch, remove | same | AC26 |
 | Terima ke Gudang QC | – | `POST /qc/incoming/:slug/receive` | same | AC26, AC27 |
@@ -110,7 +110,8 @@ Good 995 | Reject Kuantitas 2 | Reject Kualitas 3 @card
 Sampel QC: Jumlah | Penerima | Keterangan @card
 Sampel Prodev: Jumlah | Penerima | Keterangan | Tambah Pengambilan @card
 Total Good 978 · Total Reject 22 @primary
-Dikirim ke Gudang RM
+Gudang tujuan: Gudang RM
+978 Pcs dikirim ke Gudang RM
 Simpan & Transfer @success | Tutup @muted
 ```
 
@@ -118,7 +119,8 @@ Simpan & Transfer @success | Tutup @muted
 |---|---|---|---|---|
 | Card 1 | Good, Reject kuantitas, Reject kualitas; read-only | – | `qc:incoming:decide` + PO category `read` | AC15 |
 | Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready with their Penerima filled in; an empty quantity is no sample | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
-| Totals | Total Good, Total Reject, the warehouse | – | same | AC16 |
+| Gudang tujuan | the destination of Tandai Tiba, filled in; RM warehouses, and FG warehouses for an item with a paired FG. Hidden when the goods are not in Gudang QC; off when nothing is left | select; `GET /qc/incoming/destination-warehouses` | same | AC35 |
+| Totals | Total Good, Total Reject, the quantity and its warehouse | – | same | AC16 |
 | Simpan & Transfer | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
 
 ### Prints

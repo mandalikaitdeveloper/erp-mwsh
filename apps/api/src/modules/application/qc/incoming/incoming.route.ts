@@ -64,8 +64,8 @@ const CancelIncomingSchema = RequestQCIncomingSchema
 
 incomingRoute.get("/", requirePerm(PERMISSIONS.qc.incomingRead), validate("query", QueryQCIncomingSchema), listHandler);
 incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBodyLimit, validate("json", CreateIncomingSchema), createHandler);
-// FS01-B1: static path, registered before `/:slug`. Guard is the receive key only (BR14, S01).
-incomingRoute.get("/destination-warehouses", requirePerm(PERMISSIONS.qc.incomingReceive), listDestinationWarehousesHandler);
+// FS01-B1: static path, registered before `/:slug`. Terima Fisik (BR14) and Keputusan Akhir (final-decision BR26) read it (S01).
+incomingRoute.get("/destination-warehouses", requireAnyPerm(PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.incomingDecide), listDestinationWarehousesHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
 incomingRoute.patch(
     "/:slug",

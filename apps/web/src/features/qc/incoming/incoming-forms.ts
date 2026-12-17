@@ -107,10 +107,10 @@ export function receiveProblems(
   return [...present.flatMap(({ row, index }) => boxProblems(row, index)), ...overs];
 }
 
-/** "Kurang 100 Pcs dari surat jalan". Null when the boxes add up to the quantity of the Surat Jalan. */
+/** "Kurang 100 Pcs dari jumlah dikirim". Null when the boxes add up to the quantity of the shipment. */
 export function sjDifferenceText(receivedQty: number, sjQty: number, unit: string | null): string | null {
   const difference = round2(receivedQty - sjQty);
-  return difference === 0 ? null : `${difference < 0 ? "Kurang" : "Lebih"} ${qty(Math.abs(difference), unit)} dari surat jalan`;
+  return difference === 0 ? null : `${difference < 0 ? "Kurang" : "Lebih"} ${qty(Math.abs(difference), unit)} dari jumlah dikirim`;
 }
 
 // Receive: an item that did not arrive is not posted as an empty receipt (contract §7). The over-receipt

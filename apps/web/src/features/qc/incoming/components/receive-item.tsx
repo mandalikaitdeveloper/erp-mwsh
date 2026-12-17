@@ -7,7 +7,6 @@ import { SelectForm } from "@/components/ui/form/select";
 import { QC_COUNT_MAX_BOX_LINES, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { formatQuantity } from "@/lib/utils";
-import { QCQty } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
 import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, type ReceiveRow } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
@@ -67,7 +66,7 @@ function ReceiveBoxLines({ form, row, name, unit }: { form: Form; row: number; n
  * One item of Terima Fisik: its boxes per batch, and the mark that it did not arrive. Every item goes into Gudang QC. The
  * warehouse after Keputusan Akhir comes from Tandai Tiba, so its select shows only when that one is missing or refused.
  */
-export function ReceiveItem({ form, item, rows, references, qcWarehouse, direct, destinations, onAddBatch, onRemoveBatch }: {
+export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped, direct, destinations, onAddBatch, onRemoveBatch }: {
   form: Form;
   item: Item;
   /** The batches of this item: the key and the place of each form row. */
@@ -75,6 +74,8 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, direct,
   references: ReadonlyMap<string, number>;
   /** The name of Gudang QC. */
   qcWarehouse: string;
+  /** The arrival is a shipment of Tracking, so the reference is its quantity. */
+  shipped: boolean;
   direct: boolean;
   destinations: ReturnType<typeof useReceiveDestinationOptions>;
   onAddBatch: () => void;
@@ -95,9 +96,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, direct,
     <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
       <legend className="px-1 text-sm font-bold text-foreground">{name}</legend>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          SJ <QCQty value={item.sj_qty} uom={uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={uom} />
-        </p>
+        <p className="text-sm text-foreground">{shipped ? "Jumlah dikirim supplier" : "Jumlah surat jalan"}: <strong className="tabular-nums">{qty(item.sj_qty, uom)}</strong></p>
         <CheckboxForm name={`absent.${item.po_item_slug}`} control={form.control} label="Item ini tidak datang" className="text-xs font-medium normal-case text-foreground" />
       </div>
       {!absent && (
@@ -134,7 +133,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, direct,
               <Plus className="mr-1 size-3.5" aria-hidden /> Tambah batch
             </Button>
             <p className="text-sm tabular-nums text-foreground" role="status">
-              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong>
+              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong> dari {qty(item.sj_qty, uom)}
               {difference && <span className="block text-xs text-warning">{difference}</span>}
             </p>
           </div>

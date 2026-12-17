@@ -5,6 +5,8 @@ import type { RequestQCIncomingFinalDecisionSchema } from "@erp/shared/qc/incomi
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { ValidationError } from "../../../../lib/errors.js";
+import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { isActivePairFg } from "../internal/destination-warehouse.shared.js";
 import { destinationKind } from "../internal/goods-issue.shared.js";
 import { handoverDestinationOf, handoverLotSource, lockHandoverFgs, lockHandoverWarehouses, postHandover, type HandoverDestination } from "../internal/handover.shared.js";
 import { readLotUnits } from "../internal/lot-unit.shared.js";
@@ -44,13 +46,29 @@ export type FinalDecisionInput = z.output<typeof RequestQCIncomingFinalDecisionS
 
 const QUANTITY = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 
-/** The warehouse that the good quantity goes to. Null when nothing is left, when the stock is there already, or without a destination. */
-async function transferDestination(tx: QCClient, lot: LockedLot, totalGood: Prisma.Decimal): Promise<HandoverDestination | null> {
-    if (!totalGood.gt(0) || lot.stock_place !== "QC_WAREHOUSE") return null;
-    return handoverDestinationOf(await tx.qCLot.findUniqueOrThrow({ where: { id: lot.id }, select: handoverLotSource }));
+const destinationRefused = (message: string, code: string): ValidationError =>
+    new ValidationError(message, [{ path: ["destination_warehouse_slug"], message }], 422, code);
+
+/** BR26: an active STANDARD warehouse. An FG warehouse takes only a Kertas Tester with an active paired FG. Its lock checks it again. */
+async function chosenDestination(tx: QCClient, lot: LockedLot, slug: string): Promise<HandoverDestination> {
+    const warehouse = await tx.warehouse.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, type: true, stock_role: true, deleted_at: true } });
+    const kind = warehouse && warehouseDestinationKind(warehouse);
+    if (!warehouse || !kind) throw destinationRefused("Gudang tujuan harus gudang aktif untuk RM atau FG", "WAREHOUSE_STOCK_ROLE_INVALID");
+    if (kind === "FG") {
+        const rm = await tx.rawMaterial.findUnique({ where: { id: lot.rm_id }, select: { paired_fg: { select: { status: true, deleted_at: true } } } });
+        if (!isActivePairFg(rm?.paired_fg ?? null)) throw destinationRefused("Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif", "QC_DESTINATION_NOT_ALLOWED");
+    }
+    return { id: warehouse.id, slug: warehouse.slug, name: warehouse.name, kind };
 }
 
-/** Decides a lot that the quality check released. The request names the samples only, and the server computes every total (BR18, S10). */
+/** The warehouse that QC chose for the good quantity, or the stored destination of the lot. Null without one. */
+async function destinationOf(tx: QCClient, lot: LockedLot, chosenSlug: string | undefined): Promise<HandoverDestination | null> {
+    if (lot.stock_place !== "QC_WAREHOUSE") return null;
+    const stored = handoverDestinationOf(await tx.qCLot.findUniqueOrThrow({ where: { id: lot.id }, select: handoverLotSource }));
+    return chosenSlug === undefined || chosenSlug === stored?.slug ? stored : chosenDestination(tx, lot, chosenSlug);
+}
+
+/** Decides a lot that the quality check released. The request names the samples and the warehouse, and the server computes every total (BR18, S10). */
 export const recordFinalDecision = async (slug: string, data: FinalDecisionInput, actor: QCActor): Promise<IncomingResult> => {
     // BR16: each sample is a Goods Issue, so it needs the key of the Goods Issue screen too.
     if ((data.samples ?? []).length > 0) assertPermission(actor, PERMISSIONS.qc.issueWrite);
@@ -77,7 +95,8 @@ async function decideLot(
     if (lot.hold_qty.lte(0) || history.decisions.at(-1)?.result !== "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} belum di-release dari cek kualitas`);
 
     const samples = data.samples ?? [];
-    samples.forEach((sample, index) => assertFgWholeQuantities(destinationKind(lot), [sample.qty], ["samples", index, "qty"]));
+    const target = await destinationOf(tx, lot, data.destination_warehouse_slug);
+    samples.forEach((sample, index) => assertFgWholeQuantities(target?.kind ?? destinationKind(lot), [sample.qty], ["samples", index, "qty"]));
     const { active, row: plan } = await planDecision(tx, lot, history, {});
     const summary = summarizeFinalDecision({ received_qty: toQty(lot.received_qty), lot: toDecisionLot(lot, history, plan), samples: samples.map((sample) => sample.qty) });
     if (summary.total_good_qty < 0) {
@@ -88,7 +107,9 @@ async function decideLot(
 
     const occurredOn = serverBusinessDate();
     const totalGood = new Prisma.Decimal(summary.total_good_qty);
-    const destination = await transferDestination(tx, lot, totalGood);
+    const destination = totalGood.gt(0) ? target : null;
+    // An FG has no fraction. A lot for an RM warehouse can have one.
+    if (destination) assertFgWholeQuantities(destination.kind, [summary.total_good_qty], ["destination_warehouse_slug"]);
     const sampleNumbers = samples.length > 0 ? await nextQcNumbers(tx, "QCG", samples.length) : [];
     const [handoverNumber] = destination ? await nextQcNumbers(tx, "QCH") : [];
     // Both warehouses are locked in id order before the first posting, as a Penyerahan does, so the two never wait for each other.

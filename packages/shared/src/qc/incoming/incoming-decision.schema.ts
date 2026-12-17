@@ -129,14 +129,15 @@ export type ParamQCDefectPhotoDTO = z.infer<typeof ParamQCDefectPhotoSchema>;
 export const ResponseQCDefectPhotoLinkSchema = z.strictObject({ url: z.url(), expires_at: zDate });
 export type ResponseQCDefectPhotoLinkDTO = z.infer<typeof ResponseQCDefectPhotoLinkSchema>;
 
-// POST /api/app/qc/incoming/:slug/final-decisions (final-decision BR15–BR19). It names the samples only; the server computes
-// GOOD, REJECT, and every total, and it reads the destination from the lot (S10).
+// POST /api/app/qc/incoming/:slug/final-decisions (final-decision BR15–BR19). It names the samples and the warehouse;
+// the server computes GOOD, REJECT, and every total (S10). Without a warehouse, the goods go to the destination of the lot.
 export const RequestQCIncomingFinalDecisionSchema = z.strictObject({
   expected_version: QCVersionSchema,
   idempotency_key: QCIdempotencyKeySchema,
   lot_slug: StockSlugSchema,
   expected_lot_version: QCVersionSchema,
   samples: z.array(QCDecisionSampleInputSchema).max(QC_DECISION_MAX_SAMPLES, "Maksimal 10 pengambilan").optional(),
+  destination_warehouse_slug: StockSlugSchema.optional(),
   notes: refuseNulCharacter(StockNotesSchema).optional(),
 });
 export type RequestQCIncomingFinalDecisionDTO = z.input<typeof RequestQCIncomingFinalDecisionSchema>;
