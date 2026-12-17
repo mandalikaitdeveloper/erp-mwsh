@@ -29,9 +29,14 @@ last lot opens the next step. The close button is "Tutup" while the entries stay
 
 ### Terima Fisik dialog
 
-The item part changes. The Surat Jalan fields, the files, and the notes stay.
+The documents and the item part change. The notes stay.
 
 ```wireframe
+Packing List @primary
+Packing List tersimpan: packing-list.pdf | Lihat
+Tambah File Packing List | Pilih file
+Surat Jalan (opsional) @muted
+Nomor SJ | Tanggal SJ | Tambah File Surat Jalan
 BOTOL KACA 30 ML: SJ 3.100 Pcs | [ ] Item ini tidak datang @primary
 Isi box sesuai Packing List @muted
 Jumlah Box 10 | Isi per Box 200 | = 2.000 Pcs
@@ -43,7 +48,9 @@ Batch supplier (opsional) | Tambah batch
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Baris box | Jumlah Box and Isi per Box, typed from the Packing List, which "Dokumen tersimpan" opens when it is attached; the total of the line is read-only | Tambah Isi Lain, remove | `qc:incoming:receive` + PO category `receive` | AC26 |
+| Packing List | the stored files with "Lihat"; a new file is required when none is stored ("File Packing List wajib diunggah") | Pilih file, sent as `packing_list_files` | `qc:incoming:receive` + PO category `receive` | AC32, AC33 |
+| Surat Jalan (opsional) | Nomor SJ, Tanggal SJ, the stored files. A stored number or date cannot be emptied | Pilih file, sent as `sj_files` | same | AC32 |
+| Baris box | Jumlah Box and Isi per Box, typed from the Packing List; the total of the line is read-only | Tambah Isi Lain, remove | `qc:incoming:receive` + PO category `receive` | AC26 |
 | Jumlah diterima | boxes and quantity of the item; "Kurang 1.100 Pcs dari surat jalan" or "Lebih …" when it differs | – | same | AC26 |
 | Item ini tidak datang | hides the fields of the item; the item stays in the PO remainder | – | same | AC27 |
 | Batch | each supplier batch has its own boxes and becomes its own lot | Tambah batch, remove | same | AC26 |
@@ -54,9 +61,10 @@ Batch supplier (opsional) | Tambah batch
 ```wireframe
 Cek Kuantitas @primary | Cek ke-1 @muted
 Jumlah diterima 1.000 Pcs
-Packing list 40 box (40 @ 25). Ubah kalau jumlah fisik berbeda. @muted
-Jumlah Box Fisik 40 | Isi per Box 25 | = 1.000 Pcs
-Jumlah Box Dibuka 8 (Minimal √40 + 1 = 8 box, dibulatkan ke atas)
+40 box @ 25 Pcs = 1.000 Pcs
+Dari Packing List saat Terima Fisik. @muted
+Jumlah box berbeda @muted
+Jumlah box dibuka: 8 box (√40 + 1 = 8 box, dibulatkan ke atas) @card
 Box tidak sesuai: Jumlah Box | Good per Box | Reject 2 Pcs | Tambah Box
 Good 998 · Reject 2 @card
 (x) Cek ulang (sisa 3) | ( ) Release | ( ) Hold
@@ -65,8 +73,8 @@ Simpan @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Isi box | filled from the boxes of the Packing List, which stay readable above the lines. Empty for a lot from before the release | Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29 |
-| Jumlah Box Dibuka | filled from the formula until QC types; the formula below it | – | `qc:incoming:count` + PO category keys | AC1 |
+| Isi box | the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
+| Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
 | Box tidak sesuai | Jumlah Box, Good per Box; Reject is read-only | Tambah Box, remove | same | AC2 |
 | Hasil pilihan | shows with a difference; "Cek ulang" names what is left, and it is off at 0 | – | same | AC3, AC4 |
 | Simpan | the entry and its outcome | `POST /qc/incoming/:slug/counts` | same | AC3–AC6 |
@@ -114,7 +122,7 @@ Simpan & Transfer @success | Tutup @muted
 
 | Print | When | Content |
 |---|---|---|
-| Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Reject, the missing boxes, and the reasons |
+| Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Reject, the missing boxes, and the reasons. An older count also shows why fewer boxes were opened |
 | BA Kuantitas | a quantity Hold | the same, with the BA number and the signature boxes QC, Kepala QC, and Purchasing |
 | Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Reject |
 

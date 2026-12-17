@@ -220,7 +220,7 @@ N = all physical boxes of the lot. T = tolerable deficiency.
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | A count has one or more baris isi per lot. Each one needs "Isi per box" and "Jumlah box fisik" | user 2026-12-15 (form), 2026-12-16 (two contents in one packing list) | service, form | implemented |
-| BR2 | "Jumlah box dibuka" is required per lot | user 2026-12-16 | service, form | implemented |
+| BR2 | "Jumlah box dibuka" is required per lot | user 2026-12-16 | service, form | implemented; replaced by final-decision BR1 |
 | BR3 | A baris temuan belongs to one baris isi and holds a number of opened boxes (1 or more) and their contents (0 or more). The contents differ from "Isi per box" | user 2026-12-15 | service, form | implemented |
 | BR4 | The normal boxes of a baris isi are its physical boxes minus its finding boxes minus its box sisa. The system computes them; QC cannot edit them | user 2026-12-16 ("diisi otomatis") | service, form | implemented |
 | BR5 | With one baris isi, a Jumlah diterima that is not a multiple of "Isi per box" adds one box sisa with the remainder. QC can remove it when no such box exists. With two or more baris isi the system adds none; QC enters the partial box as its own baris isi | user 2026-12-16 (DEC8); user 2026-12-16 (A1: removal, two or more lines) | service, form | implemented |
@@ -228,7 +228,7 @@ N = all physical boxes of the lot. T = tolerable deficiency.
 | BR7 | A finding changes only the boxes that it names. An unopened box counts as normal | user 2026-12-15 (DEC3) | service | implemented |
 | BR8 | The finding boxes of a baris isi are at most its physical boxes. All finding boxes are at most "Jumlah box dibuka", and the opened boxes are at most N | user 2026-12-16 (DEC2) | service, form | implemented |
 | BR9 | The minimum number of opened boxes is ⌈√N⌉ + 1, and never more than N | IK.QC.01.01; user 2026-12-16 (DEC2) | pure calculation, form | implemented |
-| BR10 | Fewer opened boxes than the minimum need a typed reason. "Riwayat" shows the numbers and the reason | user 2026-12-16 | service, form | implemented |
+| BR10 | Fewer opened boxes than the minimum need a typed reason. "Riwayat" shows the numbers and the reason | user 2026-12-16 | service, form | implemented; replaced by final-decision BR1 |
 | BR11 | A difference comes only from the box numbers and the baris temuan. The form has no SJ quantity and no field for a typed difference; the API refuses a typed counted quantity | user 2026-12-15, 2026-12-16 ("ditulis per box nya") | service, form | implemented |
 | BR12 | The system writes the note of a difference from its causes: missing or extra boxes, and each finding. The difference itself needs no typed reason (BR24 can need one) | user 2026-12-15 (DEC5), 2026-12-16 (DEC11) | service | implemented |
 | BR13 | A saved count keeps its lines unchanged. "Riwayat" shows them | user 2026-12-15 ("nanti akan dicatat"); S13 | service | implemented |
@@ -346,7 +346,7 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 |---|---|---|---|---|
 | AC1 | BR1, BR6 | Given a lot received 9.000, when QC enters 300 box @ 30, opens 19, and has no finding, then the counted quantity is 9.000 and the Selisih is 0 | Incoming | API test + FE UI test |
 | AC2 | BR1 | Given a lot received 4.000, when QC enters 100 box @ 30 and 20 box @ 50, and 1 box of the second line @ 48, then the counted quantity is 3.998 and the Selisih is −2 | Incoming | API test |
-| AC3 | BR2 | Given the lot of AC1 and an empty "Jumlah box dibuka", when QC saves, then the field shows an error and nothing is saved | Incoming | shared schema test + FE UI test |
+| AC3 | BR2 | Given the lot of AC1 and an empty "Jumlah box dibuka", when QC saves, then the field shows an error and nothing is saved | Incoming | shared schema test + FE UI test; replaced by final-decision BR1 |
 | AC4 | BR3, BR4, BR6 | Given the lot of AC1, when QC adds 1 box @ 28 and 1 box @ 31, then the normal boxes show 298, the counted quantity is 8.999, and the Selisih is −1 | Incoming | API test + FE UI test |
 | AC5 | BR3 | Given "Isi per box" 30, when QC adds a baris temuan of 1 box @ 30, then the line shows an error and nothing is saved | Incoming | shared schema test |
 | AC6 | BR5 | Given a lot received 1.000, when QC enters 34 box @ 30, then the form adds 1 box sisa @ 10, the normal boxes show 33, and the Selisih is 0 | Incoming | API test + FE UI test |
@@ -354,7 +354,7 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 | AC8 | BR7 | Given the lot of AC4, when the count is saved, then no unopened box changes: 281 unopened boxes count as 30 each | Incoming | calculation test |
 | AC9 | BR8 | Given 2 opened boxes, when a client sends findings for 3 boxes, then the API refuses the count and nothing changes | - | API test |
 | AC10 | BR9 | Given N = 1, 2, 20, 60, 240, and 300, then the minimum is 1, 2, 6, 9, 17, and 19 | Incoming | calculation test |
-| AC11 | BR10 | Given N = 240, when QC opens 16 boxes without a reason, then the reason field shows an error. With the reason "Forklift rusak" the count is saved and "Riwayat" shows 16 of 17 and the reason | Incoming | API test + FE UI test |
+| AC11 | BR10 | Given N = 240, when QC opens 16 boxes without a reason, then the reason field shows an error. With the reason "Forklift rusak" the count is saved and "Riwayat" shows 16 of 17 and the reason | Incoming | API test + FE UI test; replaced by final-decision BR1 |
 | AC12 | BR11 | Given a counted quantity typed in a direct request, then the API refuses it and stores no count and no stock posting | - | API test |
 | AC13 | BR12 | Given the count of AC4, then the note names 1 box @ 28 (−2) and 1 box @ 31 (+1), and no reason was typed. With 299 boxes and no finding, the note names 1 missing box (−30) | Incoming | API test |
 | AC14 | BR13 | Given the saved count of AC4, when a reader opens "Riwayat", then it shows 300 box fisik, 19 box dibuka, and both findings | Incoming | API test + FE UI test |
@@ -424,7 +424,7 @@ QA scope: report needed: black box AC1–AC67, white box BR1–BR57.
 | AB3 | Double submit | The same count is sent twice, or in parallel | One count, one stock posting, one notification per recipient | S11 | API test | implemented |
 | AB4 | Parallel counts | Udara and Laut of one PO item are counted at the same time | Both deltas are in the coverage; the reason rule uses the committed remainder | D12–D14 | API test | implemented |
 | AB5 | Tampered recommendation | A client sends n unit, Ac, Re, Jumlah cacat, or the recommendation | 422 `VALIDATION_ERROR`; the server computes it | S10, BR36, BR37 | API test | implemented |
-| AB6 | Hidden shortage | QC saves fewer opened boxes without telling anyone | Refused without a reason; "Riwayat" keeps the numbers | BR10 | API test | implemented |
+| AB6 | Hidden shortage | QC saves fewer opened boxes without telling anyone | Refused (final-decision AB10) | BR10 | API test | implemented |
 | AB7 | Cross-scope read | An account without the PO category read key opens the detail, the flags, or the bell row | Refused or not listed, as today | S05, S09 | API test | implemented |
 | AB8 | Negative stock | A correction lowers a count after the goods left the destination | Refused with the stock opname message; stock stays at 0 or above | arrival-document BR19 | API test | implemented |
 | AB9 | Partial save | The storage fails for one photo of a decision | No decision, no baris cacat, and no stock posting; the form keeps the entries | S19, BR41 | API test + FE UI test | implemented |
@@ -574,7 +574,7 @@ The request and the check are in the [lot-release README](../lot-release/README.
 | # | Decision | Not chosen, and why |
 |---|---|---|
 | DEC1 | The sample boxes serve the quantity count | One sample for quantity and quality: the two checks have different sample sizes |
-| DEC2 | Base = Jumlah diterima. QC enters Isi per box, Jumlah box fisik, Jumlah box dibuka, and one line per finding. The rest is computed | Filling the number of boxes from the packing list: it hides missing boxes |
+| DEC2 | Base = Jumlah diterima. QC enters Isi per box, Jumlah box fisik, Jumlah box dibuka, and one line per finding. The rest is computed | Filling the number of boxes from the packing list: it hides missing boxes. Replaced on 2026-12-17: the boxes of Terima Fisik show in the count, with a button to correct them (final-decision BR23) |
 | DEC3 | A finding changes the total directly | A projection to the unopened boxes: refused by the user. The recorded shortage can be too low (W1) |
 | DEC4 | One item per box, checked per item | Mixed boxes |
 | DEC5 | The difference and its note are automatic. "Manual" means a baris temuan, not a typed difference | A typed difference: it has no box as evidence |

@@ -499,7 +499,7 @@ Each route picks fields from `RequestQCIncomingSchema` (`incoming.route.ts`). Al
 | `POST /` | `po_slug`, `expected_po_version`, `idempotency_key`, `sj_number`, `sj_date`, `qc_warehouse_slug`, `items[]` (`po_item_slug`, `sj_qty`) | `destination_warehouse_slug`, `notes` |
 | `PATCH /:slug` | `expected_version`, `idempotency_key` | `sj_number`, `sj_date`, `qc_warehouse_slug`, `notes`, `items[]` (`po_item_slug`, `sj_qty`) |
 | `POST /:slug/cancel` | `expected_version`, `idempotency_key`, `reason` | — |
-| `POST /:slug/receive` | `expected_version`, `expected_po_version`, `idempotency_key`, `received_on`, `items[]` (`po_item_slug`, `received_qty`) | `notes`, `items[].over_receipt_reason`, `items[].supplier_batch` |
+| `POST /:slug/receive` | `expected_version`, `expected_po_version`, `idempotency_key`, `received_on`, `items[]` (`po_item_slug`, `received_qty`) | `sj_number`, `sj_date`, `notes`, `items[].over_receipt_reason`, `items[].supplier_batch`, `items[].packing_lines`; multipart files `packing_list_files` (one active Packing List file is required) and `sj_files` |
 | `POST /:slug/counts` | `expected_version`, `expected_po_version`, `idempotency_key`, `count_items[]` | — |
 | `POST /:slug/decisions` | `expected_version`, `idempotency_key`, `decision_items[]` | — |
 | `POST /:slug/corrections` | `expected_version`, `idempotency_key`, `correction_kind`, `source_event_slug`, `reason` | `expected_po_version` (required for `RECEIVE` and `COUNT`) |
@@ -571,7 +571,8 @@ Rules:
 - Create: if `destination_warehouse_slug` is set, it must be the PO destination.
 - Allocation per PO item: remaining = supplier open − allocations of other `AWAITING_RECEIPT` Incoming documents. `allocated_qty = min(sj_qty, remaining)`. If remaining is 0 or less, the API returns `QC_QUANTITY_MISMATCH`.
 - Edit and cancel: only `AWAITING_RECEIPT`. Edit with `items` replaces the item set and allocates again. Cancel sets every `allocated_qty` to 0.
-- Receive: `received_on` must not be after today, must be in the correction window (current month and 6 months back, Asia/Jakarta), and must not be before `sj_date`.
+- Receive: `received_on` must not be after today, must be in the correction window (current month and 6 months back, Asia/Jakarta), and must not be before `sj_date` when the Incoming has one.
+- Receive: needs one active Packing List file, stored or new; otherwise 400 `QC_PACKING_LIST_REQUIRED`. The Surat Jalan is optional ([rule](../../../../../../docs/modules/qc/final-decision/README.md), BR24).
 - Receive: each row is one lot. Rows of one PO item must differ by `supplier_batch`. Every row must belong to an item of this Incoming.
 - Receive over-receipt guard per PO item: remaining = supplier open − allocations of other active Incoming documents. Above the remaining quantity, every row needs `over_receipt_reason`. Above 110% of the remaining quantity, the API refuses the request.
 - Receive posts one `PurchaseReceipt` (`type = RECEIPT`, `warehouse_id` = QC warehouse, `receipt_date` = `received_on`) and one receipt item per lot. The PO destination stays the RM warehouse.

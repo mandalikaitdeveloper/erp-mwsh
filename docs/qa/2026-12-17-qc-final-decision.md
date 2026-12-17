@@ -5,7 +5,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 Head commit: `821ccdbcb` · Team mode: team · QA holder: kujangga
 Result: PENDING (the QA holder signs) · Sign-off: pending
 
-Scope: BR1–BR23, AC1–AC29, AB1–AB9.
+Scope: BR1–BR24, AC1–AC33, AB1–AB11.
 
 ## Environment
 
@@ -69,6 +69,14 @@ Scope: BR1–BR23, AC1–AC29, AB1–AB9.
 | BB32 | AC29 | boundary | 9 boxes of 200 counted | Hasil hitung 2.900; the Packing List lines stay | as expected | PASS | API script |
 | BB33 | AB9 | negative | lines of 3.100 with `received_qty` 3.000 | 422 at `packing_lines` | as expected | PASS | API script |
 | BB34 | – | main | all migrations on a local copy of production data (dump of 2026-12-16) | the same totals of PO, Incoming, lots, counts, decisions, and stock | as expected | PASS | SQL counts |
+| BB35 | AC1, AC28, AC30 | main | open Cek Kuantitas with 10 boxes of 200 and 11 of 100; add 8 boxes to "Box tidak sesuai", then remove them | no input for the boxes; 6 box, then 8 with its reason, then 6 | as expected | PASS | `24-count.png`, browser script |
+| BB36 | AC29 | boundary | "Jumlah box berbeda", then 9 boxes of 200 | the fields open with the Packing List boxes above; Reject 200 | as expected | PASS | `26-differs.png` |
+| BB37 | AC32 | main | an arrival with only a Packing List is received | 201; SJ number and date stay empty | as expected | PASS | API script |
+| BB38 | AC33 | negative | an arrival with only a Surat Jalan is received, then again with a new Packing List | 400 `QC_PACKING_LIST_REQUIRED` and no stock; then 201, and the SJ number stays | as expected | PASS | API script |
+| BB39 | AB10 | negative | 5 of 21 boxes opened, also with a typed reason | 422 | as expected | PASS | API script |
+| BB40 | AC28 | main | a received arrival of the production copy: 80 boxes of three sizes; nothing saved in this check | 80 boxes as text, 10 box dibuka | as expected | PASS | `prod-count.png` |
+| BB41 | AC31 | main | a lot without box lines | empty fields, filled once | – | PASS | Test |
+| BB42 | AB11 | negative | a replay with the same file as another type | 409 | – | PASS | Test |
 
 ## White box
 
@@ -85,6 +93,7 @@ Scope: BR1–BR23, AC1–AC29, AB1–AB9.
 | WB9 | BR14, BR19 | `goods-issue.shared.ts`, `handover.shared.ts` in `apps/api/src/modules/application/qc/internal/` | a waiting lot, FG lock before RM, a changed pair | `incoming.final-decision.test.ts` | PASS |
 | WB10 | BR20 | `apps/api/src/modules/application/purchase/internal/reject-followup.shared.ts` | a correction, a second cycle, photo access | `po.reject-followup.test.ts` | PASS |
 | WB11 | BR22, BR23 | `incoming-forms.ts`, `incoming-count-form.schema.ts` in `apps/web/src/features/qc/incoming/`; `incoming.receive.service.ts` | lines, absent item, changed items, replay, wrong total | `incoming-receive-dialog.test.tsx`, `incoming-count-dialog.test.tsx`, `incoming.receive.test.ts` | PASS |
+| WB12 | BR1, BR24 | `openedBoxes` and `findCountBoxIssues` in `packages/shared/src/qc/incoming/count-calculation.ts`; `incoming.receive.service.ts`; migration `20261217120000_qc_receive_packing_list` | formula, rise, too few; stored or new file, older arrivals at commit | `count-calculation.test.ts`, `incoming.receive.test.ts`, `incoming-count-dialog.test.tsx` | PASS |
 
 ## Security review
 

@@ -52,7 +52,7 @@ The item keeps the lot, its version, and the reason for a surplus above the PO r
 | Part | Content | Limit |
 |---|---|---|
 | Baris isi | Isi per box, Jumlah box fisik, and whether the box sisa exists | 1–20 lines; at most 100.000 boxes per line |
-| Opened boxes | The number, and the reason when it is below the minimum | 0 up to all boxes; reason 1–500 characters |
+| Opened boxes | The number, at least the minimum (final-decision BR1) | the minimum up to all boxes |
 | Baris temuan | Position of its baris isi, number of boxes, contents | at most 500 rows |
 | Weights | Position of the baris isi, weight, and the mark "box sisa" (A11) | at most 500 rows |
 | Confirmation | Set after the user accepts a quantity above 110% (BR25) | – |

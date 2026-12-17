@@ -92,6 +92,7 @@ Batal | Terima @primary
 |---|---|---|---|---|
 | Nomor SJ *, Tanggal SJ * | incoming `sj_number`, `sj_date` prefilled when present; editable | sent in `payload` → `POST /api/app/qc/incoming/:slug/receive` (multipart) | `qc:incoming:receive` | AC7, AC9, AC10, AC11 |
 | File SJ tersimpan | active attachments with `document_type = SURAT_JALAN`: name, preview link | read from `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` | AC11 |
+| `Terima Fisik` since 2026-12-17 | the Packing List is required and the Surat Jalan is optional | [final-decision ui.md](../final-decision/ui.md) → Terima Fisik dialog | `qc:incoming:receive` | final-decision AC32, AC33 |
 | Tambah file Surat Jalan | 0–5 new files, type Surat Jalan; required when no SJ file is stored | sent as `sj_files` → receive endpoint | `qc:incoming:receive` | AC7, AC8, AC12 |
 | Field errors | SJ number, SJ date, SJ file; server code `QC_SJ_DOCUMENT_REQUIRED` maps to the file field | – | – | AC8, AC9, AC10 |
 

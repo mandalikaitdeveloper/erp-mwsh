@@ -54,7 +54,7 @@ middleware, dan test yang relevan tersedia.
 | Freeze (SO) | Sejak "Mulai hitung" sampai posting atau batal, semua posting stok lain ke Warehouse itu ditolak (409). |
 | Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
 | Baris isi | Satu baris hitung QC untuk box dengan isi yang sama: "Isi per box" dan "Jumlah box fisik" (`docs/modules/qc/lot-inspection/`). Satu lot bisa punya beberapa baris isi. |
-| Box dibuka | Box yang QC buka untuk memeriksa isinya. Minimal ⌈√N⌉ + 1 dari N box fisik; kurang dari itu perlu alasan. |
+| Box dibuka | Box yang QC buka untuk memeriksa isinya. Sistem menghitungnya: ⌈√N⌉ + 1 dari N box fisik, dan naik kalau box tidak sesuai lebih banyak. |
 | Baris temuan | Box dibuka yang isinya berbeda dari "Isi per box". Lot `KG` memakai berat bersih tiap box dibuka, dengan toleransi OIML R 87. |
 | Box sisa | Satu box dengan sisa isi, bila Jumlah diterima bukan kelipatan "Isi per box". |
 | Hasil hitung | Jumlah dari semua box menurut hitungan QC. Di Incoming, Selisih = Hasil hitung − Jumlah diterima. Di PO Delivery, Selisih = Hasil hitung − Dikirim. |

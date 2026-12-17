@@ -61,3 +61,13 @@ Each abuse case AB1–AB7 has an API test.
 - S13: a trigger refuses an update and a delete of a saved line. D13: a CHECK refuses a line without boxes or contents.
 - S22: the `payload` part grows from 16 KiB to 128 KiB on this route only. 100 items with 20 lines each fit. The two writes are `createMany`.
 - Tests: `incoming.receive.test.ts`, `incoming.routes.test.ts`, `incoming.security-review.test.ts`, `qc-check-outcome.migration.test.ts`.
+
+## Delta: Packing List required, opened boxes from the formula (T16)
+
+- `POST /qc/incoming/:slug/receive` keeps its keys, locks, and body limit. The new part `packing_list_files` uses the same size, count, and content checks (S19, S22).
+- S11: the hash covers each file with its document type. The same key with the same file as another type answers 409 (AB11).
+- D13: the check runs under the row lock, and a constraint trigger repeats it at commit. The check also covers a delete of the last file.
+- S10: the server refuses a count below the minimum, also with a typed reason (AB10). The request has no reason field.
+- The dropped CHECK on the SJ number removes no row. The SJ is evidence for a claim, so its absence is a decision of the user (README → W5).
+- S03: the audit event names the attachments by slug and type, without file content.
+- Tests: `incoming.receive.test.ts`, `incoming.count.test.ts`, `incoming.routes.test.ts`, `qc-arrival-document.migration.test.ts`.

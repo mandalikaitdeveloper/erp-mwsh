@@ -52,3 +52,9 @@ access to the browser profile of a shared device can still read it. A draft ends
 - The dialog uses the same hook, service, idempotency key, and uncertain state as before. A resend keeps its key and payload (FS12).
 - `received_qty` is the total of the typed boxes. The server checks it against the lines again (FF05, S10).
 - Cek Kuantitas reads the boxes from the Incoming detail. No new storage, route, permission, or HTML output.
+
+## Delta: boxes as text, documents of Terima Fisik (T17)
+
+- The receive keeps its idempotency key and payload while the outcome is uncertain (FS12). `QC_PACKING_LIST_REQUIRED` unlocks the form, because nothing is saved then.
+- The opened boxes are computed in the form, and the server checks the minimum again (FF05).
+- No new storage, route, permission, HTML output, or dependency.

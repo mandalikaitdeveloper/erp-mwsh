@@ -23,7 +23,7 @@ rules stay, except the rows of "Rules that this change replaces".
 - Problem: a closed or reloaded form loses its entries.
 - Who: QC staff, the warehouse that waits for the goods, and Purchasing, which reads the shortage.
 - Outcome: one lot goes from receipt to the destination warehouse in three short forms, with a document per outcome.
-- Success signal: AC1–AC29 pass.
+- Success signal: AC1–AC33 pass.
 - Non-goals: a claim to the supplier for a sample, an approval by the receiver, and a draft that moves to another device.
 - Affected data: counts, decisions, attachments, Goods Issues, `Penyerahan`, and stock of Gudang QC and the destination.
 
@@ -38,12 +38,20 @@ rules stay, except the rows of "Rules that this change replaces".
   to `qc/internal/`.
 - Gap: the attachment owner has no count, so a count cannot own a signed Berita Acara.
 - Gap: the web app keeps form entries in React state only.
+- Exists: the box lines of Terima Fisik on the lot (`lots[].packing_lines`). The count form copied them into fields, so QC saw them as
+  a second entry.
+- Practice: the sampling plan √N + 1 rounds up to a whole container (IK.QC.01.01; PharmTech, "√N+1 rule").
+- Practice: receiving software fills the expected count from the packing list, and staff change only a difference (vendor blogs of
+  Racklify and PackageX; weak sources).
 
 Weak points (told to the user):
 
 - W1: PR #978 is not merged. This branch contains it, so #978 merges first or closes.
 - W2: a release at or above Re accepts a lot that the sampling standard rejects. BR12 asks for a reason and prints it.
 - W3: a defect without a photo is weaker evidence for a claim (BR10).
+- W4: boxes that show without an entry can hide a missing box, because QC can save without a count. S2 DEC2 refused them for this reason.
+  The user chose them with the button of BR23.
+- W5: an arrival without a Surat Jalan has no supplier delivery number for a claim (BR24).
 
 ## Actors and permissions
 
@@ -60,7 +68,7 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The quantity check fills "Jumlah box dibuka" with ⌈√N⌉ + 1 and shows the formula. QC can open more; fewer needs the reason of S2 BR10 | user 2026-12-17 | form | implemented |
+| BR1 | "Jumlah box dibuka" is ⌈√N⌉ + 1 of the N physical boxes, at most N. The form shows it as text with its formula; QC does not type it. When "Box tidak sesuai" holds more boxes, the number rises to them | user 2026-12-17 ("tidak dapat diinput tapi langsung muncul"; "ikut rumus, naik otomatis") | shared calculation, service, form | implemented |
 | BR2 | QC enters the boxes first, then the pcs. A box whose contents differ has a line with its number of boxes and its Good per box. Reject is the shortage: Isi per box − Good, times the boxes. A box of 25 with 23 gives Good 23 and Reject 2 | user 2026-12-17 ("2 pcs") | pure calculation, form | implemented |
 | BR3 | Reject kuantitas of a lot is Jumlah diterima − Hasil hitung, and 0 for a surplus. A missing box counts too | follows BR2 and S2 BR6 | pure calculation | implemented |
 | BR4 | A count with a difference needs an outcome: Cek ulang, Release, or Hold. A count without a difference is a Release | user 2026-12-17 | service, form | implemented |
@@ -82,7 +90,8 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR20 | A sample is never a REJECT of the supplier: it makes no "Tindak Lanjut REJECT" | S2 BR55 | service | implemented |
 | BR21 | The entries of the three forms stay after a close, a reload, and a lost session, on the same device and account. A save or "Mulai dari awal" removes them | user 2026-12-17 | form | implemented |
 | BR22 | Terima Fisik records the boxes of the Packing List per item: lines of Jumlah box and Isi per box. Jumlah diterima is their total; QC does not type it. An item without boxes needs the mark "Item ini tidak datang" | user 2026-12-17 ("10 box @ 200pcs, 11 box @ 100pcs"; "berdasarkan packing list yang diterima"); the mark: agent | service, form | implemented |
-| BR23 | The quantity check starts with the lines of BR22. Jumlah box dibuka comes from the total boxes of the lot (BR1). QC changes the lines when the physical boxes differ. A lot without lines starts empty | user 2026-12-17 ("per item") | form | implemented |
+| BR23 | The quantity check shows the boxes of BR22 as text and computes from them at once. "Jumlah box berbeda" opens the fields when the physical boxes differ. A lot without box lines shows the fields, and QC fills them once | user 2026-12-17 ("tampil, ada tombol koreksi"); the lot without lines: agent | form | implemented |
+| BR24 | Terima Fisik needs at least one active Packing List file, stored or new. The Surat Jalan number, date, and file are optional there | user 2026-12-17 ("packing list wajib") | service, DB trigger, form | implemented |
 
 Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Total Good is 970 and Total Reject is 30. Together they are 1.000.
 `Good − Total Reject` would subtract the 15 rejected units twice, because Good is already without them.
@@ -91,10 +100,12 @@ Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Tota
 
 | Rule | Change |
 |---|---|
+| S2 BR2, BR10 | "Jumlah box dibuka" is computed, not typed. Fewer boxes than the minimum are refused, and the reason field goes away (BR1) |
 | S2 BR39 | A Hold is no longer forced at or above Re (BR12) |
 | S2 BR45 | The photo is optional (BR10) |
 | S2 BR54, BR55 | The samples move from the quality check to the final decision (BR16) |
 | S3 BR13, BR15 | A lot of the new flow goes out with its final decision. The `Penyerahan` screen keeps the history, the reversal, and lots without a destination |
+| arrival-document BR3, BR4 | Terima Fisik needs the Packing List file, not the Surat Jalan (BR24) |
 | S2 ui.md D5 | "Buang perubahan?" goes away, because the entries stay (BR21) |
 
 ## Acceptance criteria
@@ -103,7 +114,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given 40 boxes, then Jumlah box dibuka is 8 and the form shows "√40 + 1 = 8". QC can enter 9 | Cek Kuantitas | FE UI test |
+| AC1 | BR1 | Given 40 boxes, then Jumlah box dibuka is 8 and the form shows "√40 + 1 = 8 box" as text, without a field | Cek Kuantitas | shared test, FE UI test |
 | AC2 | BR2, BR3 | Given 1 box with Good 23, then its Reject is 2, Hasil hitung is 998, and Reject kuantitas is 2 | Cek Kuantitas | shared test, FE UI test |
 | AC3 | BR4 | Given the count of AC2 without an outcome, then the save is refused. A count of 1.000 needs none | Cek Kuantitas | API test, FE UI test |
 | AC4 | BR5 | Given AC2 with Cek ulang, then Gudang QC still holds HOLD 1.000 and the lot can be counted. A fourth Cek ulang is refused | Cek Kuantitas | API test |
@@ -130,10 +141,14 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC25 | BR13 | Given an older lot with GOOD 600 and a held rest of 400 with its BA file, when QC rejects the rest without lines, then it is refused. With Release and 400 sorted defects, the final decision gives REJECT 400 | Cek Kualitas | API test, FE UI test |
 | AC26 | BR22 | Given 10 boxes of 200 and 11 boxes of 100 on the Packing List, then Jumlah diterima is 3.100 and the lot keeps both lines. A request with another total is refused | Terima Fisik | shared test, API test, FE UI test |
 | AC27 | BR22 | Given a second item without boxes, then the save is refused at that item. With "Item ini tidak datang" it is saved without that item | Terima Fisik | FE UI test |
-| AC28 | BR23, BR1 | Given the lot of AC26, then Cek Kuantitas shows both lines and Jumlah box dibuka 6, from √21 + 1. QC can save without typing | Cek Kuantitas | FE UI test |
-| AC29 | BR23, BR3 | Given the lot of AC26 with 9 boxes of 200, then Good is 2.900 and Reject is 200. The form still shows 10 boxes of the Packing List | Cek Kuantitas | FE UI test |
+| AC28 | BR23, BR1 | Given the lot of AC26, then Cek Kuantitas shows both lines as text and Jumlah box dibuka 6, from √21 + 1. QC can save without typing | Cek Kuantitas | FE UI test |
+| AC29 | BR23, BR3 | Given the lot of AC26, when QC presses "Jumlah box berbeda" and enters 9 boxes of 200, then Good is 2.900 and Reject is 200. The form still shows 10 boxes of the Packing List | Cek Kuantitas | FE UI test |
+| AC30 | BR1 | Given the lot of AC26 with 8 boxes in "Box tidak sesuai", then Jumlah box dibuka is 8, and the count stores 8 with a minimum of 6. Without those boxes it is 6 again | Cek Kuantitas | shared test, API test, FE UI test |
+| AC31 | BR23 | Given a lot without box lines, when QC opens Cek Kuantitas, then the fields show and are empty. Jumlah box dibuka appears after the boxes are filled | Cek Kuantitas | FE UI test |
+| AC32 | BR24 | Given an arrival with a Packing List file and no Surat Jalan, when the warehouse receives it, then the lot is HOLD in Gudang QC and the SJ number stays empty | Terima Fisik | API test, FE UI test |
+| AC33 | BR24 | Given an arrival with only a Surat Jalan file, then the receive is refused with "File Packing List wajib dilampirkan". With a new Packing List file it is saved | Terima Fisik | API test, FE UI test |
 
-QA scope: report needed: black box AC1–AC29, white box BR1–BR23.
+QA scope: report needed: black box AC1–AC33, white box BR1–BR24.
 
 ## Abuse cases
 
@@ -148,6 +163,8 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR23.
 | AB7 | Mismatched lines | A direct request sends lines that differ from its Total Reject | 422 | BR11 | API test | implemented |
 | AB8 | Goods leave before the decision | A Goods Issue takes the undecided goods of an older lot after its quality Release | Refused; no stock moves | BR14 | API test | implemented |
 | AB9 | Boxes that do not add up | A direct request sends boxes with another total than `received_qty`, or replays its key with other boxes | 422; 409 `IDEMPOTENCY_CONFLICT` | S10, S11, BR22 | API test | implemented |
+| AB10 | Too few opened boxes | A direct request opens 5 of 21 boxes, also with a typed reason | 422; no count | BR1 | API test | implemented |
+| AB11 | Replay with another file | The key of a saved receive comes again with a file of another type | 409 `IDEMPOTENCY_CONFLICT` | S11, BR24 | API test | implemented |
 
 ## SOP decisions
 
@@ -168,16 +185,16 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR23.
 | C1 | Problem and outcome | Clear | user 2026-12-17 |
 | C2 | Actors, permissions, scope | Clear | S2 and S3 keys |
 | C3 | Scope and non-goals | Clear | user 2026-12-17 |
-| C4 | Rules and examples | Clear | BR1–BR23, AC1–AC29 |
+| C4 | Rules and examples | Clear | BR1–BR24, AC1–AC33 |
 | C5 | Data, lifecycle, delete strategy | Clear | nothing is deleted; a correction reverses |
 | C6 | States and transitions | Clear | [flow.md](flow.md) |
 | C7 | UX flow and list mode | Clear | dialogs (S2 D1); no new list |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB9 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB11 |
 | C9 | Integrations and background work | N/A | none |
 | C10 | Non-functional, privacy, compliance | Clear | entries stay on the device only (BR21) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | S2 and S3 terms |
-| C13 | Completion signal | Clear | AC1–AC29 |
+| C13 | Completion signal | Clear | AC1–AC33 |
 
 ## Clarifications
 
@@ -193,6 +210,11 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR23.
 - Q: What is the first step? → A: Terima Fisik, filled from the Surat Jalan with Jumlah box and pcs per box, for example 10 box @ 200 and
   11 box @ 100. The quantity check then computes the boxes to open from them, per item (user, after the first trial)
 - Q: From which document come the boxes? → A: from the Packing List that arrives, not from the Surat Jalan (user, correction)
+- Q: The boxes of Terima Fisik are known. What happens when the physical boxes differ? → A: they show as text, with a button to correct
+  them (user, after the second trial)
+- Q: Can QC change "Jumlah box dibuka"? → A: no. It follows the formula and rises by itself with "Box tidak sesuai" (user)
+- Q: Which document does Terima Fisik need? → A: the Packing List. The Surat Jalan is optional (user)
+- ASSUMPTION: a lot without box lines needs its boxes typed once in Cek Kuantitas (agent, told to the user).
 - ASSUMPTION: an item with two supplier batches has two lots, and each lot has its own number of boxes to open (agent).
 - ASSUMPTION: an item without boxes is not skipped silently; it needs "Item ini tidak datang" (agent, told to the user).
 

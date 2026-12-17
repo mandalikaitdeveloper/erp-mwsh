@@ -4,17 +4,32 @@ Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspec
 
 | Method and path | Permission | Change | Consumer |
 |---|---|---|---|
-| `POST /qc/incoming/:slug/counts` | `qc:incoming:count` + PO category `read`, `receive` | `count_items[].outcome` | Cek Kuantitas |
+| `POST /qc/incoming/:slug/counts` | `qc:incoming:count` + PO category `read`, `receive` | `count_items[].outcome`; `opened_box_reason` goes away | Cek Kuantitas |
 | `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | `result` is `RECHECK`, `HOLD`, `RELEASED`, or `REJECT_LOT`; `total_reject_qty`; no GOOD, REJECT, defect source, or samples | Cek Kualitas |
 | `POST /qc/incoming/:slug/final-decisions` | `qc:incoming:decide` + PO category `read`; with samples also `qc:issue:write` | new | Keputusan Akhir |
 | `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
-| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].packing_lines`; the `payload` part is at most 128 KiB | Terima Fisik |
+| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].packing_lines`; the part `packing_list_files`; `sj_number` and `sj_date` are optional; the `payload` part is at most 128 KiB | Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotStage` and `rechecksLeft` of `@erp/shared` | Incoming detail |
 
 ## Boxes of the Packing List
 
 `items[].packing_lines` has 1 to 20 lines of `{ "box_content_qty": 200, "box_count": 10 }`. Their total must equal `received_qty`; a
 difference answers 422 at `items.<i>.packing_lines` (AB9). The field is optional for an old client. The web app always sends it.
+
+## Packing List at Terima Fisik
+
+- Parts `packing_list_files` and `sj_files`: 0 to 5 files each, at most 50 MB per file and 100 MB per request.
+- After the request, the incoming has at least one active `PACKING_LIST` file. Otherwise the answer is 400 `QC_PACKING_LIST_REQUIRED`
+  at `["packing_list_files"]` (BR24, AC33). The check runs under the incoming row lock, and no file stays in storage.
+- An omitted `sj_number` or `sj_date` keeps the stored value. A receive date before the SJ date is refused only when an SJ date exists.
+- The title of a new file holds the SJ number, or the incoming number when there is none.
+
+## Opened boxes
+
+- `opened_box_count` is required and at least the minimum, which is ⌈√N⌉ + 1 and at most N. Fewer answers 422 at
+  `count_items.<i>.opened_box_count` (AB10).
+- `opened_box_reason` in a request answers 422, because the item is strict. The response keeps the field for older counts.
+- The web app computes the number with `openedBoxes` of `@erp/shared`.
 
 ## Quality check item
 

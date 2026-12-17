@@ -25,6 +25,9 @@ Status: implemented. Base tables: [lot-inspection data](../lot-inspection/data.m
 | I5 | At most 3 `RECHECK` rows per lot and per check, without the corrected ones | service, under the lot lock |
 | I6 | A line of `qc_lot_box_lines` has a position, contents, and at least one box. It never changes after the save | CHECK `qc_lot_box_lines_values_check`, trigger `qc_lot_box_lines_frozen_guard` |
 | I7 | The lines of a lot add up to its `received_qty` | `@erp/shared` request schema; `received_qty` never changes |
+| I8 | An arrival past the receive has an active `PACKING_LIST` file. An older arrival that never had one keeps the Surat Jalan rule | function `qc_arrival_sj_document_check`, at commit |
+
+I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_counts.opened_box_reason` stays for older counts; a new count leaves it empty.
 
 `actual_qty` of a `RECHECK` or `HOLD` count keeps what QC counted. `qc_counts_reason_check` already accepts it.
 
@@ -44,3 +47,5 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
 1. `<ts>_qc_check_outcome_enum_values`: the new enum values, alone (PostgreSQL cannot use them in the same transaction).
 2. `<ts>_qc_check_outcome`: the enum, the columns, the index, the keys, and the CHECKs. It changes no row and removes no row.
 3. `20261217100000_qc_lot_box_lines`: the table of BR22 with its key, CHECK, and trigger. It changes no row.
+4. `20261217120000_qc_receive_packing_list`: drops the CHECK `qc_incomings_sj_after_receipt_check` and changes the function of I8. It
+   changes no row. A rollback fails while a received arrival has no SJ number, because the old CHECK refuses that row.

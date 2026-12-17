@@ -40,6 +40,9 @@ The parts and limits of arrival-sj-document stay, with these changes:
 
 ## Receive request (multipart, new encoding)
 
+Since 2026-12-17 this request needs a Packing List file, and the SJ fields and file are optional. Read
+[final-decision api.md](../final-decision/api.md) → Packing List at Terima Fisik for the present rule. `QC_SJ_DOCUMENT_REQUIRED` is no longer an answer of the receive.
+
 - Part `payload`: one JSON text, at most 128 KiB (final-decision BR22). It holds the present receive fields
   (`expected_version`, `expected_po_version`, `idempotency_key`, `received_on`, `notes`, `items`)
   plus `sj_number` (required, trimmed, 1–100 characters) and `sj_date` (required, business date).
@@ -85,7 +88,7 @@ The parts and limits of arrival-sj-document stay, with these changes:
 |---|---|---|---|
 | 400 | `QC_ARRIVAL_DOCUMENT_REQUIRED` | The arrival request has no `sj_files` and no `packing_list_files` part. `details` path `["documents"]` | implemented (new) |
 | 400 | `QC_ARRIVAL_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival without an active Surat Jalan or Packing List file | implemented (replaces the SJ-only guard) |
-| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The receive would leave the incoming without an active Surat Jalan file. `details` path `["sj_files"]` | implemented (new use of the code) |
+| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The receive would leave the incoming without an active Surat Jalan file. `details` path `["sj_files"]` | removed; final-decision BR24 answers `QC_PACKING_LIST_REQUIRED` |
 | 400 | `STOCK_DATE_INVALID` | The receive date is before the SJ date of the request | implemented (source of `sj_date` changes) |
 | 400 | `VALIDATION_ERROR` | The receive request is not multipart, or its `payload` part is missing or not JSON | implemented |
 | 422 | `VALIDATION_ERROR` | The receive `payload` lacks `sj_number` or `sj_date`, has an invalid field, an unknown part, or is over 128 KiB | implemented |
@@ -99,6 +102,7 @@ The parts and limits of arrival-sj-document stay, with these changes:
 |---|---|---|---|
 | 2026-12-10 | Arrival: `sj_number` and `sj_date` optional; `sj_files` 0–5 and `packing_list_files` 0–5, together 1–5 | request: looser, no consumer breaks. Web form updated in the same change | `docs/plans/2026-12-10-po-arrival-document-open-po.md` |
 | 2026-12-10 | Receive: JSON → multipart with `payload` and `sj_files`; `sj_number` and `sj_date` required | yes — one consumer (`incoming-receive-dialog.tsx`), updated in the same change. The integration API has no receive endpoint | same |
+| 2026-12-17 | Receive: `packing_list_files` 0–5 and one active Packing List file required; `sj_number`, `sj_date`, and the SJ file optional | yes — one consumer (`incoming-receive-dialog.tsx`), updated in the same change | `docs/plans/2026-12-17-qc-final-decision.md` |
 | 2026-12-10 | QC Incoming response: `sj_number`, `sj_date` nullable | yes — consumers `incoming-list-table.tsx`, `incoming-detail.tsx`, `po-qc-coverage.tsx`, updated in the same change. Integration API: no QC Incoming read | same |
 | 2026-12-10 | Discontinue: `in_qc` on material and loss rows, report key `in_qc` | no — additive | same |
 | 2026-12-10 | Forecast RM `open_po_quantity`, `open_po_monthly`: value excludes the received but not counted quantity | no shape change; value change, announced to planners | same |
