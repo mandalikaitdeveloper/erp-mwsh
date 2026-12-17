@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import { GateRefusal } from "../../../../scripts/item-gate/allow-list.js";
+import { DATA_GROUPS, exportData, runDataExport, withExportTransaction, type DataExport, type DataGroup } from "../../../../scripts/item-gate/export-data.js";
+import {
+    cleanupLegacyFixtures, createChannel, createFg, createFgCategory, createFgIssuance, createFgStock, createPair, createRm, createRmCategory,
+    createRmIssuance, createRmStock, createSupplier, createSupplierMaterial, createWarehouse, cutoverMonthDate, fixtureUnit,
+} from "../item-migration/legacy-fixture.js";
+
+const PREFIX = "GATE-";
+
+const made = {
+    items: [] as string[], categories: [] as number[], sizes: [] as number[],
+    pos: [] as string[], workOrders: [] as number[],
+};
+
+async function cleanupGate(): Promise<void> {
+    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { id: { in: made.workOrders } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: made.pos } } });
+    await prisma.purchaseOrder.deleteMany({ where: { id: { in: made.pos } } });
+    await prisma.itemStockBalance.deleteMany({ where: { item_id: { in: made.items } } });
+    await prisma.itemIssuance.deleteMany({ where: { item_id: { in: made.items } } });
+    await prisma.productionRecipe.deleteMany({ where: { item_id: { in: made.items } } });
+    await prisma.itemSupplier.deleteMany({ where: { item_id: { in: made.items } } });
+    await prisma.item.deleteMany({ where: { id: { in: made.items } } });
+    await prisma.itemCategory.deleteMany({ where: { id: { in: made.categories } } });
+    await prisma.finishGoodSize.deleteMany({ where: { id: { in: made.sizes } } });
+    for (const list of Object.values(made)) list.length = 0;
+}
+
+beforeEach(async () => { await cleanupGate(); await cleanupLegacyFixtures(); });
+afterEach(async () => { await cleanupGate(); await cleanupLegacyFixtures(); });
+
+const gateRows = (data: DataExport, group: DataGroup) => data.groups[group].filter((row) => String(row.sku).startsWith(PREFIX));
+
+/** One fixture in both worlds: the legacy rows (side A) and the rows the script would write (side B). */
+async function buildFixture() {
+    const unitId = await fixtureUnit();
+    const unit = await prisma.unit.findUniqueOrThrow({ where: { id: unitId } });
+    const month = await cutoverMonthDate();
+    const warehouse = await createWarehouse();
+    const channel = await createChannel(`${PREFIX}CH`);
+    const supplierId = await createSupplier(`${PREFIX}S1`);
+    const size = await prisma.finishGoodSize.create({ data: { size: 910_001 } });
+    made.sizes.push(size.id);
+    const fgCategory = await createFgCategory("GATE Cat FG");
+    const rmCategory = await createRmCategory("GATE Cat RM");
+
+    // Legacy world: a paired FG (its RM twin is the paired RM) and one unpaired RM.
+    const fg = await createFg({ code: `${PREFIX}FG1`, category_id: fgCategory, unit_id: unitId });
+    await prisma.finishGood.update({ where: { id: fg.id }, data: { size_id: size.id } });
+    const pairedRm = await createRm({ barcode: `${PREFIX}FG1`, paired_fg_id: fg.id, category_id: rmCategory, unit_id: unitId });
+    const rm = await createRm({ barcode: `${PREFIX}RM1`, category_id: rmCategory, unit_id: unitId });
+    await prisma.rawMaterial.update({ where: { id: rm.id }, data: { min_stock: 4 } });
+    await createFgStock(fg.id, warehouse, 5, month);
+    await createRmStock(pairedRm.id, warehouse, 2, month);
+    await createRmStock(rm.id, warehouse, 10, month);
+    await createRmStock(rm.id, warehouse, 1, month, "REJECT");
+    await createFgIssuance(fg.id, channel, 2026, 11, 3);
+    await createRmIssuance(rm.id, channel, 2026, 11, 4);
+    await createSupplierMaterial(rm.id, supplierId, true, 1500);
+    await createSupplierMaterial(pairedRm.id, supplierId, true, 700);
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, items: { create: [{ rm_id: rm.id, quantity: 0.5 }, { rm_id: rm.id, quantity: 2, use_size_calc: true }] } } });
+
+    // Item world: the same data on item tables.
+    const itemCategoryFg = await prisma.itemCategory.create({ data: { slug: `${PREFIX}ic-fg`, name: "GATE Cat FG" } });
+    const itemCategoryRm = await prisma.itemCategory.create({ data: { slug: `${PREFIX}ic-rm`, name: "GATE Cat RM" } });
+    made.categories.push(itemCategoryFg.id, itemCategoryRm.id);
+    const itemFg = await prisma.item.create({
+        data: { sku: `${PREFIX}FG1`, type: "FG", name: fg.name, category_id: itemCategoryFg.id, unit_id: unitId, size_id: size.id, gender: "UNISEX", status: "ACTIVE" },
+    });
+    const itemRm = await prisma.item.create({
+        data: { sku: `${PREFIX}RM1`, type: "RM", name: rm.name, category_id: itemCategoryRm.id, unit_id: unitId, min_stock: 4, status: "ACTIVE" },
+    });
+    made.items.push(itemFg.id, itemRm.id);
+    await prisma.itemStockBalance.createMany({
+        data: [
+            { item_id: itemFg.id, item_type: "FG", warehouse_id: warehouse, stock_condition: "GOOD", qty: 7 },
+            { item_id: itemRm.id, item_type: "RM", warehouse_id: warehouse, stock_condition: "GOOD", qty: 10 },
+            { item_id: itemRm.id, item_type: "RM", warehouse_id: warehouse, stock_condition: "REJECT", qty: 1 },
+        ],
+    });
+    await prisma.itemIssuance.createMany({
+        data: [
+            { item_id: itemFg.id, item_type: "FG", channel_id: channel, year: 2026, month: 11, qty: 3, created_by: "gate-test" },
+            { item_id: itemRm.id, item_type: "RM", channel_id: channel, year: 2026, month: 11, qty: 4, created_by: "gate-test" },
+        ],
+    });
+    await prisma.itemSupplier.createMany({
+        data: [
+            { item_id: itemRm.id, supplier_id: supplierId, unit_price: 1500, currency: "IDR", is_preferred: true },
+            { item_id: itemFg.id, supplier_id: supplierId, unit_price: 700, currency: "IDR", is_preferred: true },
+        ],
+    });
+    await prisma.productionRecipe.create({
+        data: {
+            item_id: itemFg.id, item_type: "FG", created_by: "gate-test",
+            lines: { create: [{ component_item_id: itemRm.id, quantity: 0.5 }, { component_item_id: itemRm.id, quantity: 2, use_size_calc: true }] },
+        },
+    });
+
+    const po = await prisma.purchaseOrder.create({
+        data: {
+            slug: `${PREFIX}po1`, po_number: `${PREFIX}PO1`, supplier_id: supplierId, source: "MANUAL", status: "ORDERED", currency: "IDR", exchange_rate: 1,
+            po_date: new Date("2026-12-01"), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+            created_by: "gate-test", updated_by: "gate-test",
+        },
+    });
+    made.pos.push(po.id);
+    const received = await prisma.purchaseOrder.create({
+        data: {
+            slug: `${PREFIX}po2`, po_number: `${PREFIX}PO2`, supplier_id: supplierId, source: "MANUAL", status: "RECEIVED", currency: "IDR", exchange_rate: 1,
+            po_date: new Date("2026-12-01"), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+            created_by: "gate-test", updated_by: "gate-test",
+        },
+    });
+    made.pos.push(received.id);
+    // CHECK purchase_order_items_owner_check: a line holds rm_id or item_id, never both. Side A reads the rm_id lines,
+    // side B the item_id lines (which carry a unit and a 1/1 ratio, CHECK purchase_order_items_item_unit_check).
+    const rmLine = (poId: string, rmId: string, slug: string, qty: number) => ({
+        slug, po_id: poId, rm_id: rmId, rm_name_snapshot: "snap", ordered_qty: qty, unit_price: 10,
+    });
+    const itemLine = (poId: string, itemId: string, itemType: "FG" | "RM", slug: string, qty: number) => ({
+        slug, po_id: poId, item_id: itemId, item_type: itemType, unit_id: unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+        rm_name_snapshot: "snap", ordered_qty: qty, unit_price: 10,
+    });
+    await prisma.purchaseOrderItem.createMany({
+        data: [
+            rmLine(po.id, rm.id, `${PREFIX}l1`, 12),
+            rmLine(po.id, pairedRm.id, `${PREFIX}l2`, 6),
+            rmLine(received.id, rm.id, `${PREFIX}l3`, 99),
+            itemLine(po.id, itemRm.id, "RM", `${PREFIX}l4`, 12),
+            itemLine(po.id, itemFg.id, "FG", `${PREFIX}l5`, 6),
+            itemLine(received.id, itemRm.id, "RM", `${PREFIX}l6`, 99),
+        ],
+    });
+    // CHECK rm_work_orders_owner_check: one owner per row, as for the lines above.
+    const workOrderRm = await prisma.rMWorkOrder.create({
+        data: { rm_id: rm.id, month: 1, year: 2027, quantity: 25, status: "DRAFT", created_by: "gate-test" },
+    });
+    const workOrderItem = await prisma.rMWorkOrder.create({
+        data: { item_id: itemRm.id, item_type: "RM", month: 1, year: 2027, quantity: 25, status: "DRAFT", created_by: "gate-test" },
+    });
+    made.workOrders.push(workOrderRm.id, workOrderItem.id);
+
+    return { itemFg, itemRm, warehouse };
+}
+
+describe("withExportTransaction (AB6, N5)", () => {
+    test("a write inside the export transaction fails", async () => {
+        await expect(
+            withExportTransaction(prisma, (tx) => tx.$executeRaw`UPDATE units SET name = name WHERE false`),
+        ).rejects.toThrow(/read-only/i);
+    });
+
+    test("a read inside the export transaction works", async () => {
+        const rows = await withExportTransaction(prisma, (tx) => tx.$queryRaw<Array<{ ro: string }>>`SELECT current_setting('transaction_read_only') AS ro`);
+        expect(rows[0]!.ro).toBe("on");
+    });
+});
+
+describe("runDataExport (AB6)", () => {
+    test("refuses a database that is not on the allow list before it connects", async () => {
+        await expect(runDataExport("postgresql://u:p@localhost:5432/flamboyan_prod", "A")).rejects.toThrow(GateRefusal);
+    });
+
+    test("exports through its own connection when the database is allowed", async () => {
+        const url = process.env.DATABASE_URL!;
+        const name = decodeURIComponent(new URL(url).pathname.slice(1));
+        const data = await runDataExport(url, "A", [name]);
+        expect(data.side).toBe("A");
+        expect(Object.keys(data.groups).sort()).toEqual([...DATA_GROUPS].sort());
+    });
+});
+
+describe("exportData: side A (legacy tables) equals side B (item tables) for one fixture", () => {
+    test("every data group of BR20 gives the same rows per SKU", async () => {
+        await buildFixture();
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        for (const group of DATA_GROUPS) {
+            expect({ group, rows: gateRows(a, group) }).toEqual({ group, rows: gateRows(b, group) });
+        }
+    });
+
+    test("each group holds the rows of the fixture (the equal check is not empty)", async () => {
+        await buildFixture();
+
+        const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
+
+        expect(gateRows(a, "master").map((row) => [row.sku, row.type])).toEqual([[`${PREFIX}FG1`, "FG"], [`${PREFIX}RM1`, "RM"]]);
+        // The paired RM stock joins the FG SKU and adds up: 5 + 2.
+        expect(gateRows(a, "stock").map((row) => [row.sku, row.condition, row.qty])).toEqual([
+            [`${PREFIX}FG1`, "GOOD", "7.00"], [`${PREFIX}RM1`, "GOOD", "10.00"], [`${PREFIX}RM1`, "REJECT", "1.00"],
+        ]);
+        expect(gateRows(a, "issuance")).toHaveLength(2);
+        expect(gateRows(a, "recipe_lines")).toHaveLength(2);
+        expect(gateRows(a, "suppliers").map((row) => row.sku)).toEqual([`${PREFIX}FG1`, `${PREFIX}RM1`]);
+        // The RECEIVED PO line (99) is not an open line.
+        expect(gateRows(a, "open_po_lines").map((row) => [row.sku, row.ordered_qty])).toEqual([[`${PREFIX}FG1`, "6.00"], [`${PREFIX}RM1`, "12.00"]]);
+        expect(gateRows(a, "work_orders").map((row) => [row.sku, row.quantity])).toEqual([[`${PREFIX}RM1`, "25.00"]]);
+    });
+
+    test("side A lists the FG SKU of the live paired RM, and the unpaired RM is not listed; side B lists none", async () => {
+        await buildFixture();
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(a.paired_fg_skus.filter((sku) => sku.startsWith(PREFIX))).toEqual([`${PREFIX}FG1`]);
+        expect(b.paired_fg_skus).toEqual([]);
+    });
+
+    test("a changed value on side B shows as a different row", async () => {
+        const { itemRm, warehouse } = await buildFixture();
+        await prisma.itemStockBalance.update({
+            where: { item_id_warehouse_id_stock_condition: { item_id: itemRm.id, warehouse_id: warehouse, stock_condition: "GOOD" } },
+            data: { qty: 11 },
+        });
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(gateRows(a, "stock")).not.toEqual(gateRows(b, "stock"));
+        expect(gateRows(a, "master")).toEqual(gateRows(b, "master"));
+    });
+
+    test("the export writes nothing", async () => {
+        await buildFixture();
+        const before = [await prisma.item.count(), await prisma.itemStockBalance.count(), await prisma.finishGood.count(), await prisma.fGStock.count()];
+
+        await withExportTransaction(prisma, async (tx) => { await exportData(tx, "A"); await exportData(tx, "B"); });
+
+        expect([await prisma.item.count(), await prisma.itemStockBalance.count(), await prisma.finishGood.count(), await prisma.fGStock.count()]).toEqual(before);
+    });
+});
