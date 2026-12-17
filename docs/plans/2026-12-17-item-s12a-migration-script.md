@@ -133,3 +133,5 @@ conflict there is expected and is the only allowed one.
 | review-DESIGN | r1 | codex:gpt-6-luna medium | `b02223f92` | 3 slices | REVISE, 1 high + 5 medium | `docs/reviews/2026-12-17-item-s12-design-r1.md` |
 | review-DESIGN | r2 | codex:gpt-6-luna medium | `cbb06f6c0` | delta | APPROVED, 0 open | `docs/reviews/2026-12-17-item-s12-design-r2.md` |
 | self-review ARC | T4 | claude:claude-opus-5-5 | `5e4125e1b` → plan commit | plan checklist; plan-checks greps (no shared constant, constraint list, enum, route, or permission change; `apps/api/package.json` is the only shared file, one line per track) | pass | BR1–BR13, BR20, BR21 and AC1–AC23, AC30, AC31, AC34 each map to T6–T10, T12–T13; AC24–AC29, AC32, AC33 belong to S12b/S12d |
+| review-PLAN | r1 | codex:gpt-6-luna medium | `eddced742` | 2 slices | REVISE, 1 high (rejected with evidence) + 4 medium | `docs/reviews/2026-12-17-item-s12a-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna medium | `de40e0ceb` | delta | APPROVED, 0 open | `docs/reviews/2026-12-17-item-s12a-plan-r2.md` |
