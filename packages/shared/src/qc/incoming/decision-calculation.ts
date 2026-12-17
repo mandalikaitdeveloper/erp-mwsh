@@ -1,13 +1,13 @@
-import type { QCDecisionRecommendationDTO, QCDecisionResultDTO, QCDefectSourceDTO, QCLotQualityStatusDTO } from "../../enums.js";
+import type { QCDecisionRecommendationDTO, QCDecisionResultDTO, QCDefectSourceDTO, QCLotQualityStatusDTO, QCQualityCheckResultDTO } from "../../enums.js";
 
-// Rules of a quality decision (docs/modules/qc/lot-inspection/data.md → Calculation rules). Pure functions: the form, the API,
+// Rules of a quality check (docs/modules/qc/lot-inspection/data.md and docs/modules/qc/final-decision/data.md → Calculation rules). Pure functions: the form, the API,
 // and the reads call the same ones. They calculate with scaled integers, never with floats (D07).
 
 export type DecisionDefectInput = { source: QCDefectSourceDTO; defect_qty: number };
 /** Re is always Ac + 1, so the rules read Ac only. */
 export type DecisionPlan = { sample_size: number; ac: number };
 
-/** One active decision of a lot. A corrected decision is not active, so the caller leaves it out. */
+/** One active decision of a lot. A corrected decision and a RECHECK have no effect on the lot, so the caller leaves them out (`activeDecisions`). */
 export type LotDecision = {
   result: QCDecisionResultDTO;
   good_qty: number;
@@ -28,12 +28,12 @@ export type DecisionLot = {
   /** Null for a lot without a sampling plan (BR42). */
   plan: DecisionPlan | null;
 };
-export type DecisionEntry = {
-  result: QCDecisionResultDTO;
-  good_qty?: number | undefined;
-  reject_qty?: number | undefined;
-  no_defects?: boolean | undefined;
-  defects?: readonly DecisionDefectInput[] | undefined;
+/** What QC chose at the end of a quality check. REJECT_LOT rejects the whole undecided lot after a HOLD (final-decision BR13). */
+export type QualityCheckEntry = {
+  result: QCQualityCheckResultDTO;
+  /** Sum of the baris reject of this check. The cacat sampel of the first check, else the cacat sortir. */
+  total_reject_qty: number;
+  defects: readonly { defect_qty: number }[];
   deviation_reason?: string | undefined;
 };
 export type DecisionIssue = { path: (string | number)[]; message: string };
@@ -53,6 +53,10 @@ export function recommendDecision(sampleDefectQty: number, plan: DecisionPlan | 
   if (!plan) return null;
   return sampleDefectQty <= plan.ac ? "ACCEPT" : "HOLD";
 }
+
+/** The decisions that count for the lot: no corrected one, and no RECHECK, because the next check replaces it (final-decision BR12). */
+export const activeDecisions = <T extends { result: QCDecisionResultDTO; reversed?: boolean }>(decisions: readonly T[]): T[] =>
+  decisions.filter((decision) => decision.result !== "RECHECK" && !decision.reversed);
 
 const isFromBeforeRelease = (decision: LotDecision): boolean => decision.sample_defect_qty === null && !decision.uses_earlier_sample;
 
@@ -77,85 +81,46 @@ export function findSampleDecision<T extends LotDecision>(decisions: readonly T[
   return decisions.find((decision) => decision.sample_defect_qty !== null);
 }
 
-/** The recommendation that applies to an entry: its own, or the one of the first decision (BR44). */
-export function entryRecommendation(lot: DecisionLot, defects: readonly DecisionDefectInput[]): QCDecisionRecommendationDTO | null {
+/** The recommendation that applies to a check: its own, or the one of the first decision (BR44). */
+export function entryRecommendation(lot: DecisionLot, totalRejectQty: number): QCDecisionRecommendationDTO | null {
   const sampleDecision = findSampleDecision(lot.decisions);
-  return sampleDecision ? sampleDecision.recommendation : recommendDecision(sumDefects(defects, "SAMPLE"), lot.plan);
+  return sampleDecision ? sampleDecision.recommendation : recommendDecision(totalRejectQty, lot.plan);
 }
 
-/** BR39: at or above Re, the first decision can only be a HOLD. */
-export function isHoldRequired(lot: DecisionLot, defects: readonly DecisionDefectInput[]): boolean {
-  return !findSampleDecision(lot.decisions) && entryRecommendation(lot, defects) === "HOLD";
-}
-
-/** Highest total REJECT of the lot with the new baris cacat (BR47). The rejection of the whole lot has no limit. */
-export function rejectLimit(lot: DecisionLot, defects: readonly DecisionDefectInput[]): number {
-  return fromHundredths(toHundredths(summarizeLotDecisions(lot.decisions).covered_defect_qty) + toHundredths(sumDefects(defects)));
-}
-
-/** Values that the form fills in (BR38): REJECT is what no active decision has rejected yet, and GOOD is the rest. */
-export function startDecisionQuantities(lot: DecisionLot, defects: readonly DecisionDefectInput[]): { good_qty: number; reject_qty: number } {
+/** What the final decision decides (final-decision BR15): REJECT is what no active decision has rejected yet, and GOOD is the rest. */
+export function startDecisionQuantities(lot: DecisionLot): { good_qty: number; reject_qty: number } {
   const undecided = toHundredths(lot.undecided_qty);
-  const open = toHundredths(rejectLimit(lot, defects)) - toHundredths(summarizeLotDecisions(lot.decisions).reject_qty);
+  const totals = summarizeLotDecisions(lot.decisions);
+  const open = toHundredths(totals.covered_defect_qty) - toHundredths(totals.reject_qty);
   const reject = open < 0n ? 0n : open > undecided ? undecided : open;
   return { good_qty: fromHundredths(undecided - reject), reject_qty: fromHundredths(reject) };
 }
 
-// Totals of the lot after the save.
-function totalsAfter(entry: DecisionEntry, lot: DecisionLot): { good: bigint; reject: bigint; isWholeLotRejected: boolean } {
-  const totals = summarizeLotDecisions(lot.decisions);
-  const good = toHundredths(totals.good_qty) + toHundredths(entry.good_qty ?? 0);
-  const reject = toHundredths(totals.reject_qty) + toHundredths(entry.reject_qty ?? 0);
-  return { good, reject, isWholeLotRejected: reject > 0n && reject === toHundredths(lot.lot_qty) };
+/** A choice against the sampling plan (final-decision BR12): a Release at or above Re, a HOLD below it, or the rejection of a lot that the plan accepts. */
+export function needsDeviationReason(entry: Pick<QualityCheckEntry, "result" | "total_reject_qty">, lot: DecisionLot): boolean {
+  const recommendation = entryRecommendation(lot, entry.total_reject_qty);
+  if (entry.result === "HOLD") return findSampleDecision(lot.decisions) !== undefined || recommendation !== "HOLD";
+  if (entry.result === "RELEASED") return recommendation === "HOLD";
+  return entry.result === "REJECT_LOT" && recommendation === "ACCEPT";
 }
 
-/** A decision against the recommendation (BR40), or a HOLD that its own cacat sampel do not recommend (BR49). */
-export function needsDeviationReason(entry: DecisionEntry, lot: DecisionLot): boolean {
-  const defects = entry.defects ?? [];
-  if (entry.result === "HOLD") return !isHoldRequired(lot, defects);
-  const recommendation = entryRecommendation(lot, defects);
-  const { good, isWholeLotRejected } = totalsAfter(entry, lot);
-  if (recommendation === "HOLD") return good > 0n;
-  if (recommendation === "ACCEPT") return isWholeLotRejected || good > toHundredths(lot.lot_qty) - toHundredths(rejectLimit(lot, defects));
-  return false;
-}
-
-/**
- * Rules of an entry that need the lot or its plan. The paths are relative to the decision item. The caller first answers
- * `isHoldRequired` for a decided result, because that refusal has its own code.
- */
-export function findDecisionIssues(entry: DecisionEntry, lot: DecisionLot): DecisionIssue[] {
+/** Rules of a quality check that need the lot or its plan. The paths are relative to the decision item. */
+export function findQualityCheckIssues(entry: QualityCheckEntry, lot: DecisionLot): DecisionIssue[] {
   const issues: DecisionIssue[] = [];
-  const defects = entry.defects ?? [];
-  const sampleDefects = defects.filter((defect) => defect.source === "SAMPLE");
-
-  if (findSampleDecision(lot.decisions)) {
-    if (entry.no_defects) issues.push({ path: ["no_defects"], message: "Cacat sampel lot ini sudah dicatat di keputusan pertama" });
-    defects.forEach((defect, index) => {
-      if (defect.source === "SAMPLE") issues.push({ path: ["defects", index, "source"], message: "Cacat sampel lot ini sudah dicatat di keputusan pertama" });
-    });
-  } else if (!entry.no_defects && sampleDefects.length === 0) {
-    issues.push({ path: ["defects"], message: "Isi cacat sampel atau pilih tidak ada cacat" });
-  } else if (lot.plan && sumDefects(sampleDefects) > lot.plan.sample_size) {
-    issues.push({ path: ["defects"], message: `Jumlah cacat melebihi ${lot.plan.sample_size} unit yang diperiksa` });
-  }
-
-  if (lot.plan) {
-    defects.forEach((defect, index) => {
-      if (!Number.isInteger(defect.defect_qty)) issues.push({ path: ["defects", index, "defect_qty"], message: "Jumlah cacat harus bilangan bulat" });
-    });
-  }
-
-  if (entry.result === "DECIDED") {
-    const { reject, isWholeLotRejected } = totalsAfter(entry, lot);
-    if (!isWholeLotRejected && reject > toHundredths(rejectLimit(lot, defects))) {
-      issues.push({ path: ["reject_qty"], message: "Jumlah REJECT melebihi cacat yang dicatat. Tambah cacat sortir" });
+  if (!findSampleDecision(lot.decisions) && lot.plan) {
+    if (entry.total_reject_qty > lot.plan.sample_size) {
+      issues.push({ path: ["total_reject_qty"], message: `Total reject melebihi ${lot.plan.sample_size} unit yang diperiksa` });
     }
+  } else if (toHundredths(entry.total_reject_qty) > toHundredths(startDecisionQuantities(lot).good_qty)) {
+    issues.push({ path: ["total_reject_qty"], message: "Total reject melebihi jumlah lot yang belum ditolak" });
   }
-
-  if (!entry.deviation_reason?.trim() && needsDeviationReason(entry, lot)) {
-    issues.push({ path: ["deviation_reason"], message: "Alasan wajib diisi" });
+  if (lot.plan) {
+    if (!Number.isInteger(entry.total_reject_qty)) issues.push({ path: ["total_reject_qty"], message: "Total reject harus bilangan bulat" });
+    entry.defects.forEach((defect, index) => {
+      if (!Number.isInteger(defect.defect_qty)) issues.push({ path: ["defects", index, "defect_qty"], message: "Jumlah harus bilangan bulat" });
+    });
   }
+  if (!entry.deviation_reason?.trim() && needsDeviationReason(entry, lot)) issues.push({ path: ["deviation_reason"], message: "Alasan wajib diisi" });
   return issues;
 }
 

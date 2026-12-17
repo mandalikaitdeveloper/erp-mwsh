@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { RMStockNonnegativeQuantitySchema, RMStockQuantitySchema, StockReasonSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { QCCountOutcomeEnumSchema } from "../../enums.js";
 import { QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
 
 // Count of one lot from its boxes (docs/modules/qc/lot-inspection/api.md → Count request). The client sends what QC sees.
@@ -60,6 +61,8 @@ export const QCCountItemFieldsSchema = z.strictObject({
   over_receipt_reason: CountReasonSchema.optional(),
   // The user accepted a quantity above 110% of Jumlah diterima (BR25).
   confirm_over_tolerance: z.boolean().optional(),
+  // What QC chose for a count with a difference (final-decision BR4). The server knows the difference.
+  outcome: QCCountOutcomeEnumSchema.optional(),
 });
 export type QCCountItemFieldsDTO = z.input<typeof QCCountItemFieldsSchema>;
 

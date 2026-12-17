@@ -3119,9 +3119,19 @@ enum QCLotQualityStatus {
 }
 
 // DECIDED moves quantity to GOOD or REJECT. HOLD moves nothing and has a Berita Acara (lot-inspection BR39, BR51).
+// DECIDED is the final decision. The other three are outcomes of the quality check and move no stock (final-decision BR12-BR14).
 enum QCDecisionResult {
   DECIDED
   HOLD
+  RECHECK
+  RELEASED
+}
+
+// Outcome of one quantity check (final-decision BR4). Only RELEASED moves stock.
+enum QCCountOutcome {
+  RECHECK
+  HOLD
+  RELEASED
 }
 
 enum QCDecisionRecommendation {
@@ -3211,6 +3221,7 @@ enum QCAttachmentOwnerType {
   ISSUE
   HANDOVER
   DECISION
+  COUNT
 }
 
 enum QCAttachmentDocumentType {
@@ -3456,12 +3467,19 @@ model QCCount {
   opened_box_count         Int?
   minimum_opened_box_count Int?
   opened_box_reason        String? @db.VarChar(500)
+  // Every count from before final-decision is RELEASED. SQL only (migration): the CHECKs qc_counts_quantity_check and
+  // qc_counts_outcome_check.
+  outcome                  QCCountOutcome @default(RELEASED)
+  // HOLD only: the number of its Berita Acara (final-decision BR7).
+  ba_number                String? @unique @db.VarChar(30)
 
   lot                QCLot                              @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_counts_lot_incoming_id_fkey")
   receipt_correction PurchaseReceiptQuantityCorrection?
   corrections        QCIncomingCorrection[]
   box_lines          QCCountBoxLine[]
   notifications      Notification[]
+  // Signed BA files of a HOLD.
+  attachments        QCAttachment[]
 
   @@unique([id, incoming_id])
   @@index([lot_id, created_at])
@@ -3917,6 +3935,8 @@ model QCAttachment {
   handover_id            String?                  @db.Uuid
   // The HOLD of a signed BA (lot-inspection BR52).
   decision_id            String?                  @db.Uuid
+  // The quantity HOLD of a signed BA (final-decision BR7).
+  count_id               String?                  @db.Uuid
   document_type          QCAttachmentDocumentType @default(OTHER)
   title                  String                   @db.VarChar(120)
   file_key               String                   @unique @db.VarChar(255)
@@ -3937,6 +3957,7 @@ model QCAttachment {
   issue    QCIssue?    @relation(fields: [issue_id], references: [id], onDelete: Restrict)
   handover QCHandover? @relation(fields: [handover_id], references: [id], onDelete: Restrict)
   decision QCDecision? @relation(fields: [decision_id], references: [id], onDelete: Restrict)
+  count    QCCount?    @relation(fields: [count_id], references: [id], onDelete: Restrict)
 
   @@unique([owner_type, idempotency_key])
   @@unique([owner_type, delete_idempotency_key])
@@ -3944,6 +3965,7 @@ model QCAttachment {
   @@index([issue_id, deleted_at])
   @@index([handover_id, deleted_at])
   @@index([decision_id, deleted_at])
+  @@index([count_id, deleted_at])
   @@map("qc_attachments")
 }
 

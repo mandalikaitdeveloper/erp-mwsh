@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  findCountBoxIssues, isAboveTolerance, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, remainderBoxContent,
+  findCountBoxIssues,
+  findCountOutcomeIssue, isAboveTolerance, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, remainderBoxContent,
   resolveCountBoxLines, summarizeCountBoxes, surplusRemainder, tolerableDeficiency, toleranceLimit, type CountBoxEntry,
 } from "./count-calculation.js";
 
@@ -223,4 +224,13 @@ describe("110% and the PO remainder (BR23 to BR25)", () => {
     expect(needsSurplusReason(60, remainder)).toBe(false);
     expect(needsSurplusReason(61, remainder)).toBe(true);
   });
+});
+
+test("a difference needs an outcome, and a count without one is a Release (final-decision BR4, AC3)", () => {
+  expect(findCountOutcomeIssue(undefined, -2)?.path).toEqual(["outcome"]);
+  expect(findCountOutcomeIssue(undefined, 2)?.path).toEqual(["outcome"]);
+  for (const outcome of ["RECHECK", "HOLD", "RELEASED"] as const) expect(findCountOutcomeIssue(outcome, -2)).toBeNull();
+  expect(findCountOutcomeIssue(undefined, 0)).toBeNull();
+  expect(findCountOutcomeIssue("RELEASED", 0)).toBeNull();
+  for (const outcome of ["RECHECK", "HOLD"] as const) expect(findCountOutcomeIssue(outcome, 0)?.path).toEqual(["outcome"]);
 });

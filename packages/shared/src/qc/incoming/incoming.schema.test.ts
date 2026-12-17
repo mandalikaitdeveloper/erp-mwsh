@@ -72,7 +72,7 @@ describe("QC enums", () => {
     expect(QCIssueCorrectionKind).toEqual(["ISSUE", "RETURN", "SETTLEMENT"]);
     expect(QCApprovalStage).toEqual(["QC", "RM"]);
     expect(QCApprovalDecision).toEqual(["APPROVED", "REJECTED"]);
-    expect(QCAttachmentOwnerType).toEqual(["INCOMING", "ISSUE", "HANDOVER", "DECISION"]);
+    expect(QCAttachmentOwnerType).toEqual(["INCOMING", "ISSUE", "HANDOVER", "DECISION", "COUNT"]);
     expect(QCAuditEventType).toHaveLength(25);
   });
 
@@ -173,6 +173,7 @@ const lot = {
     slug: "count-a", matches_sj: false, expected_qty: 100, previous_qty: 100, actual_qty: 98, delta_qty: -2,
     reason: "Kurang 2", occurred_on: "2026-10-06", created_by: "qc@test.local", created_at: "2026-10-06T02:00:00.000Z", reversed: false,
     opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Kurang 2", box_lines: [],
+    outcome: "RELEASED", ba_number: null, ba_files: [],
   }],
   decisions: [{
     slug: "decision-a", good_qty: 80, reject_qty: 10, reason: "Kemasan rusak", notes: null, occurred_on: "2026-10-07",
@@ -287,6 +288,9 @@ describe("count from boxes (lot-inspection BR13, BR24, BR43)", () => {
 
   test("a count from before the release has null numbers, its reason as the note, and no lines", () => {
     expect(countSchema.parse(oldCount)).toMatchObject({ opened_box_count: null, minimum_opened_box_count: null, note: "Kurang 2", box_lines: [] });
+    // final-decision BR7: a HOLD names its Berita Acara.
+    expect(countSchema.parse({ ...oldCount, outcome: "HOLD", ba_number: "BAK-202612-00001" })).toMatchObject({ outcome: "HOLD", ba_number: "BAK-202612-00001", ba_files: [] });
+    expect(countSchema.safeParse({ ...oldCount, outcome: "DECIDED" }).success).toBe(false);
     const { box_lines: _lines, ...withoutLines } = oldCount!;
     expect(countSchema.safeParse(withoutLines).success).toBe(false);
   });

@@ -6,6 +6,7 @@ import {
   PurchaseOrderStatus,
   QCAuditEventTypeEnumSchema,
   QCDecisionRecommendationEnumSchema,
+  QCCountOutcomeEnumSchema,
   QCDecisionResultEnumSchema,
   QCDestinationKindEnumSchema,
   QCFullInspectionReasonEnumSchema,
@@ -314,6 +315,10 @@ const QCIncomingCountResponseSchema = z.object({
   over_receipt_reason: z.string().nullable(),
   note: z.string().nullable(),
   box_lines: z.array(ResponseQCCountBoxLineSchema),
+  // final-decision BR4, BR7: the outcome of the quantity check. HOLD only: the Berita Acara and its signed files.
+  outcome: QCCountOutcomeEnumSchema,
+  ba_number: z.string().nullable(),
+  ba_files: z.array(ResponseQCAttachmentSchema),
 });
 
 const QCIncomingDecisionResponseSchema = z.object({

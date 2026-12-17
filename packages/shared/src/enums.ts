@@ -140,8 +140,8 @@ export const STOCK_OPNAME_STATUS = ["PLANNED", "COUNTING", "COUNTED", "WAITING_A
 export const STOCK_OPNAME_DECISION_TYPE = ["APPROVE", "RETURN"] as const;
 export const QCApprovalStage = ["QC", "RM"] as const;
 export const QCApprovalDecision = ["APPROVED", "REJECTED"] as const;
-export const QCAttachmentOwnerType = ["INCOMING", "ISSUE", "HANDOVER", "DECISION"] as const;
-// Prisma enum QCAttachmentDocumentType. SURAT_JALAN and PACKING_LIST belong to INCOMING owners only, BERITA_ACARA to DECISION owners only.
+export const QCAttachmentOwnerType = ["INCOMING", "ISSUE", "HANDOVER", "DECISION", "COUNT"] as const;
+// Prisma enum QCAttachmentDocumentType. SURAT_JALAN and PACKING_LIST belong to INCOMING owners only, BERITA_ACARA to DECISION and COUNT owners only.
 export const QCAttachmentDocumentType = ["SURAT_JALAN", "PACKING_LIST", "OTHER", "BERITA_ACARA"] as const;
 export const QCAuditEventType = [
   "INCOMING_CREATED", "INCOMING_UPDATED", "INCOMING_CANCELLED", "INCOMING_RECEIVED", "INCOMING_COUNTED", "INCOMING_DECIDED",
@@ -151,7 +151,11 @@ export const QCAuditEventType = [
   "ATTACHMENT_ADDED", "ATTACHMENT_DELETED", "LOT_PLACE_DECIDED",
 ] as const;
 // Quality decision and place of a lot (docs/modules/qc/lot-inspection/data.md and docs/modules/qc/lot-release/data.md → Enums).
-export const QCDecisionResult = ["DECIDED", "HOLD"] as const;
+// DECIDED is the final decision; the other three are outcomes of the quality check (docs/modules/qc/final-decision/data.md).
+export const QCDecisionResult = ["DECIDED", "HOLD", "RECHECK", "RELEASED"] as const;
+export const QCCountOutcome = ["RECHECK", "HOLD", "RELEASED"] as const;
+// Request values of a quality check (no Prisma enum): REJECT_LOT stores a DECIDED decision that rejects the whole lot (BR13).
+export const QCQualityCheckResult = ["RECHECK", "HOLD", "RELEASED", "REJECT_LOT"] as const;
 export const QCDecisionRecommendation = ["ACCEPT", "HOLD"] as const;
 export const QCDefectSource = ["SAMPLE", "SORTING"] as const;
 export const QCLotQualityStatus = ["HOLD", "RELEASE", "REJECT"] as const;
@@ -248,11 +252,13 @@ export const StockOpnameStatusEnumSchema = z.enum(STOCK_OPNAME_STATUS, { error: 
 export const StockOpnameDecisionTypeEnumSchema = z.enum(STOCK_OPNAME_DECISION_TYPE, { error: "Keputusan Stock Opname harus APPROVE atau RETURN" });
 export const QCApprovalStageEnumSchema =z.enum(QCApprovalStage, { error: "Tahap approval harus QC atau RM" });
 export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
-// The request contract allows three owners. `QCAttachmentOwnerType` above still lists HANDOVER because it mirrors the Prisma enum (check:parity).
-export const QCAttachmentOwnerTypeEnumSchema = z.enum(["INCOMING", "ISSUE", "DECISION"], { error: "Pemilik lampiran harus INCOMING, ISSUE, atau DECISION" });
+// The request contract allows four owners. `QCAttachmentOwnerType` above still lists HANDOVER because it mirrors the Prisma enum (check:parity).
+export const QCAttachmentOwnerTypeEnumSchema = z.enum(["INCOMING", "ISSUE", "DECISION", "COUNT"], { error: "Pemilik lampiran harus INCOMING, ISSUE, DECISION, atau COUNT" });
 export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, OTHER, atau BERITA_ACARA" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
-export const QCDecisionResultEnumSchema = z.enum(QCDecisionResult, { error: "Hasil pemeriksaan harus DECIDED atau HOLD" });
+export const QCDecisionResultEnumSchema = z.enum(QCDecisionResult, { error: "Hasil pemeriksaan tidak valid" });
+export const QCQualityCheckResultEnumSchema = z.enum(QCQualityCheckResult, { error: "Pilih cek ulang, hold, atau release" });
+export const QCCountOutcomeEnumSchema = z.enum(QCCountOutcome, { error: "Pilih cek ulang, hold, atau release" });
 export const QCDecisionRecommendationEnumSchema = z.enum(QCDecisionRecommendation);
 export const QCDefectSourceEnumSchema = z.enum(QCDefectSource, { error: "Sumber cacat harus SAMPLE atau SORTING" });
 export const QCLotQualityStatusEnumSchema = z.enum(QCLotQualityStatus);
@@ -336,6 +342,8 @@ export type QCAttachmentOwnerTypeDTO = z.infer<typeof QCAttachmentOwnerTypeEnumS
 export type QCAttachmentDocumentTypeDTO = z.infer<typeof QCAttachmentDocumentTypeEnumSchema>;
 export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
 export type QCDecisionResultDTO = z.infer<typeof QCDecisionResultEnumSchema>;
+export type QCQualityCheckResultDTO = z.infer<typeof QCQualityCheckResultEnumSchema>;
+export type QCCountOutcomeDTO = z.infer<typeof QCCountOutcomeEnumSchema>;
 export type QCDecisionRecommendationDTO = z.infer<typeof QCDecisionRecommendationEnumSchema>;
 export type QCDefectSourceDTO = z.infer<typeof QCDefectSourceEnumSchema>;
 export type QCLotQualityStatusDTO = z.infer<typeof QCLotQualityStatusEnumSchema>;

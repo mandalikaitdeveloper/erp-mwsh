@@ -1,3 +1,5 @@
+import type { QCCountOutcomeDTO } from "../../enums.js";
+
 // Quantity of a lot from its boxes (docs/modules/qc/lot-inspection/data.md → Calculation rules). Pure functions: the form,
 // the API, and the reads call the same ones. They calculate with scaled integers, never with floats (D07).
 
@@ -262,3 +264,9 @@ export function surplusRemainder(item: {
 /** A surplus above the PO remainder needs a typed reason (BR24). */
 export const needsSurplusReason = (differenceQty: number, remainderQty: number): boolean =>
   differenceQty > 0 && toHundredths(differenceQty) > toHundredths(remainderQty);
+
+/** A count with a difference needs an outcome, and one without it is a Release (final-decision BR4). */
+export function findCountOutcomeIssue(outcome: QCCountOutcomeDTO | undefined, differenceQty: number): CountBoxIssue | null {
+  if (differenceQty !== 0) return outcome ? null : { path: ["outcome"], message: "Pilih cek ulang, hold, atau release" };
+  return outcome && outcome !== "RELEASED" ? { path: ["outcome"], message: "Jumlah sesuai, jadi lot hanya bisa di-release" } : null;
+}

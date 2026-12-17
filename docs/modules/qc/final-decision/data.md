@@ -17,7 +17,7 @@ Status: planned. Base tables: [lot-inspection data](../lot-inspection/data.md), 
 
 | ID | Invariant | Where |
 |---|---|---|
-| I1 | A `RECHECK` or `HOLD` count has `delta_qty` 0 and no posting group. Only `HOLD` has a `ba_number` | CHECK `qc_counts_outcome_check` |
+| I1 | A `RECHECK` or `HOLD` count has `delta_qty` 0 and no posting group. Only `HOLD` has a `ba_number` | CHECKs `qc_counts_quantity_check`, `qc_counts_posting_check`, and `qc_counts_outcome_check` |
 | I2 | A `RECHECK` or `RELEASED` decision has no quantity, no posting group, no held quantity, and no BA number | CHECK `qc_decisions_quantity_check` |
 | I3 | Only a count or a decision owns `BERITA_ACARA` files, and it owns no other type | CHECKs of `qc_attachments` |
 | I4 | `counted_at` is set only by a `RELEASED` count | service, under the lot lock |
@@ -32,7 +32,7 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
 - Reject kuantitas = max(0, received − counted).
 - Good = undecided quantity − Reject kualitas. The undecided quantity is the counted quantity, so Reject kuantitas is already out.
 - Total Good = Good − samples. Total Reject = Reject kuantitas + Reject kualitas + samples.
-- Reject kualitas = the sample defects of the released check + its sorted defects.
+- Reject kualitas = the sample defects + the sorted defects that no decision rejected yet. A Cek ulang and a corrected decision do not count.
 
 `lotStage(lot)` gives the next step: `COUNT`, `COUNT_HOLD`, `QUALITY`, `QUALITY_HOLD`, `FINAL`, or `DONE`. The API and the web app both use it.
 

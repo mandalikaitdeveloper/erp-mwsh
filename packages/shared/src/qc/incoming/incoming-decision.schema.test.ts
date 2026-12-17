@@ -7,14 +7,14 @@ import {
   QCDecisionItemInputSchema,
   ParamQCDefectPhotoSchema,
   RequestQCIncomingDecisionSchema,
+  RequestQCIncomingFinalDecisionSchema,
   ResponseQCDefectPhotoLinkSchema,
 } from "./incoming-decision.schema.js";
 
 const KEY = "5d0a4b7e-3c2f-4a1b-8e9d-0f1e2d3c4b5a";
 const photo = { file_position: 1 };
-const line = { source: "SAMPLE", defect_qty: 2, reason: "Tutup bocor", photos: [photo] };
-const item = { lot_slug: "lot-a", expected_lot_version: 2, result: "DECIDED", good_qty: 997, reject_qty: 3, defects: [line] };
-const hold = { lot_slug: "lot-a", expected_lot_version: 2, result: "HOLD", defects: [line] };
+const line = { defect_qty: 2, reason: "Tutup bocor", photos: [photo] };
+const item = { lot_slug: "lot-a", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 2, defects: [line] };
 const sample = { purpose: "SAMPLING", recipient_name: "Lab", qty: 5, purpose_detail: "Uji kebocoran" };
 
 const paths = (result: z.ZodSafeParseResult<unknown>): string[] =>
@@ -22,36 +22,40 @@ const paths = (result: z.ZodSafeParseResult<unknown>): string[] =>
 const itemPaths = (value: unknown): string[] => paths(QCDecisionItemInputSchema.safeParse(value));
 
 describe("QCDecisionItemInputSchema", () => {
-  test("accepts a decision with baris cacat, and one with the tick (AC44, AC50)", () => {
+  test("accepts a check with baris reject, and one without a reject", () => {
     expect(itemPaths({ ...item, notes: "Cek ulang", deviation_reason: "Sudah disortir", sampling_plan_key: undefined })).toEqual([]);
-    expect(itemPaths({ ...item, good_qty: 1000, reject_qty: 0, defects: undefined, no_defects: true })).toEqual([]);
-    // A later decision sends neither (BR44). The server knows whether it is a later one.
-    expect(itemPaths({ ...item, defects: undefined })).toEqual([]);
+    expect(itemPaths({ ...item, total_reject_qty: 0, defects: undefined })).toEqual([]);
   });
 
-  test("refuses each value that the server computes (AB5)", () => {
+  test("refuses each value that the server computes (AB1)", () => {
     for (const extra of [
       { sample_size: 80 }, { ac: 7 }, { re: 8 }, { sample_defect_qty: 2 }, { defect_qty: 2 }, { recommendation: "ACCEPT" }, { held_qty: 1000 },
-      { ba_number: "BAH-202612-00001" }, { quality_status: "RELEASE" },
+      { ba_number: "BAH-202612-00001" }, { quality_status: "RELEASE" }, { good_qty: 997 }, { reject_qty: 3 }, { samples: [] }, { no_defects: true },
     ]) expect(QCDecisionItemInputSchema.safeParse({ ...item, ...extra }).success).toBe(false);
-    // BR38: the baris cacat are the reject reason, so the typed one left the item.
-    expect(QCDecisionItemInputSchema.safeParse({ ...item, reason: "Rusak" }).success).toBe(false);
+    // The server knows which check this is, so a line does not name its source.
+    expect(QCDecisionItemInputSchema.safeParse({ ...item, defects: [{ ...line, source: "SAMPLE" }] }).success).toBe(false);
   });
 
-  test("the tick and a baris cacat never come together (BR36, AC50)", () => {
-    expect(itemPaths({ ...item, no_defects: true })).toEqual(["no_defects"]);
-    expect(itemPaths({ ...item, no_defects: true, defects: [] })).toEqual([]);
+  test("the lines add up to Total Reject (final-decision BR11, AC9, AB7)", () => {
+    const one = { ...line, defect_qty: 1 };
+    const messageOf = (value: unknown) => QCDecisionItemInputSchema.safeParse(value).error?.issues[0]?.message;
+    expect(itemPaths({ ...item, total_reject_qty: 3, defects: [one, one] })).toEqual(["defects"]);
+    expect(messageOf({ ...item, total_reject_qty: 3, defects: [one, one] })).toBe("Jumlah baris 2 dari 3");
+    expect(itemPaths({ ...item, total_reject_qty: 3, defects: [line, one] })).toEqual([]);
+    expect(itemPaths({ ...item, total_reject_qty: 3, defects: undefined })).toEqual(["defects"]);
+    expect(itemPaths({ ...item, total_reject_qty: 0 })).toEqual(["defects"]);
+    expect(itemPaths({ ...item, total_reject_qty: undefined })).toEqual(["total_reject_qty"]);
+    expect(itemPaths({ ...item, total_reject_qty: 0.3, defects: [{ ...line, defect_qty: 0.1 }, { ...line, defect_qty: 0.2 }] })).toEqual([]);
   });
 
-  test("a baris cacat has a number above 0, a reason, and 1 to 5 photos (BR45, AC51)", () => {
-    expect(itemPaths({ ...item, defects: [{ ...line, defect_qty: 0 }] })).toEqual(["defects.0.defect_qty"]);
+  test("a line has a number above 0, a reason, and at most 5 photos (final-decision BR10, AC8)", () => {
+    expect(itemPaths({ ...item, defects: [line, { ...line, defect_qty: 0 }] })).toEqual(["defects.1.defect_qty"]);
     expect(itemPaths({ ...item, defects: [{ ...line, reason: "  " }] })).toEqual(["defects.0.reason"]);
     expect(itemPaths({ ...item, defects: [{ ...line, reason: "a\u0000b" }] })).toEqual(["defects.0.reason"]);
-    expect(itemPaths({ ...item, defects: [{ ...line, photos: [] }] })).toEqual(["defects.0.photos"]);
+    expect(itemPaths({ ...item, defects: [{ ...line, photos: [] }] })).toEqual([]);
+    expect(QCDecisionItemInputSchema.parse({ ...item, defects: [{ defect_qty: 2, reason: "Penyok" }] }).defects).toEqual([{ defect_qty: 2, reason: "Penyok", photos: [] }]);
     const six = Array.from({ length: 6 }, (_value, index) => ({ file_position: index + 1 }));
     expect(itemPaths({ ...item, defects: [{ ...line, photos: six }] })).toEqual(["defects.0.photos"]);
-    expect(itemPaths({ ...item, defects: [{ ...line, source: "OTHER" }] })).toEqual(["defects.0.source"]);
-    expect(itemPaths({ ...item, defects: [{ ...line, defect_qty: 0.1 }] })).toEqual([]);
     expect(itemPaths({ ...item, defects: Array.from({ length: QC_DECISION_MAX_DEFECTS + 1 }, () => line) })).toEqual(["defects"]);
   });
 
@@ -65,31 +69,14 @@ describe("QCDecisionItemInputSchema", () => {
     expect(withPhoto({ file_position: QC_DECISION_MAX_PHOTOS + 1 })).toBe(false);
   });
 
-  test("a decided result needs GOOD and REJECT with a sum above 0", () => {
-    expect(itemPaths({ ...item, good_qty: undefined, reject_qty: undefined })).toEqual(["good_qty", "reject_qty"]);
-    expect(itemPaths({ ...item, good_qty: 0, reject_qty: 0 })).toEqual(["good_qty"]);
-    expect(itemPaths({ ...item, result: undefined })).toEqual(["result"]);
-  });
-
-  test("a HOLD has no GOOD, REJECT, or samples (BR39)", () => {
-    expect(itemPaths(hold)).toEqual([]);
-    expect(itemPaths({ ...hold, good_qty: 0, reject_qty: 0, samples: [sample] })).toEqual(["good_qty", "reject_qty", "samples"]);
-    expect(itemPaths({ ...hold, samples: [] })).toEqual([]);
-  });
-
-  test("a sample names the peminta QC or Prodev, and the samples are at most GOOD (BR54, BR55, AC63)", () => {
-    expect(itemPaths({ ...item, samples: [sample, { ...sample, purpose: "PRODEV", qty: 10 }] })).toEqual([]);
-    expect(itemPaths({ ...item, samples: [{ ...sample, qty: 997 }] })).toEqual([]);
-    expect(itemPaths({ ...item, samples: [{ ...sample, qty: 500 }, { ...sample, qty: 498 }] })).toEqual(["samples"]);
-    expect(itemPaths({ ...item, samples: [{ ...sample, purpose: "CUSTOMS" }] })).toEqual(["samples.0.purpose"]);
-    expect(itemPaths({ ...item, samples: [{ ...sample, recipient_name: "" }] })).toEqual(["samples.0.recipient_name"]);
-    expect(itemPaths({ ...item, samples: [{ ...sample, purpose_detail: " " }] })).toEqual(["samples.0.purpose_detail"]);
-    expect(itemPaths({ ...item, samples: [{ ...sample, qty: 0 }] })).toEqual(["samples.0.qty"]);
-    expect(itemPaths({ ...item, samples: Array.from({ length: QC_DECISION_MAX_SAMPLES + 1 }, () => sample) })).toEqual(["samples"]);
-  });
-
-  test("the samples are added as exact decimals (D07)", () => {
-    expect(itemPaths({ ...item, good_qty: 0.3, samples: [{ ...sample, qty: 0.1 }, { ...sample, qty: 0.2 }] })).toEqual([]);
+  test("Cek ulang and Hold need a reject; the rejection of the lot has no lines (BR12, BR13)", () => {
+    for (const result of ["RECHECK", "HOLD"]) {
+      expect(itemPaths({ ...item, result })).toEqual([]);
+      expect(itemPaths({ ...item, result, total_reject_qty: 0, defects: [] })).toEqual(["result"]);
+    }
+    expect(itemPaths({ lot_slug: "lot-a", expected_lot_version: 2, result: "REJECT_LOT" })).toEqual([]);
+    expect(itemPaths({ ...item, result: "REJECT_LOT" })).toEqual(["total_reject_qty", "defects"]);
+    for (const result of [undefined, "DECIDED"]) expect(itemPaths({ ...item, result })).toEqual(["result"]);
   });
 
   test("a chosen sampling version needs its reason and the plan key (sampling-standard-simplify BR13, BR14)", () => {
@@ -119,6 +106,26 @@ describe("RequestQCIncomingDecisionSchema", () => {
     expect(paths(RequestQCIncomingDecisionSchema.safeParse({ ...request, decision_items: [] }))).toEqual(["decision_items"]);
     expect(paths(RequestQCIncomingDecisionSchema.safeParse({ ...request, decision_items: [item, { ...item, lot_slug: "lot-b" }] }))).toEqual(["decision_items"]);
     expect(RequestQCIncomingDecisionSchema.safeParse({ ...request, notes: "x" }).success).toBe(false);
+  });
+});
+
+describe("RequestQCIncomingFinalDecisionSchema (final-decision BR16, BR18)", () => {
+  const request = { expected_version: 4, idempotency_key: KEY, lot_slug: "lot-a", expected_lot_version: 3, samples: [sample] };
+  const finalPaths = (value: unknown): string[] => paths(RequestQCIncomingFinalDecisionSchema.safeParse(value));
+  test("samples for QC, Prodev, and others", () => {
+    expect(finalPaths({ ...request, samples: [sample, { ...sample, purpose: "PRODEV" }, { ...sample, purpose: "OTHER" }], notes: "x" })).toEqual([]);
+    expect(finalPaths({ ...request, samples: undefined })).toEqual([]);
+    expect(finalPaths({ ...request, samples: [{ ...sample, purpose: "CUSTOMS" }] })).toEqual(["samples.0.purpose"]);
+    expect(finalPaths({ ...request, samples: [{ ...sample, recipient_name: "" }] })).toEqual(["samples.0.recipient_name"]);
+    expect(finalPaths({ ...request, samples: [{ ...sample, purpose_detail: " " }] })).toEqual(["samples.0.purpose_detail"]);
+    expect(finalPaths({ ...request, samples: [{ ...sample, qty: 0 }] })).toEqual(["samples.0.qty"]);
+    expect(finalPaths({ ...request, samples: Array.from({ length: QC_DECISION_MAX_SAMPLES + 1 }, () => sample) })).toEqual(["samples"]);
+  });
+
+  test("refuses each total and a warehouse (AB1, AB6)", () => {
+    for (const extra of [{ good_qty: 1 }, { reject_qty: 0 }, { total_good_qty: 1 }, { destination_warehouse_slug: "rm" }]) {
+      expect(RequestQCIncomingFinalDecisionSchema.safeParse({ ...request, ...extra }).success).toBe(false);
+    }
   });
 });
 
