@@ -96,7 +96,7 @@ function openDialog(data: ResponseQCIncomingDTO) {
   return Object.assign((next: ResponseQCIncomingDTO, open = true) => rerender(ui(next, open)), { onOpenChange });
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-const total = () => screen.getByRole("textbox", { name: /^Total Reject/ });
+const total = () => screen.getByRole("textbox", { name: /^Total Issue/ });
 /** The shortest complete check: no reject, so the lot is released (final-decision BR12). */
 const noReject = (value = "0") => fireEvent.change(total(), { target: { value } });
 const notes = () => screen.getByRole("textbox", { name: "Catatan (opsional)" });

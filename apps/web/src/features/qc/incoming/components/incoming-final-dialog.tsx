@@ -154,7 +154,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   // A lot of the direct flow is at its destination already.
   const overdrawn = summary.total_good_qty < 0;
   const moves = movesGoods(values, row, canSample);
-  const cards: [string, number][] = [["Good", summary.good_qty], ["Reject kuantitas", summary.reject_quantity_qty], ["Reject kualitas", summary.reject_quality_qty]];
+  const cards: [string, number][] = [["Good", summary.good_qty], ["Issue kuantitas", summary.reject_quantity_qty], ["Issue kualitas", summary.reject_quality_qty]];
   return (
     <>
       <LotDialogFrame
@@ -167,7 +167,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
-        summary={!waiting && (overdrawn ? "Total Good — · Total Reject —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Reject ${qty(summary.total_reject_qty, uom)}`)}
+        summary={!waiting && (overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`)}
         actions={<LotSaveActions saveLabel="Simpan & Transfer" onSaveStay={hasNext ? () => void save(false)() : undefined} busy={busy} waiting={waiting}
           uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept} />}
       >
@@ -187,7 +187,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
               error={errors.destination ?? (warehouses.isError ? { message: "Pilihan gudang gagal dimuat. Tutup lalu buka lagi form ini." } : undefined)} />
           )}
           <div className="text-sm">
-            <p>Total Good = Good − pengambilan. Total Reject = reject kuantitas + reject kualitas + pengambilan.</p>
+            <p>Total Good = Good − pengambilan. Total Issue = issue kuantitas + issue kualitas + pengambilan.</p>
             <p className="mt-1 font-semibold empty:hidden">
               {overdrawn ? null : moves ? destinationName ? `${qty(summary.total_good_qty, uom)} dikirim ke ${destinationName}` : "Pilih gudang tujuan untuk barang ini."
                 : summary.total_good_qty > 0 ? `Barang sudah berada di ${stored?.name ?? "gudang tujuan"}` : "Tidak ada barang yang dikirim"}

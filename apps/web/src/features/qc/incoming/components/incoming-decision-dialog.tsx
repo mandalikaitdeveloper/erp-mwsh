@@ -102,7 +102,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   return (
     <>
       <LotDialogFrame
-        icon={ShieldCheck} title="Cek Kualitas" description={needsBa ? "Unggah BA bertanda tangan, lalu tentukan kelanjutan lot ini." : onHold ? "Tentukan kelanjutan lot ini sesudah sortir." : "Ambil sampel dari box yang dibuka, lalu isi total reject."}
+        icon={ShieldCheck} title="Cek Kualitas" description={needsBa ? "Unggah BA bertanda tangan, lalu tentukan kelanjutan lot ini." : onHold ? "Tentukan kelanjutan lot ini sesudah sortir." : "Ambil sampel dari box yang dibuka, lalu isi total issue."}
         lots={lots} lot={row?.lot.slug ?? ""} fact={fact} checks={row && context ? qualityChecks(row.lot, context.uom, setPhoto) : undefined} onClose={guard.requestClose}
         onLotChange={(slug) => changeLot(rows.find(({ lot }) => lot.slug === slug))}
         methods={form} onSubmit={(event) => { event.preventDefault(); save(onNext ? "next" : "close"); }}

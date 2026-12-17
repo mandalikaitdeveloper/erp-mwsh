@@ -238,7 +238,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
                     <div className="text-xs">
                       <p className="text-sm font-bold text-foreground">{lot.rmName} · <span className="font-mono">{lot.lot_code}</span></p>
                       <p className="text-muted-foreground">
-                        {lot.quality_status === "HOLD" ? "HOLD" : CONDITION_LABEL.HOLD} {qty(lot.hold_qty)} · GOOD bebas {qty(lot.free_good_qty)} · REJECT {qty(lot.reject_qty)} ·
+                        {lot.quality_status === "HOLD" ? "HOLD" : CONDITION_LABEL.HOLD} {qty(lot.hold_qty)} · GOOD bebas {qty(lot.free_good_qty)} · ISSUE {qty(lot.reject_qty)} ·
                         tersedia {qty(issueLotAvailable(lot, condition), lot.uom)}
                       </p>
                     </div>

@@ -115,17 +115,17 @@ export const canRejectLot = (lot: DecisionLot): boolean =>
 export function findQualityCheckIssues(entry: QualityCheckEntry, lot: DecisionLot): DecisionIssue[] {
   const issues: DecisionIssue[] = [];
   if (entry.result === "REJECT_LOT" && !canRejectLot(lot)) {
-    issues.push({ path: ["result"], message: "Sebagian lot sudah GOOD atau keluar. Pilih Release, lalu isi sisanya sebagai reject" });
+    issues.push({ path: ["result"], message: "Sebagian lot sudah GOOD atau keluar. Pilih Release, lalu isi sisanya sebagai issue" });
   }
   if (!findSampleDecision(lot.decisions) && lot.plan) {
     if (entry.total_reject_qty > lot.plan.sample_size) {
-      issues.push({ path: ["total_reject_qty"], message: `Total reject melebihi ${lot.plan.sample_size} unit yang diperiksa` });
+      issues.push({ path: ["total_reject_qty"], message: `Total issue melebihi ${lot.plan.sample_size} unit yang diperiksa` });
     }
   } else if (toHundredths(entry.total_reject_qty) > toHundredths(startDecisionQuantities(lot).good_qty)) {
-    issues.push({ path: ["total_reject_qty"], message: "Total reject melebihi jumlah lot yang belum ditolak" });
+    issues.push({ path: ["total_reject_qty"], message: "Total issue melebihi jumlah lot yang belum ditolak" });
   }
   if (lot.plan) {
-    if (!Number.isInteger(entry.total_reject_qty)) issues.push({ path: ["total_reject_qty"], message: "Total reject harus bilangan bulat" });
+    if (!Number.isInteger(entry.total_reject_qty)) issues.push({ path: ["total_reject_qty"], message: "Total issue harus bilangan bulat" });
     entry.defects.forEach((defect, index) => {
       if (!Number.isInteger(defect.defect_qty)) issues.push({ path: ["defects", index, "defect_qty"], message: "Jumlah harus bilangan bulat" });
     });

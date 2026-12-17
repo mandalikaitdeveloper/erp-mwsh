@@ -53,21 +53,21 @@ describe("Koreksi Hitung", () => {
     expect(field("Isi per Box")).toHaveProperty("value", "30");
     expect(field("Jumlah Box Fisik")).toHaveProperty("value", "300");
     expect(openedBoxCount()).toBe("19 box");
-    expect([field("Reject per Box"), field("Lebih per Box")]).toMatchObject([{ value: "2" }, { value: "1" }]);
-    expect(dialogText()).toContain("Good 8.999 PCS · Reject 1 PCS");
+    expect([field("Issue per Box"), field("Lebih per Box")]).toMatchObject([{ value: "2" }, { value: "1" }]);
+    expect(dialogText()).toContain("Good 8.999 PCS · Issue 1 PCS");
     expect(field(REASON)).toHaveProperty("value", "");
   });
 
   it("starts empty for a count from before the release (BR43)", () => {
     openCorrection(stored());
     expect(field("Isi per Box")).toHaveProperty("value", "");
-    expect(field("Reject per Box")).toHaveProperty("value", "");
+    expect(field("Issue per Box")).toHaveProperty("value", "");
   });
 
   it("needs the reason, then sends the new boxes with the source count (AC15)", async () => {
     openCorrection();
     click("Hapus isi lebih 1");
-    click("Hapus reject 1");
+    click("Hapus issue 1");
     click("Simpan Koreksi");
     await waitFor(() => expect(field(REASON).getAttribute("aria-invalid")).toBe("true"));
     expect(correctCount).not.toHaveBeenCalled();

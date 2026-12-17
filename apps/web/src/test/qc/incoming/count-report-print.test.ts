@@ -15,15 +15,15 @@ describe("the documents of Cek Kuantitas (final-decision BR6, BR7)", () => {
     const data = printOf();
     const document = buildCountDocument(data);
     expect(document).toMatchObject({ title: "Laporan Kuantitas", documentNumber: "LOT-0012", status: "RELEASE", watermark: null });
-    expect(values(data)).toMatchObject({ "Jumlah diterima": "1.000 Pcs", "Box fisik": "40 box fisik (40 @ 25)", "Box dibuka": "8 dari minimal 8", Good: "998 Pcs", "Reject (barang kurang)": "2 Pcs" });
+    expect(values(data)).toMatchObject({ "Jumlah diterima": "1.000 Pcs", "Box fisik": "40 box fisik (40 @ 25)", "Box dibuka": "8 dari minimal 8", Good: "998 Pcs", "Issue (barang kurang)": "2 Pcs" });
     expect(values(data)).not.toHaveProperty("Barang lebih");
     expect(document.rows).toEqual([{ no: 1, kind: "Box isi", boxes: "1", content: "25 Pcs", good: "23 Pcs", reject: "2 Pcs", more: null }]);
     expect(document.signatures.map(({ role }) => role)).toEqual(["QC", "Kepala QC"]);
   });
 
-  test("a surplus is Barang lebih, not a reject", () => {
+  test("a surplus is Barang lebih, not a issue", () => {
     const data = printOf({ actual_qty: 1005, over_receipt_reason: "Bonus pemasok" });
-    expect(values(data)).toMatchObject({ Good: "1.005 Pcs", "Reject (barang kurang)": "0 Pcs", "Barang lebih": "5 Pcs", "Alasan jumlah melebihi sisa PO": "Bonus pemasok" });
+    expect(values(data)).toMatchObject({ Good: "1.005 Pcs", "Issue (barang kurang)": "0 Pcs", "Barang lebih": "5 Pcs", "Alasan jumlah melebihi sisa PO": "Bonus pemasok" });
   });
 
   test("a Hold prints the Berita Acara with its number and the signature of Purchasing; a corrected one has the watermark", () => {

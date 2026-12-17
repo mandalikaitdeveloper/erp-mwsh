@@ -58,7 +58,7 @@ const FIELDS: RowField<Row>[] = [
   },
   { id: "warehouse", header: "Gudang tujuan", cell: (row) => <span className="text-sm">{row.destination_warehouse?.name ?? "Belum ada"}</span> },
   { id: "accepted", header: "Hasil hitung", numeric: true, cell: (row) => amount(row.accepted_qty, row.rm.uom) },
-  { id: "reject", header: "Reject", numeric: true, cell: (row) => result(row, row.reject_qty) },
+  { id: "reject", header: "Issue", numeric: true, cell: (row) => result(row, row.reject_qty) },
   { id: "issued", header: "Sampel & pengeluaran", numeric: true, cell: (row) => result(row, row.issued_qty) },
   { id: "handed_over", header: "Sudah diserahkan", numeric: true, cell: (row) => result(row, row.handed_over_qty) },
   {

@@ -108,7 +108,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
       ),
     },
     { id: "good", header: "GOOD", cell: ({ row }) => num(row.original.summary.good_qty, "text-success") },
-    { id: "reject", header: "REJECT", cell: ({ row }) => num(row.original.summary.reject_qty, "text-destructive") },
+    { id: "reject", header: "ISSUE", cell: ({ row }) => num(row.original.summary.reject_qty, "text-destructive") },
     { id: "issue", header: "Pemakaian", cell: ({ row }) => num(row.original.summary.permanent_issue_qty) },
     { id: "loan", header: "Pinjaman", cell: ({ row }) => num(row.original.summary.outstanding_loan_qty) },
     { id: "supplier_open", header: "Sisa Supplier", cell: ({ row }) => num(row.original.summary.supplier_open_qty, "text-info") },

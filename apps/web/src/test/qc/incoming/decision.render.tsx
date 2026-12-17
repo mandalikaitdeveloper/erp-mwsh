@@ -54,19 +54,19 @@ export const type = (name: string | RegExp, value: string, scope = within(docume
 export const image = (name = "foto.jpg") => new File(["x"], name, { type: "image/jpeg" });
 
 const named = (name: string) => (found: string) => found.replace(/\s*\*$/, "") === name;
-export const total = () => screen.getByRole<HTMLInputElement>("textbox", { name: /^Total Reject/ });
+export const total = () => screen.getByRole<HTMLInputElement>("textbox", { name: /^Total Issue/ });
 export const typeTotal = (value: string) => fireEvent.change(total(), { target: { value } });
-export const line = (position: number) => within(screen.getByRole("group", { name: `Reject ${position}` }));
+export const line = (position: number) => within(screen.getByRole("group", { name: `Issue ${position}` }));
 export const pick = (name: string | RegExp) => fireEvent.click(screen.getByRole("radio", { name }));
 
-/** Fills a baris reject. The first one opens with the Total Reject; another one is added first. A photo waits for its copy. */
+/** Fills a baris issue. The first one opens with the Total Issue; another one is added first. A photo waits for its copy. */
 export async function fillDefect(position: number, qty: string, reason: string, photo?: string) {
-  if (!screen.queryByRole("group", { name: `Reject ${position}` })) click("Tambah Keterangan");
+  if (!screen.queryByRole("group", { name: `Issue ${position}` })) click("Tambah Keterangan");
   const entry = line(position);
   fireEvent.change(entry.getByRole("textbox", { name: named("Jumlah") }), { target: { value: qty } });
   fireEvent.change(entry.getByRole("textbox", { name: named("Keterangan") }), { target: { value: reason } });
   if (!photo) return entry;
-  fireEvent.change(entry.getByLabelText(`File foto reject ${position}`), { target: { files: [image(photo)] } });
+  fireEvent.change(entry.getByLabelText(`File foto issue ${position}`), { target: { files: [image(photo)] } });
   await entry.findByRole("button", { name: `Lihat Foto 1: ${reason}` });
   return entry;
 }

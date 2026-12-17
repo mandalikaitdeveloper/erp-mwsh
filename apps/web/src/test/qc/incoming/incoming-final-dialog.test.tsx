@@ -16,7 +16,7 @@ import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { click, DECIDE_GRANTS, field, openFinal, type } from "./decision.render";
 
 const SAVE = "Simpan & Transfer";
-/** The example of the requirement: 1.000 received, 5 short at the count, 10 reject at the quality check. */
+/** The example of the requirement: 1.000 received, 5 short at the count, 10 issue at the quality check. */
 const finalLot = (slug = "lot-0012", fields = {}) => wireLot(slug, {
   version: 3, accepted_qty: 995, hold_qty: 995, sampling_plan: planFields, quality_status: null,
   decisions: [wireDecision(`qcd-${slug}`, { result: "RELEASED", sample_defect_qty: 10, recommendation: "HOLD", deviation_reason: "Disetujui", sampling_plan: planFields, defects: [wireDefect(1, 10, "Bocor")] })],
@@ -43,9 +43,9 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
   it("AC15 Card 1 shows Good and both rejects without an input", () => {
     openFinal(one());
-    expect(card()).toEqual({ Good: "985 Pcs", "Reject kuantitas": "5 Pcs", "Reject kualitas": "10 Pcs" });
+    expect(card()).toEqual({ Good: "985 Pcs", "Issue kuantitas": "5 Pcs", "Issue kualitas": "10 Pcs" });
     expect(within(screen.getByRole("region", { name: "Hasil pemeriksaan" })).queryByRole("textbox")).toBeNull();
-    expect(screen.getByText("Total Good 985 Pcs · Total Reject 15 Pcs")).toBeTruthy();
+    expect(screen.getByText("Total Good 985 Pcs · Total Issue 15 Pcs")).toBeTruthy();
     expect(screen.getByText("985 Pcs dikirim ke Gudang RM")).toBeTruthy();
   });
 
@@ -56,7 +56,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     click("Tambah Pengambilan");
     expect(document.activeElement).toBe(field("Jumlah", group("Pengambilan 3")));
     fill("Pengambilan 3", "2", "Foto katalog", "Marketing");
-    expect(screen.getByText("Total Good 970 Pcs · Total Reject 30 Pcs")).toBeTruthy();
+    expect(screen.getByText("Total Good 970 Pcs · Total Issue 30 Pcs")).toBeTruthy();
     expect(screen.getByText("970 Pcs dikirim ke Gudang RM")).toBeTruthy();
 
     click(SAVE);
@@ -75,7 +75,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
   it("a sample needs its Keterangan, and samples above Good show no negative total", async () => {
     openFinal(one());
     fill("Sampel QC", "986", "");
-    expect(screen.getByText("Total Good — · Total Reject —")).toBeTruthy();
+    expect(screen.getByText("Total Good — · Total Issue —")).toBeTruthy();
     click(SAVE);
     expect(await screen.findByText("Keterangan wajib diisi")).toBeTruthy();
     expect(screen.queryByText(/Pcs dikirim ke|Tidak ada barang/)).toBeNull();

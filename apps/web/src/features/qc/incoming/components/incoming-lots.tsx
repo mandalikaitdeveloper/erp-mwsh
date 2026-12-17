@@ -22,7 +22,7 @@ function lotBalances(lot: Lot): [string, number][] {
     [lot.quality_status === "HOLD" ? "HOLD" : "Belum diputuskan", lot.hold_qty],
     ["GOOD", lot.good_qty],
     ["GOOD bebas", lot.free_good_qty],
-    [inQc ? "REJECT di Gudang Reject QC" : "REJECT", lot.reject_qty],
+    [inQc ? "ISSUE di Gudang Issue QC" : "ISSUE", lot.reject_qty],
     ...(inQc ? [["Dapat diserahkan", lot.available_qty], ["Sudah diserahkan", lot.handed_over_qty]] satisfies [string, number][] : []),
     ["Teralokasi", lot.allocated_good_qty],
     ["Pemakaian", lot.permanent_issue_qty],

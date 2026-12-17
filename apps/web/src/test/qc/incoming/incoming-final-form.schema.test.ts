@@ -5,7 +5,7 @@ import {
 import { finalLots } from "@/features/qc/incoming/incoming-decision-forms";
 import { incomingWith, planFields, wireDecision, wireDefect, wireLot } from "./decision.fixtures";
 
-/** The example of the requirement: 1.000 received, 5 short at the count, 10 reject at the quality check. */
+/** The example of the requirement: 1.000 received, 5 short at the count, 10 issue at the quality check. */
 const released = wireDecision("qcd-1", { result: "RELEASED", sample_defect_qty: 10, recommendation: "HOLD", deviation_reason: "Disetujui", sampling_plan: planFields, defects: [wireDefect(1, 10, "Bocor")] });
 const rowOf = (fields = {}, uom = "Pcs") =>
     finalLots(incomingWith([wireLot("lot-0012", { accepted_qty: 995, hold_qty: 995, decisions: [released], sampling_plan: planFields, ...fields })], { uom }))[0]!;
@@ -24,7 +24,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
         expect(toFinalContent(blankFinalValues(), true)).toEqual({});
     });
 
-    test("samples of 10 and 5 leave Total Good and join Total Reject; together they are the received quantity", () => {
+    test("samples of 10 and 5 leave Total Good and join Total Issue; together they are the received quantity", () => {
         const values = withSamples("10", "5");
         const summary = finalSummary(values, rowOf(), true);
         expect(summary).toMatchObject({ good_qty: 985, total_good_qty: 970, total_reject_qty: 30 });

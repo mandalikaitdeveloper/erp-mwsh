@@ -356,7 +356,7 @@ describe("Incoming detail navigation", () => {
         }];
         renderDetail("Riwayat");
         const line = screen.getByText(/^Keputusan .*GOOD/).textContent;
-        expect(line).toBe("Keputusan 05 Des 2026: GOOD 9 PCS · REJECT 0 PCS · qc@example.com" +
+        expect(line).toBe("Keputusan 05 Des 2026: GOOD 9 PCS · ISSUE 0 PCS · qc@example.com" +
             (stored ? " · Sampel 315 pcs · Ac 21 / Re 22 · Versi 1" : ""));
     });
 
@@ -377,7 +377,7 @@ describe("Incoming detail navigation", () => {
         renderDetail("Riwayat");
         return screen.getByText(/^Keputusan .*GOOD/);
     }
-    const head = "Keputusan 05 Des 2026: GOOD 9 PCS · REJECT 0 PCS · qc@example.com · Sampel 80 pcs · Ac 2 / Re 3 · ";
+    const head = "Keputusan 05 Des 2026: GOOD 9 PCS · ISSUE 0 PCS · qc@example.com · Sampel 80 pcs · Ac 2 / Re 3 · ";
     it("T18 AC11 AC17 Riwayat keeps the chosen version name, its reason, and the actor, without the Default mark", () => {
         const line = decisionLine(storedPlan({ name: "Kritis AQL 1,0" }, { was_default: false, chosen_reason: "Botol kaca, supplier baru" }));
         expect(line.textContent).toBe(head + "Kritis AQL 1,0 · Alasan standar: Botol kaca, supplier baru");

@@ -64,25 +64,26 @@ Batch supplier (opsional) | Tambah batch
 
 ```wireframe
 Cek Kuantitas @primary | Cek ke-1 @muted
-Jumlah diterima 1.000 Pcs
-40 box @ 25 Pcs = 1.000 Pcs
+Jumlah diterima 1.000 Pcs @muted
+Total Pcs: 1.000 Pcs @card
+40 box @ 25 Pcs
 Dari Packing List saat Terima Fisik. @muted
 Jumlah box berbeda @muted
 Jumlah box dibuka: 8 box (√40 + 1 = 8 box, dibulatkan ke atas) @card
-Good: 39 box | 998 Pcs | Box isi lebih @card
-Reject: 1 box | 2 Pcs | Jumlah Box | Reject per Box | Tambah Reject @card
-Good 998 · Reject 2
+Good: 39 box | 998 Pcs | Jumlah Box | Isi per Box 25 Pcs | Box isi lebih @card
+Issue: 1 box | 2 Pcs | Jumlah Box | Issue per Box | Tambah Issue @card
+Good 998 · Issue 2
 Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Tab per cek | from the second check: "Cek 1 · Hold", "Cek 2 · Sekarang". An earlier tab is read-only, and its only button is "Kembali ke Cek 2". Cek Kualitas has the same tabs | – | same as the dialog | AC37 |
-| Isi box | the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
+| Total Pcs | the total of the boxes, and the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
 | Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
-| Good | Jumlah box, Jumlah isi, and how they are made; read-only. Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2 |
-| Reject | Jumlah box, Jumlah isi. Rows: Jumlah Box, Reject per Box. An empty row is ignored. A lot in KG has no rows | Tambah Reject, remove | same | AC2 |
-| Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Reject, and with every difference. "Ulangi Pengecekan" names what is left, and it is off at 0 | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
+| Good | Jumlah box, Jumlah isi, and how they are made. Jumlah Box per baris isi is a field: it shows the boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2, AC40 |
+| Issue | Jumlah box, Jumlah isi. Rows: Jumlah Box, Issue per Box. An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
+| Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Issue, and with every difference. "Ulangi Pengecekan" names what is left, and it is off at 0 | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
 | Simpan | a count without a difference, and the count after a HOLD | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |
 
 ### Cek Kualitas dialog
@@ -90,7 +91,7 @@ Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 ```wireframe
 Cek Kualitas @primary | Cek ke-1 @muted
 Periksa 80 Pcs dari 8 box yang dibuka · Ac 7 · Re 8 | Ubah Standar @muted
-Total Reject 3 | Good 77
+Total Issue 3 | Good 77
 Jumlah | Keterangan | Foto (opsional) | Tambah Keterangan
 Jumlah baris 3 dari 3 @card
 (x) Cek ulang (sisa 3) | ( ) Release | ( ) Hold
@@ -99,9 +100,9 @@ Simpan @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Total Reject, Good | typed; Good is read-only | – | `qc:incoming:decide` + PO category `read` | AC7 |
-| Baris reject | quantity, reason, photos; the first line opens by itself above 0 | Tambah Keterangan, remove | same | AC8 |
-| Jumlah baris | the sum against Total Reject; "Simpan" is off while they differ | – | same | AC9 |
+| Total Issue, Good | typed; Good is read-only | – | `qc:incoming:decide` + PO category `read` | AC7 |
+| Baris issue | quantity, reason, photos; the first line opens by itself above 0 | Tambah Keterangan, remove | same | AC8 |
+| Jumlah baris | the sum against Total Issue; "Simpan" is off while they differ | – | same | AC9 |
 | Hasil pilihan, Alasan | as above; a red notice at or above Re; the reason of BR12 | – | same | AC10, AC11 |
 | After a Hold | BA download and upload; then "Release" with sorted defects, or "Tolak seluruh lot". A held rest of a partly GOOD lot shows only "Release", with a hint | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13 |
 
@@ -109,10 +110,10 @@ Simpan @success | Tutup @muted
 
 ```wireframe
 Keputusan Akhir @primary
-Good 995 | Reject Kuantitas 2 | Reject Kualitas 3 @card
+Good 995 | Issue Kuantitas 2 | Issue Kualitas 3 @card
 Sampel QC: Jumlah | Penerima | Keterangan @card
 Sampel Prodev: Jumlah | Penerima | Keterangan | Tambah Pengambilan @card
-Total Good 978 · Total Reject 22 @primary
+Total Good 978 · Total Issue 22 @primary
 Gudang tujuan: Gudang RM
 978 Pcs dikirim ke Gudang RM
 Simpan & Transfer @success | Tutup @muted
@@ -120,19 +121,19 @@ Simpan & Transfer @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Card 1 | Good, Reject kuantitas, Reject kualitas; read-only | – | `qc:incoming:decide` + PO category `read` | AC15 |
+| Card 1 | Good, Issue kuantitas, Issue kualitas; read-only | – | `qc:incoming:decide` + PO category `read` | AC15 |
 | Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready with their Penerima filled in; an empty quantity is no sample | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
 | Gudang tujuan | the destination of Tandai Tiba, filled in; RM warehouses, and FG warehouses for an item with a paired FG. Hidden when the goods are not in Gudang QC; off when nothing is left | select; `GET /qc/incoming/destination-warehouses` | same | AC35 |
-| Totals | Total Good, Total Reject, the quantity and its warehouse | – | same | AC16 |
+| Totals | Total Good, Total Issue, the quantity and its warehouse | – | same | AC16 |
 | Simpan & Transfer | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
 
 ### Prints
 
 | Print | When | Content |
 |---|---|---|
-| Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Reject, the missing boxes, and the reasons. An older count also shows why fewer boxes were opened |
+| Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Issue, the missing boxes, and the reasons. An older count also shows why fewer boxes were opened |
 | BA Kuantitas | a quantity Hold | the same, with the BA number and the signature boxes QC, Kepala QC, and Purchasing |
-| Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Reject |
+| Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Issue |
 
 ## Entries that stay (BR21)
 

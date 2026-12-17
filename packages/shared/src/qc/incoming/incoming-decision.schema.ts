@@ -91,14 +91,14 @@ export function validateQCDecisionItem(value: z.output<typeof QCDecisionItemFiel
   const addIssue = (path: (string | number)[], message: string): void => { ctx.addIssue({ code: "custom", path, message }); };
 
   if (value.result === "REJECT_LOT") {
-    if (total !== undefined) addIssue(["total_reject_qty"], "Penolakan seluruh lot tidak punya total reject");
-    if (defects.length > 0) addIssue(["defects"], "Penolakan seluruh lot tidak punya baris reject");
+    if (total !== undefined) addIssue(["total_reject_qty"], "Penolakan seluruh lot tidak punya total issue");
+    if (defects.length > 0) addIssue(["defects"], "Penolakan seluruh lot tidak punya baris issue");
   } else if (total === undefined) {
-    addIssue(["total_reject_qty"], "Total reject wajib diisi");
+    addIssue(["total_reject_qty"], "Total issue wajib diisi");
   } else {
     const message = defectSumMessage(total, defects.map((defect) => defect.defect_qty));
     if (message) addIssue(["defects"], message);
-    if (total === 0 && value.result !== "RELEASED") addIssue(["result"], "Tanpa reject, lot hanya bisa di-release");
+    if (total === 0 && value.result !== "RELEASED") addIssue(["result"], "Tanpa issue, lot hanya bisa di-release");
   }
 
   if (value.sampling_standard_slug !== undefined && value.sampling_reason === undefined) addIssue(["sampling_reason"], "Alasan wajib diisi");

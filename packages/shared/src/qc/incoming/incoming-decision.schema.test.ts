@@ -22,7 +22,7 @@ const paths = (result: z.ZodSafeParseResult<unknown>): string[] =>
 const itemPaths = (value: unknown): string[] => paths(QCDecisionItemInputSchema.safeParse(value));
 
 describe("QCDecisionItemInputSchema", () => {
-  test("accepts a check with baris reject, and one without a reject", () => {
+  test("accepts a check with baris reject, and one without a issue", () => {
     expect(itemPaths({ ...item, notes: "Cek ulang", deviation_reason: "Sudah disortir", sampling_plan_key: undefined })).toEqual([]);
     expect(itemPaths({ ...item, total_reject_qty: 0, defects: undefined })).toEqual([]);
   });
@@ -36,7 +36,7 @@ describe("QCDecisionItemInputSchema", () => {
     expect(QCDecisionItemInputSchema.safeParse({ ...item, defects: [{ ...line, source: "SAMPLE" }] }).success).toBe(false);
   });
 
-  test("the lines add up to Total Reject (final-decision BR11, AC9, AB7)", () => {
+  test("the lines add up to Total Issue (final-decision BR11, AC9, AB7)", () => {
     const one = { ...line, defect_qty: 1 };
     const messageOf = (value: unknown) => QCDecisionItemInputSchema.safeParse(value).error?.issues[0]?.message;
     expect(itemPaths({ ...item, total_reject_qty: 3, defects: [one, one] })).toEqual(["defects"]);
@@ -69,7 +69,7 @@ describe("QCDecisionItemInputSchema", () => {
     expect(withPhoto({ file_position: QC_DECISION_MAX_PHOTOS + 1 })).toBe(false);
   });
 
-  test("Cek ulang and Hold need a reject; the rejection of the lot has no lines (BR12, BR13)", () => {
+  test("Cek ulang and Hold need a issue; the rejection of the lot has no lines (BR12, BR13)", () => {
     for (const result of ["RECHECK", "HOLD"]) {
       expect(itemPaths({ ...item, result })).toEqual([]);
       expect(itemPaths({ ...item, result, total_reject_qty: 0, defects: [] })).toEqual(["result"]);

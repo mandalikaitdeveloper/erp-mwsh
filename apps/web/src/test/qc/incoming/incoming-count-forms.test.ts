@@ -36,7 +36,7 @@ describe("isCountableLot", () => {
 describe("countColumns", () => {
   const found = (box_count: number, content_qty: number, effect_qty: number, is_remainder_box = false) => ({ box_count, content_qty, effect_qty, is_remainder_box });
 
-  test("a box that misses pcs is a reject box, and a weight within T is a normal box (BR4, BR18, final-decision BR2)", () => {
+  test("a box that misses pcs is a issue box, and a weight within T is a normal box (BR4, BR18, final-decision BR2)", () => {
     expect(countColumns([
       { box_content_qty: 25, normal_box_count: 18, remainder_qty: 10, findings: [found(1, 24.7, -0.3), found(1, 24.9, 0)] },
       { box_content_qty: 50, normal_box_count: 0, remainder_qty: null, findings: [found(2, 48, -4), found(1, 51, 1)] },
@@ -76,10 +76,10 @@ describe("countBoxText", () => {
   });
 });
 
-describe("final-decision: Good, Reject, the box formula, and the checks of a lot", () => {
-  test("a box of 25 that holds 23 gives a reject of 2 pcs only (BR3)", () => {
-    expect(countResultText(1_000, 998, "Pcs")).toBe("Good 998 Pcs · Reject 2 Pcs");
-    expect(countResultText(1_000, 1_000, "Pcs")).toBe("Good 1.000 Pcs · Reject 0 Pcs");
+describe("final-decision: Good, Issue, the box formula, and the checks of a lot", () => {
+  test("a box of 25 that holds 23 gives a issue of 2 pcs only (BR3)", () => {
+    expect(countResultText(1_000, 998, "Pcs")).toBe("Good 998 Pcs · Issue 2 Pcs");
+    expect(countResultText(1_000, 1_000, "Pcs")).toBe("Good 1.000 Pcs · Issue 0 Pcs");
     expect(countResultText(1_000, 1_005, "Pcs")).toBe("Good 1.005 Pcs · Lebih 5 Pcs");
   });
 

@@ -26,11 +26,11 @@ export function DecisionHoldPanel({ context, row, onOpen, onPrint, printing, onO
         <OctagonAlert aria-hidden />
         <AlertTitle>Lot ditahan.</AlertTitle>
         <AlertDescription>
-          {plan && defectQty !== null && <p>{formatNumber(defectQty)} reject dari {formatNumber(plan.sample_size)} unit, tolak mulai {formatNumber(plan.re)}.</p>}
+          {plan && defectQty !== null && <p>{formatNumber(defectQty)} issue dari {formatNumber(plan.sample_size)} unit, tolak mulai {formatNumber(plan.re)}.</p>}
           {hold.deviation_reason && <p className="break-words">Alasan: {hold.deviation_reason}</p>}
         </AlertDescription>
       </Alert>
-      <StoredDefectLines title={plan ? "Reject sampel" : "Reject"} defects={defects} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
+      <StoredDefectLines title={plan ? "Issue sampel" : "Issue"} defects={defects} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
       <LotBaSection hold={baHoldOf(row, hold)} files={activeBaFiles(hold)} onOpen={onOpen} printing={printing} onPrint={() => onPrint(hold)} />
     </>
   );

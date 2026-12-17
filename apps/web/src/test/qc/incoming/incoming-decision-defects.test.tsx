@@ -32,25 +32,25 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 describe("the first check of a lot with a plan", () => {
-  it("AC7 shows the units to check with the opened boxes, and Good follows Total Reject", () => {
+  it("AC7 shows the units to check with the opened boxes, and Good follows Total Issue", () => {
     openDecision(pcs({ counts: [wireCount("c-1")] }));
     expect(screen.getByText((_text, node) => node?.tagName === "P" && node.textContent === "Periksa 80 Pcs dari 8 box yang dibuka · Terima sampai 7 (Ac) · Tolak mulai 8 (Re)")).toBeTruthy();
     expect(good()).toBe("—");
     typeTotal("3");
     expect(good()).toBe("77 Pcs");
-    expect(screen.getByText("Good 77 · Reject 3 Pcs")).toBeTruthy();
+    expect(screen.getByText("Good 77 · Issue 3 Pcs")).toBeTruthy();
   });
 
-  it("without a reject there are no lines and no choice, and the save is a Release", async () => {
+  it("without a issue there are no lines and no choice, and the save is a Release", async () => {
     openDecision(pcs());
     typeTotal("0");
-    expect(screen.queryByRole("region", { name: "Rincian reject" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Rincian issue" })).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
     click(SAVE);
     await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, sampling_plan_key: PLAN_KEY }));
   });
 
-  it("an empty Total Reject is refused at its field", async () => {
+  it("an empty Total Issue is refused at its field", async () => {
     openDecision(pcs());
     click(SAVE);
     await waitFor(() => expect(total().getAttribute("aria-invalid")).toBe("true"));
@@ -58,7 +58,7 @@ describe("the first check of a lot with a plan", () => {
     expect(decideMock).not.toHaveBeenCalled();
   });
 
-  it("the first line opens by itself, and the save stays off until the lines are the Total Reject (final-decision BR11)", async () => {
+  it("the first line opens by itself, and the save stays off until the lines are the Total Issue (final-decision BR11)", async () => {
     openDecision(pcs());
     typeTotal("5");
     await fillDefect(1, "3", "Tutup bocor");
@@ -105,7 +105,7 @@ describe("the first check of a lot with a plan", () => {
     await fillDefect(1, "7", "Tutup bocor");
     const box = (name: string) => screen.getByText(name).closest("div.rounded-md")!;
     expect(box("Rekomendasi: Terima").className).toContain("text-success");
-    expect(box("Rekomendasi: Terima").textContent).toContain("7 reject dari 80 unit, terima sampai 7.");
+    expect(box("Rekomendasi: Terima").textContent).toContain("7 issue dari 80 unit, terima sampai 7.");
     pick("Release");
     expect(screen.queryByRole("textbox", { name: /^Alasan release/ })).toBeNull();
 
@@ -149,7 +149,7 @@ describe("the first check of a lot with a plan", () => {
   it("a removed line gives the focus to Tambah Keterangan", async () => {
     openDecision(pcs());
     typeTotal("1");
-    click("Hapus reject 1");
+    click("Hapus issue 1");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tambah Keterangan" }));
   });
 
@@ -162,7 +162,7 @@ describe("the first check of a lot with a plan", () => {
 });
 
 describe("the photos of a line", () => {
-  const choose = (files: File[]) => fireEvent.change(screen.getByLabelText("File foto reject 1"), { target: { files } });
+  const choose = (files: File[]) => fireEvent.change(screen.getByLabelText("File foto issue 1"), { target: { files } });
   beforeEach(async () => {
     openDecision(pcs());
     typeTotal("1");
@@ -197,7 +197,7 @@ describe("the photos of a line", () => {
     copyMock.mockReturnValueOnce(copy.promise);
     choose([image()]);
     await screen.findByText("Menyiapkan foto…");
-    click("Hapus reject 1");
+    click("Hapus issue 1");
     await fillDefect(1, "1", "Baru");
     await act(async () => copy.resolve(image()));
     expect(screen.queryByRole("button", { name: /^Lihat Foto/ })).toBeNull();
@@ -256,12 +256,12 @@ it("a KG lot has no plan and no recommendation, and takes decimals", () => {
   expect(total().getAttribute("inputmode")).toBe("decimal");
 });
 
-it("a later check of a partly decided lot shows the reject sampel read-only (final-decision BR19)", () => {
+it("a later check of a partly decided lot shows the issue sampel read-only (final-decision BR19)", () => {
   openDecision(pcs({
     good_qty: 597, reject_qty: 3, hold_qty: 400, sampling_plan: planFields,
     decisions: [wireDecision("qcd-1", { good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", defects: [wireDefect(1, 3, "Bocor")], sampling_plan: planFields })],
   }));
-  const earlier = within(screen.getByRole("region", { name: "Reject sampel" }));
+  const earlier = within(screen.getByRole("region", { name: "Issue sampel" }));
   expect(earlier.getByText("Bocor")).toBeTruthy();
   expect(earlier.getByRole("button", { name: "Lihat Foto 1: Bocor" })).toBeTruthy();
   typeTotal("10");

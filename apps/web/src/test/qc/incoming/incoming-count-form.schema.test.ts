@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
+import { goodBoxCount, withGoodBoxes,
   blankCountValues, countFormPath, countFormSchema, countStartValues, growWeights, isPackingEntry, packingStartValues, readCountForm, removeBoxLine,
   type CountFormLot, type CountFormValues,
 } from "@/features/qc/incoming/incoming-count-form.schema";
@@ -39,7 +39,7 @@ describe("readCountForm: lot that is not weighed", () => {
     expect(findingRows[0]?.effect_qty).toBe(-2);
   });
 
-  test("AC30: the opened boxes follow √n + 1 and rise with the reject boxes (final-decision BR1)", () => {
+  test("AC30: the opened boxes follow √n + 1 and rise with the issue boxes (final-decision BR1)", () => {
     const boxes = (findings: CountFormValues["findings"]) => readCountForm(entry({ box_lines: [line("100", "21")], findings, outcome: "RELEASED" }), lot(2_100));
     expect(boxes([])).toMatchObject({ minimum: 6, opened: 6, issues: [], item: { opened_box_count: 6 } });
     expect(boxes([finding("5", "10")])).toMatchObject({ opened: 6, issues: [], item: { opened_box_count: 6 } });
@@ -96,7 +96,7 @@ describe("readCountForm: lot that is not weighed", () => {
     });
   });
 
-  test("AC4 and AC5: findings change the quantity; a reject of 0 is an error at the line", () => {
+  test("AC4 and AC5: findings change the quantity; a issue of 0 is an error at the line", () => {
     const found = entry({ ...ac1, findings: [finding("1", "2"), finding("1", "1", 1, true)] });
     expect(readCountForm(found, lot(9_000)).summary).toMatchObject({ counted_qty: 8_999, difference_qty: -1, lines: [{ normal_box_count: 298 }] });
     expect(errorsOf(entry({ ...ac1, outcome: "RECHECK", findings: [finding("1", "2"), finding("1", "0")] }), lot(9_000)))
@@ -243,5 +243,22 @@ describe("countFormPath", () => {
     ["qty", null],
   ])("maps %s to %s (FF06)", (path, field) => {
     expect(countFormPath(path)).toBe(field);
+  });
+});
+
+describe("withGoodBoxes (final-decision BR31)", () => {
+  const row = (box_count: string, reject_qty = "2", line_position = 1) => ({ line_position, box_count, reject_qty, is_surplus: false });
+
+  test("the other boxes go to the last issue row of the line, and other lines and surplus rows stay", () => {
+    const other = row("3", "1", 2);
+    const more = { ...row("1"), is_surplus: true };
+    expect(withGoodBoxes([row("1"), row("1", "5"), other, more], 1, 12, 8)).toEqual([other, more, row("1"), row("3", "5")]);
+    expect(withGoodBoxes([row("2"), row("1", "5"), other], 1, 12, 11)).toEqual([other, row("1")]);
+  });
+
+  test("all boxes good leaves one empty row, and an empty row takes the first issue", () => {
+    expect(withGoodBoxes([row("4")], 1, 12, 12)).toEqual([row("", "")]);
+    expect(withGoodBoxes([row("", "")], 1, 12, 11)).toEqual([row("1", "")]);
+    expect(goodBoxCount([row("4"), row("1", "1", 2)], 1, 12)).toBe(8);
   });
 });

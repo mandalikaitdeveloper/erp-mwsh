@@ -134,7 +134,7 @@ describe("After Cek Kuantitas (final-decision BR28, AC38)", () => {
     await screen.findByRole("dialog", { name: "Cek Kualitas" });
 
     decide.mockRejectedValueOnce(new ApiClientError(409, "Status lot berubah", { code: "QC_STATE_INVALID" }));
-    fireEvent.change(screen.getByRole("textbox", { name: /^Total Reject/ }), { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });
     click("Simpan");
 
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));

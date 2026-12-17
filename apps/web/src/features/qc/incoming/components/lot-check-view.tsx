@@ -50,9 +50,9 @@ function CountCheck({ count, uom }: { count: Count; uom: string | null }) {
         <CountColumn title="Good" className="border-success/30 bg-success/5" boxes={columns?.good_boxes} quantity={qty(count.actual_qty, uom)}>
           {columns && <GoodRows rows={columns.good_rows} unit={uom} />}
         </CountColumn>
-        <CountColumn title="Reject" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes} quantity={qty(rejectedByCount(count.expected_qty, count.actual_qty), uom)}>
+        <CountColumn title="Issue" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes} quantity={qty(rejectedByCount(count.expected_qty, count.actual_qty), uom)}>
           {rejects.length > 0 && (
-            <ul aria-label="Rincian reject" className="flex flex-col gap-0.5 text-xs tabular-nums text-muted-foreground">
+            <ul aria-label="Rincian issue" className="flex flex-col gap-0.5 text-xs tabular-nums text-muted-foreground">
               {/* The stored rows never change. */}
               {rejects.map((finding, index) => <li key={index}>{formatQuantity(finding.box_count)} box isi {qty(finding.content_qty, uom)}, kurang {qty(-finding.effect_qty, uom)}</li>)}
             </ul>
@@ -74,13 +74,13 @@ function QualityCheck({ decision, uom, onOpenPhoto }: { decision: Decision; uom:
       <CheckFacts rows={[
         ["Hasil", qualityOutcome(decision)], ["Waktu", formatAuditTime(decision.created_at)], ["Oleh", decision.created_by],
         ["Sampel", plan ? `${formatNumber(plan.sample_size)} Pcs · ${samplingLimits(plan)}` : null],
-        ["Total Reject", rejected === null ? null : qty(rejected, plan ? "Pcs" : uom)],
+        ["Total Issue", rejected === null ? null : qty(rejected, plan ? "Pcs" : uom)],
         ["Jumlah ditahan", decision.held_qty === null ? null : qty(decision.held_qty, uom)],
         ["Alasan", decision.deviation_reason ?? decision.reason], ["Catatan", decision.notes],
         ["Berita Acara", decision.ba_number], ["BA bertanda tangan", fileNames(decision)],
       ]} />
       {decision.defects.length > 0 && (
-        <section aria-label="Keterangan reject" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+        <section aria-label="Keterangan issue" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
           <DecisionDefects decision={decision} uom={uom} onOpen={onOpenPhoto} />
         </section>
       )}

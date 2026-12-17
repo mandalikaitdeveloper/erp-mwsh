@@ -69,7 +69,7 @@ function page(store = signInWith(grants), frame = () => {}, data = detail()) {
 }
 async function decide(save = "Simpan") {
   fireEvent.click((await screen.findAllByRole("button", { name: "Cek Kualitas" }))[0]!);
-  fireEvent.change(screen.getByRole("textbox", { name: /^Total Reject/ }), { target: { value: "0" } });
+  fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Catatan (opsional)" }), { target: { value: "payload-private" } });
   click(save);
 }
@@ -472,7 +472,7 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
     fireEvent.click(await screen.findByRole("option", { name: "Kritis AQL 1,0" }));
     await waitFor(() => expect(screen.getByRole("dialog").textContent).toContain("Periksa 13 Pcs · Terima sampai 0 (Ac) · Tolak mulai 1 (Re)"));
     fireEvent.change(screen.getByRole("textbox", { name: /^Alasan memakai standar ini/ }), { target: { value: "Lot kaca" } });
-    fireEvent.change(screen.getByRole("textbox", { name: /^Total Reject/ }), { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });
     click("Simpan");
 
     await screen.findByText("Rencana sampling berubah");

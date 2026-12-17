@@ -48,7 +48,7 @@ export const INCOMING_STATUS: Record<QCIncomingStatusDTO, StatusLabel> = {
 export const LOT_QUALITY_STATUS: Record<QCLotQualityStatusDTO, StatusLabel> = {
   HOLD: { label: "HOLD", tone: "warning" },
   RELEASE: { label: "RELEASE", tone: "success" },
-  REJECT: { label: "REJECT", tone: "destructive" },
+  REJECT: { label: "ISSUE", tone: "destructive" },
 };
 
 // A Penyerahan posts at once, so a document is handed over or reversed (lot-release BR17, BR19).
@@ -112,7 +112,7 @@ export const QC_INCOMING_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{ value: QCAttachm
 export const CONDITION_LABEL: Record<"GOOD" | "HOLD" | "REJECT", string> = {
   GOOD: "GOOD",
   HOLD: "Belum diputuskan",
-  REJECT: "REJECT",
+  REJECT: "ISSUE",
 };
 
 export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {

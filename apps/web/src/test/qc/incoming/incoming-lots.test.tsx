@@ -195,9 +195,9 @@ describe("Gudang QC on a lot (lot-release)", () => {
         expect(document.body.textContent).not.toContain("HOLD");
     });
 
-    it("AC3 AC11 a decided lot shows Gudang Reject QC, Dapat diserahkan 982, and Sudah diserahkan", () => {
+    it("AC3 AC11 a decided lot shows Gudang Issue QC, Dapat diserahkan 982, and Sudah diserahkan", () => {
         show(incomingWith([wireLot("lot-0012", { ...inQc, quality_status: "RELEASE", hold_qty: 0, good_qty: 982, free_good_qty: 982, reject_qty: 3, permanent_issue_qty: 15, available_qty: 982, handed_over_qty: 0 })]));
-        expect(balances()).toMatchObject({ GOOD: "982 Pcs", "REJECT di Gudang Reject QC": "3 Pcs", "Dapat diserahkan": "982 Pcs", "Sudah diserahkan": "0 Pcs" });
+        expect(balances()).toMatchObject({ GOOD: "982 Pcs", "ISSUE di Gudang Issue QC": "3 Pcs", "Dapat diserahkan": "982 Pcs", "Sudah diserahkan": "0 Pcs" });
     });
 
     it("a lot that left Gudang QC names no place of its stock", () => {
@@ -211,7 +211,7 @@ describe("Gudang QC on a lot (lot-release)", () => {
         expect(lotCell()).toContain("Stok di Kandangan");
         expect(lotCell()).not.toContain("Tujuan");
         const shown = balances();
-        expect(shown).toMatchObject({ GOOD: "490 Pcs", REJECT: "10 Pcs" });
+        expect(shown).toMatchObject({ GOOD: "490 Pcs", ISSUE: "10 Pcs" });
         expect(shown).not.toHaveProperty("Dapat diserahkan");
         expect(shown).not.toHaveProperty("Sudah diserahkan");
     });

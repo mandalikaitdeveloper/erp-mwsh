@@ -16,7 +16,7 @@ import { touchField } from "./lot-fields";
 export const COUNT_FIELD_CLASS = touchField;
 
 /**
- * Baris isi: "Jumlah Box Fisik" and "Isi per Box" per line, with the box sisa of a single line (BR1, BR5). The boxes of
+ * The total of the lot, and its baris isi: "Jumlah Box Fisik" and "Isi per Box" per line, with the box sisa of a single line (BR1, BR5). The boxes of
  * Terima Fisik show as text, and "Jumlah box berbeda" opens the fields (final-decision BR23).
  */
 export function CountBoxLines({ form, reading, unit, packingLines }: {
@@ -43,15 +43,20 @@ export function CountBoxLines({ form, reading, unit, packingLines }: {
     focusAddButton();
   };
 
+  // The boxes before any issue. They can differ from Jumlah diterima when the number of boxes differs.
+  const total = reading.summary ? summarizeCountBoxes(reading.summary.lines.map((line) => ({ ...line, findings: [] })), 0).counted_qty : null;
   return (
-    <section className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold text-foreground">Isi box</h3>
+    <section className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 px-3 py-2.5" role="group" aria-labelledby="count-total">
+      <div>
+        <h3 id="count-total" className="text-sm font-semibold text-foreground">Total {unit ?? "isi box"}</h3>
+        <p className="text-lg font-semibold tabular-nums text-foreground">{total === null ? "—" : qty(total, unit)}</p>
+      </div>
       {fromPacking && (
         <div className="flex flex-col gap-2">
           <ul aria-label="Box dari Terima Fisik" className="flex flex-col gap-1 text-sm tabular-nums text-foreground">
             {packingLines.map((line, index) => (
               <li key={index}>
-                {formatQuantity(line.box_count)} box @ {qty(line.box_content_qty, unit)} = <strong>{qty(summarizeCountBoxes([{ ...line, position: index + 1, remainder_qty: null, findings: [] }], 0).counted_qty, unit)}</strong>
+                {formatQuantity(line.box_count)} box @ {qty(line.box_content_qty, unit)}{packingLines.length > 1 && <> = <strong>{qty(summarizeCountBoxes([{ ...line, position: index + 1, remainder_qty: null, findings: [] }], 0).counted_qty, unit)}</strong></>}
               </li>
             ))}
           </ul>
@@ -86,7 +91,7 @@ export function CountBoxLines({ form, reading, unit, packingLines }: {
         <div className="flex flex-col gap-1">
           <CheckboxForm name="box_lines.0.has_remainder_box" control={form.control} label={`1 box sisa berisi ${qty(reading.remainderQty, unit)}`}
             className="text-sm font-medium normal-case text-foreground" error={errors.box_lines?.[0]?.has_remainder_box} />
-          {!reading.weighed && <p className="pl-6 text-xs text-muted-foreground">Isinya berbeda? Hapus centang, lalu catat di Box tidak sesuai.</p>}
+          {!reading.weighed && <p className="pl-6 text-xs text-muted-foreground">Isinya berbeda? Hapus centang, lalu catat di Issue.</p>}
         </div>
       )}
       {!fromPacking && fields.length < QC_COUNT_MAX_BOX_LINES && (

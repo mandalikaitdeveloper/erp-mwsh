@@ -13,8 +13,8 @@ const shown = (fields: Record<string, unknown>) => {
 describe("the result of a lot (lot-inspection BR50, lot-release BR6)", () => {
   it.each([
     ["S3 AC6 sorted", { quality_status: "RELEASE", hold_qty: 0, good_qty: 900, reject_qty: 100 }, ["RELEASE"]],
-    ["S3 AC6 all rejected", { quality_status: "REJECT", hold_qty: 0, reject_qty: 1000 }, ["REJECT"]],
-    ["AC67 REJECT 9 corrected", { quality_status: null, hold_qty: 9, reject_qty: 991 }, ["Belum diputuskan 9 Pcs"]],
+    ["S3 AC6 all rejected", { quality_status: "REJECT", hold_qty: 0, reject_qty: 1000 }, ["ISSUE"]],
+    ["AC67 ISSUE 9 corrected", { quality_status: null, hold_qty: 9, reject_qty: 991 }, ["Belum diputuskan 9 Pcs"]],
     ["a loan without a result", { quality_status: null, hold_qty: 0, outstanding_loan_qty: 10 }, ["Menunggu pinjaman"]],
     ["nothing left", { quality_status: null, hold_qty: 0 }, ["Selesai diperiksa"]],
     ["RELEASE with a rest and a loan", { quality_status: "RELEASE", hold_qty: 400, good_qty: 590, outstanding_loan_qty: 10 }, ["RELEASE", "Belum diputuskan 400 Pcs", "Menunggu pinjaman"]],

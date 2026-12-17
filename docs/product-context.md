@@ -64,7 +64,8 @@ middleware, dan test yang relevan tersedia.
 | HOLD (lot) | Hasil keputusan yang menahan lot. QC mencetak Berita Acara (BA) HOLD dan mengunggah BA bertanda tangan. Sesudah itu lot disortir atau ditolak. Jumlah tanpa keputusan disebut "Belum diputuskan", bukan HOLD. |
 | RELEASE (lot) | Lot dengan GOOD dari keputusan dan tanpa HOLD yang terbuka. Hanya lot ini yang bisa diserahkan dan punya Laporan Kualitas serta Label QC. |
 | Gudang QC | Warehouse dengan peran `QC_INCOMING`. Semua barang datang menunggu di sini sejak `Terima Fisik` (`docs/modules/qc/lot-release/`). |
-| Gudang Reject QC | Stok REJECT di dalam Gudang QC. Bukan Warehouse sendiri. |
+| Gudang Reject QC | Stok REJECT di dalam Gudang QC. Bukan Warehouse sendiri. Layar QC menyebutnya "Gudang Issue QC". |
+| Issue | Kata di layar QC untuk barang reject (kondisi stok REJECT). Bukan Goods Issue, yaitu pengeluaran barang. |
 | Penyerahan | Dokumen QC yang memindahkan GOOD dari Gudang QC ke satu Warehouse RM atau FG. Stok pindah saat disimpan, tanpa approval penerima. |
 | Dapat diserahkan | GOOD satu lot yang masih ada di Gudang QC setelah sampel, pinjaman, dan Penyerahan sebelumnya. |
 | Standar Sampling | Kumpulan versi matriks AQL bernama yang dipelihara Kepala QC di modul `qc` (`docs/modules/qc/sampling-standard/`, `docs/modules/qc/sampling-standard-simplify/`). Menu "Standar Sampling" ada di grup sidebar "QC Incoming" dan tampil dengan key `qc:sampling-standard:read`. Status: target sampai QA final PR #753 dan QA final cabang `feature/qc-sampling-standard-simplify` lulus. |

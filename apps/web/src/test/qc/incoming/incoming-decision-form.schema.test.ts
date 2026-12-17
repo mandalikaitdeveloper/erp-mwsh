@@ -23,7 +23,7 @@ function formOf(fields: Parameters<typeof lotOf>[0] = {}, values: Partial<Decisi
 }
 
 describe("a first check of a lot with a plan", () => {
-    test("an empty Total Reject is an error, and nothing is chosen yet", () => {
+    test("an empty Total Issue is an error, and nothing is chosen yet", () => {
         const form = formOf();
         expect(form.errors).toEqual({ total_reject_qty: expect.any(String) });
         expect(form.result).toBeUndefined();
@@ -31,7 +31,7 @@ describe("a first check of a lot with a plan", () => {
         expect(shownRecommendation(form.entered, form.context)).toBeNull();
     });
 
-    test("Total Reject 0 is a Release without lines and without a choice (final-decision BR12)", () => {
+    test("Total Issue 0 is a Release without lines and without a choice (final-decision BR12)", () => {
         // The hidden lines of an earlier number stay in the form, but they are not sent.
         const form = formOf({}, { total_reject_qty: "0", result: "HOLD", defects: [line("3")] });
         expect(form.errors).toEqual({});
@@ -48,7 +48,7 @@ describe("a first check of a lot with a plan", () => {
         expect(defectSum(form.entered, form.context)).toMatchObject({ matches: false });
     });
 
-    test("the lines 3 and 2 are the Total Reject 5, and each keeps its keterangan and photos", () => {
+    test("the lines 3 and 2 are the Total Issue 5, and each keeps its keterangan and photos", () => {
         const tutup = photo("tutup.jpg");
         const form = formOf({}, { total_reject_qty: "5", result: "RELEASED", defects: [line("3", " Tutup bocor ", [tutup]), line("2", "Cetakan miring", [])] });
         expect(form.errors).toEqual({});
@@ -60,7 +60,7 @@ describe("a first check of a lot with a plan", () => {
         });
     });
 
-    test("a reject without a choice cannot save", () => {
+    test("a issue without a choice cannot save", () => {
         expect(formOf({}, { total_reject_qty: "1", defects: [line("1")] }).errors).toEqual({ result: "Pilih cek ulang, release, atau hold" });
     });
 
@@ -72,7 +72,7 @@ describe("a first check of a lot with a plan", () => {
         expect(Object.keys(formOf({}, { total_reject_qty: "1,5", result: "RECHECK", defects: [line("1,5")] }).errors)).toContain("defects.0.defect_qty");
     });
 
-    test("Total Reject is at most the 80 units to check", () => {
+    test("Total Issue is at most the 80 units to check", () => {
         expect(Object.keys(formOf({}, { total_reject_qty: "81", result: "HOLD", defects: [line("81")] }).errors)).toContain("total_reject_qty");
     });
 
@@ -141,7 +141,7 @@ describe("a lot on HOLD", () => {
         expect(formOf(held).errors).toMatchObject({ result: "Pilih tindakan untuk lot ini" });
     });
 
-    test("Tolak seluruh lot sends no Total Reject and no lines (final-decision BR13)", () => {
+    test("Tolak seluruh lot sends no Total Issue and no lines (final-decision BR13)", () => {
         const form = formOf(held, { result: "REJECT_LOT", total_reject_qty: "4", defects: [line("3")] });
         expect(form.errors).toEqual({});
         expect(checkedGood(form.entered, form.context)).toBe(0);

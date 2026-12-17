@@ -37,7 +37,7 @@ const forms = [
   {
     name: "Cek Kualitas", open: () => void openDecision(incomingWith([wireLot("lot-0012")])), save: "Simpan", sent: decideMock, finish: () => pick("Release"),
     enter: async () => { typeTotal("2"); await fillDefect(1, "2", "Bocor"); },
-    values: () => [total().value, screen.queryByRole("group", { name: "Reject 1" }) && line(1).getByRole<HTMLInputElement>("textbox", { name: /^Keterangan/ }).value], typed: ["2", "Bocor"], blank: ["", null],
+    values: () => [total().value, screen.queryByRole("group", { name: "Issue 1" }) && line(1).getByRole<HTMLInputElement>("textbox", { name: /^Keterangan/ }).value], typed: ["2", "Bocor"], blank: ["", null],
   },
   {
     name: "Keputusan Akhir", open: () => void openFinal(checked()), save: "Simpan & Transfer", sent: decideFinalMock, finish: () => {},

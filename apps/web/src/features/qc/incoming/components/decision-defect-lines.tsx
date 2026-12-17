@@ -37,8 +37,8 @@ export function DecisionDefectLines({ form, hint, whole, onPreparing, onOpenPhot
     add.current?.focus();
   };
   return (
-    <section aria-label="Rincian reject" className="flex flex-col gap-2">
-      <h3 className={sectionTitle}>Rincian reject</h3>
+    <section aria-label="Rincian issue" className="flex flex-col gap-2">
+      <h3 className={sectionTitle}>Rincian issue</h3>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {fields.map((field, index) => (
         <DefectLineFields key={field.id} form={form} index={index} whole={whole}
@@ -96,13 +96,13 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
   const message = problem ?? form.getFieldState(photosPath, form.formState).error?.message;
   const messageId = `${path}-photos-error`;
   return (
-    <div role="group" aria-label={`Reject ${index + 1}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
+    <div role="group" aria-label={`Issue ${index + 1}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
           <InputForm name={`${path}.defect_qty`} control={form.control} label="Jumlah" required inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField} />
           <InputForm name={`${path}.reason`} control={form.control} label="Keterangan" required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
         </div>
-        <QCIconButton className="mt-5" label={`Hapus reject ${index + 1}`} onClick={onRemove}>
+        <QCIconButton className="mt-5" label={`Hapus issue ${index + 1}`} onClick={onRemove}>
           <X className="size-4" aria-hidden />
         </QCIconButton>
       </div>
@@ -115,10 +115,10 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
           }} />
         <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={preparing}
           aria-invalid={Boolean(message) || undefined} aria-describedby={message ? messageId : undefined}
-          aria-label={`Tambah Foto (opsional) reject ${index + 1}`} onClick={() => input.current?.click()}>
+          aria-label={`Tambah Foto (opsional) issue ${index + 1}`} onClick={() => input.current?.click()}>
           <Camera className="size-3.5" aria-hidden /> Tambah Foto (opsional)
         </Button>
-        <input ref={input} type="file" multiple accept={PHOTO_ACCEPT} className="hidden" tabIndex={-1} aria-label={`File foto reject ${index + 1}`}
+        <input ref={input} type="file" multiple accept={PHOTO_ACCEPT} className="hidden" tabIndex={-1} aria-label={`File foto issue ${index + 1}`}
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = "";
@@ -168,7 +168,7 @@ export function StoredDefectLines({ title, defects, uom, onOpenPhoto }: StoredDe
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h3 className={sectionTitle}>{title}</h3>
-      {defects.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada reject</p> : (
+      {defects.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada issue</p> : (
         <ul className="flex flex-col gap-2">
           {defects.map((defect) => (
             <li key={defect.position} className="flex flex-wrap items-center gap-2 text-sm">

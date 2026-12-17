@@ -72,5 +72,5 @@ export const text = (node: Element | null) => (node?.textContent ?? "").replace(
 export const openedBoxCount = () => text(within(dialog().getByRole("group", { name: "Jumlah box dibuka" })).getByRole("status"));
 export const dialogText = () => text(screen.getByRole("dialog"));
 /** "Jumlah box" and "Jumlah isi" of a column. */
-export const column = (name: "Good" | "Reject") => Array.from(dialog().getByRole("group", { name }).querySelectorAll("dd"), text);
+export const column = (name: "Good" | "Issue") => Array.from(dialog().getByRole("group", { name }).querySelectorAll("dd"), text);
 export const goodRows = () => within(dialog().getByRole("list", { name: "Rincian good" })).getAllByRole("listitem").map(text);

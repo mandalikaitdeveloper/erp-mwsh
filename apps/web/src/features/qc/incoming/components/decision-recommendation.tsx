@@ -26,7 +26,7 @@ export function DecisionRecommendation({ recommendation, defectQty, plan }: Deci
           <div>
             <p className="font-bold">{view.label}</p>
             <p>
-              {formatNumber(defectQty)} reject dari {formatNumber(plan.sample_size)} unit,{" "}
+              {formatNumber(defectQty)} issue dari {formatNumber(plan.sample_size)} unit,{" "}
               {recommendation === "HOLD" ? `tolak mulai ${formatNumber(plan.ac + 1)}.` : `terima sampai ${formatNumber(plan.ac)}.`}
             </p>
             {recommendation === "HOLD" && <p>Release di atas batas ini wajib memakai alasan. Alasan tercetak di Laporan Kualitas.</p>}

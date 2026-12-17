@@ -42,10 +42,10 @@ export const countLots = (incoming: ResponseQCIncomingDTO, corrected?: string): 
     };
   }));
 
-/** "Good 998 Pcs · Reject 2 Pcs": Reject is the shortage, and a surplus has its own word (final-decision BR3). */
+/** "Good 998 Pcs · Issue 2 Pcs": Reject is the shortage, and a surplus has its own word (final-decision BR3). */
 export function countResultText(receivedQty: number, countedQty: number, unit: string | null): string {
   const surplus = round2(countedQty - receivedQty);
-  const rest = surplus > 0 ? `Lebih ${qty(surplus, unit)}` : `Reject ${qty(rejectedByCount(receivedQty, countedQty), unit)}`;
+  const rest = surplus > 0 ? `Lebih ${qty(surplus, unit)}` : `Issue ${qty(rejectedByCount(receivedQty, countedQty), unit)}`;
   return `Good ${qty(countedQty, unit)} · ${rest}`;
 }
 
@@ -72,7 +72,7 @@ export type CountColumnRow = { box_count: number; content_qty: number; quantity:
 export type CountColumns = { good_boxes: number; reject_boxes: number; good_rows: CountColumnRow[]; box_difference_qty: number };
 
 /**
- * The columns "Good" and "Reject" of a count (final-decision BR2). A box that misses pcs is a reject box, and the pcs that
+ * The columns "Good" and "Issue" of a count (final-decision BR2). A box that misses pcs is a reject box, and the pcs that
  * it has are Good. A weight within T counts as a normal box (BR4, BR18). `box_difference_qty` is the difference that comes
  * from the number of boxes, not from the contents of a box.
  */

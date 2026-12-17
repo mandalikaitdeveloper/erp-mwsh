@@ -190,7 +190,7 @@ const CATALOG = {
     incomingCreate: { key: "qc:incoming:create", description: "Catat dan ubah kedatangan dari PO", group: "QC — Incoming" },
     incomingReceive: { key: "qc:incoming:receive", description: "Terima fisik kedatangan ke HOLD gudang QC", group: "QC — Incoming" },
     incomingCount: { key: "qc:incoming:count", description: "Catat hitung kuantitas lot", group: "QC — Incoming" },
-    incomingDecide: { key: "qc:incoming:decide", description: "Tetapkan jumlah GOOD dan REJECT lot", group: "QC — Incoming" },
+    incomingDecide: { key: "qc:incoming:decide", description: "Tetapkan jumlah GOOD dan ISSUE lot", group: "QC — Incoming" },
     incomingCorrect: { key: "qc:incoming:correct", description: "Koreksi penerimaan, hitung, atau keputusan lot", group: "QC — Incoming" },
     incomingCancel: { key: "qc:incoming:cancel", description: "Batalkan kedatangan sebelum diterima", group: "QC — Incoming" },
     incomingSamplingChoose: { key: "qc:incoming:sampling-choose", description: "Pilih standar sampling selain default saat keputusan lot", group: "QC — Incoming" },

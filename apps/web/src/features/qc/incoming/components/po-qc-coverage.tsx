@@ -51,7 +51,7 @@ export function PurchaseOrderQCCoverage({ po }: { po: ResponsePurchaseOrderDTO }
     <Card className="rounded-md border-border shadow-none">
       <CardHeader>
         <CardTitle className="text-sm font-bold">{quantities ? "Item PO" : "QC Incoming dan Sisa Supplier"}</CardTitle>
-        <p className="text-xs text-muted-foreground">Stok di QC (belum diputuskan, GOOD, REJECT) belum menjadi stok operasional. Pemakaian sampel tidak membuka sisa supplier.</p>
+        <p className="text-xs text-muted-foreground">Stok di QC (belum diputuskan, GOOD, ISSUE) belum menjadi stok operasional. Pemakaian sampel tidak membuka sisa supplier.</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {quantities ? (

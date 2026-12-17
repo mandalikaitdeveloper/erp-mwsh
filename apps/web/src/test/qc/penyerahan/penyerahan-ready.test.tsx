@@ -30,15 +30,15 @@ const heldIncoming = (files: Record<string, unknown>[] = []) => incomingWith([wi
 afterEach(() => { vi.resetAllMocks(); });
 
 const RELEASE_VALUES = {
-  "PO / Supplier": "PO-0012PT Pemasok", Status: "RELEASE", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Reject: "3 Pcs", "Sampel & pengeluaran": "15 Pcs",
+  "PO / Supplier": "PO-0012PT Pemasok", Status: "RELEASE", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Issue: "3 Pcs", "Sampel & pengeluaran": "15 Pcs",
   "Sudah diserahkan": "0 Pcs", "Dapat diserahkan": "982 Pcs", Aksi: "Serahkan",
 };
 const HOLD_VALUES = {
-  "PO / Supplier": "PO-0012PT Pemasok", Status: "HOLDBAH-202612-00001 · 1.000 Pcs", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Reject: "–", "Sampel & pengeluaran": "–",
+  "PO / Supplier": "PO-0012PT Pemasok", Status: "HOLDBAH-202612-00001 · 1.000 Pcs", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Issue: "–", "Sampel & pengeluaran": "–",
   "Sudah diserahkan": "–", "Dapat diserahkan": "–", Aksi: "Unduh BA Unggah BA",
 };
 
-it("AC11 AC12 AC22 shows a HOLD and a RELEASE lot, and REJECT 3 is not in Dapat diserahkan", async () => {
+it("AC11 AC12 AC22 shows a HOLD and a RELEASE lot, and ISSUE 3 is not in Dapat diserahkan", async () => {
   listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));
   openPage(QC_STAFF);
   expect((await tableRow(/LOT-0012/)).values).toEqual({ "": "", "Lot / Item": "LOT-0012BOX PARFUM", ...RELEASE_VALUES });

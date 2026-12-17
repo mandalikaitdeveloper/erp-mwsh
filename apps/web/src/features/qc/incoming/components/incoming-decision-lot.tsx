@@ -47,7 +47,7 @@ export function DecisionPlanLine({ plan, context, isDefault, changed, loading }:
 }
 
 const CHECK_HINT: Record<DecisionFormValues["result"], string> = {
-  "": "Ada reject. Pilih kelanjutan lot ini.",
+  "": "Ada issue. Pilih kelanjutan lot ini.",
   RECHECK: "Pemeriksaan ini tersimpan di riwayat, lalu lot diperiksa lagi.",
   RELEASED: "Cek kualitas selesai. Keputusan Akhir terbuka sesudah cek kuantitas juga selesai.",
   HOLD: "Lot ditahan dengan Berita Acara. Lot dilanjutkan sesudah BA bertanda tangan diunggah.",
@@ -55,8 +55,8 @@ const CHECK_HINT: Record<DecisionFormValues["result"], string> = {
 };
 const HOLD_HINT: Record<DecisionFormValues["result"], string> = {
   "": "", RECHECK: "", HOLD: "",
-  RELEASED: "Isi total reject hasil sortir. Isi 0 bila tidak ada tambahan reject.",
-  REJECT_LOT: "Semua barang yang belum diputuskan menjadi REJECT. Tidak ada yang dikirim ke gudang tujuan.",
+  RELEASED: "Isi total issue hasil sortir. Isi 0 bila tidak ada tambahan issue.",
+  REJECT_LOT: "Semua barang yang belum diputuskan menjadi ISSUE. Tidak ada yang dikirim ke gudang tujuan.",
 };
 const REASON_LABEL = { RECHECK: "Alasan", RELEASED: "Alasan release di atas batas", HOLD: "Alasan menahan lot", REJECT_LOT: "Alasan menolak lot" } as const;
 
@@ -84,7 +84,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   const good = checkedGood(values, context);
   const outcome = (
     <LotOutcomeField form={form} name="result" title="Kelanjutan lot" hint={held && !rejectable
-      ? `Semua sisa lot reject? Isi ${qty(startDecisionQuantities(context.lot).good_qty, context.uom)} pada Total Reject Hasil Sortir.`
+      ? `Semua sisa lot issue? Isi ${qty(startDecisionQuantities(context.lot).good_qty, context.uom)} pada Total Issue Hasil Sortir.`
       : (held ? HOLD_HINT : CHECK_HINT)[values.result]}
       options={held
         ? [{ value: "RELEASED", label: "Release" }, ...(rejectable ? [{ value: "REJECT_LOT" as const, label: "Tolak seluruh lot" }] : [])]
@@ -93,13 +93,13 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   return (
     <>
       {stage === "LATER" && (
-        <StoredDefectLines title={whole ? "Reject sampel" : "Reject"} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE")}
+        <StoredDefectLines title={whole ? "Issue sampel" : "Issue"} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE")}
           uom={whole ? null : context.uom} onOpenPhoto={onOpenPhoto} />
       )}
       {held && outcome}
       {asksTotal && (
         <div className="grid grid-cols-2 items-start gap-3">
-          <InputForm name="total_reject_qty" control={form.control} label={stage === "FIRST" ? "Total Reject" : "Total Reject Hasil Sortir"} required
+          <InputForm name="total_reject_qty" control={form.control} label={stage === "FIRST" ? "Total Issue" : "Total Issue Hasil Sortir"} required
             inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField}
             suffix={context.uom && <span className="text-xs text-muted-foreground">{context.uom}</span>}
             onChange={(event) => {
@@ -117,7 +117,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
       {showsDefects(values, context) && (
         <DecisionDefectLines form={form} whole={whole} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto}
           hint={<>
-            Satu pcs dicatat satu kali. Jumlah semua baris harus sama dengan total reject.
+            Satu pcs dicatat satu kali. Jumlah semua baris harus sama dengan total issue.
             {correctedFirstDecision(lot) && <span className="block font-semibold text-foreground">Diisi dari pemeriksaan yang dikoreksi. Periksa lagi.</span>}
           </>}>
           {/* The region stays mounted, so a screen reader hears each change. */}
@@ -141,12 +141,12 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
 
 /** The result of the entries in the footer (D7). */
 export function decisionSummary(values: DecisionFormValues, context: DecisionContext): string {
-  if (rejectsLot(values, context)) return `REJECT ${qty(context.lot.undecided_qty, context.uom)}`;
+  if (rejectsLot(values, context)) return `ISSUE ${qty(context.lot.undecided_qty, context.uom)}`;
   const good = checkedGood(values, context);
-  if (good === null) return "Good — · Reject —";
+  if (good === null) return "Good — · Issue —";
   const typed = readQuantity(values.total_reject_qty);
   // After a HOLD the rejects of its sample count too, so Good and Reject add up to the lot (final-decision BR13).
   const sampled = context.stage === "FIRST" ? 0 : startDecisionQuantities(context.lot).reject_qty;
   const parts = sampled > 0 ? ` (${formatQuantity(sampled)} sampel + ${formatQuantity(typed)} sortir)` : "";
-  return `Good ${formatQuantity(good)} · Reject ${qty(sampled + typed, context.uom)}${parts}`;
+  return `Good ${formatQuantity(good)} · Issue ${qty(sampled + typed, context.uom)}${parts}`;
 }

@@ -63,7 +63,7 @@ function DecisionResult({ decision, uom }: DecisionFactsProps) {
   const day = formatBusinessDate(decision.occurred_on);
   if (decision.result === "RECHECK") return <>Cek kualitas {day}: Cek ulang</>;
   if (decision.result === "RELEASED") return <>Cek kualitas {day}: Release</>;
-  if (decision.result === "DECIDED") return <>Keputusan {day}: GOOD {qty(decision.good_qty, uom)} · REJECT {qty(decision.reject_qty, uom)}</>;
+  if (decision.result === "DECIDED") return <>Keputusan {day}: GOOD {qty(decision.good_qty, uom)} · ISSUE {qty(decision.reject_qty, uom)}</>;
   return (
     <>
       HOLD {day}: {qty(decision.held_qty, uom)} · {decision.ba_number}
@@ -78,7 +78,7 @@ function DecisionFacts({ decision, uom }: DecisionFactsProps) {
   return (
     <>
       <DecisionResult decision={decision} uom={uom} />
-      {defects !== null && <> · {plan ? `${formatNumber(defects)} reject dari ${formatNumber(plan.sample_size)} unit` : `${qty(defects, uom)} reject`}</>}
+      {defects !== null && <> · {plan ? `${formatNumber(defects)} issue dari ${formatNumber(plan.sample_size)} unit` : `${qty(defects, uom)} issue`}</>}
       {recommendation && <> · Rekomendasi {recommendation === "HOLD" ? "HOLD" : "Terima"}</>}
       {typed && <> · Alasan: {typed}</>}
       {decision.reason && decision.reason !== typed && <> · {decision.reason}</>}
@@ -93,7 +93,7 @@ type DecisionDefectsProps = { decision: Decision; uom: string | null; onOpen?: (
 export function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps) {
   return decision.defects.map((defect) => (
     <Line key={defect.position}>
-      {defect.source === "SORTING" ? "Reject sortir" : decision.sampling_plan ? "Reject sampel" : "Reject"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}
+      {defect.source === "SORTING" ? "Issue sortir" : decision.sampling_plan ? "Issue sampel" : "Issue"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}
       {onOpen ? <DefectPhotoButtons photos={defect.photos} reason={defect.reason} onOpen={onOpen} /> : <> · {defect.photos.length} foto</>}
     </Line>
   ));

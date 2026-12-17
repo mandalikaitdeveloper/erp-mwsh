@@ -47,11 +47,11 @@ describe("what the final decision decides (final-decision BR15)", () => {
   test("the rest of a lot, with the cacat that no decision rejected yet", () => {
     expect(startDecisionQuantities(lotOf(1_000, [first(597, 3, sample(3))]))).toEqual({ good_qty: 400, reject_qty: 0 });
     expect(startDecisionQuantities(HELD)).toEqual({ good_qty: 991, reject_qty: 9 });
-    // A decision from before the release covers its own REJECT (A15).
+    // A decision from before the release covers its own ISSUE (A15).
     expect(startDecisionQuantities(lotOf(1_000, [legacy(500, 10)]))).toEqual({ good_qty: 490, reject_qty: 0 });
   });
 
-  test("REJECT is never above the undecided quantity, or below 0", () => {
+  test("ISSUE is never above the undecided quantity, or below 0", () => {
     expect(startDecisionQuantities(lotOf(10, [hold(first(0, 0, sample(15)))], null))).toEqual({ good_qty: 0, reject_qty: 10 });
     expect(startDecisionQuantities(lotOf(1_000, [...HELD.decisions, later(0, 990)]))).toEqual({ good_qty: 10, reject_qty: 0 });
   });
@@ -82,14 +82,14 @@ describe("typed reason (final-decision BR12)", () => {
 });
 
 describe("rules of a check (final-decision BR9–BR13)", () => {
-  test("with a plan Total Reject is whole and at most n unit", () => {
+  test("with a plan Total Issue is whole and at most n unit", () => {
     expect(issuePaths(check("RECHECK", [40, 40]), lotOf(1_000))).toEqual([]);
     expect(issuePaths(check("RECHECK", [40, 41]), lotOf(1_000))).toEqual(["total_reject_qty"]);
     expect(issuePaths(check("RELEASED", [1.5]), lotOf(1_000))).toEqual(["total_reject_qty", "defects.0.defect_qty"]);
     expect(issuePaths(check("RELEASED", [1.5]), lotOf(100, [], null))).toEqual([]);
   });
 
-  test("without a plan, and after a HOLD, Total Reject is at most what is left", () => {
+  test("without a plan, and after a HOLD, Total Issue is at most what is left", () => {
     expect(issuePaths(check("RELEASED", [100]), lotOf(100, [], null))).toEqual([]);
     expect(issuePaths(check("RELEASED", [100.01]), lotOf(100, [], null))).toEqual(["total_reject_qty"]);
     expect(issuePaths(check("RELEASED", [991], "Sudah disortir"), HELD)).toEqual([]);
@@ -118,7 +118,7 @@ describe("rules of a check (final-decision BR9–BR13)", () => {
 describe("open HOLD and quality status (BR50, BR53, lot-release BR6)", () => {
   const status = (lot_qty: number, decisions: readonly LotDecision[]) => lotQualityStatus(lot_qty, decisions);
 
-  test("D15: a sorted lot is RELEASE, a rejected lot is REJECT", () => {
+  test("D15: a sorted lot is RELEASE, a rejected lot is ISSUE", () => {
     expect(status(1_000, HELD.decisions)).toBe("HOLD");
     expect(status(1_000, [...HELD.decisions, later(900, 100, sorting(91))])).toBe("RELEASE");
     expect(status(1_000, [...HELD.decisions, later(0, 1_000)])).toBe("REJECT");

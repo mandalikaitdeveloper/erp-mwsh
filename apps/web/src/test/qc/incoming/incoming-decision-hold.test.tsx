@@ -44,7 +44,7 @@ describe("Hold", () => {
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Cek 1 · Hold", "Cek 2 · Sekarang"]);
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Cek 1 · Hold" }), { button: 0 });
     const shown = screen.getByRole("tabpanel").textContent;
-    expect(shown).toContain("Total Reject9 Pcs");
+    expect(shown).toContain("Total Issue9 Pcs");
     expect(shown).toContain("Tutup bocor");
     expect(shown).toContain("BAH-202612-00001");
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
@@ -93,7 +93,7 @@ describe("a lot on HOLD without a signed BA", () => {
   it("shows why it is held, and nothing can be decided", () => {
     openDecision(held());
     expect(screen.getByText("Lot ditahan.")).toBeTruthy();
-    expect(screen.getByText("9 reject dari 80 unit, tolak mulai 8.")).toBeTruthy();
+    expect(screen.getByText("9 issue dari 80 unit, tolak mulai 8.")).toBeTruthy();
     expect(screen.getByText(NO_BA)).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -162,8 +162,8 @@ describe("a lot on HOLD with its signed BA", () => {
   it("Tolak seluruh lot asks for no numbers, names the result, and does not go on to Keputusan Akhir", async () => {
     const { onOpenChange, onFinal } = openDecision(held([wireBaFile()]));
     pick("Tolak seluruh lot");
-    expect(screen.queryByRole("textbox", { name: /^Total Reject/ })).toBeNull();
-    expect(screen.getByText("REJECT 1.000 Pcs")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /^Total Issue/ })).toBeNull();
+    expect(screen.getByText("ISSUE 1.000 Pcs")).toBeTruthy();
     click(SAVE);
     await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "REJECT_LOT" }));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -176,8 +176,8 @@ describe("a lot on HOLD with its signed BA", () => {
     pick("Release");
     typeTotal("51");
     await fillDefect(1, "51", "Tutup bocor");
-    expect(screen.getByText("Good 940 · Reject 60 Pcs (9 sampel + 51 sortir)")).toBeTruthy();
-    expect(screen.getByText("9 reject dari 80 unit, tolak mulai 8.")).toBeTruthy();
+    expect(screen.getByText("Good 940 · Issue 60 Pcs (9 sampel + 51 sortir)")).toBeTruthy();
+    expect(screen.getByText("9 issue dari 80 unit, tolak mulai 8.")).toBeTruthy();
     const reason = screen.queryByRole("textbox", { name: /^Alasan release/ });
     if (reason) fireEvent.change(reason, { target: { value: "Sudah disortir" } });
     click(SAVE);
@@ -191,7 +191,7 @@ describe("a lot on HOLD with its signed BA", () => {
     expect(screen.getByText("Alasan: Cetakan pudar")).toBeTruthy();
     expect(screen.queryByRole("radio", { name: /^Tolak/ })).toBeNull();
     pick("Release");
-    expect(screen.getByText(/Semua sisa lot reject\? Isi 400 Pcs/)).toBeTruthy();
+    expect(screen.getByText(/Semua sisa lot issue\? Isi 400 Pcs/)).toBeTruthy();
   });
 
   it("lists the file with its size and deletes it with a reason and the lot version", async () => {

@@ -23,7 +23,7 @@ const decisionRow = (decision: Decision, uom: string | null) => ({
 
 /** One block per decision with baris cacat. */
 const defectSection = (decision: Decision, uom: string | null): PrintDocumentSection => ({
-  title: `Reject · ${decisionName(decision)}`,
+  title: `Issue · ${decisionName(decision)}`,
   columns: [{ key: "no", label: "No" }, { key: "source", label: "Ditemukan di" }, { key: "reason", label: "Keterangan" }, { key: "defect_qty", label: "Jumlah", align: "right" }, { key: "photos", label: "Foto", align: "right" }],
   rows: decision.defects.map((defect, index) => ({
     no: index + 1, source: defect.source === "SORTING" ? "Sortir" : "Sampel", reason: defect.reason,
@@ -56,20 +56,20 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
       { label: "Box fisik", value: formatOptional(lot.total_box_count) },
       { label: "Box dibuka", value: formatOptional(count?.opened_box_count) },
       ...planFields(plan),
-      { label: "Reject sampel", value: defectTotal(sampled?.sample_defect_qty ?? null, plan, uom) },
+      { label: "Issue sampel", value: defectTotal(sampled?.sample_defect_qty ?? null, plan, uom) },
       { label: "Rekomendasi", value: sampled?.recommendation ? (sampled.recommendation === "HOLD" ? "HOLD" : "Terima") : null },
       { label: "GOOD", value: qty(total("good_qty"), uom) },
-      { label: "REJECT", value: qty(total("reject_qty"), uom) },
-      { label: "Reject kuantitas", value: qty(missing, uom) },
+      { label: "ISSUE", value: qty(total("reject_qty"), uom) },
+      { label: "Issue kuantitas", value: qty(missing, uom) },
       { label: "Pengambilan sampel", value: qty(sampled_qty, uom) },
       { label: "Total Good", value: qty(round2(total("good_qty") - sampled_qty), uom) },
-      { label: "Total Reject", value: qty(round2(missing + total("reject_qty") + sampled_qty), uom) },
+      { label: "Total Issue", value: qty(round2(missing + total("reject_qty") + sampled_qty), uom) },
       ...(reason ? [{ label: "Alasan release di atas batas", value: reason }] : []),
       ...(bas.length > 0 ? [{ label: "Berita Acara HOLD", value: bas.join(", ") }] : []),
     ],
     tableTitle: "Keputusan",
     columns: [
-      { key: "decision", label: "Keputusan" }, { key: "good", label: "GOOD", align: "right" }, { key: "reject", label: "REJECT", align: "right" },
+      { key: "decision", label: "Keputusan" }, { key: "good", label: "GOOD", align: "right" }, { key: "reject", label: "ISSUE", align: "right" },
       { key: "held", label: "Ditahan", align: "right" }, { key: "reason", label: "Alasan dan catatan" }, { key: "by", label: "Oleh" },
     ],
     rows: decisions.map((decision) => decisionRow(decision, uom)),

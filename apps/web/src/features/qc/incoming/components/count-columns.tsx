@@ -1,16 +1,18 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useFieldArray, type UseFormReturn } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
+import { Input } from "@/components/ui/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { QC_COUNT_MAX_FINDINGS } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { formatQuantity } from "@/lib/utils";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
-import { blankFinding, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
+import { blankFinding, goodBoxCount, withGoodBoxes, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
 import { countColumns, type CountColumnRow } from "../incoming-count-forms";
+import { parseQCNumber } from "../qc-number";
 import { useFocusAfterRender } from "../use.focus-after-render";
 import { COUNT_FIELD_CLASS } from "./count-box-lines";
 
@@ -22,11 +24,12 @@ type CountColumnsFieldProps = {
 };
 
 /**
- * The columns "Good" and "Reject", each with its boxes and pcs (final-decision BR2). QC types the reject, and Good follows.
+ * The columns "Good" and "Issue", each with its boxes and pcs (final-decision BR2). Both take boxes, and one follows
+ * the other, so together they are always all boxes (BR31).
  * A lot in KG has weights instead of rows, so its columns only show the result.
  */
 export function CountColumnsField({ form, reading, unit, receivedQty }: CountColumnsFieldProps) {
-  const { fields, append, remove, update } = useFieldArray({ control: form.control, name: "findings" });
+  const { fields, append, remove, update, replace } = useFieldArray({ control: form.control, name: "findings" });
   const [addReject, focusAddReject] = useFocusAfterRender<HTMLButtonElement>();
   const [addSurplus, focusAddSurplus] = useFocusAfterRender<HTMLButtonElement>();
   const errors = form.formState.errors.findings;
@@ -39,10 +42,10 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
   const row = (index: number, place: number) => {
     const surplus = fields[index]!.is_surplus;
     return (
-      <FindingRow key={fields[index]!.id} form={form} reading={reading} unit={unit} index={index} name={`${surplus ? "Isi lebih" : "Reject"} ${place + 1}`}
-        label={surplus ? "Lebih per Box" : "Reject per Box"}
+      <FindingRow key={fields[index]!.id} form={form} reading={reading} unit={unit} index={index} name={`${surplus ? "Isi lebih" : "Issue"} ${place + 1}`}
+        label={surplus ? "Lebih per Box" : "Issue per Box"}
         onRemove={() => {
-          // The column "Reject" keeps one row to type in.
+          // The column "Issue" keeps one row to type in.
           if (!surplus && rejects.length === 1) update(index, blankFinding());
           else remove(index);
           if (surplus) focusAddSurplus();
@@ -56,6 +59,9 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
     <div className="flex flex-col gap-2">
       <div className="grid items-start gap-3 sm:grid-cols-2">
         <CountColumn title="Good" className="border-success/30 bg-success/5" boxes={columns?.good_boxes} quantity={summary ? qty(summary.counted_qty, unit) : undefined}>
+          {!weighed && reading.lines?.map((line, index) => (
+            <GoodBoxes key={index} form={form} reading={reading} unit={unit} index={index} line={line} onFindings={replace} />
+          ))}
           {columns && <GoodRows rows={columns.good_rows} unit={unit} />}
           {!weighed && indexes(true).map(row)}
           {!weighed && !full && (
@@ -64,12 +70,12 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
             </Button>
           )}
         </CountColumn>
-        <CountColumn title="Reject" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes}
+        <CountColumn title="Issue" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes}
           quantity={summary ? qty(rejectedByCount(receivedQty, summary.counted_qty), unit) : undefined}>
           {!weighed && rejects.map(row)}
           {!weighed && !full && (
             <Button ref={addReject} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" onClick={() => add(false)}>
-              <Plus className="mr-1.5 size-3.5" aria-hidden /> Tambah Reject
+              <Plus className="mr-1.5 size-3.5" aria-hidden /> Tambah Issue
             </Button>
           )}
           {columns && columns.box_difference_qty !== 0 && (
@@ -78,6 +84,40 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
         </CountColumn>
       </div>
       <QCFormError message={errors?.root?.message ?? errors?.message} />
+    </div>
+  );
+}
+
+/** "Jumlah Box" of Good for one baris isi. A valid number moves the other boxes to "Issue" at once. */
+function GoodBoxes({ form, reading, unit, index, line, onFindings }: Omit<CountColumnsFieldProps, "receivedQty"> & {
+  index: number; line: NonNullable<CountFormReading["lines"]>[number]; onFindings: (rows: CountFormValues["findings"]) => void;
+}) {
+  // The text stays as typed while the field has the focus.
+  const [typed, setTyped] = useState<string | null>(null);
+  const values = form.watch();
+  const id = `good_boxes.${index}`;
+  const name = `Jumlah Box Good${(reading.lines?.length ?? 1) > 1 ? ` baris ${index + 1}` : ""}`;
+  const error = reading.issues.find((issue) => issue.path[0] === "good_boxes" && issue.path[1] === index)?.message;
+  const follow = formatQuantity(goodBoxCount(values.findings, index + 1, line.box_count));
+  const change = (text: string) => {
+    setTyped(text);
+    const good = parseQCNumber(text);
+    const valid = good !== null && good <= line.box_count;
+    form.setValue(`good_boxes.${index}`, valid ? "" : text, { shouldDirty: true });
+    if (valid) onFindings(withGoodBoxes(form.getValues("findings"), index + 1, line.box_count, good));
+  };
+  return (
+    <div className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
+      <div className="space-y-1.5">
+        <label htmlFor={id} className="block text-[10px] font-extrabold uppercase text-muted-foreground">Jumlah Box</label>
+        <Input id={id} aria-label={name} inputMode="numeric" autoComplete="off" className={COUNT_FIELD_CLASS} value={typed ?? (values.good_boxes?.[index] || follow)}
+          aria-invalid={error ? true : undefined} aria-describedby={error && `${id}-error`} onChange={(event) => change(event.target.value)} onBlur={() => setTyped(null)} />
+        {error && <p id={`${id}-error`} role="alert" className="text-xs text-destructive">{error}</p>}
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Isi per Box</p>
+        <p className="flex h-9 items-center text-sm tabular-nums text-foreground">{qty(line.box_content_qty, unit)}</p>
+      </div>
     </div>
   );
 }

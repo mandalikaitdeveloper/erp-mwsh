@@ -210,7 +210,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           {draft.restored && !waiting && <LotDraftNotice onRestart={() => { draft.clear(); startLot(lot); }} />}
           <QCFormError message={errors.root?.message} />
         </div>}
-        summary={waiting || needsBa ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Reject —"}
+        summary={waiting || needsBa ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Issue —"}
         actions={needsBa && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
           : choosing && !uncertain ? <CountOutcomeActions rechecksLeft={lot.rechecks_left} disabled={busy || waiting || upload.uncertain} busy={busy} onChoose={choose} onClose={guard.requestClose} />
           : <LotSaveActions saveLabel={saveLabel} onSaveStay={next ? () => void save("close")() : undefined} busy={busy} waiting={waiting || upload.uncertain}

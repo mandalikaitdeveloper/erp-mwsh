@@ -34,7 +34,7 @@ export function buildCountDocument({ count, ...source }: CountPrint): PrintDocum
       { label: "Box fisik", value: count.box_lines.length > 0 ? countBoxText(count.box_lines) : null },
       { label: "Box dibuka", value: count.opened_box_count === null ? null : `${formatQuantity(count.opened_box_count)} dari minimal ${formatQuantity(count.minimum_opened_box_count ?? 0)}` },
       { label: "Good", value: qty(count.actual_qty, uom) },
-      { label: "Reject (barang kurang)", value: qty(missing, uom) },
+      { label: "Issue (barang kurang)", value: qty(missing, uom) },
       ...(surplus > 0 ? [{ label: "Barang lebih", value: qty(surplus, uom) }] : []),
       { label: "Rincian selisih", value: count.note },
       ...(count.opened_box_reason ? [{ label: "Alasan box dibuka kurang dari minimal", value: count.opened_box_reason }] : []),
@@ -44,7 +44,7 @@ export function buildCountDocument({ count, ...source }: CountPrint): PrintDocum
     tableTitle: "Box tidak sesuai",
     columns: [
       { key: "no", label: "No" }, { key: "kind", label: "Jenis" }, { key: "boxes", label: "Jumlah box", align: "right" }, { key: "content", label: "Isi seharusnya", align: "right" },
-      { key: "good", label: "Good per box", align: "right" }, { key: "reject", label: "Reject", align: "right" }, { key: "more", label: "Lebih", align: "right" },
+      { key: "good", label: "Good per box", align: "right" }, { key: "reject", label: "Issue", align: "right" }, { key: "more", label: "Lebih", align: "right" },
     ],
     rows: differing.length > 0
       ? differing.map(({ kind, boxes, content, good, effect }, index) => ({

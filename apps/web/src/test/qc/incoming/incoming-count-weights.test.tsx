@@ -40,7 +40,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
   it("shows one required field per opened box instead of the findings (AC17)", async () => {
     openCount(countIncoming([countLot("a", 500)], "KG"));
     expect(dialogText()).toContain("Isi jumlah box dulu untuk memasukkan berat.");
-    expect(dialog().queryByRole("button", { name: "Tambah Reject" })).toBeNull();
+    expect(dialog().queryByRole("button", { name: "Tambah Issue" })).toBeNull();
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "20");
     expect(weightFields()).toHaveLength(6);
@@ -57,7 +57,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "20");
     expect(weightFields()).toHaveLength(0);
-    expect(dialog().getByRole("button", { name: "Tambah Reject" })).toBeDefined();
+    expect(dialog().getByRole("button", { name: "Tambah Issue" })).toBeDefined();
   });
 
   it("keeps the typed weights when the number of opened boxes changes", () => {
@@ -70,18 +70,18 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
   });
 
   it.each([
-    { rule: "within T counts as 'Isi per Box' (AC19)", weight: "24,75", result: "Good 500 KG · Reject 0 KG" },
-    { rule: "below T counts as weighed (AC20)", weight: "24,70", result: "Good 499,7 KG · Reject 0,3 KG" },
+    { rule: "within T counts as 'Isi per Box' (AC19)", weight: "24,75", result: "Good 500 KG · Issue 0 KG" },
+    { rule: "below T counts as weighed (AC20)", weight: "24,70", result: "Good 499,7 KG · Issue 0,3 KG" },
     { rule: "above T counts as weighed (AC20)", weight: "25,40", result: "Good 500,4 KG · Lebih 0,4 KG" },
   ])("a weight $rule", ({ weight, result }) => {
     weigh(sixWith(weight));
     expect(dialogText()).toContain(result);
   });
 
-  it("shows a box outside T as a reject box, and a box within T as a normal box", () => {
+  it("shows a box outside T as a issue box, and a box within T as a normal box", () => {
     weigh(["24,70", "24,75", "25", "25", "25", "25"]);
     expect(goodRows()).toEqual(["19 box @ 25 KG = 475 KG", "1 box @ 24,7 KG = 24,7 KG"]);
-    expect(column("Reject")).toEqual(["1 box", "0,3 KG"]);
+    expect(column("Issue")).toEqual(["1 box", "0,3 KG"]);
   });
 
   it("one box that holds only the remainder compares its weight with the box sisa (AC57)", async () => {
@@ -93,7 +93,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     expect(dialogText()).toContain("Box sisa 10 KG, toleransi ±0,15 KG");
 
     type("Berat Bersih Box 1", "9,9");
-    expect(dialogText()).toContain("Good 10 KG · Reject 0 KG");
+    expect(dialogText()).toContain("Good 10 KG · Issue 0 KG");
     click("Simpan");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(count.mock.calls[0]?.[1].count_items[0]).toMatchObject({
@@ -117,7 +117,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
   it("a low average shows a warning and does not change the counted quantity (AC22)", () => {
     weigh(["24,80", "24,80", "24,90", "25,00", "25,00", "24,80"]);
     expect(dialogText()).toContain("Rata-rata berat 24,88 KG, di bawah isi per box 25 KG.");
-    expect(dialogText()).toContain("Good 500 KG · Reject 0 KG");
+    expect(dialogText()).toContain("Good 500 KG · Issue 0 KG");
   });
 
   it("sends the weights of the opened boxes", async () => {
@@ -146,7 +146,7 @@ describe("'Jenis box' (A11)", () => {
 
     pick(kind(6)!, "Box sisa 15 KG");
     expect(dialog().queryByText(STRONG)).toBeNull();
-    expect(dialogText()).toContain("Good 490 KG · Reject 0 KG");
+    expect(dialogText()).toContain("Good 490 KG · Issue 0 KG");
     click("Simpan");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(count.mock.calls[0]?.[1].count_items[0]?.weights?.at(-1)).toEqual({ line_position: 1, weight_qty: 15, is_remainder_box: true });
@@ -186,7 +186,7 @@ describe("'Jenis box' (A11)", () => {
     pick(kind(2)!, "Box isi 10 KG");
     type("Berat Bersih Box 2", "10");
     for (let place = 3; place <= 6; place++) type(`Berat Bersih Box ${place}`, "25");
-    expect(dialogText()).toContain("Good 510 KG · Reject 90 KG");
+    expect(dialogText()).toContain("Good 510 KG · Issue 90 KG");
     click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(count.mock.calls[0]?.[1].count_items[0]?.box_lines).toEqual([
