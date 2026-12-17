@@ -1,6 +1,7 @@
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { logActivityForTransaction } from "../../src/lib/activity-logger.js";
 import { ControlTotalMismatch, findMismatches, formatTotals, type ControlTotal } from "./control-totals.js";
+import { ITEM_KEY_TABLES } from "./item-key-tables.js";
 import { parseMappingFile } from "./mapping-file.js";
 import { readPlan } from "./plan.js";
 import { checkPreconditions } from "./preconditions.js";
@@ -20,7 +21,37 @@ export const STAGES: readonly Stage[] = [itemsStage, suppliersRecipesStage, item
 /** Key of the transaction-scoped advisory lock: two runs of the script never write at the same time (D14). */
 const LOCK_KEY = "item-migration";
 
+/**
+ * Every legacy table that the plan, the stages, and the preconditions read, plus the 24 key tables of ADR 0029 that
+ * stage 3 updates. One `LOCK TABLE … IN SHARE ROW EXCLUSIVE MODE` holds them all: an app writer waits or fails, so every
+ * read of the run sees the same rows (review finding 1). The list is a constant; no value comes from input.
+ */
+export const LEGACY_SOURCE_TABLES = [
+    "finish_goods", "raw_materials", "finish_good_categories", "raw_mat_categories", "supplier_materials",
+    "fg_recipes", "fg_recipe_items", "fg_issuances", "rm_issuances", "issuance_channels",
+    "fg_stocks", "rm_stocks", "warehouses", "outlets",
+    "stock_transfers", "stock_opnames", "stock_condition_documents",
+    ...ITEM_KEY_TABLES,
+] as const;
+
+/** `lock_timeout` of the run: the wait for the advisory lock and for the table locks (review findings 1 and 3). */
+const DEFAULT_LOCK_TIMEOUT = "10s";
+
 type TransactionRunner = Pick<PrismaClient, "$transaction">;
+
+/** SQLSTATE 55P03 (lock_not_available) anywhere in the error chain of Prisma and the pg adapter. */
+function isLockTimeout(error: unknown): boolean {
+    const seen = new Set<unknown>();
+    let current: unknown = error;
+    while (current && typeof current === "object" && !seen.has(current)) {
+        seen.add(current);
+        const { code, message, cause, meta } = current as { code?: unknown; message?: unknown; cause?: unknown; meta?: unknown };
+        if (code === "55P03" || (typeof message === "string" && /55P03|lock timeout/i.test(message))) return true;
+        if (meta && typeof meta === "object" && JSON.stringify(meta).includes("55P03")) return true;
+        current = cause;
+    }
+    return false;
+}
 
 export type ApplyResult = { exitCode: 0 | 1; lines: string[]; report: RunReport };
 
@@ -30,17 +61,20 @@ export type ApplyResult = { exitCode: 0 | 1; lines: string[]; report: RunReport 
  * commit. A refusal or blocker writes nothing and returns exit code 1. A total mismatch or a database error throws
  * inside the transaction, so nothing is written (BR13); a mismatch returns exit code 1.
  */
-export async function runApply(db: TransactionRunner, options: { mapping: Buffer | null; stages?: readonly Stage[] }): Promise<ApplyResult> {
+export async function runApply(db: TransactionRunner, options: { mapping: Buffer | null; stages?: readonly Stage[]; lockTimeout?: string }): Promise<ApplyResult> {
     const parsed = options.mapping ? parseMappingFile(options.mapping) : { rows: [], refusals: [] };
     const stages = options.stages ?? STAGES;
     const base = { mode: "APPLY" as const, cutover_month: null, counts: null, refusals: [], mapping_refusals: [], blockers: [] };
 
     try {
         return await db.$transaction(async (tx) => {
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK_KEY}))`;
             // Sized from the rehearsal (T10): a stage that waits on a lock or runs too long fails and rolls back.
-            await tx.$executeRaw`SET LOCAL lock_timeout = '10s'`;
-            await tx.$executeRaw`SET LOCAL statement_timeout = '600s'`;
+            // `lock_timeout` comes first, so the wait for the advisory lock has a limit too (review finding 3).
+            await tx.$executeRaw`SELECT set_config('lock_timeout', ${options.lockTimeout ?? DEFAULT_LOCK_TIMEOUT}, true)`;
+            await tx.$executeRaw`SELECT set_config('statement_timeout', '600s', true)`;
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK_KEY}))`;
+            // Review finding 1: one statement holds every legacy source table; table names are constants.
+            await tx.$executeRaw(Prisma.sql`LOCK TABLE ${Prisma.raw(LEGACY_SOURCE_TABLES.map((table) => `"${table}"`).join(", "))} IN SHARE ROW EXCLUSIVE MODE`);
 
             const preconditionRefusals = await checkPreconditions(tx);
             if (preconditionRefusals.length > 0) {
@@ -79,6 +113,10 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
         }, { maxWait: 10_000, timeout: 900_000 });
     } catch (error) {
         if (error instanceof MigrationRefusal) return { exitCode: 1, lines: [...error.lines], report: base };
+        if (isLockTimeout(error)) {
+            const lines = ["DITOLAK: tidak bisa mengunci tabel sumber atau lock migrasi dalam batas waktu (ada proses lain), tidak ada yang ditulis."];
+            return { exitCode: 1, lines, report: { ...base, refusals: [{ kind: "LOCK_TIMEOUT", message: lines[0]! }] } };
+        }
         if (error instanceof ControlTotalMismatch) {
             return {
                 exitCode: 1, lines: ["ROLLBACK: total kontrol sumber dan target tidak sama, tidak ada yang ditulis.", ...formatTotals(error.mismatches)],

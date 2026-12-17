@@ -3,6 +3,13 @@ import { startsWithSpreadsheetFormula } from "@erp/shared/lib/spreadsheet-formul
 import { DecodeCsv, DetectCsvDelimiter, TrackCsvSourceRows } from "../../src/lib/csv.js";
 
 const MAX_RECORD_BYTES = 100 * 1024;
+/** The mapping file is read whole; a file over this size is refused before it is read (review finding 6). */
+export const MAX_MAPPING_BYTES = 5 * 1024 * 1024;
+
+/** Replaces every control character of a value that a refusal echoes, so a cell cannot drive the terminal (review finding 6). */
+export function sanitizeEcho(text: string): string {
+    return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
+}
 
 export const MAPPING_HEADER = ["KIND", "SOURCE_TYPE", "SOURCE_CODE", "VALUE"] as const;
 export const MAPPING_KINDS = ["SKU", "STATUS", "PREFERRED_SUPPLIER", "DROP_SUPPLIER", "LEAD_TIME"] as const;
@@ -65,7 +72,7 @@ export function parseMappingFile(buffer: Buffer): ParsedMappingFile {
     for (const { cells, line } of records.slice(1)) {
         const reason = checkRow(cells);
         if (reason !== null) {
-            refusals.push({ line, reason });
+            refusals.push({ line, reason: sanitizeEcho(reason) });
             continue;
         }
         const [kind, source_type, source_code, value] = cells.map((cell) => cell.trim()) as [MappingKind, MappingSourceType, string, string];

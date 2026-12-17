@@ -3,7 +3,7 @@ import { ITEM_KEY_TABLES } from "./item-key-tables.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
-export type PreconditionKind = "ITEM_TABLE_NOT_EMPTY" | "TRANSFER_OPEN" | "OPNAME_OPEN" | "CONDITION_DOCUMENT_OPEN" | "NEGATIVE_BALANCE";
+export type PreconditionKind = "ITEM_TABLE_NOT_EMPTY" | "TRANSFER_OPEN" | "OPNAME_OPEN" | "CONDITION_DOCUMENT_OPEN" | "NEGATIVE_BALANCE" | "LOCK_TIMEOUT";
 export type Refusal = { kind: PreconditionKind; message: string };
 
 /** Item-world tables that must hold no row before the script runs (data.md §4). */

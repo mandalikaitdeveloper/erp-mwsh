@@ -47,6 +47,17 @@ export function databaseNameOf(databaseUrl: string): string {
     return decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\//, ""));
 }
 
+/** `Database: <host>:<port>/<name>` for the operator before the first query. It never holds the user or the password (review finding 4). */
+export function describeDatabase(databaseUrl: string): string {
+    let url: URL;
+    try {
+        url = new URL(databaseUrl);
+    } catch {
+        return "Database: (DATABASE_URL tidak valid)";
+    }
+    return `Database: ${url.hostname}:${url.port || "5432"}/${databaseNameOf(databaseUrl)}`;
+}
+
 /** AB1 guard: `--apply` runs only when `--confirm-db` equals the database name of `DATABASE_URL`. */
 export function assertConfirmDb(args: MigrationArgs, databaseUrl: string): void {
     if (!args.apply) return;

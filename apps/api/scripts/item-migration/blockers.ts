@@ -1,7 +1,7 @@
 import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import { ITEM_MAX_SUPPLIERS } from "@erp/shared/item/item-supplier.schema";
 import { buildIdentityMap, type IdentityMap, type ItemStatusValue, type LegacyFg, type LegacyRm, type PlannedItem } from "./identity-map.js";
-import { splitLeadTime, type MappingRefusal, type MappingRow } from "./mapping-file.js";
+import { sanitizeEcho, splitLeadTime, type MappingRefusal, type MappingRow } from "./mapping-file.js";
 
 export type SupplierRow = { rm_id: string; supplier_code: string; is_preferred: boolean; lead_time: number | null };
 /** `item_suppliers_lead_time_check` and `_max_check`: NULL, or 1 to 36500. */
@@ -224,7 +224,7 @@ export function resolveMapping(rows: readonly MappingRow[], snapshot: LegacySnap
 
     for (const row of rows) {
         const reason = checkRow(row);
-        if (reason !== null) refusals.push({ line: row.line, reason });
+        if (reason !== null) refusals.push({ line: row.line, reason: sanitizeEcho(reason) });
     }
     return { applied, refusals };
 
