@@ -160,3 +160,4 @@ conflict there is expected and is the only allowed one.
 | merge | T15 | orchestrator | `c74b57999` (be-gate), `0781ad023` (be) | `git merge --no-ff` | 0 | both tracks in `feature/item-s12-release`; no conflict (`apps/api/package.json` holds `item:migrate` and `item:gate`) |
 | records | T16 | orchestrator (ARC) | – | module docs S12a `implemented`, `slices-todo.md` S12 status, PRD row `qa` / `Next: QA`, lesson L574 | – | this commit |
 | verify baseline | O7 | orchestrator | `b52fb78b5` | `check:bun`; `apps/api gate` (NODE_OPTIONS 8192); `apps/api test` (parallel, full); `check-parity --strict`; `check:security` (base `2e12429b6`) | 0; 0; 0; 0; 0 | arch 126 pass + tsc; 13654 pass, 0 fail, 865 files; parity 0 error; security-quality PASS (73 files) |
+| review-CODE branch | r1 | codex:gpt-6-luna high | `0e8060e30` | 8 slices, chunks ≤140 lines | REVISE, 1 high (g2-F1 ID1 too broad), 7 slices APPROVED | `docs/reviews/2026-12-17-item-s12a-code-branch-r1.md` |
