@@ -65,19 +65,20 @@ Jumlah diterima 1.000 Pcs
 Dari Packing List saat Terima Fisik. @muted
 Jumlah box berbeda @muted
 Jumlah box dibuka: 8 box (√40 + 1 = 8 box, dibulatkan ke atas) @card
-Box tidak sesuai: Jumlah Box | Good per Box | Reject 2 Pcs | Tambah Box
-Good 998 · Reject 2 @card
-(x) Cek ulang (sisa 3) | ( ) Release | ( ) Hold
-Simpan @success | Tutup @muted
+Good: 39 box | 998 Pcs | Box isi lebih @card
+Reject: 1 box | 2 Pcs | Jumlah Box | Reject per Box | Tambah Reject @card
+Good 998 · Reject 2
+Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Isi box | the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
 | Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
-| Box tidak sesuai | Jumlah Box, Good per Box; Reject is read-only | Tambah Box, remove | same | AC2 |
-| Hasil pilihan | shows with a difference; "Cek ulang" names what is left, and it is off at 0 | – | same | AC3, AC4 |
-| Simpan | the entry and its outcome | `POST /qc/incoming/:slug/counts` | same | AC3–AC6 |
+| Good | Jumlah box, Jumlah isi, and how they are made; read-only. Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2 |
+| Reject | Jumlah box, Jumlah isi. Rows: Jumlah Box, Reject per Box. An empty row is ignored. A lot in KG has no rows | Tambah Reject, remove | same | AC2 |
+| Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Reject, and with every difference. "Ulangi Pengecekan" names what is left, and it is off at 0 | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
+| Simpan | a count without a difference, and the count after a HOLD | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |
 
 ### Cek Kualitas dialog
 

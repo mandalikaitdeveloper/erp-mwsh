@@ -11,7 +11,7 @@ import {
 import { QCCountOutcome } from "@erp/shared/enums";
 import type { QCPackingLineDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { formatQuantity } from "@/lib/utils";
-import { keepRows, optionalText } from "../qc-form";
+import { keepRows, optionalText, round2 } from "../qc-form";
 import { QC_NUMBER_MESSAGE, parseQCNumber } from "./qc-number";
 
 // The form of Cek Kuantitas and Koreksi Hitung. QC types every number as text ("1.200", "24,75"); readCountForm turns
@@ -25,7 +25,8 @@ export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
   lot_slug: true, expected_lot_version: true, opened_box_count: true, confirm_over_tolerance: true, outcome: true,
 }).extend({
   box_lines: z.array(QCCountBoxLineInputSchema.extend({ box_content_qty: text, box_count: text })),
-  findings: z.array(QCCountBoxFindingInputSchema.extend({ box_count: text, content_qty: text })),
+  // QC types the pcs that a box misses, or has too many of (is_surplus). The request has the contents: Isi per Box − Reject.
+  findings: z.array(QCCountBoxFindingInputSchema.omit({ content_qty: true }).extend({ box_count: text, reject_qty: text, is_surplus: z.boolean() })),
   // One row per opened box. Rows beyond the opened boxes keep their text and stay out of the request. Position 0: no choice yet.
   weights: z.array(QCCountBoxWeightInputSchema.extend({ line_position: z.number(), weight_qty: text })),
   over_receipt_reason: text,
@@ -55,8 +56,12 @@ export type CountFormLot = {
 
 const blankLine = (): CountFormValues["box_lines"][number] => ({ box_content_qty: "", box_count: "", has_remainder_box: true });
 
+/** An empty row of the column "Reject", or of the boxes with too many pcs. The form ignores it until QC types in it. */
+export const blankFinding = (is_surplus = false): CountFormValues["findings"][number] => ({ line_position: 1, box_count: "", reject_qty: "", is_surplus });
+export const isBlankFinding = (row: CountFormValues["findings"][number]): boolean => !row.box_count.trim() && !row.reject_qty.trim();
+
 export const blankCountValues = (): CountFormValues => ({
-  box_lines: [blankLine()], findings: [], weights: [], over_receipt_reason: "", outcome: "", reason: "",
+  box_lines: [blankLine()], findings: [blankFinding()], weights: [], over_receipt_reason: "", outcome: "", reason: "",
 });
 
 /** The start of a count: the boxes of the Packing List (final-decision BR23). A lot without them starts empty. */
@@ -78,11 +83,17 @@ export function countStartValues(count: Pick<Count, "box_lines" | "over_receipt_
   if (lines.length === 0) return blankCountValues();
   const rows = lines.flatMap((line) => line.findings.map((finding) => ({ ...finding, line_position: line.position })));
   const weighed = isWeighedCountUnit(unit);
+  const contentOf = new Map(lines.map((line) => [line.position, line.box_content_qty]));
+  const findings = weighed ? [] : rows.map((row) => {
+    const effect = round2(row.content_qty - (contentOf.get(row.line_position) ?? 0));
+    return { line_position: row.line_position, box_count: formatQuantity(row.box_count), reject_qty: formatQuantity(Math.abs(effect)), is_surplus: effect > 0 };
+  });
   return {
     box_lines: lines.map((line) => ({
       box_content_qty: formatQuantity(line.box_content_qty), box_count: formatQuantity(line.box_count), has_remainder_box: line.remainder_qty !== null,
     })),
-    findings: weighed ? [] : rows.map((row) => ({ line_position: row.line_position, box_count: formatQuantity(row.box_count), content_qty: formatQuantity(row.content_qty) })),
+    // The column "Reject" always has a row to type in.
+    findings: findings.some((row) => !row.is_surplus) ? findings : [...findings, blankFinding()],
     weights: weighed ? rows.map((row) => ({ line_position: row.line_position, weight_qty: formatQuantity(row.content_qty), is_remainder_box: row.is_remainder_box })) : [],
     over_receipt_reason: count.over_receipt_reason ?? "",
     outcome: "",
@@ -102,11 +113,12 @@ export function growWeights(weights: CountFormValues["weights"], opened: number 
 /** The form without one baris isi. Its findings go with it, and a weight of it waits for a new choice. */
 export function removeBoxLine(values: CountFormValues, index: number): CountFormValues {
   const position = index + 1;
+  const findings = values.findings.filter((row) => row.line_position !== position);
   const shift = <T extends { line_position: number }>(row: T): T => (row.line_position > position ? { ...row, line_position: row.line_position - 1 } : row);
   return {
     ...values,
     box_lines: values.box_lines.filter((_line, lineIndex) => lineIndex !== index),
-    findings: values.findings.filter((row) => row.line_position !== position).map(shift),
+    findings: (findings.some((row) => !row.is_surplus) ? findings : [...findings, blankFinding()]).map(shift),
     weights: values.weights.map((row) => (row.line_position === position ? { ...row, line_position: 0, is_remainder_box: false } : shift(row))),
   };
 }
@@ -144,6 +156,8 @@ export type CountFormReading = {
   opened: number | null;
   /** The count differs from Jumlah diterima and QC can choose: Cek ulang, Release, or Hold (final-decision BR4). */
   asksOutcome: boolean;
+  /** The form shows the three choices: with a difference, and from the first entry in "Reject", also while that row is not complete. */
+  offersOutcome: boolean;
   needsSurplusReason: boolean;
   weighed: boolean;
   /** One baris isi leaves a remainder of Jumlah diterima: the form offers the box sisa (BR5). */
@@ -176,10 +190,23 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   const minimum = total > 0 ? minimumOpenedBoxes(total) : null;
   const kinds = lines ? weightKinds(lines, lot.received_qty) : [];
 
-  const findings = keepRows(weighed ? [] : values.findings.map((row, index) => ({
+  /** The contents of these boxes: Isi per Box less the reject, or more with a surplus. */
+  const readContent = (row: CountFormValues["findings"][number], index: number): number | null => {
+    const path = ["findings", index, "reject_qty"];
+    const typed = read(path, row.reject_qty, 2, row.is_surplus ? "Lebih per box wajib diisi" : "Reject per box wajib diisi");
+    const content = parsedLines[row.line_position - 1]?.box_content_qty;
+    if (typed === null || content === undefined) return null;
+    if (typed === 0) issues.push({ path, message: "Isi lebih dari 0" });
+    else if (!row.is_surplus && typed > content) {
+      issues.push({ path, message: `Paling banyak ${formatQuantity(content)} per box` });
+      return null;
+    }
+    return round2(row.is_surplus ? content + typed : content - typed);
+  };
+  const findings = keepRows(weighed ? [] : values.findings.map((row, index) => isBlankFinding(row) ? { line_position: row.line_position, box_count: null, content_qty: null } : ({
     line_position: row.line_position,
     box_count: read(["findings", index, "box_count"], row.box_count, 0, "Jumlah box wajib diisi"),
-    content_qty: read(["findings", index, "content_qty"], row.content_qty, 2, "Good per box wajib diisi"),
+    content_qty: readContent(row, index),
   })), (row) => row.box_count !== null && row.content_qty !== null, (row) => ({ ...row, box_count: row.box_count!, content_qty: row.content_qty! }));
   const opened = lines && openedBoxes(total, findings.items.reduce((sum, row) => sum + row.box_count, 0));
   // The form has one weight field per opened box, up to the limit of the contract.
@@ -197,7 +224,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   const remainderQty = lines?.length === 1 && lines[0]!.box_count > 0 ? remainderBoxContent(lot.received_qty, lines[0]!.box_content_qty) : 0;
   const reading: CountFormReading = {
     item: null, issues, lines, summary: null, findingRows: values.findings.map(() => null), weightRows: values.weights.map(() => null),
-    kinds, minimum, opened, asksOutcome: false, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
+    kinds, minimum, opened, asksOutcome: false, offersOutcome: false, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
   };
 
   if (lines && opened !== null) {
@@ -242,6 +269,8 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
     if (confirmed) item.confirm_over_tolerance = true;
     reading.item = item;
   }
+  const unfinished = !weighed && values.findings.some((row, index) => !isBlankFinding(row) && reading.findingRows[index] === null);
+  reading.offersOutcome = !lot.after_hold && (reading.asksOutcome || unfinished);
   if (lot.is_correction && !optionalText(values.reason)) issues.push({ path: ["reason"], message: "Alasan koreksi wajib diisi" });
   return reading;
 }
@@ -252,7 +281,7 @@ function formPath(path: readonly PropertyKey[], findingRows: readonly number[], 
   const rows = section === "findings" ? findingRows : section === "weights" ? weightRows : null;
   if (section === undefined) return [];
   if (row === undefined) return [section];
-  return [section, rows && typeof row === "number" ? rows[row] ?? row : row, ...rest];
+  return [section, rows && typeof row === "number" ? rows[row] ?? row : row, ...(section === "findings" ? rest.map((part) => (part === "content_qty" ? "reject_qty" : part)) : rest)];
 }
 
 /** The summary groups the rows per baris isi and keeps their order. */
@@ -282,7 +311,7 @@ const LISTS: ReadonlySet<string> = new Set(["box_lines", "findings", "weights"])
 
 /** The form field of an error path of the server. Null: the form has no field for it, so its text is a form message. */
 export function countFormPath(path: string): FieldPath<CountFormValues> | null {
-  const field = path.replace(/^count_items\.0\./, "");
+  const field = path.replace(/^count_items\.0\./, "").replace(/^(findings\.\d+)\.content_qty$/, "$1.reject_qty");
   if (LISTS.has(field)) return null;
   // reason: the section check above the cast keeps unknown names out; the rest of the path follows the request (FF03).
   return FORM_SECTIONS.has(field.split(".")[0]!) ? field as FieldPath<CountFormValues> : null;

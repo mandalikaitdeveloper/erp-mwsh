@@ -9,7 +9,7 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 import { ApiClientError } from "@/lib/api";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
 import { wireCount } from "./decision.fixtures";
-import { breakdown, choose, click, countIncoming, countLot, dialog, dialogText, field, openCount, openedBoxCount, pick, text, type } from "./render-count-dialog";
+import { click, column, countIncoming, countLot, dialog, dialogText, field, goodRows, openCount, openedBoxCount, pick, text, type } from "./render-count-dialog";
 
 class ResizeObserverMock {
   observe() {}
@@ -29,11 +29,13 @@ const enter = (content: string, boxes: string) => {
   type("Isi per Box", content);
   type("Jumlah Box Fisik", boxes);
 };
-const addFinding = (place: number, boxes: string, content: string) => {
-  click("Tambah Box");
-  const row = within(dialog().getByRole("group", { name: `Box tidak sesuai ${place}` }));
+/** Types one row of the column "Reject", or of the boxes with too many pcs. The first reject row is already there. */
+const addFinding = (place: number, boxes: string, pcs: string, kind: "Reject" | "Isi lebih" = "Reject") => {
+  if (kind === "Isi lebih") click("Box isi lebih");
+  else if (place > 1) click("Tambah Reject");
+  const row = within(dialog().getByRole("group", { name: `${kind} ${place}` }));
   fireEvent.change(row.getByRole("textbox", { name: /^Jumlah Box/ }), { target: { value: boxes } });
-  fireEvent.change(row.getByRole("textbox", { name: /^Good per Box/ }), { target: { value: content } });
+  fireEvent.change(row.getByRole("textbox", { name: /per Box$/ }), { target: { value: pcs } });
   return row;
 };
 const sentItem = () => count.mock.calls.at(-1)?.[1].count_items[0];
@@ -73,22 +75,28 @@ describe("Cek Kuantitas: the boxes of one lot", () => {
     click("Tambah Isi Lain");
     type("Isi per Box baris 2", "50");
     type("Jumlah Box Fisik baris 2", "20");
-    const row = addFinding(1, "1", "48");
+    const row = addFinding(1, "1", "2");
     pick(row.getByRole("combobox"), /Baris 2 \(@ 50 PCS\)/);
 
-    expect(text(row.getByText(/^Reject/))).toBe("Reject 2 PCS");
+    expect(text(row.getByText(/^=/))).toBe("= 2 PCS");
     expect(dialogText()).toContain("Good 3.998 PCS · Reject 2 PCS");
+  });
+
+  it("shows the boxes and pcs of Good and Reject: 90 and 10 boxes, 69.980 and 20 pcs (final-decision BR2)", () => {
+    openCount(countIncoming([countLot("a", 70_000, { packing_lines: [{ box_content_qty: 700, box_count: 100 }] })]));
+    expect([column("Good"), column("Reject")]).toEqual([["100 box", "70.000 PCS"], ["0 box", "0 PCS"]]);
+    addFinding(1, "10", "2");
+    expect([column("Good"), column("Reject")]).toEqual([["90 box", "69.980 PCS"], ["10 box", "20 PCS"]]);
   });
 
   it("shows the normal boxes and both findings: 298 and 8.999 (AC4, AC8)", () => {
     openCount(countIncoming([countLot("a", 9_000)]));
     enter("30", "300");
-    addFinding(1, "1", "28");
-    addFinding(2, "1", "31");
+    addFinding(1, "1", "2");
+    addFinding(1, "1", "1", "Isi lebih");
 
-    expect(breakdown()).toEqual([
-      ["Box sesuai", "298", "30", "8.940 PCS"], ["Box tidak sesuai", "1", "28", "28 PCS"], ["Box tidak sesuai", "1", "31", "31 PCS"],
-    ]);
+    expect(goodRows()).toEqual(["298 box @ 30 PCS = 8.940 PCS", "1 box @ 28 PCS = 28 PCS", "1 box @ 31 PCS = 31 PCS"]);
+    expect(column("Reject")).toEqual(["1 box", "1 PCS"]);
     expect(dialogText()).toContain("Good 8.999 PCS · Reject 1 PCS");
   });
 
@@ -97,7 +105,7 @@ describe("Cek Kuantitas: the boxes of one lot", () => {
     enter("30", "34");
     const remainder = dialog().getByRole("checkbox", { name: /1 box sisa berisi 10 PCS/ });
     expect(remainder.getAttribute("aria-checked")).toBe("true");
-    expect(breakdown()).toEqual([["Box sesuai", "33", "30", "990 PCS"], ["Box sisa", "1", "10", "10 PCS"]]);
+    expect(goodRows()).toEqual(["33 box @ 30 PCS = 990 PCS", "1 box @ 10 PCS = 10 PCS"]);
     expect(dialogText()).toContain("Good 1.000 PCS · Reject 0 PCS");
 
     type("Jumlah Box Fisik", "33");
@@ -126,12 +134,11 @@ describe("Cek Kuantitas: the boxes of one lot", () => {
     click("Tambah Isi Lain");
     type("Isi per Box baris 2", "50");
     type("Jumlah Box Fisik baris 2", "20");
-    addFinding(1, "1", "28");
-    pick(addFinding(2, "1", "48").getByRole("combobox"), /Baris 2/);
+    addFinding(1, "1", "2");
+    pick(addFinding(2, "1", "2").getByRole("combobox"), /Baris 2/);
     click("Hapus baris isi 1");
     expect(dialogText()).toContain("Good 998 PCS");
-    choose("Release");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(sentItem()).toMatchObject({
       box_lines: [{ box_content_qty: 50, box_count: 20, has_remainder_box: false }], findings: [{ line_position: 1, box_count: 1, content_qty: 48 }],
@@ -142,36 +149,35 @@ describe("Cek Kuantitas: the boxes of one lot", () => {
     openCount(countIncoming([countLot("a", 4_000)]));
     enter("30", "100");
     click("Tambah Isi Lain");
-    addFinding(1, "1", "28");
-    click("Hapus box tidak sesuai 1");
-    expect(document.activeElement).toBe(dialog().getByRole("button", { name: "Tambah Box" }));
+    addFinding(1, "1", "2");
+    click("Hapus reject 1");
+    expect(document.activeElement).toBe(dialog().getByRole("button", { name: "Tambah Reject" }));
+    expect(field("Reject per Box")).toHaveProperty("value", "");
     click("Hapus baris isi 2");
     expect(document.activeElement).toBe(dialog().getByRole("button", { name: "Tambah Isi Lain" }));
     expect(dialog().queryByRole("button", { name: /Hapus baris isi/ })).toBeNull();
-    expect(dialogText()).toContain("Catat box yang isinya berbeda: jumlah box dulu, lalu pcs good per box. Box lain dihitung sesuai isi per box.");
   });
 });
 
 describe("Cek Kuantitas: what stops a save", () => {
-  it("AC30: more boxes of 'Box tidak sesuai' than the formula raise the opened boxes, and the request follows", async () => {
+  it("AC30: more reject boxes than the formula raise the opened boxes, and the request follows", async () => {
     openCount(countIncoming([countLot("a", 2_100)]));
     expect(openedBoxCount()).toBe("—");
     enter("100", "21");
     expect(openedBoxCount()).toBe("6 box");
-    addFinding(1, "8", "90");
+    addFinding(1, "8", "10");
     expect(openedBoxCount()).toBe("8 box");
     expect(dialogText()).toContain("Naik dari 6 box karena 8 box tidak sesuai");
-    choose("Release");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(sentItem()).toMatchObject({ opened_box_count: 8 });
     expect(sentItem()).not.toHaveProperty("opened_box_reason");
   });
 
-  it("a finding with the same contents as 'Isi per Box' shows its error at the line (AC5)", async () => {
+  it("a reject of 0 pcs shows its error at the line (AC5)", async () => {
     openCount(countIncoming([countLot("a", 9_000)]));
     enter("30", "300");
-    const row = addFinding(1, "1", "30");
+    const row = addFinding(1, "1", "0");
     click("Simpan");
 
     await waitFor(() => expect(row.getByRole("alert")).toBeDefined());
@@ -182,13 +188,12 @@ describe("Cek Kuantitas: what stops a save", () => {
     openCount(countIncoming([countLot("a", 1_800, { surplus_remainder_qty: 0 })]));
     enter("30", "62");
     expect(dialogText()).toContain("Good 1.860 PCS · Lebih 60 PCS");
-    choose("Release");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(field(REASON_SURPLUS).getAttribute("aria-invalid")).toBe("true"));
     expect(count).not.toHaveBeenCalled();
 
     type(REASON_SURPLUS, "Bonus supplier");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(sentItem()).toMatchObject({ over_receipt_reason: "Bonus supplier" });
   });
@@ -196,9 +201,8 @@ describe("Cek Kuantitas: what stops a save", () => {
   it("a surplus within the PO remainder needs no reason (AC25)", async () => {
     openCount(countIncoming([countLot("a", 1_800, { surplus_remainder_qty: 7_200 })]));
     enter("30", "62");
-    choose("Release");
     expect(dialog().queryByRole("textbox", { name: REASON_SURPLUS })).toBeNull();
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(sentItem()).not.toHaveProperty("over_receipt_reason");
   });
@@ -209,15 +213,14 @@ describe("Cek Kuantitas: what stops a save", () => {
     }));
     openCount(countIncoming([countLot("a", 1_800, { surplus_remainder_qty: 7_200 })]));
     enter("30", "62");
-    choose("Release");
-    click("Simpan");
+    click("Release");
 
     expect(await dialog().findByText("Alasan wajib diisi")).toBeDefined();
     expect(field(REASON_SURPLUS).getAttribute("aria-invalid")).toBe("true");
     expect(dialogText()).toContain("Good 1.860 PCS");
 
     type(REASON_SURPLUS, "Bonus supplier");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(2));
     const [first, second] = count.mock.calls.map(([, sent]) => sent);
     expect(second?.count_items).toEqual([{ ...first?.count_items[0], over_receipt_reason: "Bonus supplier" }]);
@@ -230,38 +233,43 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
   const short = (fields = {}, incoming = countIncoming([countLot("a", 1_000, fields)])) => {
     const view = openCount(incoming);
     enter("25", "40");
-    addFinding(1, "1", "23");
+    addFinding(1, "1", "2");
     return view;
   };
   const file = { slug: "ba-1", owner_type: "COUNT", document_type: "BERITA_ACARA", title: "BA", original_name: "ba-1.pdf", mime_type: "application/pdf", size_bytes: 1024,
     owner_version: 3, uploaded_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z", deleted_at: null };
   const held = (files: object[] = []) => ({ version: 3, counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001", ba_files: files })] });
 
-  it("25 that holds 23 is a reject of 2 pcs only, and the save asks what to do", async () => {
+  it("25 that holds 23 is a reject of 2 pcs only, and three buttons replace the save", async () => {
     short();
     expect(dialogText()).toContain("Good 998 PCS · Reject 2 PCS");
-    click("Simpan");
-    expect(await dialog().findByText("Pilih cek ulang, hold, atau release")).toBeDefined();
-    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("radio", { name: "Cek ulang (sisa 3)" })));
-    expect(count).not.toHaveBeenCalled();
-    choose("Release");
+    expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
+    expect(dialog().getAllByRole("button").map(text)).toEqual(expect.arrayContaining(["Ulangi Pengecekan (sisa 3)", "Hold", "Release"]));
     expect(dialogText()).toContain("Laporan Kuantitas mencatat barang yang kurang.");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "RELEASED", opened_box_count: 8, findings: [{ box_count: 1, content_qty: 23 }] }));
   });
 
-  it("a count that matches shows no choice", () => {
+  it("a count that matches shows no choice, and the first entry in Reject brings it", async () => {
     openCount(countIncoming([countLot("a", 1_000)]));
     enter("25", "40");
-    expect(dialog().queryByRole("radio")).toBeNull();
+    expect(dialog().queryByRole("button", { name: "Release" })).toBeNull();
+    const row = within(dialog().getByRole("group", { name: "Reject 1" }));
+    fireEvent.change(row.getByRole("textbox", { name: "Jumlah Box" }), { target: { value: "1" } });
+    click("Release");
+    expect(await row.findByText("Reject per box wajib diisi")).toBeDefined();
+    expect(count).not.toHaveBeenCalled();
+    fireEvent.change(row.getByRole("textbox", { name: "Reject per Box" }), { target: { value: "26" } });
+    click("Release");
+    expect(await row.findByText("Paling banyak 25 per box")).toBeDefined();
+    expect(count).not.toHaveBeenCalled();
   });
 
-  it.each([["Cek ulang (sisa 3)", "RECHECK"], ["Hold", "HOLD"]])("%s stays on the lot, also when another lot follows", async (label, outcome) => {
+  it.each([["Ulangi Pengecekan (sisa 3)", "RECHECK"], ["Hold", "HOLD"]])("%s stays on the lot, also when another lot follows", async (label, outcome) => {
     const next = { version: 3, counts: [wireCount("c-1", { outcome, ba_number: outcome === "HOLD" ? "BAK-202612-00001" : null })] };
     const { show } = short({}, countIncoming([countLot("a", 1_000), countLot("b", 600)]));
-    choose(label);
     expect(dialog().queryByRole("button", { name: "Simpan & Lanjut" })).toBeNull();
-    click("Simpan");
+    click(label);
     await waitFor(() => expect(sentItem()).toMatchObject({ outcome }));
     show(countIncoming([countLot("a", 1_000, next), countLot("b", 600)], "PCS", 4));
     await waitFor(() => expect(dialogText()).toContain("Cek ke-2 · Jumlah diterima 1.000 PCS"));
@@ -271,8 +279,8 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
 
   it("after 3 Cek ulang only Release and Hold are left", () => {
     short({ counts: ["c-1", "c-2", "c-3"].map((slug) => wireCount(slug, { outcome: "RECHECK" })) });
-    expect(dialog().getByRole("radio", { name: "Cek ulang (sisa 0)" })).toHaveProperty("disabled", true);
-    expect(dialog().getByRole("radio", { name: "Hold" })).toHaveProperty("disabled", false);
+    expect(dialog().getByRole("button", { name: "Ulangi Pengecekan (sisa 0)" })).toHaveProperty("disabled", true);
+    expect(dialog().getByRole("button", { name: "Hold" })).toHaveProperty("disabled", false);
   });
 
   it("a held lot waits for its signed BA: no fields and no save", () => {
@@ -287,7 +295,7 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
   it("with its BA file the next count is a Release without a choice", async () => {
     short(held([file]));
     expect(dialogText()).toContain("Hitung lagi lot ini. Hasilnya langsung di-release.");
-    expect(dialog().queryByRole("radio")).toBeNull();
+    expect(dialog().queryByRole("button", { name: "Release" })).toBeNull();
     click("Simpan");
     await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "RELEASED" }));
   });
@@ -323,8 +331,7 @@ describe("Cek Kuantitas: the confirmation above 110% (AC26, BR25)", () => {
   const typed = () => {
     openCount(countIncoming([countLot("a", 7_200, { surplus_remainder_qty: 100_000 })]));
     enter("30", "2400");
-    choose("Release");
-    click("Simpan");
+    click("Release");
   };
   const question = () => screen.findByRole("dialog", { name: "Simpan 72.000 PCS?" });
 

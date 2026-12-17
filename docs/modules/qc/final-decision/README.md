@@ -69,10 +69,10 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | "Jumlah box dibuka" is ⌈√N⌉ + 1 of the N physical boxes, at most N. The form shows it as text with its formula; QC does not type it. When "Box tidak sesuai" holds more boxes, the number rises to them | user 2026-12-17 ("tidak dapat diinput tapi langsung muncul"; "ikut rumus, naik otomatis") | shared calculation, service, form | implemented |
-| BR2 | QC enters the boxes first, then the pcs. A box whose contents differ has a line with its number of boxes and its Good per box. Reject is the shortage: Isi per box − Good, times the boxes. A box of 25 with 23 gives Good 23 and Reject 2 | user 2026-12-17 ("2 pcs") | pure calculation, form | implemented |
+| BR1 | "Jumlah box dibuka" is ⌈√N⌉ + 1 of the N physical boxes, at most N. The form shows it as text with its formula; QC does not type it. When "Reject" and "Box isi lebih" hold more boxes, the number rises to them | user 2026-12-17 ("tidak dapat diinput tapi langsung muncul"; "ikut rumus, naik otomatis") | shared calculation, service, form | implemented |
+| BR2 | The form has the columns Good and Reject, each with its boxes and pcs. In Reject, QC enters the boxes first, then the pcs that each box misses; Good follows. A box of 25 with 23 is 1 reject box with Reject 2, and its other 23 pcs are Good. "Box isi lebih" holds a box with too many pcs | user 2026-12-17 ("2 pcs"; "harusnya ada kolom good kemudian reject") | pure calculation, form | implemented |
 | BR3 | Reject kuantitas of a lot is Jumlah diterima − Hasil hitung, and 0 for a surplus. A missing box counts too | follows BR2 and S2 BR6 | pure calculation | implemented |
-| BR4 | A count with a difference needs an outcome: Cek ulang, Release, or Hold. A count without a difference is a Release | user 2026-12-17 | service, form | implemented |
+| BR4 | A count with a difference needs an outcome: Cek ulang, Hold, or Release. The first entry in Reject replaces "Simpan" with three buttons: Ulangi Pengecekan, Hold, and Release. A count without a difference is a Release | user 2026-12-17 | service, form | implemented |
 | BR5 | Cek ulang stores the count and moves no stock. A lot has at most 3 of them in the quantity check | user 2026-12-17 | service, form | implemented |
 | BR6 | Release posts the counted quantity, as a count does today. It has a Laporan Kuantitas with the missing quantity | user 2026-12-17 | service, print | implemented |
 | BR7 | Hold stores the count with a BA number and moves no stock. The next count of the lot needs a signed BA file and can only be a Release | user 2026-12-17; S2 BR53 for the BA | service, form | implemented |
@@ -118,7 +118,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
 | AC1 | BR1 | Given 40 boxes, then Jumlah box dibuka is 8 and the form shows "√40 + 1 = 8 box" as text, without a field | Cek Kuantitas | shared test, FE UI test |
-| AC2 | BR2, BR3 | Given 1 box with Good 23, then its Reject is 2, Hasil hitung is 998, and Reject kuantitas is 2 | Cek Kuantitas | shared test, FE UI test |
+| AC2 | BR2, BR3 | Given 1 box with Reject 2, then its Good is 23, Hasil hitung is 998, and Reject kuantitas is 2 | Cek Kuantitas | shared test, FE UI test |
 | AC3 | BR4 | Given the count of AC2 without an outcome, then the save is refused. A count of 1.000 needs none | Cek Kuantitas | API test, FE UI test |
 | AC4 | BR5 | Given AC2 with Cek ulang, then Gudang QC still holds HOLD 1.000 and the lot can be counted. A fourth Cek ulang is refused | Cek Kuantitas | API test |
 | AC5 | BR6 | Given AC2 with Release, then HOLD is 998, PO Open rises by 2, and the Laporan Kuantitas shows 2 missing | Incoming | API test, FE UI test |
@@ -146,7 +146,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC27 | BR22 | Given a second item without boxes, then the save is refused at that item. With "Item ini tidak datang" it is saved without that item | Terima Fisik | FE UI test |
 | AC28 | BR23, BR1 | Given the lot of AC26, then Cek Kuantitas shows both lines as text and Jumlah box dibuka 6, from √21 + 1. QC can save without typing | Cek Kuantitas | FE UI test |
 | AC29 | BR23, BR3 | Given the lot of AC26, when QC presses "Jumlah box berbeda" and enters 9 boxes of 200, then Good is 2.900 and Reject is 200. The form still shows 10 boxes of the Packing List | Cek Kuantitas | FE UI test |
-| AC30 | BR1 | Given the lot of AC26 with 8 boxes in "Box tidak sesuai", then Jumlah box dibuka is 8, and the count stores 8 with a minimum of 6. Without those boxes it is 6 again | Cek Kuantitas | shared test, API test, FE UI test |
+| AC30 | BR1 | Given the lot of AC26 with 8 boxes in "Reject", then Jumlah box dibuka is 8, and the count stores 8 with a minimum of 6. Without those boxes it is 6 again | Cek Kuantitas | shared test, API test, FE UI test |
 | AC31 | BR23 | Given a lot without box lines, when QC opens Cek Kuantitas, then the fields show and are empty. Jumlah box dibuka appears after the boxes are filled | Cek Kuantitas | FE UI test |
 | AC32 | BR24 | Given an arrival with a Packing List file and no Surat Jalan, when the warehouse receives it, then the lot is HOLD in Gudang QC and the SJ number stays empty | Terima Fisik | API test, FE UI test |
 | AC33 | BR24 | Given an arrival with only a Surat Jalan file, then the receive is refused with "File Packing List wajib dilampirkan". With a new Packing List file it is saved | Terima Fisik | API test, FE UI test |

@@ -9,6 +9,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
+import type { QCCountOutcomeDTO } from "@erp/shared/enums";
 import type { QCCountItemInputDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
@@ -17,7 +18,7 @@ import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
 import { useQCDraft } from "../../use.qc-draft";
 import { countFormPath, countFormSchema, CountFormFieldsSchema, growWeights, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
-import { countBreakdown, countResultText, openedBoxFormula, type CountLot } from "../incoming-count-forms";
+import { countResultText, openedBoxFormula, type CountLot } from "../incoming-count-forms";
 import { activeBaFiles, baCountHoldOf } from "../incoming-decision-forms";
 import { terminalIncomingError } from "../incoming-errors";
 import type { AfterCount, CountCommand, CountRecovery } from "../use.incoming-count";
@@ -26,22 +27,15 @@ import { useActionLotPrint } from "../use.lot-print";
 import { renderCountPrint } from "../prints/count-report-print";
 import { useBaUpload } from "./ba-upload-provider";
 import { CountBoxLines } from "./count-box-lines";
-import { CountBreakdown } from "./count-breakdown";
 import { CountConfirmDialog, type CountConfirmation } from "./count-confirm-dialog";
-import { CountFindings } from "./count-findings";
+import { CountColumnsField } from "./count-columns";
 import { CountWeights } from "./count-weights";
 import { LotBaDialogs, LotBaSection, type HoldDialog } from "./lot-ba-section";
 import { LotDraftNotice } from "./lot-draft-notice";
-import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
+import { CountOutcomeActions, CountOutcomeHint } from "./count-outcome-actions";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 
-const OUTCOME_HINT: Record<CountFormValues["outcome"], string> = {
-  "": "Jumlah tidak sesuai. Pilih kelanjutan lot ini.",
-  RECHECK: "Hitungan ini tersimpan di riwayat, stok tidak berubah, lalu lot dihitung lagi.",
-  RELEASED: "Jumlah good diterima dan Laporan Kuantitas mencatat barang yang kurang.",
-  HOLD: "Lot ditahan dengan Berita Acara. Lot dilanjutkan sesudah BA bertanda tangan diunggah.",
-};
 /** A read of the draft gives null for entries of an older form (FT03). */
 const parseDraft = (value: unknown): CountFormValues | null => CountFormFieldsSchema.safeParse(value).data ?? null;
 
@@ -192,7 +186,13 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const baHold = hold && source && baCountHoldOf(source, hold);
   // The next count of a held lot needs its signed BA (final-decision BR7).
   const needsBa = baHold !== undefined && baHold.file_count === 0;
-  const stays = reading.asksOutcome && (values.outcome === "RECHECK" || values.outcome === "HOLD");
+  const choosing = reading.offersOutcome;
+  // Only a Release asks for this reason, and the field must be there before QC presses "Release".
+  const asksSurplusReason = reading.needsSurplusReason || (choosing && readCountForm({ ...values, outcome: "RELEASED" }, facts).needsSurplusReason);
+  const choose = (outcome: QCCountOutcomeDTO) => {
+    form.setValue("outcome", outcome);
+    void save(outcome === "RELEASED" && next ? "next" : "close")();
+  };
   const total = reading.lines?.reduce((sum, line) => sum + line.box_count, 0) ?? 0;
   return (
     <>
@@ -200,7 +200,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         icon={ClipboardCheck} title={title} description={description} lots={lots} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => { startLot(lots.find((entry) => entry.slug === slug) ?? lot); onLotChange(slug); })}
         fact={<>Cek ke-{lot.check_number} · Jumlah diterima <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={save(next && !stays ? "next" : "close")} locked={busy || uncertain} loading={waiting}
+        onClose={guard.requestClose} methods={form} onSubmit={choosing ? (event) => event?.preventDefault() : save(next ? "next" : "close")} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
@@ -210,7 +210,8 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         </div>}
         summary={waiting || needsBa ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Reject —"}
         actions={needsBa && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
-          : <LotSaveActions saveLabel={saveLabel} onSaveStay={next && !stays ? () => void save("close")() : undefined} busy={busy} waiting={waiting || upload.uncertain}
+          : choosing && !uncertain ? <CountOutcomeActions rechecksLeft={lot.rechecks_left} disabled={busy || waiting || upload.uncertain} busy={busy} onChoose={choose} onClose={guard.requestClose} />
+          : <LotSaveActions saveLabel={saveLabel} onSaveStay={next ? () => void save("close")() : undefined} busy={busy} waiting={waiting || upload.uncertain}
             uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept} />}
       >
         <div ref={body} className="flex min-w-0 flex-col gap-5">
@@ -238,14 +239,14 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
                   {reading.minimum === null || reading.opened === null ? "Terhitung otomatis dari jumlah box: √box + 1." : openedBoxFormula(total, reading.minimum, reading.opened)}
                 </p>
               </section>
-              {reading.weighed ? <CountWeights form={form} reading={reading} unit={lot.unit} /> : <CountFindings form={form} reading={reading} unit={lot.unit} />}
-              {summary && <CountBreakdown rows={countBreakdown(summary.lines)} unit={lot.unit} />}
-              {reading.needsSurplusReason && (
+              {reading.weighed && <CountWeights form={form} reading={reading} unit={lot.unit} />}
+              <CountColumnsField form={form} reading={reading} unit={lot.unit} receivedQty={lot.received_qty} />
+              {asksSurplusReason && (
                 <TextareaForm name="over_receipt_reason" control={form.control} label="Alasan jumlah melebihi sisa PO" required maxLength={500}
                   className="min-h-16 max-sm:text-base" error={errors.over_receipt_reason} />
               )}
-              {reading.asksOutcome && <LotOutcomeField form={form} name="outcome" title="Kelanjutan lot" options={checkOutcomes(lot.rechecks_left)} hint={OUTCOME_HINT[values.outcome]} />}
               {children?.(form)}
+              {choosing && <CountOutcomeHint error={errors.outcome?.message} />}
             </>
           )}
         </div>

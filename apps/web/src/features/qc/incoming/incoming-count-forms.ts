@@ -65,20 +65,28 @@ type BreakdownLine = {
   remainder_qty: number | null;
   findings: readonly { box_count: number; content_qty: number; effect_qty: number; is_remainder_box: boolean }[];
 };
-export type CountBreakdownRow = { kind: "Box sesuai" | "Box tidak sesuai" | "Box sisa"; box_count: number; content_qty: number; quantity: number };
+export type CountColumnRow = { box_count: number; content_qty: number; quantity: number };
+/** The columns of the count: the boxes with all their pcs, and the boxes that miss pcs. `good_rows`: how Good is made. */
+export type CountColumns = { good_boxes: number; reject_boxes: number; good_rows: CountColumnRow[]; box_difference_qty: number };
 
-/** The boxes of a count by their contents. A weight within T counts as a normal box, so it has no row (BR4, BR18). */
-export function countBreakdown(lines: readonly BreakdownLine[]): CountBreakdownRow[] {
-  const row = (kind: CountBreakdownRow["kind"], box_count: number, content_qty: number): CountBreakdownRow =>
-    ({ kind, box_count, content_qty, quantity: round2(box_count * content_qty) });
-  return lines.flatMap((line) => {
-    const found = line.findings.filter((finding) => finding.effect_qty !== 0);
-    return [
-      ...(line.normal_box_count > 0 ? [row("Box sesuai", line.normal_box_count, line.box_content_qty)] : []),
-      ...found.map((finding) => row(finding.is_remainder_box ? "Box sisa" : "Box tidak sesuai", finding.box_count, finding.content_qty)),
-      ...(line.remainder_qty !== null && !found.some((finding) => finding.is_remainder_box) ? [row("Box sisa", 1, line.remainder_qty)] : []),
-    ];
-  });
+/**
+ * The columns "Good" and "Reject" of a count (final-decision BR2). A box that misses pcs is a reject box, and the pcs that
+ * it has are Good. A weight within T counts as a normal box (BR4, BR18). `box_difference_qty` is the difference that comes
+ * from the number of boxes, not from the contents of a box.
+ */
+export function countColumns(lines: readonly BreakdownLine[], differenceQty: number): CountColumns {
+  const row = (box_count: number, content_qty: number): CountColumnRow => ({ box_count, content_qty, quantity: round2(box_count * content_qty) });
+  const found = lines.flatMap((line) => line.findings.filter((finding) => finding.effect_qty !== 0));
+  const good_rows = lines.flatMap((line) => [
+    ...(line.normal_box_count > 0 ? [row(line.normal_box_count, line.box_content_qty)] : []),
+    ...line.findings.filter((finding) => finding.effect_qty !== 0).map((finding) => row(finding.box_count, finding.content_qty)),
+    ...(line.remainder_qty !== null && !line.findings.some((finding) => finding.effect_qty !== 0 && finding.is_remainder_box) ? [row(1, line.remainder_qty)] : []),
+  ]);
+  const reject_boxes = found.filter((finding) => finding.effect_qty < 0).reduce((sum, finding) => sum + finding.box_count, 0);
+  return {
+    good_boxes: good_rows.reduce((sum, entry) => sum + entry.box_count, 0) - reject_boxes, reject_boxes, good_rows,
+    box_difference_qty: round2(differenceQty - found.reduce((sum, finding) => sum + finding.effect_qty, 0)),
+  };
 }
 
 /** "34 box fisik (34 @ 30, box sisa 10)": the physical boxes of a count with their contents. */

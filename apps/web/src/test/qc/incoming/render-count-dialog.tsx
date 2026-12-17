@@ -66,13 +66,11 @@ export function pick(select: HTMLElement, option: string | RegExp) {
   fireEvent.click(screen.getByRole("option", { name: option }));
 }
 
-/** What QC does with a count that differs: the choice shows only then (final-decision BR4). */
-export const choose = (outcome: string | RegExp) => fireEvent.click(dialog().getByRole("radio", { name: outcome }));
-
 /** The visible text without the repeated spaces of the markup. */
 export const text = (node: Element | null) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
 /** The number under "Jumlah box dibuka", which QC cannot type (final-decision BR1). */
 export const openedBoxCount = () => text(within(dialog().getByRole("group", { name: "Jumlah box dibuka" })).getByRole("status"));
 export const dialogText = () => text(screen.getByRole("dialog"));
-export const breakdown = () => within(dialog().getByRole("table", { name: "Rincian hitungan" })).getAllByRole("row").slice(1)
-  .map((row) => within(row).getAllByRole("cell").map(text));
+/** "Jumlah box" and "Jumlah isi" of a column. */
+export const column = (name: "Good" | "Reject") => Array.from(dialog().getByRole("group", { name }).querySelectorAll("dd"), text);
+export const goodRows = () => within(dialog().getByRole("list", { name: "Rincian good" })).getAllByRole("listitem").map(text);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { countBoxText, countBreakdown, countLots, countResultText, isCountableLot, openedBoxFormula } from "@/features/qc/incoming/incoming-count-forms";
+import { countBoxText, countColumns, countLots, countResultText, isCountableLot, openedBoxFormula } from "@/features/qc/incoming/incoming-count-forms";
 import { formatSignedQuantity } from "@/lib/utils";
 import { incomingWith, wireCount, wireLot } from "./decision.fixtures";
 
@@ -33,22 +33,24 @@ describe("isCountableLot", () => {
   });
 });
 
-describe("countBreakdown", () => {
+describe("countColumns", () => {
   const found = (box_count: number, content_qty: number, effect_qty: number, is_remainder_box = false) => ({ box_count, content_qty, effect_qty, is_remainder_box });
 
-  test("lists the normal boxes, the boxes that change the quantity, and the box sisa once (BR4, BR5, BR18)", () => {
-    expect(countBreakdown([
+  test("a box that misses pcs is a reject box, and a weight within T is a normal box (BR4, BR18, final-decision BR2)", () => {
+    expect(countColumns([
       { box_content_qty: 25, normal_box_count: 18, remainder_qty: 10, findings: [found(1, 24.7, -0.3), found(1, 24.9, 0)] },
-      { box_content_qty: 50, normal_box_count: 0, remainder_qty: null, findings: [found(2, 48, -4)] },
-    ])).toEqual([
-      { kind: "Box sesuai", box_count: 18, content_qty: 25, quantity: 450 }, { kind: "Box tidak sesuai", box_count: 1, content_qty: 24.7, quantity: 24.7 },
-      { kind: "Box sisa", box_count: 1, content_qty: 10, quantity: 10 }, { kind: "Box tidak sesuai", box_count: 2, content_qty: 48, quantity: 96 },
-    ]);
+      { box_content_qty: 50, normal_box_count: 0, remainder_qty: null, findings: [found(2, 48, -4), found(1, 51, 1)] },
+    ], -3.3)).toEqual({
+      good_boxes: 20, reject_boxes: 3, box_difference_qty: 0, good_rows: [
+        { box_count: 18, content_qty: 25, quantity: 450 }, { box_count: 1, content_qty: 24.7, quantity: 24.7 }, { box_count: 1, content_qty: 10, quantity: 10 },
+        { box_count: 2, content_qty: 48, quantity: 96 }, { box_count: 1, content_qty: 51, quantity: 51 },
+      ],
+    });
   });
 
-  test("a box sisa with other contents replaces the expected one", () => {
-    expect(countBreakdown([{ box_content_qty: 25, normal_box_count: 19, remainder_qty: 15, findings: [found(1, 14, -1, true)] }]).map((row) => [row.kind, row.content_qty]))
-      .toEqual([["Box sesuai", 25], ["Box sisa", 14]]);
+  test("a box sisa with other contents replaces the expected one, and a missing box has its own difference", () => {
+    expect(countColumns([{ box_content_qty: 25, normal_box_count: 19, remainder_qty: 15, findings: [found(1, 14, -1, true)] }], -26))
+      .toMatchObject({ good_boxes: 19, reject_boxes: 1, box_difference_qty: -25, good_rows: [{ content_qty: 25 }, { content_qty: 14 }] });
   });
 });
 

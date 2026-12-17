@@ -7,7 +7,7 @@ vi.mock("@/features/qc/incoming/incoming-count.service", () => ({ count: vi.fn()
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
-import { breakdown, choose, click, countIncoming, countLot, dialog, dialogText, field, openCount, pick, text, type } from "./render-count-dialog";
+import { click, column, countIncoming, countLot, dialog, dialogText, field, goodRows, openCount, pick, text, type } from "./render-count-dialog";
 
 class ResizeObserverMock {
   observe() {}
@@ -40,7 +40,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
   it("shows one required field per opened box instead of the findings (AC17)", async () => {
     openCount(countIncoming([countLot("a", 500)], "KG"));
     expect(dialogText()).toContain("Isi jumlah box dulu untuk memasukkan berat.");
-    expect(dialog().queryByRole("button", { name: "Tambah Box" })).toBeNull();
+    expect(dialog().queryByRole("button", { name: "Tambah Reject" })).toBeNull();
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "20");
     expect(weightFields()).toHaveLength(6);
@@ -57,7 +57,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "20");
     expect(weightFields()).toHaveLength(0);
-    expect(dialog().getByRole("button", { name: "Tambah Box" })).toBeDefined();
+    expect(dialog().getByRole("button", { name: "Tambah Reject" })).toBeDefined();
   });
 
   it("keeps the typed weights when the number of opened boxes changes", () => {
@@ -78,9 +78,10 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     expect(dialogText()).toContain(result);
   });
 
-  it("shows a box outside T in 'Rincian hitungan', and a box within T as a normal box", () => {
+  it("shows a box outside T as a reject box, and a box within T as a normal box", () => {
     weigh(["24,70", "24,75", "25", "25", "25", "25"]);
-    expect(breakdown()).toEqual([["Box sesuai", "19", "25", "475 KG"], ["Box tidak sesuai", "1", "24,7", "24,7 KG"]]);
+    expect(goodRows()).toEqual(["19 box @ 25 KG = 475 KG", "1 box @ 24,7 KG = 24,7 KG"]);
+    expect(column("Reject")).toEqual(["1 box", "0,3 KG"]);
   });
 
   it("one box that holds only the remainder compares its weight with the box sisa (AC57)", async () => {
@@ -121,8 +122,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
 
   it("sends the weights of the opened boxes", async () => {
     weigh(sixWith("24,70"));
-    choose("Release");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     const item = count.mock.calls[0]?.[1].count_items[0];
     expect(item).toMatchObject({ opened_box_count: 6, weights: sixWith("24,70").map((weight) => ({ line_position: 1, weight_qty: Number(weight.replace(",", ".")) })) });
@@ -179,7 +179,7 @@ describe("'Jenis box' (A11)", () => {
     type("Isi per Box baris 3", "10");
     type("Jumlah Box Fisik baris 3", "1");
     click("Hapus baris isi 2");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(kind(2)?.getAttribute("aria-invalid")).toBe("true"));
     expect(count).not.toHaveBeenCalled();
 
@@ -187,8 +187,7 @@ describe("'Jenis box' (A11)", () => {
     type("Berat Bersih Box 2", "10");
     for (let place = 3; place <= 6; place++) type(`Berat Bersih Box ${place}`, "25");
     expect(dialogText()).toContain("Good 510 KG · Reject 90 KG");
-    choose("Release");
-    click("Simpan");
+    click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(count.mock.calls[0]?.[1].count_items[0]?.box_lines).toEqual([
       { box_content_qty: 25, box_count: 20, has_remainder_box: false }, { box_content_qty: 10, box_count: 1, has_remainder_box: false },
