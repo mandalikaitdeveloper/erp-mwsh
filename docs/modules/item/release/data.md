@@ -102,6 +102,19 @@ Validation, all before any write:
 | A legacy condition document not final | `Dokumen kondisi lama masih terbuka: <number>` |
 | A negative balance in the cutover month | `Saldo negatif: <SKU> <location> <condition>` |
 
+Blockers found by the development rehearsal (S12a T10; README BR3 via Q18). The dry run lists each; the mapping file
+resolves only the supplier lead time (`LEAD_TIME`); the user fixes the others in the old system:
+
+| Blocker | Rule it protects |
+|---|---|
+| `SUPPLIER_LEAD_TIME_INVALID` | CHECK `item_suppliers_lead_time_check` (NULL or at least 1; dev: 4 rows with 0) |
+| `ISSUANCE_QTY_FRACTIONAL` | FG issuance quantities are whole numbers |
+| `RECIPE_QTY_INVALID` | CHECK `production_recipe_lines_quantity_check` |
+| `STOCK_QTY_FRACTIONAL` | FG item stock is a whole number (a paired RM decimal balance) |
+| `STOCK_CONDITION_REFUSED` | Conditions the item ledger allows at the location (outlets) |
+| `ITEM_INCOMPLETE` | Items NOT NULL columns and CHECK `items_type_fields_check` (S12a T8) |
+| `KEY_COLLISION` | Mirror unique keys on `item_id` of the ADR 0029 tables (S12a T8) |
+
 ## 5. Frozen legacy tables (S12b, BR14, ASSUMPTION A3)
 
 These tables keep their rows and their Prisma models after S12b. No source file outside `apps/api/prisma/`, the

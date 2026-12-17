@@ -1,0 +1,93 @@
+/**
+ * Release gate tool (S12a, docs/modules/item/release/flow.md §4).
+ * Run by hand: `bun run --cwd apps/api item:gate -- export --side A|B --db <url> --api <base url> --token <file> --out <json>`.
+ * `export` reads the data groups of BR20 in one READ ONLY transaction and the forecast results through the API of the
+ * clone build. The only writes are the forecast runs that the API starts on the clone.
+ * Clone ports: `--api` must be `http://localhost:3101` (side A, `main` build) or `http://localhost:3102` (side B,
+ * `staging` build). `--db` must name database flamboyan_s12_gate_a or _b on host localhost or 127.0.0.1.
+ * Side A binds to database _a and port 3101, side B to database _b and port 3102; any other combination is refused.
+ * Any other port, host, or database is refused before the first request. A redirect from the API fails the export.
+ * `compare <a.json> <b.json> [--intended <file>]... [--mapping <csv>] --out <report.md>` writes the GAP report.
+ * Exit codes: 0 done (compare: no GAP), 1 refused, failed, or a GAP left, 2 bad command line.
+ */
+import { readFile, writeFile } from "node:fs/promises";
+import { GateRefusal, assertAllowedApi, assertAllowedDatabase, assertSideBinding } from "./allow-list.js";
+import { ArgsError, parseCompareArgs, parseExportArgs } from "./args.js";
+import { createGateApiClient, type FetchLike } from "./api-client.js";
+import { compareExports } from "./compare.js";
+import { renderGapReport } from "./gap-report.js";
+import { applyIntended, loadIntendedFiles } from "./intended.js";
+import { parseMappingFile } from "../item-migration/mapping-file.js";
+import { runDataExport, type DataExport } from "./export-data.js";
+import { exportResults, type ResultExport } from "./export-results.js";
+
+export type GateExport = { side: DataExport["side"]; data: DataExport["groups"]; paired_fg_skus?: string[]; results: ResultExport };
+
+/** Months of the forecast read: from the current month in Asia/Jakarta, horizon 4 (the default of the screens). */
+function currentPeriod(now: Date): { startMonth: number; startYear: number } {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "numeric" }).formatToParts(now);
+    const value = (type: string): number => Number(parts.find((part) => part.type === type)!.value);
+    return { startMonth: value("month"), startYear: value("year") };
+}
+
+/** SKU rows of the mapping file as a side A → side B rename map (ID5). A refused row stops the compare. */
+async function readSkuMap(mappingPath: string | null): Promise<Map<string, string>> {
+    const skuMap = new Map<string, string>();
+    if (mappingPath === null) return skuMap;
+    const parsed = parseMappingFile(Buffer.from(await readFile(mappingPath)));
+    if (parsed.refusals.length > 0) throw new ArgsError(`Berkas mapping ditolak di baris ${parsed.refusals[0]!.line}: ${parsed.refusals[0]!.reason}`);
+    for (const row of parsed.rows) if (row.kind === "SKU") skuMap.set(row.source_code, row.value);
+    return skuMap;
+}
+
+/** `compare`: reads two exports, writes the GAP report, exits 1 when a GAP is left (BR20, BR21). */
+async function runCompare(argv: readonly string[]): Promise<number> {
+    const args = parseCompareArgs(argv);
+    const a = JSON.parse(await readFile(args.aPath, "utf8")) as GateExport;
+    const b = JSON.parse(await readFile(args.bPath, "utf8")) as GateExport;
+    if (a.side !== "A" || b.side !== "B") throw new ArgsError("Argumen pertama harus ekspor sisi A, argumen kedua ekspor sisi B");
+    const intended = await loadIntendedFiles(args.intendedPaths);
+    const skuMap = await readSkuMap(args.mappingPath);
+    // The paired FG SKUs are side A SKUs; a GAP carries the side B SKU, so they pass the mapping too.
+    const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => skuMap.get(sku) ?? sku));
+    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMap }), intended, { pairedFgSkus });
+    await writeFile(args.outPath, renderGapReport({ gaps, applied }));
+    console.log(`Laporan GAP: ${gaps.length} GAP, ${args.outPath}`);
+    return gaps.length === 0 ? 0 : 1;
+}
+
+export async function main(argv: readonly string[], options: { fetch?: FetchLike; now?: Date } = {}): Promise<number> {
+    try {
+        if (argv[0] === "compare") return await runCompare(argv);
+        if (argv[0] !== "export") throw new ArgsError("Perintah yang ada: export, compare. Port API clone: 3101 (sisi A, build main) dan 3102 (sisi B, build staging)");
+        const args = parseExportArgs(argv);
+        // AB6: both refusals run before the database or the API is touched.
+        assertAllowedDatabase(args.databaseUrl);
+        assertAllowedApi(args.apiBaseUrl);
+        assertSideBinding(args.side, args.databaseUrl, args.apiBaseUrl);
+        const token = (await readFile(args.tokenPath, "utf8")).trim();
+        const client = createGateApiClient({ baseUrl: args.apiBaseUrl, token, ...(options.fetch ? { fetch: options.fetch } : {}) });
+
+        const data = await runDataExport(args.databaseUrl, args.side);
+        const results = await exportResults(client, { ...currentPeriod(options.now ?? new Date()), horizon: 4 });
+        const output: GateExport = { side: args.side, data: data.groups, paired_fg_skus: data.paired_fg_skus, results };
+        await writeFile(args.outPath, `${JSON.stringify(output, null, 2)}\n`);
+        console.log(`Export sisi ${args.side} selesai: ${args.outPath}`);
+        return 0;
+    } catch (error) {
+        if (error instanceof ArgsError) {
+            console.error(error.message);
+            return 2;
+        }
+        if (error instanceof GateRefusal) {
+            console.error(`Ditolak: ${error.message}`);
+            return 1;
+        }
+        console.error(`Gagal: ${error instanceof Error ? error.message : "kesalahan tidak dikenal"}`);
+        return 1;
+    }
+}
+
+if (import.meta.main) {
+    process.exit(await main(process.argv.slice(2)));
+}
