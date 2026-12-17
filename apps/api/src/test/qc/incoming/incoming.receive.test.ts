@@ -72,6 +72,8 @@ describe("QC receive with the boxes of the Packing List (final-decision BR22)", 
         const ctx = await seedQcContext({ ordered: [60] });
         const incoming = await arrival(ctx, [60]);
         await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60, boxes: [[3, 19]] }]), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        // Contents with three decimals would be stored rounded, so another total than the lot.
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60, boxes: [[3, 19.001]] }]), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422 });
         expect(await prisma.qCLot.count({ where: { incoming: { slug: incoming.slug } } })).toBe(0);
     });
 });

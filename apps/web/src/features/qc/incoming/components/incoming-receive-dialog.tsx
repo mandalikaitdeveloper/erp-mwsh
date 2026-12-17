@@ -82,7 +82,7 @@ const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
 // The values a pending receive was sent with. A dialog that opens on an uncertain attempt shows them read-only (FS12-1).
 // An item the attempt did not change shows its stored destination.
 const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO): Values => {
-  // An item that did not arrive keeps an empty row, so QC can still fill it after a refused attempt.
+  // An item that the attempt did not name gets an empty row and no mark: it can be newer than the attempt, so QC decides after a refusal.
   const missing = (incoming.items ?? []).map((item) => item.po_item_slug).filter((slug) => !payload.items.some((row) => row.po_item_slug === slug));
   return {
     received_on: payload.received_on,
@@ -93,7 +93,7 @@ const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO)
       supplier_batch: item.supplier_batch ?? "",
       over_receipt_reason: item.over_receipt_reason ?? "",
     })), ...missing.map(blankReceiveRow)],
-    absent: Object.fromEntries(missing.map((slug) => [slug, true])),
+    absent: {},
     sj_number: payload.sj_number ?? "",
     sj_date: payload.sj_date ?? "",
     sj_files: [...(payload.sj_files ?? [])],
@@ -175,7 +175,15 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     if (!open || receive.attempt) return;
     const present = form.getValues("rows");
     const next = syncReceiveRows(present, itemSlugs ? itemSlugs.split("\n") : []);
-    if (next.length !== present.length || next.some((row, index) => row !== present[index])) rows.replace(next);
+    if (next.length === present.length && next.every((row, index) => row === present[index])) return;
+    rows.replace(next);
+    // The errors are kept by row number, and the numbers changed. The next save names them again.
+    form.clearErrors("rows");
+    const stored = storedDestinations(items);
+    for (const { po_item_slug: slug } of next.filter((row) => !present.includes(row))) {
+      form.setValue(`destinations.${slug}`, stored[slug] ?? "");
+      form.setValue(`absent.${slug}`, false);
+    }
   }, [open, receive.attempt, itemSlugs, form, rows.replace]);
 
   // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) unlocks the form.

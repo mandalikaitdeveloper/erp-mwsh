@@ -87,6 +87,7 @@ One session writes every track in order, on one branch. No parallel writer.
 | integration | – | claude:opus-5-5 | 64817dc5e → 7e9a651c3 | merge of `main`; three gates, full API suite, `check:security`, `check:positions`, `check:plan-gate`, `check:golden`, parity | 0 | 10502 pass; L537 of this branch is now L572 (L118) |
 | build | T13, T14 | claude:opus-5-5 | 85a5a2dd0 → c1086261e | three gates, QC tests, full API suite, `test:ui` | 0 | 10503 API tests pass |
 | CODE review | r5 | codex:gpt-6.3-astra | c1086261e | delta of T13 and T14, and the fix of r4 | – | REVISE, 4 findings; all fixed, [r5](../reviews/2026-12-17-qc-final-decision-code-r5.md) |
+| CODE review | r6 | codex:gpt-6.3-astra | 17bf11441 | the fixes of r5 | – | REVISE, 4 findings; all fixed, [r6](../reviews/2026-12-17-qc-final-decision-code-r6.md) |
 
 The reviewer question, the doc review, and the browser question were covered by the waiver of the user. The final report names them.
 Lessons: L570, L571.

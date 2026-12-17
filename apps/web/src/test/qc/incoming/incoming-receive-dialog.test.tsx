@@ -27,7 +27,7 @@ const DESTINATIONS = [
 ];
 
 import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incoming-receive-dialog";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 // The page owns the receive attempt (FS12-1): the host holds the slot and the real hook, as the incoming page does.
 function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingDTO; onOpenChange: (open: boolean) => void }): ReactNode {
@@ -572,5 +572,42 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     submit();
     await waitFor(() => expect(dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan A" }).getAttribute("aria-invalid")).toBe("true"));
     expect(receiveMock).not.toHaveBeenCalled();
+  });
+
+  it("an item that arrived during an uncertain attempt is not marked as absent by itself", () => {
+    const { wrapper } = setupQueryClient();
+    const payload = { expected_version: 1, expected_po_version: 1, received_on: "2026-12-10", sj_number: "SJ-01", sj_date: "2026-12-08", sj_files: [],
+      items: [{ po_item_slug: "po-item-a", received_qty: 3100, packing_lines: [{ box_count: 31, box_content_qty: 100 }] }] };
+    const idle = { isSaving: false, canResend: true, firstSendFailure: null, postReplayRejection: null, acknowledge: () => true, submit: vi.fn(), resend: vi.fn() };
+    const show = (state: object) => <IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={boxed()} reload={async () => true}
+      receive={{ ...idle, ...state } as unknown as ComponentProps<typeof IncomingReceiveDialog>["receive"]} />;
+    const view = render(show({ status: "uncertain", attempt: { key: "k", payload } }), { wrapper });
+    view.rerender(show({ status: "idle", attempt: null }));
+    expect((dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan A" }) as HTMLInputElement).value).toBe("31");
+    expect(itemOf("Bahan B").getByRole("checkbox", { name: "Item ini tidak datang" }).getAttribute("aria-checked")).toBe("false");
+    expect(itemOf("Bahan B").getByRole("spinbutton", { name: /Jumlah Box/ })).toBeDefined();
+  });
+
+  it("a removed item takes its errors with it", async () => {
+    const { wrapper } = setupQueryClient();
+    const view = render(<ReceiveHost incoming={boxed()} onOpenChange={vi.fn()} />, { wrapper });
+    fireEvent.change(itemOf("Bahan B").getByRole("spinbutton", { name: /Jumlah Box/ }), { target: { value: "5" } });
+    fireEvent.change(itemOf("Bahan B").getByRole("spinbutton", { name: /Isi per Box/ }), { target: { value: "10" } });
+    submit();
+    await itemOf("Bahan A").findByText("Jumlah box wajib diisi");
+    view.rerender(<ReceiveHost incoming={{ ...boxed(), items: boxed().items!.slice(1) }} onOpenChange={vi.fn()} />);
+    expect(dialog().queryByText("Jumlah box wajib diisi")).toBeNull();
+    expect((itemOf("Bahan B").getByRole("spinbutton", { name: /Jumlah Box/ }) as HTMLInputElement).value).toBe("5");
+  });
+
+  it("an item that comes back starts with its present destination", async () => {
+    const { wrapper } = setupQueryClient();
+    receiveMock.mockResolvedValue(boxed());
+    const direct = (warehouse: string | null) => ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), coverage_rule: "DIRECT", items: [directItem,
+      ...(warehouse ? [{ ...directItem, slug: "item-b", po_item_slug: "po-item-b", rm: { ...item.rm, slug: "rm-b", name: "Bahan B" }, destination_warehouse: { slug: warehouse, name: warehouse, kind: "RM" } }] : [])] });
+    const view = render(<ReceiveHost incoming={direct("gudang-rm-a")} onOpenChange={vi.fn()} />, { wrapper });
+    view.rerender(<ReceiveHost incoming={direct(null)} onOpenChange={vi.fn()} />);
+    view.rerender(<ReceiveHost incoming={direct("gudang-rm-b")} onOpenChange={vi.fn()} />);
+    expect((await destinationSelect("Tujuan Bahan B")).value).toBe("gudang-rm-b");
   });
 });

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import prisma from "../../../../config/prisma.js";
-import { matchesPackingTotal, QC_PACKING_TOTAL_MESSAGE, type QCPackingLineDTO } from "./incoming.schema.js";
+import { matchesPackingTotal, QC_PACKING_TOTAL_MESSAGE, QCPackingLineSchema, type QCPackingLineDTO } from "./incoming.schema.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { loadPurchaseOrderCoverageStatus, nextPurchaseReceiptNumber } from "../../purchase/internal/purchase.coverage.shared.js";
@@ -117,7 +117,7 @@ async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void
  */
 export const receive = async (slug: string, data: ReceiveIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     // api.md → Receive request, steps 1–7: counts and sizes, grants, read and hash, replay, store, transaction, discard.
-    const wrongTotal = data.items.findIndex((item) => !matchesPackingTotal(item));
+    const wrongTotal = data.items.findIndex((item) => item.packing_lines?.some((line) => !QCPackingLineSchema.safeParse(line).success) || !matchesPackingTotal(item));
     if (wrongTotal >= 0) throw new ValidationError(QC_PACKING_TOTAL_MESSAGE, [{ path: ["items", wrongTotal, "packing_lines"], message: QC_PACKING_TOTAL_MESSAGE }]);
     const sjFiles = checkReceiveSjFiles(data.sj_files ?? []);
     const identity = await findIncomingIdentity(prisma, slug);
