@@ -276,6 +276,12 @@ describe("Migration: forecast item key refusals (BR4, BR6)", () => {
     }
     expect(RESTRICT_SQLSTATES).toContain(refusedWith ?? null);
     expect(violated).toMatch(/_item_id_item_type_fkey$/);
+    const rule = await client.query<{ confdeltype: string }>(
+      `SELECT c.confdeltype FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+       WHERE n.nspname = $1 AND c.conname = $2 AND c.contype = 'f'`,
+      [schemaName, violated],
+    );
+    expect(rule.rows.map((row) => row.confdeltype)).toEqual(["r"]);
   });
 });
 

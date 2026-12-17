@@ -266,7 +266,8 @@ describe("BR21: the PO remark table", () => {
     expect(RESTRICT_SQLSTATES).toContain(refused?.code ?? null);
     expect(refused?.constraint).toBe("purchase_tracking_po_remarks_po_id_fkey");
     const rule = await client.query<{ confdeltype: string }>(
-      `SELECT confdeltype FROM pg_constraint WHERE conname = 'purchase_tracking_po_remarks_po_id_fkey' AND contype = 'f'`,
+      `SELECT confdeltype FROM pg_constraint
+       WHERE conrelid = 'purchase_tracking_po_remarks'::regclass AND conname = 'purchase_tracking_po_remarks_po_id_fkey' AND contype = 'f'`,
     );
     expect(rule.rows.map((row) => row.confdeltype)).toEqual(["r"]);
   });
