@@ -1,4 +1,6 @@
+import { useState, type ComponentProps } from "react";
 import type { UseFormReturn } from "react-hook-form";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
@@ -25,6 +27,7 @@ export function ReceiveDocuments({ form, stored, storedSjDate, locked, onPreview
   const sjFiles = form.watch("sj_files");
   const packingListFiles = form.watch("packing_list_files");
   const packingLists = stored.filter((attachment) => attachment.document_type === "PACKING_LIST");
+  const others = stored.filter((attachment) => attachment.document_type !== "PACKING_LIST");
   const change = (field: FileField) => (files: QCFileSelection[]) => {
     form.setValue(field, files);
     form.clearErrors(field);
@@ -34,8 +37,8 @@ export function ReceiveDocuments({ form, stored, storedSjDate, locked, onPreview
       <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
         <legend className="px-1 text-sm font-bold text-foreground">Packing List</legend>
         <StoredDocuments title="Packing List tersimpan" documents={packingLists} onPreview={onPreview} />
-        <ArrivalFileAreaField area="packing_list" title="Tambah file Packing List" files={packingListFiles} otherFiles={sjFiles} onChange={change("packing_list_files")}
-          hint={packingLists.length > 0 ? "Opsional: file Packing List sudah ada" : "Wajib: belum ada file Packing List"}
+        <UploadArea stored={packingLists.length > 0} area="packing_list" title="Tambah file Packing List" files={packingListFiles} otherFiles={sjFiles} onChange={change("packing_list_files")}
+          hint={packingLists.length > 0 ? "Halaman atau file lain" : "Wajib: belum ada file Packing List"}
           error={errors.packing_list_files?.message} disabled={locked} />
       </fieldset>
       <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
@@ -45,11 +48,22 @@ export function ReceiveDocuments({ form, stored, storedSjDate, locked, onPreview
           <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" error={errors.sj_date}
             clearable={!storedSjDate} onClear={() => { form.setValue("sj_date", ""); form.clearErrors("sj_date"); }} />
         </div>
-        <StoredDocuments title="Dokumen tersimpan" documents={stored.filter((attachment) => attachment.document_type !== "PACKING_LIST")} onPreview={onPreview} />
-        <ArrivalFileAreaField area="sj" title="Tambah file Surat Jalan" hint="PDF atau foto, kalau ada" files={sjFiles} otherFiles={packingListFiles}
+        <StoredDocuments title="Dokumen tersimpan" documents={others} onPreview={onPreview} />
+        <UploadArea stored={others.some((attachment) => attachment.document_type === "SURAT_JALAN")} area="sj" title="Tambah file Surat Jalan" hint="PDF atau foto, kalau ada" files={sjFiles} otherFiles={packingListFiles}
           onChange={change("sj_files")} error={errors.sj_files?.message} disabled={locked} />
       </fieldset>
     </>
+  );
+}
+
+/** With a stored file there is nothing to upload, so the area waits behind a button. A chosen file or an error keeps it open. */
+function UploadArea({ stored, ...area }: ComponentProps<typeof ArrivalFileAreaField> & { stored: boolean }) {
+  const [opened, setOpened] = useState(false);
+  if (!stored || opened || area.files.length > 0 || area.error) return <ArrivalFileAreaField {...area} />;
+  return (
+    <Button type="button" variant="ghost" size="sm" className="w-fit px-2 max-sm:h-11" disabled={area.disabled} onClick={() => setOpened(true)}>
+      <Plus className="mr-1.5 size-3.5" aria-hidden /> {area.title}
+    </Button>
   );
 }
 

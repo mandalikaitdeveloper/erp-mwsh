@@ -238,7 +238,10 @@ describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
 
     expect(dialog().getByText("Packing List tersimpan")).toBeDefined();
     expect(within(dialog().getByRole("group", { name: "Packing List" })).getByText("att-pl.pdf")).toBeDefined();
-    expect(dialog().getByText("Opsional: file Packing List sudah ada")).toBeDefined();
+    // The file is there, so its upload area opens only on request.
+    expect(dialog().queryByRole("group", { name: "Tambah file Packing List" })).toBeNull();
+    fireEvent.click(dialog().getByRole("button", { name: "Tambah file Packing List" }));
+    expect(dialog().getByRole("group", { name: "Tambah file Packing List" })).toBeDefined();
     const sj = within(dialog().getByRole("group", { name: "Surat Jalan (opsional)" }));
     expect((sj.getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("");
     expect((sj.getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("");
@@ -295,7 +298,7 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
     expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("2026-12-08");
     expect(dialog().getByText("Dokumen tersimpan")).toBeDefined();
     expect(dialog().getByText("sj-0123.pdf")).toBeDefined();
-    expect(dialog().getByText("Opsional: file Packing List sudah ada")).toBeDefined();
+    expect(dialog().queryByRole("group", { name: /^Tambah file/ })).toBeNull();
 
     submit();
 
