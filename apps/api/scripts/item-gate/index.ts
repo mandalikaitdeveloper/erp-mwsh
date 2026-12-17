@@ -16,7 +16,7 @@ import { ArgsError, parseCompareArgs, parseExportArgs } from "./args.js";
 import { createGateApiClient, type FetchLike } from "./api-client.js";
 import { compareExports } from "./compare.js";
 import { renderGapReport } from "./gap-report.js";
-import { applyIntended, loadIntendedFiles } from "./intended.js";
+import { applyIntended, loadIntendedFiles, selfLineContributions } from "./intended.js";
 import { parseMappingFile } from "../item-migration/mapping-file.js";
 import { runDataExport, type DataExport } from "./export-data.js";
 import { exportResults, type ResultExport } from "./export-results.js";
@@ -51,7 +51,8 @@ async function runCompare(argv: readonly string[]): Promise<number> {
     // The paired FG SKUs are side A SKUs; a GAP carries the side B SKU, so they pass the mapping too.
     const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => skuMap.get(sku) ?? sku));
     const countFgStockSkus = new Set((a.count_fg_stock_skus ?? []).map((sku) => skuMap.get(sku) ?? sku));
-    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMap }), intended, { pairedFgSkus, countFgStockSkus });
+    const selfLineContribution = selfLineContributions(a, skuMap);
+    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMap }), intended, { pairedFgSkus, countFgStockSkus, selfLineContribution });
     await writeFile(args.outPath, renderGapReport({ gaps, applied }));
     console.log(`Laporan GAP: ${gaps.length} GAP, ${args.outPath}`);
     return gaps.length === 0 ? 0 : 1;

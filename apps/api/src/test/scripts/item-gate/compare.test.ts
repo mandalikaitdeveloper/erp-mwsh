@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArgsError, parseCompareArgs } from "../../../../scripts/item-gate/args.js";
 import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
-import { applyIntended, loadIntendedFiles, parseIntended } from "../../../../scripts/item-gate/intended.js";
+import { applyIntended, loadIntendedFiles, parseIntended, selfLineContributions } from "../../../../scripts/item-gate/intended.js";
 import { renderGapReport } from "../../../../scripts/item-gate/gap-report.js";
 import { main, type GateExport } from "../../../../scripts/item-gate/index.js";
 import { DATA_GROUPS, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
@@ -209,16 +209,83 @@ describe("intended differences", () => {
         expect(applyIntended([totalNeed], intended, { countFgStockSkus: new Set(["GOR-30"]) }).gaps).toEqual([totalNeed]);
     });
 
+    // GOR-30 has a self line worth 3 in 2027-01 and 2 in 2027-02 (total 5); GOR-50 is paired but has no self line.
+    const selfContext = {
+        pairedFgSkus: new Set(["GOR-30", "GOR-50"]),
+        selfLineContribution: new Map([["GOR-30", new Map([["2027-01", 3], ["2027-02", 2], ["total", 5]])]]),
+    };
+    const bomGap = (sku: string, a: string, b: string, period: string | null = "2027-01"): Gap =>
+        gap({ group: "bom_need", sku, period, key: period === null ? "total" : "", field: period === null ? "total_need" : "effective_need", a, b });
+
+    test("ID6-BOM (a): a paired SKU whose BOM need differs by exactly its self-line contribution is removed", async () => {
+        const intended = await loadIntendedFiles([]);
+
+        expect(applyIntended([bomGap("GOR-30", "10", "7"), bomGap("GOR-30", "12", "10", "2027-02"), bomGap("GOR-30", "30", "25", null)], intended, selfContext).gaps).toEqual([]);
+    });
+
+    test("ID6-BOM (b): an extra difference from another recipe stays a GAP", async () => {
+        const intended = await loadIntendedFiles([]);
+        const extra = bomGap("GOR-30", "11", "7");
+        const wrongSign = bomGap("GOR-30", "7", "10");
+
+        expect(applyIntended([extra, wrongSign, bomGap("GOR-30", "31", "25", null)], intended, selfContext).gaps).toEqual([extra, wrongSign, bomGap("GOR-30", "31", "25", null)]);
+    });
+
+    test("ID6-BOM (c): a paired SKU without a self line stays a GAP for any BOM need difference, and so does a missing month", async () => {
+        const intended = await loadIntendedFiles([]);
+        const noSelfLine = bomGap("GOR-50", "3", "0");
+        const otherMonth = bomGap("GOR-30", "3", "0", "2027-03");
+        const missingRow = gap({ group: "bom_need", sku: "GOR-30", period: "2027-01", kind: "missing_in_b", field: "(row)", a: "effective_need=3", b: null });
+
+        expect(applyIntended([noSelfLine, otherMonth, missingRow], intended, selfContext).gaps).toEqual([noSelfLine, otherMonth, missingRow]);
+        // Without the contribution map in the context, nothing is removed.
+        expect(applyIntended([bomGap("GOR-30", "10", "7")], intended, { pairedFgSkus: new Set(["GOR-30"]) }).gaps).toHaveLength(1);
+    });
+
+    test("selfLineContributions: quantity of the self lines times the side A FG Forecast, per SKU and month, mapped to side B SKUs", () => {
+        const selfLine = (sku: string, quantity: string): DataRow => ({ sku, component_sku: sku, quantity, use_size_calc: false });
+        const a = makeExport("A", { recipe_lines: [selfLine("OLD-30", "0.500000"), { ...ROWS.recipe_lines, sku: "OLD-30" }, selfLine("GOR-70", "1.000000")] }, {
+            fg: [{ sku: "OLD-30", monthly: [...fgResult("OLD-30", 10, 1).monthly, ...fgResult("OLD-30", 10, 2).monthly] }, fgResult("GOR-70", 4, 1), fgResult("GOR-90", 8, 1)],
+        });
+
+        const map = selfLineContributions(a, new Map([["OLD-30", "NEW-30"]]));
+
+        expect(map.get("NEW-30")).toEqual(new Map([["2027-01", 5], ["2027-02", 5], ["total", 10]]));
+        expect(map.get("GOR-70")).toEqual(new Map([["2027-01", 4], ["total", 4]]));
+        expect(map.has("GOR-90")).toBe(false);
+        expect(map.has("OLD-30")).toBe(false);
+    });
+
     test("ID6: the dropped self line and the BOM need of a paired FG are removed, the same on an unpaired FG stay GAPs", async () => {
         const intended = await loadIntendedFiles([]);
         const selfLine = (sku: string): Gap => gap({ group: "recipe_lines", kind: "missing_in_b", sku, key: `component_sku=${sku}`, field: "(row)", a: `component_sku=${sku}`, b: null });
         const bom = (sku: string): Gap => gap({ group: "bom_need", sku, period: "2027-01", field: "effective_need", a: "3", b: "0" });
 
-        expect(applyIntended([selfLine("GOR-30"), bom("GOR-30")], intended, pairedContext).gaps).toEqual([]);
+        expect(applyIntended([selfLine("GOR-30"), bom("GOR-30")], intended, selfContext).gaps).toEqual([]);
         expect(applyIntended([selfLine("GOR-50"), bom("GOR-50")], intended, pairedContext).gaps).toEqual([selfLine("GOR-50"), bom("GOR-50")]);
         // A paired FG keeps its real recipe lines: a missing non-self line is still a GAP.
         const other = gap({ group: "recipe_lines", kind: "missing_in_b", sku: "GOR-30", key: "component_sku=RM-001", field: "(row)", a: "component_sku=RM-001", b: null });
         expect(applyIntended([other], intended, pairedContext).gaps).toEqual([other]);
+    });
+
+    test("the compare command removes the BOM need difference of a self line and keeps the one of a paired FG without a self line", async () => {
+        const dir = await mkdtemp(join(tmpdir(), "item-gate-bom-"));
+        const selfLine: DataRow = { sku: "GOR-30", component_sku: "GOR-30", quantity: "1.000000", use_size_calc: false };
+        const a = {
+            ...makeExport("A", { recipe_lines: [selfLine] }, { fg: [fgResult("GOR-30", 3)], rm: [rmResult("GOR-30", 3, 0), rmResult("GOR-50", 3, 0)] }),
+            paired_fg_skus: ["GOR-30", "GOR-50"],
+        };
+        const b = makeExport("B", {}, { rm: [rmResult("GOR-30", 0, 0), rmResult("GOR-50", 0, 0)] });
+        await writeFile(join(dir, "a.json"), JSON.stringify(a));
+        await writeFile(join(dir, "b.json"), JSON.stringify(b));
+
+        const code = await main(["compare", join(dir, "a.json"), join(dir, "b.json"), "--out", join(dir, "report.md")]);
+
+        const rows = (await readFile(join(dir, "report.md"), "utf8")).split("\n").filter((line) => line.startsWith("| GAP-"));
+        expect(code).toBe(1);
+        expect(rows.filter((line) => line.includes("GOR-30"))).toHaveLength(1);
+        expect(rows.filter((line) => line.includes("GOR-30"))[0]).toContain("fg_forecast");
+        expect(rows.filter((line) => line.includes("GOR-50") && line.includes("bom_need"))).toHaveLength(2);
     });
 
     test("the compare command reads count_fg_stock_skus of side A and removes only the flagged FG recommendation difference", async () => {
