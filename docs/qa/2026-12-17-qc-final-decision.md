@@ -2,7 +2,7 @@
 
 Date: 2026-12-17 · Branch: `feature/qc-receiving-final-decision` · Plan: [2026-12-17-qc-final-decision](../plans/2026-12-17-qc-final-decision.md)
 Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
-Head commit: `821ccdbcb` · Team mode: team · QA holder: kujangga
+Head commit: `1dee76e69` · Team mode: team · QA holder: kujangga
 Result: PENDING (the QA holder signs) · Sign-off: pending
 
 Scope: BR1–BR25, AC1–AC34, AB1–AB11.
@@ -20,13 +20,13 @@ Scope: BR1–BR25, AC1–AC34, AB1–AB11.
 | Check | Result |
 |---|---|
 | API gate (conventions, arch, typecheck) | exit 0 |
-| full API suite, parallel | 10502 pass, 0 fail |
-| `@erp/shared` gate | exit 0, 2597 pass |
-| web gate, on `6c57fd352` (no web change after it) | exit 0, 5066 logic tests pass |
-| web `test:ui`, on `6c57fd352` | 4505 pass |
-| web `build`, on `6c57fd352` | exit 0 |
+| full API suite, parallel, on `1dee76e69` | 10502 pass, 0 fail |
+| `@erp/shared` gate | exit 0, 2615 pass |
+| web gate, on `1dee76e69` | exit 0, 5067 logic tests pass |
+| web `test:ui`, on `1dee76e69` | 4518 pass |
+| web `build`, on `1dee76e69` | exit 0 |
 | `check-parity --strict` | 0 error, 0 warn |
-| `test:migration` on PostgreSQL 17, before the review fixes (no migration changed after it) | 660 pass, 1 fail (Q4) |
+| `test:migration` on PostgreSQL 17, on `1dee76e69` | 662 pass, 1 fail (Q4) |
 | `postman:validate` | valid |
 
 ## Black box
@@ -105,7 +105,8 @@ Scope: BR1–BR25, AC1–AC34, AB1–AB11.
 
 CODE review (another model family): [r1](../reviews/2026-12-17-qc-final-decision-code-r1.md) approved five slices,
 [r2](../reviews/2026-12-17-qc-final-decision-code-r2.md) and [r3](../reviews/2026-12-17-qc-final-decision-code-r3.md) asked for fixes, and
-[r4](../reviews/2026-12-17-qc-final-decision-code-r4.md) left one medium finding. It is fixed with a test, but no other model read that fix.
+[r4](../reviews/2026-12-17-qc-final-decision-code-r4.md) left one medium finding. It is fixed with a test.
+[r5](../reviews/2026-12-17-qc-final-decision-code-r5.md) to [r9](../reviews/2026-12-17-qc-final-decision-code-r9.md) read the later changes. No other model read the last fix, which is F1 of r9.
 
 ## Findings
 

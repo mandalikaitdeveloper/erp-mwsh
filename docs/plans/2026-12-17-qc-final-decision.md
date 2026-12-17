@@ -94,6 +94,12 @@ One session writes every track in order, on one branch. No parallel writer.
 | CODE review | r6 | codex:gpt-6.3-astra | 17bf11441 | the fixes of r5 | – | REVISE, 4 findings; all fixed, [r6](../reviews/2026-12-17-qc-final-decision-code-r6.md) |
 | CODE review | r7 | codex:gpt-6.3-astra | 79320e730 | the fixes of r6 | – | REVISE, 2 findings; both fixed, not read again, [r7](../reviews/2026-12-17-qc-final-decision-code-r7.md) |
 | verify | T13–T15 | claude:opus-5-5 | 79320e730 | full API suite, `test:ui`, `check:security`, parity | 0 | 10504 and 4520 pass; the web fix of r7 came after it |
+| build | T16, T17, T18 | claude:opus-5-5 | eb8c57826 → 1d83ba8ea | QC tests, full API suite, `postman:validate` | 0 | one shared test still refused an empty SJ number; fixed in ca4d8ff82 |
+| CODE review | r8 | codex:gpt-6.3-astra | 1d83ba8ea | the fixes of r7, T16, T17 | – | REVISE, 10 findings; 5 fixed, 5 rejected with a reason, [r8](../reviews/2026-12-17-qc-final-decision-code-r8.md) |
+| build | T19 | claude:opus-5-5 | 1d83ba8ea → ca4d8ff82 | QC UI tests | 0 | the SPK is gone |
+| CODE review | r9 | codex:gpt-6.3-astra | ca4d8ff82 | the fixes of r8, T19 | – | REVISE, 3 findings; 1 fixed and not read again, 2 rejected, [r9](../reviews/2026-12-17-qc-final-decision-code-r9.md) |
+| verify | T16–T19 | claude:opus-5-5 | 1dee76e69 | three gates, full API suite, `test:ui`, `build`, `check:security`, parity, golden, positions | 0 | 10502 and 4518 pass |
+| verify | T16 | claude:opus-5-5 | 1dee76e69 | `test:migration` on PostgreSQL 17 | 1 | 662 pass, 1 known fail (QA Q4); no lesson |
 
 The reviewer question, the doc review, and the browser question were covered by the waiver of the user. The final report names them.
 Lessons: L570, L571.
