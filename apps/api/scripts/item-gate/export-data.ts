@@ -43,52 +43,59 @@ const OPEN_PO = Prisma.sql`po.status::text IN ('ORDERED', 'PARTIALLY_RECEIVED')`
 const sideA: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
     master: (db) => db.$queryRaw<DataRow[]>`
         SELECT fg.code AS sku, 'FG' AS type, fg.name, c.name AS category, u.name AS unit, fg.status::text AS status,
-               fg.gender::text AS gender, s.size AS size, NULL::text AS min_stock, fg.is_others, (fg.deleted_at IS NOT NULL) AS deleted
+               fg.gender::text AS gender, s.size AS size, NULL::text AS min_stock, fg.is_others, (fg.deleted_at IS NOT NULL) AS deleted,
+               'FG' AS src_type, NULL::text AS src_id
         FROM finish_goods fg
         LEFT JOIN finish_good_categories c ON c.id = fg.category_id
         LEFT JOIN units u ON u.id = fg.unit_id
         LEFT JOIN finish_good_sizes s ON s.id = fg.size_id
         UNION ALL
         SELECT rm.barcode, 'RM', rm.name, c.name, u.name, 'ACTIVE', NULL::text, NULL::int, rm.min_stock::numeric(18,2)::text,
-               rm.is_others, (rm.deleted_at IS NOT NULL)
+               rm.is_others, (rm.deleted_at IS NOT NULL), 'RM', rm.id::text
         FROM raw_materials rm
         LEFT JOIN raw_mat_categories c ON c.id = rm.raw_mat_categories_id
         LEFT JOIN units u ON u.id = rm.unit_id
         WHERE rm.paired_fg_id IS NULL AND rm.barcode IS NOT NULL`,
     stock: (db) => db.$queryRaw<DataRow[]>`
-        SELECT sku, location_id, condition, SUM(qty)::numeric(18,2)::text AS qty FROM (
-            SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS condition, s.qty::numeric AS qty
+        SELECT sku, location_id, condition, SUM(qty)::numeric(18,2)::text AS qty, src_type, src_id FROM (
+            SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS condition, s.qty::numeric AS qty,
+                   'FG' AS src_type, NULL::text AS src_id
             FROM fg_stocks s JOIN finish_goods fg ON fg.id = s.fg_id
             WHERE s.period_month = ${MONTH_START}
             UNION ALL
-            SELECT COALESCE(pfg.code, rm.barcode), s.location_id, s.stock_condition::text, s.qty
+            SELECT COALESCE(pfg.code, rm.barcode), s.location_id, s.stock_condition::text, s.qty,
+                   CASE WHEN pfg.id IS NULL THEN 'RM' ELSE 'FG' END, CASE WHEN pfg.id IS NULL THEN rm.id::text END
             FROM rm_stocks s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
             WHERE s.period_month = ${MONTH_START}
         ) legacy
         WHERE sku IS NOT NULL
-        GROUP BY sku, location_id, condition
+        GROUP BY sku, location_id, condition, src_type, src_id
         HAVING SUM(qty) <> 0`,
     issuance: (db) => db.$queryRaw<DataRow[]>`
-        SELECT sku, channel, year, month, SUM(qty)::numeric(18,2)::text AS qty FROM (
-            SELECT fg.code AS sku, ic.code AS channel, f.year::int AS year, f.month::int AS month, f.qty::numeric AS qty
+        SELECT sku, channel, year, month, SUM(qty)::numeric(18,2)::text AS qty, src_type, src_id FROM (
+            SELECT fg.code AS sku, ic.code AS channel, f.year::int AS year, f.month::int AS month, f.qty::numeric AS qty,
+                   'FG' AS src_type, NULL::text AS src_id
             FROM fg_issuances f JOIN finish_goods fg ON fg.id = f.fg_id JOIN issuance_channels ic ON ic.id = f.channel_id
             UNION ALL
-            SELECT COALESCE(pfg.code, rm.barcode), ic.code, r.year::int, r.month::int, r.qty
+            SELECT COALESCE(pfg.code, rm.barcode), ic.code, r.year::int, r.month::int, r.qty,
+                   CASE WHEN pfg.id IS NULL THEN 'RM' ELSE 'FG' END, CASE WHEN pfg.id IS NULL THEN rm.id::text END
             FROM rm_issuances r JOIN raw_materials rm ON rm.id = r.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
             JOIN issuance_channels ic ON ic.id = r.channel_id
         ) legacy
         WHERE sku IS NOT NULL
-        GROUP BY sku, channel, year, month`,
+        GROUP BY sku, channel, year, month, src_type, src_id`,
     recipe_lines: (db) => db.$queryRaw<DataRow[]>`
         SELECT fg.code AS sku, COALESCE(cpfg.code, crm.barcode) AS component_sku, ri.quantity::numeric(18,6)::text AS quantity,
-               ri.use_size_calc
+               ri.use_size_calc, 'FG' AS src_type, NULL::text AS src_id,
+               CASE WHEN cpfg.id IS NULL THEN 'RM' ELSE 'FG' END AS component_src_type, CASE WHEN cpfg.id IS NULL THEN crm.id::text END AS component_src_id
         FROM fg_recipe_items ri
         JOIN finish_goods fg ON fg.id = ri.fg_id
         JOIN raw_materials crm ON crm.id = ri.rm_id
         LEFT JOIN finish_goods cpfg ON cpfg.id = crm.paired_fg_id`,
     suppliers: (db) => db.$queryRaw<DataRow[]>`
         SELECT COALESCE(pfg.code, rm.barcode) AS sku, s.code AS supplier_code, sm.unit_price::numeric(20,4)::text AS unit_price,
-               sm.currency::text AS currency, sm.min_buy::numeric(18,2)::text AS min_buy, sm.lead_time, sm.is_preferred
+               sm.currency::text AS currency, sm.min_buy::numeric(18,2)::text AS min_buy, sm.lead_time, sm.is_preferred,
+               CASE WHEN pfg.id IS NULL THEN 'RM' ELSE 'FG' END AS src_type, CASE WHEN pfg.id IS NULL THEN rm.id::text END AS src_id
         FROM supplier_materials sm
         JOIN suppliers s ON s.id = sm.supplier_id
         JOIN raw_materials rm ON rm.id = sm.raw_material_id
@@ -96,7 +103,8 @@ const sideA: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
         WHERE COALESCE(pfg.code, rm.barcode) IS NOT NULL`,
     open_po_lines: (db) => db.$queryRaw<DataRow[]>`
         SELECT COALESCE(pfg.code, rm.barcode) AS sku, po.po_number, poi.ordered_qty::numeric(18,2)::text AS ordered_qty,
-               poi.cancelled_qty::numeric(18,2)::text AS cancelled_qty, poi.unit_price::numeric(20,4)::text AS unit_price
+               poi.cancelled_qty::numeric(18,2)::text AS cancelled_qty, poi.unit_price::numeric(20,4)::text AS unit_price,
+               CASE WHEN pfg.id IS NULL THEN 'RM' ELSE 'FG' END AS src_type, CASE WHEN pfg.id IS NULL THEN rm.id::text END AS src_id
         FROM purchase_order_items poi
         JOIN purchase_orders po ON po.id = poi.po_id
         JOIN raw_materials rm ON rm.id = poi.rm_id
@@ -104,7 +112,8 @@ const sideA: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
         WHERE ${OPEN_PO} AND COALESCE(pfg.code, rm.barcode) IS NOT NULL`,
     work_orders: (db) => db.$queryRaw<DataRow[]>`
         SELECT COALESCE(pfg.code, rm.barcode) AS sku, w.year::int AS year, w.month::int AS month, w.quantity::numeric(18,2)::text AS quantity,
-               w.status::text AS status, w.source::text AS source
+               w.status::text AS status, w.source::text AS source,
+               CASE WHEN pfg.id IS NULL THEN 'RM' ELSE 'FG' END AS src_type, CASE WHEN pfg.id IS NULL THEN rm.id::text END AS src_id
         FROM rm_work_orders w
         JOIN raw_materials rm ON rm.id = w.rm_id
         LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id

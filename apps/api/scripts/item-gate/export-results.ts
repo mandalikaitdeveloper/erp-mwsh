@@ -1,4 +1,4 @@
-import type { FetchLike, GateApiClient } from "./api-client.js";
+import { GateApiError, type FetchLike, type GateApiClient } from "./api-client.js";
 
 export type { FetchLike } from "./api-client.js";
 
@@ -6,7 +6,13 @@ export type FgMonth = { month: number; year: number; base_forecast: number | nul
 export type FgResultRow = { sku: string; monthly: FgMonth[] };
 export type RmMonth = { month: number; year: number; effective_need: number };
 export type RmResultRow = { sku: string; total_need: number | null; recommendation_quantity: number | null; monthly: RmMonth[] };
-export type ResultExport = { fg: FgResultRow[]; rm: RmResultRow[] };
+/** `skipped_fg_forecast_mode`: the build refused the RM run because FG Forecast mode is active (code RM_RUN_FG_FORECAST_ACTIVE). */
+export type RunState = "completed" | "skipped_fg_forecast_mode";
+/** The run states are absent from an export made before Q1. */
+export type ResultExport = { fg: FgResultRow[]; rm: RmResultRow[]; fg_run?: RunState; rm_run?: RunState };
+
+/** The API code of the 409 that the RM run answers when FG Forecast mode is active (S3b rule). */
+export const RM_RUN_FG_FORECAST_ACTIVE = "RM_RUN_FG_FORECAST_ACTIVE";
 
 export type ResultOptions = {
     startMonth: number;
@@ -76,12 +82,20 @@ export async function exportResults(client: GateApiClient, options: ResultOption
     const period = { start_month: options.startMonth, start_year: options.startYear, horizon: options.horizon };
 
     await runAndWait(client, "FG", "/forecast/run", period, options);
-    await runAndWait(client, "RM", "/forecast/rm/run", period, options);
+    let rmRun: RunState = "completed";
+    try {
+        await runAndWait(client, "RM", "/forecast/rm/run", period, options);
+    } catch (error) {
+        // Only this refusal of the RM run is skipped; the build then serves the RM planning of the active FG mode.
+        if (!(error instanceof GateApiError && error.status === 409 && error.code === RM_RUN_FG_FORECAST_ACTIVE)) throw error;
+        rmRun = "skipped_fg_forecast_mode";
+    }
 
     const fgRows = await readAllPages<RawFgRow>(client, "/forecast", period, take);
     const rmRows = await readAllPages<RawRmRow>(client, "/forecast/rm", period, take);
 
     return {
+        fg_run: "completed", rm_run: rmRun,
         fg: bySku(fgRows.map((row) => ({
             sku: skuOf(row),
             monthly: (row.monthly_data ?? []).map((entry) => ({

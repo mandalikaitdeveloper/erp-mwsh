@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { GateRefusal } from "../../../../scripts/item-gate/allow-list.js";
-import { DATA_GROUPS, exportData, runDataExport, withExportTransaction, type DataExport, type DataGroup } from "../../../../scripts/item-gate/export-data.js";
+import { DATA_GROUPS, exportData, runDataExport, withExportTransaction, type DataExport, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
 import {
     cleanupLegacyFixtures, createChannel, createFg, createFgCategory, createFgIssuance, createFgStock, createPair, createRm, createRmCategory,
     createRmIssuance, createRmStock, createSupplier, createSupplierMaterial, createWarehouse, cutoverMonthDate, fixtureUnit,
@@ -33,6 +33,9 @@ beforeEach(async () => { await cleanupGate(); await cleanupLegacyFixtures(); });
 afterEach(async () => { await cleanupGate(); await cleanupLegacyFixtures(); });
 
 const gateRows = (data: DataExport, group: DataGroup) => data.groups[group].filter((row) => String(row.sku).startsWith(PREFIX));
+
+// Side A rows also carry their source (src_*); the compare step uses it for the mapping and never compares it.
+const withoutSource = (rows: DataRow[]): DataRow[] => rows.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => !/(^|_)src_(type|id)$/.test(column))));
 
 /** One fixture in both worlds: the legacy rows (side A) and the rows the script would write (side B). */
 async function buildFixture() {
@@ -144,7 +147,7 @@ async function buildFixture() {
     });
     made.workOrders.push(workOrderRm.id, workOrderItem.id);
 
-    return { itemFg, itemRm, warehouse };
+    return { itemFg, itemRm, warehouse, rm };
 }
 
 describe("withExportTransaction (AB6, N5)", () => {
@@ -181,7 +184,26 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
 
         for (const group of DATA_GROUPS) {
-            expect({ group, rows: gateRows(a, group) }).toEqual({ group, rows: gateRows(b, group) });
+            expect({ group, rows: withoutSource(gateRows(a, group)) }).toEqual({ group, rows: gateRows(b, group) });
+        }
+    });
+
+    test("Q2: side A rows carry the source type, and an unpaired RM row also carries its id; a paired RM row is an FG row", async () => {
+        const { rm } = await buildFixture();
+
+        const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
+
+        expect(gateRows(a, "master").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([[`${PREFIX}FG1`, "FG", null], [`${PREFIX}RM1`, "RM", rm.id]]);
+        expect(gateRows(a, "stock").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([
+            [`${PREFIX}FG1`, "FG", null], [`${PREFIX}RM1`, "RM", rm.id], [`${PREFIX}RM1`, "RM", rm.id],
+        ]);
+        expect(gateRows(a, "suppliers").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([[`${PREFIX}FG1`, "FG", null], [`${PREFIX}RM1`, "RM", rm.id]]);
+        expect(gateRows(a, "open_po_lines").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([[`${PREFIX}FG1`, "FG", null], [`${PREFIX}RM1`, "RM", rm.id]]);
+        expect(gateRows(a, "work_orders").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([[`${PREFIX}RM1`, "RM", rm.id]]);
+        expect(gateRows(a, "issuance").map((row) => [row.sku, row.src_type, row.src_id])).toEqual(expect.arrayContaining([[`${PREFIX}FG1`, "FG", null]]));
+        for (const row of gateRows(a, "recipe_lines")) {
+            expect([row.src_type, row.src_id]).toEqual(["FG", null]);
+            expect([row.component_src_type, row.component_src_id]).toEqual(row.component_sku === `${PREFIX}RM1` ? ["RM", rm.id] : ["FG", null]);
         }
     });
 
@@ -246,7 +268,7 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
 
         expect(gateRows(a, "stock")).not.toEqual(gateRows(b, "stock"));
-        expect(gateRows(a, "master")).toEqual(gateRows(b, "master"));
+        expect(withoutSource(gateRows(a, "master"))).toEqual(gateRows(b, "master"));
     });
 
     test("the export writes nothing", async () => {

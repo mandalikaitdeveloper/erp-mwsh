@@ -27,7 +27,7 @@ const rmRow = (key: "sku" | "rm_code", sku: string) => ({
 });
 
 /** A fake API: records every call, serves two pages per list, and completes a run on its second poll. */
-function fakeApi(options: { fgKey?: "sku" | "fg_code"; rmKey?: "sku" | "rm_code"; failRun?: "fg" | "rm" } = {}) {
+function fakeApi(options: { fgKey?: "sku" | "fg_code"; rmKey?: "sku" | "rm_code"; failRun?: "fg" | "rm"; rmRunReply?: () => Response; fgRunReply?: () => Response } = {}) {
     const calls: Call[] = [];
     const polls: Record<string, number> = {};
     const fgKey = options.fgKey ?? "sku";
@@ -39,8 +39,8 @@ function fakeApi(options: { fgKey?: "sku" | "fg_code"; rmKey?: "sku" | "rm_code"
         const body = init?.body ? JSON.parse(String(init.body)) : null;
         calls.push({ method, path: `${url.pathname}${url.search}`, auth: headers.get("authorization"), body });
         const path = url.pathname.replace(/^\/api\/app/, "");
-        if (method === "POST" && path === "/forecast/run") return ok({ jobId: "fg-job", state: "queued" }, 202);
-        if (method === "POST" && path === "/forecast/rm/run") return ok({ jobId: "rm-job", state: "queued" }, 202);
+        if (method === "POST" && path === "/forecast/run") return options.fgRunReply?.() ?? ok({ jobId: "fg-job", state: "queued" }, 202);
+        if (method === "POST" && path === "/forecast/rm/run") return options.rmRunReply?.() ?? ok({ jobId: "rm-job", state: "queued" }, 202);
         const status = path.match(/^\/forecast\/(rm\/)?run\/(.+)$/);
         if (method === "GET" && status) {
             const jobId = status[2]!;
@@ -147,6 +147,77 @@ describe("exportResults (N5, fake fetch)", () => {
         } catch (error) {
             expect((error as Error).message).toContain("403");
             expect((error as Error).message).not.toContain(TOKEN);
+        }
+    });
+});
+
+const errorBody = (status: number, code: string, message: string): Response =>
+    new Response(JSON.stringify({ success: false, error: "AppError", message, code, requestId: "r1" }), { status });
+const FG_ACTIVE_MESSAGE = "Run RM hanya untuk mode RM Issuance. Forecast FG sedang aktif.";
+
+describe("Q1(a): the API client error carries the response error code and message", () => {
+    test("a non-2xx answer gives GateApiError with status, code, and the server message; the message never holds the token", async () => {
+        const fetchFake: FetchLike = async () => errorBody(409, "RM_RUN_FG_FORECAST_ACTIVE", FG_ACTIVE_MESSAGE);
+
+        try {
+            await client(fetchFake).post("/forecast/rm/run", {});
+            throw new Error("must fail");
+        } catch (error) {
+            expect(error).toBeInstanceOf(GateApiError);
+            const apiError = error as GateApiError;
+            expect(apiError.status).toBe(409);
+            expect(apiError.code).toBe("RM_RUN_FG_FORECAST_ACTIVE");
+            expect(apiError.message).toContain("HTTP 409");
+            expect(apiError.message).toContain("RM_RUN_FG_FORECAST_ACTIVE");
+            expect(apiError.message).toContain(FG_ACTIVE_MESSAGE);
+            expect(apiError.message).not.toContain(TOKEN);
+        }
+    });
+
+    test("a server message that echoes the token is masked, and a body that is not JSON gives the status only", async () => {
+        const echo: FetchLike = async () => errorBody(401, "UNAUTHORIZED", `bad token ${TOKEN}`);
+        const html: FetchLike = async () => new Response("<html>oops</html>", { status: 502 });
+
+        const masked = await client(echo).get("/forecast").catch((error: GateApiError) => error);
+        const plain = await client(html).get("/forecast").catch((error: GateApiError) => error);
+
+        expect((masked as GateApiError).message).not.toContain(TOKEN);
+        expect((masked as GateApiError).code).toBe("UNAUTHORIZED");
+        expect((plain as GateApiError).status).toBe(502);
+        expect((plain as GateApiError).code).toBeUndefined();
+        expect((plain as GateApiError).message).toContain("HTTP 502");
+        expect((plain as GateApiError).message).not.toContain("oops");
+    });
+});
+
+describe("Q1(b): RM run refused because FG Forecast mode is active", () => {
+    test("a completed export records rm_run completed and fg_run completed", async () => {
+        const { fetchFake } = fakeApi();
+        const result = await exportResults(client(fetchFake), { ...RUN, sleep: noSleep });
+        expect(result.fg_run).toBe("completed");
+        expect(result.rm_run).toBe("completed");
+    });
+
+    test("409 RM_RUN_FG_FORECAST_ACTIVE skips the RM run, records it, and still reads GET /forecast/rm", async () => {
+        const { fetchFake, calls } = fakeApi({ rmRunReply: () => errorBody(409, "RM_RUN_FG_FORECAST_ACTIVE", FG_ACTIVE_MESSAGE) });
+
+        const result = await exportResults(client(fetchFake), { ...RUN, sleep: noSleep });
+
+        expect(result.rm_run).toBe("skipped_fg_forecast_mode");
+        expect(result.fg_run).toBe("completed");
+        expect(result.rm.map((row) => row.sku)).toEqual(["AAA", "BBB"]);
+        expect(calls.some((call) => call.method === "GET" && call.path.startsWith("/api/app/forecast/rm?"))).toBe(true);
+        expect(calls.some((call) => call.path.startsWith("/api/app/forecast/rm/run/"))).toBe(false);
+    });
+
+    test("any other non-2xx answer of the RM run still fails the export, and so does the same code on the FG run", async () => {
+        const other409 = fakeApi({ rmRunReply: () => errorBody(409, "SOMETHING_ELSE", "x") });
+        const server500 = fakeApi({ rmRunReply: () => errorBody(500, "INTERNAL_SERVER_ERROR", "boom") });
+        const noCode = fakeApi({ rmRunReply: () => new Response("busy", { status: 409 }) });
+        const fgRun = fakeApi({ fgRunReply: () => errorBody(409, "RM_RUN_FG_FORECAST_ACTIVE", FG_ACTIVE_MESSAGE) });
+
+        for (const api of [other409, server500, noCode, fgRun]) {
+            await expect(exportResults(client(api.fetchFake), { ...RUN, sleep: noSleep })).rejects.toThrow(/HTTP (409|500)/);
         }
     });
 });
