@@ -156,3 +156,5 @@ conflict there is expected and is the only allowed one.
 | review-CODE be | r1 | codex:gpt-6-luna high | `04467e1f1` | 5 slices, chunks ≤140 lines | REVISE, 6 medium + 1 low accepted, 1 low rejected | `docs/reviews/2026-12-17-item-s12a-code-be-r1.md` |
 | fix | be r1 | claude:sonnet (Orca) | `04467e1f1` → `66c64b444` | item-migration tests; `typecheck:heap`; `check:conventions` | 0; 0; 0 | 6 medium + 1 low fixed; orchestrator rerun 184 pass, 0 fail |
 | review-CODE be | r2 | codex:gpt-6-luna high | `66c64b444` | delta | REVISE, 1 low only (= APPROVED); low fixed by dispatch | `docs/reviews/2026-12-17-item-s12a-code-be-r2.md` |
+| fix | be r2 low | claude:sonnet (Orca) | `66c64b444` → `1f9742aa6` | item-migration tests; `typecheck:heap`; `check:conventions` | 0; 0; 0 | category name measured with the JS trim rule; orchestrator rerun 185 pass, 0 fail; one `sed` rename (L110 slip, noted) |
+| merge | T15 | orchestrator | `c74b57999` (be-gate), `0781ad023` (be) | `git merge --no-ff` | 0 | both tracks in `feature/item-s12-release`; no conflict (`apps/api/package.json` holds `item:migrate` and `item:gate`) |
