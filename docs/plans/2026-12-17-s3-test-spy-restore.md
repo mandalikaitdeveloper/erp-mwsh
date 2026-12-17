@@ -40,6 +40,7 @@ Fix: keep the spy in `fileSpy` and restore it in `afterAll`. Staging has the sam
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:opus-5.5 | 11b80f0a4 → (this commit) | `bun test` (no `--isolate`) on copies of `s3.test.ts` then `s3.presign-limit.test.ts`; `bun run --cwd apps/api test src/test/lib/s3.test.ts src/test/lib/s3.presign-limit.test.ts` | 1 → 0 | RED: 29 pass, 1 fail ("the untrimmed Mandarin header is the case Bun rejects"); GREEN: 30 pass, 0 fail in both runs. Lesson L537 (staging L571) |
 
 ## Record
 
