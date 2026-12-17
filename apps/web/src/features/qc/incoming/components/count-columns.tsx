@@ -25,7 +25,7 @@ type CountColumnsFieldProps = {
 
 /**
  * The columns "Good" and "Issue", each with its boxes and pcs (final-decision BR2). Both take boxes, and one follows
- * the other, so together they are always all boxes (BR31).
+ * the other, so together they are always the opened boxes (BR31).
  * A lot in KG has weights instead of rows, so its columns only show the result.
  */
 export function CountColumnsField({ form, reading, unit, receivedQty }: CountColumnsFieldProps) {
@@ -33,7 +33,8 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
   const [addReject, focusAddReject] = useFocusAfterRender<HTMLButtonElement>();
   const [addSurplus, focusAddSurplus] = useFocusAfterRender<HTMLButtonElement>();
   const errors = form.formState.errors.findings;
-  const { summary, weighed } = reading;
+  const { summary, weighed, opened, minimum } = reading;
+  const total = reading.lines?.reduce((sum, line) => sum + line.box_count, 0) ?? 0;
   const columns = summary && countColumns(summary.lines, summary.difference_qty);
   const full = fields.length >= QC_COUNT_MAX_FINDINGS;
   const indexes = (surplus: boolean) => fields.flatMap((field, index) => (field.is_surplus === surplus ? [index] : []));
@@ -58,11 +59,12 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
   return (
     <div className="flex flex-col gap-2">
       <div className="grid items-start gap-3 sm:grid-cols-2">
-        <CountColumn title="Good" className="border-success/30 bg-success/5" boxes={columns?.good_boxes} quantity={summary ? qty(summary.counted_qty, unit) : undefined}>
-          {!weighed && reading.lines?.map((line, index) => (
-            <GoodBoxes key={index} form={form} reading={reading} unit={unit} index={index} line={line} onFindings={replace} />
-          ))}
-          {columns && <GoodRows rows={columns.good_rows} unit={unit} />}
+        <CountColumn title="Good" className="border-success/30 bg-success/5" quantityLabel="Total good lot" quantity={summary ? qty(summary.counted_qty, unit) : undefined}
+          boxes={opened === null || !columns ? undefined : weighed ? Math.max(0, opened - columns.reject_boxes) : goodBoxCount(form.watch("findings"), opened)}>
+          {!weighed && opened !== null && minimum !== null && (
+            <GoodBoxes form={form} reading={reading} unit={unit} opened={opened} minimum={minimum} onFindings={replace} />
+          )}
+          {columns && <GoodRows rows={columns.good_rows} unit={unit} unopened={total - (opened ?? 0)} />}
           {!weighed && indexes(true).map(row)}
           {!weighed && !full && (
             <Button ref={addSurplus} type="button" variant="ghost" size="sm" className="w-fit px-2 max-sm:h-11" onClick={() => add(true)}>
@@ -88,59 +90,60 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
   );
 }
 
-/** "Jumlah Box" of Good for one baris isi. A valid number moves the other boxes to "Issue" at once. */
-function GoodBoxes({ form, reading, unit, index, line, onFindings }: Omit<CountColumnsFieldProps, "receivedQty"> & {
-  index: number; line: NonNullable<CountFormReading["lines"]>[number]; onFindings: (rows: CountFormValues["findings"]) => void;
+/** "Jumlah Box" of Good: the good ones of the opened boxes. A valid number moves the other opened boxes to "Issue" at once. */
+function GoodBoxes({ form, reading, unit, opened, minimum, onFindings }: Omit<CountColumnsFieldProps, "receivedQty"> & {
+  opened: number; minimum: number; onFindings: (rows: CountFormValues["findings"]) => void;
 }) {
   // The text stays as typed while the field has the focus.
   const [typed, setTyped] = useState<string | null>(null);
-  const values = form.watch();
-  const id = `good_boxes.${index}`;
-  const name = `Jumlah Box Good${(reading.lines?.length ?? 1) > 1 ? ` baris ${index + 1}` : ""}`;
-  const error = reading.issues.find((issue) => issue.path[0] === "good_boxes" && issue.path[1] === index)?.message;
-  const follow = formatQuantity(goodBoxCount(values.findings, index + 1, line.box_count));
+  const [findings, kept] = form.watch(["findings", "good_boxes"]);
+  const error = reading.issues.find((issue) => issue.path[0] === "good_boxes")?.message;
+  const content = reading.lines?.length === 1 ? qty(reading.lines[0]!.box_content_qty, unit) : "Sesuai Packing List";
   const change = (text: string) => {
     setTyped(text);
     const good = parseQCNumber(text);
-    const valid = good !== null && good <= line.box_count;
-    form.setValue(`good_boxes.${index}`, valid ? "" : text, { shouldDirty: true });
-    if (valid) onFindings(withGoodBoxes(form.getValues("findings"), index + 1, line.box_count, good));
+    const valid = good !== null && good <= opened;
+    form.setValue("good_boxes", valid ? "" : text, { shouldDirty: true });
+    if (valid) onFindings(withGoodBoxes(findings, minimum, good));
   };
   return (
-    <div className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
+    <div className="grid grid-cols-2 items-start gap-2">
       <div className="space-y-1.5">
-        <label htmlFor={id} className="block text-[10px] font-extrabold uppercase text-muted-foreground">Jumlah Box</label>
-        <Input id={id} aria-label={name} inputMode="numeric" autoComplete="off" className={COUNT_FIELD_CLASS} value={typed ?? (values.good_boxes?.[index] || follow)}
-          aria-invalid={error ? true : undefined} aria-describedby={error && `${id}-error`} onChange={(event) => change(event.target.value)} onBlur={() => setTyped(null)} />
-        {error && <p id={`${id}-error`} role="alert" className="text-xs text-destructive">{error}</p>}
+        <label htmlFor="good_boxes" className="block text-[10px] font-extrabold uppercase text-muted-foreground">Jumlah Box</label>
+        <Input id="good_boxes" aria-label="Jumlah Box Good" inputMode="numeric" autoComplete="off" className={COUNT_FIELD_CLASS} value={typed ?? (kept || formatQuantity(goodBoxCount(findings, opened)))}
+          aria-invalid={error ? true : undefined} aria-describedby={error && "good_boxes-error"} onChange={(event) => change(event.target.value)} onBlur={() => setTyped(null)} />
+        {error && <p id="good_boxes-error" role="alert" className="text-xs text-destructive">{error}</p>}
       </div>
       <div className="space-y-1.5">
         <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Isi per Box</p>
-        <p className="flex h-9 items-center text-sm tabular-nums text-foreground">{qty(line.box_content_qty, unit)}</p>
+        <p className="flex h-9 items-center text-sm tabular-nums text-foreground">{content}</p>
       </div>
     </div>
   );
 }
 
-/** How Good is made: "39 box @ 25 Pcs = 975 Pcs". */
-export function GoodRows({ rows, unit }: { rows: readonly CountColumnRow[]; unit: string | null }) {
+/** How the Good of the whole lot is made: "39 box @ 25 Pcs = 975 Pcs". A box that stays closed counts with its stated contents. */
+export function GoodRows({ rows, unit, unopened }: { rows: readonly CountColumnRow[]; unit: string | null; unopened: number }) {
   return (
+    <div className="flex flex-col gap-0.5">
+    <p className="text-xs text-muted-foreground">Seluruh lot{unopened > 0 && `, ${formatQuantity(unopened)} box tidak dibuka dihitung sesuai isinya`}:</p>
     <ul aria-label="Rincian good" className="flex flex-col gap-0.5 text-xs tabular-nums text-muted-foreground">
       {rows.map((entry, index) => (
         // The rows have no id, and they change only together.
         <li key={index}>{formatQuantity(entry.box_count)} box @ {qty(entry.content_qty, unit)} = {qty(entry.quantity, unit)}</li>
       ))}
     </ul>
+    </div>
   );
 }
 
-export function CountColumn({ title, className, boxes, quantity, children }: { title: string; className: string; boxes: number | undefined; quantity: string | undefined; children: ReactNode }) {
+export function CountColumn({ title, className, boxes, quantityLabel = "Jumlah isi", quantity, children }: { title: string; className: string; boxes: number | undefined; quantityLabel?: string; quantity: string | undefined; children: ReactNode }) {
   return (
     <section role="group" aria-label={title} className={`flex min-w-0 flex-col gap-3 rounded-md border p-3 ${className}`}>
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <dl className="grid grid-cols-2 gap-3 tabular-nums">
         <div><dt className="text-xs text-muted-foreground">Jumlah box</dt><dd className="text-lg font-semibold text-foreground">{boxes === undefined ? "—" : `${formatQuantity(boxes)} box`}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Jumlah isi</dt><dd className="text-lg font-semibold text-foreground">{quantity ?? "—"}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{quantityLabel}</dt><dd className="text-lg font-semibold text-foreground">{quantity ?? "—"}</dd></div>
       </dl>
       {children}
     </section>

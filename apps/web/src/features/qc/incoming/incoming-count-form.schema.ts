@@ -29,8 +29,8 @@ export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
   findings: z.array(QCCountBoxFindingInputSchema.omit({ content_qty: true }).extend({ box_count: text, reject_qty: text, is_surplus: z.boolean() })),
   // One row per opened box. Rows beyond the opened boxes keep their text and stay out of the request. Position 0: no choice yet.
   weights: z.array(QCCountBoxWeightInputSchema.extend({ line_position: z.number(), weight_qty: text })),
-  /** "Jumlah Box" of Good per baris isi, only while that text is no valid number (final-decision BR31). Else Good follows the issues. */
-  good_boxes: z.array(text).optional(),
+  /** "Jumlah Box" of Good, only while that text is no valid number (final-decision BR31). Else Good follows the issues. */
+  good_boxes: text.optional(),
   over_receipt_reason: text,
   /** What QC does with a difference (final-decision BR4). Empty until QC chooses. */
   outcome: z.enum(["", ...QCCountOutcome]),
@@ -104,25 +104,22 @@ export function countStartValues(count: Pick<Count, "box_lines" | "over_receipt_
 }
 
 type Finding = CountFormValues["findings"][number];
-const issueBoxes = (row: Finding): number => parseQCNumber(row.box_count) ?? 0;
-const isIssueOf = (row: Finding, position: number): boolean => !row.is_surplus && row.line_position === position;
+const issueBoxes = (row: Finding): number => (row.is_surplus ? 0 : parseQCNumber(row.box_count) ?? 0);
 
-/** The good boxes of one baris isi: its boxes without the boxes of "Issue" (final-decision BR31). */
-export const goodBoxCount = (findings: readonly Finding[], position: number, boxCount: number): number =>
-  Math.max(0, boxCount - findings.filter((row) => isIssueOf(row, position)).reduce((sum, row) => sum + issueBoxes(row), 0));
+/** The good boxes of the opened boxes: those without a row in "Issue" (final-decision BR31). */
+export const goodBoxCount = (findings: readonly Finding[], opened: number): number =>
+  Math.max(0, opened - findings.reduce((sum, row) => sum + issueBoxes(row), 0));
 
-/** The rows after QC typed the good boxes of one baris isi: the other boxes go to "Issue", in the last row of that line. */
-export function withGoodBoxes(findings: readonly Finding[], position: number, boxCount: number, good: number): Finding[] {
-  let left = boxCount - good;
-  const own = findings.filter((row) => isIssueOf(row, position) && !isBlankFinding(row));
-  const kept = own.flatMap((row, index) => {
-    const boxes = index === own.length - 1 ? left : Math.min(issueBoxes(row), left);
+/** The rows after QC typed the good boxes: the other boxes of `minimum` go to "Issue", in its last row. */
+export function withGoodBoxes(findings: readonly Finding[], minimum: number, good: number): Finding[] {
+  let left = Math.max(0, minimum - good);
+  const typed = findings.filter((row) => !row.is_surplus && !isBlankFinding(row));
+  const issues = (typed.length > 0 ? typed : [blankFinding()]).flatMap((row, index, rows) => {
+    const boxes = index === rows.length - 1 ? left : Math.min(issueBoxes(row), left);
     left -= boxes;
     return boxes > 0 ? [{ ...row, box_count: formatQuantity(boxes) }] : [];
   });
-  if (left > 0) kept.push({ ...blankFinding(), line_position: position, box_count: formatQuantity(left) });
-  const rows = [...findings.filter((row) => !isIssueOf(row, position) && !(isBlankFinding(row) && !row.is_surplus)), ...kept];
-  return rows.some((row) => !row.is_surplus) ? rows : [...rows, blankFinding()];
+  return [...findings.filter((row) => row.is_surplus), ...(issues.length > 0 ? issues : [blankFinding()])];
 }
 
 /** The number of weight fields: one per opened box (BR16). */
@@ -141,7 +138,7 @@ export function removeBoxLine(values: CountFormValues, index: number): CountForm
   const shift = <T extends { line_position: number }>(row: T): T => (row.line_position > position ? { ...row, line_position: row.line_position - 1 } : row);
   return {
     ...values,
-    good_boxes: [],
+    good_boxes: "",
     box_lines: values.box_lines.filter((_line, lineIndex) => lineIndex !== index),
     findings: (findings.some((row) => !row.is_surplus) ? findings : [...findings, blankFinding()]).map(shift),
     weights: values.weights.map((row) => (row.line_position === position ? { ...row, line_position: 0, is_remainder_box: false } : shift(row))),
@@ -246,13 +243,11 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
     line_position: row.kind!.line_position, weight_qty: row.weight_qty!, is_remainder_box: row.kind!.is_remainder_box,
   }));
 
-  if (!weighed) values.good_boxes?.forEach((typed, index) => {
-    const boxes = lines?.[index]?.box_count;
-    if (!typed.trim() || boxes === undefined) return;
-    const good = parseQCNumber(typed);
-    if (good === null) issues.push({ path: ["good_boxes", index], message: QC_NUMBER_MESSAGE });
-    else if (good > boxes) issues.push({ path: ["good_boxes", index], message: `Paling banyak ${formatQuantity(boxes)} box` });
-  });
+  if (!weighed && opened !== null && values.good_boxes?.trim()) {
+    const good = parseQCNumber(values.good_boxes);
+    if (good === null) issues.push({ path: ["good_boxes"], message: QC_NUMBER_MESSAGE });
+    else if (good > opened) issues.push({ path: ["good_boxes"], message: `Paling banyak ${formatQuantity(opened)} box dibuka` });
+  }
 
   const remainderQty = lines?.length === 1 && lines[0]!.box_count > 0 ? remainderBoxContent(lot.received_qty, lines[0]!.box_content_qty) : 0;
   const reading: CountFormReading = {

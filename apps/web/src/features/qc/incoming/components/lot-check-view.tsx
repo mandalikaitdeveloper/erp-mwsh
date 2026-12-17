@@ -47,8 +47,9 @@ function CountCheck({ count, uom }: { count: Count; uom: string | null }) {
         ["Jumlah box dibuka", count.opened_box_count === null ? null : `${formatQuantity(count.opened_box_count)} box`],
       ]} />
       <div className="grid items-start gap-3 sm:grid-cols-2">
-        <CountColumn title="Good" className="border-success/30 bg-success/5" boxes={columns?.good_boxes} quantity={qty(count.actual_qty, uom)}>
-          {columns && <GoodRows rows={columns.good_rows} unit={uom} />}
+        <CountColumn title="Good" className="border-success/30 bg-success/5" quantityLabel="Total good lot"
+          boxes={columns && count.opened_box_count !== null ? Math.max(0, count.opened_box_count - columns.reject_boxes) : columns?.good_boxes} quantity={qty(count.actual_qty, uom)}>
+          {columns && <GoodRows rows={columns.good_rows} unit={uom} unopened={count.opened_box_count === null ? 0 : count.box_lines.reduce((sum, line) => sum + line.box_count, 0) - count.opened_box_count} />}
         </CountColumn>
         <CountColumn title="Issue" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes} quantity={qty(rejectedByCount(count.expected_qty, count.actual_qty), uom)}>
           {rejects.length > 0 && (

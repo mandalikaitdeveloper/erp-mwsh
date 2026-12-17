@@ -70,7 +70,7 @@ Total Pcs: 1.000 Pcs @card
 Dari Packing List saat Terima Fisik. @muted
 Jumlah box berbeda @muted
 Jumlah box dibuka: 8 box (√40 + 1 = 8 box, dibulatkan ke atas) @card
-Good: 39 box | 998 Pcs | Jumlah Box | Isi per Box 25 Pcs | Box isi lebih @card
+Good: 7 box | Total good lot 998 Pcs | Jumlah Box | Isi per Box 25 Pcs | Box isi lebih @card
 Issue: 1 box | 2 Pcs | Jumlah Box | Issue per Box | Tambah Issue @card
 Good 998 · Issue 2
 Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
@@ -81,7 +81,7 @@ Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 | Tab per cek | from the second check: "Cek 1 · Hold", "Cek 2 · Sekarang". An earlier tab is read-only, and its only button is "Kembali ke Cek 2". Cek Kualitas has the same tabs | – | same as the dialog | AC37 |
 | Total Pcs | the total of the boxes, and the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
 | Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
-| Good | Jumlah box, Jumlah isi, and how they are made. Jumlah Box per baris isi is a field: it shows the boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2, AC40 |
+| Good | Jumlah box of the opened boxes, Total good lot, and how that total is made. Jumlah Box is a field: it shows the opened boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2, AC40 |
 | Issue | Jumlah box, Jumlah isi. Rows: Jumlah Box, Issue per Box. An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
 | Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Issue, and with every difference. "Ulangi Pengecekan" names what is left, and it is off at 0 | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
 | Simpan | a count without a difference, and the count after a HOLD | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |

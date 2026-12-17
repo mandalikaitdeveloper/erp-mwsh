@@ -249,16 +249,15 @@ describe("countFormPath", () => {
 describe("withGoodBoxes (final-decision BR31)", () => {
   const row = (box_count: string, reject_qty = "2", line_position = 1) => ({ line_position, box_count, reject_qty, is_surplus: false });
 
-  test("the other boxes go to the last issue row of the line, and other lines and surplus rows stay", () => {
-    const other = row("3", "1", 2);
+  test("the other opened boxes go to the last issue row, and a surplus row stays", () => {
     const more = { ...row("1"), is_surplus: true };
-    expect(withGoodBoxes([row("1"), row("1", "5"), other, more], 1, 12, 8)).toEqual([other, more, row("1"), row("3", "5")]);
-    expect(withGoodBoxes([row("2"), row("1", "5"), other], 1, 12, 11)).toEqual([other, row("1")]);
+    expect(withGoodBoxes([row("1"), row("1", "5", 2), more], 8, 4)).toEqual([more, row("1"), row("3", "5", 2)]);
+    expect(withGoodBoxes([row("2"), row("1", "5")], 8, 7)).toEqual([row("1")]);
   });
 
-  test("all boxes good leaves one empty row, and an empty row takes the first issue", () => {
-    expect(withGoodBoxes([row("4")], 1, 12, 12)).toEqual([row("", "")]);
-    expect(withGoodBoxes([row("", "")], 1, 12, 11)).toEqual([row("1", "")]);
-    expect(goodBoxCount([row("4"), row("1", "1", 2)], 1, 12)).toBe(8);
+  test("all opened boxes good leaves one empty row, and an empty row takes the first issue", () => {
+    expect(withGoodBoxes([row("4")], 5, 5)).toEqual([row("", "")]);
+    expect(withGoodBoxes([row("", "")], 5, 4)).toEqual([row("1", "")]);
+    expect(goodBoxCount([row("1"), row("1", "1", 2), { ...row("1"), is_surplus: true }], 5)).toBe(3);
   });
 });

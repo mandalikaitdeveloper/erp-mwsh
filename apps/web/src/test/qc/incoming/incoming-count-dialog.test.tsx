@@ -82,11 +82,11 @@ describe("Cek Kuantitas: the boxes of one lot", () => {
     expect(dialogText()).toContain("Good 3.998 PCS · Issue 2 PCS");
   });
 
-  it("shows the boxes and pcs of Good and Issue: 90 and 10 boxes, 69.980 and 20 pcs (final-decision BR2)", () => {
+  it("shows the opened boxes and the pcs of Good and Issue: 1 and 10 of 11 boxes, 69.980 and 20 pcs (final-decision BR2, BR31)", () => {
     openCount(countIncoming([countLot("a", 70_000, { packing_lines: [{ box_content_qty: 700, box_count: 100 }] })]));
-    expect([column("Good"), column("Issue")]).toEqual([["100 box", "70.000 PCS"], ["0 box", "0 PCS"]]);
+    expect([column("Good"), column("Issue")]).toEqual([["11 box", "70.000 PCS"], ["0 box", "0 PCS"]]);
     addFinding(1, "10", "2");
-    expect([column("Good"), column("Issue")]).toEqual([["90 box", "69.980 PCS"], ["10 box", "20 PCS"]]);
+    expect([column("Good"), column("Issue")]).toEqual([["1 box", "69.980 PCS"], ["10 box", "20 PCS"]]);
   });
 
   it("shows the normal boxes and both findings: 298 and 8.999 (AC4, AC8)", () => {
@@ -611,29 +611,29 @@ describe("Cek Kuantitas: the order of the form and the boxes of Good (final-deci
 
   it("AC40: Good and Issue follow each other, and the save sends the boxes of Issue", async () => {
     open();
-    expect(good()).toBe("12");
-    type("Jumlah Box Good", "11");
+    expect(good()).toBe("5");
+    type("Jumlah Box Good", "4");
     expect(issueBoxes()).toBe("1");
     addFinding(1, "1", "2");
     expect(dialogText()).toContain("Good 11.998 PCS · Issue 2 PCS");
     addFinding(2, "1", "5");
     fireEvent.blur(field("Jumlah Box Good"));
-    expect(good()).toBe("10");
-    type("Jumlah Box Good", "12");
+    expect(good()).toBe("3");
+    type("Jumlah Box Good", "5");
     expect(dialogText()).toContain("Good 12.000 PCS · Issue 0 PCS");
-    type("Jumlah Box Good", "11");
+    type("Jumlah Box Good", "4");
     addFinding(1, "1", "2");
     click("Release");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(sentItem()).toMatchObject({ findings: [{ line_position: 1, box_count: 1, content_qty: 998 }], outcome: "RELEASED" });
   });
 
-  it("AC40: more good boxes than boxes is refused, also after the field lost the focus", async () => {
+  it("AC40: more good boxes than opened boxes is refused, also after the field lost the focus", async () => {
     open();
-    type("Jumlah Box Good", "13");
+    type("Jumlah Box Good", "6");
     fireEvent.blur(field("Jumlah Box Good"));
-    expect(good()).toBe("13");
-    expect(dialogText()).toContain("Paling banyak 12 box");
+    expect(good()).toBe("6");
+    expect(dialogText()).toContain("Paling banyak 5 box dibuka");
     click("Simpan");
     await waitFor(() => expect(document.activeElement).toBe(field("Jumlah Box Good")));
     expect(count).not.toHaveBeenCalled();
