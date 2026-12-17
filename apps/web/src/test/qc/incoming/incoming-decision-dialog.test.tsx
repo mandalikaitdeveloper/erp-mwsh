@@ -144,9 +144,9 @@ describe("one lot per save (D2, D3, D5)", () => {
     noReject();
     click(SAVE);
     await expectSent(body(planKey, null), { ...body(planKey, null), expected_version: 4, decision_items: [{ ...itemBody(planKey, null), lot_slug: "lot-2" }] });
-    // The last lot was released, so "Keputusan Akhir" follows (final-decision BR14).
-    await waitFor(() => expect(onFinal).toHaveBeenCalledTimes(1));
-    expect(update.onOpenChange).not.toHaveBeenCalled();
+    // The last lot was released. "Keputusan Akhir" follows only for a lot that both checks released (final-decision BR28).
+    await waitFor(() => expect(update.onOpenChange.mock.calls).toEqual([[false]]));
+    expect(onFinal).not.toHaveBeenCalled();
   });
 
   it("'Simpan' stores the lot and closes the dialog", async () => {

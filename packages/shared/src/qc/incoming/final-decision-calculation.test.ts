@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DecisionLot, LotDecision } from "./decision-calculation.js";
-import { lotStage, openRechecks, rechecksLeft, summarizeFinalDecision } from "./final-decision-calculation.js";
+import { lotSteps, openRechecks, rechecksLeft, summarizeFinalDecision } from "./final-decision-calculation.js";
 
 // The numbers are the examples of docs/modules/qc/final-decision/README.md (AC2–AC24), computed by hand.
 const PLAN = { sample_size: 80, ac: 7 };
@@ -46,35 +46,33 @@ describe("summarizeFinalDecision (BR3, BR15–BR18)", () => {
   });
 });
 
-describe("lotStage (data.md)", () => {
+describe("lotSteps (data.md, BR28)", () => {
   const counts = (...outcomes: Array<"RECHECK" | "HOLD" | "RELEASED">) => outcomes.map((outcome) => ({ outcome, reversed: false }));
   const decisions = (...results: LotDecision["result"][]) => results.map((result) => ({ result, reversed: false }));
-  const open = { counted_at: null, hold_qty: 1_000, decisions: [] };
+  const open = { counted_at: null, hold_qty: 1_000, counts: [], decisions: [] };
   const counted = { counted_at: new Date(), hold_qty: 998, counts: counts("RELEASED") };
 
   test("the quantity check", () => {
-    expect(lotStage({ ...open, counts: [] })).toBe("COUNT");
-    expect(lotStage({ ...open, counts: counts("RECHECK", "RECHECK") })).toBe("COUNT");
-    expect(lotStage({ ...open, counts: counts("RECHECK", "HOLD") })).toBe("COUNT_HOLD");
-    expect(lotStage({ ...open, counts: [{ outcome: "HOLD", reversed: true }] })).toBe("COUNT");
+    expect(lotSteps(open)).toEqual({ count: "OPEN", quality: "OPEN", final: "WAITING" });
+    expect(lotSteps({ ...open, counts: counts("RECHECK", "RECHECK") }).count).toBe("OPEN");
+    expect(lotSteps({ ...open, counts: counts("RECHECK", "HOLD") }).count).toBe("HOLD");
+    expect(lotSteps({ ...open, counts: [{ outcome: "HOLD", reversed: true }] }).count).toBe("OPEN");
   });
 
   test("the quality check and the final decision", () => {
-    expect(lotStage({ ...counted, decisions: [] })).toBe("QUALITY");
-    expect(lotStage({ ...counted, decisions: decisions("RECHECK") })).toBe("QUALITY");
-    expect(lotStage({ ...counted, decisions: decisions("RECHECK", "HOLD") })).toBe("QUALITY_HOLD");
-    expect(lotStage({ ...counted, decisions: decisions("HOLD", "RELEASED") })).toBe("FINAL");
-    expect(lotStage({ ...counted, hold_qty: 0, decisions: decisions("RELEASED", "DECIDED") })).toBe("DONE");
+    expect(lotSteps({ ...counted, decisions: [] })).toEqual({ count: "DONE", quality: "OPEN", final: "WAITING" });
+    expect(lotSteps({ ...counted, decisions: decisions("RECHECK") }).quality).toBe("OPEN");
+    expect(lotSteps({ ...counted, decisions: decisions("RECHECK", "HOLD") })).toEqual({ count: "DONE", quality: "HOLD", final: "WAITING" });
+    expect(lotSteps({ ...counted, decisions: decisions("HOLD", "RELEASED") })).toEqual({ count: "DONE", quality: "DONE", final: "READY" });
+    expect(lotSteps({ ...counted, hold_qty: 0, decisions: decisions("RELEASED", "DECIDED") }).final).toBe("DONE");
     // A correction of the final decision opens it again.
-    expect(lotStage({ ...counted, decisions: [...decisions("RELEASED"), { result: "DECIDED", reversed: true }] })).toBe("FINAL");
+    expect(lotSteps({ ...counted, decisions: [...decisions("RELEASED"), { result: "DECIDED", reversed: true }] }).final).toBe("READY");
     // The undecided rest of a decision from before this release starts with a quality check.
-    expect(lotStage({ ...counted, hold_qty: 400, decisions: decisions("DECIDED") })).toBe("QUALITY");
+    expect(lotSteps({ ...counted, hold_qty: 400, decisions: decisions("DECIDED") }).quality).toBe("OPEN");
   });
 
-  test("at most 3 Cek ulang; a corrected one does not count (BR5, I5)", () => {
-    expect(rechecksLeft([])).toBe(3);
-    expect(openRechecks(counts("RECHECK", "HOLD", "RECHECK").map((row) => ({ result: row.outcome, reversed: row.reversed })))).toBe(2);
-    expect(rechecksLeft([{ result: "RECHECK", reversed: false }, { result: "RECHECK", reversed: true }])).toBe(2);
-    expect(rechecksLeft(Array.from({ length: 4 }, () => ({ result: "RECHECK" as const, reversed: false })))).toBe(0);
+  test("AC38 the quality check can end first; the final decision waits for the count", () => {
+    expect(lotSteps({ ...open, decisions: decisions("RELEASED") })).toEqual({ count: "OPEN", quality: "DONE", final: "WAITING" });
+    expect(lotSteps({ ...open, counts: counts("HOLD"), decisions: decisions("HOLD") })).toEqual({ count: "HOLD", quality: "HOLD", final: "WAITING" });
   });
 });

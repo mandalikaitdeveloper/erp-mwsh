@@ -39,6 +39,7 @@ export type PageRecovery = {
 export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {}) {
   const detail = useIncomingDetail(slug);
   const [decisionOpen, setDecisionOpen] = useState<DecisionView | null>(null);
+  const [decisionLot, setDecisionLot] = useState<string>();
   const [planChanged, setPlanChanged] = useState(false);
   // Acknowledge releases the slot of a refused decision, so this mark keeps its dialog until the dialog closes (L472).
   const [refused, setRefused] = useState(false);
@@ -79,7 +80,8 @@ export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {
   };
   // A kept attempt opens its own dialog, whatever the user chose (DS-M07).
   const kept = command.attempt?.payload.kind;
-  const showDecision = (view: DecisionView | null) => {
+  const showDecision = (view: DecisionView | null, lotSlug?: string) => {
+    setDecisionLot(lotSlug);
     setDecisionOpen(view && kept ? (kept === "FINAL" ? "FINAL" : "QUALITY") : view);
     if (!view) setRefused(false);
   };
@@ -89,7 +91,7 @@ export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {
   const decision: DecisionRecovery = { command, saved, planChanged, detailRead, reload, onPlanChanged: planRefused,
     onRefused: decisionRefused, onAccept: () => setPlanChanged(false) };
   return {
-    detail, command, decision, decisionOpen, showDecision, hideDetail, saved, reload,
+    detail, command, decision, decisionOpen, decisionLot, showDecision, hideDetail, saved, reload,
     /** A failed read keeps the detail only while a recovery runs; a terminal read always hides it. */
     showDetail: !!detail.data && !hideDetail && (!detail.isError || recovery),
   };

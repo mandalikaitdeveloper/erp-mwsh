@@ -1,4 +1,3 @@
-import { PackageCheck, ShieldCheck } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import type { PermissionKey } from "@/shared/permissions";
@@ -13,32 +12,13 @@ export type IncomingDecisionPart = {
   recovery: DecisionRecovery;
   /** The open dialog: "Cek Kualitas" or "Keputusan Akhir". */
   open: DecisionView | null;
-  show: (view: DecisionView | null) => void;
+  /** The lot that the user chose for it. */
+  lot: string | undefined;
+  show: (view: DecisionView | null, lotSlug?: string) => void;
   /** Both keys of the two dialogs, and whether the user holds them. */
   permissions: PermissionKey[];
   allowed: boolean;
 };
-
-const STEP = {
-  QUALITY: { label: "Cek Kualitas", icon: ShieldCheck },
-  FINAL: { label: "Keputusan Akhir", icon: PackageCheck },
-} as const;
-
-type IncomingDecisionButtonProps = {
-  step: DecisionView;
-  /** An earlier step of the lots comes first, so this one is not the primary action (DS-B01). */
-  secondary: boolean;
-  onClick: () => void;
-};
-
-export function IncomingDecisionButton({ step, secondary, onClick }: IncomingDecisionButtonProps) {
-  const { label, icon: Icon } = STEP[step];
-  return (
-    <Button type="button" size="sm" variant={secondary ? "outline" : "default"} onClick={onClick}>
-      <Icon className="mr-1.5 size-3.5" aria-hidden /> {label}
-    </Button>
-  );
-}
 
 /** The uncertain decision on the page while its dialog is closed (DS-M07). */
 export function IncomingDecisionNotice({ decision: { recovery, open, show, permissions } }: { decision: IncomingDecisionPart }) {
@@ -60,7 +40,7 @@ export function IncomingDecisionNotice({ decision: { recovery, open, show, permi
 }
 
 /** `visible`: the page shows the detail. The dialogs stay mounted, so a hidden detail does not end its attempt. */
-export function IncomingDecisionDialogs({ decision: { recovery, open, show, permissions, allowed }, incoming, visible }: {
+export function IncomingDecisionDialogs({ decision: { recovery, open, lot, show, permissions, allowed }, incoming, visible }: {
   decision: IncomingDecisionPart;
   incoming: ResponseQCIncomingDTO;
   visible: boolean;
@@ -68,8 +48,8 @@ export function IncomingDecisionDialogs({ decision: { recovery, open, show, perm
   const shown = visible && allowed ? open : null;
   return (
     <Can allOf={permissions}>
-      <IncomingDecisionDialog {...recovery} incoming={incoming} open={shown === "QUALITY"} onOpenChange={(next) => show(next ? "QUALITY" : null)} onFinal={() => show("FINAL")} />
-      <IncomingFinalDialog incoming={incoming} recovery={recovery} open={shown === "FINAL"} onClose={() => show(null)} />
+      <IncomingDecisionDialog {...recovery} incoming={incoming} initialLot={lot} open={shown === "QUALITY"} onOpenChange={(next) => show(next ? "QUALITY" : null)} onFinal={(next) => show("FINAL", next)} />
+      <IncomingFinalDialog incoming={incoming} recovery={recovery} initialLot={lot} open={shown === "FINAL"} onClose={() => show(null)} />
     </Can>
   );
 }

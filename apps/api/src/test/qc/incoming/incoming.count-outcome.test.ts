@@ -9,7 +9,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { attachPackingList } from "../qc.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
-import { decide, issuePaths, requestOf } from "./incoming.decision-lot.fixture.js";
+import { decide, finalRequestOf, finish, issuePaths, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
 import { balanceOf, cleanupQcIncoming, createInput, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { auth, BASE, send, token } from "./incoming.routes.fixture.js";
 
@@ -156,10 +156,44 @@ describe("Hold (BR7, AC6)", () => {
         expect(await stateOf(lot)).toEqual(RELEASED);
     });
 
-    test("AB3: a quality check waits for the Release of the quantity check", async () => {
+});
+
+describe("the two checks run in any order (BR28, AC38)", () => {
+    const steps = async (lot: Lot) => (await read(lot)).row.decisions.map((item) => item.result);
+
+    test("AC38: the quality check is stored before the count and during its HOLD, and it moves no stock", async () => {
         const lot = await seedReceived();
+        const movements = await prisma.stockMovement.count();
+        await decide(lot, await requestOf(lot, { result: "RECHECK", total_reject_qty: 3, defects: THREE }));
         await count(lot, "HOLD");
-        await expect(decide(lot, await requestOf(lot, {}))).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+        await decide(lot, await requestOf(lot, { result: "RELEASED", total_reject_qty: 0 }));
+        expect(await steps(lot)).toEqual(["RECHECK", "RELEASED"]);
+        expect(await stateOf(lot)).toEqual(WAITING);
+        expect(await prisma.stockMovement.count()).toBe(movements);
+    });
+
+    test("AC38: the count after the quality Release sets the quantity, and the final decision waits for it", async () => {
+        const lot = await seedReceived();
+        await decide(lot, await requestOf(lot, { result: "RELEASED", total_reject_qty: 0 }));
+        await expect(finish(lot, await finalRequestOf(lot))).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID", message: expect.stringContaining("belum selesai dihitung") });
+        await count(lot, "RELEASED");
+        expect(await stateOf(lot)).toEqual(RELEASED);
+        expect(await steps(lot)).toEqual(["RELEASED"]);
+    });
+
+    test("AB3: the rejection of the whole lot waits for the count, because it moves stock", async () => {
+        const lot = await seedReceived();
+        await decide(lot, await requestOf(lot, { result: "HOLD", total_reject_qty: 3, defects: THREE, deviation_reason: "Perlu sortir" }));
+        await expect(decide(lot, await requestOf(lot, { result: "REJECT_LOT" }))).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID", message: expect.stringContaining("Selesaikan cek kuantitas") });
+        expect(await stateOf(lot)).toEqual(WAITING);
+    });
+
+    test("a quality Release does not stop Koreksi Hitung", async () => {
+        const lot = await seedReceived();
+        await decide(lot, await requestOf(lot, { result: "RELEASED", total_reject_qty: 0 }));
+        await count(lot, "RELEASED");
+        await correctNewest(lot);
+        expect(await stateOf(lot)).toEqual(WAITING);
     });
 });
 

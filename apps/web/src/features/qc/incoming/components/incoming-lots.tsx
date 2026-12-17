@@ -10,6 +10,7 @@ import { IncomingCountHistory } from "./incoming-count-history";
 import { IncomingDecisionHistory } from "./incoming-decision-history";
 import type { IncomingHistoryActions } from "./incoming-history-row";
 import { IncomingLotQuantities } from "./incoming-lot-quantities";
+import type { LotActions } from "./incoming-lot-work";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
@@ -53,7 +54,7 @@ export function IncomingLotHistory({ incoming, ...actions }: IncomingHistoryActi
 }
 
 /** `locked`: a save of this Incoming has an unknown result, so the documents of a lot start no write. */
-export function IncomingLots({ incoming, locked = false }: { incoming: ResponseQCIncomingDTO; locked?: boolean }) {
+export function IncomingLots({ incoming, locked = false, actions = {} }: { incoming: ResponseQCIncomingDTO; locked?: boolean; actions?: LotActions }) {
   const items = incoming.items ?? [];
   if (items.length === 0) return <p className="text-sm text-muted-foreground">Belum ada item.</p>;
   return (
@@ -71,7 +72,7 @@ export function IncomingLots({ incoming, locked = false }: { incoming: ResponseQ
               </div>
               {activeLots.length > 0 && <span className="text-xs text-muted-foreground">{countedLots.length} dari {activeLots.length} lot dihitung</span>}
             </div>
-            {item.lots.length ? <IncomingLotQuantities incoming={incoming} item={item} locked={locked} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
+            {item.lots.length ? <IncomingLotQuantities incoming={incoming} item={item} locked={locked} actions={actions} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
             <Collapsible>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" size="sm" className="h-auto min-h-8 max-w-full justify-start text-left whitespace-normal max-sm:min-h-11">Saldo dan transaksi · {item.rm.name}<ChevronDown aria-hidden /></Button>

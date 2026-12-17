@@ -6,7 +6,7 @@ import { holdBaRequired, recheckLimit, samplingPlanChanged, stateInvalid, toQty,
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import { computeSamplingPlan } from "../../internal/sampling-plan.calc.utils.js";
 import { samplingStandardInclude, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
-import { sampledQuantity, type ActiveStandard } from "./incoming-decision-view.shared.js";
+import { planQuantity, type ActiveStandard } from "./incoming-decision-view.shared.js";
 
 // The rules of a quality decision that need the locked lot (lot-inspection data.md -> Calculation rules). The formulas are in
 // @erp/shared decision-calculation; this file reads their input and turns their result into an answer.
@@ -45,6 +45,8 @@ export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<
  */
 export async function assertCheckAllowed(tx: QCClient, lot: LockedLot, history: DecisionHistory, result: QualityCheckEntry["result"]): Promise<void> {
     if (lot.hold_qty.lte(0)) throw stateInvalid(`Lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan`);
+    // BR28: the rejection of a lot moves its stock, so the quantity must be known first.
+    if (result === "REJECT_LOT" && lot.counted_at === null) throw stateInvalid(`Selesaikan cek kuantitas lot ${lot.lot_code} dulu, lalu tolak seluruh lot`);
     const newest = history.decisions.at(-1)?.row;
     if (newest?.result === "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} sudah di-release dan menunggu keputusan akhir`);
     if (newest?.result === "HOLD") {
@@ -91,7 +93,7 @@ export async function planDecision(tx: QCClient, lot: LockedLot, history: Decisi
     // BR14, AC18, AC20: the chosen version is the draft, an archived version, or no version.
     if (chosenSlug !== undefined && !version) throw samplingPlanChanged();
     const unit = (await readLotUnits(tx, [lot.id])).get(lot.id) ?? null;
-    const plan = computeSamplingPlan({ unit, quantity: sampledQuantity(lot, history.decisions.map(({ row }) => row)).toFixed(2), is_counted: true }, version?.standard ?? null);
+    const plan = computeSamplingPlan({ unit, ...planQuantity(lot, history.decisions.map(({ row }) => row)) }, version?.standard ?? null);
     // BR12, AC29: a lot without a plan carries no version.
     if (chosenSlug !== undefined && plan.state !== "APPLICABLE") throw samplingPlanChanged();
     if (choice.sampling_plan_key !== undefined && choice.sampling_plan_key !== plan.plan_key) throw samplingPlanChanged();

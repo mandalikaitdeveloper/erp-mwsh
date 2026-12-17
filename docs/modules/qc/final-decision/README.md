@@ -96,6 +96,7 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR25 | There is no SPK. The forms of the two checks replace the paper sheet. The Laporan Kuantitas, the Laporan Kualitas, the Berita Acara, and the Label QC stay. A lot without one of them has no "Dokumen" menu | user 2026-12-17 ("gaperlu spk lagi di uji kuantitas dan kualitas") | form | implemented |
 | BR26 | QC chooses the destination warehouse in Keputusan Akhir. The warehouse of Tandai Tiba is filled in. Goods that move need one: an active STANDARD RM warehouse, or an FG warehouse for a Kertas Tester with an active paired FG. The lot then shows the warehouse of its `Penyerahan` | user 2026-12-17 ("di form keputusan akhir nanti ada ditransfer ke gudang mana") | service, form | implemented |
 | BR27 | From the second check, Cek Kuantitas and Cek Kualitas show one tab per check: the earlier ones read-only, and the form last. A corrected check has no tab | user 2026-12-17 ("kalo cek ulang bisa muncul tab gitu cek 1, cek 2, cek 3") | form | implemented |
+| BR28 | Cek Kuantitas and Cek Kualitas of a lot do not wait for each other. Each lot row shows the status and the button of both. Only "Keputusan Akhir" and "Tolak seluruh lot" wait for the count, because they move stock. Before the count, the sampling plan uses the received quantity | user 2026-12-17 ("cek kuantity dan kualitas bisa dilakukan bersamaan", "muncul per itemnya") | service, page | implemented |
 
 Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Total Good is 970 and Total Reject is 30. Together they are 1.000.
 `Good − Total Reject` would subtract the 15 rejected units twice, because Good is already without them.
@@ -156,8 +157,9 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC35 | BR26 | Given AC16 with another RM warehouse chosen, then that warehouse gets 978 and the lot shows it. Without a stored or chosen warehouse the form asks for one | Keputusan Akhir | API test, FE UI test |
 | AC36 | BR1 | Given a received lot of 100 boxes of 300, then the lot table shows "100 box @ 300" and "11 dari 100 box" before the count. After the count it shows the number of the count | Incoming | FE UI test |
 | AC37 | BR27 | Given a lot with one held check, then the tabs are "Cek 1 · Hold" and "Cek 2 · Sekarang". "Cek 1" shows its Good, Reject, time, user, and BA without a save button. The entries of "Cek 2" stay | Cek Kuantitas, Cek Kualitas | FE UI test |
+| AC38 | BR28 | Given a received lot without a check, then its row shows "Cek Kuantitas" and "Cek Kualitas". A quality Release before the count is stored and moves no stock. "Keputusan Akhir" shows only after both are released; a request for it before the count is refused | Incoming detail | FE UI test, API test |
 
-QA scope: report needed: black box AC1–AC37, white box BR1–BR27.
+QA scope: report needed: black box AC1–AC38, white box BR1–BR28.
 
 ## Abuse cases
 
@@ -165,7 +167,7 @@ QA scope: report needed: black box AC1–AC37, white box BR1–BR27.
 |---|---|---|---|---|---|---|
 | AB1 | Own totals | The final decision sends `good_qty` or `reject_qty` | 422; the server computes them | S10, BR18 | API test | implemented |
 | AB2 | Double submit | The same final decision twice, or in parallel | One decision, one `Penyerahan`, one stock posting | S11 | API test | implemented |
-| AB3 | Skipped step | A final decision without a quality Release, or a quality check during a quantity Hold | Refused | BR7, BR14 | API test | implemented |
+| AB3 | Skipped step | A final decision without a quality Release or before the count, or "Tolak seluruh lot" before the count | Refused | BR14, BR28 | API test | implemented |
 | AB4 | Cross-scope | An account without the PO category key saves a check or a final decision | 403 | S05 | API test | implemented |
 | AB5 | Fourth check in parallel | Two Cek ulang at the limit run at the same time | One is saved, one is refused | D12–D14 | API test | implemented |
 | AB6 | Wrong warehouse | The final decision names an unknown, archived, or QC warehouse, or an FG warehouse without a paired FG | 422; no stock moves | BR26 | API test | implemented |

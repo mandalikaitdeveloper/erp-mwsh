@@ -40,7 +40,7 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
 - Total Good = Good − samples. Total Reject = Reject kuantitas + Reject kualitas + samples.
 - Reject kualitas = the sample defects + the sorted defects that no decision rejected yet. A Cek ulang and a corrected decision do not count.
 
-`lotStage(lot)` gives the next step: `COUNT`, `COUNT_HOLD`, `QUALITY`, `QUALITY_HOLD`, `FINAL`, or `DONE`. The API and the web app both use it.
+`lotSteps(lot)` gives the state of each step: `count` and `quality` are `OPEN`, `HOLD`, or `DONE`; `final` is `WAITING`, `READY`, or `DONE` (BR28).
 
 ## Migrations
 

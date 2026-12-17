@@ -9,8 +9,10 @@ import { CountDoneDialog } from "./count-done-dialog";
 import { CountLotDialog } from "./count-lot-dialog";
 
 /** "Cek Kuantitas": the uncounted lots, one per view, each with its own save (D2, BR15). Mount it while it is open. */
-export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFinish }: {
+export function IncomingCountDialog({ incoming, initialLot, recovery, reload, onClose, onFinish }: {
   incoming: ResponseQCIncomingDTO;
+  /** The lot that the user chose on the page. */
+  initialLot?: string | undefined;
   recovery: CountRecovery;
   reload: () => Promise<boolean>;
   onClose: () => void;
@@ -21,7 +23,7 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFin
   const all = countLots(incoming);
   const attempt = recovery.command.attempt;
   const [saved, setSaved] = useState<{ slug: string; version: number } | null>(null);
-  const [slug, setSlug] = useState(() => attempt?.payload.lot.slug ?? all.find((lot) => lot.countable)?.slug);
+  const [slug, setSlug] = useState(() => attempt?.payload.lot.slug ?? (all.find((lot) => lot.countable && lot.slug === initialLot) ?? all.find((lot) => lot.countable))?.slug);
   const [takenLot, setTakenLot] = useState<string | null>(null);
   // An unknown save keeps its lot, also when the Incoming already shows it as counted.
   const uncertainLot = attempt?.replay ? all.find((lot) => lot.slug === attempt.payload.lot.slug) : undefined;

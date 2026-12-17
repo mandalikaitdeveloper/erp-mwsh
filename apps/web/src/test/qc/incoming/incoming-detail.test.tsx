@@ -413,10 +413,11 @@ describe("Incoming detail navigation", () => {
         expect(recorded.queryByText("12 KG")).toBeNull();
         expect(recorded.getByText("9 KG")).toBeDefined();
         expect(recorded.getByText("−1 KG")).toBeDefined();
-        expect(screen.getByText("Belum dihitung")).toBeDefined();
+        expect(within(screen.getByRole("list", { name: "Pekerjaan LOT-002" })).getAllByText("Belum dicek")).toHaveLength(2);
         expect(screen.getByText("Menunggu pinjaman")).toBeDefined();
         expect(screen.getByRole("button", { name: "Cek Kuantitas" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
+        // AC38: the lot without a count has its quality check too.
+        expect(screen.getAllByRole("button", { name: "Cek Kualitas" })).toHaveLength(2);
     });
 
     it("leads a quality inspector to the counted lot when another lot still needs a count", () => {

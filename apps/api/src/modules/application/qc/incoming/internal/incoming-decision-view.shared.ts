@@ -38,10 +38,19 @@ type SampleSource = { defect_qty: Prisma.Decimal | null; sample_decision_id: str
 /**
  * The quantity that the cacat sampel of a first decision represent. After a decision from before the release it is the
  * undecided quantity (A15), otherwise the counted quantity. `active` holds the decisions without a correction, and none of them
- * has an own Jumlah cacat. The detail, the plans of a chosen version, and the save all ask this function, so their keys match.
+ * has an own Jumlah cacat.
  */
-export const sampledQuantity = (lot: { accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal }, active: readonly SampleSource[]): Prisma.Decimal =>
+const sampledQuantity = (lot: { accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal }, active: readonly SampleSource[]): Prisma.Decimal =>
     active.some((decision) => decision.defect_qty === null && decision.sample_decision_id === null) ? lot.hold_qty : lot.accepted_qty;
+
+/**
+ * The lot quantity of a live plan: the received quantity before the count (BR8), and the sampled quantity after it. The detail, the
+ * plans of a chosen version, and the save all ask this function, so their keys match.
+ */
+export const planQuantity = (lot: { counted_at: Date | null; received_qty: Prisma.Decimal; accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal }, active: readonly SampleSource[]) => ({
+    quantity: (lot.counted_at === null ? lot.received_qty : sampledQuantity(lot, active)).toFixed(2),
+    is_counted: lot.counted_at !== null,
+});
 
 /**
  * What the decision part of one detail reads next to its lots: the default version, read once, the stored plans of its decisions,
@@ -60,8 +69,7 @@ function lotSamplingPlan(lot: DecisionLotRow, unit: string | null, source: Sampl
     const shown = lot.hold_qty.gt(0) ? active.find((decision) => decision.defect_qty !== null) : active.at(-1);
     if (shown) return source.stored.get(shown.id);
     if (!lot.hold_qty.gt(0)) return undefined;
-    const counted = lot.counted_at !== null;
-    return computeSamplingPlan({ unit, quantity: (counted ? sampledQuantity(lot, active) : lot.received_qty).toFixed(2), is_counted: counted }, source.standard);
+    return computeSamplingPlan({ unit, ...planQuantity(lot, active) }, source.standard);
 }
 
 /** The optional `sampling_plan` field of a lot or a decision: absent when there is no plan (api.md → state table). */

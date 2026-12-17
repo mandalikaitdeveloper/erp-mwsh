@@ -63,7 +63,7 @@ export async function lockIncomingLots(tx: QCClient, incomingId: string, request
 }
 
 /**
- * The locked rows of a quality check or a final decision: PO, Incoming, then the counted lot. A REJECT makes a follow-up of the PO, so
+ * The locked rows of a quality check or a final decision: PO, Incoming, then the lot. The quality check does not wait for the count (final-decision BR28). A REJECT makes a follow-up of the PO, so
  * the PO row lock comes first (plan N2, D14). Null when a concurrent identical request committed first.
  */
 export async function lockDecidableLot(
@@ -80,7 +80,6 @@ export async function lockDecidableLot(
     if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
     if (incoming.version !== expected_version) throw staleVersion();
     const lot = (await lockIncomingLots(tx, incoming.id, [item])).get(item.lot_slug)!;
-    if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
     return { po, incoming, lot };
 }
 

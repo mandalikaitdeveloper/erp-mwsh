@@ -4,7 +4,7 @@ import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
-import { IncomingLotStatus } from "./incoming-lot-status";
+import { IncomingLotWork, type LotActions } from "./incoming-lot-work";
 import { IncomingSamplingPlan } from "./incoming-sampling-plan";
 import { LotDocumentsMenu } from "./lot-documents-menu";
 
@@ -38,7 +38,7 @@ function OpenedBoxes({ lot, opened }: { lot: Lot; opened: number | null | undefi
 }
 
 /** The quantities of each lot of one item: what arrived, what QC counted, and the difference. */
-export function IncomingLotQuantities({ incoming, item, locked }: { incoming: ResponseQCIncomingDTO; item: Item; locked: boolean }) {
+export function IncomingLotQuantities({ incoming, item, locked, actions }: { incoming: ResponseQCIncomingDTO; item: Item; locked: boolean; actions: LotActions }) {
   const uom = item.rm.uom;
   return (
     <Table aria-label={`Perbandingan hitung ${item.rm.name}`} className="max-md:block max-md:[&_td]:px-2 max-md:[&_td]:py-1">
@@ -90,8 +90,8 @@ export function IncomingLotQuantities({ incoming, item, locked }: { incoming: Re
                 <IncomingSamplingPlan plan={lot.sampling_plan} />
               </TableCell>
               <TableCell className="max-md:col-span-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div><IncomingLotStatus lot={lot} uom={uom} /></div>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <IncomingLotWork lot={lot} uom={uom} actions={actions} />
                   <LotDocumentsMenu incoming={incoming} item={item} lot={lot} locked={locked} />
                 </div>
               </TableCell>

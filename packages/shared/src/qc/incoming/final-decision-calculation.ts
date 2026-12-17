@@ -1,13 +1,15 @@
 import type { QCCountOutcomeDTO, QCDecisionResultDTO } from "../../enums.js";
 import { startDecisionQuantities, type DecisionLot } from "./decision-calculation.js";
 
-// The three steps of a lot and the result of its final decision (docs/modules/qc/final-decision/data.md → Calculation rules).
+// The checks of a lot and the result of its final decision (docs/modules/qc/final-decision/data.md → Calculation rules).
 // Pure functions: the form and the API call the same ones. They calculate with scaled integers, never with floats (D07).
 
 /** Highest number of "Cek ulang" per lot and per check (BR5, BR12). */
 export const QC_MAX_RECHECKS = 3;
 
-export type LotStage = "COUNT" | "COUNT_HOLD" | "QUALITY" | "QUALITY_HOLD" | "FINAL" | "DONE";
+export type CheckStep = "OPEN" | "HOLD" | "DONE";
+/** The two checks run in any order. `final` is READY when both are done (BR28). */
+export type LotSteps = { count: CheckStep; quality: CheckStep; final: "WAITING" | "READY" | "DONE" };
 export type StagedLot = {
   counted_at: Date | string | null;
   /** The undecided quantity. */
@@ -17,13 +19,14 @@ export type StagedLot = {
   decisions: readonly { result: QCDecisionResultDTO; reversed: boolean }[];
 };
 
-/** The next step of a lot. A corrected row does not count. */
-export function lotStage(lot: StagedLot): LotStage {
-  if (lot.counted_at === null) return lot.counts.filter((count) => !count.reversed).at(-1)?.outcome === "HOLD" ? "COUNT_HOLD" : "COUNT";
-  if (lot.hold_qty <= 0) return "DONE";
+/** What is left to do on a lot. A corrected row does not count. A lot without an undecided quantity has no quality check left. */
+export function lotSteps(lot: StagedLot): LotSteps {
+  const newestCount = lot.counts.filter((count) => !count.reversed).at(-1)?.outcome;
+  const count = lot.counted_at !== null ? "DONE" : newestCount === "HOLD" ? "HOLD" : "OPEN";
+  if (lot.hold_qty <= 0) return { count, quality: "DONE", final: "DONE" };
   const newest = lot.decisions.filter((decision) => !decision.reversed).at(-1)?.result;
-  if (newest === "HOLD") return "QUALITY_HOLD";
-  return newest === "RELEASED" ? "FINAL" : "QUALITY";
+  const quality = newest === "HOLD" ? "HOLD" : newest === "RELEASED" ? "DONE" : "OPEN";
+  return { count, quality, final: count === "DONE" && quality === "DONE" ? "READY" : "WAITING" };
 }
 
 type CheckRow = { result: QCCountOutcomeDTO | QCDecisionResultDTO; reversed: boolean };

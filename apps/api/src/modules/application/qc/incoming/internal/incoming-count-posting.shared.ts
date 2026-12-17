@@ -18,7 +18,7 @@ import { PURCHASE_ORDER_PERMISSIONS } from "../../../purchase/internal/purchase-
 import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     assertFgWholeQuantities,
-    assertUndecided,
+    assertCountCorrectable,
     downstreamExists,
     hasDownstream,
     holdBaRequired,
@@ -298,8 +298,8 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
         select: { id: true, outcome: true },
     });
     if (active[0]?.id !== count.id) throw stateInvalid("Hanya hitung terakhir lot yang dapat dikoreksi");
-    // Dependency guard before any ledger posting (R3-F6): decisions, issues, loans, and a Penyerahan block the reversal.
-    await assertUndecided(tx, lot);
+    // Dependency guard before any ledger posting (R3-F6): decisions with stock, issues, loans, and a Penyerahan block the reversal.
+    await assertCountCorrectable(tx, lot);
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
 
     // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a

@@ -171,7 +171,7 @@ describe("a lot on HOLD with its signed BA", () => {
   });
 
   it("Release takes the sorted rejects on top of the sample, then goes on to Keputusan Akhir", async () => {
-    const fresh = incomingWith([wireLot("lot-0012", { hold_qty: 0 })], { version: 4 });
+    const fresh = incomingWith([wireLot("lot-0012", { decisions: [wireHold(), wireDecision("qcd-2", { result: "RELEASED", good_qty: 0, reject_qty: 0 })] })], { version: 4 });
     const { onFinal, update } = openDecision(held([wireBaFile()]));
     pick("Release");
     typeTotal("51");
@@ -183,7 +183,7 @@ describe("a lot on HOLD with its signed BA", () => {
     click(SAVE);
     await waitFor(() => expect(item()).toMatchObject({ result: "RELEASED", total_reject_qty: 51, defects: [{ defect_qty: 51, reason: "Tutup bocor", photos: [] }] }));
     update(fresh);
-    await waitFor(() => expect(onFinal).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onFinal.mock.calls).toEqual([["lot-0012"]]));
   });
 
   it("a held rest of 400 is rejected with its lines, so only Release is offered (lot-inspection AC66)", () => {

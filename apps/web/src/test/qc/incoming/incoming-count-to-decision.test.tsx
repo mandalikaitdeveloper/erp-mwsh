@@ -20,9 +20,10 @@ import * as decisionService from "@/features/qc/incoming/incoming-decision.servi
 import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith } from "../../purchase/tracking/render-with-store";
+import { wireDecision } from "./decision.fixtures";
 import { click, countIncoming, countLot, dialogText, type } from "./render-count-dialog";
 
-// BR35 and AC41 on the real page: only the services are fakes.
+// final-decision BR28 on the real page: the checks of a lot run in any order. Only the services are fakes.
 class ResizeObserverMock {
   observe() {}
   unobserve() {}
@@ -36,6 +37,10 @@ const counted = { version: 3, counted_at: "2026-10-17T11:00:00.000Z", hold_qty: 
   sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "PCS", plan_key: "a".repeat(64) } };
 const before = countIncoming([countLot("a", 60)]);
 const after = countIncoming([countLot("a", 60, counted)], "PCS", 4);
+/** The quality check of the lot ended before its count. */
+const checked = { decisions: [wireDecision("qcd-1", { result: "RELEASED", good_qty: 0, reject_qty: 0, sample_defect_qty: 0 })] };
+const beforeChecked = countIncoming([countLot("a", 60, checked)]);
+const afterChecked = countIncoming([countLot("a", 60, { ...counted, ...checked })], "PCS", 4);
 const stops: Array<() => void> = [];
 
 async function openCount(keys: string[], start = before) {
@@ -46,7 +51,7 @@ async function openCount(keys: string[], start = before) {
   const decide = vi.spyOn(decisionService, "decide");
   stops.push(watchIncomingScope(client, store), () => client.clear());
   render(<Provider store={store}><QueryClientProvider client={client}><IncomingDetailPage slug="inc-1" /></QueryClientProvider></Provider>);
-  fireEvent.click(await screen.findByRole("button", { name: "Cek Kuantitas" }));
+  fireEvent.click((await screen.findAllByRole("button", { name: "Cek Kuantitas" }))[0]!);
   return { read, count, decide };
 }
 /** 6 box @ 10 with 4 opened boxes: exactly the received 60. */
@@ -58,17 +63,40 @@ const enterCount = () => {
 beforeEach(() => { vi.restoreAllMocks(); });
 afterEach(() => { stops.splice(0).forEach((stop) => stop()); });
 
-describe("From Cek Kuantitas to Cek Kualitas (AC41, BR35)", () => {
-  it("opens the decision of the counted lot after the last count", async () => {
-    const { read, count } = await openCount([...COUNT_KEYS, "qc:incoming:decide"]);
+describe("After Cek Kuantitas (final-decision BR28, AC38)", () => {
+  it("AC38 opens Keputusan Akhir when the quality check of the lot is done", async () => {
+    const { read, count } = await openCount([...COUNT_KEYS, "qc:incoming:decide"], beforeChecked);
+    enterCount();
+    read.mockResolvedValue(afterChecked);
+    click("Simpan");
+
+    expect(await screen.findByRole("dialog", { name: "Keputusan Akhir" })).toBeDefined();
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Cek Kuantitas" })).toBeNull();
+  });
+
+  it("AC38 stays on the page while the quality check is open, and both buttons show before the count", async () => {
+    const { read } = await openCount([...COUNT_KEYS, "qc:incoming:decide"]);
+    click("Batal");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cek Kuantitas" }));
     enterCount();
     read.mockResolvedValue(after);
     click("Simpan");
+    await screen.findByText("Cek kualitas tiap lot");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 
-    const dialog = await screen.findByRole("dialog", { name: "Cek Kualitas" });
-    expect(within(dialog).getByText(/^Cek ke-1 · Hasil hitung 60/)).toBeDefined();
-    expect(count).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("dialog", { name: "Cek Kuantitas" })).toBeNull();
+  it("AC38 the quality check opens before the count, on the received quantity", async () => {
+    await openCount([...COUNT_KEYS, "qc:incoming:decide"], countIncoming([countLot("a", 60), countLot("b", 60)]));
+    click("Batal");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The second row opens its own lot.
+    fireEvent.click(screen.getAllByRole("button", { name: "Cek Kualitas" })[1]!);
+    const dialog = within(await screen.findByRole("dialog", { name: "Cek Kualitas" }));
+    expect(dialog.getByText(/^Cek ke-1 · Jumlah diterima 60/)).toBeDefined();
+    expect(dialog.getByRole("combobox", { name: /^Lot 2 dari 2$/ })).toBeDefined();
   });
 
   it("stays on the detail without the decide key", async () => {
@@ -93,7 +121,7 @@ describe("From Cek Kuantitas to Cek Kualitas (AC41, BR35)", () => {
     await screen.findByText(/1 lot menunggu cek kuantitas/);
     await act(async () => undefined);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
+    expect(screen.getAllByRole("button", { name: "Cek Kualitas" })).toHaveLength(2);
   });
 
   it("keeps the saved count when the decision is refused", async () => {
@@ -101,6 +129,8 @@ describe("From Cek Kuantitas to Cek Kualitas (AC41, BR35)", () => {
     enterCount();
     read.mockResolvedValue(after);
     click("Simpan");
+    await screen.findByText("Cek kualitas tiap lot");
+    fireEvent.click(screen.getByRole("button", { name: "Cek Kualitas" }));
     await screen.findByRole("dialog", { name: "Cek Kualitas" });
 
     decide.mockRejectedValueOnce(new ApiClientError(409, "Status lot berubah", { code: "QC_STATE_INVALID" }));
@@ -110,7 +140,7 @@ describe("From Cek Kuantitas to Cek Kualitas (AC41, BR35)", () => {
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(dialogText()).toContain("Status lot berubah"));
     expect(count).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Belum dihitung")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cek Kuantitas" })).toBeNull();
   });
 
   it("does not open the decision when the saved count cannot be read again", async () => {

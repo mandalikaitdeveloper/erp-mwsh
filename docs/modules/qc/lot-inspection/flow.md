@@ -10,7 +10,7 @@ The status of the Incoming does not change. This diagram shows one lot.
 stateDiagram-v2
   [*] --> Received: Terima Fisik
   Received --> Counted: Hitung Kuantitas
-  Counted --> Counted: Koreksi Hitung, no active decision
+  Counted --> Counted: Koreksi Hitung, no GOOD or REJECT
   Counted --> Held: HOLD
   Counted --> Sampled: first decision, a rest is undecided
   Counted --> Decided: first decision, all decided
@@ -33,7 +33,7 @@ stateDiagram-v2
 | Sampled | The next decision is a later one: it reads the plan, Jumlah cacat, and recommendation of the first decision (BR44) |
 | After a correction of a decision after a HOLD | While another later decision is active, the HOLD stays ended, and the rest is undecided. Without one, the lot is on HOLD again with its BA files (AC67) |
 | After a correction of the first decision | The next decision is a first decision again. A later decision that is still active keeps its link to the corrected one. A HOLD cannot be corrected before its later decisions (BR57) |
-| Koreksi Hitung | Refused while the lot has GOOD or REJECT from a decision, as today, and while it is on HOLD |
+| Koreksi Hitung | Refused while the lot has GOOD or REJECT from a decision. A quality check does not stop it (final-decision BR28) |
 
 An open HOLD also stops the `Penyerahan` of a GOOD part of the same lot (lot-release BR14).
 

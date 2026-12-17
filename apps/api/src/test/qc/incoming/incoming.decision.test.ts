@@ -83,7 +83,7 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
         expect(operational.get(ctx.po.rm_ids[0]!) ?? 0).toBe(0);
     });
 
-    test("a counted lot is decided while another lot is still in QUANTITY_CHECK; an uncounted lot is refused", async () => {
+    test("a counted lot is decided while another lot is still in QUANTITY_CHECK", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const counted = await countedIncoming(ctx, [40, 60], [0]);
         expect(counted.status).toBe("QUANTITY_CHECK");
@@ -91,7 +91,6 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
         expect(lotByBatch(incoming, "B-1")).toMatchObject({ good_qty: 40, hold_qty: 0 });
         expect(lotByBatch(incoming, "B-2")).toMatchObject({ hold_qty: 60, counted_at: null });
         expect(incoming.status).toBe("QUANTITY_CHECK");
-        await expect(decide(incoming, { batch: "B-2", good: 10, reject: 0 })).rejects.toMatchObject({ code: "QC_STATE_INVALID" });
     });
 
     test("a decision cannot exceed the free HOLD of the lot (QC-09)", async () => {

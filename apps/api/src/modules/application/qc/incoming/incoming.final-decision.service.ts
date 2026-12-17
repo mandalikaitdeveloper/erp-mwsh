@@ -91,6 +91,8 @@ async function decideLot(
     const locked = await lockDecidableLot(tx, { identity, expected_version: data.expected_version, item: data, actor, idempotency });
     if (!locked) return null;
     const { lot, incoming } = locked;
+    // BR28: the final decision is the only step that waits for both checks.
+    if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
     const history = await loadDecisionHistory(tx, lot.id);
     if (lot.hold_qty.lte(0) || history.decisions.at(-1)?.result !== "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} belum di-release dari cek kualitas`);
 

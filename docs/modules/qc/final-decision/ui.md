@@ -12,18 +12,20 @@ flowchart LR
   detail -->|"Cek Kuantitas"| count{{"Cek Kuantitas"}}
   count -->|"Cek Ulang"| count
   count -->|"Hold: BA in the same dialog"| count
-  count -->|"Release"| quality{{"Cek Kualitas"}}
-  detail -->|"Cek Kualitas"| quality
+  count -->|"Release, quality check done"| final{{"Keputusan Akhir"}}
+  detail -->|"Cek Kualitas"| quality{{"Cek Kualitas"}}
   quality -->|"Cek Ulang"| quality
   quality -->|"Hold: BA in the same dialog"| quality
-  quality -->|"Release"| final{{"Keputusan Akhir"}}
+  quality -->|"Release, count done"| final
   detail -->|"Keputusan Akhir"| final
   final -->|"Simpan & Transfer"| detail
 ```
 
-The page has one button per step that some lot waits for. The first step in the order of the diagram is the primary action, and the others are
-outline buttons. After a Hold the dialog stays on the lot and shows its Berita Acara with "Unduh BA" and "Unggah BA". A check that releases the
-last lot opens the next step. The close button is "Tutup" while the entries stay on the device, and "Batal" when they do not.
+The column "Pekerjaan lot" has one line per step of the lot: "Cek Kuantitas", "Cek Kualitas", and "Keputusan Akhir" (BR28). Each line has its
+status ("Belum dicek", "Menunggu cek ke-N", "Hold", "Selesai", "Menunggu kedua cek", "Siap diputuskan") and an outline button while the step
+is open. The button opens the dialog on that lot. A decided lot shows only its result. The header of the page has no button of a check.
+After a Hold the dialog stays on the lot and shows its Berita Acara with "Unduh BA" and "Unggah BA". A check that releases the
+last lot opens "Keputusan Akhir" only when both checks of a lot are done. The close button is "Tutup" while the entries stay on the device, and "Batal" when they do not.
 
 ## Elements
 

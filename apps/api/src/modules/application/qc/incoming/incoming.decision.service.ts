@@ -35,7 +35,7 @@ import {
 } from "./internal/incoming-decision-photos.shared.js";
 import { storeDecision } from "./internal/incoming-decision-posting.shared.js";
 import { assertCheckAllowed, assertCheckRules, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
-import { sampledQuantity } from "./internal/incoming-decision-view.shared.js";
+import { planQuantity } from "./internal/incoming-decision-view.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -59,7 +59,7 @@ export type DecideIncomingInput = z.output<typeof RequestQCIncomingDecisionSchem
 
 /**
  * The Incoming with only what the plans of a chosen version need: the supplier of its PO for the category grant, and
- * per item the unit sources and the decidable lots of "Cek Kualitas" (active, counted, HOLD above 0), in the
+ * per item the unit sources and the decidable lots of "Cek Kualitas" (active, HOLD above 0, counted or not), in the
  * order of the detail.
  */
 const samplingPlanLotsSelect = {
@@ -71,13 +71,13 @@ const samplingPlanLotsSelect = {
             po_item: { select: { rm: { select: { unit: { select: { name: true } } } } } },
             lots: {
                 where: {
-                    receive_corrections: { none: {} }, counted_at: { not: null }, hold_qty: { gt: 0 },
+                    receive_corrections: { none: {} }, hold_qty: { gt: 0 },
                     // BR44: a later decision keeps the plan of the first one, so its lot has no version choice.
                     decisions: { none: { corrections: { none: {} }, defect_qty: { not: null }, result: { not: "RECHECK" } } },
                 },
                 orderBy: { lot_code: "asc" },
                 select: {
-                    slug: true, accepted_qty: true, hold_qty: true,
+                    slug: true, counted_at: true, received_qty: true, accepted_qty: true, hold_qty: true,
                     decisions: { where: { corrections: { none: {} } }, select: { defect_qty: true, sample_decision_id: true } },
                 },
             },
@@ -105,7 +105,7 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
             const unit = effectiveLotUnit(item);
             return item.lots.map((lot) => ({
                 lot_slug: lot.slug,
-                sampling_plan: computeSamplingPlan({ unit, quantity: sampledQuantity(lot, lot.decisions).toFixed(2), is_counted: true }, standard),
+                sampling_plan: computeSamplingPlan({ unit, ...planQuantity(lot, lot.decisions) }, standard),
             }));
         }),
     };
@@ -144,7 +144,7 @@ async function assertDecisionCategory(poId: string, actor: QCActor): Promise<voi
 }
 
 /**
- * Saves the quality check of one counted lot with its baris reject and photos. The server computes the plan, the recommendation, and
+ * Saves the quality check of one lot with its baris reject and photos. The server computes the plan, the recommendation, and
  * the source of each line from the locked rows (S10). The photos are stored before the transaction. A refusal, a replay, or a failed
  * write deletes them again (lot-inspection flow.md → Save a decision).
  */

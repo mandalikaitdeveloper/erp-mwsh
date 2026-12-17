@@ -3,7 +3,8 @@ import {
   activeDecisions, canRejectLot, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, startDecisionQuantities,
   type DecisionLot, type LotDecision,
 } from "@erp/shared/qc/incoming/decision-calculation";
-import { lotStage, rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { lotSteps, rechecksLeft, type LotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import {
   defectSumMessage, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type RequestQCIncomingFinalDecisionDTO,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
@@ -24,13 +25,13 @@ type IncomingItem = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 export type IncomingLot = IncomingItem["lots"][number];
 export type DecisionLotRow = { item: IncomingItem; lot: IncomingLot };
 
-const lotsAt = (incoming: ResponseQCIncomingDTO, ...stages: ReturnType<typeof lotStage>[]): DecisionLotRow[] =>
-  (incoming.items ?? []).flatMap((item) => item.lots.filter((lot) => stages.includes(lotStage(lot))).map((lot) => ({ item, lot })));
+const lotsAt = (incoming: ResponseQCIncomingDTO, waits: (steps: LotSteps) => boolean): DecisionLotRow[] =>
+  (incoming.items ?? []).flatMap((item) => item.lots.filter((lot) => waits(lotSteps(lot))).map((lot) => ({ item, lot })));
 
-/** The lots that wait for a quality check, or that a quality HOLD keeps. */
-export const decidableLots = (incoming: ResponseQCIncomingDTO): DecisionLotRow[] => lotsAt(incoming, "QUALITY", "QUALITY_HOLD");
-/** The lots that the quality check released: they wait for "Keputusan Akhir" (final-decision BR14). */
-export const finalLots = (incoming: ResponseQCIncomingDTO): DecisionLotRow[] => lotsAt(incoming, "FINAL");
+/** The lots that wait for a quality check, or that a quality HOLD keeps. The count can still be open (final-decision BR28). */
+export const decidableLots = (incoming: ResponseQCIncomingDTO): DecisionLotRow[] => lotsAt(incoming, (steps) => steps.quality !== "DONE");
+/** The lots that both checks released: they wait for "Keputusan Akhir" (final-decision BR14). */
+export const finalLots = (incoming: ResponseQCIncomingDTO): DecisionLotRow[] => lotsAt(incoming, (steps) => steps.final === "READY");
 
 type LotDecisionResponse = IncomingLot["decisions"][number];
 
@@ -81,7 +82,9 @@ export type DecisionContext = {
   /** "Cek ke-N" of the next check, and the "Cek ulang" that the lot still has (final-decision BR12). */
   check_number: number;
   rechecks_left: number;
-  /** The boxes that the quantity check opened: the sample comes from them (final-decision BR8). */
+  /** Before the count the quantity is the received one, and the whole lot cannot be rejected yet (final-decision BR28). */
+  counted: boolean;
+  /** The sample comes from the opened boxes (final-decision BR8): those of the count, or of the Packing List before it. */
   opened_boxes: number | null;
 };
 
@@ -129,6 +132,7 @@ export function decisionContext(lot: IncomingLot, uom: string | null, plan: QCSa
   const decisions = activeDecisions(lot.decisions).map(toLotDecision);
   const first = findSampleDecision(decisions)?.response;
   const hold = hasOpenHold(decisions) ? decisions.at(-1)?.response : undefined;
+  const packed = (lot.packing_lines ?? []).reduce((sum, line) => sum + line.box_count, 0);
   const count = lot.counts.filter((entry) => !entry.reversed && entry.outcome === "RELEASED").at(-1);
   return {
     stage: hold ? "HOLD" : first ? "LATER" : "FIRST",
@@ -143,7 +147,8 @@ export function decisionContext(lot: IncomingLot, uom: string | null, plan: QCSa
     uom,
     check_number: lot.decisions.filter((decision) => !decision.reversed).length + 1,
     rechecks_left: rechecksLeft(lot.decisions),
-    opened_boxes: count?.opened_box_count ?? null,
+    counted: lot.counted_at !== null,
+    opened_boxes: lot.counted_at === null && packed > 0 ? openedBoxes(packed, 0) : count?.opened_box_count ?? null,
   };
 }
 

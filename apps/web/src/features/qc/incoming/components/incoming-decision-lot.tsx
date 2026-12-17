@@ -49,7 +49,7 @@ export function DecisionPlanLine({ plan, context, isDefault, changed, loading }:
 const CHECK_HINT: Record<DecisionFormValues["result"], string> = {
   "": "Ada reject. Pilih kelanjutan lot ini.",
   RECHECK: "Pemeriksaan ini tersimpan di riwayat, lalu lot diperiksa lagi.",
-  RELEASED: "Lot lanjut ke Keputusan Akhir dan Laporan Kualitas.",
+  RELEASED: "Cek kualitas selesai. Keputusan Akhir terbuka sesudah cek kuantitas juga selesai.",
   HOLD: "Lot ditahan dengan Berita Acara. Lot dilanjutkan sesudah BA bertanda tangan diunggah.",
   REJECT_LOT: "",
 };
@@ -75,7 +75,8 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   const whole = context.lot.plan !== null;
   const held = stage === "HOLD";
   // The rest of an older lot that is partly GOOD or issued is rejected with its lines (lot-inspection AC66).
-  const rejectable = canRejectLot(context.lot);
+  // BR28: that rejection moves the stock, so it waits for the count.
+  const rejectable = context.counted && canRejectLot(context.lot);
   const result = entryResult(values, context);
   const asksTotal = !held || values.result === "RELEASED";
   const rejected = readQuantity(values.total_reject_qty);

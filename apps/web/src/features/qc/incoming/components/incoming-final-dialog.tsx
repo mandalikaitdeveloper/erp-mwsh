@@ -30,11 +30,11 @@ import { sectionTitle, touchField } from "./lot-fields";
 
 const NOTES_MAX = 2000;
 
-type IncomingFinalDialogProps = { incoming: ResponseQCIncomingDTO; recovery: DecisionRecovery; onClose: () => void };
+type IncomingFinalDialogProps = { incoming: ResponseQCIncomingDTO; recovery: DecisionRecovery; initialLot?: string | undefined; onClose: () => void };
 /** The entries of the last sent save: a reopened dialog shows them while its answer is unknown (DS-M07). */
 type SentFinal = { row: DecisionLotRow; values: FinalFormValues };
 
-/** "Keputusan Akhir": the lots that the quality check released, one per view (final-decision ui.md). Mount it at the page root. */
+/** "Keputusan Akhir": the lots that both checks released, one per view (final-decision ui.md). Mount it at the page root. */
 export function IncomingFinalDialog({ open, ...props }: IncomingFinalDialogProps & { open: boolean }) {
   const [sent, setSent] = useState<SentFinal | null>(null);
   if (!open) return null;
@@ -43,10 +43,10 @@ export function IncomingFinalDialog({ open, ...props }: IncomingFinalDialogProps
 
 type OpenFinalDialogProps = IncomingFinalDialogProps & { sent: SentFinal | null; onSend: (sent: SentFinal) => void };
 
-function OpenFinalDialog({ incoming, recovery, sent, onSend, onClose }: OpenFinalDialogProps) {
+function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose }: OpenFinalDialogProps) {
   const returnFocus = useReturnFocusToPage(true);
   const rows = finalLots(incoming);
-  const [slug, setSlug] = useState(() => sent?.row.lot.slug ?? rows[0]?.lot.slug);
+  const [slug, setSlug] = useState(() => sent?.row.lot.slug ?? initialLot ?? rows[0]?.lot.slug);
   // A saved lot leaves the list at once, and the next one waits for the fresh Incoming, because each save changes its version.
   const [saved, setSaved] = useState<{ slug: string; version: number } | null>(null);
   const waiting = saved !== null && (recovery.saved !== null || incoming.version < saved.version);

@@ -55,7 +55,7 @@ export function useIncomingCountCommand(slug: string): CountRecovery {
 }
 
 /** What the page opens: the count, or the correction of one stored count. */
-export type CountTarget = { kind: "COUNT" } | { kind: "CORRECTION"; sourceSlug: string; lotSlug: string };
+export type CountTarget = { kind: "COUNT"; lotSlug?: string } | { kind: "CORRECTION"; sourceSlug: string; lotSlug: string };
 
 /** The count state that the Incoming page owns, so it outlives its dialogs (L472). */
 export function useIncomingCountPart(slug: string) {
@@ -85,16 +85,16 @@ export function useIncomingCountPart(slug: string) {
 export type IncomingCountPart = ReturnType<typeof useIncomingCountPart>;
 
 /**
- * After the count of the last lot the user goes on with the decision (BR35). It waits for the fresh Incoming, because the
- * decision takes its lots from it. A failed read ends the wait: the page then shows "Muat Ulang" and the normal buttons.
+ * After the count of the last lot the user goes on with "Keputusan Akhir" when the quality check of that lot is done too
+ * (final-decision BR28). It waits for the fresh Incoming, because the decision takes its lots from it. A failed read ends the wait: the page then shows "Muat Ulang" and the normal buttons.
  */
-export function useAfterLastCount({ finished, clearFinished, recovery }: IncomingCountPart, incoming: ResponseQCIncomingDTO, next: () => void) {
+export function useAfterLastCount({ finished, clearFinished, recovery }: IncomingCountPart, incoming: ResponseQCIncomingDTO, next: (lotSlug: string) => void) {
   const lots = countLots(incoming);
   const failed = recovery.saved === "failed";
   const fresh = recovery.saved === null && lots.some((lot) => lot.slug === finished && !lot.countable);
   useEffect(() => {
     if (finished === null || !(failed || fresh)) return;
     clearFinished();
-    if (fresh && !lots.some((lot) => lot.countable)) next();
+    if (fresh && !lots.some((lot) => lot.countable)) next(finished);
   });
 }

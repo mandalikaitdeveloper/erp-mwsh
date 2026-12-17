@@ -27,13 +27,14 @@ import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
 import { QCError, QCLoading, QCField, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
 import { formatAuditTime, formatBusinessDate, formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
 import { IncomingLotHistory, IncomingLots } from "./incoming-lots";
+import type { LotActions } from "./incoming-lot-work";
 import type { IncomingCorrectionTarget, IncomingReasonCorrectionTarget } from "./incoming-history-row";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
-import { IncomingCountButton, IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
+import { IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
 import { CountStatusNotice } from "./count-lot-dialog";
 import { isCountableLot } from "../incoming-count-forms";
 import { decidableLots, finalLots } from "../incoming-decision-forms";
-import { IncomingDecisionButton, IncomingDecisionDialogs, IncomingDecisionNotice, type IncomingDecisionPart } from "./incoming-decision-actions";
+import { IncomingDecisionDialogs, IncomingDecisionNotice, type IncomingDecisionPart } from "./incoming-decision-actions";
 import { DecisionStatusNotice } from "./incoming-decision-status";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import { IssueCreateNotice, IssueDialog } from "@/features/qc/issue/components/issue-dialog";
@@ -83,7 +84,8 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const locked = count.uncertain || decisionUncertain || upload.uncertain || issue.uncertain;
   const otherThan = (own: boolean) => locked && !own;
   const canCount = received && uncounted > 0 && countAllowed;
-  const attempted = decision.recovery.command.attempt?.payload.kind;
+  const decisionAttempt = decision.recovery.command.attempt?.payload;
+  const attempted = decisionAttempt?.kind;
   const canDecide = decision.allowed && ((received && ready > 0) || attempted === "CHECK");
   const canFinish = decision.allowed && ((received && released > 0) || attempted === "FINAL");
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
@@ -105,15 +107,29 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
   let inspectionTitle = status.label;
-  if (canCount) inspectionTitle = "Cek kuantitas tiap lot";
+  if (canCount && canDecide) inspectionTitle = "Cek kuantitas dan kualitas tiap lot";
+  else if (canCount) inspectionTitle = "Cek kuantitas tiap lot";
   else if (canDecide) inspectionTitle = "Cek kualitas tiap lot";
   else if (canFinish) inspectionTitle = "Simpan keputusan akhir dan kirim barang";
   else if (canReceive) inspectionTitle = "Terima barang sesuai surat jalan";
-  else if (received && uncounted > 0) inspectionTitle = "Menunggu cek kuantitas";
+  else if (received && uncounted > 0) inspectionTitle = ready > 0 ? "Menunggu cek kuantitas dan kualitas" : "Menunggu cek kuantitas";
   else if (received && ready > 0) inspectionTitle = "Menunggu cek kualitas";
   else if (received && released > 0) inspectionTitle = "Menunggu keputusan akhir";
 
-  useAfterLastCount(count, incoming, () => { if (canDecide && dialog === null && correction === null) decision.show("QUALITY"); });
+  useAfterLastCount(count, incoming, (lotSlug) => {
+    const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
+    if (canFinish && isReady && dialog === null && correction === null) decision.show("FINAL", lotSlug);
+  });
+
+  // BR28: each lot has its own buttons, so the two checks do not wait for each other.
+  const decisionDisabled = otherThan(decisionUncertain);
+  const lotActions: LotActions = {
+    count: canCount ? { start: (lotSlug) => count.open({ kind: "COUNT", lotSlug }), disabled: otherThan(count.uncertain) } : undefined,
+    quality: canDecide ? { start: (lotSlug) => decision.show("QUALITY", lotSlug), disabled: decisionDisabled,
+      keptLot: decisionAttempt?.kind === "CHECK" ? decisionAttempt.decision_items[0].lot_slug : undefined } : undefined,
+    final: canFinish ? { start: (lotSlug) => decision.show("FINAL", lotSlug), disabled: decisionDisabled,
+      keptLot: decisionAttempt?.kind === "FINAL" ? decisionAttempt.body.lot_slug : undefined } : undefined,
+  };
 
   const openCorrection = (target: IncomingCorrectionTarget) => {
     if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });
@@ -212,13 +228,6 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
                   <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
                 </Button>
               )}
-              {canCount && <IncomingCountButton disabled={otherThan(count.uncertain)} onClick={() => count.open({ kind: "COUNT" })} />}
-              {(canDecide || canFinish) && (
-                <fieldset disabled={otherThan(decisionUncertain)} className="contents">
-                  {canDecide && <IncomingDecisionButton step="QUALITY" secondary={canCount} onClick={() => decision.show("QUALITY")} />}
-                  {canFinish && <IncomingDecisionButton step="FINAL" secondary={canCount || canDecide} onClick={() => decision.show("FINAL")} />}
-                </fieldset>
-              )}
             </div>
           </section>
           <Card>
@@ -228,7 +237,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
                 <FileText aria-hidden /> Lihat SJ
               </Button>}
             </CardHeader>
-            <CardContent><IncomingLots incoming={incoming} locked={locked} /></CardContent>
+            <CardContent><IncomingLots incoming={incoming} locked={locked} actions={lotActions} /></CardContent>
           </Card>
           {canIssue && (
             <Button type="button" size="sm" variant="outline" disabled={otherThan(issue.uncertain)} onClick={() => setDialog("issue")}>
@@ -327,7 +336,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
   const count = useIncomingCountPart(slug);
   const upload = useIncomingBaUpload(slug);
   const issue = useIssueCreate();
-  const { detail, command, decision: recovery, decisionOpen, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
+  const { detail, command, decision: recovery, decisionOpen, decisionLot, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
     pending: Boolean(receive.attempt || receiveStale || count.recovery.pending || upload.pending || issue.pending),
     // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
     // confirmed success, so no resend can commit it again (FS12-1).
@@ -357,7 +366,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
   const permissions = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
-  const decision: IncomingDecisionPart = { recovery, open: decisionOpen, show: showDecision, permissions, allowed: !!detail.data && permissions.every(has) };
+  const decision: IncomingDecisionPart = { recovery, open: decisionOpen, lot: decisionLot, show: showDecision, permissions, allowed: !!detail.data && permissions.every(has) };
   let content;
   if (detail.data && showDetail) {
     content = <>

@@ -68,7 +68,7 @@ function page(store = signInWith(grants), frame = () => {}, data = detail()) {
   return { store, read, write, client };
 }
 async function decide(save = "Simpan") {
-  fireEvent.click(await screen.findByRole("button", { name: "Cek Kualitas" }));
+  fireEvent.click((await screen.findAllByRole("button", { name: "Cek Kualitas" }))[0]!);
   fireEvent.change(screen.getByRole("textbox", { name: /^Total Reject/ }), { target: { value: "0" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Catatan (opsional)" }), { target: { value: "payload-private" } });
   click(save);
@@ -204,9 +204,8 @@ describe.each(["T24.17 exhausted HOLD", "T24.18 temporary failure"])("%s", varia
   it("resends the whole first payload and key exactly once", async () => {
     click("Cek Kualitas");
     click("Kirim Ulang");
-    // The last lot was released, so the page goes on with "Keputusan Akhir" (final-decision BR14).
-    expect(await screen.findByRole("dialog", { name: "Keputusan Akhir" })).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "Cek Kualitas" })).toBeNull();
+    // No lot has both checks done in the new data, so the dialog only closes (final-decision BR28).
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const first = { idempotency_key: expect.stringMatching(/^[a-f0-9-]{36}$/), expected_version: 3,
       decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, notes: "payload-private", sampling_plan_key: key }] };
     expect(p.write.mock.calls).toEqual(Array(2).fill(["inc-1", first, [], expect.any(Function)]));

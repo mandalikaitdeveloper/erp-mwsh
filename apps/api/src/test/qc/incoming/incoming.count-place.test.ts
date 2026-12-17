@@ -89,10 +89,12 @@ describe("a lot in Gudang QC", () => {
 });
 
 describe("what keeps the count and the receipt of a lot", () => {
-    test.each(["COUNT", "RECEIVE"] as const)("a lot on HOLD refuses a %s correction until the HOLD is corrected", async (kind) => {
+    test("a lot on a quality HOLD refuses a RECEIVE correction; its count can be corrected (final-decision BR28)", async () => {
         const lot = await seedHeldLot();
-        await expect(correct(lot.incoming.slug, kind)).rejects.toMatchObject({ code: "QC_DOWNSTREAM_EXISTS" });
+        await expect(correct(lot.incoming.slug, "RECEIVE")).rejects.toMatchObject({ code: "QC_DOWNSTREAM_EXISTS" });
         expect(await balanceOf(lot.rmId, lot.ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(100);
+        await correct(lot.incoming.slug, "COUNT", countedAs(98));
+        expect(await balanceOf(lot.rmId, lot.ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(98);
     });
 
     test("AC21: a Penyerahan refuses the correction with its number; after the reversals the count can be corrected", async () => {

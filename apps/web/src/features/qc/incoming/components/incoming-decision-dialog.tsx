@@ -32,16 +32,18 @@ const lotLabel = ({ item, lot }: DecisionLotRow) => ({ slug: lot.slug, label: `$
 type IncomingDecisionDialogProps = DecisionRecovery & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The lot that the user chose on the page. */
+  initialLot?: string | undefined;
   /** The last lot was released: "Keputusan Akhir" follows. */
-  onFinal: () => void;
+  onFinal: (lotSlug?: string) => void;
   incoming: ResponseQCIncomingDTO;
 };
 
 /** "Cek Kualitas": one lot per view (ui.md → D1, D2, D12). It stays mounted, so an unknown save can show its entries again. */
-export function IncomingDecisionDialog({ open, onOpenChange, onFinal, incoming, ...recovery }: IncomingDecisionDialogProps) {
+export function IncomingDecisionDialog({ open, onOpenChange, onFinal, incoming, initialLot, ...recovery }: IncomingDecisionDialogProps) {
   const [draft, setDraft] = useState<DecisionDraft | null>(null);
   if (!open) return null;
-  return <OpenDecisionDialog incoming={incoming} recovery={recovery} draft={recovery.command.attempt?.replay ? draft : null} onDraft={setDraft}
+  return <OpenDecisionDialog incoming={incoming} initialLot={initialLot} recovery={recovery} draft={recovery.command.attempt?.replay ? draft : null} onDraft={setDraft}
     onClose={() => onOpenChange(false)} onFinal={onFinal} />;
 }
 
@@ -50,15 +52,16 @@ type OpenDecisionDialogProps = {
   recovery: DecisionRecovery;
   draft: DecisionDraft | null;
   onDraft: (draft: DecisionDraft) => void;
+  initialLot: string | undefined;
   onClose: () => void;
-  onFinal: () => void;
+  onFinal: (lotSlug?: string) => void;
 };
 
-function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose, onFinal }: OpenDecisionDialogProps) {
+function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, onClose, onFinal }: OpenDecisionDialogProps) {
   const { has } = usePermissions();
   // The combobox lists versions through qc:sampling-standard:read (sampling-standard-simplify ui.md → Elements).
   const canChoose = has(PERMISSIONS.qc.incomingSamplingChoose) && has(PERMISSIONS.qc.samplingStandardRead);
-  const decision = useIncomingDecisionForm({ incoming, recovery, canChoose, draft, onDraft, onClose, onFinal });
+  const decision = useIncomingDecisionForm({ incoming, recovery, canChoose, draft, onDraft, initialLot, onClose, onFinal });
   const { form, values, row, rows, context, plan, busy, uncertain, warning, standard } = decision;
   const guard = useLotDialogGuard({ dirty: decision.dirty && !decision.kept, uncertain, busy, onClose });
   const [photo, setPhoto] = useState<ShownDefectPhoto | null>(null);
@@ -87,7 +90,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose, onFin
   const rootError = form.formState.errors.root?.message;
   const lots = (row && !rows.some(({ lot }) => lot.slug === row.lot.slug) ? [row, ...rows] : rows).map(lotLabel);
   const result = context && entryResult(values, context);
-  const fact = context && row && `Cek ke-${context.check_number} · ${context.stage === "HOLD" ? "HOLD" : "Hasil hitung"} ${qty(row.lot.hold_qty, context.uom)}`;
+  const fact = context && row && `Cek ke-${context.check_number} · ${context.stage === "HOLD" ? "HOLD" : context.counted ? "Hasil hitung" : "Jumlah diterima"} ${qty(row.lot.hold_qty, context.uom)}`;
   const onNext = result !== "HOLD" && result !== "RECHECK" && decision.hasNext;
   const onHold = context?.stage === "HOLD";
   // Nothing can be decided here until the signed BA is stored (BR53).

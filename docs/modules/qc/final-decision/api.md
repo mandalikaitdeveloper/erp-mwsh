@@ -9,7 +9,7 @@ Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspec
 | `POST /qc/incoming/:slug/final-decisions` | `qc:incoming:decide` + PO category `read`; with samples also `qc:issue:write` | new | Keputusan Akhir |
 | `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
 | `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].packing_lines`; the part `packing_list_files`; `sj_number` and `sj_date` are optional; the `payload` part is at most 128 KiB | Terima Fisik |
-| `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotStage` and `rechecksLeft` of `@erp/shared` | Incoming detail |
+| `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
 
 ## Boxes of the Packing List
 
@@ -64,6 +64,6 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 |---|---|---|
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
 | `QC_HOLD_BA_REQUIRED` | 409 | the next step after a Hold without a signed BA; now also for a count |
-| `QC_STATE_INVALID` | 400 | a step out of order (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
+| `QC_STATE_INVALID` | 400 | a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39.

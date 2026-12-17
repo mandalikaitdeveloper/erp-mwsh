@@ -8,7 +8,7 @@ import { useQCDialogSession } from "../use.qc-dialog-session";
 import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
-  decidableLots, decisionContext, decisionPathMapper, defectSum, entryResult, startDecisionValues, toDecisionCommand, waitsForBa,
+  decidableLots, decisionContext, decisionPathMapper, defectSum, entryResult, finalLots, startDecisionValues, toDecisionCommand, waitsForBa,
   type DecisionFormValues, type DecisionLotRow,
 } from "./incoming-decision-forms";
 import {
@@ -30,9 +30,11 @@ type Options = {
   canChoose: boolean;
   draft: DecisionDraft | null;
   onDraft: (draft: DecisionDraft) => void;
+  /** The lot that the user chose on the page. */
+  initialLot: string | undefined;
   onClose: () => void;
-  /** The last lot was released: the page goes on with "Keputusan Akhir" (final-decision BR14). */
-  onFinal: () => void;
+  /** The last lot was released: the page goes on with "Keputusan Akhir" when a lot is ready for it (final-decision BR14, BR28). */
+  onFinal: (lotSlug?: string) => void;
 };
 
 const defaultSlugOf = (row: DecisionLotRow | null) => decisionDefaultStandard([row?.lot.sampling_plan])?.slug;
@@ -41,10 +43,10 @@ const defaultSlugOf = (row: DecisionLotRow | null) => decisionDefaultStandard([r
  * The state of "Cek Kualitas" for the shown lot: its entries, its confirmed plan, the version choice, and the save. The
  * page owns the attempt (use.incoming-decision-recovery.ts). Mount it while the dialog is open.
  */
-export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, onDraft, onClose, onFinal }: Options) {
+export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, onDraft, initialLot, onClose, onFinal }: Options) {
   const { command, saved, planChanged, detailRead, onPlanChanged, onRefused, onAccept, reload } = recovery;
   const rows = decidableLots(incoming);
-  const [confirmed, setConfirmed] = useState<DecisionLotRow | null>(() => draft?.row ?? rows[0] ?? null);
+  const [confirmed, setConfirmed] = useState<DecisionLotRow | null>(() => draft?.row ?? rows.find(({ lot }) => lot.slug === initialLot) ?? rows[0] ?? null);
   // The confirmed plans of each chosen version: the reads that the dialog showed (L461).
   const [reads, setReads] = useState<VersionReads>(draft?.reads ?? {});
   const [pending, setPending] = useState<string | null>(null);
@@ -162,7 +164,12 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     if (saved === "failed") { onClose(); return; }
     if (saved === "refreshing" || incoming.version < moving.version) return;
     setMoving(null);
-    if (moving.after === "final") { onFinal(); return; }
+    if (moving.after === "final") {
+      const ready = finalLots(incoming);
+      if (ready.length > 0) onFinal((ready.find(({ lot }) => lot.slug === moving.lot) ?? ready[0])?.lot.slug);
+      else onClose();
+      return;
+    }
     const place = moving.order.indexOf(moving.lot);
     const order = moving.after === "stay" ? [moving.lot] : [...moving.order.slice(place + 1), ...moving.order.slice(0, place)];
     const target = order.map((slug) => rows.find(({ lot }) => lot.slug === slug)).find((entry) => entry !== undefined);
