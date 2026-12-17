@@ -14,7 +14,7 @@ Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspec
 
 The server knows which check this is. Lines of a first check are the cacat sampel, and lines after a Hold are the cacat sortir.
 `REJECT_LOT` sends no lines. It stores a `DECIDED` decision with the whole undecided quantity as REJECT (BR13).
-A lot that has GOOD already answers 422 at `result`.
+A lot that has GOOD already, or that lost goods to a Goods Issue, answers 422 at `result`.
 
 ## Final decision request
 

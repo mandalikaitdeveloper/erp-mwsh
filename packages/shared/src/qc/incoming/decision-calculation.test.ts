@@ -96,9 +96,11 @@ describe("rules of a check (final-decision BR9–BR13)", () => {
     expect(issuePaths(check("RELEASED", [992], "Sudah disortir"), HELD)).toEqual(["total_reject_qty"]);
   });
 
-  test("the rejection of the lot needs a lot without GOOD (lot-inspection BR47)", () => {
+  test("the rejection of the lot needs the whole lot (lot-inspection BR47)", () => {
     expect(issuePaths(check("REJECT_LOT"), HELD)).toEqual([]);
     expect(issuePaths(check("REJECT_LOT"), lotOf(1_000, [first(600, 0, []), hold(later(0, 0))]))).toContain("result");
+    // 5 of the 1.000 left before the check, so 995 is not the whole lot.
+    expect(issuePaths(check("REJECT_LOT"), { ...HELD, undecided_qty: 995 })).toContain("result");
   });
 
   test("a missing or blank reason is refused at its field", () => {

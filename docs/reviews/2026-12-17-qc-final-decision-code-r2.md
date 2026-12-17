@@ -23,7 +23,7 @@ Each accepted finding has a test that failed before the fix.
 | F11 | medium | The idempotency key of an attachment is unique per owner type, not per actor | Rejected for this change. The index is on `main` for every owner type. The hash has the actor, so another actor gets 409 and no data |
 | F12 | low | Purchasing shows the note of a Cek ulang or a Hold as the count result | Fixed. Only a Release is a count result |
 
-## Candidate lessons
+## Lessons
 
-- A review with zero findings on a stock change needs a second read by a stronger model.
-- A command that posts stock in more than one statement takes all item locks, FG before RM, before its first posting.
+- [L571](../lessons/L571-second-read-after-zero-findings.md): a second, stronger read after zero findings.
+- [L570](../lessons/L570-lock-all-stock-parents-first.md): all item locks before the first of two postings.

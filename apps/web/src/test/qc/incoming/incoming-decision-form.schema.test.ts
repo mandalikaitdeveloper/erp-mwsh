@@ -197,3 +197,11 @@ describe("start values, stored entries, and field paths", () => {
         expect(commandOf(photo())).not.toBe(commandOf(photo()));
     });
 });
+
+test("a draft with the rejection of the lot asks again when the lot is partly GOOD (lot-inspection AC66)", () => {
+    const first = wireDecision("qcd-1", { good_qty: 600, sample_defect_qty: 0, recommendation: "ACCEPT", sampling_plan: planFields });
+    const hold = { ...wireHold([wireBaFile()]), sample_defect_qty: null, sample_decision_slug: "qcd-1", defects: [], held_qty: 400 };
+    const form = formOf({ good_qty: 600, hold_qty: 400, quality_status: "HOLD", decisions: [first, hold] }, { result: "REJECT_LOT", deviation_reason: "Pudar semua" });
+    expect(form.result).toBeUndefined();
+    expect(form.errors).toMatchObject({ result: "Pilih tindakan untuk lot ini" });
+});

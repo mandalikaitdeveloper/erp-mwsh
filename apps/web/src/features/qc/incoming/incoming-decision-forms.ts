@@ -1,6 +1,6 @@
 import type { FieldPath } from "react-hook-form";
 import {
-  activeDecisions, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, startDecisionQuantities,
+  activeDecisions, canRejectLot, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, startDecisionQuantities,
   type DecisionLot, type LotDecision,
 } from "@erp/shared/qc/incoming/decision-calculation";
 import { lotStage, rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
@@ -175,12 +175,13 @@ const isReadable = (text: string): boolean => {
   return text.trim() === "" || (value !== null && isExactQuantity(value));
 };
 
-/** "Tolak seluruh lot" has no Total Reject and no lines (final-decision BR13). */
-export const rejectsLot = (values: DecisionFormValues, { stage }: DecisionContext): boolean => stage === "HOLD" && values.result === "REJECT_LOT";
+/** "Tolak seluruh lot" has no Total Reject and no lines (final-decision BR13). A draft can hold it for a lot that no longer offers it. */
+export const rejectsLot = (values: DecisionFormValues, { stage, lot }: DecisionContext): boolean =>
+  stage === "HOLD" && values.result === "REJECT_LOT" && canRejectLot(lot);
 
 /** The result that the save sends, or undefined while QC still has to choose. Without a reject it is a Release (BR12). */
 export function entryResult(values: DecisionFormValues, context: DecisionContext): QCQualityCheckResultDTO | undefined {
-  if (context.stage === "HOLD") return values.result === "RELEASED" || values.result === "REJECT_LOT" ? values.result : undefined;
+  if (context.stage === "HOLD") return values.result === "RELEASED" || rejectsLot(values, context) ? values.result || undefined : undefined;
   if (values.total_reject_qty.trim() === "" || !isReadable(values.total_reject_qty)) return undefined;
   if (readQuantity(values.total_reject_qty) === 0) return "RELEASED";
   return values.result === "" || values.result === "REJECT_LOT" ? undefined : values.result;

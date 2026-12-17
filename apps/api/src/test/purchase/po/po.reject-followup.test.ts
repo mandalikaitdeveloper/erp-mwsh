@@ -169,10 +169,29 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
         const [release, final] = await round(51, "Penyok");
         await correctDecisionOf(seeded, final!.slug);
         await correctDecisionOf(seeded, release!.slug);
-        await round(20, "Gores");
+        const oldPhoto = release!.defects[0]!.photos[0]!.slug;
+        await decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(20, "Gores")] }));
+        const newPhoto = (await decisionsOf(lot.id)).at(-1)!.defects[0]!.photos[0]!.slug;
+        const statuses = async () => [(await photoOf(tokens.buyer, po.po_slug, oldPhoto)).status, (await photoOf(tokens.buyer, po.po_slug, newPhoto)).status];
+        // The lines of the new Release wait for its final decision.
+        expect(await statuses()).toEqual([200, 404]);
+        await finish(seeded, await finalRequestOf(seeded));
+        expect(await statuses()).toEqual([200, 200]);
         expect((await followupsOf(po.po_slug)).map((row) => [row.status, row.reject_qty, row.qc_reason])).toEqual([
             ["VOIDED", 60, "Tutup bocor; Penyok"], ["PENDING", 29, "Tutup bocor; Gores"],
         ]);
+    });
+
+    test("the rejection of the lot after a corrected Release shows the cacat sampel only", async () => {
+        const { po, incomingSlug } = await seedRejectScenario(null);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
+        const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
+        await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
+        await seedBaFiles((await decisionsOf(lot.id))[0]!);
+        await decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(51, "Penyok")] }));
+        await correctDecisionOf(seeded, (await decisionsOf(lot.id)).at(-1)!.slug);
+        await decide(seeded, await requestOf(seeded, { result: "REJECT_LOT", deviation_reason: "Semua bocor" }));
+        expect((await followupsOf(po.po_slug)).map((row) => row.qc_reason)).toEqual(["Tutup bocor"]);
     });
 
     test("a decision from before the release keeps its text and has no lines", async () => {

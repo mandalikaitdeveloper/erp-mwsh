@@ -200,11 +200,11 @@ describe("the signed BA of a quantity HOLD", () => {
         await expect(remove(lot, slug, second.attachment.slug)).rejects.toMatchObject({ statusCode: 409, code: "QC_ATTACHMENT_LOCKED" });
     });
 
-    test("the HOLD of a corrected receive takes no new file", async () => {
+    test("the HOLD of a corrected receive takes no new file and keeps its file", async () => {
         const lot = await seedReceived();
         await count(lot, "HOLD");
         const slug = await heldSlug(lot);
-        await upload(lot, slug);
+        const file = await upload(lot, slug);
         const { view } = await read(lot);
         await incomingService.correct(lot.slug, {
             expected_version: view.version, expected_po_version: view.po.version, idempotency_key: crypto.randomUUID(), correction_kind: "RECEIVE",
@@ -214,6 +214,10 @@ describe("the signed BA of a quantity HOLD", () => {
         await expect(attachmentService.upload("COUNT", slug, {
             document_type: "BERITA_ACARA", title: "BA", expected_version: version, idempotency_key: crypto.randomUUID(),
         }, ba(), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "QC_ATTACHMENT_LOCKED" });
+        // The signed BA stays as the record.
+        await expect(attachmentService.remove("COUNT", slug, file.attachment.slug, {
+            expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah file",
+        }, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "QC_ATTACHMENT_LOCKED" });
     });
 
     test("the route: 401, 403 without qc:incoming:count or the category, then 201 and a download link", async () => {

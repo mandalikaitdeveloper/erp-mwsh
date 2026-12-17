@@ -264,6 +264,19 @@ describe("a lot that waits for the final decision", () => {
         expect(rmIsFree).toBe(true);
         expect(await running).toBe("saved");
     });
+
+    test("D14: a pair that changes while the save waits for its FG is refused, and nothing is stored", async () => {
+        const lot = await seedReleased({ fg: true });
+        const before = await everything(lot);
+        const request = await finalRequestOf(lot);
+        const fg = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${lot.fg!.id} FOR UPDATE`; });
+        const running = finish(lot, request).then(() => "saved", (error: unknown) => error);
+        await waitForLockWaiters(1);
+        await pairFg(lot.rm_ids[0]!);
+        await fg.release();
+        expect(await running).toMatchObject({ statusCode: 409, code: "FG_PAIR_INVALID" });
+        expect(await everything(lot)).toEqual(before);
+    });
 });
 
 describe("correction", () => {

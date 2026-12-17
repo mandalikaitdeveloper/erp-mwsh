@@ -332,7 +332,7 @@ export const remove = async (
             }
             // BR7: only an arrival that waits for the receive lets a file go. The status is read under the lock the receive also takes (AB4).
             if (type === "INCOMING" && await lockedIncomingStatus(tx, owner.id) !== "AWAITING_RECEIPT") throw deleteLocked();
-            if (isHold(type) && !await isOpenHold(tx, type, owner)) throw baDeleteLocked();
+            if (isHold(type) && (await isClosedUnderLock(tx, type, owner) || !await isOpenHold(tx, type, owner))) throw baDeleteLocked();
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
             // BR5: the last active Surat Jalan or Packing List file stays. One count under the lock; no per-row query (T09).

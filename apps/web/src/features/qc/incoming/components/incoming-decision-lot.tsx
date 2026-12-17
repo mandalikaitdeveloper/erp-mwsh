@@ -74,8 +74,8 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   const { stage, first } = context;
   const whole = context.lot.plan !== null;
   const held = stage === "HOLD";
-  // The rest of an older lot that is partly GOOD is rejected with its lines (lot-inspection AC66).
-  const rejectable = canRejectLot(context.lot.decisions);
+  // The rest of an older lot that is partly GOOD or issued is rejected with its lines (lot-inspection AC66).
+  const rejectable = canRejectLot(context.lot);
   const result = entryResult(values, context);
   const asksTotal = !held || values.result === "RELEASED";
   const rejected = readQuantity(values.total_reject_qty);

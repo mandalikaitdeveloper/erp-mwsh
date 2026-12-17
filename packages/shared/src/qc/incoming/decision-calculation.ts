@@ -104,14 +104,18 @@ export function needsDeviationReason(entry: Pick<QualityCheckEntry, "result" | "
   return entry.result === "REJECT_LOT" && recommendation === "ACCEPT";
 }
 
-/** lot-inspection BR47: only a lot without GOOD is rejected as a whole. The rest of a partly decided lot needs its lines, so QC releases it with them. */
-export const canRejectLot = (decisions: readonly LotDecision[]): boolean => summarizeLotDecisions(decisions).good_qty === 0;
+/**
+ * lot-inspection BR47: a lot is rejected without lines only as a whole. A lot that lost goods to GOOD or to a Goods Issue needs the
+ * lines of its rest, so QC releases it with them.
+ */
+export const canRejectLot = (lot: DecisionLot): boolean =>
+  toHundredths(summarizeLotDecisions(lot.decisions).reject_qty) + toHundredths(lot.undecided_qty) === toHundredths(lot.lot_qty);
 
 /** Rules of a quality check that need the lot or its plan. The paths are relative to the decision item. */
 export function findQualityCheckIssues(entry: QualityCheckEntry, lot: DecisionLot): DecisionIssue[] {
   const issues: DecisionIssue[] = [];
-  if (entry.result === "REJECT_LOT" && !canRejectLot(lot.decisions)) {
-    issues.push({ path: ["result"], message: "Sebagian lot sudah GOOD. Pilih Release, lalu isi sisanya sebagai reject" });
+  if (entry.result === "REJECT_LOT" && !canRejectLot(lot)) {
+    issues.push({ path: ["result"], message: "Sebagian lot sudah GOOD atau keluar. Pilih Release, lalu isi sisanya sebagai reject" });
   }
   if (!findSampleDecision(lot.decisions) && lot.plan) {
     if (entry.total_reject_qty > lot.plan.sample_size) {

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
 import { lockStockItem, lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { assertPostedFgsActive, resolvePairedFgs } from "./fg-pair.shared.js";
@@ -53,12 +53,19 @@ export async function lockHandoverWarehouses(tx: QCClient, sourceId: string, des
 }
 
 /**
- * Locks the paired FG of each lot. The ledger locks FG before RM, so a command that posts RM in an earlier statement than the
- * Penyerahan calls this before its first posting (D14). Without it, a reversal of another lot of the same items can deadlock.
+ * Locks the paired FG of each lot, then its RM. The ledger locks FG before RM, so a command that posts RM in an earlier statement
+ * than the Penyerahan calls this before its first posting (D14). Without it, a reversal of another lot of the same items can
+ * deadlock. The RM lock keeps the pair, so a pair that changed before it is refused.
  */
 export async function lockHandoverFgs(tx: QCClient, rmIds: readonly string[], destination: HandoverDestination): Promise<void> {
     if (destination.kind !== "FG") return;
-    for (const id of [...new Set((await resolvePairedFgs(tx, rmIds)).values())].sort()) await lockStockItem(tx, "FG", id);
+    const locked = await resolvePairedFgs(tx, rmIds);
+    for (const id of [...new Set(locked.values())].sort()) await lockStockItem(tx, "FG", id);
+    for (const id of [...new Set(rmIds)].sort()) await lockStockItem(tx, "RM", id);
+    const pairs = await resolvePairedFgs(tx, rmIds);
+    if ([...pairs].some(([rmId, fgId]) => locked.get(rmId) !== fgId)) {
+        throw new ConflictError("FG pasangan RM Kertas Tester baru saja berubah. Muat ulang lalu simpan lagi", "FG_PAIR_INVALID");
+    }
 }
 
 /** The stock of one line (lot-release BR17): the RM leaves Gudang QC, and the RM or its paired FG arrives. A reversal passes the negative quantity. */

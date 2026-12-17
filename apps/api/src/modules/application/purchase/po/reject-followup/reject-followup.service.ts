@@ -6,7 +6,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "../../../../../lib
 import { presignedFileLink } from "../../../../../lib/file-link.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { assertPurchaseOrderPermission, jakartaDay, lockPurchaseOrder, stalePurchaseOrder, supplierFromLockedPo } from "../../internal/purchase-order.shared.js";
-import { followupDecisionWhere, refreshPurchaseOrderCoverage } from "../../internal/reject-followup.shared.js";
+import { isFollowupPhoto, refreshPurchaseOrderCoverage } from "../../internal/reject-followup.shared.js";
 import type { RequestPurchaseRejectFollowupDTO, ResponsePurchaseRejectFollowupDecisionDTO } from "./reject-followup.schema.js";
 
 export type DecideRejectFollowupResult = { data: ResponsePurchaseRejectFollowupDecisionDTO; activity: string; replayed: boolean };
@@ -125,10 +125,9 @@ export const rejectFollowupPhotoLink = async (slug: string, photoSlug: string, a
     const po = await prisma.purchaseOrder.findUnique({ where: { slug }, select: { id: true, supplier: { select: { source: true, is_fragrance: true } } } });
     if (!po) throw new NotFoundError("PO tidak ditemukan");
     assertPurchaseOrderPermission(actor, po.supplier, "read");
-    const photo = await prisma.qCDecisionDefectPhoto.findFirst({
-        where: { slug: photoSlug, defect: { decision: followupDecisionWhere(po.id) } },
-        select: { file_key: true, original_name: true },
-    });
+    const photo = await isFollowupPhoto(prisma, po.id, photoSlug)
+        ? await prisma.qCDecisionDefectPhoto.findUnique({ where: { slug: photoSlug }, select: { file_key: true, original_name: true } })
+        : null;
     if (!photo) throw new NotFoundError("Foto tidak ditemukan");
     return presignedFileLink(photo);
 };
