@@ -49,14 +49,10 @@ export function itemPlanningFixture(prefix: string) {
     // True once `pinSetting` has looked at the row: `previousSetting` null then means "no row existed" (T06).
     let settingSaved = false;
 
-    const unitCache = new Map<string, number>();
-
+    // No id cache: `bun test --serial` shares this fixture between files, and a reset can delete the unit in between (#890).
     async function unit(name: string): Promise<number> {
-        const cached = unitCache.get(name);
-        if (cached !== undefined) return cached;
         const slug = slugOf(`unit-${name}`);
         const row = await prisma.unit.upsert({ where: { slug }, create: { slug, name: `${upper}${name}` }, update: {} });
-        unitCache.set(name, row.id);
         return row.id;
     }
 
@@ -272,14 +268,14 @@ export function itemPlanningFixture(prefix: string) {
         });
     }
 
-    let warehouseId: string | undefined;
-
-    /** Live GOOD stock of an item in one STANDARD Warehouse (BR8). */
+    /** Live GOOD stock of an item in one STANDARD Warehouse (BR8). The Warehouse is looked up each call (#890). */
     async function setStock(itemId: string, itemType: "FG" | "RM", qty: number, condition: StockCondition = "GOOD"): Promise<void> {
-        warehouseId ??= (await prisma.warehouse.create({
-            data: { slug: slugOf("wh"), name: `${upper} WH`, type: itemType === "RM" ? ["RAW_MATERIAL"] : ["FINISH_GOODS"], stock_role: "STANDARD" },
-            select: { id: true },
-        })).id;
+        const slug = slugOf("wh");
+        const warehouseId = (await prisma.warehouse.findUnique({ where: { slug }, select: { id: true } }))?.id
+            ?? (await prisma.warehouse.create({
+                data: { slug, name: `${upper} WH`, type: itemType === "RM" ? ["RAW_MATERIAL"] : ["FINISH_GOODS"], stock_role: "STANDARD" },
+                select: { id: true },
+            })).id;
         await prisma.itemStockBalance.create({ data: { item_id: itemId, item_type: itemType, warehouse_id: warehouseId, stock_condition: condition, qty } });
     }
 
@@ -347,8 +343,6 @@ export function itemPlanningFixture(prefix: string) {
         await prisma.unitConversion.deleteMany({ where: { name: { startsWith: upper } } });
         await prisma.unit.deleteMany({ where: { slug: { startsWith: slugOf("unit-") } } });
         await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: slugOf("kategori-") } } });
-        unitCache.clear();
-        warehouseId = undefined;
     }
 
     return { cleanup, pinSetting, restoreSetting, createConversion, createRm, createFg, createGroup, addIssuance, addSupplier, setRecipe, setForecast, setRmForecast, setSafetyPercentage, setSafety, setStock };
