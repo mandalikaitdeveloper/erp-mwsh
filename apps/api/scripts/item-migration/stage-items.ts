@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { normalizeSlug } from "../../src/lib/utils/normalize-slug.js";
+import { ITEM_CATEGORY_NAME_MAX } from "./blockers.js";
 import type { ControlTotal } from "./control-totals.js";
 import type { PlannedItem } from "./identity-map.js";
 import { asTotal, chunksOf, MigrationRefusal, SCRIPT_ACTOR, type Stage, type StageContext } from "./stage.js";
@@ -124,7 +125,8 @@ async function writeCategories(tx: StageContext["tx"], source: ItemSource): Prom
         seen.add(nameKey(name));
         const base = normalizeSlug(name) || "kategori";
         let slug = base;
-        for (let suffix = 2; usedSlugs.has(slug); suffix += 1) slug = `${base}-${suffix}`;
+        // `item_categories.slug` holds 100 characters: the base shrinks to leave room for the suffix (CODE review r1, s3-F2).
+        for (let suffix = 2; usedSlugs.has(slug); suffix += 1) slug = `${base.slice(0, ITEM_CATEGORY_NAME_MAX - String(suffix).length - 1)}-${suffix}`;
         usedSlugs.add(slug);
         fresh.push({ slug, name });
     }

@@ -15,6 +15,9 @@ export type IssuanceCollision = { sku: string; channel_code: string; year: numbe
 export type UnknownLocation = { sku: string; location_id: string; stock_condition: string };
 /** Rows of one ADR 0029 table that land on one mirror unique key of the item (BR3, BR11). `key` holds the other key columns. */
 export type KeyCollision = { table: string; sku: string; key: string };
+/** `item_categories.name` and `item_categories.slug` are VarChar(100). Legacy RM category names can hold 255. */
+export const ITEM_CATEGORY_NAME_MAX = 100;
+export type LongCategoryName = { source: "FG" | "RM"; name: string; length: number };
 /** An FG or unpaired RM that lacks a column `items` needs (NOT NULL columns, CHECK `items_type_fields_check`). */
 export type IncompleteItem = { type: "FG" | "RM"; label: string; missing: string[] };
 
@@ -37,6 +40,8 @@ export type LegacySnapshot = {
     stock_fractional: FractionalStock[];
     /** A nonzero balance at an outlet that is not an FG item in GOOD or RETURN: the ledger refuses it (BR76). */
     stock_refused: RefusedStock[];
+    /** A legacy category name over 100 characters after trim: `item_categories.name` holds 100 (BR3). */
+    category_names_too_long: LongCategoryName[];
 };
 
 /** The valid rows of the mapping file, keyed by the source they change. */
@@ -60,7 +65,7 @@ export type BlockerKind =
     | "SKU_COLLISION" | "SKU_MISSING" | "SKU_INVALID" | "FG_STATUS_PENDING"
     | "SUPPLIER_NO_PREFERRED" | "SUPPLIER_TOO_MANY" | "SUPPLIER_DUPLICATE" | "SUPPLIER_LEAD_TIME_INVALID"
     | "ISSUANCE_COLLISION" | "ISSUANCE_QTY_FRACTIONAL" | "STOCK_LOCATION_UNKNOWN" | "STOCK_QTY_FRACTIONAL" | "STOCK_CONDITION_REFUSED"
-    | "KEY_COLLISION" | "ITEM_INCOMPLETE" | "RECIPE_QTY_INVALID";
+    | "KEY_COLLISION" | "ITEM_INCOMPLETE" | "RECIPE_QTY_INVALID" | "CATEGORY_NAME_TOO_LONG";
 
 export type Blocker = {
     kind: BlockerKind;
@@ -72,7 +77,7 @@ export type Blocker = {
 export const BLOCKER_KIND_ORDER: readonly BlockerKind[] = [
     "SKU_COLLISION", "SKU_MISSING", "SKU_INVALID", "FG_STATUS_PENDING", "SUPPLIER_NO_PREFERRED", "SUPPLIER_TOO_MANY",
     "SUPPLIER_DUPLICATE", "SUPPLIER_LEAD_TIME_INVALID", "ISSUANCE_COLLISION", "ISSUANCE_QTY_FRACTIONAL", "STOCK_LOCATION_UNKNOWN",
-    "STOCK_QTY_FRACTIONAL", "STOCK_CONDITION_REFUSED", "KEY_COLLISION", "ITEM_INCOMPLETE", "RECIPE_QTY_INVALID",
+    "STOCK_QTY_FRACTIONAL", "STOCK_CONDITION_REFUSED", "KEY_COLLISION", "ITEM_INCOMPLETE", "RECIPE_QTY_INVALID", "CATEGORY_NAME_TOO_LONG",
 ];
 
 const skuResolver = (item: PlannedItem): string => `SKU|${item.type}|${item.source_id}`;
@@ -119,6 +124,10 @@ export function collectBlockers(snapshot: LegacySnapshot, applied: AppliedMappin
         ...snapshot.key_collisions.map((row): Blocker => ({
             kind: "KEY_COLLISION", resolvers: [],
             message: `Bentrok kunci unik setelah peta item: ${row.table} ${row.sku} (${row.key}) (perbaiki di sistem lama)`,
+        })),
+        ...snapshot.category_names_too_long.map((row): Blocker => ({
+            kind: "CATEGORY_NAME_TOO_LONG", resolvers: [],
+            message: `Nama kategori ${row.source} ${row.length} karakter, batas ${ITEM_CATEGORY_NAME_MAX}: "${sanitizeEcho(row.name.slice(0, 40))}…" (perbaiki di sistem lama)`,
         })),
         ...snapshot.incomplete_items.map((row): Blocker => ({
             kind: "ITEM_INCOMPLETE", resolvers: [],
@@ -221,6 +230,7 @@ export function resolveMapping(rows: readonly MappingRow[], snapshot: LegacySnap
     const applied = emptyMapping();
     const refusals: MappingRefusal[] = [];
     const givenSku = new Map<string, number>();
+    const givenKey = new Map<string, number>();
 
     for (const row of rows) {
         const reason = checkRow(row);
@@ -243,14 +253,29 @@ export function resolveMapping(rows: readonly MappingRow[], snapshot: LegacySnap
             const lead = splitLeadTime(row.value);
             if (!lead) return "VALUE LEAD_TIME tidak valid";
             if (!open.has(leadTimeResolver(item.ref, lead.supplier_code))) return notBlocker;
+            const collision = claimEffectiveKey(`LEAD_TIME|${leadTimeKey(item.ref, lead.supplier_code)}`, row.line);
+            if (collision !== null) return collision;
             applied.lead_time.set(leadTimeKey(item.ref, lead.supplier_code), lead.days);
             return null;
         }
         const resolver = row.kind === "DROP_SUPPLIER" ? dropResolver(item.ref) : preferredResolver(item.ref);
         if (!open.has(resolver)) return notBlocker;
         if (!supplierCodes.get(item.ref)?.has(row.value)) return `Supplier ${row.value} bukan supplier item ini`;
+        const collision = claimEffectiveKey(row.kind === "DROP_SUPPLIER" ? `DROP|${item.ref}|${row.value}` : `PREF|${item.ref}`, row.line);
+        if (collision !== null) return collision;
         if (row.kind === "PREFERRED_SUPPLIER") applied.preferred.set(item.ref, row.value);
         else applied.drop.set(item.ref, new Set([...(applied.drop.get(item.ref) ?? []), row.value]));
+        return null;
+    }
+
+    /**
+     * A paired RM and its FG map to one item, so a row per source can set one effective key twice (item, kind, supplier).
+     * The first row keeps the key; a later row is refused with the line of the first (CODE review r1, s2-F1).
+     */
+    function claimEffectiveKey(key: string, line: number): string | null {
+        const earlier = givenKey.get(key);
+        if (earlier !== undefined) return `Bentrok dengan baris ${earlier}: FG dan RM pasangannya adalah satu item, satu nilai per kunci`;
+        givenKey.set(key, line);
         return null;
     }
 

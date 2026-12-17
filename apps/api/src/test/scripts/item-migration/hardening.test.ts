@@ -199,22 +199,7 @@ describe("finding 6: mapping file size and control characters", () => {
 });
 
 describe("finding 8: an unexpected error exits 3", () => {
-    test("a database error prints a safe message and returns 3", async () => {
-        const error = spyOn(console, "error").mockImplementation(() => {});
-        const broken = { $transaction: async () => { throw new Error("connect ECONNREFUSED postgresql://appuser:s3cret@localhost/x"); } };
-
-        try {
-            const code = await main([], { DATABASE_URL: databaseUrl() }, broken as unknown as typeof prisma);
-
-            expect(code).toBe(3);
-            const printed = error.mock.calls.map((call) => String(call[0])).join("\n");
-            expect(printed).toMatch(/Kesalahan tak terduga/);
-            expect(printed).not.toContain("s3cret");
-        } finally {
-            error.mockRestore();
-        }
-    });
-
+    // The safe message and the real database fault are tested in review-r1.test.ts (CODE review r1, s4-F1).
     test("--help prints every exit code and returns 0", async () => {
         const log = spyOn(console, "log").mockImplementation(() => {});
 

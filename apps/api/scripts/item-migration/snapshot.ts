@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
-import { loadIncompleteItems, loadKeyCollisions } from "./snapshot-items.js";
+import { loadIncompleteItems, loadKeyCollisions, loadLongCategoryNames } from "./snapshot-items.js";
 import { loadFractionalIssuances, loadFractionalStock, loadInvalidRecipeQuantities, loadRefusedStock } from "./snapshot-quantities.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw" | "finishGood" | "rawMaterial" | "supplierMaterial">;
@@ -88,6 +88,7 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             unknown_locations,
             key_collisions: await loadKeyCollisions(db),
             incomplete_items: await loadIncompleteItems(db),
+            category_names_too_long: await loadLongCategoryNames(db),
             issuance_fractional: await loadFractionalIssuances(db),
             recipe_quantity_invalid: await loadInvalidRecipeQuantities(db),
             stock_fractional: await loadFractionalStock(db, month),

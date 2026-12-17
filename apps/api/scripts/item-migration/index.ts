@@ -139,9 +139,14 @@ export async function main(argv: readonly string[], env: Record<string, string |
             return 2;
         }
         // Review finding 8: no stack, no driver text (it can hold a connection string); a refusal keeps code 1.
-        console.error(`Kesalahan tak terduga (${error instanceof Error ? error.name : "unknown"}); transaksi dibatalkan, tidak ada yang ditulis.`);
+        console.error(describeUnexpectedError(error));
         return 3;
     }
+}
+
+/** The text of exit code 3: the error name only. The message can hold a connection string, so it never reaches the output. */
+export function describeUnexpectedError(error: unknown): string {
+    return `Kesalahan tak terduga (${error instanceof Error ? error.name : "unknown"}); transaksi dibatalkan, tidak ada yang ditulis.`;
 }
 
 /** Refuses a file over 5 MB before it is read (review finding 6). */

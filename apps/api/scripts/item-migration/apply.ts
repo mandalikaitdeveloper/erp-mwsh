@@ -30,9 +30,20 @@ export const LEGACY_SOURCE_TABLES = [
     "finish_goods", "raw_materials", "finish_good_categories", "raw_mat_categories", "supplier_materials",
     "fg_recipes", "fg_recipe_items", "fg_issuances", "rm_issuances", "issuance_channels",
     "fg_stocks", "rm_stocks", "warehouses", "outlets",
-    "stock_transfers", "stock_opnames", "stock_condition_documents",
+    "stock_transfers", "stock_opnames",
     ...ITEM_KEY_TABLES,
 ] as const;
+
+/**
+ * The tables besides the legacy source that the plan reads (`suppliers`: the supplier codes) or that the preconditions
+ * and the stages write (CODE review r1, s2-F2 and s3-F1). The ledger tables stay with the ledger locks. A fixed list,
+ * in this order, in the same LOCK TABLE statement.
+ */
+export const ITEM_TARGET_TABLES = [
+    "suppliers", "item_categories", "items", "item_suppliers", "production_recipes", "production_recipe_lines", "item_issuances",
+] as const;
+
+const LOCKED_TABLES = [...LEGACY_SOURCE_TABLES, ...ITEM_TARGET_TABLES] as const;
 
 /** `lock_timeout` of the run: the wait for the advisory lock and for the table locks (review findings 1 and 3). */
 const DEFAULT_LOCK_TIMEOUT = "10s";
@@ -73,8 +84,8 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
             await tx.$executeRaw`SELECT set_config('lock_timeout', ${options.lockTimeout ?? DEFAULT_LOCK_TIMEOUT}, true)`;
             await tx.$executeRaw`SELECT set_config('statement_timeout', '600s', true)`;
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK_KEY}))`;
-            // Review finding 1: one statement holds every legacy source table; table names are constants.
-            await tx.$executeRaw(Prisma.sql`LOCK TABLE ${Prisma.raw(LEGACY_SOURCE_TABLES.map((table) => `"${table}"`).join(", "))} IN SHARE ROW EXCLUSIVE MODE`);
+            // Review finding 1 and CODE review r1: one statement holds every source and target table; names are constants.
+            await tx.$executeRaw(Prisma.sql`LOCK TABLE ${Prisma.raw(LOCKED_TABLES.map((table) => `"${table}"`).join(", "))} IN SHARE ROW EXCLUSIVE MODE`);
 
             const preconditionRefusals = await checkPreconditions(tx);
             if (preconditionRefusals.length > 0) {

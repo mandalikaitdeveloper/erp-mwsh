@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import type { IncompleteItem, KeyCollision } from "./blockers.js";
+import { ITEM_CATEGORY_NAME_MAX, type IncompleteItem, type KeyCollision, type LongCategoryName } from "./blockers.js";
 import { KEY_TABLE_SPECS, type KeyKind } from "./item-key-specs.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
@@ -41,6 +41,20 @@ export async function loadKeyCollisions(db: Db): Promise<KeyCollision[]> {
     const rows = await db.$queryRaw<Array<{ table_name: string; sku: string; key: string }>>(
         Prisma.sql`SELECT * FROM (${Prisma.join(queries, " UNION ALL ")}) collision ORDER BY 1, 2, 3`);
     return rows.map((row) => ({ table: row.table_name, sku: row.sku, key: row.key }));
+}
+
+/**
+ * A category copied to `item_categories` keeps its trimmed name, and the column holds 100 characters. Only RM category
+ * names (VarChar 255) can be longer; the FG column is VarChar 100 already, and the query covers both (BR3).
+ */
+export async function loadLongCategoryNames(db: Db): Promise<LongCategoryName[]> {
+    const rows = await db.$queryRaw<Array<{ source: "FG" | "RM"; name: string; length: number }>>`
+        SELECT source, name, length FROM (
+            SELECT 'FG' AS source, btrim(name) AS name, char_length(btrim(name))::int AS length FROM finish_good_categories
+            UNION ALL
+            SELECT 'RM', btrim(name), char_length(btrim(name))::int FROM raw_mat_categories
+        ) category WHERE length > ${ITEM_CATEGORY_NAME_MAX} ORDER BY source, name`;
+    return rows.map((row) => ({ source: row.source, name: row.name, length: row.length }));
 }
 
 /**
