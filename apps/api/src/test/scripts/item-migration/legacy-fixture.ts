@@ -56,7 +56,17 @@ export async function createRmCategory(name: string): Promise<number> {
     return row.id;
 }
 
-export type FgFixture = { code: string; status?: FGStatus; deleted_at?: Date | null; name?: string; category_id?: number | null; unit_id?: number | null };
+/** A legacy FG size row (used by an FG fixture; the apply stage needs a size for every FG, CHECK items_type_fields_check). */
+export async function createFgSize(): Promise<number> {
+    const size = await prisma.finishGoodSize.create({ data: { size: 900_000 + next() } });
+    created.size.push(size.id);
+    return size.id;
+}
+
+export type FgFixture = {
+    code: string; status?: FGStatus; deleted_at?: Date | null; name?: string; category_id?: number | null; unit_id?: number | null;
+    size_id?: number | null; gender?: "WOMEN" | "MEN" | "UNISEX"; description?: string | null; is_others?: boolean;
+};
 
 export async function createFg(input: FgFixture) {
     const row = await prisma.finishGood.create({
@@ -68,13 +78,20 @@ export async function createFg(input: FgFixture) {
             deleted_at: input.deleted_at ?? null,
             category_id: input.category_id ?? null,
             unit_id: input.unit_id === undefined ? await fixtureUnit() : input.unit_id,
+            size_id: input.size_id ?? null,
+            gender: input.gender ?? "UNISEX",
+            description: input.description ?? null,
+            is_others: input.is_others ?? false,
         },
     });
     created.fg.push(row.id);
     return row;
 }
 
-export type RmFixture = { barcode: string | null; paired_fg_id?: string | null; deleted_at?: Date | null; name?: string; category_id?: number | null; unit_id?: number | null };
+export type RmFixture = {
+    barcode: string | null; paired_fg_id?: string | null; deleted_at?: Date | null; name?: string; category_id?: number | null; unit_id?: number | null;
+    min_stock?: number | null; is_others?: boolean;
+};
 
 export async function createRm(input: RmFixture) {
     const row = await prisma.rawMaterial.create({
@@ -86,10 +103,46 @@ export async function createRm(input: RmFixture) {
             deleted_at: input.deleted_at ?? null,
             raw_mat_categories_id: input.category_id ?? null,
             unit_id: input.unit_id === undefined ? await fixtureUnit() : input.unit_id,
+            min_stock: input.min_stock ?? null,
+            is_others: input.is_others ?? false,
         },
     });
     created.rm.push(row.id);
     return row;
+}
+
+/** A legacy FG recipe with its lines (`rm_id` of each line, quantity, size flag). The cleanup removes it before the RMs and FGs. */
+export async function createFgRecipe(fgId: string, lines: Array<{ rm_id: string; quantity: number; use_size_calc?: boolean }>, description: string | null = null) {
+    await prisma.fGRecipe.create({ data: { fg_id: fgId, description, updated_by: "imig-test" } });
+    for (const line of lines) {
+        await prisma.fGRecipeItem.create({ data: { fg_id: fgId, rm_id: line.rm_id, quantity: line.quantity, use_size_calc: line.use_size_calc ?? false } });
+    }
+}
+
+export async function createSupplierMaterialFull(
+    rmId: string, supplierId: number, input: { unit_price: number; currency?: "IDR" | "USD"; min_buy?: number | null; lead_time?: number | null; is_preferred: boolean },
+) {
+    return prisma.supplierMaterial.create({
+        data: {
+            raw_material_id: rmId, supplier_id: supplierId, unit_price: input.unit_price, currency: input.currency ?? "IDR",
+            min_buy: input.min_buy ?? null, lead_time: input.lead_time ?? null, is_preferred: input.is_preferred,
+        },
+    });
+}
+
+/**
+ * Removes every row of the apply stages (items, categories, suppliers, recipes, the migration activity log).
+ * The preconditions need these tables empty, so a test of the apply stage starts and ends with a clean item world.
+ */
+export async function cleanupItemWorld(): Promise<void> {
+    await prisma.itemStockMovement.deleteMany({});
+    await prisma.itemStockBalance.deleteMany({});
+    await prisma.itemIssuance.deleteMany({});
+    await prisma.productionRecipe.deleteMany({});
+    await prisma.itemSupplier.deleteMany({});
+    await prisma.item.deleteMany({});
+    await prisma.itemCategory.deleteMany({});
+    await prisma.loggingActivity.deleteMany({ where: { email: "system:item-migration" } });
 }
 
 /** An FG and the RM paired to it (equal code and barcode, equal unit). */
@@ -245,7 +298,6 @@ export async function cleanupLegacyFixtures(): Promise<void> {
     await prisma.itemSupplier.deleteMany({ where: { item_id: { in: created.item } } });
     await prisma.item.deleteMany({ where: { id: { in: created.item } } });
     await prisma.itemCategory.deleteMany({ where: { id: { in: created.itemCategory } } });
-    await prisma.finishGoodSize.deleteMany({ where: { id: { in: created.size } } });
     await prisma.stockOpnameItem.deleteMany({ where: { stock_opname_id: { in: created.opname } } });
     await prisma.stockOpname.deleteMany({ where: { id: { in: created.opname } } });
     await prisma.stockTransferItem.deleteMany({ where: { transfer_id: { in: created.transfer } } });
@@ -256,8 +308,11 @@ export async function cleanupLegacyFixtures(): Promise<void> {
     await prisma.rMIssuance.deleteMany({ where: { rm_id: { in: created.rm } } });
     await prisma.fGStock.deleteMany({ where: { fg_id: { in: created.fg } } });
     await prisma.rMStock.deleteMany({ where: { rm_id: { in: created.rm } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { fg_id: { in: created.fg } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg_id: { in: created.fg } } });
     await prisma.rawMaterial.deleteMany({ where: { id: { in: created.rm } } });
     await prisma.finishGood.deleteMany({ where: { id: { in: created.fg } } });
+    await prisma.finishGoodSize.deleteMany({ where: { id: { in: created.size } } });
     await prisma.supplier.deleteMany({ where: { id: { in: created.supplier } } });
     await prisma.issuanceChannel.deleteMany({ where: { id: { in: created.channel } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: created.warehouse } } });

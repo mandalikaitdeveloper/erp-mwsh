@@ -3,9 +3,31 @@ import { startsWithSpreadsheetFormula } from "@erp/shared/lib/spreadsheet-formul
 import { DecodeCsv, DetectCsvDelimiter, TrackCsvSourceRows } from "../../src/lib/csv.js";
 
 const MAX_RECORD_BYTES = 100 * 1024;
+/** The mapping file is read whole; a file over this size is refused before it is read (review finding 6). */
+export const MAX_MAPPING_BYTES = 5 * 1024 * 1024;
+
+/** Replaces every control character of a value that a refusal echoes, so a cell cannot drive the terminal (review finding 6). */
+export function sanitizeEcho(text: string): string {
+    return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
+}
 
 export const MAPPING_HEADER = ["KIND", "SOURCE_TYPE", "SOURCE_CODE", "VALUE"] as const;
-export const MAPPING_KINDS = ["SKU", "STATUS", "PREFERRED_SUPPLIER", "DROP_SUPPLIER"] as const;
+export const MAPPING_KINDS = ["SKU", "STATUS", "PREFERRED_SUPPLIER", "DROP_SUPPLIER", "LEAD_TIME"] as const;
+/** The CHECK `item_suppliers_lead_time_max_check` upper bound; the lower bound is 1 (`item_suppliers_lead_time_check`). */
+const LEAD_TIME_MAX_DAYS = 36500;
+
+/** `<supplier code>:<days>` or `<supplier code>:-` (days null). Null when the value has another shape. */
+export function splitLeadTime(value: string): { supplier_code: string; days: number | null } | null {
+    const at = value.lastIndexOf(":");
+    if (at <= 0) return null;
+    const supplier_code = value.slice(0, at).trim();
+    const days = value.slice(at + 1).trim();
+    if (supplier_code === "") return null;
+    if (days === "-") return { supplier_code, days: null };
+    if (!/^\d+$/.test(days)) return null;
+    const count = Number(days);
+    return count >= 1 && count <= LEAD_TIME_MAX_DAYS ? { supplier_code, days: count } : null;
+}
 export const MAPPING_STATUS_VALUES = ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] as const;
 
 export type MappingKind = (typeof MAPPING_KINDS)[number];
@@ -50,12 +72,15 @@ export function parseMappingFile(buffer: Buffer): ParsedMappingFile {
     for (const { cells, line } of records.slice(1)) {
         const reason = checkRow(cells);
         if (reason !== null) {
-            refusals.push({ line, reason });
+            refusals.push({ line, reason: sanitizeEcho(reason) });
             continue;
         }
         const [kind, source_type, source_code, value] = cells.map((cell) => cell.trim()) as [MappingKind, MappingSourceType, string, string];
         // DROP_SUPPLIER may repeat for one source with different suppliers; the other kinds hold one value per source.
-        const key = kind === "DROP_SUPPLIER" ? `${kind}|${source_type}|${source_code}|${value}` : `${kind}|${source_type}|${source_code}`;
+        // LEAD_TIME repeats per supplier: the key holds the supplier part of VALUE.
+        const key = kind === "DROP_SUPPLIER" ? `${kind}|${source_type}|${source_code}|${value}`
+            : kind === "LEAD_TIME" ? `${kind}|${source_type}|${source_code}|${splitLeadTime(value)?.supplier_code ?? value}`
+            : `${kind}|${source_type}|${source_code}`;
         if (seen.has(key)) {
             refusals.push({ line, reason: "Baris ganda untuk sumber dan jenis yang sama" });
             continue;
@@ -105,6 +130,9 @@ function checkRow(rawCells: string[]): string | null {
     if (kind === "STATUS") {
         if (sourceType !== "FG") return "STATUS hanya berlaku untuk FG";
         if (!(MAPPING_STATUS_VALUES as readonly string[]).includes(value)) return `VALUE STATUS harus ${MAPPING_STATUS_VALUES.join(", ")}`;
+    }
+    if (kind === "LEAD_TIME" && splitLeadTime(value) === null) {
+        return `VALUE LEAD_TIME harus <kode supplier>:<hari 1-${LEAD_TIME_MAX_DAYS}> atau <kode supplier>:-`;
     }
     return null;
 }

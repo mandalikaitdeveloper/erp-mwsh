@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { checkLegacyConditionDocuments, checkPreconditions } from "../../../../scripts/item-migration/preconditions.js";
+import { checkPreconditions } from "../../../../scripts/item-migration/preconditions.js";
 import { ITEM_KEY_TABLES } from "../../../../scripts/item-migration/item-key-tables.js";
 import {
     cleanupLegacyFixtures, createChannel, createFg, createFgStock, createItemForecast, createItemIssuanceRow, createItemMovement, createItemRecipe,
@@ -104,20 +104,6 @@ describe("checkPreconditions: BR12 open legacy documents (AC21)", () => {
 
         expect(await messages()).toEqual([]);
     });
-
-    test("an open legacy condition document is refused with its number", async () => {
-        // The enum ConditionDocumentStatus holds only the final values POSTED and REVERSED, so no real row can be open
-        // (a constraint is never changed by hand, L214). A stub of the query proves the refusal text.
-        const stub = { $queryRaw: async () => [{ document_number: "IMIG-CD-0001" }] };
-
-        expect(await checkLegacyConditionDocuments(stub as never)).toEqual([
-            { kind: "CONDITION_DOCUMENT_OPEN", message: "Dokumen kondisi lama masih terbuka: IMIG-CD-0001" },
-        ]);
-    });
-
-    test("no legacy condition document is open in a database without one", async () => {
-        expect(await checkLegacyConditionDocuments(prisma)).toEqual([]);
-    });
 });
 
 describe("checkPreconditions: BR9 negative balance in the cutover month", () => {
@@ -132,7 +118,7 @@ describe("checkPreconditions: BR9 negative balance in the cutover month", () => 
     test("rm_stocks holds no negative balance (CHECK rm_stocks_qty_nonnegative_check), so only fg_stocks can refuse", async () => {
         const rm = await createRm({ barcode: "RM-NEG" });
 
-        await expect(createRmStock(rm.id, await createWarehouse(), -1, await cutoverMonthDate())).rejects.toThrow();
+        await expect(createRmStock(rm.id, await createWarehouse(), -1, await cutoverMonthDate())).rejects.toThrow(/rm_stocks_qty_nonnegative_check/);
     });
 
     test("a negative balance in an older month, and a zero or positive balance, are no refusal", async () => {

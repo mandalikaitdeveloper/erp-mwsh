@@ -5,12 +5,57 @@ import type { MappingRow } from "../../../../scripts/item-migration/mapping-file
 
 const fg = (id: string, code: string, extra: Partial<LegacyFg> = {}): LegacyFg => ({ id, code, name: `FG ${code}`, status: "ACTIVE", deleted_at: null, ...extra });
 const rm = (id: string, barcode: string | null, extra: Partial<LegacyRm> = {}): LegacyRm => ({ id, barcode, name: `RM ${barcode ?? "x"}`, paired_fg_id: null, deleted_at: null, ...extra });
-const sup = (rm_id: string, supplier_code: string, is_preferred: boolean): SupplierRow => ({ rm_id, supplier_code, is_preferred });
+const sup = (rm_id: string, supplier_code: string, is_preferred: boolean): SupplierRow => ({ rm_id, supplier_code, is_preferred, lead_time: null });
 const snapshot = (extra: Partial<LegacySnapshot> = {}): LegacySnapshot => ({
-    fgs: [], rms: [], supplier_rows: [], issuance_collisions: [], unknown_locations: [], ...extra,
+    fgs: [], rms: [], supplier_rows: [], issuance_collisions: [], unknown_locations: [], key_collisions: [], incomplete_items: [],
+    issuance_fractional: [], recipe_quantity_invalid: [], stock_fractional: [], stock_refused: [], category_names_too_long: [], ...extra,
 });
 const row = (line: number, kind: MappingRow["kind"], source_type: "FG" | "RM", source_code: string, value: string): MappingRow => ({ line, kind, source_type, source_code, value });
 const kinds = (snap: LegacySnapshot, mapping = emptyMapping()) => collectBlockers(snap, mapping).map((blocker) => blocker.kind);
+
+describe("resolveMapping: rows of a paired FG and RM share one item (CODE review r1, s2-F1)", () => {
+    const pair = (extra: Partial<LegacySnapshot> = {}) => snapshot({ fgs: [fg("f1", "A30-GOR")], rms: [rm("r1", "A30-GOR", { paired_fg_id: "f1" })], ...extra });
+
+    test("two PREFERRED_SUPPLIER rows, one per source, are refused with both line numbers", () => {
+        const snap = pair({ supplier_rows: [sup("r1", "S1", false), sup("r1", "S2", false)] });
+        const { refusals } = resolveMapping([row(2, "PREFERRED_SUPPLIER", "FG", "A30-GOR", "S1"), row(3, "PREFERRED_SUPPLIER", "RM", "A30-GOR", "S2")], snap);
+
+        expect(refusals).toHaveLength(1);
+        expect(refusals[0]).toMatchObject({ line: 3 });
+        expect(refusals[0]!.reason).toContain("baris 2");
+    });
+
+    test("two LEAD_TIME rows for the same item and supplier are refused; another supplier is not", () => {
+        const snap = pair({ supplier_rows: [{ ...sup("r1", "S1", true), lead_time: 0 }, { ...sup("r1", "S2", false), lead_time: 0 }] });
+        const { refusals } = resolveMapping([
+            row(2, "LEAD_TIME", "FG", "A30-GOR", "S1:5"), row(3, "LEAD_TIME", "RM", "A30-GOR", "S1:7"), row(4, "LEAD_TIME", "RM", "A30-GOR", "S2:7"),
+        ], snap);
+
+        expect(refusals).toHaveLength(1);
+        expect(refusals[0]).toMatchObject({ line: 3 });
+        expect(refusals[0]!.reason).toContain("baris 2");
+    });
+
+    test("two DROP_SUPPLIER rows for the same supplier are refused; the first stays applied", () => {
+        const rows = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "S11"];
+        const snap = pair({ supplier_rows: rows.map((code, index) => sup("r1", code, index === 0)) });
+        const { applied, refusals } = resolveMapping([row(2, "DROP_SUPPLIER", "FG", "A30-GOR", "S2"), row(3, "DROP_SUPPLIER", "RM", "A30-GOR", "S2")], snap);
+
+        expect(refusals).toHaveLength(1);
+        expect(refusals[0]).toMatchObject({ line: 3 });
+        expect([...(applied.drop.get("FG:f1") ?? [])]).toEqual(["S2"]);
+    });
+});
+
+describe("collectBlockers: CATEGORY_NAME_TOO_LONG (CODE review r1, s3-F2)", () => {
+    test("a legacy category name over 100 characters is one blocker that the user fixes in the old system", () => {
+        const blockers = collectBlockers(snapshot({ category_names_too_long: [{ source: "RM", name: "k".repeat(150), length: 150 }] }), emptyMapping());
+
+        expect(blockers).toHaveLength(1);
+        expect(blockers[0]).toMatchObject({ kind: "CATEGORY_NAME_TOO_LONG", resolvers: [] });
+        expect(blockers[0]!.message).toContain("150");
+    });
+});
 
 describe("collectBlockers: SKU", () => {
     test("AC4: a SKU used by an FG and an unpaired RM is one blocker with the listed text", () => {
@@ -255,5 +300,37 @@ describe("resolveMapping: tampered file (AB3)", () => {
 
         expect(refusals.map((refusal) => refusal.line)).toEqual([3]);
         expect(applied.sku.get("RM:r1")).toBe("A10M-GOR-AT");
+    });
+});
+
+describe("collectBlockers: item keys and item fields (T8)", () => {
+    test("AC19: a collision on a mirror unique key is one blocker with the table and the item; the mapping file cannot resolve it", () => {
+        const snap = snapshot({
+            fgs: [fg("f1", "A30-GOR")],
+            key_collisions: [{ table: "rm_forecasts", sku: "A30-GOR", key: "2027-1" }],
+        });
+
+        const blockers = collectBlockers(snap, emptyMapping());
+
+        expect(blockers).toEqual([{
+            kind: "KEY_COLLISION", resolvers: [],
+            message: "Bentrok kunci unik setelah peta item: rm_forecasts A30-GOR (2027-1) (perbaiki di sistem lama)",
+        }]);
+    });
+
+    test("an FG or RM that lacks a required column is one blocker that names the missing columns", () => {
+        const snap = snapshot({
+            incomplete_items: [
+                { type: "FG", label: "GOR-30", missing: ["kategori", "size"] },
+                { type: "RM", label: "BTL-30", missing: ["unit"] },
+            ],
+        });
+
+        const blockers = collectBlockers(snap, emptyMapping());
+
+        expect(blockers.map((blocker) => [blocker.kind, blocker.message, blocker.resolvers])).toEqual([
+            ["ITEM_INCOMPLETE", "FG GOR-30 belum lengkap untuk menjadi item: tanpa kategori, size", []],
+            ["ITEM_INCOMPLETE", "RM BTL-30 belum lengkap untuk menjadi item: tanpa unit", []],
+        ]);
     });
 });
