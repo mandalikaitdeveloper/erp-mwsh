@@ -5,7 +5,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 Head commit: `821ccdbcb` · Team mode: team · QA holder: kujangga
 Result: PENDING (the QA holder signs) · Sign-off: pending
 
-Scope: BR1–BR21, AC1–AC25, AB1–AB8.
+Scope: BR1–BR23, AC1–AC29, AB1–AB9.
 
 ## Environment
 
@@ -63,6 +63,12 @@ Scope: BR1–BR21, AC1–AC25, AB1–AB8.
 | BB26 | – | main | old lots: 261 details; 4 on HOLD, 1 partly decided, and 4 counted go to the end | all work | as expected | PASS | API script |
 | BB27 | AC25 | boundary | an older lot with GOOD 600 and a held rest of 400, rejected without lines, then with 400 lines | 422, then REJECT 400 | – | PASS | Test |
 | BB28 | AB8 | negative | a Goods Issue of undecided goods after the Release | refused, no stock moves | – | PASS | Test |
+| BB29 | AC26 | main | Terima Fisik with 10 boxes of 200 and 11 of 100 | Jumlah diterima 3.100; HOLD 3.100 in Gudang QC | as expected | PASS | `12-receive-filled.png`, API script |
+| BB30 | AC27 | negative | a second item without boxes | an error at that item, no save | as expected; the mark itself ran as a test | PASS | `11b-receive-errors.png`, Test |
+| BB31 | AC28 | main | open Cek Kuantitas after BB29 | both lines, 6 boxes to open | as expected | PASS | `14-count-prefilled.png` |
+| BB32 | AC29 | boundary | 9 boxes of 200 counted | Hasil hitung 2.900; the Packing List lines stay | as expected | PASS | API script |
+| BB33 | AB9 | negative | lines of 3.100 with `received_qty` 3.000 | 422 at `packing_lines` | as expected | PASS | API script |
+| BB34 | – | main | all migrations on a local copy of production data (dump of 2026-12-16) | the same totals of PO, Incoming, lots, counts, decisions, and stock | as expected | PASS | SQL counts |
 
 ## White box
 
@@ -78,6 +84,7 @@ Scope: BR1–BR21, AC1–AC25, AB1–AB8.
 | WB8 | BR21 | `apps/web/src/lib/draft-store.ts` | save, restore, expiry, other account, no storage | `draft-store.test.ts`, `use.qc-draft.test.tsx`, `incoming-lot-drafts.test.tsx` | PASS |
 | WB9 | BR14, BR19 | `goods-issue.shared.ts`, `handover.shared.ts` in `apps/api/src/modules/application/qc/internal/` | a waiting lot, FG lock before RM, a changed pair | `incoming.final-decision.test.ts` | PASS |
 | WB10 | BR20 | `apps/api/src/modules/application/purchase/internal/reject-followup.shared.ts` | a correction, a second cycle, photo access | `po.reject-followup.test.ts` | PASS |
+| WB11 | BR22, BR23 | `incoming-forms.ts`, `incoming-count-form.schema.ts` in `apps/web/src/features/qc/incoming/`; `incoming.receive.service.ts` | lines, absent item, changed items, replay, wrong total | `incoming-receive-dialog.test.tsx`, `incoming-count-dialog.test.tsx`, `incoming.receive.test.ts` | PASS |
 
 ## Security review
 

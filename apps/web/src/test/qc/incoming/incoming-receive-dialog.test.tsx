@@ -610,4 +610,40 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     view.rerender(<ReceiveHost incoming={direct("gudang-rm-b")} onOpenChange={vi.fn()} />);
     expect((await destinationSelect("Tujuan Bahan B")).value).toBe("gudang-rm-b");
   });
+
+  const directTo = (a: string) => ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), coverage_rule: "DIRECT", items: [{ ...directItem, destination_warehouse: { slug: a, name: a, kind: "RM" } }] });
+
+  it("a destination that another user changes during an uncertain attempt shows after the refusal", async () => {
+    const { wrapper } = setupQueryClient();
+    const payload = { expected_version: 1, expected_po_version: 1, received_on: "2026-12-10", sj_number: "SJ-01", sj_date: "2026-12-08", sj_files: [], items: [{ po_item_slug: "po-item-a", received_qty: 100, packing_lines: [{ box_count: 1, box_content_qty: 100 }] }] };
+    const idle = { isSaving: false, canResend: true, firstSendFailure: null, postReplayRejection: null, acknowledge: () => true, submit: vi.fn(), resend: vi.fn() };
+    const show = (warehouse: string, state: object) => <IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={directTo(warehouse)} reload={async () => true}
+      receive={{ ...idle, ...state } as unknown as ComponentProps<typeof IncomingReceiveDialog>["receive"]} />;
+    const pending = { status: "uncertain", attempt: { key: "k", payload } };
+    const view = render(show("gudang-rm-a", pending), { wrapper });
+    view.rerender(show("gudang-rm-b", pending));
+    expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-a");
+    view.rerender(show("gudang-rm-b", { status: "idle", attempt: null }));
+    expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-b");
+  });
+
+  it("a destination that QC chose stays when the stored one changes", async () => {
+    const { wrapper } = setupQueryClient();
+    const view = render(<ReceiveHost incoming={directTo("gudang-rm-a")} onOpenChange={vi.fn()} />, { wrapper });
+    fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-rm-b" } });
+    view.rerender(<ReceiveHost incoming={directTo("gudang-rm-c")} onOpenChange={vi.fn()} />);
+    expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-b");
+  });
+
+  it("a refused destination loses its message when the stored destination replaces it", async () => {
+    const { wrapper } = setupQueryClient();
+    receiveMock.mockRejectedValue(new ApiClientError(400, "Gudang tujuan tidak diizinkan", { code: "QC_DESTINATION_NOT_ALLOWED", details: [{ path: ["items", 0, "destination_warehouse_slug"], message: "Gudang tujuan tidak diizinkan" }] }));
+    const view = render(<ReceiveHost incoming={directTo("gudang-rm-a")} onOpenChange={vi.fn()} />, { wrapper });
+    await destinationSelect("Tujuan Bahan A");
+    enterBoxes("1", "100");
+    submit();
+    await dialog().findByText("Gudang tujuan tidak diizinkan");
+    view.rerender(<ReceiveHost incoming={directTo("gudang-rm-b")} onOpenChange={vi.fn()} />);
+    await waitFor(() => expect(dialog().queryByText("Gudang tujuan tidak diizinkan")).toBeNull());
+  });
 });

@@ -88,6 +88,8 @@ One session writes every track in order, on one branch. No parallel writer.
 | build | T13, T14 | claude:opus-5-5 | 85a5a2dd0 → c1086261e | three gates, QC tests, full API suite, `test:ui` | 0 | 10503 API tests pass |
 | CODE review | r5 | codex:gpt-6.3-astra | c1086261e | delta of T13 and T14, and the fix of r4 | – | REVISE, 4 findings; all fixed, [r5](../reviews/2026-12-17-qc-final-decision-code-r5.md) |
 | CODE review | r6 | codex:gpt-6.3-astra | 17bf11441 | the fixes of r5 | – | REVISE, 4 findings; all fixed, [r6](../reviews/2026-12-17-qc-final-decision-code-r6.md) |
+| CODE review | r7 | codex:gpt-6.3-astra | 79320e730 | the fixes of r6 | – | REVISE, 2 findings; both fixed, not read again, [r7](../reviews/2026-12-17-qc-final-decision-code-r7.md) |
+| verify | T13–T15 | claude:opus-5-5 | 79320e730 | full API suite, `test:ui`, `check:security`, parity | 0 | 10504 and 4520 pass; the web fix of r7 came after it |
 
 The reviewer question, the doc review, and the browser question were covered by the waiver of the user. The final report names them.
 Lessons: L570, L571.

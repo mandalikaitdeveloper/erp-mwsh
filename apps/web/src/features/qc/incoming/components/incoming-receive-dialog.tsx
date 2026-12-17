@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm, type FieldPath, type UseFormSetError } from "react-hook-form";
 import { PackageCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -163,28 +163,42 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const locked = busy || uncertain;
   const references = receiveReferences(incoming);
 
+  // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
+  const followed = useRef<Record<string, string>>({});
+
   // Reset only when the dialog opens: a 409 reload keeps the entered quantities and the message. A pending attempt
   // shows the values it was sent with, so a reopen never edits the payload of its key.
   useEffect(() => {
-    if (open) form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
+    if (!open) return;
+    form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
+    followed.current = storedDestinations(items);
   }, [open, form]);
 
-  // A reload can add or remove an item. Its row must exist, or the check of BR22 would not see it. A pending attempt keeps its rows.
-  const itemSlugs = items.map((item) => item.po_item_slug).join("\n");
+  // A reload can add or remove an item, or change its destination. Each item must have its row, or the check of BR22 would not
+  // see it. A destination that QC did not change follows the stored one, so the receive never sends an old one as a change.
+  // A pending attempt keeps its values; this runs when it is released.
+  const itemsKey = JSON.stringify(items.map((item) => [item.po_item_slug, item.destination_warehouse?.slug]));
   useEffect(() => {
     if (!open || receive.attempt) return;
     const present = form.getValues("rows");
-    const next = syncReceiveRows(present, itemSlugs ? itemSlugs.split("\n") : []);
-    if (next.length === present.length && next.every((row, index) => row === present[index])) return;
-    rows.replace(next);
-    // The errors are kept by row number, and the numbers changed. The next save names them again.
-    form.clearErrors("rows");
-    const stored = storedDestinations(items);
-    for (const { po_item_slug: slug } of next.filter((row) => !present.includes(row))) {
-      form.setValue(`destinations.${slug}`, stored[slug] ?? "");
-      form.setValue(`absent.${slug}`, false);
+    const next = syncReceiveRows(present, items.map((item) => item.po_item_slug));
+    const added = new Set(next.filter((row) => !present.includes(row)).map((row) => row.po_item_slug));
+    if (added.size > 0 || next.length !== present.length) {
+      rows.replace(next);
+      // The errors are kept by row number, and the numbers changed. The next save names them again.
+      form.clearErrors("rows");
     }
-  }, [open, receive.attempt, itemSlugs, form, rows.replace]);
+    const stored = storedDestinations(items);
+    for (const { po_item_slug: slug } of items) {
+      if (added.has(slug)) form.setValue(`absent.${slug}`, false);
+      const shown = form.getValues(`destinations.${slug}`) ?? "";
+      const unchanged = shown === (followed.current[slug] ?? "");
+      if (shown === (stored[slug] ?? "") || !(added.has(slug) || unchanged)) continue;
+      form.setValue(`destinations.${slug}`, stored[slug] ?? "");
+      form.clearErrors(`destinations.${slug}`);
+    }
+    followed.current = stored;
+  }, [open, receive.attempt, itemsKey, form, rows.replace]);
 
   // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) unlocks the form.
   // The error shows on its field, then the slot releases the attempt. The values are the ones the attempt was sent with.
