@@ -114,12 +114,12 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | The script creates one item per FG and per RM, with SKU = FG code (type FG) or RM barcode (type RM). A soft-deleted FG or RM becomes an item in Trash with the same `deleted_at`. | User Q1; item README BR3 | script | draft |
 | BR2 | A paired RM gets no item of its own. Every row of the paired RM maps to the FG item with the same SKU (D4). | D4 (user 2026-12-16) | script | draft |
-| BR3 | The script writes nothing while any blocker is open. Blockers: a SKU used by two items, an RM without a barcode, an FG with status PENDING, an item with suppliers but no preferred row, an item with more than 5 suppliers, a unique-key collision after the map. The dry run lists every blocker. A mapping file resolves each one; the script never guesses. | User Q4, Q11, Q18 | script | draft |
+| BR3 | The script writes nothing while any blocker is open. Blockers: a SKU used by two items, an RM without a barcode, an FG with status PENDING, an item with suppliers but no preferred row, an item with more than 5 suppliers, a unique-key collision after the map. The dry run lists every blocker. A mapping file resolves each one, except an issuance collision of an FG and its paired RM, which the user fixes in the old system before the cutover; the script never guesses. | User Q4, Q11, Q18, Q20 | script | draft |
 | BR4 | FG status maps ACTIVE → ACTIVE, NEW_LAUNCHING → NEW_LAUNCHING, DISCONTINUE → DISCONTINUE, FAVOURITE → ACTIVE. PENDING is a blocker (BR3). | User Q11 | script | draft |
 | BR5 | One item category exists per category name, compared case-insensitive after trim. FG and RM categories with the same name become one item category. | User Q8 | script | draft |
 | BR6 | Item fields come from the old master: name, unit, description, `is_others`; FG also size and gender; RM also `min_stock`. `plan_purchase` is true for an FG that has a paired RM, false for every other FG. | `schema.prisma` models `FinishGood`, `RawMaterial`, `Item`; user Q17 | script | draft |
 | BR7 | Each `supplier_materials` row becomes an `item_suppliers` row of the mapped item with the same supplier, price, currency, MOQ, lead time, and preferred flag. | User Q2 | script | draft |
-| BR8 | Each FG recipe becomes the production recipe of its FG item. Each line keeps its quantity; its component is the mapped item (a paired RM maps to the FG item, BR2); its unit is the component item unit (F1 default). | User Q2; F1 | script | draft |
+| BR8 | Each FG recipe becomes the production recipe of its FG item. Each line keeps its quantity and size flag; its component is the mapped item (a paired RM maps to the FG item, BR2); its unit is the component item unit (F1 default). A line whose component maps to the recipe's own item is dropped; a recipe with no line left is not created. | User Q2, Q19; F1; CHECK `production_recipe_lines_not_self_check` | script | draft |
 | BR9 | For each item, Warehouse or outlet, and condition with a nonzero balance in the cutover month of `fg_stocks` or `rm_stocks`, the script posts one IN movement of that balance at the cutover time with the reason "Migrasi saldo". A negative balance is a blocker (BR3). Older months are not copied. | User Q5; ADR 0023 | script | draft |
 | BR10 | Each `fg_issuances` and `rm_issuances` row becomes an `item_issuances` row with the same channel, year, month, quantity, and lock state. | User Q2 | script | draft |
 | BR11 | On every table of ADR 0029, the script sets `item_id` and `item_type` from the old key by the map of BR1 and BR2. The old key stays until S12d. | User Q2; ADR 0029 item 7 | script | draft |
@@ -153,6 +153,7 @@ SKUs below are examples in the shape of the development data.
 | AC11 | BR6 | Given FG `A30-GOR` with a paired RM and FG `B30-SUN` without one, when the script runs, then `A30-GOR` has "Rencanakan Pembelian" = Ya and `B30-SUN` has Tidak | FG item detail | script test |
 | AC12 | BR7 | Given RM `BTL-30` with supplier `SUP-1` at 1,500.0000 IDR, MOQ 1,000, lead time 14, preferred, when the script runs, then item `BTL-30` has one supplier row with the same values | RM item detail | script test |
 | AC13 | BR8 | Given the FG recipe of `GOR-30` with lines `BTL-30` × 1 and `A30-GOR`-paired RM × 1, when the script runs, then the recipe of item `GOR-30` has lines `BTL-30` × 1 PCS and `A30-GOR` × 1 in the unit of item `A30-GOR` | `/production/recipe` | script test |
+| AC34 | BR8 | Given the FG recipe of `GS15-B5` with lines `GS15-B5` (its paired RM) × 1 and `KEM-GIF` × 1, and the recipe of `KEM-GIF` with only its paired RM line, when the script runs, then item `GS15-B5` has one line `KEM-GIF` × 1 and item `KEM-GIF` has no recipe | `/production/recipe` | script test |
 | AC14 | BR9 | Given `fg_stocks` of `GOR-30` at `gfg-bdg` GOOD: 2026-11 = 30, 2026-12 = 12, and the cutover in 2026-12, when the script runs, then item `GOR-30` has GOOD 12 at `gfg-bdg` from one movement "Migrasi saldo", and no movement for 2026-11 | Kartu Stok | script test |
 | AC15 | BR9 | Given a zero balance of `BTL-30` at `grm-kdn` in the cutover month, when the script runs, then no movement exists for that pair | - | script test |
 | AC16 | BR9, BR3 | Given a balance of −5 for `BTL-30` at `grm-kdn` in the cutover month, when the script runs, then it refuses and lists the row | - | script test |
@@ -174,7 +175,7 @@ SKUs below are examples in the shape of the development data.
 | AC32 | BR18 | Given S12b is merged, when a reader opens `docs/modules/forecast/paired-fg-stock/README.md`, then its first line says the pair is history (removed in S12) | - | QA black box (docs) |
 | AC33 | BR19 | Given S12b is merged, when `rg -i "daftar produk\|barcode rm\|paired rm"` runs on `docs/product-context.md`, then each hit is inside a history note | - | QA black box (docs) |
 
-QA scope: report needed: black box AC1–AC33 on a production clone (S12c), white box BR1–BR21.
+QA scope: report needed: black box AC1–AC34 on a production clone (S12c), white box BR1–BR21.
 
 ## Abuse cases
 
@@ -185,7 +186,7 @@ QA scope: report needed: black box AC1–AC33 on a production clone (S12c), whit
 | AB3 | Tampered mapping file | A mapping row gives a SKU with a formula prefix, a SKU already used, or a code that is not a blocker | The row is refused with its line number; nothing is written | BR3 | script test | planned |
 | AB4 | Key escalation | The key map adds a key that the role did not have an equivalent for | Only mapped keys are added; a role without a legacy key does not change | BR15 | migration test | planned |
 | AB5 | Stock inflation | A mapped pair sums the stock of the FG and its paired RM twice at one location | Source and target control totals must be equal, else the script refuses | BR9, BR13 | script test | planned |
-| AB6 | Gate writes | The gate tool changes data on the clone | The tool runs in a read-only transaction | BR20 | tool test | planned |
+| AB6 | Gate writes | The gate data export changes data on a clone or on production | The export SQL runs in a `READ ONLY` transaction; the only writes are the forecast runs that the tool starts through the API of each clone build (user D1); the tool refuses a database or API URL that is not on its clone allow list | BR20 | tool test | planned |
 
 ## SOP decisions
 
@@ -207,7 +208,7 @@ QA scope: report needed: black box AC1–AC33 on a production clone (S12c), whit
 | C1 | Problem and outcome | Clear | Brief 2026-12-17; slices-todo §6 item 8 |
 | C2 | Actors, permissions, scope | Clear | BR15 (Q12); the script and gate are run by the deployer (user owns deploy) |
 | C3 | Scope and non-goals | Clear | Q3, Q5, Q6, Q7 |
-| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC33 |
+| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC34 |
 | C5 | Data, lifecycle, delete strategy | Clear | Q3 (freeze), Q5 (opening balance), BR1 (Trash) |
 | C6 | States and transitions | Clear | Q9 (open documents), Q11 (status map) |
 | C7 | UX flow and list mode | N/A | No new screen; S12b removes legacy screens and menus |
@@ -216,7 +217,7 @@ QA scope: report needed: black box AC1–AC33 on a production clone (S12c), whit
 | C10 | Non-functional, privacy, compliance | Clear | BR13 control totals; stock invariant AB5; no personal data moves |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | Q16 |
-| C13 | Completion signal | Clear | AC1–AC33; release gate BR20, BR21 |
+| C13 | Completion signal | Clear | AC1–AC34; release gate BR20, BR21 |
 
 ## Clarifications
 
@@ -249,6 +250,11 @@ QA scope: report needed: black box AC1–AC33 on a production clone (S12c), whit
 - Q18: Old data that breaks an item rule? → A: Blocker, resolved in the mapping file (user). Applied: BR3.
 - D1 (design): Where does the gate tool read the results? → A: Through the API of each running build (user).
   Applied: flow.md §4, ADR 0031 item 6.
+- Q19 (design review r1): Paired FG recipes hold their own paired RM (77 recipes in dev; 9 hold only that line). After D4
+  that line points to the recipe's own item. → A: Drop the self line; a recipe with no line left is not created (user).
+  Applied: BR8, AC34, data.md ID6.
+- Q20 (design review r1): An FG and its paired RM with issuance in the same channel and month? → A: Blocker; the user
+  fixes it in the old system before the cutover; no sum (user). Applied: BR3.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
