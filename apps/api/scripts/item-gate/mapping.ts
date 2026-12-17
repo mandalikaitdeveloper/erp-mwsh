@@ -1,4 +1,5 @@
 import type { MappingRow, MappingSourceType } from "../item-migration/mapping-file.js";
+import type { PairedRm } from "./export-data.js";
 
 /**
  * What the compare step reads from the mapping file (read only; the parser and the semantics belong to the script,
@@ -44,13 +45,30 @@ function splitLead(value: string): { supplier: string; days: string | null } {
     return { supplier: value.slice(0, at).trim(), days: days === "-" ? null : days };
 }
 
-/** Builds the SKU map and the intended values from parsed mapping rows. A refused file never reaches this step. */
-export function buildMapping(rows: readonly MappingRow[]): BuiltMapping {
+/**
+ * Builds the SKU map and the intended values from parsed mapping rows. A refused file never reaches this step.
+ * `pairedRms` (side A export) resolve a row of a paired RM to its FG item: the script applies such a row to the FG item,
+ * and side A reports the rows of a paired RM as rows of the FG SKU (ID7, q2-F2).
+ */
+export function buildMapping(rows: readonly MappingRow[], pairedRms: readonly PairedRm[] = []): BuiltMapping {
     const skuMapping = new Map<string, string>();
     for (const row of rows) if (row.kind === "SKU") skuMapping.set(skuMappingKey(row.source_type, row.source_code), row.value);
 
-    // The item of a source after the SKU rows. An RM `id:` source without a SKU row has no known side B SKU.
-    const skuOf = (row: MappingRow): string | null => skuMapping.get(skuMappingKey(row.source_type, row.source_code)) ?? (row.source_code.startsWith("id:") ? null : row.source_code);
+    const pairedFgByRm = new Map<string, string>();
+    for (const rm of pairedRms) {
+        pairedFgByRm.set(`id:${rm.rm_id}`, rm.fg_sku);
+        if (rm.barcode !== null && rm.barcode !== "") pairedFgByRm.set(rm.barcode, rm.fg_sku);
+    }
+
+    // The item of a source after the SKU rows. A paired RM source is its FG item (renamed by the FG row, if any).
+    // An RM `id:` source without a SKU row has no known side B SKU.
+    const skuOf = (row: MappingRow): string | null => {
+        if (row.source_type === "RM") {
+            const fgSku = pairedFgByRm.get(row.source_code);
+            if (fgSku !== undefined) return skuMapping.get(skuMappingKey("FG", fgSku)) ?? fgSku;
+        }
+        return skuMapping.get(skuMappingKey(row.source_type, row.source_code)) ?? (row.source_code.startsWith("id:") ? null : row.source_code);
+    };
 
     const status = new Map<string, string>();
     const leadTime = new Map<string, string | null>();

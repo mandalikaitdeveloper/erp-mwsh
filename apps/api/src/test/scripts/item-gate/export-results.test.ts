@@ -196,6 +196,25 @@ describe("Q1(a): the API client error carries the response error code and messag
     });
 });
 
+describe("q2-F1: the RM result row keeps the rm_slug of the API row", () => {
+    test("rm_slug is copied to the result row; a row without it has none", async () => {
+        const base = fakeApi();
+        const withSlug: FetchLike = async (input, init) => {
+            const response = await base.fetchFake(input, init);
+            if (!new URL(String(input)).pathname.endsWith("/forecast/rm")) return response;
+            const body = await response.json() as { data: { items: Array<Record<string, unknown>>; total: number } };
+            body.data.items = body.data.items.map((item) => ({ ...item, rm_slug: `slug-${String(item.sku)}` }));
+            return ok(body.data);
+        };
+
+        const result = await exportResults(client(withSlug), { ...RUN, sleep: noSleep });
+        expect(result.rm.map((row) => row.rm_slug)).toEqual(["slug-AAA", "slug-BBB"]);
+
+        const plain = await exportResults(client(fakeApi().fetchFake), { ...RUN, sleep: noSleep });
+        expect(plain.rm.every((row) => !("rm_slug" in row))).toBe(true);
+    });
+});
+
 describe("Q1(b): RM run refused because FG Forecast mode is active", () => {
     test("a completed export records rm_run completed and fg_run completed", async () => {
         const { fetchFake } = fakeApi();

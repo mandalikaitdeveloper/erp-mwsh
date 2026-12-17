@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { GateRefusal } from "../../../../scripts/item-gate/allow-list.js";
-import { DATA_GROUPS, exportData, runDataExport, withExportTransaction, type DataExport, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
+import { DATA_GROUPS, exportData, readRmIdsBySlug, runDataExport, withExportTransaction, type DataExport, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
 import {
     cleanupLegacyFixtures, createChannel, createFg, createFgCategory, createFgIssuance, createFgStock, createPair, createRm, createRmCategory,
     createRmIssuance, createRmStock, createSupplier, createSupplierMaterial, createWarehouse, cutoverMonthDate, fixtureUnit,
@@ -147,7 +147,7 @@ async function buildFixture() {
     });
     made.workOrders.push(workOrderRm.id, workOrderItem.id);
 
-    return { itemFg, itemRm, warehouse, rm };
+    return { itemFg, itemRm, warehouse, rm, pairedRm };
 }
 
 describe("withExportTransaction (AB6, N5)", () => {
@@ -277,6 +277,25 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
 
         expect(a.paired_fg_skus.filter((sku) => sku.startsWith(PREFIX))).toEqual([`${PREFIX}FG1`]);
         expect(b.paired_fg_skus).toEqual([]);
+    });
+
+    test("q2-F2: side A lists each paired RM with its id, barcode, and FG SKU; side B lists none", async () => {
+        const { pairedRm } = await buildFixture();
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(a.paired_rms.filter((row) => row.fg_sku.startsWith(PREFIX))).toEqual([{ rm_id: pairedRm.id, barcode: `${PREFIX}FG1`, fg_sku: `${PREFIX}FG1` }]);
+        expect(b.paired_rms).toEqual([]);
+    });
+
+    test("q2-F1: readRmIdsBySlug maps a slug to the RM id in a READ ONLY transaction; an unknown slug has no entry", async () => {
+        const { rm } = await buildFixture();
+        const row = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } });
+
+        const ids = await withExportTransaction(prisma, (tx) => readRmIdsBySlug(tx, [row.slug, "no-such-slug"]));
+
+        expect([...ids.entries()]).toEqual([[row.slug, rm.id]]);
+        expect((await withExportTransaction(prisma, (tx) => readRmIdsBySlug(tx, []))).size).toBe(0);
     });
 
     test("count_fg_stock_skus lists only a flagged FG with a live paired RM (ID1); side B lists none", async () => {
