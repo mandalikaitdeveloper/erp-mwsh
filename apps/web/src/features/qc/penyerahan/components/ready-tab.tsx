@@ -115,7 +115,7 @@ export function ReadyTab({ search, onChange, onHandOver }: ReadyTabProps) {
         ),
       } : undefined}
         query={lots} failed="Gagal memuat daftar lot." onFirstPage={() => onChange({ ...search, page: 1 })}
-        empty={filtered ? { title: "Tidak ada lot yang cocok.", hint: "Ubah filter." } : { title: "Belum ada lot untuk diserahkan.", hint: "Lot muncul di sini setelah Keputusan Kualitas disimpan." }}>
+        empty={filtered ? { title: "Tidak ada lot yang cocok.", hint: "Ubah filter." } : { title: "Belum ada lot untuk diserahkan.", hint: "Lot muncul di sini setelah keputusan akhir disimpan, bila belum punya gudang tujuan." }}>
         <PenyerahanList tableId="qc-penyerahan-lots" pinning={PINNING} label="Lot" fields={fields} selection={selection} rows={rows} getRowId={(row) => row.slug} page={search.page} take={search.take}
           total={lots.data?.total ?? 0} onPage={(page) => onChange({ ...search, page })} onTake={(take) => onChange({ ...search, take, page: 1 })} />
       </ListPanel>

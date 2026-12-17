@@ -5,7 +5,7 @@ import { useIncomingDecide } from "./use.incoming-decide";
 import type { DetailRead } from "./use.incoming-decision-refresh";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 
-/** What the detail page gives "Keputusan Kualitas" to recover a refused or uncertain decision. */
+/** What the detail page gives "Cek Kualitas" and "Keputusan Akhir" to recover a refused or uncertain decision. */
 export type DecisionRecovery = {
   command: ReturnType<typeof useIncomingDecide>["command"];
   /** The refresh after a saved decision: the next lot waits for it, because each save changes the version. */
@@ -21,6 +21,9 @@ export type DecisionRecovery = {
   reload: () => Promise<boolean>;
 };
 
+/** Which dialog of the decision part is open. */
+export type DecisionView = "QUALITY" | "FINAL";
+
 /**
  * The decision state of the Incoming detail page. The page owns it, so it outlives the dialog (L472): the attempt slot,
  * a changed plan, a refused decision, and a saved decision whose refresh failed. Each one keeps the detail through a
@@ -35,7 +38,7 @@ export type PageRecovery = {
 
 export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {}) {
   const detail = useIncomingDetail(slug);
-  const [decisionOpen, setDecisionOpen] = useState(false);
+  const [decisionOpen, setDecisionOpen] = useState<DecisionView | null>(null);
   const [planChanged, setPlanChanged] = useState(false);
   // Acknowledge releases the slot of a refused decision, so this mark keeps its dialog until the dialog closes (L472).
   const [refused, setRefused] = useState(false);
@@ -49,7 +52,7 @@ export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {
   useEffect(() => {
     if (hideDetail) {
       setAccessEnded(true);
-      setDecisionOpen(false);
+      setDecisionOpen(null);
       setPlanChanged(false);
       setRefused(false);
       clearSaved();
@@ -74,9 +77,11 @@ export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {
     setRefused(true);
     return reload();
   };
-  const showDecision = (open: boolean) => {
-    setDecisionOpen(open);
-    if (!open) setRefused(false);
+  // A kept attempt opens its own dialog, whatever the user chose (DS-M07).
+  const kept = command.attempt?.payload.kind;
+  const showDecision = (view: DecisionView | null) => {
+    setDecisionOpen(view && kept ? (kept === "FINAL" ? "FINAL" : "QUALITY") : view);
+    if (!view) setRefused(false);
   };
   const recovery = Boolean(pending || planChanged || refused || page.pending);
   // BR14: the dialog waits for the read of planRefused in its refresh cycle. A read paused offline ("paused") has not answered.

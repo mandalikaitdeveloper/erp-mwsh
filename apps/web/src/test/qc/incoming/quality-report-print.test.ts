@@ -18,7 +18,7 @@ describe("Laporan Kualitas (BR9)", () => {
     // GOOD of the lot falls with a Goods Issue; the report keeps what was decided.
     const source = sourceOf([accepted()], { good_qty: 982, reject_qty: 3, permanent_issue_qty: 15 });
     const document = buildQualityReportDocument(source);
-    expect(values(source)).toMatchObject({ "Jumlah cacat": "3 dari 80 unit", Rekomendasi: "Terima", GOOD: "997 Pcs", REJECT: "3 Pcs", "Box fisik": "40", "Unit diperiksa (n)": "80", "Ac / Re": "7 / 8" });
+    expect(values(source)).toMatchObject({ "Reject sampel": "3 dari 80 unit", Rekomendasi: "Terima", GOOD: "997 Pcs", REJECT: "3 Pcs", "Box fisik": "40", "Unit diperiksa (n)": "80", "Ac / Re": "7 / 8" });
     expect(values(source)).not.toHaveProperty("Berita Acara HOLD");
     expect(document.sections).toHaveLength(1);
     expect(document.sections![0]!.rows).toMatchObject([{ reason: "Tutup bocor", defect_qty: "2", source: "Sampel" }, { reason: "Cetakan miring", defect_qty: "1" }]);
@@ -29,9 +29,9 @@ describe("Laporan Kualitas (BR9)", () => {
     const sort = wireDecision("qcd-2", { good_qty: 940, reject_qty: 60, deviation_reason: "Sudah disortir", sample_decision_slug: "qcd-hold", sampling_plan: planFields, defects: [wireDefect(1, 51, "Tutup retak", "SORTING")] });
     const source = sourceOf([wireHold([wireBaFile()]), sort]);
     const document = buildQualityReportDocument(source);
-    expect(values(source)).toMatchObject({ "Jumlah cacat": "9 dari 80 unit", Rekomendasi: "HOLD", GOOD: "940 Pcs", REJECT: "60 Pcs", "Berita Acara HOLD": "BAH-202612-00001" });
+    expect(values(source)).toMatchObject({ "Reject sampel": "9 dari 80 unit", Rekomendasi: "HOLD", GOOD: "940 Pcs", REJECT: "60 Pcs", "Berita Acara HOLD": "BAH-202612-00001" });
     expect(document.rows).toMatchObject([{ decision: "HOLD 16 Des 2026", held: "1.000 Pcs", good: null }, { decision: "Keputusan 16 Des 2026", good: "940 Pcs", reject: "60 Pcs", reason: "Sudah disortir" }]);
-    expect(document.sections!.map(({ title }) => title)).toEqual(["Cacat · HOLD 16 Des 2026", "Cacat · Keputusan 16 Des 2026"]);
+    expect(document.sections!.map(({ title }) => title)).toEqual(["Reject · HOLD 16 Des 2026", "Reject · Keputusan 16 Des 2026"]);
   });
 
   test("a corrected decision and a reversed sample stay out", () => {
@@ -39,13 +39,33 @@ describe("Laporan Kualitas (BR9)", () => {
     const document = buildQualityReportDocument(source);
     expect(values(source)).toMatchObject({ GOOD: "997 Pcs", REJECT: "3 Pcs" });
     expect(document.rows).toHaveLength(1);
-    expect(document.sections!.at(-1)).toMatchObject({ title: "Permintaan sampel", rows: [{ number: "QCO-202612-00001", purpose: "Prodev", qty: "10 Pcs" }] });
+    expect(document.sections!.at(-1)).toMatchObject({ title: "Pengambilan sampel", rows: [{ number: "QCO-202612-00001", purpose: "Prodev", qty: "10 Pcs" }] });
   });
 
   test("AB9 the second table escapes its title and text", () => {
     const html = renderQualityReportPrint(sourceOf([accepted({ defects: [wireDefect(1, 3, "<script>alert(1)</script>")] })]));
     expect(html).not.toContain("<script>alert(1)");
     expect(html).toContain("&lt;script&gt;alert(1)");
-    expect(html).toContain("Cacat · Keputusan 16 Des 2026</h2>");
+    expect(html).toContain("Reject · Keputusan 16 Des 2026</h2>");
+  });
+
+  test("the example of the final decision: Good 985, samples 15, Total Good 970, Total Reject 30 (final-decision BR17)", () => {
+    const check = wireDecision("qcd-1", {
+      result: "RELEASED", sample_defect_qty: 10, recommendation: "HOLD", deviation_reason: "Disetujui Kepala QC", sampling_plan: planFields, defects: [wireDefect(1, 10, "Bocor")],
+    });
+    const recheck = wireDecision("qcd-0", { result: "RECHECK", sample_defect_qty: 4, sampling_plan: planFields, defects: [wireDefect(1, 4, "Salah lihat")] });
+    const final = wireDecision("qcd-2", {
+      good_qty: 985, reject_qty: 10, sample_decision_slug: "qcd-1", sampling_plan: planFields,
+      samples: [{ ...sample, qty: 10, purpose: "SAMPLING" }, { ...sample, issue_slug: "i-2", qty: 5, purpose: "OTHER" }],
+    });
+    const source = sourceOf([recheck, check, final], { received_qty: 1000, accepted_qty: 995 });
+    const document = buildQualityReportDocument(source);
+    expect(values(source)).toMatchObject({
+      GOOD: "985 Pcs", REJECT: "10 Pcs", "Reject kuantitas": "5 Pcs", "Pengambilan sampel": "15 Pcs", "Total Good": "970 Pcs", "Total Reject": "30 Pcs",
+      "Reject sampel": "10 dari 80 unit", "Alasan release di atas batas": "Disetujui Kepala QC",
+    });
+    // A Cek ulang is no result of the lot, so it stays out.
+    expect(document.rows).toMatchObject([{ decision: "Release 16 Des 2026", good: null, reason: "Disetujui Kepala QC" }, { decision: "Keputusan 16 Des 2026", good: "985 Pcs" }]);
+    expect(document.sections!.at(-1)!.rows).toMatchObject([{ purpose: "QC" }, { purpose: "Lainnya" }]);
   });
 });

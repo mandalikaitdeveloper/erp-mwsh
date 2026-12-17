@@ -117,11 +117,11 @@ it("AC13 Unggah BA sends the file with the version of the lot, and the list read
   // The row stays on HOLD and leads to the decision.
   const { row, values } = await waitFor(async () => {
     const found = await tableRow(/LOT-0013/);
-    expect(found.values.Aksi).toBe("Unduh BA Lihat BABA sudah diunggah. Lanjutkan di Keputusan Kualitas.");
+    expect(found.values.Aksi).toBe("Unduh BA Lihat BABA sudah diunggah. Lanjutkan di Cek Kualitas.");
     return found;
   });
   expect(values.Status).toContain("HOLD");
-  expect(within(row).getByRole("link", { name: "Lanjutkan di Keputusan Kualitas." }).getAttribute("href")).toBe("/qc/incoming/inc-1");
+  expect(within(row).getByRole("link", { name: "Lanjutkan di Cek Kualitas." }).getAttribute("href")).toBe("/qc/incoming/inc-1");
   expect(within(row).queryByRole("button", { name: /Unggah BA/ })).toBeNull();
 });
 

@@ -90,7 +90,7 @@ const wireItem = (slug: string, lot: ReturnType<typeof wireLot>) => ({
 describe("IncomingDetailPage dialog session", () => {
     beforeEach(() => getDefaultStore().set(currentUserAtom, testUser(["qc:incoming:read"])));
     afterEach(() => getDefaultStore().set(currentUserAtom, null));
-    // lot-1 is counted, so Keputusan Kualitas is open to the officer; lot-2 still waits for its count.
+    // lot-1 is counted, so Cek Kualitas is open to the officer; lot-2 still waits for its count.
     const incoming: ResponseQCIncomingDTO = ResponseQCIncomingSchema.parse({
         ...wireIncoming,
         items: [wireItem("item-1", wireLot("lot-1", true)), wireItem("item-2", wireLot("lot-2", false))],
@@ -100,26 +100,26 @@ describe("IncomingDetailPage dialog session", () => {
 
     // A lot dialog cannot close during its save, so a late count never meets another dialog. After a conflict:
     // incoming/incoming-count-dialog.test.tsx.
-    it("keeps Hitung Kuantitas open while its save runs", async () => {
+    it("keeps Cek Kuantitas open while its save runs", async () => {
         vi.mocked(incomingService.detail).mockResolvedValue(incoming);
         const count = pending<ResponseQCIncomingDTO>();
         vi.mocked(incomingCountService.count).mockReturnValueOnce(count.promise);
         const { wrapper } = setupQueryClient();
         render(<IncomingDetailPage slug="inc-1" />, { wrapper });
 
-        fireEvent.click(await screen.findByRole("button", { name: "Hitung Kuantitas" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Cek Kuantitas" }));
         const dialog = within(openDialog());
         // 5 box @ 10 KG with 4 weighed boxes: exactly the received 50.
         fireEvent.change(dialog.getByRole("textbox", { name: /^Isi per Box/ }), { target: { value: "10" } });
         fireEvent.change(dialog.getByRole("textbox", { name: /^Jumlah Box Fisik/ }), { target: { value: "5" } });
         fireEvent.change(dialog.getByRole("textbox", { name: /^Jumlah Box Dibuka/ }), { target: { value: "4" } });
         dialog.getAllByRole("textbox", { name: /^Berat Bersih Box/ }).forEach((weight) => fireEvent.change(weight, { target: { value: "10" } }));
-        fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+        fireEvent.click(dialog.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(incomingCountService.count).toHaveBeenCalledTimes(1));
 
         expect(dialog.getByRole("button", { name: "Batal" })).toHaveProperty("disabled", true);
         fireEvent.keyDown(openDialog(), { key: "Escape" });
-        expect(screen.getByRole("dialog", { name: "Hitung Kuantitas" })).toBeDefined();
+        expect(screen.getByRole("dialog", { name: "Cek Kuantitas" })).toBeDefined();
 
         await act(async () => count.resolve(incoming));
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

@@ -1,5 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { useStore } from "jotai";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { removeDraft } from "@/lib/draft-store";
+import { qcDraftKey, type QCDraftForm } from "../use.qc-draft";
 import { useQCCommand, type QCCommand } from "../use.qc-command";
 import { useQCSession } from "../use.qc-session";
 import { qcIncomingKeys } from "./incoming.queries";
@@ -15,17 +19,26 @@ export type LotCommand<TPayload> = {
   releaseCodes?: readonly string[];
   /** The toast of a save names the lot (DS-M01). */
   savedTitle: (payload: TPayload) => string;
+  /** The kept entries that the save ends, also when the page sends it again without its dialog (final-decision BR21). */
+  draftOf: (payload: TPayload) => { form: QCDraftForm; lot: string } | null;
   /** Other reads that the save changes. The Incoming and its lists refresh without it. */
   onCommit?: (client: QueryClient) => void;
 };
 export type LotCommandRecovery<TPayload> = QCCommand<TPayload, ResponseQCIncomingDTO>;
 
 /** One write of a lot (count, correction, decision) that the Incoming page owns. */
-export function useLotCommandRecovery<TPayload>({ slug, send, postReplayCodes, releaseCodes, savedTitle, onCommit }: LotCommand<TPayload>): LotCommandRecovery<TPayload> {
+export function useLotCommandRecovery<TPayload>({ slug, send, postReplayCodes, releaseCodes, savedTitle, draftOf, onCommit }: LotCommand<TPayload>): LotCommandRecovery<TPayload> {
   const { scope } = useQCSession();
+  const store = useStore();
   return useQCCommand<TPayload, ResponseQCIncomingDTO>({
     target: slug,
-    send: (payload, key, isCurrent, target) => send(target, payload, key, isCurrent),
+    send: async (payload, key, isCurrent, target) => {
+      const account = store.get(currentUserAtom)?.id;
+      const response = await send(target, payload, key, isCurrent);
+      const draft = draftOf(payload);
+      if (draft && account) void removeDraft(qcDraftKey(account, draft.form, draft.lot));
+      return response;
+    },
     postReplayCodes,
     releaseCodes,
     refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, scope)],

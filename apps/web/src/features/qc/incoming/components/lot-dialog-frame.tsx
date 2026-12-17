@@ -36,7 +36,7 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
 };
 
 /**
- * The frame of "Hitung Kuantitas", "Koreksi Hitung", and "Keputusan Kualitas" (ui.md → D1, D2, D7): one lot per view,
+ * The frame of "Cek Kuantitas", "Koreksi Hitung", "Cek Kualitas", and "Keputusan Akhir" (ui.md → D1, D2, D7): one lot per view,
  * and only the body scrolls. Mount it while the dialog is open.
  */
 export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, tools, onClose, methods, onSubmit, locked, loading = false,
@@ -111,7 +111,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
 }
 
 type LotSaveActionsProps = {
-  /** The name of the save on the last or only lot, for example "Simpan Hitung". */
+  /** The name of the save on the last or only lot, for example "Simpan Koreksi". */
   saveLabel: string;
   /** Another lot follows: the submit is "Simpan & Lanjut", and this is "Simpan". */
   onSaveStay?: () => void;
@@ -122,10 +122,12 @@ type LotSaveActionsProps = {
   canResend: boolean;
   onResend: () => void;
   onClose: () => void;
+  /** The entries stay on this device, so a close cancels nothing: the button says "Tutup". */
+  kept?: boolean;
 };
 
 /** The footer buttons of a save (D3). The primary is the submit of the form; an uncertain save offers its resend (DS-M07). */
-export function LotSaveActions({ saveLabel, onSaveStay, busy, waiting = false, uncertain, canResend, onResend, onClose }: LotSaveActionsProps) {
+export function LotSaveActions({ saveLabel, onSaveStay, busy, waiting = false, uncertain, canResend, onResend, onClose, kept = false }: LotSaveActionsProps) {
   if (uncertain) {
     return (
       <>
@@ -140,7 +142,7 @@ export function LotSaveActions({ saveLabel, onSaveStay, busy, waiting = false, u
         {busy ? "Menyimpan…" : onSaveStay ? "Simpan & Lanjut" : saveLabel}
       </Button>
       {onSaveStay && <Button type="button" variant="outline" size="sm" disabled={busy || waiting} onClick={onSaveStay}>Simpan</Button>}
-      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Batal</Button>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{kept ? "Tutup" : "Batal"}</Button>
     </>
   );
 }

@@ -5,6 +5,7 @@ import type { QCPenyerahanStatusDTO } from "@erp/shared/qc/penyerahan/penyerahan
 import type {
   QCAttachmentDocumentTypeDTO,
   QCAuditEventTypeDTO,
+  QCCountOutcomeDTO,
   QCFullInspectionReasonDTO,
   QCIncomingCorrectionKindDTO,
   QCIncomingStatusDTO,
@@ -37,7 +38,7 @@ export const FULL_INSPECTION_REASON: Record<QCFullInspectionReasonDTO, string> =
 
 export const INCOMING_STATUS: Record<QCIncomingStatusDTO, StatusLabel> = {
   AWAITING_RECEIPT: { label: "Menunggu Terima", tone: "neutral" },
-  QUANTITY_CHECK: { label: "Hitung Kuantitas", tone: "info" },
+  QUANTITY_CHECK: { label: "Cek Kuantitas", tone: "info" },
   QUALITY_CHECK: { label: "Cek Kualitas", tone: "warning" },
   INSPECTION_COMPLETED: { label: "Pemeriksaan Selesai", tone: "success" },
   CANCELLED: { label: "Dibatalkan", tone: "destructive" },
@@ -76,6 +77,12 @@ export const ISSUE_PURPOSE: Record<QCIssuePurposeDTO, string> = {
   PRODEV: "Prodev",
 };
 
+// The peminta of a sample of "Keputusan Akhir" (final-decision BR16). A sample for QC has the purpose SAMPLING.
+export const SAMPLE_PURPOSE: Record<QCIssuePurposeDTO, string> = { ...ISSUE_PURPOSE, SAMPLING: "QC" };
+
+// The result of a quantity or a quality check (final-decision BR4, BR12).
+export const CHECK_OUTCOME: Record<QCCountOutcomeDTO, string> = { RECHECK: "Cek ulang", HOLD: "Hold", RELEASED: "Release" };
+
 // Attachment document type (FU07): a new enum value fails typecheck here.
 export const QC_DOCUMENT_TYPE: Record<QCAttachmentDocumentTypeDTO, string> = {
   SURAT_JALAN: "Surat Jalan",
@@ -113,8 +120,8 @@ export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
   INCOMING_UPDATED: "Kedatangan diubah",
   INCOMING_CANCELLED: "Kedatangan dibatalkan",
   INCOMING_RECEIVED: "Diterima di gudang QC",
-  INCOMING_COUNTED: "Hitung kuantitas",
-  INCOMING_DECIDED: "Keputusan kualitas",
+  INCOMING_COUNTED: "Cek kuantitas",
+  INCOMING_DECIDED: "Cek kualitas atau keputusan akhir",
   INCOMING_CORRECTED: "Koreksi",
   ISSUE_POSTED: "Pengeluaran diposting",
   ISSUE_RETURNED: "Pengembalian pinjaman",

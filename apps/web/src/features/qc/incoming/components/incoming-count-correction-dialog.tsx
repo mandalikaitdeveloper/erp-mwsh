@@ -19,7 +19,7 @@ export function IncomingCountCorrectionDialog({ incoming, target, recovery, relo
   onClose: () => void;
 }) {
   const returnFocus = useReturnFocusToPage(true);
-  const lot = countLots(incoming).find((entry) => entry.slug === target.lotSlug);
+  const lot = countLots(incoming, target.sourceSlug).find((entry) => entry.slug === target.lotSlug);
   const count = (incoming.items ?? []).flatMap((item) => item.lots).find((entry) => entry.slug === target.lotSlug)?.counts
     .find((entry) => entry.slug === target.sourceSlug);
   // A kept attempt already reversed its own source when its first request landed.

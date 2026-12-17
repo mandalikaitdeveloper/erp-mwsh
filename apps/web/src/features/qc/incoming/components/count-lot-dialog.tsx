@@ -1,32 +1,50 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, OctagonAlert } from "lucide-react";
 import { z } from "zod";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import type { QCCountItemInputDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
 import { showQCApiError } from "../../qc-form";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
-import { blankCountValues, countFormPath, countFormSchema, growWeights, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
-import { countBreakdown, type CountLot } from "../incoming-count-forms";
+import { useQCDraft } from "../../use.qc-draft";
+import { blankCountValues, countFormPath, countFormSchema, CountFormFieldsSchema, growWeights, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
+import { countBreakdown, countResultText, openedBoxFormula, type CountLot } from "../incoming-count-forms";
+import { activeBaFiles, baCountHoldOf } from "../incoming-decision-forms";
 import { terminalIncomingError } from "../incoming-errors";
 import type { AfterCount, CountCommand, CountRecovery } from "../use.incoming-count";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
+import { useActionLotPrint } from "../use.lot-print";
+import { renderCountPrint } from "../prints/count-report-print";
+import { useBaUpload } from "./ba-upload-provider";
 import { CountBoxLines, COUNT_FIELD_CLASS } from "./count-box-lines";
 import { CountBreakdown } from "./count-breakdown";
 import { CountConfirmDialog, type CountConfirmation } from "./count-confirm-dialog";
 import { CountFindings } from "./count-findings";
 import { CountWeights } from "./count-weights";
+import { LotBaDialogs, LotBaSection, type HoldDialog } from "./lot-ba-section";
+import { LotDraftNotice } from "./lot-draft-notice";
+import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { LotSpkButton } from "./lot-spk-button";
+
+const OUTCOME_HINT: Record<CountFormValues["outcome"], string> = {
+  "": "Jumlah tidak sesuai. Pilih kelanjutan lot ini.",
+  RECHECK: "Hitungan ini tersimpan di riwayat, stok tidak berubah, lalu lot dihitung lagi.",
+  RELEASED: "Jumlah good diterima dan Laporan Kuantitas mencatat barang yang kurang.",
+  HOLD: "Lot ditahan dengan Berita Acara. Lot dilanjutkan sesudah BA bertanda tangan diunggah.",
+};
+/** A read of the draft gives null for entries of an older form (FT03). */
+const parseDraft = (value: unknown): CountFormValues | null => CountFormFieldsSchema.safeParse(value).data ?? null;
 
 /** Another save came first: the entries stay, and the Incoming loads again. */
 const DATA_CHANGED_CODES = new Set(["STALE_VERSION", "QC_LOT_ALREADY_COUNTED"]);
@@ -47,20 +65,23 @@ type CountLotDialogProps = {
   bodyOf: (item: QCCountItemInputDTO, values: CountFormValues) => CountCommand["body"];
   recovery: CountRecovery;
   reload: () => Promise<boolean>;
-  onSaved: (after: AfterCount) => void;
+  /** `version`: the Incoming after the save. */
+  onSaved: (after: AfterCount, version: number) => void;
   onClose: () => void;
-  /** The fresh Incoming of the next lot loads. */
+  /** The fresh Incoming of the next check loads. */
   waiting?: boolean;
+  /** The entries stay on this device after a close (final-decision BR21). A correction keeps none. */
+  keepsDraft?: boolean;
   notice?: ReactNode;
   children?: (form: UseFormReturn<CountFormValues>) => ReactNode;
 };
 
 /**
- * The form of Hitung Kuantitas and Koreksi Hitung: the boxes of one lot (ui.md). The page owns the attempt, so an unknown
+ * The form of Cek Kuantitas and Koreksi Hitung: the boxes of one lot (ui.md). The page owns the attempt, so an unknown
  * result outlives this dialog; a reopened dialog shows the entries of that attempt, read-only (DS-M07, L472).
  */
 export function CountLotDialog({ incoming, title, description, saveLabel, lots, lot, onLotChange, hasNext, start, bodyOf, recovery, reload, onSaved, onClose,
-  waiting = false, notice, children }: CountLotDialogProps) {
+  waiting = false, keepsDraft = false, notice, children }: CountLotDialogProps) {
   const { command, saved } = recovery;
   const busy = command.isSaving;
   const uncertain = command.attempt?.replay ?? false;
@@ -74,7 +95,14 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const { errors, isDirty } = form.formState;
   const values = form.watch();
   const reading = readCountForm(values, facts);
-  const guard = useLotDialogGuard({ dirty: isDirty && !waiting, uncertain, busy, onClose });
+  const draft = useQCDraft<CountFormValues>({
+    form: "count", lot: keepsDraft ? lot.slug : null, values, dirty: isDirty, paused: uncertain || waiting, parse: parseDraft,
+    onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
+  });
+  const guard = useLotDialogGuard({ dirty: isDirty && !waiting && !draft.kept, uncertain, busy, onClose });
+  const upload = useBaUpload();
+  const { print, isPending: printing } = useActionLotPrint();
+  const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null);
 
   // A dialog that opens on a kept attempt shows what was sent.
   const [kept] = useState(() => command.attempt?.payload.values);
@@ -94,10 +122,18 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
       else top.current?.scrollIntoView({ block: "nearest" });
     }, 0);
   };
-  const finish = () => {
-    if (after.current === "next") startLot();
-    onSaved(after.current);
+  const finish = (version: number) => {
+    draft.clear();
+    if (after.current !== "close") startLot();
+    onSaved(after.current, version);
   };
+  // "Jumlah Box Dibuka" can fill itself, so the weight fields follow the shown number (BR16).
+  useEffect(() => {
+    if (!reading.weighed) return;
+    const weights = form.getValues("weights");
+    const grown = growWeights(weights, reading.openedText);
+    if (grown !== weights) form.setValue("weights", grown);
+  }, [reading.weighed, reading.openedText, form]);
 
   // A confirmed refusal unlocks the form. Its error shows once, then the page lets the attempt go.
   const refusal = command.firstSendFailure ?? command.postReplayRejection;
@@ -128,13 +164,16 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const send = async (entered: CountFormValues, confirmed: boolean) => {
     const { item, summary } = readCountForm(entered, facts, confirmed);
     if (!item || !summary) return;
-    if (!confirmed && isAboveTolerance(summary.counted_qty, lot.received_qty)) {
+    const released = item.outcome === undefined || item.outcome === "RELEASED";
+    // A Cek ulang and a Hold move no stock, so they need no confirmation and stay on this lot.
+    if (!released) after.current = "stay";
+    if (released && !confirmed && isAboveTolerance(summary.counted_qty, lot.received_qty)) {
       setConfirmation({ received_qty: lot.received_qty, counted_qty: summary.counted_qty });
       return;
     }
     try {
       const result = await command.submit({ lot: { slug: lot.slug, lot_code: lot.lot_code }, values: entered, after: after.current, body: bodyOf(item, entered) });
-      if (result.sent) finish();
+      if (result.sent) finish(result.response.version);
     } catch {
       // The outcome layer keeps the answer: the effect above shows a refusal, and the notice shows an unknown result.
     }
@@ -144,52 +183,79 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     return send(entered, false);
   }, focusFirstError);
   const resend = () => {
-    command.resend().then((result) => { if (result.sent) finish(); }).catch(() => undefined);
+    command.resend().then((result) => { if (result.sent) finish(result.response.version); }).catch(() => undefined);
   };
 
   const { summary } = reading;
+  const hold = lot.hold;
+  const source = (incoming.items ?? []).flatMap((item) => item.lots.map((entry) => ({ incoming, item, lot: entry }))).find((entry) => entry.lot.slug === lot.slug);
+  const baHold = hold && source && baCountHoldOf(source, hold);
+  // The next count of a held lot needs its signed BA (final-decision BR7).
+  const needsBa = baHold !== undefined && baHold.file_count === 0;
+  const stays = reading.asksOutcome && (values.outcome === "RECHECK" || values.outcome === "HOLD");
   const total = reading.lines?.reduce((sum, line) => sum + line.box_count, 0) ?? 0;
   return (
     <>
       <LotDialogFrame
         icon={ClipboardCheck} title={title} description={description} lots={lots} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => { startLot(); onLotChange(slug); })}
-        fact={<>Jumlah diterima <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
+        fact={<>Cek ke-{lot.check_number} · Jumlah diterima <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
         tools={<LotSpkButton incoming={incoming} lotSlug={lot.slug} />}
-        onClose={guard.requestClose} methods={form} onSubmit={save(hasNext ? "next" : "close")} locked={busy || uncertain} loading={waiting}
+        onClose={guard.requestClose} methods={form} onSubmit={save(hasNext && !stays ? "next" : "close")} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
           {notice}
+          {draft.restored && !waiting && <LotDraftNotice onRestart={() => { draft.clear(); startLot(); }} />}
           <QCFormError message={errors.root?.message} />
         </div>}
-        summary={waiting ? null : <>Hasil hitung {qty(summary?.counted_qty, summary ? lot.unit : null)} · Selisih {summary ? formatSignedQuantity(summary.difference_qty, lot.unit) : "—"}</>}
-        actions={<LotSaveActions saveLabel={saveLabel} onSaveStay={hasNext ? () => void save("close")() : undefined} busy={busy} waiting={waiting}
-          uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} />}
+        summary={waiting || needsBa ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Reject —"}
+        actions={needsBa && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
+          : <LotSaveActions saveLabel={saveLabel} onSaveStay={hasNext && !stays ? () => void save("close")() : undefined} busy={busy} waiting={waiting || upload.uncertain}
+            uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept} />}
       >
         <div ref={body} className="flex min-w-0 flex-col gap-5">
-          <CountBoxLines form={form} reading={reading} unit={lot.unit} />
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1 sm:max-w-xs">
-              <InputForm name="opened_box_count" control={form.control} label="Jumlah Box Dibuka" inputMode="numeric" autoComplete="off" required
-                aria-describedby="opened_box_count-hint" className={COUNT_FIELD_CLASS} error={errors.opened_box_count}
-                onChange={(event) => { if (reading.weighed) form.setValue("weights", growWeights(form.getValues("weights"), event.target.value)); }} />
-              <p id="opened_box_count-hint" className="text-xs text-muted-foreground">
-                {reading.minimum === null ? "Isi jumlah box fisik untuk melihat jumlah minimal." : `Minimal ${formatQuantity(reading.minimum)} dari ${formatQuantity(total)} box`}
-              </p>
-            </div>
-            {(reading.needsOpenedReason || errors.opened_box_reason) && (
-              <TextareaForm name="opened_box_reason" control={form.control} label="Alasan box dibuka kurang dari minimal" required maxLength={500}
-                className="min-h-16 max-sm:text-base" error={errors.opened_box_reason} />
-            )}
-          </div>
-          {reading.weighed ? <CountWeights form={form} reading={reading} unit={lot.unit} /> : <CountFindings form={form} reading={reading} unit={lot.unit} />}
-          {summary && <CountBreakdown rows={countBreakdown(summary.lines)} unit={lot.unit} />}
-          {reading.needsSurplusReason && (
-            <TextareaForm name="over_receipt_reason" control={form.control} label="Alasan jumlah melebihi sisa PO" required maxLength={500}
-              className="min-h-16 max-sm:text-base" error={errors.over_receipt_reason} />
+          {hold && source && baHold && (
+            <>
+              <Alert variant="destructive" role="status" className="rounded-md border-destructive/25 bg-destructive/10">
+                <OctagonAlert aria-hidden />
+                <AlertTitle>Kuantitas lot ditahan.</AlertTitle>
+                <AlertDescription>
+                  <p>{countResultText(hold.expected_qty, hold.actual_qty, lot.unit)}{hold.note && ` · ${hold.note}`}</p>
+                  {!needsBa && <p>Hitung lagi lot ini. Hasilnya langsung di-release.</p>}
+                </AlertDescription>
+              </Alert>
+              <LotBaSection hold={baHold} files={activeBaFiles(hold)} onOpen={setHoldDialog} printing={printing}
+                onPrint={() => void print(() => renderCountPrint({ ...source, count: hold }))} />
+            </>
           )}
-          {children?.(form)}
+          {!needsBa && (
+            <>
+              <CountBoxLines form={form} reading={reading} unit={lot.unit} />
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1 sm:max-w-xs">
+                  <InputForm name="opened_box_count" shownValue={reading.openedText} control={form.control} label="Jumlah Box Dibuka" inputMode="numeric" autoComplete="off" required
+                    aria-describedby="opened_box_count-hint" className={COUNT_FIELD_CLASS} error={errors.opened_box_count}
+                    onChange={() => form.setValue("opened_touched", true)} />
+                  <p id="opened_box_count-hint" className="text-xs text-muted-foreground">
+                    {reading.minimum === null ? "Terisi otomatis dari jumlah box fisik: √box + 1." : openedBoxFormula(total, reading.minimum)}
+                  </p>
+                </div>
+                {(reading.needsOpenedReason || errors.opened_box_reason) && (
+                  <TextareaForm name="opened_box_reason" control={form.control} label="Alasan box dibuka kurang dari minimal" required maxLength={500}
+                    className="min-h-16 max-sm:text-base" error={errors.opened_box_reason} />
+                )}
+              </div>
+              {reading.weighed ? <CountWeights form={form} reading={reading} unit={lot.unit} /> : <CountFindings form={form} reading={reading} unit={lot.unit} />}
+              {summary && <CountBreakdown rows={countBreakdown(summary.lines)} unit={lot.unit} />}
+              {reading.needsSurplusReason && (
+                <TextareaForm name="over_receipt_reason" control={form.control} label="Alasan jumlah melebihi sisa PO" required maxLength={500}
+                  className="min-h-16 max-sm:text-base" error={errors.over_receipt_reason} />
+              )}
+              {reading.asksOutcome && <LotOutcomeField form={form} name="outcome" title="Kelanjutan lot" options={checkOutcomes(lot.rechecks_left)} hint={OUTCOME_HINT[values.outcome]} />}
+              {children?.(form)}
+            </>
+          )}
         </div>
       </LotDialogFrame>
       <CountConfirmDialog confirmation={confirmation} unit={lot.unit} onCancel={() => setConfirmation(null)}
@@ -197,6 +263,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           setConfirmation(null);
           void send(form.getValues(), true);
         }} />
+      {holdDialog && <LotBaDialogs dialog={holdDialog} hold={baHold} onClose={() => setHoldDialog(null)} />}
       <LotDiscardDialog {...guard.discard} />
       <LotDiscardDialog {...guard.leave} />
     </>

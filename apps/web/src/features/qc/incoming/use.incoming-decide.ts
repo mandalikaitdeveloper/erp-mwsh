@@ -3,35 +3,42 @@ import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { qcIssueKeys } from "../issue/issue.queries";
+import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
 import type { DecisionCommand } from "./incoming-decision-forms";
 import * as incomingDecisionService from "./incoming-decision.service";
 import { incomingQueries } from "./incoming.queries";
 import { useLotCommandRecovery } from "./use.lot-command-recovery";
 
 // Refusals that the server gives only after its replay check, under the locks: the first send did not commit either.
-const POST_REPLAY_CODES = ["STALE_VERSION", "SAMPLING_PLAN_CHANGED", "QC_HOLD_REQUIRED", "QC_HOLD_BA_REQUIRED"];
+const POST_REPLAY_CODES = [
+  "STALE_VERSION", "SAMPLING_PLAN_CHANGED", "QC_STATE_INVALID", "QC_RECHECK_LIMIT", "QC_HOLD_BA_REQUIRED", "WAREHOUSE_ARCHIVED", "WAREHOUSE_STOCK_ROLE_INVALID",
+  "STOCK_WAREHOUSE_FROZEN", "STOCK_INSUFFICIENT", "QC_FG_QTY_NOT_WHOLE",
+];
 
 /**
- * The decision of one lot that the Incoming page owns (FS10, FS12, L472). It changes stock conditions, and a Permintaan Sampel
- * makes a Goods Issue; the PO coverage stays the same.
+ * The quality check and the final decision of one lot that the Incoming page owns (FS10, FS12, L472). A final decision changes
+ * stock, and it makes a Goods Issue per sample and one Penyerahan; the PO coverage stays the same.
  */
 export function useIncomingDecide(slug: string) {
   return useLotCommandRecovery<DecisionCommand>({
     slug,
-    // lot_code names the lot in the toast; the contract is strict and does not know it.
-    send: (target, { lot_code: _lotCode, photos, ...payload }, idempotency_key, isCurrent) =>
-      incomingDecisionService.decide(target, { ...payload, idempotency_key }, photos.map(({ file }) => file), isCurrent),
+    send: (target, command, idempotency_key, isCurrent) => command.kind === "FINAL"
+      ? incomingDecisionService.decideFinal(target, { ...command.body, idempotency_key }, isCurrent)
+      : incomingDecisionService.decide(target, { expected_version: command.expected_version, decision_items: command.decision_items, idempotency_key },
+        command.photos.map(({ file }) => file), isCurrent),
     postReplayCodes: POST_REPLAY_CODES,
     releaseCodes: ["IDEMPOTENCY_CONFLICT", "SAMPLING_PLAN_CHANGED"],
-    savedTitle: ({ lot_code }) => `Keputusan ${lot_code} tersimpan`,
+    savedTitle: ({ kind, lot_code }) => `${kind === "FINAL" ? "Keputusan akhir" : "Cek kualitas"} ${lot_code} tersimpan`,
+    draftOf: (command) => command.kind === "FINAL" ? { form: "final", lot: command.body.lot_slug } : { form: "quality", lot: command.decision_items[0].lot_slug },
     onCommit: (client) => {
       void invalidateAllRMStockCaches(client);
       void client.invalidateQueries({ queryKey: qcIssueKeys.lists() });
+      void client.invalidateQueries({ queryKey: qcPenyerahanKeys.all });
     },
   });
 }
 
-// The plans of the chosen versions for "Keputusan Kualitas" (BR12, BR14), one read per version. No request without a
+// The plans of the chosen versions for "Cek Kualitas" (BR12, BR14), one read per version. No request without a
 // version or a session. read() takes a fresh read for a choice change; the reads stay mounted, so a reload of the detail
 // compares each chosen version with a new read (ui.md → comparison). A mounted read does not repeat read().
 // enabled false (a closed dialog, or no choose key) keeps every read idle, also when the detail is invalidated (FD06).

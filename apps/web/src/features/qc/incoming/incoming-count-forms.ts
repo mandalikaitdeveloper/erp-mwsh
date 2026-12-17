@@ -1,16 +1,54 @@
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { rechecksLeft, rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { formatQuantity } from "@/lib/utils";
 import { round2 } from "../qc-form";
+import { qty } from "../qc-format";
 import type { CountFormLot } from "./incoming-count-form.schema";
 
+type IncomingLot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
+type LotCount = IncomingLot["counts"][number];
 /** One lot as the count dialogs show it. */
-export type CountLot = CountFormLot & { lot_code: string; label: string; countable: boolean };
+export type CountLot = CountFormLot & {
+  lot_code: string;
+  label: string;
+  countable: boolean;
+  /** "Cek ke-N" of the next count. */
+  check_number: number;
+  /** The quantity HOLD that this count ends (final-decision BR7). */
+  hold: LotCount | undefined;
+};
 
-export const countLots = (incoming: ResponseQCIncomingDTO): CountLot[] =>
-  (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => ({
-    slug: lot.slug, version: lot.version, unit: item.rm.uom, received_qty: lot.received_qty, surplus_remainder_qty: lot.surplus_remainder_qty,
-    lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot),
-  })));
+/** The open HOLD of the quantity check: the newest active count of a lot without a released count. */
+export function openCountHold(lot: Pick<IncomingLot, "counted_at" | "counts">): LotCount | undefined {
+  const newest = lot.counts.filter((count) => !count.reversed).at(-1);
+  return lot.counted_at === null && newest?.outcome === "HOLD" ? newest : undefined;
+}
+
+/** The lots of the count dialogs. `corrected`: the count that a correction replaces, so it no longer counts as a check. */
+export const countLots = (incoming: ResponseQCIncomingDTO, corrected?: string): CountLot[] =>
+  (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => {
+    const checks = lot.counts.filter((count) => !count.reversed && count.slug !== corrected);
+    const hold = corrected === undefined ? openCountHold(lot) : undefined;
+    return {
+      slug: lot.slug, version: lot.version, unit: item.rm.uom, received_qty: lot.received_qty, surplus_remainder_qty: lot.surplus_remainder_qty,
+      lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold, after_hold: hold !== undefined,
+      check_number: checks.length + 1, rechecks_left: rechecksLeft(checks.map((count) => ({ result: count.outcome, reversed: false }))),
+    };
+  }));
+
+/** "Good 998 Pcs · Reject 2 Pcs": Reject is the shortage, and a surplus has its own word (final-decision BR3). */
+export function countResultText(receivedQty: number, countedQty: number, unit: string | null): string {
+  const surplus = round2(countedQty - receivedQty);
+  const rest = surplus > 0 ? `Lebih ${qty(surplus, unit)}` : `Reject ${qty(rejectedByCount(receivedQty, countedQty), unit)}`;
+  return `Good ${qty(countedQty, unit)} · ${rest}`;
+}
+
+/** "Minimal √40 + 1 = 8 box": how the form fills "Jumlah Box Dibuka" (final-decision BR1). */
+export function openedBoxFormula(boxes: number, minimum: number): string {
+  const root = Math.sqrt(boxes);
+  if (root + 1 > boxes) return `Semua box dibuka: ${formatQuantity(minimum)} box`;
+  return `Minimal √${formatQuantity(boxes)} + 1 = ${formatQuantity(minimum)} box${Number.isInteger(root) ? "" : ", dibulatkan ke atas"}`;
+}
 
 type BreakdownLine = {
   box_content_qty: number;
@@ -18,7 +56,7 @@ type BreakdownLine = {
   remainder_qty: number | null;
   findings: readonly { box_count: number; content_qty: number; effect_qty: number; is_remainder_box: boolean }[];
 };
-export type CountBreakdownRow = { kind: "Box normal" | "Temuan" | "Box sisa"; box_count: number; content_qty: number; quantity: number };
+export type CountBreakdownRow = { kind: "Box sesuai" | "Box tidak sesuai" | "Box sisa"; box_count: number; content_qty: number; quantity: number };
 
 /** The boxes of a count by their contents. A weight within T counts as a normal box, so it has no row (BR4, BR18). */
 export function countBreakdown(lines: readonly BreakdownLine[]): CountBreakdownRow[] {
@@ -27,8 +65,8 @@ export function countBreakdown(lines: readonly BreakdownLine[]): CountBreakdownR
   return lines.flatMap((line) => {
     const found = line.findings.filter((finding) => finding.effect_qty !== 0);
     return [
-      ...(line.normal_box_count > 0 ? [row("Box normal", line.normal_box_count, line.box_content_qty)] : []),
-      ...found.map((finding) => row(finding.is_remainder_box ? "Box sisa" : "Temuan", finding.box_count, finding.content_qty)),
+      ...(line.normal_box_count > 0 ? [row("Box sesuai", line.normal_box_count, line.box_content_qty)] : []),
+      ...found.map((finding) => row(finding.is_remainder_box ? "Box sisa" : "Box tidak sesuai", finding.box_count, finding.content_qty)),
       ...(line.remainder_qty !== null && !found.some((finding) => finding.is_remainder_box) ? [row("Box sisa", 1, line.remainder_qty)] : []),
     ];
   });

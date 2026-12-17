@@ -1,0 +1,160 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { ApiClientError } from "@/lib/api";
+
+const { decideFinalMock } = vi.hoisted(() => ({ decideFinalMock: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
+  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decideFinal: decideFinalMock,
+}));
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
+}));
+
+import { incomingWith, planFields, wireDecision, wireDefect, wireLot } from "./decision.fixtures";
+import { click, DECIDE_GRANTS, field, openFinal, type } from "./decision.render";
+
+const SAVE = "Simpan & Transfer";
+/** The example of the requirement: 1.000 received, 5 short at the count, 10 reject at the quality check. */
+const finalLot = (slug = "lot-0012", fields = {}) => wireLot(slug, {
+  version: 3, accepted_qty: 995, hold_qty: 995, sampling_plan: planFields, quality_status: null,
+  decisions: [wireDecision(`qcd-${slug}`, { result: "RELEASED", sample_defect_qty: 10, recommendation: "HOLD", deviation_reason: "Disetujui", sampling_plan: planFields, defects: [wireDefect(1, 10, "Bocor")] })],
+  ...fields,
+});
+const one = (fields = {}) => incomingWith([finalLot("lot-0012", fields)]);
+const group = (name: string) => within(screen.getByRole("group", { name }));
+const fill = (name: string, qty: string, detail: string, recipient?: string) => {
+  type("Jumlah", qty, group(name));
+  type("Keterangan", detail, group(name));
+  if (recipient) type("Penerima", recipient, group(name));
+};
+const card = () => Object.fromEntries(within(screen.getByRole("region", { name: "Hasil pemeriksaan" })).getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent]));
+const sent = (call = 0) => decideFinalMock.mock.calls[call]![1];
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  decideFinalMock.mockResolvedValue({ ...one({ hold_qty: 0, good_qty: 985, reject_qty: 10 }), version: 4 });
+});
+afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
+
+describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
+  it("AC15 Card 1 shows Good and both rejects without an input", () => {
+    openFinal(one());
+    expect(card()).toEqual({ Good: "985 Pcs", "Reject kuantitas": "5 Pcs", "Reject kualitas": "10 Pcs" });
+    expect(within(screen.getByRole("region", { name: "Hasil pemeriksaan" })).queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("Total Good 985 Pcs · Total Reject 15 Pcs")).toBeTruthy();
+    expect(screen.getByText("985 Pcs dikirim ke Gudang RM")).toBeTruthy();
+  });
+
+  it("AC16 samples for QC, Prodev, and one more lower Total Good, and only the samples are sent", async () => {
+    const { onOpenChange } = openFinal(one());
+    fill("Sampel QC", "8", "Uji segel");
+    fill("Sampel Prodev", "5", "Uji aroma");
+    click("Tambah Pengambilan");
+    expect(document.activeElement).toBe(field("Jumlah", group("Pengambilan 3")));
+    fill("Pengambilan 3", "2", "Foto katalog", "Marketing");
+    expect(screen.getByText("Total Good 970 Pcs · Total Reject 30 Pcs")).toBeTruthy();
+    expect(screen.getByText("970 Pcs dikirim ke Gudang RM")).toBeTruthy();
+
+    click(SAVE);
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(sent()).toEqual({
+      expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String),
+      samples: [
+        { purpose: "SAMPLING", recipient_name: "QC", qty: 8, purpose_detail: "Uji segel" },
+        { purpose: "PRODEV", recipient_name: "Prodev", qty: 5, purpose_detail: "Uji aroma" },
+        { purpose: "OTHER", recipient_name: "Marketing", qty: 2, purpose_detail: "Foto katalog" },
+      ],
+    });
+  });
+
+  it("AC17 a sample above Good names the most that is left, and nothing is sent", async () => {
+    openFinal(one());
+    fill("Sampel QC", "986", "Uji segel");
+    click(SAVE);
+    await screen.findByText("Paling banyak 985 Pcs");
+    await waitFor(() => expect(document.activeElement).toBe(field("Jumlah", group("Sampel QC"))));
+    expect(document.getElementById(field("Jumlah", group("Sampel QC")).getAttribute("aria-describedby")!)?.textContent).toBe("Paling banyak 985 Pcs");
+    expect(decideFinalMock).not.toHaveBeenCalled();
+  });
+
+  it("a line for QC or Prodev cannot go away; an added one can, and ten lines are the most", () => {
+    openFinal(one());
+    expect(screen.queryByRole("button", { name: /^Hapus/ })).toBeNull();
+    click("Tambah Pengambilan");
+    click("Hapus pengambilan 3");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tambah Pengambilan" }));
+    for (let index = 0; index < 8; index += 1) click("Tambah Pengambilan");
+    expect(screen.getByRole("button", { name: "Tambah Pengambilan" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("without qc:issue:write there is no Card 2, and the decision can still be saved", async () => {
+    openFinal(one(), DECIDE_GRANTS);
+    expect(screen.queryByRole("region", { name: "Pengambilan barang" })).toBeNull();
+    click(SAVE);
+    await waitFor(() => expect(sent()).toEqual({ expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String) }));
+  });
+
+  it.each([
+    ["no destination", {}, { destination_warehouse: null }, "Lot ini belum punya gudang tujuan, jadi barang tetap di gudang QC."],
+    ["the destination of its own lot", { destination_warehouse: { slug: "wh-fg", name: "Gudang FG", kind: "FG" } }, {}, "985 Pcs dikirim ke Gudang FG"],
+    ["goods that are at their destination", { stock_place: "DESTINATION" }, {}, "Barang sudah berada di Gudang RM"],
+  ])("%s: the dialog says where the goods go", (_name, lot, fields, text) => {
+    openFinal(incomingWith([finalLot("lot-0012", lot)], fields));
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it("'Simpan & Lanjut' waits for the fresh Incoming, then shows the next lot empty", async () => {
+    const { onOpenChange, update } = openFinal(incomingWith([finalLot(), finalLot("lot-0013")]));
+    fill("Sampel QC", "8", "Uji segel");
+    click("Simpan & Lanjut");
+    await waitFor(() => expect(decideFinalMock).toHaveBeenCalledTimes(1));
+    update(incomingWith([finalLot("lot-0012", { hold_qty: 0, good_qty: 985, reject_qty: 10 }), finalLot("lot-0013")], { version: 4 }));
+    await waitFor(() => expect(screen.getByText("LOT-0013 · Box Parfum 50 ml")).toBeTruthy());
+    await waitFor(() => expect(field("Jumlah", group("Sampel QC")).value).toBe(""));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    click(SAVE);
+    await waitFor(() => expect(sent(1)).toMatchObject({ expected_version: 4, lot_slug: "lot-0013" }));
+  });
+
+  it("a page without a released lot says so", () => {
+    openFinal(incomingWith([wireLot("lot-0012")]));
+    expect(screen.getByText("Tidak ada lot yang menunggu keputusan akhir.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
+  });
+});
+
+describe("refused and lost saves", () => {
+  it("an archived destination shows its message, and the entries stay", async () => {
+    openFinal(one());
+    fill("Sampel QC", "8", "Uji segel");
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(409, "Gudang tujuan sudah diarsipkan", { code: "WAREHOUSE_ARCHIVED" }));
+    click(SAVE);
+    expect(await screen.findByText("Gudang tujuan sudah diarsipkan")).toBeTruthy();
+    expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
+  });
+
+  it("a sample that the server refuses shows at the line that QC typed", async () => {
+    openFinal(one());
+    fill("Sampel Prodev", "5", "Uji aroma");
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { code: "VALIDATION_ERROR", details: [{ path: ["samples", 0, "qty"], message: "Jumlah tidak cocok" }] }));
+    click(SAVE);
+    expect(await group("Sampel Prodev").findByText("Jumlah tidak cocok")).toBeTruthy();
+  });
+
+  it("a lost answer locks the form, survives a close, and 'Kirim Ulang' sends the same body and key (DS-M07)", async () => {
+    const { onOpenChange, update } = openFinal(one());
+    fill("Sampel QC", "8", "Uji segel");
+    decideFinalMock.mockRejectedValueOnce(new TypeError("Lost"));
+    click(SAVE);
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+    expect(field("Jumlah", group("Sampel QC")).matches(":disabled")).toBe(true);
+    update(one(), false);
+    update(one());
+    await waitFor(() => expect(field("Jumlah", group("Sampel QC")).value).toBe("8"));
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(sent(1)).toEqual(sent(0));
+  });
+});

@@ -20,8 +20,8 @@ const decideBody: Payload = {
     expected_version: 3,
     idempotency_key: KEY_1,
     decision_items: [{
-        lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", good_qty: 90, reject_qty: 8, sampling_plan_key: "a".repeat(64),
-        defects: [{ source: "SAMPLE", defect_qty: 8, reason: "Kemasan rusak", photos: [{ file_position: 1 }, { file_position: 2 }] }],
+        lot_slug: "lot-1", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 8, deviation_reason: "Disetujui", sampling_plan_key: "a".repeat(64),
+        defects: [{ defect_qty: 8, reason: "Kemasan rusak", photos: [{ file_position: 1 }, { file_position: 2 }] }],
     }],
 };
 // sampling-standard-simplify BR12, BR13: a lot with a chosen version carries its slug and the reason.
@@ -29,7 +29,7 @@ const chosenDecideBody: Payload = {
     expected_version: 3,
     idempotency_key: KEY_1,
     decision_items: [{
-        lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", good_qty: 80, reject_qty: 0, no_defects: true, sampling_plan_key: "b".repeat(64),
+        lot_slug: "lot-1", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, sampling_plan_key: "b".repeat(64),
         sampling_standard_slug: "kritis-aql-1", sampling_reason: "Bahan kritis untuk produk ekspor",
     }],
 };
@@ -106,5 +106,18 @@ describe("incomingDecisionService mutations", () => {
 
         expect(error).toBeInstanceOf(ApiClientError);
         expect(error).toMatchObject({ status: 502 });
+    });
+
+    it("decideFinal sends the samples only, and parses the response (final-decision BR18)", async () => {
+        const body = {
+            expected_version: 4, idempotency_key: KEY_1, lot_slug: "lot-1", expected_lot_version: 3,
+            samples: [{ purpose: "OTHER" as const, recipient_name: "Marketing", qty: 2, purpose_detail: "Foto" }],
+        };
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+
+        const res = await incomingDecisionService.decideFinal("inc/1", body, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc%2F1/final-decisions", { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }]]);
+        expect(res.created_at).toBeInstanceOf(Date);
     });
 });

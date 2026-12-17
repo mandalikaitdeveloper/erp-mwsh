@@ -29,7 +29,7 @@ function useOpener(open: boolean) {
   return opener;
 }
 
-/** The opener can be gone or disabled after a save, for example "Hitung Kuantitas" after the last count. */
+/** The opener can be gone or disabled after a save, for example "Cek Kuantitas" after the last count. */
 export function focusOpenerOrTitle(opener: Element | null) {
   if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
     opener.focus();

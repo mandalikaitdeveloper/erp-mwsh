@@ -2,13 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
-const { decideMock, copyMock, uploadMock, removeMock, printMock } = vi.hoisted(() => ({ decideMock: vi.fn(), copyMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn(), printMock: vi.fn() }));
+const { decideMock, uploadMock, removeMock, printMock } = vi.hoisted(() => ({ decideMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn(), printMock: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock,
-}));
-vi.mock("@/features/qc/incoming/defect-photo-copy", async (original) => ({
-  ...await original<typeof import("@/features/qc/incoming/defect-photo-copy")>(), copyDefectPhoto: copyMock,
 }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(), remove: removeMock }));
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -16,18 +13,15 @@ vi.mock("@tanstack/react-router", async (original) => ({
 }));
 
 import { incomingWith, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
-import { addDefect, click, field, openDecision, type } from "./decision.render";
+import { click, field, fillDefect, openDecision, pick, total, type, typeTotal } from "./decision.render";
 
-const SAVE = "Simpan Keputusan";
-const HINT = "Unggah BA yang sudah ditandatangani dulu.";
-const radio = (name: string) => screen.getByRole("radio", { name });
-const pick = (name: string) => fireEvent.click(radio(name));
+const SAVE = "Simpan";
+const NO_BA = "BA bertanda tangan: belum ada. Unggah dulu untuk melanjutkan lot ini.";
 const item = (call = 0) => decideMock.mock.calls[call]![1].decision_items[0];
-const quantities = () => ({ good: field("GOOD").value, reject: field("REJECT").value });
 const heldLot = (files: Record<string, unknown>[] = [], fields = {}) =>
   wireLot("lot-0012", { version: 3, quality_status: "HOLD", decisions: [wireHold(files)], sampling_plan: planFields, ...fields });
 const held = (files?: Record<string, unknown>[], fields = {}) => incomingWith([heldLot(files)], fields);
-/** AC66: GOOD 600 without cacat, then a HOLD of the rest. */
+/** An older lot: GOOD 600 without a reject, then a HOLD of the rest. */
 const heldRest = () => incomingWith([heldLot([], {
   good_qty: 600, hold_qty: 400,
   decisions: [
@@ -38,61 +32,57 @@ const heldRest = () => incomingWith([heldLot([], {
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-  copyMock.mockImplementation(async (file: File) => file);
-  decideMock.mockResolvedValue(incomingWith([wireLot("lot-0012", { hold_qty: 0 })]));
+  decideMock.mockResolvedValue({ ...incomingWith([wireLot("lot-0012", { hold_qty: 0 })]), version: 4 });
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
-describe("Tahan Lot", () => {
-  it("AC45 D12 9 cacat are sent as HOLD without quantities, and the dialog stays on the lot with its BA number", async () => {
+describe("Hold", () => {
+  it("D12 9 rejects are sent as HOLD, and the dialog stays on the lot with its BA number", async () => {
     const other = wireLot("lot-0013");
     const fresh = incomingWith([heldLot(), other], { version: 9 });
     decideMock.mockResolvedValue(fresh);
     const { onOpenChange, update } = openDecision(incomingWith([wireLot("lot-0012"), other]));
-    await addDefect("cacat sampel", 1, "9", "Tutup bocor");
-    click("Tahan Lot");
+    typeTotal("9");
+    await fillDefect(1, "9", "Tutup bocor");
+    pick("Hold");
+    click(SAVE);
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
     expect(item()).toEqual({
-      lot_slug: "lot-0012", expected_lot_version: 2, result: "HOLD", sampling_plan_key: PLAN_KEY,
-      defects: [{ source: "SAMPLE", defect_qty: 9, reason: "Tutup bocor", photos: [{ file_position: 1 }] }],
+      lot_slug: "lot-0012", expected_lot_version: 2, result: "HOLD", total_reject_qty: 9, sampling_plan_key: PLAN_KEY,
+      defects: [{ defect_qty: 9, reason: "Tutup bocor", photos: [] }],
     });
 
     update(fresh);
 
     expect(await screen.findByRole("heading", { name: "Berita Acara BAH-202612-00001" })).toBeTruthy();
-    expect(screen.getByText("HOLD 1.000 Pcs")).toBeTruthy();
+    expect(screen.getByText("Cek ke-2 · HOLD 1.000 Pcs")).toBeTruthy();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it("AC59 a KG lot without a plan needs Alasan Menahan Lot", async () => {
+  it("a KG lot without a plan needs Alasan menahan lot", async () => {
     openDecision(incomingWith([wireLot("lot-0012", { received_qty: 100, accepted_qty: 100, hold_qty: 100, sampling_plan: noPlan })], { uom: "KG" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Tidak ada cacat" }));
-    pick("Tahan lot (HOLD)");
-    const reason = /^Alasan Menahan Lot/;
-    click("Tahan Lot");
+    typeTotal("5,5");
+    await fillDefect(1, "5,5", "Bau");
+    pick("Hold");
+    const reason = /^Alasan menahan lot/;
+    click(SAVE);
     await waitFor(() => expect(field(reason).getAttribute("aria-invalid")).toBe("true"));
-    expect(document.getElementById(field(reason).getAttribute("aria-describedby")!)?.textContent).toBe("Alasan wajib diisi");
     expect(decideMock).not.toHaveBeenCalled();
-
     type(reason, "Bau tidak sesuai");
-    click("Tahan Lot");
+    click(SAVE);
     await waitFor(() => expect(item()).toMatchObject({ result: "HOLD", deviation_reason: "Bau tidak sesuai" }));
-    expect(item()).not.toHaveProperty("good_qty");
   });
 });
 
 describe("a lot on HOLD without a signed BA", () => {
-  it("AC45 AC62 shows why it is held, and both actions are off with the hint", () => {
+  it("shows why it is held, and nothing can be decided", () => {
     openDecision(held());
     expect(screen.getByText("Lot ditahan.")).toBeTruthy();
-    expect(screen.getByText("9 cacat dari 80 unit, tolak mulai 8.")).toBeTruthy();
-    expect(screen.getByText("BA bertanda tangan: belum ada")).toBeTruthy();
-    for (const name of ["Sortir lot", "Tolak seluruh lot"]) expect(radio(name).hasAttribute("disabled")).toBe(true);
-    const group = screen.getByRole("radiogroup", { name: "Tindakan untuk lot ini" });
-    expect(document.getElementById(group.getAttribute("aria-describedby")!)?.textContent).toBe(HINT);
-    expect(screen.queryByRole("textbox", { name: "GOOD" })).toBeNull();
+    expect(screen.getByText("9 reject dari 80 unit, tolak mulai 8.")).toBeTruthy();
+    expect(screen.getByText(NO_BA)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
-    expect(screen.getByText("Belum diputuskan 1.000")).toBeTruthy();
   });
 
   it("D12 Unduh BA prints the Berita Acara before a file exists", async () => {
@@ -104,15 +94,15 @@ describe("a lot on HOLD without a signed BA", () => {
 
   it("a deleted BA file does not count", () => {
     openDecision(held([{ ...wireBaFile(), deleted_at: "2026-12-16T04:00:00.000Z" }]));
-    expect(screen.getByText(HINT)).toBeTruthy();
+    expect(screen.getByText(NO_BA)).toBeTruthy();
     expect(screen.queryByText("ba-1.pdf")).toBeNull();
   });
 
-  it("Lot Berikutnya opens the next lot, and Tutup closes the dialog", () => {
+  it("Lot Berikutnya opens the next lot, and Batal closes the dialog", () => {
     const { onOpenChange } = openDecision(incomingWith([heldLot(), wireLot("lot-0013")]));
     click("Lot Berikutnya");
-    expect(screen.getByText("Belum diputuskan 1.000 Pcs")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tambah Cacat" })).toBeTruthy();
+    expect(screen.getByText("Cek ke-1 · Hasil hitung 1.000 Pcs")).toBeTruthy();
+    expect(total().value).toBe("");
     click("Batal");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -124,7 +114,7 @@ describe("a lot on HOLD without a signed BA", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("AC62 an uploaded BA opens the actions in the same dialog without a warning", async () => {
+  it("an uploaded BA opens the choice in the same dialog without a warning (final-decision BR13)", async () => {
     uploadMock.mockResolvedValue({ ...wireBaFile(), owner_version: 4 });
     const { update } = openDecision(held());
     click("Unggah BA");
@@ -137,11 +127,11 @@ describe("a lot on HOLD without a signed BA", () => {
 
     update(incomingWith([heldLot([wireBaFile()], { version: 4 })]));
 
-    expect(screen.queryByText(HINT)).toBeNull();
+    expect(screen.queryByText(NO_BA)).toBeNull();
     expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
     pick("Tolak seluruh lot");
     click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ expected_lot_version: 4, good_qty: 0, reject_qty: 1000 }));
+    await waitFor(() => expect(item()).toMatchObject({ expected_lot_version: 4, result: "REJECT_LOT" }));
   });
 });
 
@@ -150,79 +140,43 @@ describe("a lot on HOLD with its signed BA", () => {
     openDecision(held([wireBaFile()]));
     click(SAVE);
     expect((await screen.findByText("Pilih tindakan untuk lot ini")).getAttribute("role")).toBe("alert");
-    await waitFor(() => expect(document.activeElement).toBe(radio("Sortir lot")));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Release" })));
     expect(decideMock).not.toHaveBeenCalled();
   });
 
-  it("AC45 Tolak seluruh lot fills REJECT 1.000 and is saved without cacat sortir, plan, or tick", async () => {
-    openDecision(held([wireBaFile()]));
+  it("Tolak seluruh lot asks for no numbers, names the result, and does not go on to Keputusan Akhir", async () => {
+    const { onOpenChange, onFinal } = openDecision(held([wireBaFile()]));
     pick("Tolak seluruh lot");
-    expect(quantities()).toEqual({ good: "0", reject: "1.000" });
-    expect(screen.queryByRole("button", { name: "Tambah Cacat Sortir" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^Total Reject/ })).toBeNull();
+    expect(screen.getByText("REJECT 1.000 Pcs")).toBeTruthy();
     click(SAVE);
-    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
-    expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "DECIDED", good_qty: 0, reject_qty: 1000 });
+    await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "REJECT_LOT" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onFinal).not.toHaveBeenCalled();
   });
 
-  it("AC53 Sortir lot starts empty; 51 cacat sortir fill REJECT 60 and GOOD 940", async () => {
-    openDecision(held([wireBaFile()]));
-    pick("Sortir lot");
-    expect(quantities()).toEqual({ good: "", reject: "" });
-    await addDefect("cacat sortir", 1, "51", "Tutup bocor");
-    expect(quantities()).toEqual({ good: "940", reject: "60" });
-    expect(screen.getByText("9 cacat dari 80 unit, tolak mulai 8.")).toBeTruthy();
-    type(/^Alasan Berbeda dari Rekomendasi/, "Sudah disortir");
+  it("Release takes the sorted rejects on top of the sample, then goes on to Keputusan Akhir", async () => {
+    const fresh = incomingWith([wireLot("lot-0012", { hold_qty: 0 })], { version: 4 });
+    const { onFinal, update } = openDecision(held([wireBaFile()]));
+    pick("Release");
+    typeTotal("51");
+    await fillDefect(1, "51", "Tutup bocor");
+    expect(screen.getByText("Good 940 · Reject 51 Pcs")).toBeTruthy();
+    expect(screen.getByText("9 reject dari 80 unit, tolak mulai 8.")).toBeTruthy();
+    const reason = screen.queryByRole("textbox", { name: /^Alasan release/ });
+    if (reason) fireEvent.change(reason, { target: { value: "Sudah disortir" } });
     click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({
-      good_qty: 940, reject_qty: 60, deviation_reason: "Sudah disortir",
-      defects: [{ source: "SORTING", defect_qty: 51, reason: "Tutup bocor", photos: [{ file_position: 1 }] }],
-    }));
+    await waitFor(() => expect(item()).toMatchObject({ result: "RELEASED", total_reject_qty: 51, defects: [{ defect_qty: 51, reason: "Tutup bocor", photos: [] }] }));
+    update(fresh);
+    await waitFor(() => expect(onFinal).toHaveBeenCalledTimes(1));
   });
 
-  it("AC53 REJECT 60 without cacat sortir is refused", async () => {
-    openDecision(held([wireBaFile()]));
-    pick("Sortir lot");
-    type("REJECT", "60");
-    type("GOOD", "940");
-    type(/^Alasan Berbeda dari Rekomendasi/, "Sudah disortir");
-    click(SAVE);
-    await waitFor(() => expect(field("REJECT").getAttribute("aria-invalid")).toBe("true"));
-    expect(decideMock).not.toHaveBeenCalled();
-  });
-
-  it("AC56 REJECT 9 without cacat sortir is saved", async () => {
-    openDecision(held([wireBaFile()]));
-    pick("Sortir lot");
-    type("REJECT", "9");
-    type("GOOD", "0");
-    click(SAVE);
-    await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "DECIDED", good_qty: 0, reject_qty: 9 }));
-  });
-
-  it("another action drops the typed quantities", () => {
-    openDecision(held([wireBaFile()]));
-    pick("Sortir lot");
-    type("REJECT", "9");
-    pick("Tolak seluruh lot");
-    expect(quantities()).toEqual({ good: "0", reject: "1.000" });
-  });
-
-  it("AC66 a held rest of 400 offers Tolak sisa lot, which needs the cacat sortir", async () => {
+  it("a held rest of 400 offers Tolak sisa lot (final-decision BR19)", () => {
     openDecision(heldRest());
     expect(screen.getByText("Alasan: Cetakan pudar")).toBeTruthy();
     expect(screen.queryByRole("radio", { name: "Tolak seluruh lot" })).toBeNull();
     pick("Tolak sisa lot");
-    expect(quantities()).toEqual({ good: "0", reject: "400" });
-    click(SAVE);
-    await waitFor(() => expect(field("REJECT").getAttribute("aria-invalid")).toBe("true"));
-    expect(decideMock).not.toHaveBeenCalled();
-
-    await addDefect("cacat sortir", 1, "400", "Cetakan pudar");
-    expect(quantities()).toEqual({ good: "0", reject: "400" });
-    const reason = screen.queryByRole("textbox", { name: /^Alasan Berbeda/ });
-    if (reason) fireEvent.change(reason, { target: { value: "Semua pudar" } });
-    click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ good_qty: 0, reject_qty: 400, defects: [{ source: "SORTING", defect_qty: 400 }] }));
+    expect(screen.getByText("REJECT 400 Pcs")).toBeTruthy();
   });
 
   it("lists the file with its size and deletes it with a reason and the lot version", async () => {

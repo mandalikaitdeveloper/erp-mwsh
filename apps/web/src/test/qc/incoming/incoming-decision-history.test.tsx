@@ -28,17 +28,17 @@ function show(decisions: Record<string, unknown>[], { grants = READ, uom = "Pcs"
 }
 afterEach(() => { vi.resetAllMocks(); });
 
-it("AC47 a reader sees 9 of 80, HOLD, the BA number and file, the cacat with its photo, and the reason of the sort", async () => {
+it("AC47 a reader sees 9 of 80, HOLD, the BA number and file, the reject with its photo, and the reason of the sort", async () => {
   linkMock.mockResolvedValue({ url: "https://files.example.com/a.jpg", expires_at: new Date() });
   const sorted = wireDecision("qcd-2", {
     good_qty: 940, reject_qty: 60, deviation_reason: "Sudah disortir", sample_decision_slug: "qcd-hold", sampling_plan: planFields, defects: [wireDefect(2, 51, "Tutup retak", "SORTING")],
   });
   const { rows: [hold, sort] } = show([wireHold([wireBaFile()]), sorted]);
-  expect(hold!.textContent).toContain("HOLD 16 Des 2026: 1.000 Pcs · BAH-202612-00001 · 9 cacat dari 80 unit · Rekomendasi HOLD");
-  expect(hold!.textContent).toContain("Cacat sampel 9 · Tutup bocor");
+  expect(hold!.textContent).toContain("HOLD 16 Des 2026: 1.000 Pcs · BAH-202612-00001 · 9 reject dari 80 unit · Rekomendasi HOLD");
+  expect(hold!.textContent).toContain("Reject sampel 9 · Tutup bocor");
   expect(within(hold!).getByRole("button", { name: "Lihat ba-1.pdf" })).toBeTruthy();
   expect(sort!.textContent).toContain("GOOD 940 Pcs · REJECT 60 Pcs · Alasan: Sudah disortir");
-  expect(sort!.textContent).toContain("Cacat sortir 51 · Tutup retak");
+  expect(sort!.textContent).toContain("Reject sortir 51 · Tutup retak");
 
   fireEvent.click(within(hold!).getByRole("button", { name: "Lihat Foto 1: Tutup bocor" }));
 
@@ -73,10 +73,10 @@ it("shows the samples with their Goods Issue number", () => {
   expect(within(row!).getByText(/^Sampel QC 5 Pcs · QCO-202612-00002 .*\(dibalik\)$/)).toBeTruthy();
 });
 
-it("a KG lot without a plan names its cacat with the unit", () => {
+it("a KG lot without a plan names its reject with the unit", () => {
   const { rows: [row] } = show([wireDecision("qcd-1", { good_qty: 95, reject_qty: 5, sample_defect_qty: 5, defects: [wireDefect(1, 5, "Bau")] })], { uom: "KG" });
-  expect(row!.textContent).toContain("5 KG cacat");
-  expect(row!.textContent).toContain("Cacat 5 KG · Bau");
+  expect(row!.textContent).toContain("5 KG reject");
+  expect(row!.textContent).toContain("Reject 5 KG · Bau");
 });
 
 it("FS01 without the PO category key no photo or file opens, and the facts stay", () => {
@@ -84,4 +84,10 @@ it("FS01 without the PO category key no photo or file opens, and the facts stay"
   expect(within(hold!).queryByRole("button", { name: /^Lihat/ })).toBeNull();
   expect(hold!.textContent).toContain("Tutup bocor · 1 foto");
   expect(hold!.textContent).toContain("ba-1.pdf");
+});
+
+it.each([["RECHECK", "Cek kualitas 16 Des 2026: Cek ulang"], ["RELEASED", "Cek kualitas 16 Des 2026: Release"]])("final-decision a %s check shows no GOOD and no REJECT", (result, text) => {
+  const { rows: [row] } = show([wireDecision("qcd-1", { result, good_qty: 0, reject_qty: 0 })]);
+  expect(row!.textContent).toContain(text);
+  expect(row!.textContent).not.toMatch(/GOOD|REJECT/);
 });

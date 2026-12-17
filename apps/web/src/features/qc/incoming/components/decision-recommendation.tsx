@@ -10,7 +10,7 @@ const VIEW = {
 
 type DecisionRecommendationProps = {
   recommendation: QCDecisionRecommendationDTO | null;
-  /** Jumlah cacat of the cacat sampel. */
+  /** Total Reject of the sample. */
   defectQty: number;
   plan: DecisionPlan | null;
 };
@@ -26,10 +26,10 @@ export function DecisionRecommendation({ recommendation, defectQty, plan }: Deci
           <div>
             <p className="font-bold">{view.label}</p>
             <p>
-              {formatNumber(defectQty)} cacat dari {formatNumber(plan.sample_size)} unit,{" "}
+              {formatNumber(defectQty)} reject dari {formatNumber(plan.sample_size)} unit,{" "}
               {recommendation === "HOLD" ? `tolak mulai ${formatNumber(plan.ac + 1)}.` : `terima sampai ${formatNumber(plan.ac)}.`}
             </p>
-            {recommendation === "HOLD" && <p>Tahan lot. Setelah BA diunggah, sortir atau tolak seluruh lot.</p>}
+            {recommendation === "HOLD" && <p>Release di atas batas ini wajib memakai alasan. Alasan tercetak di Laporan Kualitas.</p>}
           </div>
         </div>
       )}

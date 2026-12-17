@@ -4,6 +4,8 @@ import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import { countBoxText } from "../incoming-count-forms";
+import { CHECK_OUTCOME } from "../../components/qc-labels";
+import { activeBaFiles } from "../incoming-decision-forms";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
@@ -41,9 +43,11 @@ function CountLine({ count, uom }: { count: Count; uom: string | null }) {
     <span className="flex flex-col gap-0.5">
       <span>
         Hitung {formatBusinessDate(count.occurred_on)}: <strong>{qty(count.actual_qty, uom)}</strong>
-        {counted && <>, selisih <span className={difference === 0 ? undefined : "font-semibold text-warning"}>{formatSignedQuantity(difference, uom)}</span></>} · {count.created_by}
+        {counted && <>, selisih <span className={difference === 0 ? undefined : "font-semibold text-warning"}>{formatSignedQuantity(difference, uom)}</span></>}
+        {((counted && difference !== 0) || count.outcome !== "RELEASED") && <> · {CHECK_OUTCOME[count.outcome]}</>}{count.ba_number && <> · {count.ba_number}</>} · {count.created_by}
       </span>
       <CountBoxes count={count} uom={uom} />
+      {activeBaFiles(count).length > 0 && <span className="block break-words">BA bertanda tangan: {activeBaFiles(count).map((file) => file.original_name).join(", ")}</span>}
       {count.note && <span className="block break-words">Catatan: {count.note}</span>}
       {count.opened_box_reason && <span className="block break-words">Alasan box dibuka kurang dari minimal: {count.opened_box_reason}</span>}
       {count.over_receipt_reason && <span className="block break-words">Alasan jumlah melebihi sisa PO: {count.over_receipt_reason}</span>}

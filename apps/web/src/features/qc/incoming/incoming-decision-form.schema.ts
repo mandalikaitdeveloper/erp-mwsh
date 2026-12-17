@@ -1,113 +1,89 @@
 import { z } from "zod";
-import { findDecisionIssues } from "@erp/shared/qc/incoming/decision-calculation";
+import { findQualityCheckIssues } from "@erp/shared/qc/incoming/decision-calculation";
 import {
-  QC_DECISION_MAX_DEFECTS, QC_DECISION_MAX_PHOTOS, QC_DECISION_MAX_PHOTOS_PER_DEFECT, QC_DECISION_MAX_SAMPLES,
-  QCDecisionItemFieldsSchema, QCDecisionItemInputSchema, QCDecisionSamplePurposeSchema,
+  QC_DECISION_MAX_DEFECTS, QC_DECISION_MAX_PHOTOS, QC_DECISION_MAX_PHOTOS_PER_DEFECT, QCDecisionItemInputSchema,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
-import { round2 } from "../qc-form";
-import { qty } from "../qc-format";
+import { QCQualityCheckResult } from "@erp/shared/enums";
 import {
-  asksDeviationReason, decisionEntry, decisionPathMapper, entryResult, readQuantity, shownQuantities, showsSorting, toDecisionCommand,
+  decisionEntry, decisionPathMapper, entryResult, rejectsLot, showsDefects, toDecisionCommand,
   type DecisionContext, type DecisionFormValues, type DefectPhoto,
 } from "./incoming-decision-forms";
 import { isExactQuantity, parseQCNumber, QC_NUMBER_MESSAGE, QC_NUMBER_TOO_LARGE } from "./qc-number";
 
-// The check of "Keputusan Kualitas" before the request (ui.md → Forms). The formulas are the shared ones of the API, so the
-// form and the server give the same answer. The server checks every value again (FA01).
+// The check of "Cek Kualitas" before the request (ui.md → Forms). The formulas are the shared ones of the API, so the form and
+// the server give the same answer. The server checks every value again (FA01).
 
-const DefectLineSchema = z.object({
-  defect_qty: z.string(),
-  reason: z.string(),
-  photos: z.array(z.custom<DefectPhoto>()).max(QC_DECISION_MAX_PHOTOS_PER_DEFECT, "Paling banyak 5 foto per cacat."),
-});
+/** A new file, or a stored photo. The browser storage of the entries can hold both (final-decision BR21). */
+const DefectPhotoSchema: z.ZodType<DefectPhoto, DefectPhoto> = z.union([
+  z.object({ id: z.string(), file: z.instanceof(File) }),
+  z.object({ slug: z.string(), original_name: z.string() }),
+]);
 
-const DecisionFormFieldsSchema = QCDecisionItemFieldsSchema.pick({ result: true }).extend({
-  action: z.enum(["", "SORT", "REJECT_ALL"]),
-  no_defects: z.boolean(),
-  defects: z.array(DefectLineSchema),
-  sorting: z.array(DefectLineSchema),
-  good_qty: z.string(),
-  reject_qty: z.string(),
-  good_touched: z.boolean(),
-  reject_touched: z.boolean(),
+const DecisionFormFieldsSchema = z.object({
+  total_reject_qty: z.string(),
+  defects: z.array(z.object({
+    defect_qty: z.string(),
+    reason: z.string(),
+    photos: z.array(DefectPhotoSchema).max(QC_DECISION_MAX_PHOTOS_PER_DEFECT, `Paling banyak ${QC_DECISION_MAX_PHOTOS_PER_DEFECT} foto per baris.`),
+  })),
+  result: z.enum(["", ...QCQualityCheckResult]),
   deviation_reason: z.string(),
   notes: z.string(),
-  samples: z.array(z.object({ purpose: QCDecisionSamplePurposeSchema, recipient_name: z.string(), qty: z.string(), purpose_detail: z.string() }))
-    .max(QC_DECISION_MAX_SAMPLES, "Maksimal 10 permintaan sampel"),
   standard: z.string(),
   standard_reason: z.string(),
 });
 
+/** The stored entries of an earlier visit, or null when this form does not know them (FT03). */
+export const parseDecisionDraft = (value: unknown): DecisionFormValues | null => DecisionFormFieldsSchema.safeParse(value).data ?? null;
+
 type FormIssue = { path: string; message: string };
 
-/** The problem of a typed number, or null. An empty text is the question of its own field. */
-function numberProblem(text: string): string | null {
-  if (text.trim() === "") return null;
+/** The problem of a typed number, or null. */
+export function numberProblem(text: string): string | null {
   const value = parseQCNumber(text, 2);
   if (value === null) return QC_NUMBER_MESSAGE;
   return isExactQuantity(value) ? null : QC_NUMBER_TOO_LARGE;
 }
 
-/** Texts that are no number. An empty number of a line has no value either; an empty GOOD or REJECT has its own message. */
+/** Texts that are no number. An empty number of a line has no value either; an empty Total Reject has its own message. */
 function numberIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
-  const shown = shownQuantities(values, context);
-  const decided = entryResult(values, context) === "DECIDED";
-  const lines = [
-    ...(context.stage === "FIRST" ? values.defects.map((line, index) => ({ path: `defects.${index}.defect_qty`, text: line.defect_qty })) : []),
-    ...(showsSorting(values, context) ? values.sorting.map((line, index) => ({ path: `sorting.${index}.defect_qty`, text: line.defect_qty })) : []),
-    ...(decided ? values.samples.map((sample, index) => ({ path: `samples.${index}.qty`, text: sample.qty })) : []),
-  ];
+  if (rejectsLot(values, context)) return [];
   return [
-    ...lines.map(({ path, text }) => ({ path, message: text.trim() === "" ? QC_NUMBER_MESSAGE : numberProblem(text) })),
-    ...(decided ? [{ path: "good_qty", message: numberProblem(shown.good_qty) }, { path: "reject_qty", message: numberProblem(shown.reject_qty) }] : []),
+    ...(values.total_reject_qty.trim() === "" ? [] : [{ path: "total_reject_qty", message: numberProblem(values.total_reject_qty) }]),
+    ...(showsDefects(values, context) ? values.defects.map((line, index) => ({ path: `defects.${index}.defect_qty`, message: numberProblem(line.defect_qty) })) : []),
   ].flatMap(({ path, message }) => (message === null ? [] : [{ path, message }]));
 }
 
-/** BR55: the first sample that does not fit names what is left of GOOD for it. */
-function sampleIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
-  if (entryResult(values, context) !== "DECIDED") return [];
-  let left = readQuantity(shownQuantities(values, context).good_qty);
-  for (const [index, sample] of values.samples.entries()) {
-    const taken = readQuantity(sample.qty);
-    if (taken > left) return [{ path: `samples.${index}.qty`, message: `Paling banyak ${qty(left, context.uom)}` }];
-    left = round2(left - taken);
-  }
-  return [];
-}
-
-function quantityIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
-  const { good_qty: good = 0, reject_qty: reject = 0 } = decisionEntry(values, context);
-  return round2(good + reject) > context.lot.undecided_qty
-    ? [{ path: "good_qty", message: `GOOD dan REJECT paling banyak ${qty(context.lot.undecided_qty, context.uom)}` }] : [];
+/** QC has to choose as soon as the numbers leave a choice (final-decision BR12, BR13). */
+function resultIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
+  const result = entryResult(values, context);
+  if (context.stage === "HOLD") return result ? [] : [{ path: "result", message: "Pilih tindakan untuk lot ini" }];
+  if (result === "RECHECK" && context.rechecks_left === 0) return [{ path: "result", message: "Cek ulang sudah 3 kali" }];
+  return result || !showsDefects(values, context) ? [] : [{ path: "result", message: "Pilih cek ulang, release, atau hold" }];
 }
 
 /** Every problem of the entries, in the order of the form. The first message of a field counts. */
 export function decisionFormIssues(values: DecisionFormValues, context: DecisionContext, choosesStandard: boolean): FormIssue[] {
-  if (context.stage === "HOLD" && values.action === "") return [{ path: "action", message: "Pilih tindakan untuk lot ini" }];
   const mapPath = decisionPathMapper(values, context);
-  const command = toDecisionCommand(values, context, { lot_slug: "lot", lot_code: "", expected_lot_version: 1, expected_version: 1 }, {});
-  const item = command.decision_items[0];
+  const item = toDecisionCommand(values, context, { lot_slug: "lot", lot_code: "", expected_lot_version: 1, expected_version: 1 }, {}).decision_items[0];
   const numbers = numberIssues(values, context);
   const issues = [...numbers];
   if (choosesStandard && !values.standard_reason.trim()) issues.push({ path: "standard_reason", message: "Alasan wajib diisi" });
 
-  const photos = (item.defects ?? []).reduce((sum, defect) => sum + defect.photos.length, 0);
-  if (photos > QC_DECISION_MAX_PHOTOS) issues.push({ path: "no_defects", message: `Maksimal ${QC_DECISION_MAX_PHOTOS} foto per keputusan` });
-  if ((item.defects ?? []).length > QC_DECISION_MAX_DEFECTS) issues.push({ path: "no_defects", message: `Maksimal ${QC_DECISION_MAX_DEFECTS} baris cacat` });
-  // A number that the form cannot read makes every sum wrong, so the rules that add wait for it.
-  if (numbers.length === 0) issues.push(...sampleIssues(values, context), ...quantityIssues(values, context));
+  const defects = item.defects ?? [];
+  const photos = defects.reduce((sum, defect) => sum + (defect.photos?.length ?? 0), 0);
+  if (photos > QC_DECISION_MAX_PHOTOS) issues.push({ path: "total_reject_qty", message: `Maksimal ${QC_DECISION_MAX_PHOTOS} foto per pemeriksaan` });
+  if (defects.length > QC_DECISION_MAX_DEFECTS) issues.push({ path: "total_reject_qty", message: `Maksimal ${QC_DECISION_MAX_DEFECTS} baris` });
 
   const contract = QCDecisionItemInputSchema.safeParse(item);
-  const rules = numbers.length === 0 ? findDecisionIssues(decisionEntry(values, context), context.lot) : [];
+  // A number that the form cannot read makes every sum wrong, so the rules that add wait for it.
+  const rules = numbers.length === 0 ? findQualityCheckIssues(decisionEntry(values, context), context.lot) : [];
   for (const { path, message } of [...(contract.error?.issues ?? []), ...rules]) {
-    const wire = path.map(String).join(".");
-    // The sum of the samples has its own message above.
-    if (wire === "samples") continue;
-    issues.push({ path: mapPath(wire) ?? "no_defects", message });
+    const field = mapPath(path.map(String).join(".")) ?? "total_reject_qty";
+    // The choice has its own messages below, and a sum with an unreadable number is not the sum of the lines.
+    if (field !== "result" && (numbers.length === 0 || field !== "total_reject_qty")) issues.push({ path: field, message });
   }
-  if (numbers.length > 0 && asksDeviationReason(values, context) && !values.deviation_reason.trim()) {
-    issues.push({ path: "deviation_reason", message: "Alasan wajib diisi" });
-  }
+  issues.push(...resultIssues(values, context));
   return issues.filter(({ path }, index) => issues.findIndex((other) => other.path === path) === index);
 }
 

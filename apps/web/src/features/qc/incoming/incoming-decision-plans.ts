@@ -2,7 +2,7 @@ import type { QCSamplingPlanDTO, ResponseQCIncomingSamplingPlansDTO } from "@erp
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
 
-// "Keputusan Kualitas" version choice (docs/modules/qc/sampling-standard-simplify/ui.md). A choice "" is the default.
+// "Cek Kualitas" version choice (docs/modules/qc/sampling-standard-simplify/ui.md). A choice "" is the default.
 export type DecisionStandard = { slug: string; name: string };
 // The confirmed plans of each chosen version: the read that the dialog showed (L461).
 export type VersionReads = Readonly<Record<string, ResponseQCIncomingSamplingPlansDTO>>;

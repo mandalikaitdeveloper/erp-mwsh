@@ -19,7 +19,7 @@ import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.sha
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
 
-// sampling-standard-simplify BR12: the plans of one PUBLISHED version for the version choice of "Keputusan Kualitas".
+// sampling-standard-simplify BR12: the plans of one PUBLISHED version for the version choice of "Cek Kualitas".
 export const samplingPlansHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     const query = getValidated<QueryQCIncomingSamplingPlansDTO>(c, "query");

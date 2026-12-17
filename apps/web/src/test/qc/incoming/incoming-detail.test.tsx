@@ -94,7 +94,7 @@ const withLot = (counted: boolean, receiveCorrected = false): ResponseQCIncoming
                 slug: "count-1", matches_sj: false, expected_qty: 10, previous_qty: 10, actual_qty: 9, delta_qty: -1,
                 reason: "Hitung awal", occurred_on: "2026-10-17", created_by: "qc@example.com",
                 created_at: new Date("2026-10-17T11:00:00.000Z"), reversed: false,
-                opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Hitung awal", box_lines: [],
+                opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Hitung awal", box_lines: [], outcome: "RELEASED", ba_number: null, ba_files: [],
             }] : [], decisions: [], corrections: receiveCorrected ? [{
                 slug: "correction-1", kind: "RECEIVE", source_event_slug: "lot-1", reason: "Koreksi penerimaan",
                 occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: new Date("2026-10-17T11:00:00.000Z"),
@@ -219,47 +219,47 @@ describe("IncomingDetailPage Terima Fisik (FS01)", () => {
 });
 
 describe("IncomingDetailPage count and decision actions", () => {
-    it.each([0, 1, 2])("hides Hitung Kuantitas without count key %i", (missing) => {
+    it.each([0, 1, 2])("hides Cek Kuantitas without count key %i", (missing) => {
         incoming = withLot(false);
         grantCount(countKeys()[missing]);
         renderDetail();
-        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Cek Kuantitas" })).toBeNull();
     });
 
-    it("hides Hitung Kuantitas when every lot is counted", () => {
+    it("hides Cek Kuantitas when every lot is counted", () => {
         incoming = withLot(true);
         grantCount();
         renderDetail();
-        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Cek Kuantitas" })).toBeNull();
     });
 
-    it("shows Hitung Kuantitas with an uncounted lot and all three count keys", () => {
+    it("shows Cek Kuantitas with an uncounted lot and all three count keys", () => {
         incoming = withLot(false);
         grantCount();
         renderDetail();
-        expect(screen.getByRole("button", { name: "Hitung Kuantitas" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cek Kuantitas" })).toBeDefined();
     });
 
-    it("hides Hitung Kuantitas when the only uncounted lot has a RECEIVE correction", () => {
+    it("hides Cek Kuantitas when the only uncounted lot has a RECEIVE correction", () => {
         incoming = withLot(false, true);
         grantCount();
         renderDetail();
-        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Cek Kuantitas" })).toBeNull();
     });
 
-    it("requires the PO category read key before showing Keputusan Kualitas", () => {
+    it("requires the PO category read key before showing Cek Kualitas", () => {
         incoming = withLot(true);
         heldPermissions.add(PERMISSIONS.qc.incomingDecide);
         renderDetail();
-        expect(screen.queryByRole("button", { name: "Keputusan Kualitas" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Cek Kualitas" })).toBeNull();
     });
 
-    it("shows Keputusan Kualitas with decide and PO category read keys", () => {
+    it("shows Cek Kualitas with decide and PO category read keys", () => {
         incoming = withLot(true);
         heldPermissions.add(PERMISSIONS.qc.incomingDecide);
         heldPermissions.add(poPermission(incoming.po.category, "read"));
         renderDetail();
-        expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
     });
 });
 
@@ -415,8 +415,8 @@ describe("Incoming detail navigation", () => {
         expect(recorded.getByText("−1 KG")).toBeDefined();
         expect(screen.getByText("Belum dihitung")).toBeDefined();
         expect(screen.getByText("Menunggu pinjaman")).toBeDefined();
-        expect(screen.getByRole("button", { name: "Hitung Kuantitas" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cek Kuantitas" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
     });
 
     it("leads a quality inspector to the counted lot when another lot still needs a count", () => {
@@ -426,16 +426,16 @@ describe("Incoming detail navigation", () => {
         heldPermissions.add(PERMISSIONS.qc.incomingDecide);
         heldPermissions.add(poPermission(incoming.po.category, "read"));
         renderDetail();
-        expect(screen.getByRole("heading", { name: "Tentukan jumlah GOOD dan REJECT" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
-        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+        expect(screen.getByRole("heading", { name: "Cek kualitas tiap lot" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Cek Kuantitas" })).toBeNull();
     });
 
     it("describes a pending count to a reader who cannot record one", () => {
         incoming = withLot(false);
         renderDetail();
-        expect(screen.getByRole("heading", { name: "Menunggu penghitungan fisik" })).toBeDefined();
-        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+        expect(screen.getByRole("heading", { name: "Menunggu cek kuantitas" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Cek Kuantitas" })).toBeNull();
     });
 
     it.each([undefined, QueryQCIncomingSchema.parse({ search: "SJ-71", page: 3, status: "QUANTITY_CHECK" })])("restores the originating queue or the default on direct entry", (query) => {

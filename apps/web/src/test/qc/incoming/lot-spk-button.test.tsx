@@ -15,7 +15,7 @@ import { incomingWith, wireLot } from "./decision.fixtures";
 import { DECIDE_GRANTS, openDecision } from "./decision.render";
 import { click, countIncoming, countLot, dialog, openCount, pick, type } from "./render-count-dialog";
 
-// "Unduh SPK" beside the lot select of "Hitung Kuantitas" and "Keputusan Kualitas" (lot-release BR7).
+// "Unduh SPK" beside the lot select of "Cek Kuantitas" and "Cek Kualitas" (lot-release BR7).
 const READ = ["qc:incoming:read", "purchase:po:local:read"];
 const SPK = "Unduh SPK";
 const printed = async (call = 0): Promise<string> => {
@@ -54,7 +54,7 @@ it("the SPK stays available while a save is uncertain", async () => {
   type("Isi per Box", "30");
   type("Jumlah Box Fisik", "3");
   type("Jumlah Box Dibuka", "3");
-  click("Simpan Hitung");
+  click("Simpan");
   await dialog().findByText("Status penyimpanan belum pasti");
   click(SPK);
   expect(await printed()).toContain("Bahan a");

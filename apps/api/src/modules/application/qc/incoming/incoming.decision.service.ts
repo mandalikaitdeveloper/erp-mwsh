@@ -59,7 +59,7 @@ export type DecideIncomingInput = z.output<typeof RequestQCIncomingDecisionSchem
 
 /**
  * The Incoming with only what the plans of a chosen version need: the supplier of its PO for the category grant, and
- * per item the unit sources and the decidable lots of "Keputusan Kualitas" (active, counted, HOLD above 0), in the
+ * per item the unit sources and the decidable lots of "Cek Kualitas" (active, counted, HOLD above 0), in the
  * order of the detail.
  */
 const samplingPlanLotsSelect = {
@@ -86,7 +86,7 @@ const samplingPlanLotsSelect = {
 } satisfies Prisma.QCIncomingSelect;
 
 /**
- * "Keputusan Kualitas" with a chosen version (BR12, AC14): the live plan of each decidable lot from one PUBLISHED
+ * "Cek Kualitas" with a chosen version (BR12, AC14): the live plan of each decidable lot from one PUBLISHED
  * version, at the default level of that version, with its `plan_key`. The calculation is the one of the detail and the
  * decision (flow.md → Main flow — decision with a chosen version), so the default version gives the keys of the detail.
  * Two reads, one statement per table and none per lot (D09): the Incoming with its decidable lots and their units, then

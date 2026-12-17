@@ -107,7 +107,7 @@ describe("AttachmentUploadDialog slow upload", () => {
         await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(onOpenChange.mock.calls).toEqual([[false]]);
-        // The page closes the upload dialog and opens another dialog (for example Hitung Kuantitas).
+        // The page closes the upload dialog and opens another dialog (for example Cek Kuantitas).
         view.rerender(<AttachmentUploadDialog open={false} onOpenChange={onOpenChange} {...props} />);
 
         await act(async () => finish({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO));

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { countBoxText, countBreakdown, isCountableLot } from "@/features/qc/incoming/incoming-count-forms";
+import { countBoxText, countBreakdown, countLots, countResultText, isCountableLot, openedBoxFormula } from "@/features/qc/incoming/incoming-count-forms";
 import { formatSignedQuantity } from "@/lib/utils";
+import { incomingWith, wireCount, wireLot } from "./decision.fixtures";
 
 describe("isCountableLot", () => {
   const lot = {
@@ -40,14 +41,14 @@ describe("countBreakdown", () => {
       { box_content_qty: 25, normal_box_count: 18, remainder_qty: 10, findings: [found(1, 24.7, -0.3), found(1, 24.9, 0)] },
       { box_content_qty: 50, normal_box_count: 0, remainder_qty: null, findings: [found(2, 48, -4)] },
     ])).toEqual([
-      { kind: "Box normal", box_count: 18, content_qty: 25, quantity: 450 }, { kind: "Temuan", box_count: 1, content_qty: 24.7, quantity: 24.7 },
-      { kind: "Box sisa", box_count: 1, content_qty: 10, quantity: 10 }, { kind: "Temuan", box_count: 2, content_qty: 48, quantity: 96 },
+      { kind: "Box sesuai", box_count: 18, content_qty: 25, quantity: 450 }, { kind: "Box tidak sesuai", box_count: 1, content_qty: 24.7, quantity: 24.7 },
+      { kind: "Box sisa", box_count: 1, content_qty: 10, quantity: 10 }, { kind: "Box tidak sesuai", box_count: 2, content_qty: 48, quantity: 96 },
     ]);
   });
 
   test("a box sisa with other contents replaces the expected one", () => {
     expect(countBreakdown([{ box_content_qty: 25, normal_box_count: 19, remainder_qty: 15, findings: [found(1, 14, -1, true)] }]).map((row) => [row.kind, row.content_qty]))
-      .toEqual([["Box normal", 25], ["Box sisa", 14]]);
+      .toEqual([["Box sesuai", 25], ["Box sisa", 14]]);
   });
 });
 
@@ -70,5 +71,28 @@ describe("countBoxText", () => {
     expect(countBoxText([
       { box_content_qty: 50, box_count: 60, remainder_qty: null }, { box_content_qty: 40, box_count: 20, remainder_qty: null },
     ])).toBe("80 box fisik (60 @ 50, 20 @ 40)");
+  });
+});
+
+describe("final-decision: Good, Reject, the box formula, and the checks of a lot", () => {
+  test("a box of 25 that holds 23 gives a reject of 2 pcs only (BR3)", () => {
+    expect(countResultText(1_000, 998, "Pcs")).toBe("Good 998 Pcs · Reject 2 Pcs");
+    expect(countResultText(1_000, 1_000, "Pcs")).toBe("Good 1.000 Pcs · Reject 0 Pcs");
+    expect(countResultText(1_000, 1_005, "Pcs")).toBe("Good 1.005 Pcs · Lebih 5 Pcs");
+  });
+
+  test.each([[36, 7, "Minimal √36 + 1 = 7 box"], [40, 8, "Minimal √40 + 1 = 8 box, dibulatkan ke atas"], [1, 1, "Semua box dibuka: 1 box"]])("%i box shows how the number is made (BR1)", (boxes, minimum, expected) => {
+    expect(openedBoxFormula(boxes, minimum)).toBe(expected);
+  });
+
+  const count = (slug: string, outcome: string, fields = {}) => wireCount(slug, { outcome, ...fields });
+  const lotsOf = (counts: ReturnType<typeof count>[], corrected?: string) => countLots(incomingWith([wireLot("lot-1", { counted_at: null, hold_qty: 0, counts })]), corrected);
+
+  test("each Cek ulang takes one of the 3, and a HOLD waits for a Release (BR5, BR7)", () => {
+    expect(lotsOf([])[0]).toMatchObject({ check_number: 1, rechecks_left: 3, after_hold: false });
+    expect(lotsOf([count("c-1", "RECHECK"), count("c-2", "RECHECK")])[0]).toMatchObject({ check_number: 3, rechecks_left: 1, after_hold: false });
+    const held = lotsOf([count("c-1", "RECHECK"), count("c-2", "HOLD", { ba_number: "BAK-202612-00001" })])[0];
+    expect(held).toMatchObject({ after_hold: true, hold: { slug: "c-2", ba_number: "BAK-202612-00001" } });
+    expect(lotsOf([count("c-1", "RECHECK", { reversed: true })])[0]).toMatchObject({ check_number: 1, rechecks_left: 3 });
   });
 });

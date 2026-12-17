@@ -13,7 +13,7 @@ const line = (box_content_qty: number, box_count: number, extra: Record<string, 
 const stored = (extra: Record<string, unknown>) => ({
   slug: "count-1", matches_sj: false, expected_qty: 9_000, previous_qty: 9_000, actual_qty: 9_000, delta_qty: 0, reason: null,
   occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: "2026-10-17T11:00:00.000Z", reversed: false,
-  opened_box_count: 19, minimum_opened_box_count: 19, opened_box_reason: null, over_receipt_reason: null, note: null, box_lines: [line(30, 300)], ...extra,
+  opened_box_count: 19, minimum_opened_box_count: 19, opened_box_reason: null, over_receipt_reason: null, note: null, box_lines: [line(30, 300)], outcome: "RELEASED", ba_number: null, ba_files: [], ...extra,
 });
 /** The last row: the receipt comes first, then each count. */
 const historyOf = (count: ReturnType<typeof stored>, uom = "PCS") => {
@@ -30,7 +30,7 @@ describe("Riwayat, count line", () => {
       actual_qty: 8_999, delta_qty: -1, note: "1 box (@ 28, −2); 1 box (@ 31, +1)",
       box_lines: [line(30, 300, { normal_box_count: 298, findings: [finding(1, 28, -2), finding(2, 31, 1)] })],
     }));
-    expect(row).toContain("8.999 PCS, selisih −1 PCS · qc@example.com");
+    expect(row).toContain("8.999 PCS, selisih −1 PCS · Release · qc@example.com");
     expect(row).toContain("300 box fisik (300 @ 30) · 19 box dibuka dari minimal 19");
     expect(row).toContain("Catatan: 1 box (@ 28, −2); 1 box (@ 31, +1)");
   });
@@ -45,6 +45,10 @@ describe("Riwayat, count line", () => {
   it("shows the box sisa as one of the physical boxes (AC6)", () => {
     expect(historyOf(stored({ expected_qty: 1_000, actual_qty: 1_000, box_lines: [line(30, 34, { remainder_qty: 10, normal_box_count: 33 })] })))
       .toContain("34 box fisik (34 @ 30, box sisa 10)");
+  });
+
+  it.each([["RECHECK", null, "· Cek ulang · qc@"], ["HOLD", "BAK-202612-00001", "· Hold · BAK-202612-00001 · qc@"]])("names the outcome %s of a check (final-decision BR4)", (outcome, ba_number, expected) => {
+    expect(historyOf(stored({ actual_qty: 8_998, delta_qty: 0, outcome, ba_number }))).toContain(expected);
   });
 
   it("shows both typed reasons, and 16 opened boxes of 17 (AC11, BR23)", () => {

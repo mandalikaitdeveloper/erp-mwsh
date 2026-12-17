@@ -6,45 +6,67 @@ import { vi } from "vitest";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { IncomingDecisionDialog } from "@/features/qc/incoming/components/incoming-decision-dialog";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
+import { IncomingFinalDialog } from "@/features/qc/incoming/components/incoming-final-dialog";
+import type { DecisionRecovery, DecisionView } from "@/features/qc/incoming/use.incoming-decision-recovery";
 import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
 import { WithBaUpload } from "./ba-upload.render";
 
-// "Keputusan Kualitas" with the page state around it. Each test file mocks the decision service, the photo copy, and the router.
+// "Cek Kualitas" and "Keputusan Akhir" with the page state around them. Each test file mocks the decision service, the photo copy, and the router.
 export const DECIDE_GRANTS = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
 const reload = vi.fn(async () => true);
 
-function Page({ incoming, open, onOpenChange }: { incoming: ResponseQCIncomingDTO; open: boolean; onOpenChange: (open: boolean) => void }) {
+type PageProps = { view: DecisionView; incoming: ResponseQCIncomingDTO; open: boolean; onOpenChange: (open: boolean) => void; onFinal: () => void };
+
+function Page({ view, incoming, open, onOpenChange, onFinal }: PageProps) {
   const { command, saved } = useIncomingDecide(incoming.slug);
   const [planChanged, setPlanChanged] = useState(false);
   useQuery({ queryKey: qcIncomingKeys.scopedDetail(incoming.slug, useQCSession().scope), queryFn: () => null });
-  return <WithBaUpload slug={incoming.slug}><IncomingDecisionDialog open={open} onOpenChange={onOpenChange} incoming={incoming} command={command} saved={saved} planChanged={planChanged} detailRead="ready"
-    onPlanChanged={() => { setPlanChanged(true); return reload(); }} onRefused={reload} onAccept={() => setPlanChanged(false)} reload={reload} /></WithBaUpload>;
+  const recovery: DecisionRecovery = {
+    command, saved, planChanged, detailRead: "ready", onPlanChanged: () => { setPlanChanged(true); return reload(); }, onRefused: reload, onAccept: () => setPlanChanged(false), reload,
+  };
+  return (
+    <WithBaUpload slug={incoming.slug}>
+      {view === "FINAL" ? <IncomingFinalDialog open={open} incoming={incoming} recovery={recovery} onClose={() => onOpenChange(false)} />
+        : <IncomingDecisionDialog {...recovery} open={open} onOpenChange={onOpenChange} onFinal={onFinal} incoming={incoming} />}
+    </WithBaUpload>
+  );
 }
 
-export function openDecision(incoming: ResponseQCIncomingDTO, grants = DECIDE_GRANTS) {
+function openView(view: DecisionView, incoming: ResponseQCIncomingDTO, grants: string[]) {
   const { wrapper, client } = setupQueryClient();
   const store = signInWith(grants);
   const onOpenChange = vi.fn();
-  const ui = (next: ResponseQCIncomingDTO) => <Provider store={store}><Page incoming={next} open onOpenChange={onOpenChange} /></Provider>;
-  const { rerender } = render(ui(incoming), { wrapper });
-  return { client, onOpenChange, update: (next: ResponseQCIncomingDTO) => rerender(ui(next)) };
+  const onFinal = vi.fn();
+  const ui = (next: ResponseQCIncomingDTO, open: boolean) => <Provider store={store}><Page {...{ view, open, onOpenChange, onFinal }} incoming={next} /></Provider>;
+  const { rerender, unmount } = render(ui(incoming, true), { wrapper });
+  return { client, onOpenChange, onFinal, unmount, update: (next: ResponseQCIncomingDTO, open = true) => rerender(ui(next, open)) };
 }
+export const openDecision = (incoming: ResponseQCIncomingDTO, grants = DECIDE_GRANTS) => openView("QUALITY", incoming, grants);
+/** "Keputusan Akhir". A sample is a Goods Issue, so it needs the key of that screen too. */
+export const openFinal = (incoming: ResponseQCIncomingDTO, grants = [...DECIDE_GRANTS, "qc:issue:write"]) => openView("FINAL", incoming, grants);
 
 export const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 export const field = (name: string | RegExp, scope = within(document.body)) => scope.getByRole<HTMLInputElement>("textbox", { name });
 export const type = (name: string | RegExp, value: string, scope = within(document.body)) => fireEvent.change(field(name, scope), { target: { value } });
 export const image = (name = "foto.jpg") => new File(["x"], name, { type: "image/jpeg" });
 
-/** Adds a baris cacat with one photo and waits for its copy. `title`: "cacat sampel", "cacat", or "cacat sortir". */
-export async function addDefect(title: string, position: number, qty: string, reason: string, photo = `foto-${position}.jpg`) {
-  click(title === "cacat sortir" ? "Tambah Cacat Sortir" : "Tambah Cacat");
-  const line = within(screen.getByRole("group", { name: new RegExp(`^${title} ${position}$`, "i") }));
-  type("Jumlah", qty, line);
-  type("Alasan", reason, line);
-  fireEvent.change(line.getByLabelText(`File foto ${title} ${position}`), { target: { files: [image(photo)] } });
-  await line.findByRole("button", { name: `Lihat Foto 1: ${reason}` });
-  return line;
+const named = (name: string) => (found: string) => found.replace(/\s*\*$/, "") === name;
+export const total = () => screen.getByRole<HTMLInputElement>("textbox", { name: /^Total Reject/ });
+export const typeTotal = (value: string) => fireEvent.change(total(), { target: { value } });
+export const line = (position: number) => within(screen.getByRole("group", { name: `Reject ${position}` }));
+export const pick = (name: string | RegExp) => fireEvent.click(screen.getByRole("radio", { name }));
+
+/** Fills a baris reject. The first one opens with the Total Reject; another one is added first. A photo waits for its copy. */
+export async function fillDefect(position: number, qty: string, reason: string, photo?: string) {
+  if (!screen.queryByRole("group", { name: `Reject ${position}` })) click("Tambah Keterangan");
+  const entry = line(position);
+  fireEvent.change(entry.getByRole("textbox", { name: named("Jumlah") }), { target: { value: qty } });
+  fireEvent.change(entry.getByRole("textbox", { name: named("Keterangan") }), { target: { value: reason } });
+  if (!photo) return entry;
+  fireEvent.change(entry.getByLabelText(`File foto reject ${position}`), { target: { files: [image(photo)] } });
+  await entry.findByRole("button", { name: `Lihat Foto 1: ${reason}` });
+  return entry;
 }

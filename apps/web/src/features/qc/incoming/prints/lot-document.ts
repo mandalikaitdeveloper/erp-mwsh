@@ -1,5 +1,6 @@
 import type { PrintDocumentField, PrintDocumentSignature } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
+import { activeDecisions as countingDecisions } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { formatSjDate, formatSjNumber } from "../../qc-format";
 import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
@@ -30,4 +31,5 @@ export const defectTotal = (defectQty: number | null, plan: ShownPlan, uom: stri
 /** An empty box: the person signs on paper. */
 export const signatureBox = (title: string, role: string): PrintDocumentSignature => ({ title, role, name: null, detail: null });
 
-export const activeDecisions = (lot: IncomingLot) => lot.decisions.filter((decision) => !decision.reversed);
+/** The decisions that are a result of the lot: no corrected one, and no "Cek ulang" (final-decision BR12). */
+export const activeDecisions = (lot: IncomingLot) => countingDecisions(lot.decisions);

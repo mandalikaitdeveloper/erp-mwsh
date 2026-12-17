@@ -8,7 +8,7 @@ import { useReturnFocusToPage } from "../use.return-focus";
 import { CountDoneDialog } from "./count-done-dialog";
 import { CountLotDialog } from "./count-lot-dialog";
 
-/** "Hitung Kuantitas": the uncounted lots, one per view, each with its own save (D2, BR15). Mount it while it is open. */
+/** "Cek Kuantitas": the uncounted lots, one per view, each with its own save (D2, BR15). Mount it while it is open. */
 export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFinish }: {
   incoming: ResponseQCIncomingDTO;
   recovery: CountRecovery;
@@ -20,18 +20,20 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFin
   const returnFocus = useReturnFocusToPage(true);
   const all = countLots(incoming);
   const attempt = recovery.command.attempt;
-  const [savedSlug, setSavedSlug] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ slug: string; version: number } | null>(null);
   const [slug, setSlug] = useState(() => attempt?.payload.lot.slug ?? all.find((lot) => lot.countable)?.slug);
   const [takenLot, setTakenLot] = useState<string | null>(null);
   // An unknown save keeps its lot, also when the Incoming already shows it as counted.
   const uncertainLot = attempt?.replay ? all.find((lot) => lot.slug === attempt.payload.lot.slug) : undefined;
-  const open = uncertainLot ? [uncertainLot] : all.filter((lot) => lot.countable && lot.slug !== savedSlug);
+  // "Simpan & Lanjut" and the next check of the same lot wait for the fresh Incoming, because each save changes its version.
+  const waiting = saved !== null && (recovery.saved !== null || incoming.version < saved.version);
+  // A released lot leaves the list at once. A Cek ulang and a Hold keep their lot.
+  const left = (lot: { slug: string }) => waiting && lot.slug === saved.slug && slug !== saved.slug;
+  const open = uncertainLot ? [uncertainLot] : all.filter((lot) => lot.countable && !left(lot));
   const shown = uncertainLot ?? open.find((lot) => lot.slug === slug);
   // The lot after the shown one, and the first one after the last. An unknown save hides the other lots, but goes on to them.
   const place = all.findIndex((lot) => lot.slug === shown?.slug);
-  const next = [...all.slice(place + 1), ...all.slice(0, Math.max(place, 0))].find((lot) => lot.countable && lot.slug !== savedSlug);
-  // "Simpan & Lanjut" waits for the fresh Incoming, because each save changes its version.
-  const waiting = savedSlug !== null && (recovery.saved !== null || all.some((lot) => lot.slug === savedSlug && lot.countable));
+  const next = [...all.slice(place + 1), ...all.slice(0, Math.max(place, 0))].find((lot) => lot.countable && lot.slug !== shown?.slug && !left(lot));
 
   // Another user counted the shown lot: its entries have no use, so the dialog starts again on the next lot.
   const firstOpen = open[0]?.slug;
@@ -43,20 +45,21 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFin
   }, [shown, firstOpen, taken]);
 
   if (open.length === 0) {
-    return <CountDoneDialog title="Hitung Kuantitas" message="Semua lot sudah dihitung." onClose={onClose} onCloseAutoFocus={returnFocus} />;
+    return <CountDoneDialog title="Cek Kuantitas" message="Semua lot sudah dihitung." onClose={onClose} onCloseAutoFocus={returnFocus} />;
   }
   if (!shown) return null;
   return (
     <CountLotDialog incoming={incoming}
-      title="Hitung Kuantitas" description="Hitung lot dari isi per box dan jumlah box. Setiap simpan mencatat satu lot." saveLabel="Simpan Hitung"
+      title="Cek Kuantitas" description="Isi box dulu, lalu pcs. Setiap simpan mencatat satu lot." saveLabel="Simpan" keepsDraft
       lots={open} lot={shown} onLotChange={(changed) => { setTakenLot(null); setSlug(changed); }} hasNext={next !== undefined}
       start={blankCountValues()} recovery={recovery} reload={reload} onClose={onClose} waiting={waiting}
       notice={<QCFormError message={takenLot ? `Lot ${takenLot} sudah dihitung oleh pengguna lain. Isian lot itu tidak disimpan.` : undefined} />}
       bodyOf={(item) => ({ expected_version: incoming.version, expected_po_version: incoming.po.version, count_items: [item] })}
-      onSaved={(after) => {
-        if (after === "close" || !next) return onFinish(shown.slug);
+      onSaved={(after, version) => {
         setTakenLot(null);
-        setSavedSlug(shown.slug);
+        if (after === "stay") return setSaved({ slug: shown.slug, version });
+        if (after === "close" || !next) return onFinish(shown.slug);
+        setSaved({ slug: shown.slug, version });
         setSlug(next.slug);
       }}
     />

@@ -8,8 +8,9 @@ import { summarizeCountBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import { qty } from "../../qc-format";
 import { removeBoxLine, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
 import { useFocusAfterRender } from "../use.focus-after-render";
+import { touchField } from "./lot-fields";
 
-export const COUNT_FIELD_CLASS = "max-sm:h-11 max-sm:text-base";
+export const COUNT_FIELD_CLASS = touchField;
 
 /** Baris isi: "Isi per Box" and "Jumlah Box Fisik" per line, with the box sisa of a single line (BR1, BR5). */
 export function CountBoxLines({ form, reading, unit }: { form: UseFormReturn<CountFormValues>; reading: CountFormReading; unit: string | null }) {
@@ -54,7 +55,7 @@ export function CountBoxLines({ form, reading, unit }: { form: UseFormReturn<Cou
         <div className="flex flex-col gap-1">
           <CheckboxForm name="box_lines.0.has_remainder_box" control={form.control} label={`1 box sisa berisi ${qty(reading.remainderQty, unit)}`}
             className="text-sm font-medium normal-case text-foreground" error={errors.box_lines?.[0]?.has_remainder_box} />
-          {!reading.weighed && <p className="pl-6 text-xs text-muted-foreground">Isinya berbeda? Hapus centang, lalu catat sebagai temuan.</p>}
+          {!reading.weighed && <p className="pl-6 text-xs text-muted-foreground">Isinya berbeda? Hapus centang, lalu catat di Box tidak sesuai.</p>}
         </div>
       )}
       {fields.length < QC_COUNT_MAX_BOX_LINES && (

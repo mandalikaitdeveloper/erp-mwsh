@@ -23,7 +23,7 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 // At the limit the add button is gone. A removal brings it back, and it takes the focus of the removed row (ui.md → Accessibility).
 it.each([
   { list: "baris isi", add: "Tambah Isi Lain", remove: `Hapus baris isi ${QC_COUNT_MAX_BOX_LINES}`, clicks: QC_COUNT_MAX_BOX_LINES - 1 },
-  { list: "temuan", add: "Tambah Temuan", remove: "Hapus temuan 2", clicks: 2 },
+  { list: "box tidak sesuai", add: "Tambah Box", remove: "Hapus box tidak sesuai 2", clicks: 2 },
 ])("a removal at the limit of $list gives the focus to $add", ({ add, remove, clicks }) => {
   openCount(countIncoming([countLot("a", 9_000)]));
   for (let step = 0; step < clicks; step++) click(add);

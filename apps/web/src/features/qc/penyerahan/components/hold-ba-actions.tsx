@@ -43,7 +43,7 @@ export function HoldBaActions({ row }: HoldBaActionsProps) {
       </div>
       {uploaded && (
         <p className="whitespace-normal text-xs text-muted-foreground">
-          BA sudah diunggah. <Link to="/qc/incoming/$slug" params={{ slug: row.incoming.slug }} className="text-info hover:underline">Lanjutkan di Keputusan Kualitas.</Link>
+          BA sudah diunggah. <Link to="/qc/incoming/$slug" params={{ slug: row.incoming.slug }} className="text-info hover:underline">Lanjutkan di Cek Kualitas.</Link>
         </p>
       )}
       {files && <BaFilesDialog row={row} hold={hold} onClose={() => setFiles(false)} />}

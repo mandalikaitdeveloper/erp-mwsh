@@ -8,10 +8,10 @@ import * as incomingCountService from "./incoming-count.service";
 import { INCOMING_PURCHASE_KEYS } from "./use.incoming";
 import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 
-/** "Simpan & Lanjut" goes on to the next lot. "Simpan" closes the dialog. */
-export type AfterCount = "next" | "close";
+/** "Simpan & Lanjut" goes on to the next lot. "Simpan" closes the dialog. A Cek ulang and a Hold stay on the lot. */
+export type AfterCount = "next" | "stay" | "close";
 
-/** One save of Hitung Kuantitas, or of Koreksi Hitung with a source count. A reopened dialog shows `values` again (DS-M07). */
+/** One save of Cek Kuantitas, or of Koreksi Hitung with a source count. A reopened dialog shows `values` again (DS-M07). */
 export type CountCommand = {
   lot: { slug: string; lot_code: string };
   values: CountFormValues;
@@ -26,6 +26,8 @@ export type CountRecovery = LotCommandRecovery<CountCommand>;
 export const COUNT_POST_REPLAY_CODES = [
   "QC_STATE_INVALID",
   "STALE_VERSION",
+  "QC_RECHECK_LIMIT",
+  "QC_HOLD_BA_REQUIRED",
   "QC_LOT_ALREADY_COUNTED",
   "QC_DOWNSTREAM_EXISTS",
   "QC_COUNT_CONFIRMATION_REQUIRED",
@@ -43,6 +45,7 @@ export function useIncomingCountCommand(slug: string): CountRecovery {
       : incomingCountService.count(target, { ...body, idempotency_key }, isCurrent),
     postReplayCodes: COUNT_POST_REPLAY_CODES,
     savedTitle: ({ lot }) => `Hitungan ${lot.lot_code} tersimpan`,
+    draftOf: ({ lot, body }) => ("correction_kind" in body ? null : { form: "count", lot: lot.slug }),
     // A count changes the supplier coverage of the PO and the RM stock.
     onCommit: (client) => {
       for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });

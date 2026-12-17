@@ -6,10 +6,10 @@ import {
 import { QCCountItemInputSchema } from "@erp/shared/qc/incoming/incoming-count.schema";
 
 const lot = (received_qty: number, overrides: Partial<CountFormLot> = {}): CountFormLot => ({
-  slug: "lot-1", version: 2, unit: "PCS", received_qty, surplus_remainder_qty: 10_000, ...overrides,
+  slug: "lot-1", version: 2, unit: "PCS", received_qty, surplus_remainder_qty: 10_000, rechecks_left: 3, ...overrides,
 });
 const line = (box_content_qty: string, box_count: string, has_remainder_box = true) => ({ box_content_qty, box_count, has_remainder_box });
-const entry = (overrides: Partial<CountFormValues>): CountFormValues => ({ ...blankCountValues(), ...overrides });
+const entry = (overrides: Partial<CountFormValues>): CountFormValues => ({ ...blankCountValues(), opened_touched: overrides.opened_box_count !== undefined, ...overrides });
 const finding = (box_count: string, content_qty: string, line_position = 1) => ({ line_position, box_count, content_qty });
 const weight = (weight_qty: string, is_remainder_box = false, line_position = 1) => ({ line_position, weight_qty, is_remainder_box });
 const errorsOf = (values: CountFormValues, of: CountFormLot) => {
@@ -39,14 +39,51 @@ describe("readCountForm: lot that is not weighed", () => {
     expect(findingRows[0]?.effect_qty).toBe(-2);
   });
 
-  test("AC3: an empty 'Jumlah Box Dibuka' is an error", () => {
-    expect(errorsOf(entry({ box_lines: [line("30", "300")] }), lot(9_000))).toEqual({ opened_box_count: "Jumlah box dibuka wajib diisi" });
+  test("AC3 and final-decision BR1: 'Jumlah Box Dibuka' is √n + 1 until QC types; a cleared field is an error", () => {
+    const automatic = readCountForm(entry({ box_lines: [line("30", "300")] }), lot(9_000));
+    expect(automatic).toMatchObject({ openedText: "19", issues: [], item: { opened_box_count: 19 } });
+    expect(errorsOf(entry({ box_lines: [line("30", "300")], opened_box_count: "" }), lot(9_000))).toEqual({ opened_box_count: "Jumlah box dibuka wajib diisi" });
+  });
+
+  describe("the result of a count (final-decision BR3 to BR7)", () => {
+    const short = (outcome: CountFormValues["outcome"]) => entry({ box_lines: [line("25", "40")], findings: [finding("1", "23")], outcome });
+
+    test("a box of 25 that holds 23 asks for Cek ulang, Release, or Hold", () => {
+      expect(readCountForm(short(""), lot(1_000))).toMatchObject({ asksOutcome: true, summary: { counted_qty: 998, difference_qty: -2 } });
+      expect(errorsOf(short(""), lot(1_000))).toEqual({ outcome: "Pilih cek ulang, hold, atau release" });
+      for (const outcome of ["RECHECK", "HOLD", "RELEASED"] as const) {
+        expect(errorsOf(short(outcome), lot(1_000))).toEqual({});
+        expect(readCountForm(short(outcome), lot(1_000)).item).toMatchObject({ outcome });
+      }
+    });
+
+    test("a count that matches sends no choice, also when an earlier one is still in the form", () => {
+      const reading = readCountForm({ ...short("HOLD"), findings: [] }, lot(1_000));
+      expect(reading).toMatchObject({ asksOutcome: false, issues: [] });
+      expect(reading.item).not.toHaveProperty("outcome");
+    });
+
+    test("no Cek ulang is left after 3", () => {
+      expect(errorsOf(short("RECHECK"), lot(1_000, { rechecks_left: 0 }))).toEqual({ outcome: "Cek ulang sudah 3 kali" });
+      expect(errorsOf(short("HOLD"), lot(1_000, { rechecks_left: 0 }))).toEqual({});
+    });
+
+    test("after a HOLD the count is a Release without a choice", () => {
+      const reading = readCountForm(short(""), lot(1_000, { after_hold: true }));
+      expect(reading).toMatchObject({ asksOutcome: false, issues: [], item: { outcome: "RELEASED" } });
+    });
+
+    test("only a Release asks why the count is above the PO", () => {
+      const more = (outcome: CountFormValues["outcome"]) => readCountForm(entry({ box_lines: [line("25", "41", false)], outcome }), lot(1_000, { surplus_remainder_qty: 0 }));
+      expect(more("HOLD").needsSurplusReason).toBe(false);
+      expect(more("RELEASED").needsSurplusReason).toBe(true);
+    });
   });
 
   test("AC4 and AC5: findings change the quantity; contents equal to isi per box are an error at the line", () => {
     const found = entry({ ...ac1, findings: [finding("1", "28"), finding("1", "31")] });
     expect(readCountForm(found, lot(9_000)).summary).toMatchObject({ counted_qty: 8_999, difference_qty: -1, lines: [{ normal_box_count: 298 }] });
-    expect(errorsOf(entry({ ...ac1, findings: [finding("1", "28"), finding("1", "30")] }), lot(9_000)))
+    expect(errorsOf(entry({ ...ac1, outcome: "RECHECK", findings: [finding("1", "28"), finding("1", "30")] }), lot(9_000)))
       .toEqual({ "findings.1.content_qty": "Isi sebenarnya harus berbeda dari isi per box" });
   });
 
@@ -66,7 +103,7 @@ describe("readCountForm: lot that is not weighed", () => {
   });
 
   test("AC24, AC25, and AC58: only a Selisih above the PO remainder needs the reason", () => {
-    const surplus = entry({ box_lines: [line("30", "62")], opened_box_count: "9", over_receipt_reason: "Bonus" });
+    const surplus = entry({ box_lines: [line("30", "62")], opened_box_count: "9", over_receipt_reason: "Bonus", outcome: "RELEASED" });
     expect(readCountForm(surplus, lot(1_800, { surplus_remainder_qty: 60 })).item).not.toHaveProperty("over_receipt_reason");
     expect(readCountForm(surplus, lot(1_800, { surplus_remainder_qty: 0 })).item).toMatchObject({ over_receipt_reason: "Bonus" });
     expect(errorsOf({ ...surplus, over_receipt_reason: " " }, lot(1_800, { surplus_remainder_qty: 0 })))
@@ -167,7 +204,7 @@ describe("Koreksi Hitung", () => {
   test("starts with the last count and an empty reason, and reads back to the same boxes (AC15, D4)", () => {
     const start = countStartValues(count, "PCS");
     expect(start).toEqual(entry({
-      box_lines: [line("30", "1.300", false)], opened_box_count: "19", findings: [finding("1", "28,5")], over_receipt_reason: "Bonus",
+      box_lines: [line("30", "1.300", false)], opened_box_count: "19", opened_touched: true, findings: [finding("1", "28,5")], over_receipt_reason: "Bonus",
     }));
     expect(readCountForm(start, lot(39_000)).summary).toMatchObject({ counted_qty: 38_998.5 });
     expect(errorsOf(start, lot(39_000, { is_correction: true }))).toMatchObject({ reason: "Alasan koreksi wajib diisi" });

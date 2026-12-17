@@ -29,12 +29,12 @@ function Dialog({ lots = LOTS, lot = "lot-2", busy = false, uncertain = false, c
   const form = useForm({ defaultValues: { boxes: "34" } });
   return (
     <LotDialogFrame
-      icon={ClipboardCheck} title="Hitung Kuantitas" description="Hitung lot dari isi per box."
+      icon={ClipboardCheck} title="Cek Kuantitas" description="Hitung lot dari isi per box."
       lots={lots} lot={lot} onLotChange={on.lot} fact="Jumlah diterima 1.000 Pcs" onClose={on.close}
       methods={form} onSubmit={form.handleSubmit(on.submit)} locked={busy || uncertain} loading={loading}
       notice={uncertain && <Button onClick={on.check}>Periksa Data</Button>}
       summary="Hasil hitung 998 · Selisih −2"
-      actions={<LotSaveActions saveLabel="Simpan Hitung" onSaveStay={next ? on.stay : undefined} busy={busy} waiting={loading}
+      actions={<LotSaveActions saveLabel="Simpan Koreksi" onSaveStay={next ? on.stay : undefined} busy={busy} waiting={loading}
         uncertain={uncertain} canResend={canResend} onResend={on.resend} onClose={on.close} />}
     >
       <InputForm name="boxes" control={form.control} label="Jumlah Box Fisik" />
@@ -42,9 +42,9 @@ function Dialog({ lots = LOTS, lot = "lot-2", busy = false, uncertain = false, c
   );
 }
 
-const dialog = () => screen.getByRole("dialog", { name: "Hitung Kuantitas" });
+const dialog = () => screen.getByRole("dialog", { name: "Cek Kuantitas" });
 const footerButtons = () => within(dialog()).getAllByRole("button").map((button) => button.textContent)
-  .filter((text) => text && ["Simpan & Lanjut", "Simpan", "Simpan Hitung", "Menyimpan…", "Kirim Ulang", "Batal", "Tutup"].includes(text));
+  .filter((text) => text && ["Simpan & Lanjut", "Simpan", "Simpan Koreksi", "Menyimpan…", "Kirim Ulang", "Batal", "Tutup"].includes(text));
 
 describe("LotDialogFrame: the lot bar (D2, AC16)", () => {
   it("names the place of the lot and changes it through the select", async () => {
@@ -84,7 +84,7 @@ describe("LotSaveActions (D3, D7)", () => {
 
   it("the last lot has one save button with its full name", () => {
     render(<Dialog lot="lot-3" next={false} />);
-    expect(footerButtons()).toEqual(["Simpan Hitung", "Batal"]);
+    expect(footerButtons()).toEqual(["Simpan Koreksi", "Batal"]);
   });
 
   it("keeps the result in a polite live region of the footer", () => {

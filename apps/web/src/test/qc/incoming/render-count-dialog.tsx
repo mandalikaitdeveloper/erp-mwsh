@@ -6,6 +6,7 @@ import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
 import { useIncomingCountPart, type CountTarget } from "@/features/qc/incoming/use.incoming-count";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { plainLot, wireIncoming } from "../qc.fixtures";
+import { WithBaUpload } from "./ba-upload.render";
 import { signedIn } from "./render-incoming-hook";
 
 // The count dialogs with the real page state and the real outcome layer. A test mocks the two services and the router.
@@ -32,12 +33,12 @@ function Page({ incoming, target, reload }: { incoming: ResponseQCIncomingDTO; t
   // The page reads the Incoming, so a save can refresh it. A test shows the fresh data with `show`.
   useIncomingDetail("inc-1");
   return (
-    <>
+    <WithBaUpload>
       <h1>QCI-2026-0001</h1>
       <button type="button" onClick={() => count.open(target)}>Buka</button>
       <IncomingCountNotice count={count} allowed reload={reload} />
       <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
-    </>
+    </WithBaUpload>
   );
 }
 
@@ -64,6 +65,9 @@ export function pick(select: HTMLElement, option: string | RegExp) {
   if (screen.queryAllByRole("option").length === 0) fireEvent.keyDown(select, { key: "Enter" });
   fireEvent.click(screen.getByRole("option", { name: option }));
 }
+
+/** What QC does with a count that differs: the choice shows only then (final-decision BR4). */
+export const choose = (outcome: string | RegExp) => fireEvent.click(dialog().getByRole("radio", { name: outcome }));
 
 /** The visible text without the repeated spaces of the markup. */
 export const text = (node: Element | null) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();

@@ -29,7 +29,7 @@ type DecisionPlanAlertProps = {
 };
 
 /**
- * The plan status of "Keputusan Kualitas" (ui.md → comparison, DS-M01). A changed plan shows the warning Alert; it offers
+ * The plan status of "Cek Kualitas" (ui.md → comparison, DS-M01). A changed plan shows the warning Alert; it offers
  * "Tampilkan Rencana Terbaru" only when every read answered (ready). A failed refresh shows its text and "Coba Lagi",
  * which runs the whole refresh again. "Simpan" never waits without a reason on screen (FU04).
  */

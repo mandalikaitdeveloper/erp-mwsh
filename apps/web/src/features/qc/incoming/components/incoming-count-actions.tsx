@@ -8,10 +8,11 @@ import { IncomingCountDialog } from "./incoming-count-dialog";
 
 // The count part of the Incoming page. The page decides who may count; the button, the notices, and the dialogs live here.
 
+/** The first step of the lots, so it is the primary action while a lot waits for it. */
 export function IncomingCountButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
   return (
     <Button type="button" size="sm" disabled={disabled} onClick={onClick}>
-      <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden /> Hitung Kuantitas
+      <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden /> Cek Kuantitas
     </Button>
   );
 }

@@ -5,28 +5,33 @@ import {
   QC_COUNT_MAX_WEIGHTS, type QCCountItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming-count.schema";
 import {
-  findCountBoxIssues, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, remainderBoxContent, resolveCountBoxLines, summarizeCountBoxes,
+  findCountBoxIssues, findCountOutcomeIssue, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, remainderBoxContent, resolveCountBoxLines, summarizeCountBoxes,
   type CountBoxIssue, type CountSummary,
 } from "@erp/shared/qc/incoming/count-calculation";
+import { QCCountOutcome } from "@erp/shared/enums";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { formatQuantity } from "@/lib/utils";
 import { keepRows, optionalText } from "../qc-form";
 import { QC_NUMBER_MESSAGE, parseQCNumber } from "./qc-number";
 
-// The form of Hitung Kuantitas and Koreksi Hitung. QC types every number as text ("1.200", "24,75"); readCountForm turns
+// The form of Cek Kuantitas and Koreksi Hitung. QC types every number as text ("1.200", "24,75"); readCountForm turns
 // the text into the request item. The other count helpers: incoming-count-forms.ts.
 
 const text = z.string();
 const LARGEST_NUMBER = 1e12;
 
-export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({ lot_slug: true, expected_lot_version: true, confirm_over_tolerance: true }).extend({
+export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({ lot_slug: true, expected_lot_version: true, confirm_over_tolerance: true, outcome: true }).extend({
   box_lines: z.array(QCCountBoxLineInputSchema.extend({ box_content_qty: text, box_count: text })),
   opened_box_count: text,
+  /** QC typed "Jumlah Box Dibuka", so the formula no longer fills it (final-decision BR1). */
+  opened_touched: z.boolean(),
   opened_box_reason: text,
   findings: z.array(QCCountBoxFindingInputSchema.extend({ box_count: text, content_qty: text })),
   // One row per opened box. Rows beyond "Jumlah Box Dibuka" keep their text and stay out of the request. Position 0: no choice yet.
   weights: z.array(QCCountBoxWeightInputSchema.extend({ line_position: z.number(), weight_qty: text })),
   over_receipt_reason: text,
+  /** What QC does with a difference (final-decision BR4). Empty until QC chooses. */
+  outcome: z.enum(["", ...QCCountOutcome]),
   /** "Alasan Koreksi" of Koreksi Hitung. */
   reason: text,
 });
@@ -43,12 +48,16 @@ export type CountFormLot = {
   surplus_reason_required?: boolean;
   /** Koreksi Hitung needs "Alasan Koreksi" (BR14). */
   is_correction?: boolean;
+  /** A HOLD waits for this count, so it can only be a Release (final-decision BR7). */
+  after_hold?: boolean;
+  /** "Cek ulang" that the lot still has (final-decision BR5). */
+  rechecks_left: number;
 };
 
 const blankLine = (): CountFormValues["box_lines"][number] => ({ box_content_qty: "", box_count: "", has_remainder_box: true });
 
 export const blankCountValues = (): CountFormValues => ({
-  box_lines: [blankLine()], opened_box_count: "", opened_box_reason: "", findings: [], weights: [], over_receipt_reason: "", reason: "",
+  box_lines: [blankLine()], opened_box_count: "", opened_touched: false, opened_box_reason: "", findings: [], weights: [], over_receipt_reason: "", outcome: "", reason: "",
 });
 
 type Count = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number]["counts"][number];
@@ -64,10 +73,12 @@ export function countStartValues(count: Pick<Count, "box_lines" | "opened_box_co
       box_content_qty: formatQuantity(line.box_content_qty), box_count: formatQuantity(line.box_count), has_remainder_box: line.remainder_qty !== null,
     })),
     opened_box_count: count.opened_box_count === null ? "" : formatQuantity(count.opened_box_count),
+    opened_touched: count.opened_box_count !== null,
     opened_box_reason: count.opened_box_reason ?? "",
     findings: weighed ? [] : rows.map((row) => ({ line_position: row.line_position, box_count: formatQuantity(row.box_count), content_qty: formatQuantity(row.content_qty) })),
     weights: weighed ? rows.map((row) => ({ line_position: row.line_position, weight_qty: formatQuantity(row.content_qty), is_remainder_box: row.is_remainder_box })) : [],
     over_receipt_reason: count.over_receipt_reason ?? "",
+    outcome: "",
     reason: "",
   };
 }
@@ -122,6 +133,10 @@ export type CountFormReading = {
   weightRows: (CountRowResult | null)[];
   kinds: WeightKind[];
   minimum: number | null;
+  /** "Jumlah Box Dibuka" as the form shows it: the minimum until QC types. */
+  openedText: string;
+  /** The count differs from Jumlah diterima and QC can choose: Cek ulang, Release, or Hold (final-decision BR4). */
+  asksOutcome: boolean;
   needsOpenedReason: boolean;
   needsSurplusReason: boolean;
   weighed: boolean;
@@ -151,7 +166,11 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
     return { box_content_qty, box_count, has_remainder_box };
   });
   const lines = parsedLines.every((line) => line !== null) ? parsedLines : null;
-  const opened = read(["opened_box_count"], values.opened_box_count, 0, "Jumlah box dibuka wajib diisi");
+  const total = lines?.reduce((sum, line) => sum + line.box_count, 0) ?? 0;
+  const minimum = total > 0 ? minimumOpenedBoxes(total) : null;
+  const openedText = values.opened_touched ? values.opened_box_count : minimum === null ? "" : formatQuantity(minimum);
+  // The automatic number waits for readable baris isi, which have their own errors.
+  const opened = !lines && !values.opened_touched ? null : read(["opened_box_count"], openedText, 0, "Jumlah box dibuka wajib diisi");
   // The form has one weight field per opened box, up to the limit of the contract.
   if (weighed && opened !== null && opened > QC_COUNT_MAX_WEIGHTS) {
     issues.push({ path: ["opened_box_count"], message: `Paling banyak ${QC_COUNT_MAX_WEIGHTS} box dibuka untuk lot dengan satuan KG` });
@@ -161,9 +180,9 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   const findings = keepRows(weighed ? [] : values.findings.map((row, index) => ({
     line_position: row.line_position,
     box_count: read(["findings", index, "box_count"], row.box_count, 0, "Jumlah box wajib diisi"),
-    content_qty: read(["findings", index, "content_qty"], row.content_qty, 2, "Isi sebenarnya wajib diisi"),
+    content_qty: read(["findings", index, "content_qty"], row.content_qty, 2, "Good per box wajib diisi"),
   })), (row) => row.box_count !== null && row.content_qty !== null, (row) => ({ ...row, box_count: row.box_count!, content_qty: row.content_qty! }));
-  const weights = keepRows(weighed ? values.weights.slice(0, weightRowCount(values.opened_box_count)).map((row, index) => {
+  const weights = keepRows(weighed ? values.weights.slice(0, weightRowCount(openedText)).map((row, index) => {
     const kind = kinds.length === 1 ? kinds[0] : kinds.find((entry) => entry.line_position === row.line_position && entry.is_remainder_box === row.is_remainder_box);
     if (lines && !kind) issues.push({ path: ["weights", index, "line_position"], message: "Pilih jenis box" });
     return { kind, weight_qty: read(["weights", index, "weight_qty"], row.weight_qty, 2, "Berat bersih wajib diisi") };
@@ -172,12 +191,10 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   }));
 
   const remainderQty = lines?.length === 1 && lines[0]!.box_count > 0 ? remainderBoxContent(lot.received_qty, lines[0]!.box_content_qty) : 0;
-  const total = lines?.reduce((sum, line) => sum + line.box_count, 0) ?? 0;
-  const minimum = total > 0 ? minimumOpenedBoxes(total) : null;
   const needsOpenedReason = minimum !== null && opened !== null && opened < minimum;
   const reading: CountFormReading = {
     item: null, issues, lines, summary: null, findingRows: values.findings.map(() => null), weightRows: values.weights.map(() => null),
-    kinds, minimum, needsOpenedReason, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
+    kinds, minimum, openedText, asksOutcome: false, needsOpenedReason, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
   };
 
   if (lines) {
@@ -203,7 +220,16 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
       reading.summary = summary;
       alignRows(reading.findingRows, summary, findings.items, findings.wireRows);
       alignRows(reading.weightRows, summary, weights.items, weights.wireRows);
-      reading.needsSurplusReason ||= lot.surplus_remainder_qty !== undefined && needsSurplusReason(summary.difference_qty, lot.surplus_remainder_qty);
+      const differs = summary.difference_qty !== 0;
+      reading.asksOutcome = differs && !lot.after_hold;
+      const outcome = !differs ? undefined : lot.after_hold ? "RELEASED" : values.outcome || undefined;
+      if (outcome) item.outcome = outcome;
+      const outcomeIssue = outcome === "RECHECK" && lot.rechecks_left === 0 ? { path: ["outcome"], message: "Cek ulang sudah 3 kali" }
+        : findCountOutcomeIssue(outcome, summary.difference_qty);
+      if (outcomeIssue) issues.push(outcomeIssue);
+      // Only a Release moves the PO, so only a Release explains a surplus.
+      reading.needsSurplusReason = outcome === "RELEASED" && (reading.needsSurplusReason
+        || (lot.surplus_remainder_qty !== undefined && needsSurplusReason(summary.difference_qty, lot.surplus_remainder_qty)));
     }
     if (reading.needsSurplusReason) {
       if (optionalText(values.over_receipt_reason)) item.over_receipt_reason = values.over_receipt_reason.trim();

@@ -8,7 +8,7 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 
 import { ApiClientError } from "@/lib/api";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
-import { click, countIncoming, countLot, dialog, dialogText, field, openCount, type } from "./render-count-dialog";
+import { choose, click, countIncoming, countLot, dialog, dialogText, field, openCount, type } from "./render-count-dialog";
 
 class ResizeObserverMock {
   observe() {}
@@ -28,7 +28,7 @@ const finding = (position: number, content_qty: number) => ({
 const stored = (extra: Record<string, unknown> = {}) => ({
   slug: "count-1", matches_sj: false, expected_qty: 9_000, previous_qty: 9_000, actual_qty: 8_999, delta_qty: -1, reason: null,
   occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: "2026-10-17T11:00:00.000Z", reversed: false,
-  opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: null, box_lines: [], ...extra,
+  opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: null, box_lines: [], outcome: "RELEASED", ba_number: null, ba_files: [], ...extra,
 });
 const withLines = stored({
   opened_box_count: 19, minimum_opened_box_count: 19, opened_box_reason: null, over_receipt_reason: null, note: "1 box (@ 28, −2), 1 box (@ 31, +1)",
@@ -53,21 +53,21 @@ describe("Koreksi Hitung", () => {
     expect(field("Isi per Box")).toHaveProperty("value", "30");
     expect(field("Jumlah Box Fisik")).toHaveProperty("value", "300");
     expect(field("Jumlah Box Dibuka")).toHaveProperty("value", "19");
-    expect(dialog().getAllByRole("group", { name: /^Temuan/ })).toHaveLength(2);
-    expect(dialogText()).toContain("Hasil hitung 8.999 PCS · Selisih −1 PCS");
+    expect(dialog().getAllByRole("group", { name: /^Box tidak sesuai/ })).toHaveLength(2);
+    expect(dialogText()).toContain("Good 8.999 PCS · Reject 1 PCS");
     expect(field(REASON)).toHaveProperty("value", "");
   });
 
   it("starts empty for a count from before the release (BR43)", () => {
     openCorrection(stored());
     expect(field("Isi per Box")).toHaveProperty("value", "");
-    expect(dialog().queryAllByRole("group", { name: /^Temuan/ })).toHaveLength(0);
+    expect(dialog().queryAllByRole("group", { name: /^Box tidak sesuai/ })).toHaveLength(0);
   });
 
   it("needs the reason, then sends the new boxes with the source count (AC15)", async () => {
     openCorrection();
-    click("Hapus temuan 2");
-    click("Hapus temuan 1");
+    click("Hapus box tidak sesuai 2");
+    click("Hapus box tidak sesuai 1");
     click("Simpan Koreksi");
     await waitFor(() => expect(field(REASON).getAttribute("aria-invalid")).toBe("true"));
     expect(correctCount).not.toHaveBeenCalled();
@@ -94,6 +94,7 @@ describe("Koreksi Hitung", () => {
     correctCount.mockRejectedValueOnce(error);
     const { reload } = openCorrection();
     type(REASON, "Salah baca");
+    choose("Release");
     click("Simpan Koreksi");
     expect(await dialog().findByText(error.message)).toBeDefined();
     expect(field(REASON)).toHaveProperty("value", "Salah baca");
@@ -104,6 +105,7 @@ describe("Koreksi Hitung", () => {
     correctCount.mockRejectedValueOnce(new TypeError("Lost"));
     openCorrection();
     type(REASON, "Salah baca");
+    choose("Release");
     click("Simpan Koreksi");
     expect(await dialog().findByText("Status penyimpanan belum pasti")).toBeDefined();
     expect(field(REASON).closest("fieldset")?.disabled).toBe(true);
@@ -116,6 +118,7 @@ describe("Koreksi Hitung", () => {
     correctCount.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
     const { show, reload } = openCorrection();
     type(REASON, "Salah baca");
+    choose("Release");
     click("Simpan Koreksi");
     expect(await dialog().findByText("Data Incoming berubah. Periksa lagi isian Anda.")).toBeDefined();
     expect(reload).toHaveBeenCalledTimes(1);
@@ -136,6 +139,7 @@ describe("Koreksi Hitung", () => {
       return reversed;
     });
     type(REASON, "Salah baca");
+    choose("Release");
     click("Simpan Koreksi");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(seen).toHaveLength(1);

@@ -615,7 +615,7 @@ const publishUmumAndKritis = async (): Promise<{ umum: StandardRow; kritis: Stan
     return { umum, kritis };
 };
 
-/** The live plan of input lot `lot` under `standard`, as the version choice of "Keputusan Kualitas" reads it (T12). */
+/** The live plan of input lot `lot` under `standard`, as the version choice of "Cek Kualitas" reads it (T12). */
 const chosenPlanOf = async (seeded: SeededPlanIncoming, standard: StandardRow, lot = 0): Promise<QCSamplingPlanLiveDTO> => {
     const plans = await incomingService.samplingPlans(seeded.slug, { standard: standard.slug }, SYSTEM_ACTOR);
     const plan = plans.lots.find((row) => row.lot_slug === seeded.lot_slugs[lot])?.sampling_plan;

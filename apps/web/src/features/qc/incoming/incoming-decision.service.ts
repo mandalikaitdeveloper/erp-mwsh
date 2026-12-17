@@ -10,6 +10,7 @@ import {
   QC_DECISION_PHOTOS_FIELD,
   ResponseQCDefectPhotoLinkSchema,
   type RequestQCIncomingDecisionDTO,
+  type RequestQCIncomingFinalDecisionDTO,
   type ResponseQCDefectPhotoLinkDTO,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-request";
@@ -24,7 +25,7 @@ export const samplingPlans = async (slug: string, standard: string, isCurrent: (
   );
 
 // One multipart request (lot-inspection api.md → Decision request): the part `payload` holds the JSON text, and `photos` holds
-// the new files in the order that the baris cacat name by `file_position`.
+// the new files in the order that the baris reject name by `file_position`.
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const decide = async (
   slug: string,
@@ -39,6 +40,10 @@ export const decide = async (
     method: "POST", formData, isCurrent, throwOnUnknownOutcome: true,
   }));
 };
+
+/** "Keputusan Akhir": the samples of one lot. The server computes every total and moves the rest to its destination (final-decision BR18, BR19). */
+export const decideFinal = async (slug: string, body: RequestQCIncomingFinalDecisionDTO, isCurrent: () => boolean): Promise<ResponseQCIncomingDTO> =>
+  parseIncoming(await apiFetch<unknown>(incomingPath(slug, "final-decisions"), { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }));
 
 /** The short-lived link of one photo of a baris cacat (AB12). An unsafe address is refused before a component shows it. */
 export const defectPhotoLink = async (slug: string, photoSlug: string, isCurrent: () => boolean): Promise<ResponseQCDefectPhotoLinkDTO> => {

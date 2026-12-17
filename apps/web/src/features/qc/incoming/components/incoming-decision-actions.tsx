@@ -1,27 +1,41 @@
-import { ShieldCheck } from "lucide-react";
+import { PackageCheck, ShieldCheck } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import type { PermissionKey } from "@/shared/permissions";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import type { DecisionRecovery } from "../use.incoming-decision-recovery";
+import type { DecisionRecovery, DecisionView } from "../use.incoming-decision-recovery";
 import { IncomingDecisionDialog } from "./incoming-decision-dialog";
+import { IncomingFinalDialog } from "./incoming-final-dialog";
 import { DecisionStatusNotice } from "./incoming-decision-status";
 
 /** The decision part of the Incoming page. The page owns its state, so it outlives the dialog (L472). */
 export type IncomingDecisionPart = {
   recovery: DecisionRecovery;
-  open: boolean;
-  show: (open: boolean) => void;
-  /** Both keys of "Keputusan Kualitas", and whether the user holds them. */
+  /** The open dialog: "Cek Kualitas" or "Keputusan Akhir". */
+  open: DecisionView | null;
+  show: (view: DecisionView | null) => void;
+  /** Both keys of the two dialogs, and whether the user holds them. */
   permissions: PermissionKey[];
   allowed: boolean;
 };
 
-/** `secondary`: another action of the page comes first, so this one is not the primary action (DS-B01). */
-export function IncomingDecisionButton({ secondary, onClick }: { secondary: boolean; onClick: () => void }) {
+const STEP = {
+  QUALITY: { label: "Cek Kualitas", icon: ShieldCheck },
+  FINAL: { label: "Keputusan Akhir", icon: PackageCheck },
+} as const;
+
+type IncomingDecisionButtonProps = {
+  step: DecisionView;
+  /** An earlier step of the lots comes first, so this one is not the primary action (DS-B01). */
+  secondary: boolean;
+  onClick: () => void;
+};
+
+export function IncomingDecisionButton({ step, secondary, onClick }: IncomingDecisionButtonProps) {
+  const { label, icon: Icon } = STEP[step];
   return (
     <Button type="button" size="sm" variant={secondary ? "outline" : "default"} onClick={onClick}>
-      <ShieldCheck className="mr-1.5 size-3.5" aria-hidden /> Keputusan Kualitas
+      <Icon className="mr-1.5 size-3.5" aria-hidden /> {label}
     </Button>
   );
 }
@@ -31,8 +45,9 @@ export function IncomingDecisionNotice({ decision: { recovery, open, show, permi
   const { command, reload } = recovery;
   if (!command.attempt?.replay || open) return null;
   const resend = () => {
-    show(true);
-    void command.resend().then((result) => { if (result.sent) show(false); }).catch(() => undefined);
+    // The kept attempt opens its own dialog, whatever the page asks for.
+    show("QUALITY");
+    void command.resend().then((result) => { if (result.sent) show(null); }).catch(() => undefined);
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -44,15 +59,17 @@ export function IncomingDecisionNotice({ decision: { recovery, open, show, permi
   );
 }
 
-/** `visible`: the page shows the detail. The dialog stays mounted, so a hidden detail does not end its attempt. */
+/** `visible`: the page shows the detail. The dialogs stay mounted, so a hidden detail does not end its attempt. */
 export function IncomingDecisionDialogs({ decision: { recovery, open, show, permissions, allowed }, incoming, visible }: {
   decision: IncomingDecisionPart;
   incoming: ResponseQCIncomingDTO;
   visible: boolean;
 }) {
+  const shown = visible && allowed ? open : null;
   return (
     <Can allOf={permissions}>
-      <IncomingDecisionDialog {...recovery} incoming={incoming} onOpenChange={show} open={open && visible && allowed} />
+      <IncomingDecisionDialog {...recovery} incoming={incoming} open={shown === "QUALITY"} onOpenChange={(next) => show(next ? "QUALITY" : null)} onFinal={() => show("FINAL")} />
+      <IncomingFinalDialog incoming={incoming} recovery={recovery} open={shown === "FINAL"} onClose={() => show(null)} />
     </Can>
   );
 }

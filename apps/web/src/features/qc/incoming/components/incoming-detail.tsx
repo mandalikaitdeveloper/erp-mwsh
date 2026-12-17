@@ -32,6 +32,7 @@ import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountButton, IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
 import { CountStatusNotice } from "./count-lot-dialog";
 import { isCountableLot } from "../incoming-count-forms";
+import { decidableLots, finalLots } from "../incoming-decision-forms";
 import { IncomingDecisionButton, IncomingDecisionDialogs, IncomingDecisionNotice, type IncomingDecisionPart } from "./incoming-decision-actions";
 import { DecisionStatusNotice } from "./incoming-decision-status";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
@@ -62,7 +63,8 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const items = incoming.items ?? [];
   const lots = items.flatMap((item) => item.lots);
   const uncounted = lots.filter(isCountableLot).length;
-  const ready = lots.filter((lot) => lot.hold_qty > 0 && lot.counted_at !== null).length;
+  const ready = decidableLots(incoming).length;
+  const released = finalLots(incoming).length;
   const [tab, setTab] = useState("inspection");
   // QC keys never grant Purchase category access: actions that touch the PO also need the category key (contract §5).
   const category = incoming.po.category;
@@ -81,7 +83,9 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const locked = count.uncertain || decisionUncertain || upload.uncertain || issue.uncertain;
   const otherThan = (own: boolean) => locked && !own;
   const canCount = received && uncounted > 0 && countAllowed;
-  const canDecide = decision.allowed && ((received && ready > 0) || Boolean(decision.recovery.command.attempt));
+  const attempted = decision.recovery.command.attempt?.payload.kind;
+  const canDecide = decision.allowed && ((received && ready > 0) || attempted === "CHECK");
+  const canFinish = decision.allowed && ((received && released > 0) || attempted === "FINAL");
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
   const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
   const attachmentWritable = incoming.status !== "CANCELLED";
@@ -101,13 +105,15 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
   let inspectionTitle = status.label;
-  if (canCount) inspectionTitle = "Cocokkan jumlah fisik per lot";
-  else if (canDecide) inspectionTitle = "Tentukan jumlah GOOD dan REJECT";
+  if (canCount) inspectionTitle = "Cek kuantitas tiap lot";
+  else if (canDecide) inspectionTitle = "Cek kualitas tiap lot";
+  else if (canFinish) inspectionTitle = "Simpan keputusan akhir dan kirim barang";
   else if (canReceive) inspectionTitle = "Terima barang sesuai surat jalan";
-  else if (received && uncounted > 0) inspectionTitle = "Menunggu penghitungan fisik";
-  else if (received && ready > 0) inspectionTitle = "Menunggu keputusan kualitas";
+  else if (received && uncounted > 0) inspectionTitle = "Menunggu cek kuantitas";
+  else if (received && ready > 0) inspectionTitle = "Menunggu cek kualitas";
+  else if (received && released > 0) inspectionTitle = "Menunggu keputusan akhir";
 
-  useAfterLastCount(count, incoming, () => { if (canDecide && dialog === null && correction === null) decision.show(true); });
+  useAfterLastCount(count, incoming, () => { if (canDecide && dialog === null && correction === null) decision.show("QUALITY"); });
 
   const openCorrection = (target: IncomingCorrectionTarget) => {
     if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });
@@ -124,7 +130,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
           actionLabel={receive.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void reload()} />
       )}
       <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
-      {canDecide && <IncomingDecisionNotice decision={decision} />}
+      {(canDecide || canFinish) && <IncomingDecisionNotice decision={decision} />}
       <BaUploadNotice />
       {issue.uncertain && dialog !== "issue" && <IssueCreateNotice create={issue} onOpen={() => setDialog("issue")} />}
       <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
@@ -191,8 +197,9 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
             <div aria-live="polite">
               <h2 className="font-semibold">{inspectionTitle}</h2>
               {received && <p className="text-sm text-muted-foreground">
-                {uncounted > 0 && `${uncounted} lot belum dihitung. `}
-                {ready > 0 && `${ready} lot siap dinilai. `}
+                {uncounted > 0 && `${uncounted} lot menunggu cek kuantitas. `}
+                {ready > 0 && `${ready} lot menunggu cek kualitas. `}
+                {released > 0 && `${released} lot menunggu keputusan akhir. `}
                 {incoming.summary.outstanding_loan_qty > 0 && "Masih ada pinjaman yang perlu diselesaikan."}
               </p>}
               {incoming.status === "AWAITING_RECEIPT" && !canReceive && (
@@ -206,9 +213,10 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
                 </Button>
               )}
               {canCount && <IncomingCountButton disabled={otherThan(count.uncertain)} onClick={() => count.open({ kind: "COUNT" })} />}
-              {canDecide && (
+              {(canDecide || canFinish) && (
                 <fieldset disabled={otherThan(decisionUncertain)} className="contents">
-                  <IncomingDecisionButton secondary={canCount} onClick={() => decision.show(true)} />
+                  {canDecide && <IncomingDecisionButton step="QUALITY" secondary={canCount} onClick={() => decision.show("QUALITY")} />}
+                  {canFinish && <IncomingDecisionButton step="FINAL" secondary={canCount || canDecide} onClick={() => decision.show("FINAL")} />}
                 </fieldset>
               )}
             </div>

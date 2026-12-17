@@ -12,7 +12,7 @@ import { LotDocumentsMenu } from "@/features/qc/incoming/components/lot-document
 import { errorAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
-import { incomingWith, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
+import { incomingWith, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { WithBaUpload } from "./ba-upload.render";
 import { DECIDE_GRANTS } from "./decision.render";
 
@@ -65,6 +65,22 @@ it("AC9 AC10 a RELEASE lot has its report and its labels", async () => {
   expect(items()).toEqual(["Unduh SPK", "Unduh Laporan Kualitas", "Cetak Label QC"]);
   fireEvent.click(screen.getByRole("menuitem", { name: "Cetak Label QC" }));
   expect(await screen.findByRole("dialog", { name: "Cetak Label QC" })).toBeTruthy();
+});
+
+it("final-decision BR6 a released count has its Laporan Kuantitas, and a corrected one has none", async () => {
+  show([], { lot: { counts: [wireCount("c-1", { reversed: true }), wireCount("c-2")] } });
+  openMenu();
+  expect(items()).toEqual(["Unduh SPK", "Unduh Laporan Kuantitas"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Unduh Laporan Kuantitas" }));
+  await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+  expect(await printMock.mock.calls[0]![0]()).toContain("Laporan Kuantitas");
+});
+
+const COUNT_GRANTS = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"];
+it.each([["with the count keys", COUNT_GRANTS, true], ["without qc:incoming:count", DECIDE_GRANTS, false]])("final-decision BR7 a count on HOLD has its BA, and the upload %s: %s", (_case, grants, uploads) => {
+  show([], { grants, lot: { counted_at: null, hold_qty: 0, counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001" })] } });
+  openMenu();
+  expect(items()).toEqual(["Unduh SPK", "Unduh BA Kuantitas BAK-202612-00001", ...(uploads ? ["Unggah BA Kuantitas"] : [])]);
 });
 
 it("BR10 the label dialog ends when the lot is no longer RELEASE", async () => {

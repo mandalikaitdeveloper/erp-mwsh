@@ -5,6 +5,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn(async () => ({ slug: "inc-1" })) }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", () => ({
     decide: vi.fn(async () => ({ slug: "inc-1" })),
+    decideFinal: vi.fn(async () => ({ slug: "inc-1" })),
     samplingPlans: vi.fn(async () => ({ standard: { slug: "kritis" }, lots: [] })),
 }));
 
@@ -15,7 +16,7 @@ import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import * as incomingDecisionService from "@/features/qc/incoming/incoming-decision.service";
 import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
-import type { DecisionCommand } from "@/features/qc/incoming/incoming-decision-forms";
+import type { CheckCommand, FinalCommand } from "@/features/qc/incoming/incoming-decision-forms";
 import { notificationAtom } from "@/shared/store";
 import { useIncomingDecide, useIncomingSamplingPlans } from "@/features/qc/incoming/use.incoming-decide";
 import { testUser } from "../../purchase/tracking/render-with-store";
@@ -99,14 +100,15 @@ describe("incoming sampling plan hook", () => {
 });
 
 const file = new File(["x"], "tutup.jpg", { type: "image/jpeg" });
-const decision: DecisionCommand = {
+const decision: CheckCommand = {
+    kind: "CHECK",
     lot_code: "LOT-0012",
     expected_version: 3,
-    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", good_qty: 100, reject_qty: 0, no_defects: true, sampling_plan_key: "a".repeat(64) }],
+    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, sampling_plan_key: "a".repeat(64) }],
     photos: [{ id: "photo-1", file }],
 };
 /** What the service gets for one command: the lot code stays out of the strict contract. */
-const sentFor = ({ lot_code: _lotCode, photos, ...payload }: DecisionCommand, idempotency_key: unknown) =>
+const sentFor = ({ kind: _kind, lot_code: _lotCode, photos, ...payload }: CheckCommand, idempotency_key: unknown) =>
     ["inc-1", { ...payload, idempotency_key }, photos.map((photo) => photo.file), expect.any(Function)];
 function mountDecide() {
     const { store, wrapper, client } = signedIn();
@@ -131,7 +133,7 @@ it.each([[422, "VALIDATION_ERROR"], [404, "NOT_FOUND"], [429, "RATE_LIMITED"]] a
 );
 it.each([
     ["first send", 409, "SAMPLING_PLAN_CHANGED"], ["resend", 409, "SAMPLING_PLAN_CHANGED"], ["resend", 409, "STALE_VERSION"],
-    ["resend", 422, "QC_HOLD_REQUIRED"], ["resend", 409, "QC_HOLD_BA_REQUIRED"],
+    ["resend", 409, "QC_RECHECK_LIMIT"], ["resend", 409, "QC_HOLD_BA_REQUIRED"],
 ] as const)("T24.2 on %s acknowledges %i %s and unlocks", async (phase, status, code) => {
     const { result } = mountDecide();
     if (phase === "resend") {
@@ -157,8 +159,36 @@ it("T24.2 successful replay refreshes the detail, lists and stock and reports a 
     expect(vi.mocked(incomingDecisionService.decide).mock.calls[1]).toEqual(sentFor(decision, key));
     expect(result.current.attempt).toBeNull();
     await waitFor(() => expect(result.current.saved).toBe("failed"));
-    expect(store.get(notificationAtom)).toEqual({ title: "Keputusan LOT-0012 tersimpan", message: "" });
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ...RM_STOCK_KEYS]));
+    expect(store.get(notificationAtom)).toEqual({ title: "Cek kualitas LOT-0012 tersimpan", message: "" });
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS]));
+});
+
+const final: FinalCommand = {
+    kind: "FINAL", lot_code: "LOT-0012",
+    body: { expected_version: 4, lot_slug: "lot-1", expected_lot_version: 3, samples: [{ purpose: "SAMPLING", recipient_name: "QC", qty: 10, purpose_detail: "Uji segel" }] },
+};
+it("a final decision shares the attempt of the page: a lost answer resends the same body and blocks a quality check (FS10)", async () => {
+    const { result, client, store } = mountDecide();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const send = vi.mocked(incomingDecisionService.decideFinal);
+    send.mockRejectedValueOnce(new TypeError("Lost"));
+    await act(() => expect(result.current.submit(final)).rejects.toThrow("Lost"));
+    await act(async () => { expect(await result.current.submit(decision)).toEqual({ sent: false, reason: "blocked" }); });
+    await act(async () => { expect(await result.current.resend()).toMatchObject({ sent: true }); });
+    expect(send.mock.calls).toEqual(Array(2).fill(["inc-1", { ...final.body, idempotency_key: expect.stringMatching(UUID) }, expect.any(Function)]));
+    expect(send.mock.calls[1]![1].idempotency_key).toBe(send.mock.calls[0]![1].idempotency_key);
+    expect(incomingDecisionService.decide).not.toHaveBeenCalled();
+    expect(store.get(notificationAtom)).toEqual({ title: "Keputusan akhir LOT-0012 tersimpan", message: "" });
+    // The goods left for Gudang RM with a new Penyerahan, so its lists are stale too.
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS]));
+});
+it.each(["WAREHOUSE_ARCHIVED", "QC_STATE_INVALID"])("a final decision that %s refuses after the replay check unlocks the page", async (code) => {
+    const { result } = mountDecide();
+    vi.mocked(incomingDecisionService.decideFinal).mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(new ApiClientError(409, "Changed", { code }));
+    await act(() => expect(result.current.submit(final)).rejects.toThrow("Lost"));
+    await act(() => expect(result.current.resend()).rejects.toThrow("Changed"));
+    act(() => { result.current.acknowledge(result.current.postReplayRejection!.key); });
+    expect(result.current.attempt).toBeNull();
 });
 it.each(["online", "queued offline"])("T24.3 identity changes before %s resend sends no request", async mode => {
     const { result, store, client } = mountDecide();
@@ -214,10 +244,10 @@ it("T24.3 closing and reopening the dialog exposes the same page-owned attempt",
     expect(incomingDecisionService.decide).toHaveBeenCalledTimes(1);
 });
 
-const chosen: DecisionCommand = {
+const chosen: CheckCommand = {
     ...decision,
     decision_items: [{
-        lot_slug: "lot-1", expected_lot_version: 2, result: "DECIDED", good_qty: 80, reject_qty: 0, no_defects: true, sampling_plan_key: "b".repeat(64),
+        lot_slug: "lot-1", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, sampling_plan_key: "b".repeat(64),
         sampling_standard_slug: "kritis", sampling_reason: "Bahan kritis",
     }],
 };
@@ -237,7 +267,7 @@ it("T16 FS10 another version choice after a confirmed refusal sends a new key; a
     send.mockRejectedValueOnce(changed).mockRejectedValueOnce(new TypeError("Lost"));
     await act(() => expect(result.current.submit(chosen)).rejects.toThrow("Changed"));
     act(() => expect(result.current.acknowledge(result.current.firstSendFailure!.key)).toBe(true));
-    const other: DecisionCommand = { ...chosen, decision_items: [{ ...chosen.decision_items[0], sampling_standard_slug: "umum", sampling_plan_key: "c".repeat(64) }] };
+    const other: CheckCommand = { ...chosen, decision_items: [{ ...chosen.decision_items[0], sampling_standard_slug: "umum", sampling_plan_key: "c".repeat(64) }] };
     await act(() => expect(result.current.submit(other)).rejects.toThrow("Lost"));
     const [first, second] = send.mock.calls.map(([, body]) => body.idempotency_key);
     expect(second).toMatch(UUID);
@@ -251,7 +281,7 @@ it("FS10 another photo starts a new key; the same photo keeps it", async () => {
     const send = vi.mocked(incomingDecisionService.decide);
     const storage = new ApiClientError(502, "Storage operation failed", { code: "STORAGE_ERROR" });
     send.mockRejectedValue(storage);
-    const submit = async (command: DecisionCommand) => {
+    const submit = async (command: CheckCommand) => {
         await act(() => expect(result.current.submit(command)).rejects.toBe(storage));
         act(() => { result.current.acknowledge(result.current.firstSendFailure!.key); });
     };

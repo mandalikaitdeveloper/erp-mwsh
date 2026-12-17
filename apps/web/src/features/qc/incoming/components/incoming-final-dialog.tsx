@@ -1,0 +1,191 @@
+import { useEffect, useRef, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { PackageCheck } from "lucide-react";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { InputForm } from "@/components/ui/form/input";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { apiErrorCode } from "@/lib/api";
+import { PERMISSIONS } from "@/shared/permissions";
+import { QCFormError } from "../../components/qc-ui";
+import { showQCApiError } from "../../qc-form";
+import { qty } from "../../qc-format";
+import { useQCRefusal } from "../../use.qc-command";
+import { useQCDraft } from "../../use.qc-draft";
+import { finalLots, type DecisionLotRow } from "../incoming-decision-forms";
+import { terminalIncomingError } from "../incoming-errors";
+import { blankFinalValues, finalFormSchema, finalPathMapper, finalSummary, parseFinalDraft, toFinalContent, type FinalFormValues } from "../incoming-final-form.schema";
+import type { DecisionRecovery } from "../use.incoming-decision-recovery";
+import { useLotDialogGuard } from "../use.lot-dialog-guard";
+import { useReturnFocusToPage } from "../use.return-focus";
+import { CountDoneDialog } from "./count-done-dialog";
+import { FinalSamples } from "./final-samples";
+import { DecisionStatusNotice } from "./incoming-decision-status";
+import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
+import { LotDiscardDialog } from "./lot-discard-dialog";
+import { LotDraftNotice } from "./lot-draft-notice";
+import { sectionTitle, touchField } from "./lot-fields";
+
+const NOTES_MAX = 2000;
+
+type IncomingFinalDialogProps = { incoming: ResponseQCIncomingDTO; recovery: DecisionRecovery; onClose: () => void };
+/** The entries of the last sent save: a reopened dialog shows them while its answer is unknown (DS-M07). */
+type SentFinal = { row: DecisionLotRow; values: FinalFormValues };
+
+/** "Keputusan Akhir": the lots that the quality check released, one per view (final-decision ui.md). Mount it at the page root. */
+export function IncomingFinalDialog({ open, ...props }: IncomingFinalDialogProps & { open: boolean }) {
+  const [sent, setSent] = useState<SentFinal | null>(null);
+  if (!open) return null;
+  return <OpenFinalDialog {...props} sent={props.recovery.command.attempt ? sent : null} onSend={setSent} />;
+}
+
+type OpenFinalDialogProps = IncomingFinalDialogProps & { sent: SentFinal | null; onSend: (sent: SentFinal) => void };
+
+function OpenFinalDialog({ incoming, recovery, sent, onSend, onClose }: OpenFinalDialogProps) {
+  const returnFocus = useReturnFocusToPage(true);
+  const rows = finalLots(incoming);
+  const [slug, setSlug] = useState(() => sent?.row.lot.slug ?? rows[0]?.lot.slug);
+  // A saved lot leaves the list at once, and the next one waits for the fresh Incoming, because each save changes its version.
+  const [saved, setSaved] = useState<{ slug: string; version: number } | null>(null);
+  const waiting = saved !== null && (recovery.saved !== null || incoming.version < saved.version);
+  const open = rows.filter(({ lot }) => lot.slug !== saved?.slug);
+  // An unknown save keeps its lot, also when the Incoming already shows it as decided.
+  const uncertainRow = recovery.command.attempt?.replay ? rows.find(({ lot }) => lot.slug === sent?.row.lot.slug) ?? sent?.row : undefined;
+  const row = uncertainRow ?? open.find(({ lot }) => lot.slug === slug) ?? open[0];
+
+  // The page shows "Muat Ulang" for a saved lot whose fresh data failed to load.
+  const failed = saved !== null && recovery.saved === "failed";
+  useEffect(() => { if (failed) onClose(); }, [failed]);
+
+  if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." onClose={onClose} onCloseAutoFocus={returnFocus} />;
+  const place = open.findIndex(({ lot }) => lot.slug === row.lot.slug);
+  const next = [...open.slice(place + 1), ...open.slice(0, Math.max(place, 0))][0];
+  return (
+    <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={uncertainRow ? [uncertainRow] : open} row={row} sent={sent} onSend={onSend} onClose={onClose}
+      onLotChange={setSlug} hasNext={next !== undefined} waiting={waiting}
+      onSaved={(version) => {
+        if (!next) return onClose();
+        setSaved({ slug: row.lot.slug, version });
+        setSlug(next.lot.slug);
+      }} />
+  );
+}
+
+type FinalLotDialogProps = OpenFinalDialogProps & {
+  rows: readonly DecisionLotRow[];
+  row: DecisionLotRow;
+  onLotChange: (slug: string) => void;
+  hasNext: boolean;
+  waiting: boolean;
+  /** `version`: the Incoming after the save. */
+  onSaved: (version: number) => void;
+};
+
+function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, hasNext, waiting, onSaved }: FinalLotDialogProps) {
+  const { item, lot } = row;
+  const uom = item.rm.uom;
+  const { command } = recovery;
+  const busy = command.isSaving;
+  const uncertain = command.attempt?.replay ?? false;
+  const { has } = usePermissions();
+  // Each sample is a Goods Issue, so it needs the key of that screen too (final-decision BR16).
+  const canSample = has(PERMISSIONS.qc.issueWrite);
+  const goOn = useRef(false);
+  const body = useRef<HTMLDivElement>(null);
+  const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
+  const values = form.watch();
+  const { isDirty, errors } = form.formState;
+  const draft = useQCDraft<FinalFormValues>({
+    form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain || waiting, parse: parseFinalDraft,
+    onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
+  });
+  const guard = useLotDialogGuard({ dirty: isDirty && !draft.kept, uncertain, busy, onClose });
+  useEffect(() => {
+    if (sent) form.reset(sent.values, { keepDefaultValues: true });
+  }, []);
+
+  // The error text needs one render before its field can be found (DS-O04).
+  const focusFirstError = () => {
+    setTimeout(() => (body.current?.querySelector<HTMLElement>("[aria-invalid=true]") ?? body.current?.querySelector<HTMLElement>("[data-form-error]"))?.focus(), 0);
+  };
+  useQCRefusal({ command }, (error) => {
+    if (terminalIncomingError(error)) {
+      onClose();
+      void recovery.reload();
+      return;
+    }
+    if (apiErrorCode(error) === "STALE_VERSION") form.setError("root", { type: "server", message: "Data Incoming berubah. Periksa lagi isian Anda." });
+    else showQCApiError(error, form.setError, finalPathMapper(form.getValues(), canSample));
+    if (error.status === 409) void recovery.onRefused();
+    focusFirstError();
+  });
+
+  const finish = (version: number) => {
+    draft.clear();
+    if (goOn.current) onSaved(version);
+    else onClose();
+  };
+  const save = (next: boolean) => form.handleSubmit(async (entered) => {
+    if (busy || uncertain || waiting) return;
+    goOn.current = next;
+    onSend({ row, values: entered });
+    try {
+      const result = await command.submit({ kind: "FINAL", lot_code: lot.lot_code, body: {
+        expected_version: incoming.version, lot_slug: lot.slug, expected_lot_version: lot.version, ...toFinalContent(entered, canSample),
+      } });
+      if (result.sent) finish(result.response.version);
+    } catch {
+      // The outcome layer keeps the answer: useQCRefusal shows a refusal, and the notice shows an unknown result.
+    }
+  }, focusFirstError);
+  const resend = () => {
+    command.resend().then((result) => { if (result.sent) finish(result.response.version); }).catch(() => undefined);
+  };
+
+  const summary = finalSummary(values, row, canSample);
+  const destination = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
+  // A lot of the direct flow is at its destination already.
+  const moves = lot.stock_place === "QC_WAREHOUSE" && summary.total_good_qty > 0;
+  const cards: [string, number][] = [["Good", summary.good_qty], ["Reject kuantitas", summary.reject_quantity_qty], ["Reject kualitas", summary.reject_quality_qty]];
+  return (
+    <>
+      <LotDialogFrame
+        icon={PackageCheck} title="Keputusan Akhir" description="Isi barang yang diambil, lalu simpan. Sisanya langsung dikirim ke gudang tujuan."
+        lots={rows.map((entry) => ({ slug: entry.lot.slug, label: `${entry.lot.lot_code} · ${entry.item.rm.name}` }))} lot={lot.slug}
+        onLotChange={(slug) => guard.requestLot(() => onLotChange(slug))}
+        fact={<>Jumlah diterima <strong>{qty(lot.received_qty, uom)}</strong></>}
+        onClose={guard.requestClose} methods={form} onSubmit={save(hasNext)} locked={busy || uncertain} loading={waiting}
+        notice={<>
+          {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
+          {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues()); }} />}
+        </>}
+        summary={!waiting && `Total Good ${qty(summary.total_good_qty, uom)} · Total Reject ${qty(summary.total_reject_qty, uom)}`}
+        actions={<LotSaveActions saveLabel="Simpan & Transfer" onSaveStay={hasNext ? () => void save(false)() : undefined} busy={busy} waiting={waiting}
+          uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept} />}
+      >
+        <div ref={body} className="flex flex-col gap-4">
+          <section aria-label="Hasil pemeriksaan" className="rounded-md border border-border bg-muted/40 p-4">
+            <h3 className={sectionTitle}>Hasil pemeriksaan</h3>
+            <dl className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {cards.map(([label, value]) => (
+                <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-lg font-bold tabular-nums">{qty(value, uom)}</dd></div>
+              ))}
+            </dl>
+          </section>
+          {canSample && <FinalSamples form={form} uom={uom} />}
+          <div className="text-sm">
+            <p>Total Good = Good − pengambilan. Total Reject = reject kuantitas + reject kualitas + pengambilan.</p>
+            <p className="mt-1 font-semibold">
+              {moves ? destination ? `${qty(summary.total_good_qty, uom)} dikirim ke ${destination.name}` : "Lot ini belum punya gudang tujuan, jadi barang tetap di gudang QC."
+                : summary.total_good_qty > 0 ? `Barang sudah berada di ${destination?.name ?? "gudang tujuan"}` : "Tidak ada barang yang dikirim"}
+            </p>
+          </div>
+          <InputForm name="notes" control={form.control} label="Catatan (opsional)" maxLength={NOTES_MAX} autoComplete="off" className={touchField} />
+          {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
+        </div>
+      </LotDialogFrame>
+      <LotDiscardDialog {...guard.discard} />
+      <LotDiscardDialog {...guard.leave} />
+    </>
+  );
+}

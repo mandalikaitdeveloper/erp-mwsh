@@ -15,6 +15,7 @@ const OWNER_KEYS: Record<QCAttachmentOwnerTypeDTO, (slug: string) => QueryKey[]>
   ISSUE: (slug) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug)],
   // The slug names the HOLD, and its Incoming is not known here.
   DECISION: () => [qcIncomingKeys.lists(), qcIncomingKeys.details(), qcPenyerahanKeys.lots()],
+  COUNT: () => [qcIncomingKeys.lists(), qcIncomingKeys.details()],
 };
 
 // The hook arguments (ownerType, ownerSlug) set the request path. The hook owns idempotency_key

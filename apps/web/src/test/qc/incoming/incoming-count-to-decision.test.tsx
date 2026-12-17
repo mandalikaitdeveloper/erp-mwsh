@@ -46,7 +46,7 @@ async function openCount(keys: string[], start = before) {
   const decide = vi.spyOn(decisionService, "decide");
   stops.push(watchIncomingScope(client, store), () => client.clear());
   render(<Provider store={store}><QueryClientProvider client={client}><IncomingDetailPage slug="inc-1" /></QueryClientProvider></Provider>);
-  fireEvent.click(await screen.findByRole("button", { name: "Hitung Kuantitas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cek Kuantitas" }));
   return { read, count, decide };
 }
 /** 6 box @ 10 with 4 opened boxes: exactly the received 60. */
@@ -59,27 +59,27 @@ const enterCount = () => {
 beforeEach(() => { vi.restoreAllMocks(); });
 afterEach(() => { stops.splice(0).forEach((stop) => stop()); });
 
-describe("From Hitung Kuantitas to Keputusan Kualitas (AC41, BR35)", () => {
+describe("From Cek Kuantitas to Cek Kualitas (AC41, BR35)", () => {
   it("opens the decision of the counted lot after the last count", async () => {
     const { read, count } = await openCount([...COUNT_KEYS, "qc:incoming:decide"]);
     enterCount();
     read.mockResolvedValue(after);
-    click("Simpan Hitung");
+    click("Simpan");
 
-    const dialog = await screen.findByRole("dialog", { name: "Keputusan Kualitas" });
-    expect(within(dialog).getByText(/^Belum diputuskan 60/)).toBeDefined();
+    const dialog = await screen.findByRole("dialog", { name: "Cek Kualitas" });
+    expect(within(dialog).getByText(/^Cek ke-1 · Hasil hitung 60/)).toBeDefined();
     expect(count).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("dialog", { name: "Hitung Kuantitas" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Cek Kuantitas" })).toBeNull();
   });
 
   it("stays on the detail without the decide key", async () => {
     const { read, count } = await openCount(COUNT_KEYS);
     enterCount();
     read.mockResolvedValue(after);
-    click("Simpan Hitung");
+    click("Simpan");
 
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
-    await screen.findByText("Menunggu keputusan kualitas");
+    await screen.findByText("Menunggu cek kualitas");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -91,22 +91,22 @@ describe("From Hitung Kuantitas to Keputusan Kualitas (AC41, BR35)", () => {
     click("Simpan");
 
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
-    await screen.findByText(/1 lot belum dihitung/);
+    await screen.findByText(/1 lot menunggu cek kuantitas/);
     await act(async () => undefined);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
   });
 
   it("keeps the saved count when the decision is refused", async () => {
     const { read, count, decide } = await openCount([...COUNT_KEYS, "qc:incoming:decide"]);
     enterCount();
     read.mockResolvedValue(after);
-    click("Simpan Hitung");
-    await screen.findByRole("dialog", { name: "Keputusan Kualitas" });
+    click("Simpan");
+    await screen.findByRole("dialog", { name: "Cek Kualitas" });
 
     decide.mockRejectedValueOnce(new ApiClientError(409, "Status lot berubah", { code: "QC_STATE_INVALID" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Tidak ada cacat" }));
-    click("Simpan Keputusan");
+    fireEvent.change(screen.getByRole("textbox", { name: /^Total Reject/ }), { target: { value: "0" } });
+    click("Simpan");
 
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(dialogText()).toContain("Status lot berubah"));
@@ -118,13 +118,13 @@ describe("From Hitung Kuantitas to Keputusan Kualitas (AC41, BR35)", () => {
     const { read } = await openCount([...COUNT_KEYS, "qc:incoming:decide"]);
     enterCount();
     read.mockRejectedValue(new ApiClientError(503, "Unavailable"));
-    click("Simpan Hitung");
+    click("Simpan");
 
     expect(await screen.findByText("Hitungan tersimpan. Data terbaru gagal dimuat.")).toBeDefined();
     expect(screen.queryByRole("dialog")).toBeNull();
     read.mockResolvedValue(after);
     fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
-    await screen.findByText("Tentukan jumlah GOOD dan REJECT");
+    await screen.findByText("Cek kualitas tiap lot");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
@@ -134,8 +134,8 @@ describe("An unknown count result holds the other writes of the page (ui.md → 
     const { count } = await openCount([...COUNT_KEYS, "qc:incoming:create"]);
     count.mockRejectedValueOnce(new TypeError("Lost"));
     enterCount();
-    click("Simpan Hitung");
-    const dialog = within(await screen.findByRole("dialog", { name: "Hitung Kuantitas" }));
+    click("Simpan");
+    const dialog = within(await screen.findByRole("dialog", { name: "Cek Kuantitas" }));
     await dialog.findByText("Status penyimpanan belum pasti");
     fireEvent.click(dialog.getAllByRole("button", { name: "Tutup" })[0]!);
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" })).getByRole("button", { name: "Tutup" }));

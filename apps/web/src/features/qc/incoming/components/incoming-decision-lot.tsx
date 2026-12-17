@@ -1,47 +1,42 @@
-import { useId, type ReactNode } from "react";
-import { Controller, type UseFormReturn } from "react-hook-form";
-import { entryRecommendation, isHoldRequired, sumDefects } from "@erp/shared/qc/incoming/decision-calculation";
-import { CheckboxForm } from "@/components/ui/form/checkbox";
+import type { UseFormReturn } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { formatNumber, formatQuantity } from "@/lib/utils";
+import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import { samplingPlanReason } from "../../components/qc-labels";
-import { round2 } from "../../qc-form";
+import { qty } from "../../qc-format";
 import {
-  asksDeviationReason, correctedFirstDecision, decisionEntry, entryResult, readQuantity, sampleDefects, shownQuantities, showsSorting,
+  asksDeviationReason, blankDefectLine, checkedGood, correctedFirstDecision, defectSum, entryResult, readQuantity, rejectsLot, rejectsWholeLot, shownRecommendation, showsDefects,
   type DecisionContext, type DecisionFormValues, type IncomingLot,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
 import type { IncomingDecisionForm } from "../use.incoming-decision-form";
-import { DecisionDefectLines, sectionTitle, StoredDefectLines, touchField } from "./decision-defect-lines";
+import { DecisionDefectLines, StoredDefectLines } from "./decision-defect-lines";
 import { DecisionRecommendation } from "./decision-recommendation";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
+import { touchField } from "./lot-fields";
+import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
 
 const REASON_MAX = 500;
 const NOTES_MAX = 2000;
-const SECTION_ERROR = "no_defects-message";
 
-type Form = UseFormReturn<DecisionFormValues>;
+type DecisionPlanLineProps = { plan: IncomingDecisionForm["plan"]; context: DecisionContext; isDefault: boolean; changed: boolean; loading: boolean };
 
-type DecisionPlanLineProps = { plan: IncomingDecisionForm["plan"]; isDefault: boolean; changed: boolean; loading: boolean };
-
-/** The plan of the shown lot (BR36, BR42), or that it has none. */
-export function DecisionPlanLine({ plan, isDefault, changed, loading }: DecisionPlanLineProps) {
+/** How many units QC checks and where they come from (final-decision BR8), or that the lot has no plan (BR42). */
+export function DecisionPlanLine({ plan, context, isDefault, changed, loading }: DecisionPlanLineProps) {
   if (loading) return <p role="status" className="text-sm text-muted-foreground">Memuat rencana sampling...</p>;
   if (!plan) return null;
+  const boxes = context.opened_boxes;
   return (
     <div className="flex flex-col gap-0.5 text-sm">
       {plan.state === "APPLICABLE" ? (
         <>
           <p className="tabular-nums">
-            Periksa {formatNumber(plan.sample_size)} unit · Terima sampai {formatNumber(plan.ac)} cacat (Ac) · Tolak mulai {formatNumber(plan.re)} cacat (Re)
+            Periksa <strong>{qty(plan.sample_size, context.uom)}</strong>{boxes !== null && ` dari ${formatNumber(boxes)} box yang dibuka`} · Terima sampai {formatNumber(plan.ac)} (Ac) · Tolak mulai {formatNumber(plan.re)} (Re)
           </p>
           <p className="text-xs text-muted-foreground">Standar sampling: {samplingVersionName(plan.standard)}{isDefault && " (Default)"}</p>
         </>
       ) : (
         <>
-          <p>Lot ini tidak memakai rencana sampling.</p>
+          <p>Lot ini tidak memakai rencana sampling.{boxes !== null && ` Periksa dari ${formatNumber(boxes)} box yang dibuka.`}</p>
           <p className="text-xs text-muted-foreground">{samplingPlanReason(plan)}</p>
         </>
       )}
@@ -50,141 +45,97 @@ export function DecisionPlanLine({ plan, isDefault, changed, loading }: Decision
   );
 }
 
+const CHECK_HINT: Record<DecisionFormValues["result"], string> = {
+  "": "Ada reject. Pilih kelanjutan lot ini.",
+  RECHECK: "Pemeriksaan ini tersimpan di riwayat, lalu lot diperiksa lagi.",
+  RELEASED: "Lot lanjut ke Keputusan Akhir dan Laporan Kualitas.",
+  HOLD: "Lot ditahan dengan Berita Acara. Lot dilanjutkan sesudah BA bertanda tangan diunggah.",
+  REJECT_LOT: "",
+};
+const HOLD_HINT: Record<DecisionFormValues["result"], string> = {
+  "": "", RECHECK: "", HOLD: "",
+  RELEASED: "Isi total reject hasil sortir. Isi 0 bila tidak ada tambahan reject.",
+  REJECT_LOT: "Semua barang yang belum diputuskan menjadi REJECT. Tidak ada yang dikirim ke gudang tujuan.",
+};
+const REASON_LABEL = { RECHECK: "Alasan", RELEASED: "Alasan release di atas batas", HOLD: "Alasan menahan lot", REJECT_LOT: "Alasan menolak lot" } as const;
+
 type DecisionLotFormProps = {
-  form: Form;
+  form: UseFormReturn<DecisionFormValues>;
   values: DecisionFormValues;
   context: DecisionContext;
   lot: IncomingLot;
   onPreparing: (change: 1 | -1) => void;
   onOpenPhoto: (photo: ShownDefectPhoto) => void;
-  /** "Permintaan Sampel": it shows only for a decision with GOOD and REJECT. */
-  samples?: ReactNode;
 };
 
-/** The entries of one lot: the cacat, the recommendation, the result, and GOOD and REJECT (ui.md → Keputusan Kualitas dialog). */
-export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpenPhoto, samples }: DecisionLotFormProps) {
+/** The entries of one quality check: Total Reject, its lines, and what QC does with the lot (final-decision ui.md → Cek Kualitas). */
+export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpenPhoto }: DecisionLotFormProps) {
   const { stage, first } = context;
   const whole = context.lot.plan !== null;
+  const held = stage === "HOLD";
   const result = entryResult(values, context);
-  const sampled = sampleDefects(values, context);
-  const quantities = shownQuantities(values, context);
-  const sectionError = form.formState.errors.no_defects?.message;
-  const sampleTitle = whole ? "Cacat sampel" : "Cacat";
-  // Without a line or the tick the numbers say nothing yet.
-  const known = stage !== "FIRST" || values.no_defects || sampled.some((defect) => defect.defect_qty > 0);
-  const defectQty = stage === "FIRST" ? sumDefects(sampled) : first?.sample_defect_qty ?? 0;
+  const asksTotal = !held || values.result === "RELEASED";
+  const rejected = readQuantity(values.total_reject_qty);
+  const sum = defectSum(values, context);
+  const good = checkedGood(values, context);
+  const outcome = (
+    <LotOutcomeField form={form} name="result" title="Kelanjutan lot" hint={(held ? HOLD_HINT : CHECK_HINT)[values.result]}
+      options={held
+        ? [{ value: "RELEASED", label: "Release" }, { value: "REJECT_LOT", label: rejectsWholeLot(context) ? "Tolak seluruh lot" : "Tolak sisa lot" }]
+        : checkOutcomes(context.rechecks_left)} />
+  );
   return (
     <>
-      {stage === "FIRST" && (
-        <DecisionDefectLines form={form} name="defects" title={sampleTitle} addLabel="Tambah Cacat" whole={whole} canAdd={!values.no_defects}
-          errorId={sectionError && values.defects.length > 0 ? SECTION_ERROR : undefined} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto}
+      {stage === "LATER" && (
+        <StoredDefectLines title={whole ? "Reject sampel" : "Reject"} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE")}
+          uom={whole ? null : context.uom} onOpenPhoto={onOpenPhoto} />
+      )}
+      {held && outcome}
+      {asksTotal && (
+        <div className="grid grid-cols-2 items-start gap-3">
+          <InputForm name="total_reject_qty" control={form.control} label={stage === "FIRST" ? "Total Reject" : "Total Reject Hasil Sortir"} required
+            inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField}
+            suffix={context.uom && <span className="text-xs text-muted-foreground">{context.uom}</span>}
+            onChange={(event) => {
+              // The first line opens by itself (final-decision BR10).
+              if (readQuantity(event.target.value) > 0 && form.getValues("defects").length === 0) form.setValue("defects", [blankDefectLine()]);
+            }} />
+          <div className="space-y-1.5">
+            <p id="checked-good" className="text-[10px] font-extrabold uppercase text-muted-foreground">Good</p>
+            <output aria-labelledby="checked-good" htmlFor="total_reject_qty" className="flex h-9 items-center text-sm font-semibold tabular-nums max-sm:h-11">
+              {good === null ? "—" : qty(good, context.uom)}
+            </output>
+          </div>
+        </div>
+      )}
+      {showsDefects(values, context) && (
+        <DecisionDefectLines form={form} whole={whole} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto}
           hint={<>
-            Satu unit dicatat satu kali. Bila ada dua cacat, tulis keduanya di alasan.
-            {correctedFirstDecision(lot) && <span className="block font-semibold text-foreground">Diisi dari keputusan yang dikoreksi. Periksa lagi.</span>}
+            Satu pcs dicatat satu kali. Jumlah semua baris harus sama dengan total reject.
+            {correctedFirstDecision(lot) && <span className="block font-semibold text-foreground">Diisi dari pemeriksaan yang dikoreksi. Periksa lagi.</span>}
           </>}>
-          {/* D9: the tick and a line never show together. */}
-          {values.defects.length === 0 ? <CheckboxForm name="no_defects" control={form.control} label="Tidak ada cacat" error={form.formState.errors.no_defects} />
-            : sectionError && <p id={SECTION_ERROR} role="alert" className="text-xs text-destructive">{sectionError}</p>}
+          {/* The region stays mounted, so a screen reader hears each change. */}
+          <p aria-live="polite" className={cn("text-sm font-semibold tabular-nums", sum?.matches === false && "text-destructive")}>
+            {sum?.text}{sum?.matches === false && ". Samakan dulu untuk menyimpan."}
+          </p>
         </DecisionDefectLines>
       )}
-      {stage === "LATER" && <StoredDefectLines title={sampleTitle} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE")} uom={whole ? null : context.uom} onOpenPhoto={onOpenPhoto} />}
-      {stage !== "HOLD" && <DecisionRecommendation recommendation={known ? entryRecommendation(context.lot, sampled) : null} defectQty={defectQty} plan={context.lot.plan} />}
-      {stage !== "HOLD" && <ResultField form={form} forced={isHoldRequired(context.lot, sampled)} />}
-      {result === "HOLD" ? <DeviationReason form={form} show={asksDeviationReason(values, context)} label="Alasan Menahan Lot" /> : (
-        <>
-          <SortingLines form={form} values={values} context={context} whole={whole} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto} />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <QuantityField form={form} name="good_qty" label="GOOD" touched="good_touched" shown={quantities.good_qty} uom={context.uom} />
-            <QuantityField form={form} name="reject_qty" label="REJECT" touched="reject_touched" shown={quantities.reject_qty} uom={context.uom} />
-          </div>
-          <DeviationReason form={form} show={asksDeviationReason(values, context)} label="Alasan Berbeda dari Rekomendasi" />
-        </>
+      {!held && <DecisionRecommendation recommendation={shownRecommendation(values, context)} plan={context.lot.plan}
+        defectQty={stage === "FIRST" ? rejected : first?.sample_defect_qty ?? 0} />}
+      {!held && rejected > 0 && outcome}
+      {asksDeviationReason(values, context) && result && (
+        <InputForm name="deviation_reason" control={form.control} label={REASON_LABEL[result]} required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
       )}
-      <InputForm name="notes" control={form.control} label="Catatan (opsional)" maxLength={NOTES_MAX} autoComplete="off" className={touchField} />
-      {result === "DECIDED" && samples}
+      {(!held || values.result !== "") && (
+        <InputForm name="notes" control={form.control} label="Catatan (opsional)" maxLength={NOTES_MAX} autoComplete="off" className={touchField} />
+      )}
     </>
   );
 }
 
-type ResultFieldProps = { form: Form; forced: boolean };
-
-function ResultField({ form, forced }: ResultFieldProps) {
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-2">
-      <p id={id} className={sectionTitle}>Hasil pemeriksaan</p>
-      {forced ? <p className="text-sm font-semibold text-destructive">Tahan lot (HOLD)</p> : (
-        <Controller control={form.control} name="result" render={({ field }) => (
-          <RadioGroup aria-labelledby={id} value={field.value} onValueChange={field.onChange} className="flex flex-wrap gap-x-6 gap-y-2">
-            <RadioChoice id={`${id}-decided`} value="DECIDED" label="Terima" />
-            <RadioChoice id={`${id}-hold`} value="HOLD" label="Tahan lot (HOLD)" />
-          </RadioGroup>
-        )} />
-      )}
-    </div>
-  );
-}
-
-type RadioChoiceProps = { id: string; value: string; label: string; disabled?: boolean; describedBy?: string; invalid?: boolean };
-
-export function RadioChoice({ id, value, label, disabled, describedBy, invalid }: RadioChoiceProps) {
-  return (
-    <div className="flex items-center gap-2 max-sm:min-h-11">
-      <RadioGroupItem id={id} value={value} disabled={disabled} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
-      <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
-    </div>
-  );
-}
-
-type DeviationReasonProps = { form: Form; show: boolean; label: string };
-
-/** The text stays in the form while the field is hidden, so it shows again with the rule (ui.md → Forms). */
-function DeviationReason({ form, show, label }: DeviationReasonProps) {
-  return show ? <InputForm name="deviation_reason" control={form.control} label={label} required maxLength={REASON_MAX} autoComplete="off" className={touchField} /> : null;
-}
-
-type SortingLinesProps = Omit<DecisionLotFormProps, "lot" | "samples"> & { whole: boolean };
-
-function SortingLines({ form, values, context, whole, onPreparing, onOpenPhoto }: SortingLinesProps) {
-  // An open HOLD shows the lines only for its action; another decision can always add them (BR47).
-  if (context.stage === "HOLD" && !showsSorting(values, context)) return null;
-  return (
-    <DecisionDefectLines form={form} name="sorting" title="Cacat sortir" addLabel="Tambah Cacat Sortir" whole={whole} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto}
-      hint="Catat cacat di luar sampel. Cacat ini tidak mengubah rekomendasi." />
-  );
-}
-
-type QuantityFieldProps = {
-  form: Form;
-  name: "good_qty" | "reject_qty";
-  label: string;
-  touched: "good_touched" | "reject_touched";
-  /** What QC typed, else what the form calculates (BR38). */
-  shown: string;
-  uom: string | null;
-};
-
-function QuantityField({ form, name, label, touched, shown, uom }: QuantityFieldProps) {
-  return (
-    <InputForm name={name} shownValue={shown} control={form.control} label={label} inputMode="decimal" autoComplete="off" className={touchField}
-      suffix={uom && <span className="text-xs text-muted-foreground">{uom}</span>} onChange={() => form.setValue(touched, true)} />
-  );
-}
-
-/** GOOD without the samples of this save (BR55). */
-const sampledRest = (values: DecisionFormValues, good: number): number =>
-  round2(values.samples.reduce((rest, sample) => rest - readQuantity(sample.qty), good));
-
-/** The result of the entries in the footer (D7): Jumlah cacat, what stays undecided, and what QC can hand over. */
+/** The result of the entries in the footer (D7). */
 export function decisionSummary(values: DecisionFormValues, context: DecisionContext): string {
-  const entry = decisionEntry(values, context);
-  const shown = shownQuantities(values, context);
-  const left = round2(context.lot.undecided_qty - (entry.good_qty ?? 0) - (entry.reject_qty ?? 0));
-  const parts = [`Belum diputuskan ${formatQuantity(left)}`];
-  if (context.stage === "FIRST") {
-    const { plan } = context.lot;
-    parts.unshift(`Jumlah cacat ${formatQuantity(sumDefects(sampleDefects(values, context)))}${plan ? ` dari ${formatNumber(plan.sample_size)}` : ""}`);
-  }
-  if (entry.result === "DECIDED" && values.samples.length > 0 && shown.good_qty) parts.push(`Dapat diserahkan ${formatQuantity(sampledRest(values, entry.good_qty ?? 0))}`);
-  return parts.join(" · ");
+  if (rejectsLot(values, context)) return `REJECT ${qty(context.lot.undecided_qty, context.uom)}`;
+  const good = checkedGood(values, context);
+  return good === null ? "Good — · Reject —" : `Good ${formatQuantity(good)} · Reject ${qty(readQuantity(values.total_reject_qty), context.uom)}`;
 }

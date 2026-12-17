@@ -11,35 +11,25 @@ import { copyDefectPhoto, DEFECT_PHOTO_UNREADABLE } from "../defect-photo-copy";
 import { blankDefectLine, type DecisionFormValues, type DefectPhoto } from "../incoming-decision-forms";
 import { defectPhotoTitle } from "../../components/defect-photo-dialog";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
+import { sectionTitle, touchField } from "./lot-fields";
 
 const REASON_MAX = 500;
-const TOO_MANY_PHOTOS = `Paling banyak ${QC_DECISION_MAX_PHOTOS_PER_DEFECT} foto per cacat.`;
+const TOO_MANY_PHOTOS = `Paling banyak ${QC_DECISION_MAX_PHOTOS_PER_DEFECT} foto per baris.`;
 const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
-/** 44 px targets and 16 px text on a phone (ui.md → Accessibility). */
-export const touchField = "max-sm:h-11 max-sm:text-base";
-export const sectionTitle = "text-xs font-bold text-foreground";
 
-export type DefectLinesProps = {
+type DefectLinesProps = {
   form: UseFormReturn<DecisionFormValues>;
-  /** "defects": the cacat sampel. "sorting": the cacat sortir. */
-  name: "defects" | "sorting";
-  title: string;
   hint?: ReactNode;
-  addLabel: string;
   /** A lot with a plan counts whole units (BR45). */
   whole: boolean;
-  /** D9: the tick "Tidak ada cacat" leaves no place for a line. */
-  canAdd?: boolean;
-  /** The message of the whole section while a line exists. It is linked with the add button. */
-  errorId?: string;
   onPreparing: (change: 1 | -1) => void;
   onOpenPhoto: (photo: ShownDefectPhoto) => void;
   children?: ReactNode;
 };
 
-/** The baris cacat of one source: a number, a reason, and 1–5 photos per line (BR45, BR47). */
-export function DecisionDefectLines({ form, name, title, hint, addLabel, whole, canAdd = true, errorId, onPreparing, onOpenPhoto, children }: DefectLinesProps) {
-  const { fields, append, remove } = useFieldArray({ control: form.control, name });
+/** The baris reject: a number, a reason, and up to 5 photos per line (final-decision BR10). */
+export function DecisionDefectLines({ form, hint, whole, onPreparing, onOpenPhoto, children }: DefectLinesProps) {
+  const { fields, append, remove } = useFieldArray({ control: form.control, name: "defects" });
   const add = useRef<HTMLButtonElement>(null);
   const removeLine = (index: number) => {
     remove(index);
@@ -47,28 +37,26 @@ export function DecisionDefectLines({ form, name, title, hint, addLabel, whole, 
     add.current?.focus();
   };
   return (
-    <section aria-label={title} className="flex flex-col gap-2">
-      <h3 className={sectionTitle}>{title}</h3>
+    <section aria-label="Rincian reject" className="flex flex-col gap-2">
+      <h3 className={sectionTitle}>Rincian reject</h3>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {fields.map((field, index) => (
-        <DefectLineFields key={field.id} form={form} name={name} title={title} index={index} whole={whole}
+        <DefectLineFields key={field.id} form={form} index={index} whole={whole}
           onRemove={() => removeLine(index)} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto} />
       ))}
-      {canAdd && (
-        <Button ref={add} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" aria-invalid={Boolean(errorId) || undefined}
-          aria-describedby={errorId} onClick={() => append(blankDefectLine(), { focusName: `${name}.${fields.length}.defect_qty` })}>
-          <Plus className="size-3.5" aria-hidden /> {addLabel}
-        </Button>
-      )}
+      <Button ref={add} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11"
+        onClick={() => append(blankDefectLine(), { focusName: `defects.${fields.length}.defect_qty` })}>
+        <Plus className="size-3.5" aria-hidden /> Tambah Keterangan
+      </Button>
       {children}
     </section>
   );
 }
 
-type LineProps = Pick<DefectLinesProps, "form" | "name" | "title" | "whole" | "onPreparing" | "onOpenPhoto"> & { index: number; onRemove: () => void };
+type LineProps = Pick<DefectLinesProps, "form" | "whole" | "onPreparing" | "onOpenPhoto"> & { index: number; onRemove: () => void };
 
-function DefectLineFields({ form, name, title, index, whole, onRemove, onPreparing, onOpenPhoto }: LineProps) {
-  const path = `${name}.${index}` as const;
+function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPhoto }: LineProps) {
+  const path = `defects.${index}` as const;
   const photosPath = `${path}.photos` as const;
   const photos = form.watch(photosPath) ?? [];
   const reason = form.watch(`${path}.reason`) ?? "";
@@ -108,13 +96,13 @@ function DefectLineFields({ form, name, title, index, whole, onRemove, onPrepari
   const message = problem ?? form.getFieldState(photosPath, form.formState).error?.message;
   const messageId = `${path}-photos-error`;
   return (
-    <div role="group" aria-label={`${title} ${index + 1}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
+    <div role="group" aria-label={`Reject ${index + 1}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
-          <InputForm name={`${path}.defect_qty`} control={form.control} label="Jumlah" inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField} />
-          <InputForm name={`${path}.reason`} control={form.control} label="Alasan" maxLength={REASON_MAX} autoComplete="off" className={touchField} />
+          <InputForm name={`${path}.defect_qty`} control={form.control} label="Jumlah" required inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField} />
+          <InputForm name={`${path}.reason`} control={form.control} label="Keterangan" required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
         </div>
-        <QCIconButton className="mt-5" label={`Hapus ${title.toLowerCase()} ${index + 1}`} onClick={onRemove}>
+        <QCIconButton className="mt-5" label={`Hapus reject ${index + 1}`} onClick={onRemove}>
           <X className="size-4" aria-hidden />
         </QCIconButton>
       </div>
@@ -127,10 +115,10 @@ function DefectLineFields({ form, name, title, index, whole, onRemove, onPrepari
           }} />
         <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={preparing}
           aria-invalid={Boolean(message) || undefined} aria-describedby={message ? messageId : undefined}
-          aria-label={`Tambah Foto ${title.toLowerCase()} ${index + 1}`} onClick={() => input.current?.click()}>
-          <Camera className="size-3.5" aria-hidden /> Tambah Foto
+          aria-label={`Tambah Foto (opsional) reject ${index + 1}`} onClick={() => input.current?.click()}>
+          <Camera className="size-3.5" aria-hidden /> Tambah Foto (opsional)
         </Button>
-        <input ref={input} type="file" multiple accept={PHOTO_ACCEPT} className="hidden" tabIndex={-1} aria-label={`File foto ${title.toLowerCase()} ${index + 1}`}
+        <input ref={input} type="file" multiple accept={PHOTO_ACCEPT} className="hidden" tabIndex={-1} aria-label={`File foto reject ${index + 1}`}
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = "";
@@ -175,12 +163,12 @@ type StoredDefect = { position: number; defect_qty: number; reason: string; phot
 
 type StoredDefectLinesProps = { title: string; defects: readonly StoredDefect[]; uom: string | null; onOpenPhoto: (photo: ShownDefectPhoto) => void };
 
-/** Stored baris cacat, read-only: the cacat sampel of the first decision, and those of a HOLD (BR44). */
+/** Stored baris reject, read-only: those of the first check, and those of a HOLD (BR44). */
 export function StoredDefectLines({ title, defects, uom, onOpenPhoto }: StoredDefectLinesProps) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h3 className={sectionTitle}>{title}</h3>
-      {defects.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada cacat</p> : (
+      {defects.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada reject</p> : (
         <ul className="flex flex-col gap-2">
           {defects.map((defect) => (
             <li key={defect.position} className="flex flex-wrap items-center gap-2 text-sm">

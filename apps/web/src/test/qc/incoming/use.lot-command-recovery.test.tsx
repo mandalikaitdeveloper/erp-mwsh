@@ -36,7 +36,7 @@ const mountRecovery = async () => {
   const view = renderHook(() => ({
     detail: useIncomingDetail(slug),
     recovery: useLotCommandRecovery<Payload>({
-      slug, send, onCommit, postReplayCodes: ["STALE_VERSION"],
+      slug, send, onCommit, draftOf: () => null, postReplayCodes: ["STALE_VERSION"],
       savedTitle: ({ lot }) => `Hitungan ${lot} tersimpan`,
     }),
   }), { wrapper });
@@ -152,7 +152,7 @@ describe("useLotCommandRecovery (FS10, FS12, L472)", () => {
     const { wrapper: Session, client } = signedIn();
     let submit: ((payload: Payload) => Promise<unknown>) | undefined;
     function Page() {
-      submit = useLotCommandRecovery<Payload>({ slug, send, postReplayCodes: [], savedTitle: () => "Tersimpan" }).command.submit;
+      submit = useLotCommandRecovery<Payload>({ slug, send, draftOf: () => null, postReplayCodes: [], savedTitle: () => "Tersimpan" }).command.submit;
       return null;
     }
     const view = render(<Session><Page /></Session>);

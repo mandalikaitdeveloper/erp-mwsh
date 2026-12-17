@@ -15,7 +15,7 @@ const kindLabel = (kind: WeightKind, unit: string | null) => `${kind.is_remainde
 /** Net weight of each opened box of a KG lot (BR16 to BR21). "Jenis box" shows only when a box can be of two kinds (A11). */
 export function CountWeights({ form, reading, unit }: { form: UseFormReturn<CountFormValues>; reading: CountFormReading; unit: string | null }) {
   const { control, formState, setValue, clearErrors } = form;
-  const rows = form.watch("weights").slice(0, weightRowCount(form.watch("opened_box_count")));
+  const rows = form.watch("weights").slice(0, weightRowCount(reading.openedText));
   const errors = formState.errors.weights;
   const kinds = reading.kinds;
   const light = (reading.summary?.lines ?? []).filter((line) => line.is_average_below && line.average_weight_qty !== null);

@@ -14,6 +14,6 @@ export function findHold(incoming: ResponseQCIncomingDTO, lotSlug: string, decis
 
 /** What "Unggah BA" needs. The version of the lot is the owner version of its BA files. */
 export const baHoldOfRow = (row: ResponseQCPenyerahanLotDTO): BaHold | null => row.hold && {
-  slug: row.hold.decision_slug, ba_number: row.hold.ba_number, held_qty: row.hold.held_qty, uom: row.rm.uom, item_name: row.rm.name,
+  owner: "DECISION", slug: row.hold.decision_slug, ba_number: row.hold.ba_number, held_qty: row.hold.held_qty, uom: row.rm.uom, item_name: row.rm.name,
   lot_code: row.lot_code, lot_version: row.version, file_count: row.hold.ba_file_count,
 };

@@ -6,6 +6,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { formatNumber } from "@/lib/utils";
 import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
+import { SAMPLE_PURPOSE } from "../../components/qc-labels";
 import { QCStatusBadge } from "../../components/qc-ui";
 import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
 import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
@@ -43,7 +44,7 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
           <BaFiles decision={decision} onOpen={canOpen ? (file) => setOpen({ file, decision: decision.slug }) : undefined} />
           {decision.samples.map((sample) => (
             <Line key={sample.issue_slug}>
-              Sampel {sample.purpose === "PRODEV" ? "Prodev" : "QC"} {qty(sample.qty, uom)} · {sample.issue_number} · {sample.recipient_name}
+              Sampel {SAMPLE_PURPOSE[sample.purpose]} {qty(sample.qty, uom)} · {sample.issue_number} · {sample.recipient_name}
               {sample.purpose_detail && <> · {sample.purpose_detail}</>}{sample.reversed && " (dibalik)"}
             </Line>
           ))}
@@ -57,18 +58,27 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
 
 type DecisionFactsProps = { decision: Decision; uom: string | null };
 
+/** What the row is: a check moves no stock, and "Keputusan" gives GOOD and REJECT. */
+function DecisionResult({ decision, uom }: DecisionFactsProps) {
+  const day = formatBusinessDate(decision.occurred_on);
+  if (decision.result === "RECHECK") return <>Cek kualitas {day}: Cek ulang</>;
+  if (decision.result === "RELEASED") return <>Cek kualitas {day}: Release</>;
+  if (decision.result === "DECIDED") return <>Keputusan {day}: GOOD {qty(decision.good_qty, uom)} · REJECT {qty(decision.reject_qty, uom)}</>;
+  return (
+    <>
+      HOLD {day}: {qty(decision.held_qty, uom)} · {decision.ba_number}
+      {decision.reversed && <> <QCStatusBadge label="Dibatalkan" tone="destructive" /></>}
+    </>
+  );
+}
+
 function DecisionFacts({ decision, uom }: DecisionFactsProps) {
   const { sampling_plan: plan, recommendation, deviation_reason: typed } = decision;
   const defects = decision.sample_defect_qty;
   return (
     <>
-      {decision.result === "HOLD" ? (
-        <>
-          HOLD {formatBusinessDate(decision.occurred_on)}: {qty(decision.held_qty, uom)} · {decision.ba_number}
-          {decision.reversed && <> <QCStatusBadge label="Dibatalkan" tone="destructive" /></>}
-        </>
-      ) : <>Keputusan {formatBusinessDate(decision.occurred_on)}: GOOD {qty(decision.good_qty, uom)} · REJECT {qty(decision.reject_qty, uom)}</>}
-      {defects !== null && <> · {plan ? `${formatNumber(defects)} cacat dari ${formatNumber(plan.sample_size)} unit` : `${qty(defects, uom)} cacat`}</>}
+      <DecisionResult decision={decision} uom={uom} />
+      {defects !== null && <> · {plan ? `${formatNumber(defects)} reject dari ${formatNumber(plan.sample_size)} unit` : `${qty(defects, uom)} reject`}</>}
       {recommendation && <> · Rekomendasi {recommendation === "HOLD" ? "HOLD" : "Terima"}</>}
       {typed && <> · Alasan: {typed}</>}
       {decision.reason && decision.reason !== typed && <> · {decision.reason}</>}
@@ -83,7 +93,7 @@ type DecisionDefectsProps = { decision: Decision; uom: string | null; onOpen?: (
 function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps) {
   return decision.defects.map((defect) => (
     <Line key={defect.position}>
-      {defect.source === "SORTING" ? "Cacat sortir" : decision.sampling_plan ? "Cacat sampel" : "Cacat"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}
+      {defect.source === "SORTING" ? "Reject sortir" : decision.sampling_plan ? "Reject sampel" : "Reject"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}
       {onOpen ? <DefectPhotoButtons photos={defect.photos} reason={defect.reason} onOpen={onOpen} /> : <> · {defect.photos.length} foto</>}
     </Line>
   ));

@@ -20,7 +20,7 @@ import { incomingWith, wireBaFile, wireHold, wireLot } from "./decision.fixtures
 import { DECIDE_GRANTS } from "./decision.render";
 
 const hold: BaHold = {
-  slug: "qcd-hold", ba_number: "BAH-202612-00001", held_qty: 1000, uom: "Pcs", item_name: "Box Parfum 50 ml", lot_code: "LOT-0012", lot_version: 3, file_count: 0,
+  owner: "DECISION", slug: "qcd-hold", ba_number: "BAH-202612-00001", held_qty: 1000, uom: "Pcs", item_name: "Box Parfum 50 ml", lot_code: "LOT-0012", lot_version: 3, file_count: 0,
 };
 const pdf = (name = "ba.pdf", size = 4) => {
   const file = new File(["%PDF"], name, { type: "application/pdf" });

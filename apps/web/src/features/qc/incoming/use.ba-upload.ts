@@ -15,7 +15,7 @@ import type { BaHold } from "./incoming-decision-forms";
 import { qcIncomingKeys } from "./incoming.queries";
 
 /** One file of one HOLD. `selection_id` names the file choice, because the key layer cannot read a File (FS10). */
-type BaUploadPayload = { hold: string; selection_id: string; file: File; title: string; expected_version: number };
+type BaUploadPayload = { owner: BaHold["owner"]; hold: string; selection_id: string; file: File; title: string; expected_version: number };
 
 /** The files of one open "Unggah BA". `sent` counts the ones that are stored; `version` follows them. */
 export type BaUploadSession = { hold: BaHold; files: QCFileSelection[]; sent: number; version: number };
@@ -50,8 +50,8 @@ export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptio
 
   const upload = useQCCommand<BaUploadPayload, ResponseQCAttachmentDTO>({
     target: "ba",
-    send: ({ hold, file, title, expected_version }, idempotency_key, isCurrent) =>
-      attachmentService.upload("DECISION", hold, { file, title, document_type: "BERITA_ACARA", expected_version, idempotency_key }, isCurrent),
+    send: ({ owner, hold, file, title, expected_version }, idempotency_key, isCurrent) =>
+      attachmentService.upload(owner, hold, { file, title, document_type: "BERITA_ACARA", expected_version, idempotency_key }, isCurrent),
     // Each one follows from the version of the lot, and the version never goes back.
     postReplayCodes: ["STALE_VERSION", "QC_ATTACHMENT_LOCKED", "DOCUMENT_LIMIT_REACHED"],
     refreshQueryKeys,
@@ -81,7 +81,7 @@ export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptio
         const { id, file } = now.files[0]!;
         const expected_version = Math.max(now.version, readVersion(client, now.hold.slug) ?? 0);
         const result = again ? await command.resend()
-          : await command.submit({ hold: now.hold.slug, selection_id: id, file, title: defaultQCAttachmentTitle(file.name) || "Berita Acara", expected_version });
+          : await command.submit({ owner: now.hold.owner, hold: now.hold.slug, selection_id: id, file, title: defaultQCAttachmentTitle(file.name) || "Berita Acara", expected_version });
         if (!result.sent || !isCurrent()) return;
         update({ ...now, files: now.files.slice(1), sent: now.sent + 1, version: result.response.owner_version ?? expected_version + 1 });
       }
@@ -132,9 +132,9 @@ export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptio
 export type BaUpload = ReturnType<typeof useBaUploadPart>;
 
 const versionOfHold = (incoming: ResponseQCIncomingDTO | undefined, holdSlug: string): number | undefined =>
-  incoming?.items?.flatMap((item) => item.lots).find((lot) => lot.decisions.some(({ slug }) => slug === holdSlug))?.version;
+  incoming?.items?.flatMap((item) => item.lots).find((lot) => [...lot.decisions, ...lot.counts].some(({ slug }) => slug === holdSlug))?.version;
 
-/** "Unggah BA" of the Incoming page: from "Dokumen" of a lot, and from "Keputusan Kualitas". */
+/** "Unggah BA" of the Incoming page: from "Dokumen" of a lot, and from its check dialogs. */
 export function useIncomingBaUpload(slug: string): BaUpload {
   const { scope } = useQCSession();
   const queryKey = qcIncomingKeys.scopedDetail(slug, scope);
