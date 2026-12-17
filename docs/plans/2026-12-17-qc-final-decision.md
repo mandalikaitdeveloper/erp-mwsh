@@ -75,6 +75,11 @@ One session writes every track in order, on one branch. No parallel writer.
 | CODE review | r3 | codex:gpt-6.3-astra | 9aae5e332 → 6c57fd352 | delta | – | REVISE, 6 findings |
 | CODE review | r4 | codex:gpt-6.3-astra | 6c57fd352 → 821ccdbcb | delta after the cap | – | REVISE, 1 medium finding; fixed, not read again |
 | verify | T12 | claude:opus-5-5 | 821ccdbcb | full API suite, gates | 0 | 10502 pass; [QA report](../qa/2026-12-17-qc-final-decision.md) |
+| self-review SA | T1 | claude:opus-5-5 | f6062988d → 9aae5e332 | recount after the review fixes | 0 | 25 AC, 8 AB |
+| self-review BE | T3–T5 | claude:opus-5-5 | 5393d62be → 821ccdbcb | security self-review; QC and purchase tests | 0 | [be](../reviews/2026-12-17-qc-final-decision-be-security.md); 2921 pass |
+| self-review FE | T6–T9 | claude:opus-5-5 | 6686e2e41 → 6c57fd352 | security self-review; web gate, `test:ui` | 0 | [fe](../reviews/2026-12-17-qc-final-decision-fe-security.md) |
+| self-review QA | T12 | claude:opus-5-5 | 821ccdbcb | BB and WB rows, evidence without secrets | 0 | the sign-off of the holder is pending |
+| integration | – | claude:opus-5-5 | 64817dc5e → 7e9a651c3 | merge of `main`; three gates, full API suite, `check:security`, `check:positions`, `check:plan-gate`, `check:golden`, parity | 0 | 10502 pass; L537 of this branch is now L572 (L118) |
 
 The reviewer question, the doc review, and the browser question were covered by the waiver of the user. The final report names them.
 Lessons: L570, L571.

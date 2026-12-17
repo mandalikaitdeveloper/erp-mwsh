@@ -98,7 +98,7 @@ CODE review (another model family): [r1](../reviews/2026-12-17-qc-final-decision
 | Q2 | low | BB18 | Samples above Good showed "Total Good -10" | FE | fixed in `f6062988d` |
 | Q3 | low | BB18 | The field "Keterangan" had the error "Keperluan wajib diisi" | BE, FE | fixed in `f6062988d` |
 | Q4 | low | environment | `shipment-arrival.migration.test.ts` expects the error code of PostgreSQL 18 and fails on 17. The branch does not change it | ARC | open since lot-release |
-| Q5 | high, medium, low | CODE review r2 to r4 | Eleven findings on the stock path, the permission of a BA, the reject lines, and stale screens | BE, FE | fixed in `9aae5e332`, `6c57fd352`, and the commit of r4; rejected ones have a reason in r2 |
+| Q5 | high, medium, low | CODE review r2 to r4 | Twelve accepted findings on the stock path, the permission of a BA, the reject lines, and stale screens | BE, FE | fixed in `9aae5e332`, `6c57fd352`, and the commit of r4; rejected ones have a reason in r2 |
 
 ## Sign-off
 
