@@ -31,6 +31,14 @@ async function seedItemLot(tx: Tx, po: ItemPo, receipt: ItemReceipt, tag: string
 }
 
 describe("resetDatabase", () => {
+    // #890 (Q04): `bun test --serial` shares modules between files, so the PIQC- fixture outlives the preload reset.
+    // Its cached unit id then points at a deleted unit, and the next item create fails on items_unit_id_fkey.
+    test("lets a shared item fixture create an item after the reset deleted its units", async () => {
+        await seedItemOrderedPo([10]);
+        await expect(resetDatabase()).resolves.toBeUndefined();
+        await expect(seedItemOrderedPo([10])).resolves.toBeDefined();
+    });
+
     // S4-2b T42 (N1, L144, L290): a posted Penyerahan line restricts its lot, and its header restricts the incoming and
     // the main Warehouse. The delete guards refuse a row delete of a posted header or line, so the reset truncates both.
     test("removes a POSTED Penyerahan and its posted line before the lots, incomings, and Warehouses", async () => {

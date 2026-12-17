@@ -613,3 +613,4 @@ Lesson ids on staging differ from main for these lessons:
 | L570 | 2026-12-16 | process | Commit the back-merge plan mini before the first port commit; run check:plan-gate before the push. | back-merge, port, plan-gate, plan, order, staging, commit | active |
 | L571 | 2026-12-16 | backend | Restore every spy on a shared Bun prototype in afterAll; later files in the process need the real method. | spyOn, prototype, S3Client, mockRestore, afterAll, leak, ci, presign | active |
 | L572 | 2026-12-17 | process | Before a plan changes a read value's meaning, grep UI and docs prose about it; give each hit a task. | plan, meaning, prose, docs-panel, stale-text, qty, integration | active |
+| L573 | 2026-12-17 | backend | Cache no database id in a shared fixture, and give each test file its own finish good size. | serial, fixture, cache, leftover, size, 9961, readdir, ci, 890 | active |

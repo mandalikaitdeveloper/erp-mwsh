@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // S3b-1 migration: item key on the eleven RM planning tables (ADR 0029, BR2, AC3).
 // The test builds the tables as they were before the migration in a private schema, seeds old rows,
@@ -122,6 +123,26 @@ async function expectRefused(sql: string, code: string, constraint: string): Pro
   }
   expect(refusedWith).toBe(code);
   expect(violated).toBe(constraint);
+}
+
+// An ON DELETE RESTRICT block reports 23001 (PostgreSQL 18) or 23503 (16). The catalog check proves the RESTRICT action (L369).
+async function expectRestricted(sql: string, constraint: string): Promise<void> {
+  let refusedWith: string | undefined;
+  let violated: string | undefined;
+  try {
+    await client.query(sql);
+  } catch (error) {
+    refusedWith = (error as { code?: string }).code;
+    violated = (error as { constraint?: string }).constraint;
+  }
+  expect(RESTRICT_SQLSTATES).toContain(refusedWith ?? null);
+  expect(violated).toBe(constraint);
+  const rule = await client.query<{ confdeltype: string }>(
+    `SELECT c.confdeltype FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+     WHERE n.nspname = $1 AND c.conname = $2 AND c.contype = 'f'`,
+    [schemaName, constraint],
+  );
+  expect(rule.rows.map((row) => row.confdeltype)).toEqual(["r"]);
 }
 
 beforeAll(async () => {
@@ -435,8 +456,7 @@ describe("Migration: RM planning item key delete rules (L514)", () => {
         await client.query(
           `INSERT INTO "${spec.table}" ("item_id", "item_type", ${spec.columns}) VALUES ('${id}', 'RM', ${spec.values(6)})`,
         );
-        // ON DELETE RESTRICT reports SQLSTATE 23001 (restrict_violation).
-        await expectRefused(`DELETE FROM "items" WHERE "id" = '${id}'`, "23001", `${spec.table}_item_id_item_type_fkey`);
+        await expectRestricted(`DELETE FROM "items" WHERE "id" = '${id}'`, `${spec.table}_item_id_item_type_fkey`);
       });
     } else {
       it(`${spec.table}: deletes its configuration row together with the item`, async () => {

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // bun test --serial src/test/migration/shipment-arrival.migration.test.ts
 // Migration 20261211090000_shipment_arrival_note_po_remark (docs/modules/purchase/shipment-arrival/data.md:
@@ -9,7 +10,6 @@ import { env } from "../../config/env.js";
 // migration file runs against seeded rows inside one transaction that rolls back at the end.
 const CHECK_VIOLATION = "23514";
 const RAISE_EXCEPTION = "P0001";
-const RESTRICT_VIOLATION = "23001";
 const NOTE_CHECK = "purchase_tracking_shipments_note_not_blank";
 const VERSION_CHECK = "purchase_tracking_po_remarks_version_positive";
 const MIGRATION_SQL = new URL("../../../prisma/migrations/20261211090000_shipment_arrival_note_po_remark/migration.sql", import.meta.url);
@@ -261,10 +261,15 @@ describe("BR21: the PO remark table", () => {
 
   test("refuses a remark for an unknown PO and refuses to delete a PO that has a remark", async () => {
     expect(await attempt(remarkSql("sam-no-po", 1))).toMatchObject({ code: "23503" });
-    expect(await attempt(remarkSql("sam-po", 1), `DELETE FROM "purchase_orders" WHERE "id" = 'sam-po'`)).toMatchObject({
-      code: RESTRICT_VIOLATION,
-      constraint: "purchase_tracking_po_remarks_po_id_fkey",
-    });
+    const refused = await attempt(remarkSql("sam-po", 1), `DELETE FROM "purchase_orders" WHERE "id" = 'sam-po'`);
+    // 23001 (PostgreSQL 18) or 23503 (16); the catalog check below proves the RESTRICT action (L369).
+    expect(RESTRICT_SQLSTATES).toContain(refused?.code ?? null);
+    expect(refused?.constraint).toBe("purchase_tracking_po_remarks_po_id_fkey");
+    const rule = await client.query<{ confdeltype: string }>(
+      `SELECT confdeltype FROM pg_constraint
+       WHERE conrelid = 'purchase_tracking_po_remarks'::regclass AND conname = 'purchase_tracking_po_remarks_po_id_fkey' AND contype = 'f'`,
+    );
+    expect(rule.rows.map((row) => row.confdeltype)).toEqual(["r"]);
   });
 
   test("refuses a remark longer than 1,000 characters", async () => {
