@@ -7,7 +7,7 @@ const fg = (id: string, code: string, extra: Partial<LegacyFg> = {}): LegacyFg =
 const rm = (id: string, barcode: string | null, extra: Partial<LegacyRm> = {}): LegacyRm => ({ id, barcode, name: `RM ${barcode ?? "x"}`, paired_fg_id: null, deleted_at: null, ...extra });
 const sup = (rm_id: string, supplier_code: string, is_preferred: boolean): SupplierRow => ({ rm_id, supplier_code, is_preferred });
 const snapshot = (extra: Partial<LegacySnapshot> = {}): LegacySnapshot => ({
-    fgs: [], rms: [], supplier_rows: [], issuance_collisions: [], unknown_locations: [], ...extra,
+    fgs: [], rms: [], supplier_rows: [], issuance_collisions: [], unknown_locations: [], key_collisions: [], incomplete_items: [], ...extra,
 });
 const row = (line: number, kind: MappingRow["kind"], source_type: "FG" | "RM", source_code: string, value: string): MappingRow => ({ line, kind, source_type, source_code, value });
 const kinds = (snap: LegacySnapshot, mapping = emptyMapping()) => collectBlockers(snap, mapping).map((blocker) => blocker.kind);
@@ -255,5 +255,37 @@ describe("resolveMapping: tampered file (AB3)", () => {
 
         expect(refusals.map((refusal) => refusal.line)).toEqual([3]);
         expect(applied.sku.get("RM:r1")).toBe("A10M-GOR-AT");
+    });
+});
+
+describe("collectBlockers: item keys and item fields (T8)", () => {
+    test("AC19: a collision on a mirror unique key is one blocker with the table and the item; the mapping file cannot resolve it", () => {
+        const snap = snapshot({
+            fgs: [fg("f1", "A30-GOR")],
+            key_collisions: [{ table: "rm_forecasts", sku: "A30-GOR", key: "2027-1" }],
+        });
+
+        const blockers = collectBlockers(snap, emptyMapping());
+
+        expect(blockers).toEqual([{
+            kind: "KEY_COLLISION", resolvers: [],
+            message: "Bentrok kunci unik setelah peta item: rm_forecasts A30-GOR (2027-1) (perbaiki di sistem lama)",
+        }]);
+    });
+
+    test("an FG or RM that lacks a required column is one blocker that names the missing columns", () => {
+        const snap = snapshot({
+            incomplete_items: [
+                { type: "FG", label: "GOR-30", missing: ["kategori", "size"] },
+                { type: "RM", label: "BTL-30", missing: ["unit"] },
+            ],
+        });
+
+        const blockers = collectBlockers(snap, emptyMapping());
+
+        expect(blockers.map((blocker) => [blocker.kind, blocker.message, blocker.resolvers])).toEqual([
+            ["ITEM_INCOMPLETE", "FG GOR-30 belum lengkap untuk menjadi item: tanpa kategori, size", []],
+            ["ITEM_INCOMPLETE", "RM BTL-30 belum lengkap untuk menjadi item: tanpa unit", []],
+        ]);
     });
 });

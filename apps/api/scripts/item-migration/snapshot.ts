@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
+import { loadIncompleteItems, loadKeyCollisions } from "./snapshot-items.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw" | "finishGood" | "rawMaterial" | "supplierMaterial">;
 
@@ -84,6 +85,8 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             supplier_rows,
             issuance_collisions,
             unknown_locations,
+            key_collisions: await loadKeyCollisions(db),
+            incomplete_items: await loadIncompleteItems(db),
         },
         counts: counts!,
     };

@@ -6,6 +6,10 @@ import type { MappingRefusal, MappingRow } from "./mapping-file.js";
 export type SupplierRow = { rm_id: string; supplier_code: string; is_preferred: boolean };
 export type IssuanceCollision = { sku: string; channel_code: string; year: number; month: number };
 export type UnknownLocation = { sku: string; location_id: string; stock_condition: string };
+/** Rows of one ADR 0029 table that land on one mirror unique key of the item (BR3, BR11). `key` holds the other key columns. */
+export type KeyCollision = { table: string; sku: string; key: string };
+/** An FG or unpaired RM that lacks a column `items` needs (NOT NULL columns, CHECK `items_type_fields_check`). */
+export type IncompleteItem = { type: "FG" | "RM"; label: string; missing: string[] };
 
 /** The legacy rows the blocker rules need (the database reads of `snapshot.ts` fill it). */
 export type LegacySnapshot = {
@@ -16,6 +20,8 @@ export type LegacySnapshot = {
     issuance_collisions: IssuanceCollision[];
     /** Nonzero stock rows at a location that is neither a Warehouse nor an outlet (data.md §2). */
     unknown_locations: UnknownLocation[];
+    key_collisions: KeyCollision[];
+    incomplete_items: IncompleteItem[];
 };
 
 /** The valid rows of the mapping file, keyed by the source they change. */
@@ -35,7 +41,7 @@ export const emptyMapping = (): AppliedMapping => ({ sku: new Map(), status: new
 export type BlockerKind =
     | "SKU_COLLISION" | "SKU_MISSING" | "SKU_INVALID" | "FG_STATUS_PENDING"
     | "SUPPLIER_NO_PREFERRED" | "SUPPLIER_TOO_MANY" | "SUPPLIER_DUPLICATE"
-    | "ISSUANCE_COLLISION" | "STOCK_LOCATION_UNKNOWN";
+    | "ISSUANCE_COLLISION" | "STOCK_LOCATION_UNKNOWN" | "KEY_COLLISION" | "ITEM_INCOMPLETE";
 
 export type Blocker = {
     kind: BlockerKind;
@@ -46,7 +52,7 @@ export type Blocker = {
 
 export const BLOCKER_KIND_ORDER: readonly BlockerKind[] = [
     "SKU_COLLISION", "SKU_MISSING", "SKU_INVALID", "FG_STATUS_PENDING", "SUPPLIER_NO_PREFERRED", "SUPPLIER_TOO_MANY",
-    "SUPPLIER_DUPLICATE", "ISSUANCE_COLLISION", "STOCK_LOCATION_UNKNOWN",
+    "SUPPLIER_DUPLICATE", "ISSUANCE_COLLISION", "STOCK_LOCATION_UNKNOWN", "KEY_COLLISION", "ITEM_INCOMPLETE",
 ];
 
 const skuResolver = (item: PlannedItem): string => `SKU|${item.type}|${item.source_id}`;
@@ -72,6 +78,14 @@ export function collectBlockers(snapshot: LegacySnapshot, applied: AppliedMappin
         ...snapshot.unknown_locations.map((row): Blocker => ({
             kind: "STOCK_LOCATION_UNKNOWN", resolvers: [],
             message: `Lokasi stok bukan Warehouse atau outlet: ${row.sku} ${row.location_id} ${row.stock_condition}`,
+        })),
+        ...snapshot.key_collisions.map((row): Blocker => ({
+            kind: "KEY_COLLISION", resolvers: [],
+            message: `Bentrok kunci unik setelah peta item: ${row.table} ${row.sku} (${row.key}) (perbaiki di sistem lama)`,
+        })),
+        ...snapshot.incomplete_items.map((row): Blocker => ({
+            kind: "ITEM_INCOMPLETE", resolvers: [],
+            message: `${row.type} ${row.label} belum lengkap untuk menjadi item: tanpa ${row.missing.join(", ")}`,
         })),
     ];
     return blockers.sort((a, b) => BLOCKER_KIND_ORDER.indexOf(a.kind) - BLOCKER_KIND_ORDER.indexOf(b.kind) || a.message.localeCompare(b.message));

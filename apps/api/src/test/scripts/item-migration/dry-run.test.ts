@@ -5,9 +5,12 @@ import {
     cleanupLegacyFixtures, createChannel, createFg, createFgCategory, createFgIssuance, createFgStock, createItemRow, createLegacyTransfer,
     createPair, createRm, createRmCategory, createRmIssuance, createSupplier, createSupplierMaterial, createWarehouse, cutoverMonthDate,
 } from "./legacy-fixture.js";
+import { resetApplyWorld, seedFg, seedPair, seedRm } from "./apply-fixture.js";
 
-beforeEach(cleanupLegacyFixtures);
-afterEach(cleanupLegacyFixtures);
+// T8: an FG needs a category, a unit, and a size, and an RM a category and a unit, or the dry run lists an ITEM_INCOMPLETE
+// blocker. The tests of clean data use the complete fixtures of apply-fixture.ts.
+beforeEach(resetApplyWorld);
+afterEach(resetApplyWorld);
 
 const csv = (...lines: string[]): Buffer => Buffer.from(["KIND,SOURCE_TYPE,SOURCE_CODE,VALUE", ...lines].join("\n"), "utf8");
 const output = (result: { lines: string[] }): string => result.lines.join("\n");
@@ -85,10 +88,10 @@ describe("runDryRun: blockers refuse and write nothing", () => {
     });
 
     test("every blocker shows in one run, grouped by kind", async () => {
-        await createFg({ code: "A10M-GOR" });
-        await createRm({ barcode: "A10M-GOR" });
-        await createFg({ code: "NEW-50", status: "PENDING" });
-        await createRm({ barcode: null });
+        await seedFg("A10M-GOR");
+        await seedRm("A10M-GOR");
+        await seedFg("NEW-50", { status: "PENDING" });
+        await seedRm(null);
 
         const result = await runDryRun(prisma, { mapping: null });
 
@@ -98,8 +101,8 @@ describe("runDryRun: blockers refuse and write nothing", () => {
 
 describe("runDryRun: mapping file", () => {
     test("AC5: a mapping row resolves the collision; the dry run exits 0 and still writes nothing", async () => {
-        await createFg({ code: "A10M-GOR" });
-        await createRm({ barcode: "A10M-GOR" });
+        await seedFg("A10M-GOR");
+        await seedRm("A10M-GOR");
 
         const result = await runDryRun(prisma, { mapping: csv("SKU,RM,A10M-GOR,A10M-GOR-AT") });
 
@@ -162,9 +165,9 @@ describe("runDryRun: clean data", () => {
     test("AC1, AC3, AC10: planned counts follow the identity map; categories merge by name", async () => {
         const fgCategory = await createFgCategory("Botol");
         const rmCategory = await createRmCategory(" botol ");
-        const { fg, rm } = await createPair("A30-GOR");
-        await createFg({ code: "GOR-30", category_id: fgCategory });
-        await createRm({ barcode: "BTL-30", category_id: rmCategory });
+        const { fg, rm } = await seedPair("A30-GOR");
+        await seedFg("GOR-30", { category_id: fgCategory });
+        await seedRm("BTL-30", { category_id: rmCategory });
         const warehouse = await createWarehouse();
         const month = await cutoverMonthDate();
         await createFgStock(fg.id, warehouse, 40, month);
@@ -175,7 +178,7 @@ describe("runDryRun: clean data", () => {
 
         expect(result.exitCode).toBe(0);
         expect(result.report.counts).toMatchObject({
-            fg: 2, rm: 2, rm_paired: 1, items: 3, items_fg: 2, items_rm: 1, categories: 1, supplier_rows: 1, stock_rows: 1,
+            fg: 2, rm: 2, rm_paired: 1, items: 3, items_fg: 2, items_rm: 1, categories: 3, supplier_rows: 1, stock_rows: 1,
         });
         expect(output(result)).toContain("DRY RUN");
     });

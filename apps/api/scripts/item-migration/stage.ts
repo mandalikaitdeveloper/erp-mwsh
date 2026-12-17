@@ -9,6 +9,9 @@ export const SCRIPT_ACTOR = "system:item-migration";
 /** Rows per `createMany` statement (backend-database: chunks of 500). */
 export const CHUNK_SIZE = 500;
 
+/** One line of the report map (BR11): an old FG or RM id and the item it became. */
+export type ItemMapEntry = { source: "FG" | "RM"; old_id: string; item_id: string; sku: string };
+
 /** What one write stage knows. Stages 3–5 (T8, T9) read `itemIdByRef` and add their own state to a later stage. */
 export type StageContext = {
     tx: Prisma.TransactionClient;
@@ -19,6 +22,10 @@ export type StageContext = {
     identity: IdentityMap;
     /** Item `ref` (`FG:<id>` or `RM:<id>`) → the id of the new item. Stage 1 fills it. */
     itemIdByRef: Map<string, string>;
+    /** Stage 3 fills it: the map of every old FG and RM id to its item. The run report keeps it. */
+    itemMap: ItemMapEntry[];
+    /** Stage 3 counts the source rows before it changes them; its control totals read them (table → rows with an old key). */
+    keyRowsBefore: Map<string, number>;
 };
 
 /**

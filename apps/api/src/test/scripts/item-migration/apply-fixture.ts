@@ -1,4 +1,5 @@
 import prisma from "../../../config/prisma.js";
+import { cleanupKeyRows } from "./key-table-fixture.js";
 import { cleanupItemWorld, cleanupLegacyFixtures, createFg, createFgCategory, createFgSize, createRm, createRmCategory, type FgFixture, type RmFixture } from "./legacy-fixture.js";
 
 // Helpers of the apply stage tests (T7–T9). A legacy FG needs a category and a size, and a legacy RM needs a
@@ -9,6 +10,7 @@ let rmCategory: number | null = null;
 
 /** Removes every row of the item world, then every legacy fixture row; forgets the default categories. */
 export async function resetApplyWorld(): Promise<void> {
+    await cleanupKeyRows();
     await cleanupItemWorld();
     await cleanupLegacyFixtures();
     fgCategory = null;

@@ -5,15 +5,17 @@ import { parseMappingFile } from "./mapping-file.js";
 import { readPlan } from "./plan.js";
 import { checkPreconditions } from "./preconditions.js";
 import { formatBlockers, formatCounts, formatMappingRefusals, formatPreconditionRefusals, type RunReport } from "./report.js";
+import { issuanceStage } from "./stage-issuance.js";
+import { itemKeysStage } from "./stage-item-keys.js";
 import { itemsStage } from "./stage-items.js";
 import { suppliersRecipesStage } from "./stage-suppliers-recipes.js";
 import { MigrationRefusal, SCRIPT_ACTOR, type Stage, type StageContext } from "./stage.js";
 
 /**
- * The stages of the write transaction, in order (flow.md §2). T8 adds stages 3–4 (item keys, issuance) and T9 adds
- * stage 5 (stock): each is one module that exports a `Stage`, appended here. Nothing else changes.
+ * The stages of the write transaction, in order (flow.md §2). T9 adds stage 5 (stock): one module that exports a
+ * `Stage`, appended here. Nothing else changes. Stage 4 reads the map that stage 3 leaves in `itemMap`.
  */
-export const STAGES: readonly Stage[] = [itemsStage, suppliersRecipesStage];
+export const STAGES: readonly Stage[] = [itemsStage, suppliersRecipesStage, itemKeysStage, issuanceStage];
 
 /** Key of the transaction-scoped advisory lock: two runs of the script never write at the same time (D14). */
 const LOCK_KEY = "item-migration";
@@ -54,7 +56,7 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
                 };
             }
 
-            const context: StageContext = { tx, month: plan.month, snapshot: plan.snapshot, applied: plan.applied, identity: plan.identity, itemIdByRef: new Map() };
+            const context: StageContext = { tx, month: plan.month, snapshot: plan.snapshot, applied: plan.applied, identity: plan.identity, itemIdByRef: new Map(), itemMap: [], keyRowsBefore: new Map() };
             // Stages write in order and share one connection: no concurrent statement (D03).
             for (const stage of stages) await stage.run(context);
 
@@ -72,7 +74,7 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
             return {
                 exitCode: 0 as const,
                 lines: ["APPLY: selesai.", ...formatCounts(planned), ...formatTotals(totals)],
-                report: { ...base, cutover_month: plan.month, counts: planned, control_totals: totals },
+                report: { ...base, cutover_month: plan.month, counts: planned, control_totals: totals, item_map: context.itemMap },
             };
         }, { maxWait: 10_000, timeout: 900_000 });
     } catch (error) {
