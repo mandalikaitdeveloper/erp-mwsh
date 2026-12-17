@@ -16,12 +16,12 @@ import { ArgsError, parseCompareArgs, parseExportArgs } from "./args.js";
 import { createGateApiClient, type FetchLike } from "./api-client.js";
 import { compareExports } from "./compare.js";
 import { renderGapReport } from "./gap-report.js";
-import { applyIntended, loadIntendedFiles } from "./intended.js";
+import { applyIntended, loadIntendedFiles, selfLineContributions } from "./intended.js";
 import { parseMappingFile } from "../item-migration/mapping-file.js";
 import { runDataExport, type DataExport } from "./export-data.js";
 import { exportResults, type ResultExport } from "./export-results.js";
 
-export type GateExport = { side: DataExport["side"]; data: DataExport["groups"]; paired_fg_skus?: string[]; results: ResultExport };
+export type GateExport = { side: DataExport["side"]; data: DataExport["groups"]; paired_fg_skus?: string[]; count_fg_stock_skus?: string[]; results: ResultExport };
 
 /** Months of the forecast read: from the current month in Asia/Jakarta, horizon 4 (the default of the screens). */
 function currentPeriod(now: Date): { startMonth: number; startYear: number } {
@@ -50,7 +50,9 @@ async function runCompare(argv: readonly string[]): Promise<number> {
     const skuMap = await readSkuMap(args.mappingPath);
     // The paired FG SKUs are side A SKUs; a GAP carries the side B SKU, so they pass the mapping too.
     const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => skuMap.get(sku) ?? sku));
-    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMap }), intended, { pairedFgSkus });
+    const countFgStockSkus = new Set((a.count_fg_stock_skus ?? []).map((sku) => skuMap.get(sku) ?? sku));
+    const selfLineContribution = selfLineContributions(a, skuMap);
+    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMap }), intended, { pairedFgSkus, countFgStockSkus, selfLineContribution });
     await writeFile(args.outPath, renderGapReport({ gaps, applied }));
     console.log(`Laporan GAP: ${gaps.length} GAP, ${args.outPath}`);
     return gaps.length === 0 ? 0 : 1;
@@ -70,7 +72,7 @@ export async function main(argv: readonly string[], options: { fetch?: FetchLike
 
         const data = await runDataExport(args.databaseUrl, args.side);
         const results = await exportResults(client, { ...currentPeriod(options.now ?? new Date()), horizon: 4 });
-        const output: GateExport = { side: args.side, data: data.groups, paired_fg_skus: data.paired_fg_skus, results };
+        const output: GateExport = { side: args.side, data: data.groups, paired_fg_skus: data.paired_fg_skus, count_fg_stock_skus: data.count_fg_stock_skus, results };
         await writeFile(args.outPath, `${JSON.stringify(output, null, 2)}\n`);
         console.log(`Export sisi ${args.side} selesai: ${args.outPath}`);
         return 0;

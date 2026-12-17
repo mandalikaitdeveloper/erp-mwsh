@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { ArgsError } from "./args.js";
 import { DATA_GROUPS } from "./export-data.js";
-import { RESULT_KINDS, type Gap } from "./compare.js";
+import { normalizeValue, RESULT_KINDS, type Gap } from "./compare.js";
+import type { GateExport } from "./index.js";
 
 /**
  * Intended differences (BR20, BR21, data.md §8). A file lists rows `{ id, area, rule }`. A GAP that matches a rule is
@@ -24,6 +25,13 @@ const RuleSchema = z.strictObject({
     self_line: z.boolean().optional(),
     /** Only the FG SKUs that side A export lists in `paired_fg_skus` (ID1, ID6). */
     paired_fg: z.boolean().optional(),
+    /** Only the FG SKUs that side A export lists in `count_fg_stock_skus` (ID1): live paired FGs with the stock flag on. */
+    count_fg_stock: z.boolean().optional(),
+    /**
+     * Only a `bom_need` difference (side A minus side B) that equals the self-line contribution of the SKU and month
+     * (ID6-BOM): self-line quantity times the side A FG Forecast, rounded as the compare step rounds.
+     */
+    self_line_contribution: z.boolean().optional(),
 });
 
 const DifferenceSchema = z.strictObject({ id: z.string().min(1), area: z.string().min(1), rule: RuleSchema, note: z.string().optional() });
@@ -71,8 +79,56 @@ export async function loadIntendedFiles(extraPaths: readonly string[]): Promise<
     return rows;
 }
 
-/** Facts that the exports hold and the rules use. `pairedFgSkus` are side B SKUs (the mapping is applied). */
-export type IntendedContext = { pairedFgSkus?: ReadonlySet<string> };
+/** Key of the total row in a contribution map; the other keys are periods (`YYYY-MM`). */
+export const TOTAL_PERIOD = "total";
+
+/** Self-line contribution to the BOM need: side B SKU → period (or `total`) → quantity. */
+export type SelfLineContribution = ReadonlyMap<string, ReadonlyMap<string, number>>;
+
+/** Facts that the exports hold and the rules use. SKU sets and maps hold side B SKUs (the mapping is applied). */
+export type IntendedContext = { pairedFgSkus?: ReadonlySet<string>; countFgStockSkus?: ReadonlySet<string>; selfLineContribution?: SelfLineContribution };
+
+/**
+ * What the self line adds to the side A BOM need (data.md §8 ID6): per SKU, the summed quantity of its recipe lines whose
+ * component is the SKU itself (the paired RM of the recipe's own FG, T12) times the side A FG Forecast of each month.
+ * A SKU without a self line, and a month without a forecast, have no entry. `total` is the sum over the months.
+ */
+export function selfLineContributions(a: GateExport, skuMap: ReadonlyMap<string, string> = new Map()): SelfLineContribution {
+    const rename = (sku: string): string => skuMap.get(sku) ?? sku;
+    const quantities = new Map<string, number>();
+    for (const row of a.data.recipe_lines) {
+        if (typeof row.sku !== "string" || row.component_sku !== row.sku) continue;
+        quantities.set(rename(row.sku), (quantities.get(rename(row.sku)) ?? 0) + Number(row.quantity));
+    }
+    const result = new Map<string, Map<string, number>>();
+    for (const row of a.results.fg) {
+        const quantity = quantities.get(rename(row.sku));
+        if (quantity === undefined) continue;
+        const months = result.get(rename(row.sku)) ?? new Map<string, number>();
+        let total = months.get(TOTAL_PERIOD) ?? 0;
+        for (const entry of row.monthly) {
+            if (entry.final_forecast === null) continue;
+            const contribution = quantity * entry.final_forecast;
+            months.set(`${entry.year}-${String(entry.month).padStart(2, "0")}`, contribution);
+            total += contribution;
+        }
+        months.set(TOTAL_PERIOD, total);
+        result.set(rename(row.sku), months);
+    }
+    return result;
+}
+
+/** A `bom_need` change whose side A minus side B value equals the self-line contribution of its SKU and month (ID6-BOM). */
+function isSelfLineContribution(gap: Gap, context: IntendedContext): boolean {
+    if (gap.group !== "bom_need" || gap.kind !== "changed" || gap.a === null || gap.b === null) return false;
+    const isTotal = gap.field === "total_need" && gap.period === null;
+    if (!isTotal && !(gap.field === "effective_need" && gap.period !== null)) return false;
+    const expected = context.selfLineContribution?.get(gap.sku)?.get(isTotal ? TOTAL_PERIOD : gap.period!);
+    if (expected === undefined) return false;
+    const difference = Number(gap.a) - Number(gap.b);
+    // The same rounding as the compare step, so a boundary value such as 1.005 cannot round two ways.
+    return Number.isFinite(difference) && normalizeValue(difference) === normalizeValue(expected);
+}
 
 function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolean {
     if (rule.group !== gap.group) return false;
@@ -80,6 +136,8 @@ function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolea
     if (rule.kind !== undefined && rule.kind !== gap.kind) return false;
     if (rule.skus !== undefined && !rule.skus.includes(gap.sku)) return false;
     if (rule.paired_fg === true && context.pairedFgSkus?.has(gap.sku) !== true) return false;
+    if (rule.count_fg_stock === true && context.countFgStockSkus?.has(gap.sku) !== true) return false;
+    if (rule.self_line_contribution === true && !isSelfLineContribution(gap, context)) return false;
     if (rule.a !== undefined && rule.a !== gap.a) return false;
     if (rule.b !== undefined && rule.b !== gap.b) return false;
     if (rule.self_line === true && gap.key !== `component_sku=${gap.sku}`) return false;
