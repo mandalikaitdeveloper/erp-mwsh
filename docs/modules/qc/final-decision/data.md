@@ -25,7 +25,7 @@ Status: implemented. Base tables: [lot-inspection data](../lot-inspection/data.m
 | I5 | At most 3 `RECHECK` rows per lot and per check, without the corrected ones | service, under the lot lock |
 | I6 | A line of `qc_lot_box_lines` has a position, contents, and at least one box. It never changes after the save | CHECK `qc_lot_box_lines_values_check`, trigger `qc_lot_box_lines_frozen_guard` |
 | I7 | The lines of a lot add up to its `received_qty` | `@erp/shared` request schema; `received_qty` never changes |
-| I8 | An arrival past the receive has an active `PACKING_LIST` file. An older arrival that never had one keeps the Surat Jalan rule | function `qc_arrival_sj_document_check`, at commit |
+| I8 | An arrival past the receive has an active `PACKING_LIST` file. An older arrival that never had one keeps the Surat Jalan rule | service, under the row lock; function `qc_arrival_sj_document_check` at commit, for a row with `sj_document_required` = true. The receive always sets it |
 
 I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_counts.opened_box_reason` stays for older counts; a new count leaves it empty.
 

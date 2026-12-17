@@ -130,7 +130,7 @@ describe("Koreksi Hitung (A3)", () => {
         const { po, slug } = await receivedUdara();
         const counted = await count(slug, SURPLUS);
 
-        const same = await correct(counted, { ...SURPLUS, box_lines: [{ box_count: 31, box_content_qty: 60, has_remainder_box: false }] });
+        const same = await correct(counted, { ...SURPLUS, box_lines: [{ box_count: 31, box_content_qty: 60, has_remainder_box: false }], opened_box_count: 7 });
         expect(await recipientsOf(po.po_id)).toEqual(["behind", "buyer"]);
 
         const other = await correct(same, boxes(61, "Supplier mengirim lebih"));

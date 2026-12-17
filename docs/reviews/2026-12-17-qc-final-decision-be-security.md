@@ -67,7 +67,7 @@ Each abuse case AB1–AB7 has an API test.
 - `POST /qc/incoming/:slug/receive` keeps its keys, locks, and body limit. The new part `packing_list_files` uses the same size, count, and content checks (S19, S22).
 - S11: the hash covers each file with its document type. The same key with the same file as another type answers 409 (AB11).
 - D13: the check runs under the row lock, and a constraint trigger repeats it at commit. The check also covers a delete of the last file.
-- S10: the server refuses a count below the minimum, also with a typed reason (AB10). The request has no reason field.
+- S10: the server refuses each number other than the formula, also with a typed reason (AB10). The request has no reason field.
 - The dropped CHECK on the SJ number removes no row. The SJ is evidence for a claim, so its absence is a decision of the user (README → W5).
 - S03: the audit event names the attachments by slug and type, without file content.
 - Tests: `incoming.receive.test.ts`, `incoming.count.test.ts`, `incoming.routes.test.ts`, `qc-arrival-document.migration.test.ts`.

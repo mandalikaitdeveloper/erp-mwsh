@@ -177,6 +177,12 @@ describe("findCountBoxIssues", () => {
     expect(findCountBoxIssues({ box_lines: [line(30, 60)], opened_box_count: 8 }, pcs)).toEqual([{ path: ["opened_box_count"], message: "Minimal 9 box dibuka" }]);
   });
 
+  test("final-decision BR1: more opened boxes than the formula are refused, except for the boxes with other contents", () => {
+    expect(findCountBoxIssues({ box_lines: [line(30, 60)], opened_box_count: 10 }, pcs)).toEqual([{ path: ["opened_box_count"], message: "Jumlah box dibuka harus 9" }]);
+    expect(pathsOf({ box_lines: [line(30, 60)], opened_box_count: 12, findings: [finding(12, 29)] }, pcs)).toEqual([]);
+    expect(pathsOf({ box_lines: [line(25, 20)], opened_box_count: 7, weights: weighed(25, 25, 25, 25, 25, 25, 24) }, { unit: "KG", received_qty: 500 })).toEqual(["opened_box_count"]);
+  });
+
   test("BR5: no box sisa when Jumlah diterima divides evenly", () => {
     expect(pathsOf({ box_lines: [line(30, 60, true)], opened_box_count: 9 }, pcs)).toEqual(["box_lines.0.has_remainder_box"]);
   });

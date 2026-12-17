@@ -26,8 +26,8 @@ difference answers 422 at `items.<i>.packing_lines` (AB9). The field is optional
 
 ## Opened boxes
 
-- `opened_box_count` is required and at least the minimum, which is ⌈√N⌉ + 1 and at most N. Fewer answers 422 at
-  `count_items.<i>.opened_box_count` (AB10).
+- `opened_box_count` is required. It must equal ⌈√N⌉ + 1 (at most N), or the boxes of `findings` when they are more. Another number
+  answers 422 at `count_items.<i>.opened_box_count` (AB10).
 - `opened_box_reason` in a request answers 422, because the item is strict. The response keeps the field for older counts.
 - The web app computes the number with `openedBoxes` of `@erp/shared`.
 

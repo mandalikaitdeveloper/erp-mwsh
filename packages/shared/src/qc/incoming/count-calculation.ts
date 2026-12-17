@@ -233,8 +233,11 @@ function boxNotes(lines: readonly CountBoxLine[], received: bigint, expected: bi
 export function findCountBoxIssues(entry: CountBoxEntry, lot: { unit: string | null; received_qty: number }): CountBoxIssue[] {
   const issues: CountBoxIssue[] = [];
   const weights = entry.weights ?? [];
-  const minimum = minimumOpenedBoxes(entry.box_lines.reduce((sum, line) => sum + line.box_count, 0));
-  if (entry.opened_box_count < minimum) issues.push({ path: ["opened_box_count"], message: `Minimal ${minimum} box dibuka` });
+  // The number follows the formula, so a correction never finds more weights than its form has (final-decision BR1).
+  const expected = openedBoxes(entry.box_lines.reduce((sum, line) => sum + line.box_count, 0), (entry.findings ?? []).reduce((sum, finding) => sum + finding.box_count, 0));
+  if (entry.opened_box_count !== expected) {
+    issues.push({ path: ["opened_box_count"], message: entry.opened_box_count < expected ? `Minimal ${expected} box dibuka` : `Jumlah box dibuka harus ${expected}` });
+  }
   if (isWeighedCountUnit(lot.unit)) {
     if ((entry.findings ?? []).length > 0) issues.push({ path: ["findings"], message: "Lot dengan satuan KG memakai berat bersih per box, bukan temuan" });
     if (weights.length !== entry.opened_box_count) issues.push({ path: ["weights"], message: "Berat bersih wajib diisi untuk setiap box yang dibuka" });

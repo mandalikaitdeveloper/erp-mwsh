@@ -10,7 +10,7 @@ Verdict: REVISE. Both findings of r7 are closed.
 
 | Id | Severity | Finding | Disposition |
 |---|---|---|---|
-| F1 | high | Koreksi Hitung of an older KG count with more weights than the formula drops the extra weights | Rejected: no release wrote such a count, and the web app sends the number of the formula |
+| F1 | high | Koreksi Hitung of an older KG count with more weights than the formula drops the extra weights | Rejected here; fixed after [r9](2026-12-17-qc-final-decision-code-r9.md) |
 | F2 | medium | The hash of a count without `opened_box_reason` differs from the hash of the former build | Rejected: the former build was never released |
 | F3 | medium | Entries that the former form kept on the device do not open | Rejected: the former form was never released |
 | F4 | medium | The second KG lot of an Incoming has no weight fields, so QC cannot save it | Fixed. UI test |

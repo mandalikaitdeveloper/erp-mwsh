@@ -144,11 +144,13 @@ describe("the server computes the quantity from the boxes (BR1-BR8, S10)", () =>
 });
 
 describe("the number of opened boxes (BR9, final-decision BR1)", () => {
-    test("AC30, AB10: 16 of 240 boxes gives 422 and stores nothing; 17 and more are stored without a reason", async () => {
+    test("AC30, AB10: 16 and 18 of 240 boxes give 422 and store nothing; 17 is stored without a reason", async () => {
         const { po, slug } = await receivedLotOf({ received: 7200 });
         const before = await stateOf(po, slug);
 
-        await expect(count(slug, { box_lines: [line(240, 30)], opened_box_count: 16 })).rejects.toMatchObject(fieldIssue("opened_box_count"));
+        for (const opened_box_count of [16, 18]) {
+            await expect(count(slug, { box_lines: [line(240, 30)], opened_box_count })).rejects.toMatchObject(fieldIssue("opened_box_count"));
+        }
         expect(await stateOf(po, slug)).toEqual(before);
 
         await count(slug, { box_lines: [line(240, 30)], opened_box_count: 17 });

@@ -167,7 +167,7 @@ QA scope: report needed: black box AC1–AC34, white box BR1–BR25.
 | AB7 | Mismatched lines | A direct request sends lines that differ from its Total Reject | 422 | BR11 | API test | implemented |
 | AB8 | Goods leave before the decision | A Goods Issue takes the undecided goods of an older lot after its quality Release | Refused; no stock moves | BR14 | API test | implemented |
 | AB9 | Boxes that do not add up | A direct request sends boxes with another total than `received_qty`, or replays its key with other boxes | 422; 409 `IDEMPOTENCY_CONFLICT` | S10, S11, BR22 | API test | implemented |
-| AB10 | Too few opened boxes | A direct request opens 5 of 21 boxes, also with a typed reason | 422; no count | BR1 | API test | implemented |
+| AB10 | Own number of opened boxes | A direct request opens 5 or 7 of 21 boxes, also with a typed reason | 422; no count | BR1 | API test | implemented |
 | AB11 | Replay with another file | The key of a saved receive comes again with a file of another type | 409 `IDEMPOTENCY_CONFLICT` | S11, BR24 | API test | implemented |
 
 ## SOP decisions

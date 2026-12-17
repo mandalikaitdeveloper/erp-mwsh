@@ -69,7 +69,7 @@ in `purchase_receipt_quantity_corrections.over_receipt_reason`, and the count re
 
 | ID | Invariant | Database constraint | Old rows |
 |---|---|---|---|
-| I1 | A new count has the opened boxes and the minimum. Fewer than the minimum needs a reason (BR10). Since 2026-12-17 the API refuses fewer (final-decision BR1) | New CHECK on `qc_counts`: the three columns are all empty, or both numbers are set and 0 or more, and the reason is set when the first number is below the second | All three empty |
+| I1 | A new count has the opened boxes and the minimum. Fewer than the minimum needs a reason (BR10). Since 2026-12-17 the API accepts only the number of the formula (final-decision BR1) | New CHECK on `qc_counts`: the three columns are all empty, or both numbers are set and 0 or more, and the reason is set when the first number is below the second | All three empty |
 | I2 | A difference of a new count needs no typed reason (BR12) | The present CHECK on `matches_sj` and `reason` (migration `20261123100000_qc_counts_reason_check_relax`) also accepts a count with opened boxes | Keep the present rule |
 | I3 | Isi per box is above 0. Jumlah box fisik is 0 or more. The box sisa holds more than 0 and less than Isi per box, and needs at least one box | CHECK on `qc_count_box_lines`, unique (count, position) | none |
 | I4 | A baris temuan has 1 or more boxes and 0 or more contents. A weighed row has one box and a T above 0. Only a weighed row can be the box sisa, at most once per baris isi | CHECK on `qc_count_box_findings`, unique (baris isi, position), partial unique index for the box sisa | none |
