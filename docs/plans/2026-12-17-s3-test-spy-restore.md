@@ -40,10 +40,22 @@ Fix: keep the spy in `fileSpy` and restore it in `afterAll`. Staging has the sam
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| task | T1 | claude:opus-5.5 | 11b80f0a4 → (this commit) | `bun test` (no `--isolate`) on copies of `s3.test.ts` then `s3.presign-limit.test.ts`; `bun run --cwd apps/api test src/test/lib/s3.test.ts src/test/lib/s3.presign-limit.test.ts` | 1 → 0 | RED: 29 pass, 1 fail ("the untrimmed Mandarin header is the case Bun rejects"); GREEN: 30 pass, 0 fail in both runs. Lesson L537 (staging L571) |
+| task | T1 | claude:opus-5.5 | 11b80f0a4 → 1baa46219 | `bun test` (no `--isolate`) on copies of `s3.test.ts` then `s3.presign-limit.test.ts`; `bun run --cwd apps/api test src/test/lib/s3.test.ts src/test/lib/s3.presign-limit.test.ts` | 1 → 0 | RED: 29 pass, 1 fail ("the untrimmed Mandarin header is the case Bun rejects"); GREEN: 30 pass, 0 fail in both runs. Lesson L537 (staging L571) |
+| self-review BE | T1 | claude:opus-5.5 | 1baa46219 | `backend-testing` checklist; `typecheck:heap` | 0 | test-only change; the guard test fails while the mock leaks |
+| review-CODE | 1 | codex:gpt-6-luna medium | 1baa46219 | `codex exec -s read-only` | APPROVED, 0 | [r1](../reviews/2026-12-17-s3-test-spy-restore-code-branch-r1.md) |
+| verify | T1 | claude:opus-5.5 | 1baa46219 | `backend-verify.ts` (full) | 0 | bun, prisma, migrate, conventions, arch, typecheck, shared (2462 pass), test 10155 pass 0 fail, parity, web; `security-quality: PASS (4 changed files, 0 security scope(s))` |
 
 ## Record
 
+Bug: `s3.presign-limit.test.ts:44` failed in CI with the mock URL `https://bucket.r2.dev/test/id/uuid.webp?sig=abc` (staging back-merge PR #991); main has the same files from #990.
+Root cause: `apps/api/src/test/lib/s3.test.ts` spied on the shared `S3Client.prototype.file` and never restored it; a later file in the same process got the mock — evidence: local `bun test` (no `--isolate`) on copies of both files, mock file first.
+Fix: keep the spy in `fileSpy` and restore it in `afterAll` (1baa46219).
+Test: "the untrimmed Mandarin header is the case Bun rejects" — failed before (29 pass, 1 fail), passes after (30 pass, 0 fail).
+Verification: full `backend-verify` on 1baa46219 green (10155 pass, 0 fail; `security-quality: PASS (4 changed files, 0 security scope(s))`).
+Security: none — checked: test-only change, no production source.
+Review: `docs/reviews/2026-12-17-s3-test-spy-restore-code-branch-r1.md` (APPROVED at 1baa46219).
+Related risks: none.
+
 QA report: n/a — Bug tier, not required
 
-Lessons: PENDING
+Lessons: L537 (staging L571)
