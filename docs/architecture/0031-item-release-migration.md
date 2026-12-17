@@ -29,7 +29,8 @@ frozen; old keys drop in a second release after a user sign-off; an automated re
    release 1. Release 2 = S12d (drop old keys, CHECKs, pair objects), merged into `staging` only after the user signs
    off release 1. S12d aborts when any ADR 0029 row has `item_id` NULL.
 6. **Gate through the real builds.** The gate tool reads data by SQL in a read-only transaction and reads results
-   through the API of each running build (user D1).
+   through the API of each running build (user D1). To get fresh results it starts the FG and RM forecast runs on each
+   clone build; these runs are its only writes, and the tool refuses any database or API outside its clone allow list.
 7. **Permission keys keep their names.** The item keys already exist and earlier migrations copy most legacy keys
    (Key map). S12b adds no new key name. It removes the legacy keys, except `inventory:issuance-channel:manage`,
    which moves with the issuance channel code unchanged (Decision 2026-12-08 item 6: the RBAC naming is tech debt).

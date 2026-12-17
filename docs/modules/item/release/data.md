@@ -51,10 +51,10 @@ the item module. Category rows that no FG or RM uses are copied too, so a later 
 | Legacy table | Target | Key of the target row | Notes |
 |---|---|---|---|
 | `supplier_materials` | `item_suppliers` | `(item_id, supplier_id)` | Same price, currency, MOQ, lead time, preferred. A paired RM row goes to the FG item (BR2). A collision of `(item_id, supplier_id)` is a blocker (BR3) |
-| `fg_recipes` | `production_recipes` | `item_id` | `description` copied; `created_by` = script actor |
-| `fg_recipe_items` | `production_recipe_lines` | new id | `component_item_id` from the map; `quantity`, `use_size_calc` copied; `unit_id` NULL (= component item unit, F1). Two lines of one recipe that map to one component are a blocker (BR3) |
+| `fg_recipes` | `production_recipes` | `item_id` | `description` copied; `created_by` = script actor. Not created when no line is left after the self-line drop (dev: 9 recipes) |
+| `fg_recipe_items` | `production_recipe_lines` | new id | `component_item_id` from the map; `quantity`, `use_size_calc` copied; `unit_id` NULL (= component item unit, F1). A line whose component maps to the recipe's own item is dropped (BR8, Q19; CHECK `production_recipe_lines_not_self_check`). Two lines with the same component stay two lines (dev: 8 pairs, one fixed and one size-based quantity; the table has no unique key on the component) |
 | `fg_stocks`, `rm_stocks` (cutover month) | `item_stock_balances` + `item_stock_movements` | `(item_id, location, condition)` | One IN entry per nonzero row through `postItemStockEntries` (`lib/item-stock-ledger.ts:304`), reason "Migrasi saldo", one posting group per run. A paired RM row and its FG row on the same key add up; the control total (BR13) checks the sum |
-| `fg_issuances`, `rm_issuances` | `item_issuances` | `(item_id, channel_id, year, month)` | `qty`, `locked_at`, `locked_by`, `created_by`, `updated_by` copied. A collision on the target key is a blocker (BR3) |
+| `fg_issuances`, `rm_issuances` | `item_issuances` | `(item_id, channel_id, year, month)` | `qty`, `locked_at`, `locked_by`, `created_by`, `updated_by` copied. A collision on the target key (an FG and its paired RM in one channel and month) is a blocker that the user fixes in the old system (BR3, Q20); the mapping file has no row kind for it |
 | 24 ADR 0029 tables | same table | `item_id`, `item_type` | `UPDATE … SET item_id, item_type` from the old key; the old key stays (BR11). A collision on a mirror unique key is a blocker (BR3) |
 | `stock_opname_items` (LEGACY domain) | same table | `item_id`, `item_type` | `entity_type` + `entity_id` resolve through the map |
 
@@ -62,8 +62,10 @@ The 24 tables of ADR 0029 are listed in [README → Codebase findings](README.md
 
 ### Cutover month and location (ASSUMPTION A2)
 
-- Cutover time: the `--cutover` argument (ISO time, Asia/Jakarta); default the start of the run.
-- Cutover month: the `period_month` of the cutover time. The script reads only that month.
+- Cutover time: the database time of the `--apply` transaction. The ledger sets `created_at` from the database clock
+  (`lib/item-stock-ledger.ts:741`), so the script takes no time argument (design review r1).
+- Cutover month: the month of the cutover time in Asia/Jakarta, as the `period_month` of the legacy stock rows. The
+  script reads only that month.
 - Location: `location_id` of a legacy stock row is a Warehouse id or an outlet id. The item stock key uses the same id
   with its location kind. A location id that is neither is a blocker.
 
@@ -153,5 +155,6 @@ The legacy tables themselves stay (section 5). `@erp/shared` and the readers dro
 | ID3 | Category of a merged name | Two categories with the same name | One item category | User Q8 |
 | ID4 | FG status FAVOURITE | FAVOURITE | ACTIVE | User Q11 |
 | ID5 | SKUs from the mapping file | Old code or barcode | The mapping file SKU | User Q4 |
+| ID6 | Recipe of a paired FG | Holds its paired RM × 1 | The self line is dropped; the BOM of a paired FG no longer asks for the paired RM; the FG item is planned through "Rencanakan Pembelian" | User Q19, Q17 |
 
 The gate tool also reads the intended differences of every earlier slice from its module docs (BR20).

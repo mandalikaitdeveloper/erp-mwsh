@@ -22,7 +22,7 @@ flowchart LR
 
 ## 2. Migration script (S12a)
 
-Command: `bun run --cwd apps/api item:migrate -- [--apply --confirm-db <name>] [--mapping <csv>] [--cutover <iso>]`.
+Command: `bun run --cwd apps/api item:migrate -- [--apply --confirm-db <name>] [--mapping <csv>] [--report <path>]`.
 Without `--apply` the run is a dry run. `--apply` needs `--confirm-db` equal to the database name of
 `DATABASE_URL`; else the script exits before it connects for writes (AB1 guard against the wrong database).
 
@@ -54,7 +54,10 @@ Steps:
    `item-migration`, and it runs the preconditions of step 1 again (D14). It uses `SET LOCAL lock_timeout` and a statement timeout sized from the
    rehearsal. Each stage uses set-based SQL (`INSERT … SELECT` with the map as a temporary table, or `unnest`); no
    `await` in a loop over rows. Stock goes through `postItemStockEntries` in chunks of 500 entries, one posting group
-   per run, the reason "Migrasi saldo", and the actor `system:item-migration`.
+   per run, the reason "Migrasi saldo", and the actor `system:item-migration`. Before the first stock chunk, the
+   script takes the ledger lock order once for the whole run (`lib/item-stock-ledger.ts:8-10`): every Warehouse of the
+   entries with `lockItemStockWarehouse` (ascending id), then every outlet with `lockItemStockOutlets`, then every item
+   with `lockItemStockItems`. The locks hold until the commit.
 5. **Control totals** (BR13). Inside the transaction, compare per stage: row counts (items = FG + unpaired RM; supplier
    rows; recipe lines; issuance rows; ADR 0029 rows with `item_id`) and quantity sums (stock per location and
    condition; issuance per month). A mismatch throws, so the transaction rolls back (AB5).
@@ -99,7 +102,8 @@ flowchart LR
   and `item:gate -- compare <a.json> <b.json> --intended <file> --out <report.md>`.
 - Data part: SQL in a `READ ONLY` transaction (AB6). Side A reads the legacy tables by FG code or RM barcode; side B
   reads the item tables by SKU, with the mapping file to join renamed SKUs.
-- Result part (user D1): the tool triggers the FG Forecast run and the RM forecast run through each build's API, waits
+- Result part (user D1): the tool triggers the FG Forecast run and the RM forecast run through each build's API (the
+  only writes of the tool; they change only the clone), waits
   for the run status, then reads FG Forecast, BOM need, and RM Recommendation through each build's GET endpoints. The
   endpoints per side are in [ADR 0031](../../../architecture/0031-item-release-migration.md) → Gate endpoints.
 - Compare: per SKU (data) and per SKU and month (results). Numbers compare exactly after the rounding of the screen.
@@ -107,6 +111,8 @@ flowchart LR
 - The clone databases are local, named `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b`. The production dump needs
   the user's approval and the user's password (production SSH access). It is read-only.
 - The tool uses a token of a system account on the clone only. It never stores the token in the report.
+- The tool refuses a `--db` URL whose database name is not `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, and an
+  `--api` URL whose host is not `localhost` or `127.0.0.1` (AB6).
 
 ## 5. Code removal (S12b)
 
