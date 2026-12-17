@@ -1,0 +1,129 @@
+# Plan: Item S12a — migration script and release gate tool
+
+Date: 2026-12-17 · Branch: `feature/item-s12-release` (flow §2.0) · Tier: Full
+Modules: [item release](../modules/item/release/README.md) ([data](../modules/item/release/data.md), [flow](../modules/item/release/flow.md)), [ADR 0031](../architecture/0031-item-release-migration.md)
+
+## Change brief
+
+S12a builds the two tools of the release; it changes no product behavior. (1) `item:migrate`: a Bun script that moves
+production FG and RM data to items in one transaction, with a dry run, a mapping file, blockers, and control totals
+(README BR1–BR13, data.md §1–§4, flow.md §2). (2) `item:gate`: a tool that exports data and results per SKU from side A
+(`main` build) and side B (`staging` build after the script) and reports each GAP (BR20, BR21, flow.md §4).
+
+- No Prisma schema change and no `@erp/shared` change: the script writes existing item tables and the `item_id` columns
+  of ADR 0029. Inspected models: `Item`, `ItemCategory`, `ItemSupplier`, `ProductionRecipe`, `ProductionRecipeLine`,
+  `ItemIssuance`, the 24 dual-key tables (data.md §2). No contract lock (flow §6.2 step 1).
+- No endpoint, screen, or permission key. The tools are CLI scripts in `apps/api/scripts/`.
+- Non-goals (other sub-slices, user Q7 and 2026-12-17 plan choice): code removal, key removal, seeds, docs terms (S12b);
+  runbook, production clone rehearsal, gate run on production data (S12c); contract migration (S12d).
+- Codebase findings: README → Codebase findings; design review r1–r2 APPROVED at `cbb06f6c0`.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. `FE` is `n/a`: S12a has no web change.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready 2026-12-17 (`3e89b3eeb`); SA hand-off note with self-review | ARC (Mikael) |
+| ARC | Mikael | T4–T5, T16–T17 | Start bundle approved, `self-review ARC` row, approved plan commit = hand-off SHA (no contract tasks). Records: module docs and PRD row | BE (Mikael); after T16: QA (Mikael) |
+| BE | Mikael | T6–T15 | `be` and `be-gate` tasks in the ledger, affected tests and API type check green, security checklist self-review, both tracks merged into `feature/item-s12-release` | ARC (Mikael) for records |
+| FE | n/a | – | – | – |
+| QA | Mikael | T18–T21 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/item/release/README.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-17 (`3e89b3eeb`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off `3e89b3eeb`, next ARC (Mikael); SA issue #997 closed | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist, `references/plan-checks.md` greps, every BR1–BR13, BR20, BR21 and AC1–AC23, AC30, AC31, AC34 maps to a task Verification | T3 |
+| T5 | docs | ARC | hand-off | `docs/plans/2026-12-17-item-s12a-migration-script.md`, `docs/prd/README.md` | none (hand-off) | – | Approval commit `docs(plan): item S12a approved` is the hand-off SHA (no contract lock); next BE (Mikael). ARC stops until T15 | T4 |
+| T6 | be | BE | script core | `apps/api/scripts/item-migration/{index,args,preconditions,identity-map,mapping-file,blockers,report}.ts`, `apps/api/package.json` (script `item:migrate`), `apps/api/src/test/scripts/item-migration/{preconditions,identity-map,mapping-file,blockers}.test.ts` | `backend-database`, `backend-testing` | D09, D14, A08 | Tests fail first, then pass: `bun run --cwd apps/api test src/test/scripts/item-migration/` covering AC4–AC7, AC9, AC20, AC21, AB3, and the identity map of AC1–AC3 (see N1, N2); `bun run --cwd apps/api typecheck` | T5 |
+| T7 | be | BE | script stages 1–2 | `apps/api/scripts/item-migration/{apply,stage-items,stage-suppliers-recipes,control-totals}.ts`, `apps/api/src/test/scripts/item-migration/{apply-items,apply-suppliers-recipes}.test.ts` | `backend-database`, `backend-testing` | D09, D13, D14, S02 | Tests fail first, then pass: `bun run --cwd apps/api test src/test/scripts/item-migration/` covering AC1, AC2, AC3 (items part), AC8, AC10–AC13, AC34, AC22 (failure in stage 2 rolls back), AC23 (item counts); `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | script stages 3–4 | `apps/api/scripts/item-migration/{stage-item-keys,stage-issuance}.ts`, `apps/api/src/test/scripts/item-migration/{apply-item-keys,apply-issuance}.test.ts` | `backend-database`, `backend-testing` | D09, D13 | Tests fail first, then pass: AC17, AC18, AC19 (collision found by the dry run), one row per ADR 0029 table gets `item_id` and keeps its old key (N3); `bun run --cwd apps/api test src/test/scripts/item-migration/`; `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | script stage 5 | `apps/api/scripts/item-migration/stage-stock.ts`, `apps/api/src/test/scripts/item-migration/apply-stock.test.ts` | `backend-database`, `backend-testing` | D09, D14, S02, S12 | Tests fail first, then pass: AC3 (stock), AC14, AC15, AC16, AC22 (failure in the stock stage rolls back every stage), AC23 (stock control totals), AB1, AB2, AB5; lock order of N4; one activity log row per run; `bun run --cwd apps/api test src/test/scripts/item-migration/`; `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | dev rehearsal | `/tmp/item-s12-release/rehearsal/` (not committed); `apps/api/scripts/item-migration/` fixes only if the rehearsal finds a defect | `backend-database` | D09 | On a local clone of the `main`-schema database `flamboyan` with every `staging` migration applied (`flamboyan_s12`): dry run lists the dev blockers (8 SKU collisions, 2 RM without barcode, 2 RM without a preferred supplier); with a mapping file, `--apply` exits 0; report shows 762 items and equal control totals; second `--apply` refuses (AB1). Output saved in the ledger | T9 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-12-17-item-s12a-be-security.md`; ledger row `self-review BE` | T10 |
+| T12 | be-gate | BE | gate export | `apps/api/scripts/item-gate/{index,args,allow-list,export-data,export-results,api-client}.ts`, `apps/api/package.json` (script `item:gate`), `apps/api/src/test/scripts/item-gate/{allow-list,export-data,export-results}.test.ts` | `backend-database`, `backend-testing` | D09, S12 | Tests fail first, then pass: AB6 (a non-allow-listed database or API host is refused; export runs `SET TRANSACTION READ ONLY`); side A and side B data exports of one fixture give the same rows per SKU; result export reads `GET /forecast` and `GET /forecast/rm` pages with a fake fetch (N5); `bun run --cwd apps/api test src/test/scripts/item-gate/`; `bun run --cwd apps/api typecheck` | T6 |
+| T13 | be-gate | BE | gate compare | `apps/api/scripts/item-gate/{compare,intended,gap-report}.ts`, `apps/api/src/test/scripts/item-gate/compare.test.ts` | `backend-testing` | – | Tests fail first, then pass: AC30, AC31; an intended difference row removes its GAP; the report is Markdown with one row per GAP; `bun run --cwd apps/api test src/test/scripts/item-gate/`; `bun run --cwd apps/api typecheck` | T12 |
+| T14 | be-gate | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-12-17-item-s12a-be-gate-security.md`; ledger row `self-review BE` (be-gate) | T13 |
+| T15 | be | BE | hand-off | – | none (hand-off) | – | Both tracks merged into `feature/item-s12-release` with `git merge --no-ff`; CODE track reviews `APPROVED`; next ARC (Mikael) for records. BE stops | T11, T14 |
+| T16 | docs | ARC | docs | `docs/modules/item/release/` (S12a parts `implemented`), `docs/modules/item/slices-todo.md` (S12 items 1, 2 status), `docs/prd/README.md` (row `qa`, `Next: QA`) | `module-documentation` | – | Links resolve; statuses set; committed before the CODE branch review | T15 |
+| T17 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit, next QA (Mikael). ARC stops | T16 |
+| T18 | qa | QA | black box | `docs/qa/2026-12-17-item-s12a.md` → Black box | `backend-testing` | – | One BB case per AC1–AC23, AC30, AC31, AC34 on the T10 clone `flamboyan_s12` (script) and two local gate clones (gate); AC24–AC29, AC32, AC33 are S12b, S12d: `n/a in S12a`; every row PASS | T17 |
+| T19 | qa | QA | white box | `docs/qa/2026-12-17-item-s12a.md` → White box, Security review | `backend-security-review`, `backend-code-review` | – | One WB row per BR1–BR13, BR20, BR21 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T17 |
+| T20 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T18, T19 |
+| T21 | qa | QA | hand-off | `docs/qa/2026-12-17-item-s12a.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (push + draft PR to `staging`), end stop to the user | T20 |
+
+Notes:
+- N1: The script lives in `apps/api/scripts/item-migration/`, like `scripts/backfill-paired-rm.ts:7` (imports
+  `src/config/prisma`). Pure parts (args, mapping file, identity map, blockers) take plain data and are unit-tested
+  without a database; database parts take a `Prisma.TransactionClient`. The CSV reader reuses the ADR 0024 primitives
+  and `startsWithSpreadsheetFormula` (`packages/shared/src/lib/spreadsheet-formula.ts`); SKU values go through
+  `ItemSkuSchema` (`packages/shared/src/item/item.schema.ts:36`). No new parser.
+- N2: Every blocker kind of README BR3 and data.md §3–§4 has one test with a fixture that triggers it and one that does
+  not. The dry run prints all blockers grouped by kind and exits 1; it opens a `READ ONLY` transaction.
+- N3: The ADR 0029 list for T8 is the 24 models of README → Codebase findings. The test seeds one legacy row per table
+  through the fixtures of its slice test (for example `src/test/fixtures/`), runs the stage, and checks `item_id`,
+  `item_type`, and the unchanged old key. The update per table is one `UPDATE … FROM` the temporary map table (D09).
+- N4: Stock: read the cutover month of `fg_stocks` and `rm_stocks` (`period_month` = month of the transaction time in
+  Asia/Jakarta). Lock once, in the ledger order (`lib/item-stock-ledger.ts:8-10`): `lockItemStockWarehouse` per
+  Warehouse id ascending (`:220`), `lockItemStockOutlets` (`:237`), `lockItemStockItems` (`:256`). Then
+  `postItemStockEntries` (`:304`) in chunks of 500 with reason "Migrasi saldo" and one posting group. The control total
+  compares the source sum per location and condition with `item_stock_balances`.
+- N5: The gate API client takes `fetch` as a parameter, so the tests pass a fake. The tool reads the base URL and the
+  token file from its arguments; it never prints the token. Side A rows join side B rows by SKU through the identity
+  map rules of data.md §1 (paired RM → FG SKU) and the mapping file.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | `PENDING` (BE executor) | `feature/item-s12-release-be` (worktree from the Fork SHA) | `apps/api/scripts/item-migration/`, `apps/api/src/test/scripts/item-migration/`, `apps/api/package.json` (only the `item:migrate` line), `docs/reviews/2026-12-17-item-s12a-be-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `packages/`, `apps/web/`, `apps/api/scripts/item-gate/` |
+| be-gate | `PENDING` (BE executor) | `feature/item-s12-release-be-gate` (worktree from the T6 commit) | `apps/api/scripts/item-gate/`, `apps/api/src/test/scripts/item-gate/`, `apps/api/package.json` (only the `item:gate` line), `docs/reviews/2026-12-17-item-s12a-be-gate-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `packages/`, `apps/web/`, `apps/api/scripts/item-migration/` |
+| docs | ARC (orchestrator session) | `feature/item-s12-release`, after both tracks merge | `docs/modules/item/`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
+| qa | QA (Mikael) | `feature/item-s12-release`, after the records commit | `docs/qa/2026-12-17-item-s12a.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+`apps/api/package.json` gets one line from each `be` track; the merge of T15 resolves the two adjacent lines. A
+conflict there is expected and is the only allowed one.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (roster 2026-12-17)
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort medium, `codex exec -s read-only`, parallel slices
+- Main executor: `n/a` (no contract track)
+- Parallel executors: `be = PENDING; be-gate = PENDING`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = n/a; be run shape = PENDING; fe run shape = n/a; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna`, effort medium, `codex exec -s read-only`, slices of at most 140 diff lines (L513)
+- Review cap: 5 (Full)
+- Finish: push + draft PR to `staging` + CI check
+- GitHub tracking: yes
+- Team mode: team (`docs/team.md` at `origin/staging`)
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=n/a; QA=Mikael`
+- QA report: `docs/qa/2026-12-17-item-s12a.md` (black box AC1–AC23, AC30, AC31, AC34; white box BR1–BR13, BR20, BR21)
+- Contract SHA: `n/a`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (planned: be `flamboyan_s12` / `flamboyan_s12_test`; be-gate `flamboyan_s12_gate` / `flamboyan_s12_gate_test`; test Redis on port 6382 with distinct indexes per track; QA gate clones `flamboyan_s12_gate_a`, `flamboyan_s12_gate_b`)
+
+## GitHub
+
+- Milestone: #85
+- Phase issues: SA #997 (closed), ARC #998, BE #999, FE #1000 (`n/a`: close at approval), QA #1001
+- Issues: `PENDING` (be, be-gate)
+- Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `3e89b3eeb` | SA hand-off note | pass | README → SA hand-off note: every BR has an AC; rejecting rules have negative ACs; no screen |
+| review-DESIGN | r1 | codex:gpt-6-luna medium | `b02223f92` | 3 slices | REVISE, 1 high + 5 medium | `docs/reviews/2026-12-17-item-s12-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna medium | `cbb06f6c0` | delta | APPROVED, 0 open | `docs/reviews/2026-12-17-item-s12-design-r2.md` |
+| self-review ARC | T4 | claude:claude-opus-5-5 | `5e4125e1b` → plan commit | plan checklist; plan-checks greps (no shared constant, constraint list, enum, route, or permission change; `apps/api/package.json` is the only shared file, one line per track) | pass | BR1–BR13, BR20, BR21 and AC1–AC23, AC30, AC31, AC34 each map to T6–T10, T12–T13; AC24–AC29, AC32, AC33 belong to S12b/S12d |
