@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // S8 migration: item key on forecasts, finish_good_forecast_params, and fg_safety_stocks (ADR 0029).
 // The test builds the tables as they were before the migration in a private schema, seeds old rows,
@@ -264,7 +265,7 @@ describe("Migration: forecast item key refusals (BR4, BR6)", () => {
 
   it("refuses a permanent delete of an item that owns a forecast row", async () => {
     // Three tables hold a row for item-fg-1; which foreign key reports first is not fixed.
-    // ON DELETE RESTRICT reports SQLSTATE 23001 (restrict_violation).
+    // ON DELETE RESTRICT reports 23001 (PostgreSQL 18) or 23503 (16); the next describe proves the RESTRICT action (L369).
     let refusedWith: string | undefined;
     let violated: string | undefined;
     try {
@@ -273,7 +274,7 @@ describe("Migration: forecast item key refusals (BR4, BR6)", () => {
       refusedWith = (error as { code?: string }).code;
       violated = (error as { constraint?: string }).constraint;
     }
-    expect(refusedWith).toBe("23001");
+    expect(RESTRICT_SQLSTATES).toContain(refusedWith ?? null);
     expect(violated).toMatch(/_item_id_item_type_fkey$/);
   });
 });
@@ -307,8 +308,14 @@ describe("Migration: forecast parameter cascade", () => {
       refusedWith = (error as { code?: string }).code;
       violated = (error as { constraint?: string }).constraint;
     }
-    expect(refusedWith).toBe("23001");
+    expect(RESTRICT_SQLSTATES).toContain(refusedWith ?? null);
     expect(violated).toBe("forecasts_item_id_item_type_fkey");
+    const rule = await client.query<{ confdeltype: string }>(
+      `SELECT c.confdeltype FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+       WHERE n.nspname = $1 AND c.conname = 'forecasts_item_id_item_type_fkey' AND c.contype = 'f'`,
+      [schemaName],
+    );
+    expect(rule.rows.map((row) => row.confdeltype)).toEqual(["r"]);
     const { rows } = await client.query(`SELECT 1 FROM "finish_good_forecast_params" WHERE "item_id" = 'item-fg-guarded'`);
     expect(rows).toHaveLength(1);
   });

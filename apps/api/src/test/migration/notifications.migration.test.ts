@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // Run only this path (the preload skips shared DB/Redis resets for migration tests):
 //   bun test src/test/migration/notifications.migration.test.ts
@@ -130,8 +131,8 @@ describe("20261211190100_notifications", () => {
       await insertNotification(f, "n1");
       await client.query(`DELETE FROM "purchase_order_payments" WHERE "id" = $1`, [f.paymentId]);
     });
-    // 23001 = restrict_violation (ON DELETE RESTRICT).
-    expect(error?.code).toBe("23001");
+    // 23001 (PostgreSQL 18) or 23503 (16): the catalog test below proves the RESTRICT action (L369).
+    expect(RESTRICT_SQLSTATES).toContain(error?.code ?? null);
     expect(error?.constraint).toBe("notifications_payment_id_fkey");
   });
 
@@ -140,7 +141,7 @@ describe("20261211190100_notifications", () => {
       await insertNotification(f, "n1");
       await client.query(`DELETE FROM "purchase_orders" WHERE "id" = $1`, [f.poId]);
     });
-    expect(error?.code).toBe("23001");
+    expect(RESTRICT_SQLSTATES).toContain(error?.code ?? null);
   });
 
   it("keeps the delete rules in the catalog: account Cascade, PO and payment Restrict", async () => {
