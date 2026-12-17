@@ -1,6 +1,6 @@
 # Item S12 — migration, FG and RM removal, release
 
-Status: ready (branch `feature/item-s12-release`, tier Full)
+Status: designed (branch `feature/item-s12-release`, tier Full)
 Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
 Base path: none (no new endpoint expected)
 Plans: none yet. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
@@ -126,7 +126,7 @@ Out of scope:
 | BR12 | The script refuses to start when any item-world table holds a row, or when a legacy transfer, opname, or condition document is not closed. | User Q9, Q10 | script | draft |
 | BR13 | The script runs in one database transaction: a failure writes nothing. It prints record counts and control totals (quantity sums) per stage for the source and the target. | User Q10; ERPNext validate the migration | script | draft |
 | BR14 | S12b removes every reader and writer of the legacy tables from the API, web, `@erp/shared`, queues, scripts, and tests. An arch test refuses any new reference to a legacy table or delegate. The legacy tables stay in the database, frozen. | User Q3; brief S12 items 3, 7, 8, 9 | arch test | draft |
-| BR15 | A migration adds to each role the item key that matches each legacy key it holds (one fixed map table), then removes the legacy keys. No key outside the map is added. | User Q12 | migration | draft |
+| BR15 | Each role that holds a legacy key holds the matching item key of the ADR 0031 Key map after release 1; then the legacy keys are removed. No key outside the map is added. | User Q12; ADR 0031 | migrations | draft |
 | BR16 | The development seed loads the same seed data into items, item stock, item issuance, production recipes, and item suppliers, not into the legacy tables. | User Q14 | seed | draft |
 | BR17 | S12d drops the old key columns, the CHECKs that name them, `raw_materials.paired_fg_id`, the pair triggers and function, and `finish_goods.count_fg_stock_in_rm_planning`. It runs only after release 1 is stable and the user signs off in writing. The migration aborts when any ADR 0029 row still has `item_id` NULL. | User Q6, Q15; brief S12 items 3, 5 | migration | draft |
 | BR18 | The pair docs (`docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, `docs/testing/fg-paired-rm-fe-uit.md`) are marked history. | Brief S12 item 4 | docs | draft |
@@ -164,8 +164,8 @@ SKUs below are examples in the shape of the development data.
 | AC22 | BR13 | Given a database failure in the stock stage, when the script runs, then no item, item stock, or `item_id` value exists afterwards | - | script test |
 | AC23 | BR13 | Given 374 FG and 465 RM with 77 paired, when the script runs, then the report shows 762 items (374 FG, 388 RM) and equal quantity sums for source and target stock | - | script test |
 | AC24 | BR14 | Given a source file that queries `prisma.finishGood`, when the arch tests run, then the frozen-table arch test fails and names the file | - | arch test |
-| AC25 | BR15 | Given a role with `inventory:fg-stock:read` and no item stock key, when the migration runs, then the role holds the mapped item stock read key and not `inventory:fg-stock:read` | role editor | migration test |
-| AC26 | BR15 | Given a role with no legacy key, when the migration runs, then its keys do not change | - | migration test |
+| AC25 | BR15 | Given a role with `inventory:fg-stock:read` and no item stock key, when every release 1 migration runs, then the role holds `warehouse:item-stock:fg:read` and not `inventory:fg-stock:read` | role editor | migration test |
+| AC26 | BR15 | Given a role with `inventory:rm-forecast:write` only, when the migrations run, then the role holds no `inventory:` key and did not get `forecast:settings` | - | migration test |
 | AC27 | BR16 | Given an empty development database, when the seed runs, then items, item stock, and item issuance hold the seed rows and `finish_goods` is empty | - | seed check |
 | AC28 | BR17 | Given one `forecasts` row with `item_id` NULL, when the S12d migration runs, then it aborts and drops nothing | - | migration test |
 | AC29 | BR17 | Given every ADR 0029 row has an `item_id`, when the S12d migration runs, then `fg_id` is gone from `forecasts` and the pair triggers are gone | - | migration test |
@@ -186,6 +186,19 @@ QA scope: report needed: black box AC1–AC33 on a production clone (S12c), whit
 | AB4 | Key escalation | The key map adds a key that the role did not have an equivalent for | Only mapped keys are added; a role without a legacy key does not change | BR15 | migration test | planned |
 | AB5 | Stock inflation | A mapped pair sums the stock of the FG and its paired RM twice at one location | Source and target control totals must be equal, else the script refuses | BR9, BR13 | script test | planned |
 | AB6 | Gate writes | The gate tool changes data on the clone | The tool runs in a read-only transaction | BR20 | tool test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Legacy tables frozen, not deleted; items from soft-deleted FG/RM go to Trash | User Q3; ASSUMPTION A1 |
+| D12 | The script changes no document status; open legacy documents block it (no automatic cancel) | User Q9 |
+| D13 | Target unique keys and CHECKs stay the final guard; S12d adds NOT NULL on `item_id` and a `DO` block guard | data.md §7 |
+| D14 | One transaction for every write; the precondition reads and the writes run in it, so no check-then-act gap | User Q10; ADR 0031 item 2 |
+| D09 | No `await` in a loop over rows: set-based SQL per stage, stock in chunks of 500 | ADR 0031 item 3 |
+| S02 | One activity log row per script run with the counts | flow.md §2 |
+| S09 | No organization boundary: the script moves every row | `AGENTS.md` → Open decisions |
+| H06 | Breaking for API clients that still call `/inventory/*`: removed in S12b; Rollout note | flow.md §3 |
 
 ## Coverage
 
@@ -234,6 +247,8 @@ QA scope: report needed: black box AC1–AC33 on a production clone (S12c), whit
 - Q16: Terms? → A: "FG item" and "RM item" stay; old master terms go (user). Applied: BR19.
 - Q17: `plan_purchase` on FG items? → A: True for an FG with a paired RM (user). Applied: BR6.
 - Q18: Old data that breaks an item rule? → A: Blocker, resolved in the mapping file (user). Applied: BR3.
+- D1 (design): Where does the gate tool read the results? → A: Through the API of each running build (user).
+  Applied: flow.md §4, ADR 0031 item 6.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to

@@ -1,0 +1,157 @@
+# Item S12 — data
+
+Status: designed (plan pending). Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+
+S12 adds no table and no endpoint. It moves rows from the legacy tables to the item tables (S12a), freezes the legacy
+tables (S12b), and drops the old keys (S12d).
+
+## 1. Identity map (S12a, BR1–BR4)
+
+The script builds one in-memory map before any write. Each source row gets exactly one target item.
+
+| Source | Target item | SKU | Type |
+|---|---|---|---|
+| `finish_goods` row | new item | `code`, or the mapping file `SKU` row | FG |
+| `raw_materials` row, `paired_fg_id` NULL | new item | `barcode`, or the mapping file `SKU` row | RM |
+| `raw_materials` row, `paired_fg_id` set | the item of its FG (D4, BR2) | the FG SKU | FG |
+
+The item id is a new UUID. No item id equals an old FG or RM id (item master fresh start: no shared ids).
+
+### Item fields (BR4–BR6)
+
+| Item column | FG source | RM source |
+|---|---|---|
+| `sku` | `code` | `barcode` |
+| `type` | `FG` | `RM` |
+| `name` | `name` | `name` |
+| `category_id` | item category of `finish_good_categories.name` (BR5) | item category of `raw_mat_categories.name` (BR5) |
+| `unit_id` | `unit_id` | `unit_id` |
+| `status` | BR4 map | `ACTIVE` (RM has no status) |
+| `description` | `description` | NULL |
+| `size_id`, `gender` | `size_id`, `gender` | NULL |
+| `min_stock` | NULL | `min_stock` |
+| `is_others` | `is_others` | `is_others` |
+| `plan_purchase` | true when a live RM has `paired_fg_id` = this FG (BR6) | false (CHECK `items_plan_purchase_fg_check`) |
+| `unit_conversion_id` | NULL | NULL |
+| `deleted_at` | `deleted_at` (ASSUMPTION A1) | `deleted_at` |
+| `updated_by` | the script actor `system:item-migration` | same |
+
+An FG or RM column without a row above has no item twin: `slug`, `count_fg_stock_in_rm_planning`, `paired_fg_id`. Their
+values stay in the frozen tables. The release gate lists the effect of `count_fg_stock_in_rm_planning` as an intended
+difference (ID1 below).
+
+### Item categories (BR5)
+
+`item_categories` gets one row per distinct `lower(trim(name))` over both legacy category tables. `name` keeps the
+first spelling in this order: FG category by id, then RM category by id. `slug` follows the item category slug rule of
+the item module. Category rows that no FG or RM uses are copied too, so a later item can pick them.
+
+## 2. Data sets (S12a, BR7–BR11)
+
+| Legacy table | Target | Key of the target row | Notes |
+|---|---|---|---|
+| `supplier_materials` | `item_suppliers` | `(item_id, supplier_id)` | Same price, currency, MOQ, lead time, preferred. A paired RM row goes to the FG item (BR2). A collision of `(item_id, supplier_id)` is a blocker (BR3) |
+| `fg_recipes` | `production_recipes` | `item_id` | `description` copied; `created_by` = script actor |
+| `fg_recipe_items` | `production_recipe_lines` | new id | `component_item_id` from the map; `quantity`, `use_size_calc` copied; `unit_id` NULL (= component item unit, F1). Two lines of one recipe that map to one component are a blocker (BR3) |
+| `fg_stocks`, `rm_stocks` (cutover month) | `item_stock_balances` + `item_stock_movements` | `(item_id, location, condition)` | One IN entry per nonzero row through `postItemStockEntries` (`lib/item-stock-ledger.ts:304`), reason "Migrasi saldo", one posting group per run. A paired RM row and its FG row on the same key add up; the control total (BR13) checks the sum |
+| `fg_issuances`, `rm_issuances` | `item_issuances` | `(item_id, channel_id, year, month)` | `qty`, `locked_at`, `locked_by`, `created_by`, `updated_by` copied. A collision on the target key is a blocker (BR3) |
+| 24 ADR 0029 tables | same table | `item_id`, `item_type` | `UPDATE … SET item_id, item_type` from the old key; the old key stays (BR11). A collision on a mirror unique key is a blocker (BR3) |
+| `stock_opname_items` (LEGACY domain) | same table | `item_id`, `item_type` | `entity_type` + `entity_id` resolve through the map |
+
+The 24 tables of ADR 0029 are listed in [README → Codebase findings](README.md#schema-apps-apiprismaschemaprisma-migrations).
+
+### Cutover month and location (ASSUMPTION A2)
+
+- Cutover time: the `--cutover` argument (ISO time, Asia/Jakarta); default the start of the run.
+- Cutover month: the `period_month` of the cutover time. The script reads only that month.
+- Location: `location_id` of a legacy stock row is a Warehouse id or an outlet id. The item stock key uses the same id
+  with its location kind. A location id that is neither is a blocker.
+
+## 3. Mapping file (BR3, AB3)
+
+One CSV file, UTF-8, comma or semicolon delimiter (ADR 0024 primitives). Header:
+
+```
+KIND,SOURCE_TYPE,SOURCE_CODE,VALUE
+```
+
+| KIND | SOURCE_TYPE | SOURCE_CODE | VALUE | Resolves |
+|---|---|---|---|---|
+| `SKU` | `FG` or `RM` | FG code, or RM barcode, or `id:<uuid>` for an RM without a barcode | the new SKU | SKU collision, RM without a barcode |
+| `STATUS` | `FG` | FG code | `ACTIVE`, `NEW_LAUNCHING`, or `DISCONTINUE` | FG with status PENDING |
+| `PREFERRED_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | supplier rows without a preferred row |
+| `DROP_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | more than 5 supplier rows |
+
+Validation, all before any write:
+- Each row resolves exactly one open blocker. A row for a source that has no blocker is refused (AB3).
+- `VALUE` of `SKU` passes the item SKU schema of `@erp/shared` and is not used by another item or another mapping row.
+- A cell that starts with `=`, `+`, `-`, `@`, tab, or CR is refused (ADR 0024 formula guard).
+- A refusal names the file line number. One refused row stops the run.
+
+## 4. Preconditions (BR12)
+
+| Check | Refusal text (script output) |
+|---|---|
+| Any row in `items`, `item_stock_movements`, `item_issuances`, `production_recipes`, `item_suppliers`, or any ADR 0029 row with `item_id` set | `Tabel item sudah berisi` |
+| A legacy transfer not in a final status | `Transfer lama masih terbuka: <number>` |
+| A LEGACY opname not POSTED or CANCELLED | `Opname lama masih terbuka: <number>` |
+| A legacy condition document not final | `Dokumen kondisi lama masih terbuka: <number>` |
+| A negative balance in the cutover month | `Saldo negatif: <SKU> <location> <condition>` |
+
+## 5. Frozen legacy tables (S12b, BR14, ASSUMPTION A3)
+
+These tables keep their rows and their Prisma models after S12b. No source file outside `apps/api/prisma/`, the
+S12a script, and the gate tool names them. The frozen-table arch test holds the list.
+
+`finish_goods`, `raw_materials`, `finish_good_categories`, `raw_mat_categories`, `fg_stocks`, `rm_stocks`,
+`stock_movements`, `stock_condition_documents`, `stock_document_attachments` (legacy attachments; items use
+`item_stock_document_attachments`), `fg_issuances`,
+`rm_issuances`, `fg_recipes`, `fg_recipe_items`, `supplier_materials`, `fg_sheet_sync_failures`,
+`raw_material_sheet_sync_failures`, `rm_anchor_group_items`, `purchase_approval_corrections`, `qc_handover_items`,
+`forecast_config_histories` (legacy rows).
+
+The models stay in `schema.prisma`, so `prisma migrate dev` never generates a DROP for them. A later job drops them
+(user Q3).
+
+Kept and shared, not frozen: `finish_good_sizes` (`items.size_id`), `issuance_channels` (item issuance), `units`.
+
+`purchase_receipt_items.stock_movement_id` keeps its FK to `stock_movements` for old receipts. New receipts use
+`item_stock_movement_id` (CHECK `purchase_receipt_items_movement_one_check`).
+
+## 6. Permission keys (S12b, BR15)
+
+Earlier `staging` migrations already add the item key to each role that holds the matching legacy key; release 1
+applies them on production through `migrate deploy` ([ADR 0031](../../../architecture/0031-item-release-migration.md) →
+Key map). S12b adds one data migration that removes the legacy keys of the Key map from `roles.permissions` (an
+`array_remove` per key, one `UPDATE`). It adds no key. `inventory:issuance-channel:manage` stays: it moves with the
+issuance channel code. Legacy keys leave `packages/shared/src/rbac/permissions.ts` in the same sub-slice.
+
+## 7. Contract migration (S12d, BR17)
+
+One migration, in this order:
+1. A `DO` block counts the rows with `item_id` NULL in each ADR 0029 table and raises an exception when any count is
+   above zero. Nothing else runs.
+2. Drop the CHECKs that name an old key (`*_owner_check`, `*_identity_check`, the pair and anchor CHECKs listed in
+   README → Codebase findings).
+3. Drop the old FK constraints and the unique keys and indexes on the old keys.
+4. Drop the old key columns: `fg_id`, `rm_id`, `raw_material_id` (dual-key tables only), `anchor_rm_id`,
+   `reference_fg_id`, and `entity_type` / `entity_id` on `stock_opname_items`.
+5. Set `item_id` and `item_type` NOT NULL and drop the `*_item_pair_check` CHECKs.
+6. Drop the triggers `fg_rm_pair_invariant_rm` and `fg_rm_pair_invariant_fg`, the function
+   `fg_rm_pair_invariant_check()`, the column `raw_materials.paired_fg_id` with its unique index, and the column
+   `finish_goods.count_fg_stock_in_rm_planning`.
+
+The legacy tables themselves stay (section 5). `@erp/shared` and the readers drop the old-row filter
+(`item_id IS NOT NULL`) in the same sub-slice.
+
+## 8. Intended differences of S12
+
+| ID | Area | Side A (`main`) | Side B (`staging` after the script) | Source |
+|---|---|---|---|---|
+| ID1 | RM planning of a paired FG | A live paired RM adds the FG stock when `count_fg_stock_in_rm_planning` is on (5 FG in dev) | The FG item is one item; its stock counts once | D4; pair removal |
+| ID2 | Stock history before the cutover | Monthly snapshots per month | One opening movement per key at the cutover; older months only in the frozen tables | User Q5 |
+| ID3 | Category of a merged name | Two categories with the same name | One item category | User Q8 |
+| ID4 | FG status FAVOURITE | FAVOURITE | ACTIVE | User Q11 |
+| ID5 | SKUs from the mapping file | Old code or barcode | The mapping file SKU | User Q4 |
+
+The gate tool also reads the intended differences of every earlier slice from its module docs (BR20).
