@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { ITEM_KEY_TABLES } from "./item-key-tables.js";
+import { rmLabelSql } from "./item-label.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
@@ -67,7 +68,7 @@ export async function checkLegacyOpnames(db: Db): Promise<Refusal[]> {
 /** BR9: a negative balance in the cutover month. Set-based: one query over both stock tables. */
 export async function checkNegativeBalances(db: Db, month: string): Promise<Refusal[]> {
     const rows = await db.$queryRaw<Array<{ sku: string; location_id: string; stock_condition: string }>>`
-        SELECT COALESCE(pfg.code, rm.barcode, 'id:' || rm.id) AS sku, s.location_id, s.stock_condition::text AS stock_condition
+        SELECT ${rmLabelSql({ paired: true })} AS sku, s.location_id, s.stock_condition::text AS stock_condition
         FROM rm_stocks s
         JOIN raw_materials rm ON rm.id = s.rm_id
         LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
