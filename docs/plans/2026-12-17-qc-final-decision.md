@@ -64,3 +64,17 @@ One session writes every track in order, on one branch. No parallel writer.
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus-5-5 | 49e92ee9a → T1 commit | checklist | 0 | 21 BR, 24 AC, 7 AB; every BR has an AC |
 | self-review ARC | – | claude:opus-5-5 | 49e92ee9a → T1 commit | checklist | 0 | every endpoint has a consumer; every new value has a CHECK |
+| build | T2 | claude:opus-5-5 | 6d8aa6467 → 5393d62be | shared gate; migration test | 0 | migration test on PostgreSQL 17: 660 pass, 1 known fail (QA Q4) |
+| build | T3, T4, T5 | claude:opus-5-5 | 5393d62be → 6686e2e41 | QC tests, API gate | 0 | one commit, because the three share the decision contract |
+| build | T6, T7, T8, T9 | claude:opus-5-5 | 6686e2e41 → 3b5421f06 | web gate, `test:ui`, `build` | 0 | one commit |
+| security | T10 | claude:opus-5-5 | 3b5421f06 → 7c6310068 | `check:security` | 0 | [be](../reviews/2026-12-17-qc-final-decision-be-security.md), [fe](../reviews/2026-12-17-qc-final-decision-fe-security.md); passed again on 6c57fd352 |
+| records | T11 | claude:opus-5-5 | 3b5421f06 → 7c6310068 | `postman:validate` | 0 | module docs, PRD row, Postman |
+| QA run | T12 | claude:opus-5-5 | 7c6310068 → f6062988d | browser and API scripts | 0 | 3 defects found and fixed (Q1–Q3) |
+| CODE review | r1 | codex:gpt-6-luna | f6062988d | five slices | – | APPROVED, 0 findings |
+| CODE review | r2 | codex:gpt-6.3-astra | f6062988d → 9aae5e332 | deep read of the stock path | – | REVISE, 12 findings |
+| CODE review | r3 | codex:gpt-6.3-astra | 9aae5e332 → 6c57fd352 | delta | – | REVISE, 6 findings |
+| CODE review | r4 | codex:gpt-6.3-astra | 6c57fd352 → 821ccdbcb | delta after the cap | – | REVISE, 1 medium finding; fixed, not read again |
+| verify | T12 | claude:opus-5-5 | 821ccdbcb | full API suite, gates | 0 | 10502 pass; [QA report](../qa/2026-12-17-qc-final-decision.md) |
+
+The reviewer question, the doc review, and the browser question were covered by the waiver of the user. The final report names them.
+Lessons: L570, L571.
