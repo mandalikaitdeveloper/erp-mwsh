@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { ITEM_CATEGORY_NAME_MAX, type IncompleteItem, type KeyCollision, type LongCategoryName } from "./blockers.js";
 import { KEY_TABLE_SPECS, type KeyKind } from "./item-key-specs.js";
+import { rmLabelSql } from "./item-label.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
@@ -11,7 +12,7 @@ const OLD_KEY_MAP: Record<KeyKind, Prisma.Sql> = {
     RM: Prisma.sql`
         SELECT rm.id AS old_id,
                CASE WHEN rm.paired_fg_id IS NULL THEN 'RM:' || rm.id ELSE 'FG:' || rm.paired_fg_id END AS ref,
-               COALESCE(pfg.code, rm.barcode, 'id:' || rm.id) AS label
+               ${rmLabelSql({ paired: true })} AS label
         FROM raw_materials rm LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id`,
 };
 
@@ -77,7 +78,7 @@ export async function loadIncompleteItems(db: Db): Promise<IncompleteItem[]> {
                        CASE WHEN fg.size_id IS NULL THEN 'size' END], NULL) AS missing
             FROM finish_goods fg
             UNION ALL
-            SELECT 'RM', COALESCE(rm.barcode, 'id:' || rm.id),
+            SELECT 'RM', ${rmLabelSql({ paired: false })},
                    array_remove(ARRAY[
                        CASE WHEN rm.raw_mat_categories_id IS NULL THEN 'kategori' END,
                        CASE WHEN rm.unit_id IS NULL THEN 'unit' END], NULL)

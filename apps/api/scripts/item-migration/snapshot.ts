@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { rmLabelSql } from "./item-label.js";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
 import { loadIncompleteItems, loadKeyCollisions, loadLongCategoryNames } from "./snapshot-items.js";
 import { loadFractionalIssuances, loadFractionalStock, loadInvalidRecipeQuantities, loadRefusedStock } from "./snapshot-quantities.js";
@@ -56,7 +57,7 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
               AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id)
               AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.id = s.location_id)
             UNION ALL
-            SELECT COALESCE(pfg.code, rm.barcode, 'id:' || rm.id), s.location_id, s.stock_condition::text
+            SELECT ${rmLabelSql({ paired: true })}, s.location_id, s.stock_condition::text
             FROM rm_stocks s
             JOIN raw_materials rm ON rm.id = s.rm_id
             LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id

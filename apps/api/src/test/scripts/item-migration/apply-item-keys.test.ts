@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { runApply } from "../../../../scripts/item-migration/apply.js";
 import { runDryRun } from "../../../../scripts/item-migration/index.js";
-import { createLegacyOpname, createLegacyTransfer, createWarehouse } from "./legacy-fixture.js";
+import { createLegacyOpname, createLegacyTransfer, createRm, createWarehouse } from "./legacy-fixture.js";
 import { itemBySku, NOTHING_WRITTEN, resetApplyWorld, seedFg, seedPair, seedRm, stageOneTwoCounts } from "./apply-fixture.js";
 import { FG_KEY_TABLES, RM_KEY_TABLES, seedFgKeyRows, seedPoChain, seedRmKeyRows } from "./key-table-fixture.js";
 
@@ -220,5 +220,17 @@ describe("dry run: FG and RM that cannot become an item (BR3 via Q18)", () => {
         expect(result.exitCode).toBe(1);
         expect(result.lines.join("\n")).toContain("ITEM_INCOMPLETE");
         expect(await stageOneTwoCounts()).toEqual(NOTHING_WRITTEN);
+    });
+});
+
+describe("dry run: an RM without a barcode has a stable label in the ITEM_INCOMPLETE text (QA Q4)", () => {
+    test("a null and a blank barcode print the name and the id", async () => {
+        const nullBarcode = await createRm({ barcode: null, name: "Botol null", category_id: null });
+        const blankBarcode = await createRm({ barcode: "", name: "Botol kosong", category_id: null });
+
+        const messages = (await runDryRun(prisma, { mapping: null })).blockers.filter((blocker) => blocker.kind === "ITEM_INCOMPLETE").map((blocker) => blocker.message);
+
+        expect(messages).toContain(`RM tanpa barcode Botol null (id:${nullBarcode.id}) belum lengkap untuk menjadi item: tanpa kategori`);
+        expect(messages).toContain(`RM tanpa barcode Botol kosong (id:${blankBarcode.id}) belum lengkap untuk menjadi item: tanpa kategori`);
     });
 });
