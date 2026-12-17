@@ -2,8 +2,8 @@
 
 Date: 2026-12-17 · Branch: `feature/item-s11-integration` · Plan: [2026-12-17-item-s11-integration](../plans/2026-12-17-item-s11-integration.md)
 Modules: [integration items](../modules/integration/items/README.md)
-Head commit: `2e3a99d8d` (the last code commit; later commits hold docs and review records only) · Team mode: team · QA holder: mikaeladityan.99@gmail.com
-Result: PASS for the automated black box and white box; PENDING for the live browser QA (user decision, see Open items) · Sign-off: pending
+Head commit: `ddcacf05f` (the last code commit; later commits hold docs and review records only) · Team mode: team · QA holder: mikaeladityan.99@gmail.com
+Result: PASS (automated black box and white box, live browser QA) · Sign-off: mikaeladityan.99@gmail.com (QA), 2026-12-17
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
@@ -16,7 +16,12 @@ Result: PASS for the automated black box and white box; PENDING for the live bro
   test file ran green, 23 pass): `backend-verify` all 11 steps green (bun, prisma, migrate, conventions, arch, typecheck, shared,
   test 13361 pass, parity strict, web, security PASS on 101 files); web gate exit 0 (6694 logic pass), `test:ui` exit 0
   (5739 pass), web `build` exit 0. No migration in this branch.
-- Live: not run yet. The run rules of the job say "Ask before live browser QA".
+- Final gates on `ddcacf05f`: `backend-verify` all 11 steps green (API 13362 pass, `check:security` PASS on 105 files); web gate
+  exit 0 (6694 logic pass), `test:ui` exit 0, web `build` exit 0.
+- Live (user said yes, 2026-12-17): API on port 3120, worker, web on port 3131 of this worktree, development database
+  `flamboyan_s11_main` (seeded; QA item `QA-GOR-30` and GOOD 5 at outlets PMS and DPM inserted for the run). Orca browser in
+  a split pane, driven by a Haiku subagent; the QA holder checked the key screenshots (S3, S6, S7b). Screenshots:
+  `/tmp/item-s11-integration/qa-shots/` (outside the repo).
 - Accounts: integration API keys from `createIntegrationClientWithKey` per scope; ERP test tokens per permission set (`encryptAccess`).
 
 ## Black box
@@ -49,6 +54,21 @@ Result: PASS for the automated black box and white box; PENDING for the live bro
 | BB24 | AC24 | contract | baselines after the change | Differences only ID1–ID11 | As expected (`slug`, `fg_slug` removed; new 400 shape) | PASS | `catalog.baseline.test.ts`, `outlet-stock.baseline.test.ts`, `stock-document.baseline.test.ts`, `unchanged.baseline.test.ts` |
 | BB25 | AC25 | permission, race | preview with a managed outlet row; assignment after a clean preview; cancel at a managed outlet | 200 with error row; worker job FAILED, nothing posts; cancel 409 | As expected | PASS | `outlet-sales.managed-guard.test.ts` → `AC25: the preview`, `the worker post`, `the cancel` |
 | BB26 | AC26 | boundary | one document, two lines of one SKU (−1, −2) | 200; GOOD 2; movements 5→4 and 4→2, own posting groups | As expected | PASS | `stock-document.service.test.ts` → `AC26: …`; ledger test in `lib/item-stock-ledger.test.ts` |
+
+### Live browser QA
+
+| ID | Rule | Steps | Expected | Actual | Result |
+|---|---|---|---|---|---|
+| LB1 | BR16, ui.md | Client `qa_pos` with Outlet stok PMS; adjust +1 at PMS | Refused: "Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client."; stock stays 5 | As expected | PASS |
+| LB2 | BR16 | Adjust +1 at DPM (no client) | Saved, stock 6 | As expected | PASS |
+| LB3 | BR16 | Condition move GOOD → RETURN at PMS | Refused with the same message | As expected | PASS |
+| LB4 | BR16, AC25 | Sales import preview: PMS 1, DPM 1 | PMS row error "Outlet dikelola client integrasi"; DPM valid; "Jalankan Import" disabled | As expected | PASS |
+| LB5 | BR20 | Client docs panel | FG keyed by `code`; no `fg_slug`; stock rules say GOOD + RETURN | r2: the "Aturan stok outlet" block still said GOOD only and month rules (Q7); r3 after `00a979823`: as expected | PASS (after fix) |
+| LB6 | BR16 | Ubah Client → Outlet stok hint | Names client documents and ERP item transfers | r3 after `ddcacf05f`: as expected (Q8) | PASS (after fix) |
+
+Run 1 of the live QA stopped on setup errors of the QA spec (client code with a hyphen; no outlet balance row to adjust), not on
+product defects; run 2 used `qa_pos` and seeded balances. Dev-only note: the TanStack Devtools button covers the Simpan button of the
+adjust panel in development mode (not in a build; not an S11 change).
 
 Rate limit (429) cases stay QA black box only (L190); the integration rate limiter did not change in S11.
 
@@ -98,15 +118,16 @@ Rate limit (429) cases stay QA black box only (L190); the integration rate limit
 | Q4 | medium | CODE be-catalog C6-F1 (retry rule for `STOCK_INSUFFICIENT`) | fixed in T20 `877f0caf4` |
 | Q5 | medium | CODE fe F4-F2 (sample key assertion) | fixed `25ce7cea6` |
 | Q6 | medium | CODE branch W3-F1, W3-F2 (OpenAPI stock texts) | fixed `2e3a99d8d` |
+| Q7 | medium | Live QA LB5: web docs block "Aturan stok outlet" kept the old stock meaning (BR7, BR20) | fixed `00a979823`; lesson L569 |
+| Q8 | low | Outlet picker hint said "hanya" client documents change the stock; ERP item transfers also do (BR16) | fixed `ddcacf05f` |
 
 No open high or medium finding.
 
 ## Open items (not findings)
 
-- Live browser QA: the outlet stock screens (409 message on adjust, condition move, sales import) and the integration docs panel.
-  Waiting for the user's yes (job run rule).
 - Integration clients (POS, Ecommerce) must apply the Rollout of the module README before the release to `main` (breaking changes ID1–ID11).
 
 ## Sign-off
 
-Pending: after the CODE branch review r2 and the live browser QA decision.
+QA sign-off: mikaeladityan.99@gmail.com (QA), 2026-12-17, on head `ddcacf05f`. Every AC has a BB case, every BR a WB row, every
+finding a status; CODE branch review r4 APPROVED. Next: branch-finish (push and draft PR into `staging`), end stop to the user.

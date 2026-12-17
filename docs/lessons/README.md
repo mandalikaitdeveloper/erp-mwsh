@@ -606,3 +606,4 @@ Lesson ids on staging differ from main for these lessons:
 | L566 | 2026-12-16 | process | Build the contract-lock caller list from a typecheck of the draft lock, not from module folders. | contract-lock, caller, typecheck, hand-off, N3, feature-plan | active |
 | L567 | 2026-12-16 | process | When a plan moves a web route folder, list its scripts/parity/allowlist.ts entry in the same task. | parity, allowlist, route, move, check-parity, module-parity, feature-plan | active |
 | L568 | 2026-12-16 | process | Before a plan changes what an endpoint accepts, grep tests and scripts outside the module for its path. | endpoint, path, caller, fixture, benchmark, outlet-sales, plan-checks, N3 | active |
+| L569 | 2026-12-17 | process | Before a plan changes a read value's meaning, grep UI and docs prose about it; give each hit a task. | plan, meaning, prose, docs-panel, stale-text, qty, integration | active |

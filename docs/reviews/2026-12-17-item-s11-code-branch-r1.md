@@ -25,3 +25,11 @@ Verdict: APPROVED.
 | CODE be-stock | r2 APPROVED | `22ad7b105` | none |
 | CODE fe | r2 APPROVED | `25ce7cea6` | none |
 | CODE branch | r2 APPROVED | `2e3a99d8d` | QA report and records only |
+
+## Round 3 (delta `b077b6d51..00a979823`, QA finding Q7)
+
+Verdict: APPROVED. The web docs block "Aturan stok outlet" matches BR7 and the README.
+
+## Round 4 (delta `00a979823..ddcacf05f`, QA finding Q8)
+
+Verdict: APPROVED. The outlet picker hint names client documents and ERP item transfers (BR16, AC23).
