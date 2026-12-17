@@ -43,17 +43,23 @@ export async function loadKeyCollisions(db: Db): Promise<KeyCollision[]> {
     return rows.map((row) => ({ table: row.table_name, sku: row.sku, key: row.key }));
 }
 
+// The whitespace set of JavaScript `String.prototype.trim()`, as a Postgres regex class. SQL `btrim` removes spaces only,
+// and the write in stage-items.ts uses `trim()`; the length check must measure the same string.
+const JS_WHITESPACE = String.raw`[\t\n\v\f\r    -     　﻿]`;
+const trimLikeJs = (column: string): Prisma.Sql =>
+    Prisma.sql`regexp_replace(${Prisma.raw(column)}, ${`^${JS_WHITESPACE}+|${JS_WHITESPACE}+$`}, '', 'g')`;
+
 /**
  * A category copied to `item_categories` keeps its trimmed name, and the column holds 100 characters. Only RM category
  * names (VarChar 255) can be longer; the FG column is VarChar 100 already, and the query covers both (BR3).
  */
 export async function loadLongCategoryNames(db: Db): Promise<LongCategoryName[]> {
     const rows = await db.$queryRaw<Array<{ source: "FG" | "RM"; name: string; length: number }>>`
-        SELECT source, name, length FROM (
-            SELECT 'FG' AS source, btrim(name) AS name, char_length(btrim(name))::int AS length FROM finish_good_categories
+        SELECT source, name, char_length(name)::int AS length FROM (
+            SELECT 'FG' AS source, ${trimLikeJs("name")} AS name FROM finish_good_categories
             UNION ALL
-            SELECT 'RM', btrim(name), char_length(btrim(name))::int FROM raw_mat_categories
-        ) category WHERE length > ${ITEM_CATEGORY_NAME_MAX} ORDER BY source, name`;
+            SELECT 'RM', ${trimLikeJs("name")} FROM raw_mat_categories
+        ) category WHERE char_length(name) > ${ITEM_CATEGORY_NAME_MAX} ORDER BY source, name`;
     return rows.map((row) => ({ source: row.source, name: row.name, length: row.length }));
 }
 

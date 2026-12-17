@@ -97,6 +97,19 @@ describe("s3-F2: legacy category names that item_categories cannot hold", () => 
         expect(categories).toHaveLength(2);
         expect(Math.max(...categories.map((category) => category.slug.length))).toBeLessThanOrEqual(100);
     });
+
+    // CODE review r2 (low): the write uses JavaScript `trim()`, which also removes tab, CR, and LF; the check must match.
+    test("a 100-character name wrapped in tab, CR, and LF is no blocker; 101 characters is, with the trimmed length", async () => {
+        await seedFg("GOR-30");
+        await createRmCategory(`\t\r\n${"a".repeat(100)}\n\r\t`);
+        await createRmCategory(` \t${"b".repeat(101)}\t `);
+
+        const dry = await runDryRun(prisma, { mapping: null });
+
+        const tooLong = dry.blockers.filter((blocker) => blocker.kind === "CATEGORY_NAME_TOO_LONG");
+        expect(tooLong).toHaveLength(1);
+        expect(dry.lines.join("\n")).toContain("101");
+    });
 });
 
 describe("s4-F1: the safe message of an unexpected error", () => {
