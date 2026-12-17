@@ -90,7 +90,7 @@ function DecisionFacts({ decision, uom }: DecisionFactsProps) {
 
 type DecisionDefectsProps = { decision: Decision; uom: string | null; onOpen?: (photo: ShownDefectPhoto) => void };
 
-function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps) {
+export function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps) {
   return decision.defects.map((defect) => (
     <Line key={defect.position}>
       {defect.source === "SORTING" ? "Reject sortir" : decision.sampling_plan ? "Reject sampel" : "Reject"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}

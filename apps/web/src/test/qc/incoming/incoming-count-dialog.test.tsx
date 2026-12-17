@@ -292,6 +292,30 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
   });
 
+  it("AC37 each check is a tab: the earlier one is read-only, and the entries of this one stay (BR27)", () => {
+    short(held([file]));
+    const tab = (name: string) => dialog().getByRole("tab", { name });
+    expect(dialog().getAllByRole("tab").map(text)).toEqual(["Cek 1 · Hold", "Cek 2 · Sekarang"]);
+    fireEvent.mouseDown(tab("Cek 1 · Hold"), { button: 0 });
+
+    const shown = dialog().getByRole("tabpanel");
+    expect(text(within(shown).getByRole("group", { name: "Good" }))).toContain("998 PCS");
+    expect(text(within(shown).getByRole("group", { name: "Reject" }))).toContain("1 box isi 23 PCS, kurang 2 PCS");
+    expect(text(shown)).toContain("BAK-202612-00001");
+    expect(text(shown)).toContain("ba-1.pdf");
+    expect(dialog().queryByRole("textbox")).toBeNull();
+    expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
+
+    click("Kembali ke Cek 2");
+    expect(field("Isi per Box")).toHaveProperty("value", "25");
+    expect(dialog().getByRole("button", { name: "Simpan" })).toBeDefined();
+  });
+
+  it("AC37 the first check has no tab (BR27)", () => {
+    short();
+    expect(dialog().queryByRole("tab")).toBeNull();
+  });
+
   it("with its BA file the next count is a Release without a choice", async () => {
     short(held([file]));
     expect(dialogText()).toContain("Hitung lagi lot ini. Hasilnya langsung di-release.");

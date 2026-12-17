@@ -10,7 +10,7 @@ import { formatQuantity } from "@/lib/utils";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
 import { blankFinding, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
-import { countColumns } from "../incoming-count-forms";
+import { countColumns, type CountColumnRow } from "../incoming-count-forms";
 import { useFocusAfterRender } from "../use.focus-after-render";
 import { COUNT_FIELD_CLASS } from "./count-box-lines";
 
@@ -55,23 +55,16 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
   return (
     <div className="flex flex-col gap-2">
       <div className="grid items-start gap-3 sm:grid-cols-2">
-        <Column title="Good" className="border-success/30 bg-success/5" boxes={columns?.good_boxes} quantity={summary ? qty(summary.counted_qty, unit) : undefined}>
-          {columns && (
-            <ul aria-label="Rincian good" className="flex flex-col gap-0.5 text-xs tabular-nums text-muted-foreground">
-              {columns.good_rows.map((entry, index) => (
-                // The rows have no id, and they change only together.
-                <li key={index}>{formatQuantity(entry.box_count)} box @ {qty(entry.content_qty, unit)} = {qty(entry.quantity, unit)}</li>
-              ))}
-            </ul>
-          )}
+        <CountColumn title="Good" className="border-success/30 bg-success/5" boxes={columns?.good_boxes} quantity={summary ? qty(summary.counted_qty, unit) : undefined}>
+          {columns && <GoodRows rows={columns.good_rows} unit={unit} />}
           {!weighed && indexes(true).map(row)}
           {!weighed && !full && (
             <Button ref={addSurplus} type="button" variant="ghost" size="sm" className="w-fit px-2 max-sm:h-11" onClick={() => add(true)}>
               <Plus className="mr-1.5 size-3.5" aria-hidden /> Box isi lebih
             </Button>
           )}
-        </Column>
-        <Column title="Reject" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes}
+        </CountColumn>
+        <CountColumn title="Reject" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes}
           quantity={summary ? qty(rejectedByCount(receivedQty, summary.counted_qty), unit) : undefined}>
           {!weighed && rejects.map(row)}
           {!weighed && !full && (
@@ -82,14 +75,26 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
           {columns && columns.box_difference_qty !== 0 && (
             <p className="text-xs text-muted-foreground">{columns.box_difference_qty < 0 ? "Kurang" : "Lebih"} {qty(Math.abs(columns.box_difference_qty), unit)} karena jumlah box berbeda.</p>
           )}
-        </Column>
+        </CountColumn>
       </div>
       <QCFormError message={errors?.root?.message ?? errors?.message} />
     </div>
   );
 }
 
-function Column({ title, className, boxes, quantity, children }: { title: string; className: string; boxes: number | undefined; quantity: string | undefined; children: ReactNode }) {
+/** How Good is made: "39 box @ 25 Pcs = 975 Pcs". */
+export function GoodRows({ rows, unit }: { rows: readonly CountColumnRow[]; unit: string | null }) {
+  return (
+    <ul aria-label="Rincian good" className="flex flex-col gap-0.5 text-xs tabular-nums text-muted-foreground">
+      {rows.map((entry, index) => (
+        // The rows have no id, and they change only together.
+        <li key={index}>{formatQuantity(entry.box_count)} box @ {qty(entry.content_qty, unit)} = {qty(entry.quantity, unit)}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function CountColumn({ title, className, boxes, quantity, children }: { title: string; className: string; boxes: number | undefined; quantity: string | undefined; children: ReactNode }) {
   return (
     <section role="group" aria-label={title} className={`flex min-w-0 flex-col gap-3 rounded-md border p-3 ${className}`}>
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>

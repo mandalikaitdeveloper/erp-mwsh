@@ -12,7 +12,7 @@ type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
 type Count = Lot["counts"][number];
 
 /** The boxes of a count and what QC found in them. A count from before the boxes has none (BR43). */
-function CountBoxes({ count, uom }: { count: Count; uom: string | null }) {
+export function CountBoxes({ count, uom }: { count: Count; uom: string | null }) {
   const lines = count.box_lines;
   if (lines.length === 0) return null;
   const strong = lines.flatMap((line) => line.findings).filter((finding) => finding.is_strong_shortage).reduce((sum, finding) => sum + finding.box_count, 0);

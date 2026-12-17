@@ -75,6 +75,7 @@ Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
+| Tab per cek | from the second check: "Cek 1 · Hold", "Cek 2 · Sekarang". An earlier tab is read-only, and its only button is "Kembali ke Cek 2". Cek Kualitas has the same tabs | – | same as the dialog | AC37 |
 | Isi box | the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
 | Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
 | Good | Jumlah box, Jumlah isi, and how they are made; read-only. Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2 |

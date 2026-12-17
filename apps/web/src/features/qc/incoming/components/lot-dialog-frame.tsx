@@ -1,12 +1,16 @@
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QCDialogHeader, QCForm, QCLoading } from "../../components/qc-ui";
 import { focusOpenerOrTitle } from "../use.return-focus";
+import type { LotCheck } from "./lot-check-view";
 
 const FIRST_FIELD = "input, textarea, [role=combobox], [role=radio], [role=checkbox]";
+/** The tab of the check that QC fills in now. */
+const CURRENT = "current";
 
 type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSubmit"> & {
   icon: LucideIcon;
@@ -19,6 +23,8 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
   onLotChange: (slug: string) => void;
   /** The quantity that the work starts from, for example "Jumlah diterima 1.000 Pcs". */
   fact?: ReactNode;
+  /** The earlier checks of the lot, oldest first. With one, each check is a tab, and the form is the last tab (final-decision BR27). */
+  checks?: readonly LotCheck[];
   /** Esc, the close button, and a click outside. The owner asks before it drops entries. */
   onClose: () => void;
   /** A save runs or its result is unknown: the fields are read-only. */
@@ -37,7 +43,7 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
  * The frame of "Cek Kuantitas", "Koreksi Hitung", "Cek Kualitas", and "Keputusan Akhir" (ui.md → D1, D2, D7): one lot per view,
  * and only the body scrolls. Mount it while the dialog is open.
  */
-export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, onClose, methods, onSubmit, locked, loading = false,
+export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, checks = [], onClose, methods, onSubmit, locked, loading = false,
   notice, summary, actions, children }: LotDialogFrameProps) {
   const body = useRef<HTMLFieldSetElement>(null);
   const opener = useRef<Element | null>(null);
@@ -53,6 +59,14 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
     if (wasLoading.current && !loading) focusFirstField();
     wasLoading.current = loading;
   }, [loading]);
+
+  // A new check or another lot opens on its form. A save that runs or is uncertain shows its own entries.
+  const view = `${lot}:${checks.length}`;
+  const [picked, setPicked] = useState({ view, tab: CURRENT });
+  const earlier = locked || loading || picked.view !== view ? undefined : checks.find((check) => check.slug === picked.tab);
+  const showTab = (tab: string) => setPicked({ view, tab });
+  const currentName = `Cek ${checks.length + 1}`;
+  const fields = <fieldset ref={body} disabled={locked} className="flex min-w-0 flex-col gap-4">{children}</fieldset>;
 
   const place = lots.findIndex((entry) => entry.slug === lot);
   const shown = lots[place];
@@ -91,13 +105,23 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4 max-sm:px-4">
             {notice}
-            {loading ? <QCLoading /> : (
-              <fieldset ref={body} disabled={locked} className="flex min-w-0 flex-col gap-4">{children}</fieldset>
+            {loading ? <QCLoading /> : checks.length === 0 ? fields : (
+              <Tabs value={earlier?.slug ?? CURRENT} onValueChange={showTab} className="gap-4">
+                <TabsList aria-label="Riwayat cek" className="max-w-full justify-start overflow-x-auto max-sm:h-11">
+                  {checks.map((check, index) => <TabsTrigger key={check.slug} value={check.slug} disabled={locked} className="flex-none px-3">Cek {index + 1} · {check.outcome}</TabsTrigger>)}
+                  <TabsTrigger value={CURRENT} className="flex-none px-3">{currentName} · Sekarang</TabsTrigger>
+                </TabsList>
+                {checks.map((check) => <TabsContent key={check.slug} value={check.slug}>{check.content}</TabsContent>)}
+                {/* The form stays mounted, so its entries stay while QC reads an earlier check. */}
+                <TabsContent value={CURRENT} forceMount hidden={earlier !== undefined}>{fields}</TabsContent>
+              </Tabs>
             )}
           </div>
           <div className="flex flex-col gap-3 border-t border-border px-6 py-3 max-sm:px-4 sm:flex-row sm:items-center sm:justify-between">
-            <div aria-live="polite" className="text-sm font-semibold tabular-nums text-foreground">{summary}</div>
-            <div className="flex flex-wrap gap-2 max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1 sm:shrink-0 sm:justify-end">{actions}</div>
+            <div aria-live="polite" className="text-sm font-semibold tabular-nums text-foreground">{earlier ? null : summary}</div>
+            <div className="flex flex-wrap gap-2 max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1 sm:shrink-0 sm:justify-end">
+              {earlier ? <Button type="button" variant="outline" size="sm" onClick={() => showTab(CURRENT)}>Kembali ke {currentName}</Button> : actions}
+            </div>
           </div>
         </QCForm>
       </DialogContent>

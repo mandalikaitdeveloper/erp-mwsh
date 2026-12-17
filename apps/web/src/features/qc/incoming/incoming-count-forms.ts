@@ -14,6 +14,8 @@ export type CountLot = CountFormLot & {
   countable: boolean;
   /** "Cek ke-N" of the next count. */
   check_number: number;
+  /** The checks before it, oldest first. */
+  checks: readonly LotCount[];
   /** The quantity HOLD that this count ends (final-decision BR7). */
   hold: LotCount | undefined;
   /** The boxes of the Packing List (final-decision BR22). */
@@ -36,7 +38,7 @@ export const countLots = (incoming: ResponseQCIncomingDTO, corrected?: string): 
       lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold, packing_lines: lot.packing_lines ?? [],
       // A correction of the Release after a HOLD opens that HOLD again, so its new count can only be a Release.
       after_hold: hold !== undefined || (corrected !== undefined && checks.at(-1)?.outcome === "HOLD"),
-      check_number: checks.length + 1, rechecks_left: rechecksLeft(checks.map((count) => ({ result: count.outcome, reversed: false }))),
+      checks, check_number: checks.length + 1, rechecks_left: rechecksLeft(checks.map((count) => ({ result: count.outcome, reversed: false }))),
     };
   }));
 

@@ -30,6 +30,7 @@ import { CountBoxLines } from "./count-box-lines";
 import { CountConfirmDialog, type CountConfirmation } from "./count-confirm-dialog";
 import { CountColumnsField } from "./count-columns";
 import { CountWeights } from "./count-weights";
+import { countChecks } from "./lot-check-view";
 import { LotBaDialogs, LotBaSection, type HoldDialog } from "./lot-ba-section";
 import { LotDraftNotice } from "./lot-draft-notice";
 import { CountOutcomeActions, CountOutcomeHint } from "./count-outcome-actions";
@@ -199,6 +200,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
       <LotDialogFrame
         icon={ClipboardCheck} title={title} description={description} lots={lots} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => { startLot(lots.find((entry) => entry.slug === slug) ?? lot); onLotChange(slug); })}
+        checks={countChecks(lot.checks, lot.unit)}
         fact={<>Cek ke-{lot.check_number} · Jumlah diterima <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
         onClose={guard.requestClose} methods={form} onSubmit={choosing ? (event) => event?.preventDefault() : save(next ? "next" : "close")} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">

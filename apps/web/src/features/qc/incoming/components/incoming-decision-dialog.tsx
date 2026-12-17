@@ -21,6 +21,7 @@ import { DecisionLotForm, DecisionPlanLine, decisionSummary } from "./incoming-d
 import { DecisionStandardField } from "./incoming-decision-standard";
 import { DecisionPlanAlert, DecisionStatusNotice } from "./incoming-decision-status";
 import { useStandardSearch } from "./incoming-sampling-standard-combobox";
+import { qualityChecks } from "./lot-check-view";
 import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
@@ -99,7 +100,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, onClose, onFin
     <>
       <LotDialogFrame
         icon={ShieldCheck} title="Cek Kualitas" description={needsBa ? "Unggah BA bertanda tangan, lalu tentukan kelanjutan lot ini." : onHold ? "Tentukan kelanjutan lot ini sesudah sortir." : "Ambil sampel dari box yang dibuka, lalu isi total reject."}
-        lots={lots} lot={row?.lot.slug ?? ""} fact={fact} onClose={guard.requestClose}
+        lots={lots} lot={row?.lot.slug ?? ""} fact={fact} checks={row && context ? qualityChecks(row.lot, context.uom, setPhoto) : undefined} onClose={guard.requestClose}
         onLotChange={(slug) => changeLot(rows.find(({ lot }) => lot.slug === slug))}
         methods={form} onSubmit={(event) => { event.preventDefault(); save(onNext ? "next" : "close"); }}
         locked={uncertain || busy} loading={decision.moving}

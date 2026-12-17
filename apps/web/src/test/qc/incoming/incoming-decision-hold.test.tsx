@@ -37,6 +37,21 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 describe("Hold", () => {
+  it("AC37 Cek Kualitas has a tab per check with its rejects, and a corrected check has none (final-decision BR27)", () => {
+    openDecision(incomingWith([heldLot([wireBaFile()], {
+      decisions: [wireDecision("qcd-0", { result: "RECHECK", sample_defect_qty: 1, reversed: true }), wireHold([wireBaFile()])],
+    })]));
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Cek 1 · Hold", "Cek 2 · Sekarang"]);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Cek 1 · Hold" }), { button: 0 });
+    const shown = screen.getByRole("tabpanel").textContent;
+    expect(shown).toContain("Total Reject9 Pcs");
+    expect(shown).toContain("Tutup bocor");
+    expect(shown).toContain("BAH-202612-00001");
+    expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
+    click("Kembali ke Cek 2");
+    expect(screen.getByRole("button", { name: SAVE })).toBeTruthy();
+  });
+
   it("D12 9 rejects are sent as HOLD, and the dialog stays on the lot with its BA number", async () => {
     const other = wireLot("lot-0013");
     const fresh = incomingWith([heldLot(), other], { version: 9 });
