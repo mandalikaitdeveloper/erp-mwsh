@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ArgsError } from "./args.js";
 import { DATA_GROUPS } from "./export-data.js";
 import { normalizeValue, RESULT_KINDS, type Gap } from "./compare.js";
+import { renameSku, supplierRowKey, type MappingValues, type SkuMapping } from "./mapping.js";
 import type { GateExport } from "./index.js";
 
 /**
@@ -32,6 +33,13 @@ const RuleSchema = z.strictObject({
      * (ID6-BOM): self-line quantity times the side A FG Forecast, rounded as the compare step rounds.
      */
     self_line_contribution: z.boolean().optional(),
+    /**
+     * Only a difference that a row of the mapping file given to `compare --mapping` causes (ID7), and exactly that one:
+     * `status` (master status PENDING to the mapped value), `lead_time` (suppliers lead_time equal to the mapped days or
+     * empty), `preferred_supplier` (is_preferred false to true of the named supplier), `drop_supplier` (the dropped
+     * supplier row missing on side B).
+     */
+    mapping_value: z.enum(["status", "lead_time", "preferred_supplier", "drop_supplier"]).optional(),
 });
 
 const DifferenceSchema = z.strictObject({ id: z.string().min(1), area: z.string().min(1), rule: RuleSchema, note: z.string().optional() });
@@ -86,15 +94,50 @@ export const TOTAL_PERIOD = "total";
 export type SelfLineContribution = ReadonlyMap<string, ReadonlyMap<string, number>>;
 
 /** Facts that the exports hold and the rules use. SKU sets and maps hold side B SKUs (the mapping is applied). */
-export type IntendedContext = { pairedFgSkus?: ReadonlySet<string>; countFgStockSkus?: ReadonlySet<string>; selfLineContribution?: SelfLineContribution };
+export type IntendedContext = {
+    pairedFgSkus?: ReadonlySet<string>; countFgStockSkus?: ReadonlySet<string>; selfLineContribution?: SelfLineContribution;
+    /** The values that the mapping file sets (ID7); absent without `--mapping`. */
+    mappingValues?: MappingValues;
+};
+
+/** The GAP that one mapping row causes (ID7). Each kind names the exact field, kind, and value; nothing else matches. */
+function isMappingValue(kind: NonNullable<IntendedRule["mapping_value"]>, gap: Gap, context: IntendedContext): boolean {
+    const values = context.mappingValues;
+    if (values === undefined) return false;
+    const supplierKey = (): string | null => {
+        const prefix = "supplier_code=";
+        return gap.group === "suppliers" && gap.key.startsWith(prefix) ? supplierRowKey(gap.sku, gap.key.slice(prefix.length)) : null;
+    };
+    switch (kind) {
+        case "status": {
+            if (gap.group !== "master" || gap.field !== "status" || gap.kind !== "changed") return false;
+            const mapped = values.status.get(gap.sku);
+            return mapped !== undefined && gap.a === "PENDING" && gap.b === mapped;
+        }
+        case "lead_time": {
+            const key = supplierKey();
+            if (key === null || gap.field !== "lead_time" || gap.kind !== "changed" || !values.leadTime.has(key)) return false;
+            return gap.b === values.leadTime.get(key);
+        }
+        case "preferred_supplier": {
+            const key = supplierKey();
+            return key !== null && gap.field === "is_preferred" && gap.kind === "changed" && gap.a === "false" && gap.b === "true" && values.preferred.has(key);
+        }
+        case "drop_supplier": {
+            const key = supplierKey();
+            return key !== null && gap.field === "(row)" && gap.kind === "missing_in_b" && values.drop.has(key);
+        }
+    }
+}
 
 /**
  * What the self line adds to the side A BOM need (data.md §8 ID6): per SKU, the summed quantity of its recipe lines whose
  * component is the SKU itself (the paired RM of the recipe's own FG, T12) times the side A FG Forecast of each month.
  * A SKU without a self line, and a month without a forecast, have no entry. `total` is the sum over the months.
  */
-export function selfLineContributions(a: GateExport, skuMap: ReadonlyMap<string, string> = new Map()): SelfLineContribution {
-    const rename = (sku: string): string => skuMap.get(sku) ?? sku;
+export function selfLineContributions(a: GateExport, skuMapping: SkuMapping = new Map()): SelfLineContribution {
+    // A self line belongs to an FG recipe, and its forecast row is an FG row: only FG mapping rows rename them.
+    const rename = (sku: string): string => renameSku(skuMapping, sku, "FG", null);
     const quantities = new Map<string, number>();
     for (const row of a.data.recipe_lines) {
         if (typeof row.sku !== "string" || row.component_sku !== row.sku) continue;
@@ -138,6 +181,7 @@ function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolea
     if (rule.paired_fg === true && context.pairedFgSkus?.has(gap.sku) !== true) return false;
     if (rule.count_fg_stock === true && context.countFgStockSkus?.has(gap.sku) !== true) return false;
     if (rule.self_line_contribution === true && !isSelfLineContribution(gap, context)) return false;
+    if (rule.mapping_value !== undefined && !isMappingValue(rule.mapping_value, gap, context)) return false;
     if (rule.a !== undefined && rule.a !== gap.a) return false;
     if (rule.b !== undefined && rule.b !== gap.b) return false;
     if (rule.self_line === true && gap.key !== `component_sku=${gap.sku}`) return false;

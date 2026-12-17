@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,8 +6,16 @@ import { ArgsError, parseCompareArgs } from "../../../../scripts/item-gate/args.
 import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
 import { applyIntended, loadIntendedFiles, parseIntended, selfLineContributions } from "../../../../scripts/item-gate/intended.js";
 import { renderGapReport } from "../../../../scripts/item-gate/gap-report.js";
+import { buildMapping } from "../../../../scripts/item-gate/mapping.js";
+import type { MappingRow } from "../../../../scripts/item-migration/mapping-file.js";
 import { main, type GateExport } from "../../../../scripts/item-gate/index.js";
 import { DATA_GROUPS, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
+
+// Side A rows carry their source (Q2). `FG_SRC` is an FG row (a paired RM row is one too); `RM_SRC` an unpaired RM row.
+const FG_SRC: DataRow = { src_type: "FG", src_id: null };
+const RM_SRC = (id: string): DataRow => ({ src_type: "RM", src_id: id });
+const mapRow = (kind: MappingRow["kind"], source_type: MappingRow["source_type"], source_code: string, value: string): MappingRow => ({ line: 2, kind, source_type, source_code, value });
+const skuMappingOf = (rows: MappingRow[]) => buildMapping(rows).skuMapping;
 
 const emptyGroups = (): Record<DataGroup, DataRow[]> => ({
     master: [], stock: [], issuance: [], recipe_lines: [], suppliers: [], open_po_lines: [], work_orders: [],
@@ -128,10 +136,167 @@ describe("AC31: result kinds", () => {
 
 describe("SKU mapping (ID5)", () => {
     test("a renamed SKU on side A joins its new SKU on side B", () => {
-        const a = makeExport("A", { stock: [{ ...ROWS.stock, sku: "OLD-1" }] }, { fg: [fgResult("OLD-1", 100)] });
+        const a = makeExport("A", { stock: [{ ...ROWS.stock, sku: "OLD-1", ...FG_SRC }] }, { fg: [fgResult("OLD-1", 100)] });
         const b = makeExport("B", { stock: [{ ...ROWS.stock, sku: "NEW-1" }] }, { fg: [fgResult("NEW-1", 100)] });
         expect(compareExports(a, b)).not.toEqual([]);
-        expect(compareExports(a, b, { skuMap: new Map([["OLD-1", "NEW-1"]]) })).toEqual([]);
+        expect(compareExports(a, b, { skuMapping: skuMappingOf([mapRow("SKU", "FG", "OLD-1", "NEW-1")]) })).toEqual([]);
+    });
+
+    test("Q2: an FG and an RM with one code, only the RM renamed: the FG rows still join their FG SKU", () => {
+        const a = makeExport("A", {
+            master: [{ ...ROWS.master, sku: "X-1", ...FG_SRC }, { ...ROWS.master, sku: "X-1", type: "RM", name: "Bahan", ...RM_SRC("rm-1") }],
+            stock: [{ ...ROWS.stock, sku: "X-1", qty: "5.00", ...FG_SRC }, { ...ROWS.stock, sku: "X-1", qty: "9.00", ...RM_SRC("rm-1") }],
+        }, { fg: [fgResult("X-1", 100)], rm: [rmResult("X-1", 3, 1)] });
+        const b = makeExport("B", {
+            master: [{ ...ROWS.master, sku: "X-1" }, { ...ROWS.master, sku: "X-1-RM", type: "RM", name: "Bahan" }],
+            stock: [{ ...ROWS.stock, sku: "X-1", qty: "5.00" }, { ...ROWS.stock, sku: "X-1-RM", qty: "9.00" }],
+        }, { fg: [fgResult("X-1", 100)], rm: [rmResult("X-1-RM", 3, 1)] });
+
+        expect(compareExports(a, b, { skuMapping: skuMappingOf([mapRow("SKU", "RM", "X-1", "X-1-RM")]) })).toEqual([]);
+        // The old code-only rename would also rename the FG rows. A mapping row of the other type must not join.
+        expect(compareExports(a, b, { skuMapping: skuMappingOf([mapRow("SKU", "FG", "X-1", "X-1-RM")]) }).length).toBeGreaterThan(0);
+    });
+
+    test("Q2: a recipe line renames its component by the type of the component, not by the type of the recipe", () => {
+        const line = (extra: DataRow): DataRow => ({ ...ROWS.recipe_lines, ...extra });
+        const a = makeExport("A", { recipe_lines: [
+            line({ sku: "X-1", component_sku: "X-1", ...FG_SRC, component_src_type: "RM", component_src_id: "rm-1" }),
+            line({ sku: "G-1", component_sku: "X-1", ...FG_SRC, component_src_type: "FG", component_src_id: null }),
+        ] });
+        const b = makeExport("B", { recipe_lines: [line({ sku: "X-1", component_sku: "X-1-RM" }), line({ sku: "G-1", component_sku: "X-1" })] });
+
+        expect(compareExports(a, b, { skuMapping: skuMappingOf([mapRow("SKU", "RM", "X-1", "X-1-RM")]) })).toEqual([]);
+    });
+
+    test("Q2: a mapping row id:<uuid> joins the RM without a barcode (side A SKU is empty)", () => {
+        const a = makeExport("A", { stock: [{ ...ROWS.stock, sku: "", qty: "4.00", ...RM_SRC("11111111-1111-4111-8111-111111111111") }] });
+        const b = makeExport("B", { stock: [{ ...ROWS.stock, sku: "NEW-RM", qty: "4.00" }] });
+
+        const mapping = skuMappingOf([mapRow("SKU", "RM", "id:11111111-1111-4111-8111-111111111111", "NEW-RM")]);
+
+        expect(compareExports(a, b)).toHaveLength(2);
+        expect(compareExports(a, b, { skuMapping: mapping })).toEqual([]);
+        // The id of another RM does not join.
+        const other = skuMappingOf([mapRow("SKU", "RM", "id:22222222-2222-4222-8222-222222222222", "NEW-RM")]);
+        expect(compareExports(a, b, { skuMapping: other })).toHaveLength(2);
+    });
+
+    test("Q2: the src_* columns are never compared (side B has none)", () => {
+        const a = makeExport("A", { stock: [{ ...ROWS.stock, ...FG_SRC }] });
+        expect(compareExports(a, makeExport("B", { stock: [ROWS.stock] }))).toEqual([]);
+    });
+});
+
+describe("Q3: values set by the mapping file (ID7)", () => {
+    const mapping = buildMapping([
+        mapRow("STATUS", "FG", "OLD-FG", "ACTIVE"),
+        mapRow("SKU", "FG", "OLD-FG", "NEW-FG"),
+        mapRow("LEAD_TIME", "RM", "RM-001", "SUP-1:5"),
+        mapRow("LEAD_TIME", "RM", "RM-002", "SUP-1:-"),
+        mapRow("PREFERRED_SUPPLIER", "RM", "RM-001", "SUP-2"),
+        mapRow("DROP_SUPPLIER", "RM", "RM-001", "SUP-3"),
+    ]);
+    const context = { mappingValues: mapping.values };
+    const supplierGap = (sku: string, supplier: string, field: string, a: string | null, b: string | null, kind: Gap["kind"] = "changed"): Gap =>
+        gap({ group: "suppliers", sku, key: `supplier_code=${supplier}`, field, kind, a, b });
+    let intended: Awaited<ReturnType<typeof loadIntendedFiles>>;
+    beforeAll(async () => { intended = await loadIntendedFiles([]); });
+
+    test("STATUS: PENDING to the mapped status is removed, with the renamed SKU", () => {
+        expect(applyIntended([gap({ sku: "NEW-FG", a: "PENDING", b: "ACTIVE" })], intended, context).gaps).toEqual([]);
+    });
+
+    test("STATUS: another status value, a status other than PENDING, and a SKU without a row stay GAPs", () => {
+        const wrongValue = gap({ sku: "NEW-FG", a: "PENDING", b: "DISCONTINUE" });
+        const notPending = gap({ sku: "NEW-FG", a: "DISCONTINUE", b: "ACTIVE" });
+        const noRow = gap({ sku: "OTHER-FG", a: "PENDING", b: "ACTIVE" });
+        expect(applyIntended([wrongValue, notPending, noRow], intended, context).gaps).toEqual([wrongValue, notPending, noRow]);
+    });
+
+    test("LEAD_TIME: side B equal to the mapped days, or empty for `-`, is removed whatever side A holds", () => {
+        const days = supplierGap("RM-001", "SUP-1", "lead_time", "0", "5");
+        const empty = supplierGap("RM-002", "SUP-1", "lead_time", "0", null);
+        expect(applyIntended([days, empty], intended, context).gaps).toEqual([]);
+    });
+
+    test("LEAD_TIME: another value, another supplier, and an item without a row stay GAPs", () => {
+        const wrongDays = supplierGap("RM-001", "SUP-1", "lead_time", "0", "6");
+        const otherSupplier = supplierGap("RM-001", "SUP-9", "lead_time", "0", "5");
+        const noRow = supplierGap("RM-777", "SUP-1", "lead_time", "0", null);
+        const emptyButDays = supplierGap("RM-001", "SUP-1", "lead_time", "0", null);
+        expect(applyIntended([wrongDays, otherSupplier, noRow, emptyButDays], intended, context).gaps).toEqual([wrongDays, otherSupplier, noRow, emptyButDays]);
+    });
+
+    test("PREFERRED_SUPPLIER: is_preferred false to true of the named supplier is removed; another supplier or item stays a GAP", () => {
+        const intendedGap = supplierGap("RM-001", "SUP-2", "is_preferred", "false", "true");
+        const otherSupplier = supplierGap("RM-001", "SUP-1", "is_preferred", "false", "true");
+        const otherItem = supplierGap("RM-002", "SUP-2", "is_preferred", "false", "true");
+        const reverse = supplierGap("RM-001", "SUP-2", "is_preferred", "true", "false");
+        expect(applyIntended([intendedGap, otherSupplier, otherItem, reverse], intended, context).gaps).toEqual([otherSupplier, otherItem, reverse]);
+    });
+
+    test("DROP_SUPPLIER: the dropped supplier row missing on side B is removed; another row stays a GAP", () => {
+        const dropped = supplierGap("RM-001", "SUP-3", "(row)", "unit_price=1", null, "missing_in_b");
+        const other = supplierGap("RM-001", "SUP-1", "(row)", "unit_price=1", null, "missing_in_b");
+        const otherItem = supplierGap("RM-002", "SUP-3", "(row)", "unit_price=1", null, "missing_in_b");
+        const missingInA = supplierGap("RM-001", "SUP-3", "(row)", null, "unit_price=1", "missing_in_a");
+        expect(applyIntended([dropped, other, otherItem, missingInA], intended, context).gaps).toEqual([other, otherItem, missingInA]);
+    });
+
+    test("without mapping values in the context nothing is removed, and each kind counts under its own ID7 row", () => {
+        const days = supplierGap("RM-001", "SUP-1", "lead_time", "0", "5");
+        expect(applyIntended([days], intended).gaps).toEqual([days]);
+        const applied = applyIntended([days], intended, context).applied.filter((row) => row.id.startsWith("ID7"));
+        expect(applied.map((row) => [row.id, row.count])).toEqual([["ID7-STATUS", 0], ["ID7-LEAD_TIME", 1], ["ID7-PREFERRED_SUPPLIER", 0], ["ID7-DROP_SUPPLIER", 0]]);
+    });
+
+    test("the compare command applies the mapping file values (dev case: lead time 0 on side A, empty on side B)", async () => {
+        const dir = await mkdtemp(join(tmpdir(), "item-gate-id7-"));
+        const supplier = (extra: DataRow): DataRow => ({ ...ROWS.suppliers, ...extra });
+        const a = makeExport("A", { suppliers: [supplier({ sku: "RM-001", lead_time: 0, ...RM_SRC("rm-1") }), supplier({ sku: "RM-002", lead_time: 0, ...RM_SRC("rm-2") })] });
+        const b = makeExport("B", { suppliers: [supplier({ sku: "RM-001", lead_time: null }), supplier({ sku: "RM-002", lead_time: null })] });
+        await writeFile(join(dir, "a.json"), JSON.stringify(a));
+        await writeFile(join(dir, "b.json"), JSON.stringify(b));
+        await writeFile(join(dir, "map.csv"), "KIND,SOURCE_TYPE,SOURCE_CODE,VALUE\nLEAD_TIME,RM,RM-001,SUP-1:-\n");
+
+        const code = await main(["compare", join(dir, "a.json"), join(dir, "b.json"), "--mapping", join(dir, "map.csv"), "--out", join(dir, "report.md")]);
+
+        const rows = (await readFile(join(dir, "report.md"), "utf8")).split("\n").filter((line) => line.startsWith("| GAP-"));
+        expect(code).toBe(1);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toContain("RM-002");
+    });
+});
+
+describe("Q1(c): the report header prints the run state of each side", () => {
+    test("renderGapReport prints the FG run and the RM run state of side A and side B", () => {
+        const report = renderGapReport({
+            gaps: [], applied: [],
+            runStates: { a: { fg_run: "completed", rm_run: "skipped_fg_forecast_mode" }, b: { fg_run: "completed", rm_run: "completed" } },
+        });
+        expect(report).toContain("Run state side A: FG run completed, RM run skipped_fg_forecast_mode");
+        expect(report).toContain("Run state side B: FG run completed, RM run completed");
+        // The header comes before the first GAP table.
+        expect(report.indexOf("Run state side A")).toBeLessThan(report.indexOf("Result:"));
+    });
+
+    test("an export without a recorded run state prints not recorded", () => {
+        const report = renderGapReport({ gaps: [], applied: [], runStates: { a: {}, b: {} } });
+        expect(report).toContain("Run state side A: FG run not recorded, RM run not recorded");
+    });
+
+    test("the compare command reads the run state from the two export files", async () => {
+        const dir = await mkdtemp(join(tmpdir(), "item-gate-runstate-"));
+        const a = makeExport("A", {}, { fg_run: "completed", rm_run: "skipped_fg_forecast_mode" });
+        const b = makeExport("B", {}, { fg_run: "completed", rm_run: "completed" });
+        await writeFile(join(dir, "a.json"), JSON.stringify(a));
+        await writeFile(join(dir, "b.json"), JSON.stringify(b));
+
+        await main(["compare", join(dir, "a.json"), join(dir, "b.json"), "--out", join(dir, "report.md")]);
+
+        const report = await readFile(join(dir, "report.md"), "utf8");
+        expect(report).toContain("RM run skipped_fg_forecast_mode");
+        expect(report).toContain("Run state side B: FG run completed, RM run completed");
     });
 });
 
@@ -261,7 +426,7 @@ describe("intended differences", () => {
             fg: [{ sku: "OLD-30", monthly: [...fgResult("OLD-30", 10, 1).monthly, ...fgResult("OLD-30", 10, 2).monthly] }, fgResult("GOR-70", 4, 1), fgResult("GOR-90", 8, 1)],
         });
 
-        const map = selfLineContributions(a, new Map([["OLD-30", "NEW-30"]]));
+        const map = selfLineContributions(a, skuMappingOf([mapRow("SKU", "FG", "OLD-30", "NEW-30")]));
 
         expect(map.get("NEW-30")).toEqual(new Map([["2027-01", 5], ["2027-02", 5], ["total", 10]]));
         expect(map.get("GOR-70")).toEqual(new Map([["2027-01", 4], ["total", 4]]));

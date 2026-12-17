@@ -1,5 +1,8 @@
 import type { Gap } from "./compare.js";
 import type { AppliedDifference } from "./intended.js";
+import type { RunState } from "./export-results.js";
+
+export type SideRunState = { fg_run?: RunState; rm_run?: RunState };
 
 /** A Markdown cell: pipes and line breaks would break the table row. */
 const cell = (value: string | null): string => (value === null ? "-" : value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " "));
@@ -8,8 +11,13 @@ const cell = (value: string | null): string => (value === null ? "-" : value.rep
  * The GAP report (BR20, BR21): one Markdown table row per GAP, then the intended differences that removed GAPs.
  * Group, SKU, month, key, field, and the two side values; a value is the normalized text that the compare used.
  */
-export function renderGapReport(input: { gaps: readonly Gap[]; applied: readonly AppliedDifference[] }): string {
+export function renderGapReport(input: { gaps: readonly Gap[]; applied: readonly AppliedDifference[]; runStates?: { a: SideRunState; b: SideRunState } }): string {
     const lines: string[] = ["# Release gate: GAP report", ""];
+    // The run state of each side (Q1): a skipped RM run means that side served the RM planning of the active FG mode.
+    if (input.runStates) {
+        const describe = (state: SideRunState): string => `FG run ${state.fg_run ?? "not recorded"}, RM run ${state.rm_run ?? "not recorded"}`;
+        lines.push(`Run state side A: ${describe(input.runStates.a)}.`, `Run state side B: ${describe(input.runStates.b)}.`, "");
+    }
     lines.push(input.gaps.length === 0 ? "Result: 0 GAP. Release 1 is not blocked by this compare." : `Result: ${input.gaps.length} GAP. Release 1 is blocked until each GAP is fixed or added to the intended differences (BR21).`, "");
 
     if (input.gaps.length > 0) {

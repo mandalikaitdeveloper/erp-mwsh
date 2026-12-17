@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { GateRefusal } from "../../../../scripts/item-gate/allow-list.js";
-import { DATA_GROUPS, exportData, runDataExport, withExportTransaction, type DataExport, type DataGroup } from "../../../../scripts/item-gate/export-data.js";
+import { DATA_GROUPS, exportData, runDataExport, withExportTransaction, type DataExport, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
 import {
     cleanupLegacyFixtures, createChannel, createFg, createFgCategory, createFgIssuance, createFgStock, createPair, createRm, createRmCategory,
     createRmIssuance, createRmStock, createSupplier, createSupplierMaterial, createWarehouse, cutoverMonthDate, fixtureUnit,
@@ -33,6 +33,9 @@ beforeEach(async () => { await cleanupGate(); await cleanupLegacyFixtures(); });
 afterEach(async () => { await cleanupGate(); await cleanupLegacyFixtures(); });
 
 const gateRows = (data: DataExport, group: DataGroup) => data.groups[group].filter((row) => String(row.sku).startsWith(PREFIX));
+
+// Side A rows also carry their source (src_*); the compare step uses it for the mapping and never compares it.
+const withoutSource = (rows: DataRow[]): DataRow[] => rows.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => !/(^|_)src_(type|id)$/.test(column))));
 
 /** One fixture in both worlds: the legacy rows (side A) and the rows the script would write (side B). */
 async function buildFixture() {
@@ -144,7 +147,7 @@ async function buildFixture() {
     });
     made.workOrders.push(workOrderRm.id, workOrderItem.id);
 
-    return { itemFg, itemRm, warehouse };
+    return { itemFg, itemRm, warehouse, rm };
 }
 
 describe("withExportTransaction (AB6, N5)", () => {
@@ -181,8 +184,72 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
 
         for (const group of DATA_GROUPS) {
-            expect({ group, rows: gateRows(a, group) }).toEqual({ group, rows: gateRows(b, group) });
+            expect({ group, rows: withoutSource(gateRows(a, group)) }).toEqual({ group, rows: gateRows(b, group) });
         }
+    });
+
+    test("Q2: side A rows carry the source type, and an unpaired RM row also carries its id; a paired RM row is an FG row", async () => {
+        const { rm } = await buildFixture();
+
+        const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
+
+        expect(gateRows(a, "master").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([[`${PREFIX}FG1`, "FG", null], [`${PREFIX}RM1`, "RM", rm.id]]);
+        expect(gateRows(a, "stock").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([
+            [`${PREFIX}FG1`, "FG", null], [`${PREFIX}RM1`, "RM", rm.id], [`${PREFIX}RM1`, "RM", rm.id],
+        ]);
+        expect(gateRows(a, "suppliers").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([[`${PREFIX}FG1`, "FG", null], [`${PREFIX}RM1`, "RM", rm.id]]);
+        expect(gateRows(a, "open_po_lines").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([[`${PREFIX}FG1`, "FG", null], [`${PREFIX}RM1`, "RM", rm.id]]);
+        expect(gateRows(a, "work_orders").map((row) => [row.sku, row.src_type, row.src_id])).toEqual([[`${PREFIX}RM1`, "RM", rm.id]]);
+        expect(gateRows(a, "issuance").map((row) => [row.sku, row.src_type, row.src_id])).toEqual(expect.arrayContaining([[`${PREFIX}FG1`, "FG", null]]));
+        for (const row of gateRows(a, "recipe_lines")) {
+            expect([row.src_type, row.src_id]).toEqual(["FG", null]);
+            expect([row.component_src_type, row.component_src_id]).toEqual(row.component_sku === `${PREFIX}RM1` ? ["RM", rm.id] : ["FG", null]);
+        }
+    });
+
+    test("Q2a: an unpaired RM with a NULL or blank barcode stays in every side A data group, with an empty-or-blank SKU, src_type RM, and its id", async () => {
+        const unitId = await fixtureUnit();
+        const month = await cutoverMonthDate();
+        const warehouse = await createWarehouse();
+        const channel = await createChannel(`${PREFIX}CH`);
+        const supplierId = await createSupplier(`${PREFIX}S1`);
+        const fgCategory = await createFgCategory("GATE Cat FG");
+        const rmCategory = await createRmCategory("GATE Cat RM");
+        const fg = await createFg({ code: `${PREFIX}FGQ`, category_id: fgCategory, unit_id: unitId });
+        const nullRm = await createRm({ barcode: null, category_id: rmCategory, unit_id: unitId });
+        const blankRm = await createRm({ barcode: "   ", category_id: rmCategory, unit_id: unitId });
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PREFIX}poq`, po_number: `${PREFIX}POQ`, supplier_id: supplierId, source: "MANUAL", status: "ORDERED", currency: "IDR", exchange_rate: 1,
+                po_date: new Date("2026-12-01"), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+                created_by: "gate-test", updated_by: "gate-test",
+            },
+        });
+        made.pos.push(po.id);
+        const rms = [nullRm, blankRm];
+        for (const [index, rm] of rms.entries()) {
+            await createRmStock(rm.id, warehouse, 3, month);
+            await createRmIssuance(rm.id, channel, 2026, 11, 2);
+            await createSupplierMaterial(rm.id, supplierId, true, 900);
+            await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}lq${index}`, po_id: po.id, rm_id: rm.id, rm_name_snapshot: "snap", ordered_qty: 5, unit_price: 10 } });
+            const workOrder = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 1, year: 2027, quantity: 8, status: "DRAFT", created_by: "gate-test" } });
+            made.workOrders.push(workOrder.id);
+        }
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, items: { create: rms.map((rm) => ({ rm_id: rm.id, quantity: 1 })) } } });
+
+        const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
+
+        const expectedSku = new Map([[nullRm.id, ""], [blankRm.id, "   "]]);
+        for (const group of ["master", "stock", "issuance", "suppliers", "open_po_lines", "work_orders"] as const) {
+            const found = a.groups[group].filter((row) => expectedSku.has(String(row.src_id)));
+            expect({ group, rows: found.map((row) => [row.src_id, row.sku, row.src_type]).sort() }).toEqual({
+                group, rows: rms.map((rm) => [rm.id, expectedSku.get(rm.id), "RM"]).sort(),
+            });
+        }
+        const lines = gateRows(a, "recipe_lines").filter((row) => expectedSku.has(String(row.component_src_id)));
+        expect(lines.map((row) => [row.component_src_id, row.component_sku, row.component_src_type]).sort()).toEqual(
+            rms.map((rm) => [rm.id, expectedSku.get(rm.id), "RM"]).sort(),
+        );
     });
 
     test("each group holds the rows of the fixture (the equal check is not empty)", async () => {
@@ -246,7 +313,7 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
 
         expect(gateRows(a, "stock")).not.toEqual(gateRows(b, "stock"));
-        expect(gateRows(a, "master")).toEqual(gateRows(b, "master"));
+        expect(withoutSource(gateRows(a, "master"))).toEqual(gateRows(b, "master"));
     });
 
     test("the export writes nothing", async () => {
