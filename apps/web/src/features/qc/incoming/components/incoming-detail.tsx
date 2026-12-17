@@ -149,7 +149,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <QCField label="Surat Jalan">
-              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}{(!incoming.sj_number || !incoming.sj_date) && <span className="block text-[11px] text-muted-foreground">Diisi gudang saat Terima Fisik</span>}
+              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}{incoming.status === "AWAITING_RECEIPT" && (!incoming.sj_number || !incoming.sj_date) && <span className="block text-[11px] text-muted-foreground">Opsional, diisi gudang saat Terima Fisik</span>}
             </QCField>
             <QCField label="PO">
               {categoryRead ? (

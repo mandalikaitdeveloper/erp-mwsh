@@ -8,6 +8,7 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import {
   QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+  QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   ResponseQCIncomingListSchema,
   type QCIncomingItemInputDTO,
@@ -42,8 +43,9 @@ export const edit = (
     & { items?: Array<Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "sj_qty">>> },
 ): Promise<ResponseQCIncomingDTO> => post(incomingPath(slug), body, "PATCH");
 
-// One multipart request (arrival-document api.md): part `payload` holds the JSON text, then one `sj_files` part per file.
-// The route requires sj_number and sj_date (BR4); the form in the receive dialog enforces them, so both stay optional here.
+// One multipart request (arrival-document api.md): part `payload` holds the JSON text, then one `sj_files` or
+// `packing_list_files` part per file.
+// The SJ number and the SJ date are optional (final-decision BR24). The server keeps the stored values without them.
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const receive = async (
   slug: string,
@@ -53,13 +55,15 @@ export const receive = async (
       items: Array<Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch" | "destination_warehouse_slug" | "packing_lines">
         & Required<Pick<QCIncomingItemInputDTO, "received_qty">>>;
       sj_files?: readonly QCFileSelection[];
+      packing_list_files?: readonly QCFileSelection[];
     },
   isCurrent?: () => boolean,
 ): Promise<ResponseQCIncomingDTO> => {
-  const { sj_files = [], ...payload } = body;
+  const { sj_files = [], packing_list_files = [], ...payload } = body;
   const formData = new FormData();
   formData.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify(payload));
   for (const { file } of sj_files) formData.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, file);
+  for (const { file } of packing_list_files) formData.append(QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, file);
   return parseIncoming(await apiFetch<unknown>(incomingPath(slug, "receive"), {
     method: "POST",
     formData,

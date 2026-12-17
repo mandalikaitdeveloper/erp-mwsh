@@ -36,7 +36,7 @@ function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingD
   return <IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={incoming} receive={receive} reload={async () => true} />;
 }
 
-const SJ_FILE_REQUIRED = "File Surat Jalan wajib diunggah";
+const PACKING_LIST_REQUIRED = "File Packing List wajib diunggah";
 
 const attachmentOf = (slug: string, title: string, document_type: ResponseQCAttachmentDTO["document_type"]): ResponseQCAttachmentDTO => ({
   slug,
@@ -78,7 +78,7 @@ const plOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.par
   attachments: [packingList],
 });
 
-// The AC2 arrival: a stored Surat Jalan with SJ-01 and 2026-12-08.
+// An arrival with both documents, SJ-01, and 2026-12-08.
 const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
@@ -87,8 +87,11 @@ const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.p
   received_on: null,
   items: [item],
   timeline: [],
-  attachments: [storedSj],
+  attachments: [storedSj, packingList],
 });
+
+// An arrival from before the Packing List rule: a Surat Jalan only (final-decision BR24).
+const sjOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj] });
 
 const dialog = () => within(screen.getByRole("dialog"));
 /** "N box @ X" of the item, as the Packing List states it (final-decision BR22). */
@@ -97,8 +100,8 @@ const enterBoxes = (boxes: string, content: string, line = "") => {
   fireEvent.change(dialog().getByRole("spinbutton", { name: `Isi per Box Bahan A${line}` }), { target: { value: content } });
 };
 const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke Gudang QC" }));
-const chooseFile = (name: string) => {
-  const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+const chooseFile = (name: string, area: "Surat Jalan" | "Packing List" = "Surat Jalan") => {
+  const input = document.querySelector<HTMLInputElement>(`input[type="file"][aria-label="File Tambah file ${area}"]`);
   if (!input) throw new Error("file input not rendered");
   fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], name, { type: "application/pdf" })] } });
 };
@@ -116,7 +119,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", () => {
+describe("IncomingReceiveDialog documents before the receive (final-decision BR24)", () => {
   it("AC7: receives a Packing List only arrival with SJ-01, 2026-12-08, and one SJ file, and sends them", async () => {
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
@@ -137,48 +140,62 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
-  it("AC8: refuses the receive without an SJ file when none is stored, shows the SJ file message, and sends nothing", async () => {
+  it("AC32: receives a Packing List only arrival without any SJ data, and sends no SJ field", async () => {
     const { wrapper } = setupQueryClient();
-    const onOpenChange = vi.fn();
-    render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+    receiveMock.mockResolvedValueOnce(storedSjIncoming());
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
     enterBoxes("10", "10");
-
-    fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
-    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
     submit();
 
-    expect((await screen.findByRole("alert")).textContent).toBe(SJ_FILE_REQUIRED);
-    expect(receiveMock).not.toHaveBeenCalled();
-    expect(onOpenChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    const body = receiveMock.mock.calls[0]?.[1];
+    expect(body).not.toHaveProperty("sj_number");
+    expect(body).not.toHaveProperty("sj_date");
+    expect(body).toMatchObject({ sj_files: [], packing_list_files: [] });
   });
 
-  it("AC8: maps a server QC_SJ_DOCUMENT_REQUIRED to the Surat Jalan file field and keeps the dialog open", async () => {
-    receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Minimal satu file Surat Jalan wajib ada", { code: "QC_SJ_DOCUMENT_REQUIRED" }));
+  it("AC33: refuses an arrival without a Packing List, and sends the new file after it is chosen", async () => {
+    const { wrapper } = setupQueryClient();
+    receiveMock.mockResolvedValueOnce(storedSjIncoming());
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={sjOnlyIncoming()} />, { wrapper });
+    enterBoxes("10", "10");
+    submit();
+    expect((await screen.findByRole("alert")).textContent).toBe(PACKING_LIST_REQUIRED);
+    expect(receiveMock).not.toHaveBeenCalled();
+
+    chooseFile("PL-01.pdf", "Packing List");
+    expect(screen.queryByText(PACKING_LIST_REQUIRED)).toBeNull();
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    const body = receiveMock.mock.calls[0]?.[1];
+    expect(body.packing_list_files?.map((selection: { file: File }) => selection.file.name)).toEqual(["PL-01.pdf"]);
+    expect(body).toMatchObject({ sj_number: "SJ-01", sj_date: "2026-12-08", sj_files: [] });
+  });
+
+  it("AC33: maps a server QC_PACKING_LIST_REQUIRED to the Packing List area and keeps the dialog open", async () => {
+    receiveMock.mockRejectedValueOnce(new ApiClientError(400, "File Packing List wajib dilampirkan", { code: "QC_PACKING_LIST_REQUIRED" }));
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
     render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
     enterBoxes("10", "10");
-
-    fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
-    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
-    chooseFile("SJ-01.pdf");
     submit();
 
-    expect((await screen.findByRole("alert")).textContent).toBe(SJ_FILE_REQUIRED);
+    const message = await screen.findByText(PACKING_LIST_REQUIRED);
+    expect(dialog().getByRole("group", { name: "Tambah file Packing List" }).contains(message)).toBe(true);
     expect(receiveMock).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it("AC9: refuses an empty SJ number with a field error on the SJ number and sends nothing", async () => {
+  it("a stored SJ number and SJ date cannot be emptied, because the receive keeps them", async () => {
     const { wrapper } = setupQueryClient();
-    render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
     enterBoxes("10", "10");
-
-    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
-    chooseFile("SJ-01.pdf");
+    fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: " " } });
+    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "" } });
     submit();
 
-    expect(await dialog().findByText("Nomor SJ wajib diisi")).toBeDefined();
+    expect(await dialog().findByText("Nomor SJ sudah tersimpan (SJ-01) dan tidak bisa dikosongkan")).toBeDefined();
+    expect(dialog().getByText("Tanggal SJ sudah tersimpan dan tidak bisa dikosongkan")).toBeDefined();
     expect(receiveMock).not.toHaveBeenCalled();
   });
 
@@ -200,22 +217,17 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
 });
 
 describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
-  it("AC18: lists the Packing List file and still asks for the SJ number, SJ date, and SJ file", async () => {
+  it("AC18: lists the stored Packing List in its section, and the Surat Jalan is optional", () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
-    enterBoxes("10", "10");
 
-    expect(dialog().getByText("Dokumen tersimpan")).toBeDefined();
-    expect(dialog().getByText("att-pl.pdf")).toBeDefined();
-    expect(dialog().getByText("Packing List")).toBeDefined();
-    expect((dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("");
-    expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("");
-    expect(dialog().getByText("Wajib jika belum ada file Surat Jalan")).toBeDefined();
-    submit();
-    expect(await dialog().findByText(SJ_FILE_REQUIRED)).toBeDefined();
-    expect(dialog().getByText("Nomor SJ wajib diisi")).toBeDefined();
-    expect(dialog().getByText("Tanggal SJ wajib diisi")).toBeDefined();
-    expect(receiveMock).not.toHaveBeenCalled();
+    expect(dialog().getByText("Packing List tersimpan")).toBeDefined();
+    expect(within(dialog().getByRole("group", { name: "Packing List" })).getByText("att-pl.pdf")).toBeDefined();
+    expect(dialog().getByText("Opsional: file Packing List sudah ada")).toBeDefined();
+    const sj = within(dialog().getByRole("group", { name: "Surat Jalan (opsional)" }));
+    expect((sj.getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("");
+    expect((sj.getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("");
+    expect(sj.queryByText("Dokumen tersimpan")).toBeNull();
   });
 
   it("AC19: lists every stored document, the SJ and the Packing List, with the SJ data prefilled", () => {
@@ -268,7 +280,7 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
     expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("2026-12-08");
     expect(dialog().getByText("Dokumen tersimpan")).toBeDefined();
     expect(dialog().getByText("sj-0123.pdf")).toBeDefined();
-    expect(dialog().getByText("Opsional: file Surat Jalan sudah ada")).toBeDefined();
+    expect(dialog().getByText("Opsional: file Packing List sudah ada")).toBeDefined();
 
     submit();
 
@@ -277,7 +289,7 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
     expect(body.sj_number).toBe("SJ-01");
     expect(body.sj_date).toBe("2026-12-08");
     expect(body.sj_files).toEqual([]);
-    expect(screen.queryByText(SJ_FILE_REQUIRED)).toBeNull();
+    expect(screen.queryByText(PACKING_LIST_REQUIRED)).toBeNull();
   });
 });
 

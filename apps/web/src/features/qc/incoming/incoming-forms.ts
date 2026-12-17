@@ -27,7 +27,7 @@ export function syncReceiveRows(rows: readonly ReceiveRow[], poItemSlugs: readon
 const readBoxes = (row: ReceiveRow): QCPackingLineDTO[] => row.boxes.flatMap((box) => QCPackingLineSchema.safeParse(box).data ?? []);
 export const receivedQuantity = (row: ReceiveRow): number => boxLinesQuantity(readBoxes(row));
 
-export const SJ_FILE_REQUIRED_MESSAGE = "File Surat Jalan wajib diunggah";
+export const PACKING_LIST_REQUIRED_MESSAGE = "File Packing List wajib diunggah";
 export const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
 const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.";
 const SUPPORTED_MIME: readonly string[] = QC_ATTACHMENT_MIME_TYPES;

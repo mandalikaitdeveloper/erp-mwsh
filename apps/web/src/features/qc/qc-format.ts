@@ -18,5 +18,8 @@ export const formatBusinessDate = (value: string | null | undefined): string => 
 export const formatSjNumber = (value: string | null | undefined): string => value || "-";
 export const formatSjDate = (value: string | null | undefined): string => (value ? formatBusinessDate(value) : "-");
 
+/** "SJ SJ-01" or "Tanpa SJ": goods can come without a Surat Jalan (final-decision BR24). */
+export const sjLabel = (value: string | null): string => (value ? `SJ ${value}` : "Tanpa SJ");
+
 // Audit times are server UTC; the UI shows Asia/Jakarta (contract §2).
 export const formatAuditTime = (value: Date | null | undefined): string => (value ? formatWib(value) : "—");

@@ -28,7 +28,7 @@ import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_TYPE } from "../../components/qc-labels";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
-import { qty } from "../../qc-format";
+import { qty, sjLabel } from "../../qc-format";
 
 type Values = {
   type: QCIssueTypeDTO;
@@ -148,7 +148,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
 
   const incomingOptions = (candidates.data?.items ?? [])
     .filter((row) => row.status !== "CANCELLED" && row.status !== "AWAITING_RECEIPT")
-    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · SJ ${row.sj_number}`, description: row.supplier.name }));
+    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · ${sjLabel(row.sj_number)}`, description: row.supplier.name }));
 
   const submit = form.handleSubmit(async (input) => {
     const versions = new Map(lots.map((lot) => [lot.slug, lot.version]));

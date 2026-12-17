@@ -29,12 +29,12 @@ const grants = ["qc:incoming:read", "qc:incoming:receive", poPermission("LOCAL",
 const uncertainTitle = "Status penyimpanan belum pasti";
 const savedStale = "Terima fisik tersimpan. Data terbaru gagal dimuat.";
 
-const storedSj: ResponseQCAttachmentDTO = {
+const storedPackingList: ResponseQCAttachmentDTO = {
   slug: "sj-1",
   owner_type: "INCOMING",
-  document_type: "SURAT_JALAN",
-  title: "Surat Jalan SJ-001",
-  original_name: "sj-001.pdf",
+  document_type: "PACKING_LIST",
+  title: "Packing List 001",
+  original_name: "pl-001.pdf",
   mime_type: "application/pdf",
   size_bytes: 2048,
   uploaded_by: "qc@example.com",
@@ -61,7 +61,7 @@ const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.pa
     lots: [],
   }],
   timeline: [],
-  attachments: [storedSj],
+  attachments: [storedPackingList],
 });
 
 const received = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
@@ -101,7 +101,7 @@ const sjNumberInput = () => dialog().getByLabelText(/Nomor SJ/) as HTMLInputElem
 // `:disabled` also sees a disabled ancestor fieldset, which is how the locked form is read-only.
 const isReadOnly = () => sjNumberInput().matches(":disabled");
 const chooseFile = (name: string) => {
-  const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+  const input = document.querySelector<HTMLInputElement>('input[type="file"][aria-label="File Tambah file Surat Jalan"]');
   if (!input) throw new Error("file input not rendered");
   fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], name, { type: "application/pdf" })] } });
 };

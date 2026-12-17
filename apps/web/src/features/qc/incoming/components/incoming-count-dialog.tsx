@@ -50,7 +50,7 @@ export function IncomingCountDialog({ incoming, recovery, reload, onClose, onFin
   if (!shown) return null;
   return (
     <CountLotDialog incoming={incoming}
-      title="Cek Kuantitas" description="Isi box dulu, lalu pcs. Setiap simpan mencatat satu lot." saveLabel="Simpan" keepsDraft
+      title="Cek Kuantitas" description="Periksa box, lalu catat box yang isinya berbeda. Setiap simpan mencatat satu lot." saveLabel="Simpan" keepsDraft
       lots={open} lot={shown} onLotChange={(changed) => { setTakenLot(null); setSlug(changed); }} next={next}
       startOf={(lot) => packingStartValues(lot.packing_lines)} recovery={recovery} reload={reload} onClose={onClose} waiting={waiting}
       notice={<QCFormError message={takenLot ? `Lot ${takenLot} sudah dihitung oleh pengguna lain. Isian lot itu tidak disimpan.` : undefined} />}

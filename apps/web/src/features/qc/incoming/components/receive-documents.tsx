@@ -1,0 +1,79 @@
+import type { UseFormReturn } from "react-hook-form";
+import { Button } from "@/components/ui/button";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
+import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
+import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
+import { ArrivalFileAreaField } from "./arrival-files";
+import type { ReceiveFormValues } from "./receive-item";
+
+type FileField = "sj_files" | "packing_list_files";
+
+/** The documents of Terima Fisik: a Packing List is required, and the Surat Jalan is optional (final-decision BR24). */
+export function ReceiveDocuments({ form, stored, locked, onPreview }: {
+  form: UseFormReturn<ReceiveFormValues>;
+  /** Every active stored document of the arrival (arrival-document BR14). */
+  stored: readonly ResponseQCAttachmentDTO[];
+  locked: boolean;
+  /** Undefined without the download right. */
+  onPreview?: ((attachment: ResponseQCAttachmentDTO) => void) | undefined;
+}) {
+  const { errors } = form.formState;
+  const sjFiles = form.watch("sj_files");
+  const packingListFiles = form.watch("packing_list_files");
+  const packingLists = stored.filter((attachment) => attachment.document_type === "PACKING_LIST");
+  const change = (field: FileField) => (files: QCFileSelection[]) => {
+    form.setValue(field, files);
+    form.clearErrors(field);
+  };
+  return (
+    <>
+      <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+        <legend className="px-1 text-sm font-bold text-foreground">Packing List</legend>
+        <StoredDocuments title="Packing List tersimpan" documents={packingLists} onPreview={onPreview} />
+        <ArrivalFileAreaField area="packing_list" title="Tambah file Packing List" files={packingListFiles} otherFiles={sjFiles} onChange={change("packing_list_files")}
+          hint={packingLists.length > 0 ? "Opsional: file Packing List sudah ada" : "Wajib: belum ada file Packing List"}
+          error={errors.packing_list_files?.message} disabled={locked} />
+      </fieldset>
+      <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+        <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan (opsional)</legend>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <InputForm name="sj_number" control={form.control} label="Nomor SJ" maxLength={100} error={errors.sj_number} />
+          <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" error={errors.sj_date} />
+        </div>
+        <StoredDocuments title="Dokumen tersimpan" documents={stored.filter((attachment) => attachment.document_type !== "PACKING_LIST")} onPreview={onPreview} />
+        <ArrivalFileAreaField area="sj" title="Tambah file Surat Jalan" hint="PDF atau foto, kalau ada" files={sjFiles} otherFiles={packingListFiles}
+          onChange={change("sj_files")} error={errors.sj_files?.message} disabled={locked} />
+      </fieldset>
+    </>
+  );
+}
+
+function StoredDocuments({ title, documents, onPreview }: {
+  title: string;
+  documents: readonly ResponseQCAttachmentDTO[];
+  onPreview: ((attachment: ResponseQCAttachmentDTO) => void) | undefined;
+}) {
+  if (documents.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-[10px] font-extrabold uppercase text-muted-foreground">{title}</p>
+      <ul className="flex flex-col gap-1">
+        {documents.map((attachment) => (
+          <li key={attachment.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-xs font-bold">{attachment.original_name}</span>
+              <span className="text-[10px] text-muted-foreground">{QC_DOCUMENT_TYPE[attachment.document_type]}</span>
+            </span>
+            {onPreview && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => onPreview(attachment)}>
+                Lihat<span className="sr-only"> {attachment.original_name}</span>
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

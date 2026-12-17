@@ -19,7 +19,7 @@ import { AttachmentList, AttachmentUploadDialog } from "../../attachment/compone
 import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
 import { QCReasonDialog } from "../../components/qc-reason-dialog";
 import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "../../components/qc-ui";
-import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
+import { formatAuditTime, formatBusinessDate, qty, sjLabel } from "../../qc-format";
 import { todayInJakarta } from "../../qc-form";
 import { IssueReturnDialog } from "./issue-return-dialog";
 import { IssueSettlementDialog } from "./issue-settlement-dialog";
@@ -148,7 +148,7 @@ function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
                       ) : (
                         <span className="font-mono">{item.lot.incoming_number}</span>
                       )}
-                      <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · SJ {item.lot.sj_number}</span>
+                      <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · {sjLabel(item.lot.sj_number)}</span>
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{CONDITION_LABEL[item.source_condition]}</TableCell>
                     <TableCell className={num}>{qty(item.issued_qty, item.lot.rm.uom)}</TableCell>

@@ -97,11 +97,13 @@ describe("incomingService receive (multipart)", () => {
         sj_date: "2026-12-08",
         items: [{ po_item_slug: "poi-1", received_qty: 60 }],
     };
-    it("AC7: sends one payload part and one sj_files part per file, in order, with no JSON body", async () => {
+    it("AC7: sends one payload part and one sj_files or packing_list_files part per file, in order, with no JSON body", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
         const sj_files = [sjFile("sel-1", "sj-1.pdf"), sjFile("sel-2", "sj-2.pdf")];
 
-        await incomingService.receive("inc-1", { ...receiveWithFiles, sj_files });
+        const packing_list_files = [sjFile("sel-3", "pl-1.pdf")];
+
+        await incomingService.receive("inc-1", { ...receiveWithFiles, sj_files, packing_list_files });
 
         expect(apiFetchMock).toHaveBeenCalledTimes(1);
         const [url, init] = apiFetchMock.mock.calls[0] ?? [];
@@ -110,7 +112,8 @@ describe("incomingService receive (multipart)", () => {
         expect(init?.method).toBe("POST");
         expect(init?.throwOnUnknownOutcome).toBe(true);
         const form = init?.formData as FormData;
-        expect([...form.keys()]).toEqual(["payload", "sj_files", "sj_files"]);
+        expect([...form.keys()]).toEqual(["payload", "sj_files", "sj_files", "packing_list_files"]);
+        expect((form.getAll("packing_list_files") as File[]).map((file) => file.name)).toEqual(["pl-1.pdf"]);
         expect(JSON.parse(form.get("payload") as string)).toEqual(receiveWithFiles);
         expect((form.getAll("sj_files") as File[]).map((file) => file.name)).toEqual(["sj-1.pdf", "sj-2.pdf"]);
     });

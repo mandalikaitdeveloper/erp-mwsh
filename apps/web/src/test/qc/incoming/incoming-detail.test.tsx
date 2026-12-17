@@ -333,7 +333,7 @@ describe("IncomingDetailPage SJ before the receive (AC5)", () => {
         renderDetail();
 
         expect(screen.getByText("- · -")).toBeTruthy();
-        expect(screen.getByText("Diisi gudang saat Terima Fisik")).toBeTruthy();
+        expect(screen.getByText("Opsional, diisi gudang saat Terima Fisik")).toBeTruthy();
     });
 });
 

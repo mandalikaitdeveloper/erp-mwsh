@@ -21,6 +21,7 @@ export type ReceiveFormValues = {
   sj_number: string;
   sj_date: string;
   sj_files: QCFileSelection[];
+  packing_list_files: QCFileSelection[];
   // Part B (BR14): the destination warehouse of each item, keyed by PO item slug.
   destinations: Record<string, string>;
 };

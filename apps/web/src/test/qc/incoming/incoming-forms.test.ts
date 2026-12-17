@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, receiveProblems, receiveReferences, receivedQuantity, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
+import { PACKING_LIST_REQUIRED_MESSAGE, buildReceiveItems, receiveProblems, receiveReferences, receivedQuantity, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
 
 const fileOf = (name: string, size: number, type: string): File => {
   const file = new File(["x"], name, { type });
@@ -62,7 +62,7 @@ describe("validateArrivalFile", () => {
 
 describe("arrival file messages", () => {
   test("states the Surat Jalan required message of ui.md", () => {
-    expect(SJ_FILE_REQUIRED_MESSAGE).toBe("File Surat Jalan wajib diunggah");
+    expect(PACKING_LIST_REQUIRED_MESSAGE).toBe("File Packing List wajib diunggah");
   });
 });
 
