@@ -111,8 +111,10 @@ flowchart LR
 - The clone databases are local, named `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b`. The production dump needs
   the user's approval and the user's password (production SSH access). It is read-only.
 - The tool uses a token of a system account on the clone only. It never stores the token in the report.
-- The tool refuses a `--db` URL whose database name is not `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, and an
-  `--api` URL whose host is not `localhost` or `127.0.0.1` (AB6).
+- The tool refuses a `--db` URL whose host is not `localhost` or `127.0.0.1` or whose database name is not
+  `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, and an `--api` URL whose host is not `localhost` or `127.0.0.1` or
+  whose port is not 3101 (side A build) or 3102 (side B build). Requests never follow a redirect (AB6; S12a be-gate
+  security review).
 
 ## 5. Code removal (S12b)
 
