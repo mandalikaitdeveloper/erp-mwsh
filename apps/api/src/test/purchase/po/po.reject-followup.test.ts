@@ -8,6 +8,8 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { decideRejectFollowup } from "../../../modules/application/purchase/po/reject-followup/reject-followup.service.js";
 import { detail } from "../../../modules/application/purchase/po/po.service.js";
+import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
+import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import { defectItem } from "../../qc/incoming/incoming.decision-body.fixture.js";
 import { seedBaFiles } from "../../qc/incoming/incoming.decision-place.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf } from "../../qc/incoming/incoming.decision-lot.fixture.js";
@@ -192,6 +194,39 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
         await correctDecisionOf(seeded, (await decisionsOf(lot.id)).at(-1)!.slug);
         await decide(seeded, await requestOf(seeded, { result: "REJECT_LOT", deviation_reason: "Semua bocor" }));
         expect((await followupsOf(po.po_slug)).map((row) => row.qc_reason)).toEqual(["Tutup bocor"]);
+    });
+
+    test("after a loan returns to a decided lot, the second follow-up shows only the lines of its own checks", async () => {
+        const { po, incomingSlug } = await seedRejectScenario(null);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } } });
+        const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
+        const hold = async (qty: number, reason: string) => {
+            await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(qty, reason)], deviation_reason: "Tunggu supplier" }));
+            await seedBaFiles((await decisionsOf(lot.id)).at(-1)!);
+        };
+        const release = async (qty: number, reason: string) =>
+            decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(qty, reason)] }));
+        const left = lot.hold_qty.toNumber() - 5;
+        const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+        const { issue } = await issueService.create({
+            idempotency_key: crypto.randomUUID(), type: "LOAN", purpose: "SAMPLING", occurred_on: today, due_date: today, recipient_name: "Lab QC", custodian_location: "Lab",
+            items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: "HOLD", qty: 5 }],
+        }, SYSTEM_ACTOR);
+        await hold(9, "Tutup bocor");
+        await release(left - 9, "Penyok");
+        await finish(seeded, await finalRequestOf(seeded));
+        const { version } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.id } });
+        await issueService.recordReturns(issue.slug, {
+            expected_version: issue.version, idempotency_key: crypto.randomUUID(),
+            event_items: [{ issue_item_slug: issue.items![0]!.slug, qty: 5, expected_lot_version: version }],
+        }, SYSTEM_ACTOR);
+
+        await hold(1, "Basah");
+        await release(2, "Gores");
+        await correctDecisionOf(seeded, (await decisionsOf(lot.id)).at(-1)!.slug);
+        await decide(seeded, await requestOf(seeded, { result: "REJECT_LOT", deviation_reason: "Semua bocor" }));
+
+        expect((await followupsOf(po.po_slug)).map((row) => [row.reject_qty, row.qc_reason])).toEqual([[left, "Tutup bocor; Penyok"], [5, "Tutup bocor; Basah"]]);
     });
 
     test("a decision from before the release keeps its text and has no lines", async () => {
