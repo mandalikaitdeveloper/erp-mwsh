@@ -224,6 +224,48 @@ describe("double submit and races", () => {
     });
 });
 
+describe("a lot that waits for the final decision", () => {
+    const takeHold = async (lot: Lot, qty: number) => {
+        const { version } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } });
+        return issueService.create({
+            idempotency_key: crypto.randomUUID(), type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Uji",
+            items: [{ lot_slug: lot.lot_slugs[0]!, expected_lot_version: version, source_condition: "HOLD", qty }],
+        }, SYSTEM_ACTOR);
+    };
+
+    // A DIRECT lot never issues undecided goods. A lot from before lot-release does.
+    const asOlder = (lot: Lot) => prisma.qCIncoming.update({ where: { id: lot.id }, data: { coverage_rule: "COUNT" } });
+
+    test("BR16: a Goods Issue cannot take its goods, so no reject and no final decision is lost", async () => {
+        const lot = await seedReleased();
+        await asOlder(lot);
+        const before = await everything(lot);
+        for (const qty of [5, 998]) await expect(takeHold(lot, qty)).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+        expect(await everything(lot)).toEqual(before);
+        await finish(lot, await finalRequestOf(lot));
+        expect(await lot.stock()).toEqual({ destination: 0, good: 995, hold: 0, reject: 3 });
+    });
+
+    test("before the Release a Goods Issue still takes undecided goods", async () => {
+        const lot = await seedCounted();
+        await asOlder(lot);
+        await takeHold(lot, 5);
+        expect((await lot.stock()).hold).toBe(993);
+    });
+
+    test("D14: a lot for an FG warehouse locks its FG before its RM, as a reversal does", async () => {
+        const lot = await seedReleased({ fg: true });
+        const request = await finalRequestOf(lot);
+        const fg = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${lot.fg!.id} FOR UPDATE`; });
+        const running = finish(lot, request).then(() => "saved", (error: unknown) => error);
+        await waitForLockWaiters(1);
+        const rmIsFree = await prisma.$queryRaw`SELECT id FROM raw_materials WHERE id = ${lot.rm_ids[0]!} FOR UPDATE NOWAIT`.then(() => true, () => false);
+        await fg.release();
+        expect(rmIsFree).toBe(true);
+        expect(await running).toBe("saved");
+    });
+});
+
 describe("correction", () => {
     test("it is refused until the Penyerahan and every sample are reversed; then the whole quantity waits for a decision again", async () => {
         const lot = await seedReleased();

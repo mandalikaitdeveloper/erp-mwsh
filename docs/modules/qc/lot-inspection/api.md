@@ -104,7 +104,8 @@ BA files (BR52, BR53):
   both name the lot version. Each upload and delete raises it, so an open decision form with an older version gets 409 `STALE_VERSION`.
 - The route gate of the uploads accepts `qc:incoming:decide` next to its two present keys. The check per owner type stays the authority.
 - The limits of this owner type are 5 files and 10 MiB per file. The other two owner types keep 30 files and 50 MiB.
-- A corrected HOLD takes no new file.
+- A corrected HOLD takes no new file, and neither does a HOLD of a corrected receive.
+- After a later decision a HOLD still takes a file, up to the limit. Only the delete is locked (BR53).
 
 Samples (BR54, BR55):
 

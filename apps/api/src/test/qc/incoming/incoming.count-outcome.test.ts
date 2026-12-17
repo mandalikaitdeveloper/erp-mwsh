@@ -200,6 +200,22 @@ describe("the signed BA of a quantity HOLD", () => {
         await expect(remove(lot, slug, second.attachment.slug)).rejects.toMatchObject({ statusCode: 409, code: "QC_ATTACHMENT_LOCKED" });
     });
 
+    test("the HOLD of a corrected receive takes no new file", async () => {
+        const lot = await seedReceived();
+        await count(lot, "HOLD");
+        const slug = await heldSlug(lot);
+        await upload(lot, slug);
+        const { view } = await read(lot);
+        await incomingService.correct(lot.slug, {
+            expected_version: view.version, expected_po_version: view.po.version, idempotency_key: crypto.randomUUID(), correction_kind: "RECEIVE",
+            source_event_slug: lot.lot_slugs[0]!, reason: "Salah terima",
+        }, SYSTEM_ACTOR);
+        const { version } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId } });
+        await expect(attachmentService.upload("COUNT", slug, {
+            document_type: "BERITA_ACARA", title: "BA", expected_version: version, idempotency_key: crypto.randomUUID(),
+        }, ba(), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "QC_ATTACHMENT_LOCKED" });
+    });
+
     test("the route: 401, 403 without qc:incoming:count or the category, then 201 and a download link", async () => {
         const lot = await seedReceived();
         await count(lot, "HOLD");
@@ -216,6 +232,8 @@ describe("the signed BA of a quantity HOLD", () => {
         expect((await post("")).status).toBe(401);
         expect((await post(await token([P.incomingRead, P.incomingDecide, ...LOCAL_PURCHASE_KEYS]))).status).toBe(403);
         expect((await post(await token([P.incomingRead, P.incomingCount]))).status).toBe(403);
+        // A write needs the keys of a count: the category read key alone is not enough.
+        expect((await post(await token([P.incomingRead, P.incomingCount, PERMISSIONS.purchase.localRead]))).status).toBe(403);
         const saved = await post(await token([P.incomingRead, P.incomingCount, ...LOCAL_PURCHASE_KEYS]));
         expect(saved.status).toBe(201);
         const file = ((await saved.json()) as { data: { slug: string } }).data;

@@ -1,11 +1,11 @@
-import { startDecisionQuantities } from "@erp/shared/qc/incoming/decision-calculation";
+import { canRejectLot, startDecisionQuantities } from "@erp/shared/qc/incoming/decision-calculation";
 import type { UseFormReturn } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import { samplingPlanReason } from "../../components/qc-labels";
 import { qty } from "../../qc-format";
 import {
-  asksDeviationReason, blankDefectLine, checkedGood, correctedFirstDecision, defectSum, entryResult, readQuantity, rejectsLot, rejectsWholeLot, shownRecommendation, showsDefects,
+  asksDeviationReason, blankDefectLine, checkedGood, correctedFirstDecision, defectSum, entryResult, readQuantity, rejectsLot, shownRecommendation, showsDefects,
   type DecisionContext, type DecisionFormValues, type IncomingLot,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
@@ -74,15 +74,19 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   const { stage, first } = context;
   const whole = context.lot.plan !== null;
   const held = stage === "HOLD";
+  // The rest of an older lot that is partly GOOD is rejected with its lines (lot-inspection AC66).
+  const rejectable = canRejectLot(context.lot.decisions);
   const result = entryResult(values, context);
   const asksTotal = !held || values.result === "RELEASED";
   const rejected = readQuantity(values.total_reject_qty);
   const sum = defectSum(values, context);
   const good = checkedGood(values, context);
   const outcome = (
-    <LotOutcomeField form={form} name="result" title="Kelanjutan lot" hint={(held ? HOLD_HINT : CHECK_HINT)[values.result]}
+    <LotOutcomeField form={form} name="result" title="Kelanjutan lot" hint={held && !rejectable
+      ? `Semua sisa lot reject? Isi ${qty(startDecisionQuantities(context.lot).good_qty, context.uom)} pada Total Reject Hasil Sortir.`
+      : (held ? HOLD_HINT : CHECK_HINT)[values.result]}
       options={held
-        ? [{ value: "RELEASED", label: "Release" }, { value: "REJECT_LOT", label: rejectsWholeLot(context) ? "Tolak seluruh lot" : "Tolak sisa lot" }]
+        ? [{ value: "RELEASED", label: "Release" }, ...(rejectable ? [{ value: "REJECT_LOT" as const, label: "Tolak seluruh lot" }] : [])]
         : checkOutcomes(context.rechecks_left)} />
   );
   return (

@@ -93,6 +93,9 @@ describe("final-decision: Good, Reject, the box formula, and the checks of a lot
     expect(lotsOf([count("c-1", "RECHECK"), count("c-2", "RECHECK")])[0]).toMatchObject({ check_number: 3, rechecks_left: 1, after_hold: false });
     const held = lotsOf([count("c-1", "RECHECK"), count("c-2", "HOLD", { ba_number: "BAK-202612-00001" })])[0];
     expect(held).toMatchObject({ after_hold: true, hold: { slug: "c-2", ba_number: "BAK-202612-00001" } });
+    // "Koreksi Hitung" of the Release after a HOLD opens that HOLD again, so the new count can only be a Release.
+    expect(lotsOf([count("c-1", "HOLD"), count("c-2", "RELEASED")], "c-2")[0]).toMatchObject({ after_hold: true, hold: undefined });
+    expect(lotsOf([count("c-1", "RELEASED")], "c-1")[0]).toMatchObject({ after_hold: false });
     expect(lotsOf([count("c-1", "RECHECK", { reversed: true })])[0]).toMatchObject({ check_number: 1, rechecks_left: 3 });
   });
 });

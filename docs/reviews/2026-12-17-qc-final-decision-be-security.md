@@ -18,7 +18,7 @@ New route: `POST /api/app/qc/incoming/:slug/final-decisions`. Changed: the count
 
 - The final decision needs `qc:incoming:decide` and the PO category `read` key. With samples it also needs `qc:issue:write`.
 - It makes a `Penyerahan` without `qc:penyerahan:submit`. That is the decision of the user ("langsung otomatis", BR19), not a gap. A reversal still needs its own key.
-- A BA of a count needs `qc:incoming:count` to write and `qc:incoming:read` to read. The service checks the PO category of its lot.
+- A BA of a count needs `qc:incoming:count` and the PO category `receive` key to write. It needs `qc:incoming:read` and the category `read` key to read.
 
 ### Coverage (owasp.md)
 

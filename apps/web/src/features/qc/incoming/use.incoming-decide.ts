@@ -1,12 +1,14 @@
 import { skipToken, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
+import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject/use.reject";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { qcIssueKeys } from "../issue/issue.queries";
 import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
 import type { DecisionCommand } from "./incoming-decision-forms";
 import * as incomingDecisionService from "./incoming-decision.service";
 import { incomingQueries } from "./incoming.queries";
+import { INCOMING_PURCHASE_KEYS } from "./use.incoming";
 import { useLotCommandRecovery } from "./use.lot-command-recovery";
 
 // Refusals that the server gives only after its replay check, under the locks: the first send did not commit either.
@@ -17,7 +19,7 @@ const POST_REPLAY_CODES = [
 
 /**
  * The quality check and the final decision of one lot that the Incoming page owns (FS10, FS12, L472). A final decision changes
- * stock, and it makes a Goods Issue per sample and one Penyerahan; the PO coverage stays the same.
+ * RM and FG stock. It makes a Goods Issue per sample, one Penyerahan, and the "Tindak Lanjut REJECT" of the PO.
  */
 export function useIncomingDecide(slug: string) {
   return useLotCommandRecovery<DecisionCommand>({
@@ -32,6 +34,8 @@ export function useIncomingDecide(slug: string) {
     draftOf: (command) => command.kind === "FINAL" ? { form: "final", lot: command.body.lot_slug } : { form: "quality", lot: command.decision_items[0].lot_slug },
     onCommit: (client) => {
       void invalidateAllRMStockCaches(client);
+      void invalidateAllFGStockCaches(client);
+      for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: qcIssueKeys.lists() });
       void client.invalidateQueries({ queryKey: qcPenyerahanKeys.all });
     },

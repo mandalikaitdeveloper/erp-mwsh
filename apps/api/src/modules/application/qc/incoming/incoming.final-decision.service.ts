@@ -6,7 +6,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { ValidationError } from "../../../../lib/errors.js";
 import { destinationKind } from "../internal/goods-issue.shared.js";
-import { handoverDestinationOf, handoverLotSource, lockHandoverWarehouses, postHandover, type HandoverDestination } from "../internal/handover.shared.js";
+import { handoverDestinationOf, handoverLotSource, lockHandoverFgs, lockHandoverWarehouses, postHandover, type HandoverDestination } from "../internal/handover.shared.js";
 import { readLotUnits } from "../internal/lot-unit.shared.js";
 import {
     assertFgWholeQuantities,
@@ -38,7 +38,7 @@ import {
 } from "./internal/incoming-lock.shared.js";
 
 // QC Incoming, final decision of a lot (docs/modules/qc/final-decision/): the samples, the stock, and the Penyerahan to the
-// destination warehouse, all or nothing (BR19). Lock order: PO, Incoming, lot, document numbers, warehouses, ledger.
+// destination warehouse, all or nothing (BR19). Lock order: PO, Incoming, lot, document numbers, warehouses, FG, RM, ledger.
 
 export type FinalDecisionInput = z.output<typeof RequestQCIncomingFinalDecisionSchema>;
 
@@ -92,7 +92,10 @@ async function decideLot(
     const sampleNumbers = samples.length > 0 ? await nextQcNumbers(tx, "QCG", samples.length) : [];
     const [handoverNumber] = destination ? await nextQcNumbers(tx, "QCH") : [];
     // Both warehouses are locked in id order before the first posting, as a Penyerahan does, so the two never wait for each other.
-    if (destination) await lockHandoverWarehouses(tx, lot.qc_warehouse_id, destination);
+    if (destination) {
+        await lockHandoverWarehouses(tx, lot.qc_warehouse_id, destination);
+        await lockHandoverFgs(tx, [lot.rm_id], destination);
+    }
 
     const decision = await storeDecision(tx, { ...locked, occurredOn, actor, idempotency }, {
         result: "DECIDED",

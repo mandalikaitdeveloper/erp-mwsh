@@ -6,6 +6,7 @@ import { postDirectStock, storedFgs, type DirectTarget } from "../internal/direc
 import {
     applyLotChanges,
     assertHoldRemains,
+    assertNoFinalDecisionWaits,
     assertQcWarehouse,
     conditionChange,
     destinationKind,
@@ -584,7 +585,10 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
             if (freeOf(lot, condition).lt(source.qty)) {
                 throw insufficientBalance(condition === "GOOD" ? "GOOD hasil pengembalian sudah dipakai" : "HOLD hasil pengembalian sudah dipakai atau diputuskan");
             }
-            if (condition === "HOLD") assertHoldRemains(lot, source.qty);
+            if (condition === "HOLD") {
+                assertHoldRemains(lot, source.qty);
+                await assertNoFinalDecisionWaits(tx, [lot]);
+            }
             postingGroupId = crypto.randomUUID();
             const reversalContext = { posting_group_id: postingGroupId, actor: actor.email, reason: "QC loan return reversal" };
             const entries = [ledgerEntry(lot, condition, posting.period, source.qty.negated(), targets)];

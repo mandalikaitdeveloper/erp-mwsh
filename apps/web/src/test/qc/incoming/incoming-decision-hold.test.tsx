@@ -171,12 +171,12 @@ describe("a lot on HOLD with its signed BA", () => {
     await waitFor(() => expect(onFinal).toHaveBeenCalledTimes(1));
   });
 
-  it("a held rest of 400 offers Tolak sisa lot (final-decision BR19)", () => {
+  it("a held rest of 400 is rejected with its lines, so only Release is offered (lot-inspection AC66)", () => {
     openDecision(heldRest());
     expect(screen.getByText("Alasan: Cetakan pudar")).toBeTruthy();
-    expect(screen.queryByRole("radio", { name: "Tolak seluruh lot" })).toBeNull();
-    pick("Tolak sisa lot");
-    expect(screen.getByText("REJECT 400 Pcs")).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /^Tolak/ })).toBeNull();
+    pick("Release");
+    expect(screen.getByText(/Semua sisa lot reject\? Isi 400 Pcs/)).toBeTruthy();
   });
 
   it("lists the file with its size and deletes it with a reason and the lot version", async () => {

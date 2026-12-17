@@ -62,22 +62,29 @@ const followupDefects = { orderBy: { position: "asc" }, select: decisionDefectSe
 
 const followupSample = {
     result: true, defects: followupDefects,
-    later_decisions: { where: { result: "RELEASED", corrections: { none: {} } }, orderBy: { created_at: "asc" }, select: { defects: followupDefects } },
+    // A corrected Release stays: a VOIDED follow-up keeps the lines that it had.
+    later_decisions: { where: { result: "RELEASED" }, orderBy: [{ created_at: "asc" }, { id: "asc" }], select: { created_at: true, defects: followupDefects } },
 } satisfies Prisma.QCDecisionSelect;
+
+type FollowupDecision = {
+    reject_qty: Prisma.Decimal;
+    created_at: Date;
+    defects: DefectRows;
+    sample_decision: { result: QCDecisionResult; defects: DefectRows; later_decisions: Array<{ created_at: Date; defects: DefectRows }> } | null;
+};
 
 /**
  * The baris cacat that a REJECT covers (lot-inspection BR47, BR48). The cacat sampel of the first decision stand before the own
- * lines of a later decision in two cases. A HOLD makes no follow-up of its own. And own lines below the REJECT mean that the
- * cacat sampel cover the rest. A final decision has no own lines: its cacat sortir stand on the Release of the quality check
- * (final-decision BR13). The lines get one series of positions.
+ * lines of a later decision in two cases. A HOLD makes no follow-up of its own. And sorted lines below the REJECT mean that the
+ * cacat sampel cover the rest. A final decision has no own lines: its cacat sortir stand on the Release before it, which is the
+ * newest one at that moment (final-decision BR13). The lines get one series of positions.
  */
-function defectsOf(
-    decision: { reject_qty: Prisma.Decimal; defects: DefectRows; sample_decision: { result: QCDecisionResult; defects: DefectRows; later_decisions: Array<{ defects: DefectRows }> } | null },
-): ResponseQCDecisionDefectDTO[] {
-    const own = decision.defects.reduce((sum, defect) => sum.plus(defect.defect_qty), new Prisma.Decimal(0));
-    const isSampleShown = decision.sample_decision?.result === "HOLD" || own.lt(decision.reject_qty);
-    const sorted = isSampleShown ? decision.sample_decision?.later_decisions.flatMap((release) => release.defects) ?? [] : [];
-    return toDecisionDefects([...(isSampleShown ? decision.sample_decision?.defects ?? [] : []), ...sorted, ...decision.defects]).map((defect, index) => ({ ...defect, position: index + 1 }));
+function defectsOf({ reject_qty, created_at, defects, sample_decision: sample }: FollowupDecision): ResponseQCDecisionDefectDTO[] {
+    const release = sample?.later_decisions.filter((decision) => decision.created_at < created_at).at(-1);
+    const sorted = defects.length > 0 ? defects : release?.defects ?? [];
+    const covered = sorted.reduce((sum, defect) => sum.plus(defect.defect_qty), new Prisma.Decimal(0));
+    const isSampleShown = sample?.result === "HOLD" || covered.lt(reject_qty);
+    return toDecisionDefects([...(isSampleShown ? sample?.defects ?? [] : []), ...sorted]).map((defect, index) => ({ ...defect, position: index + 1 }));
 }
 
 /** The decisions behind the follow-ups of one PO, with their first decision: the photo link accepts only their photos (lot-inspection AB12). */
@@ -101,7 +108,7 @@ export async function loadRejectFollowups(
         include: {
             po_item: { select: { slug: true } },
             lot: { select: { lot_code: true, incoming: { select: { incoming_number: true } } } },
-            decision: { select: { reason: true, reject_qty: true, created_by_id: true, defects: followupDefects, sample_decision: { select: followupSample } } },
+            decision: { select: { reason: true, reject_qty: true, created_at: true, created_by_id: true, defects: followupDefects, sample_decision: { select: followupSample } } },
             voided_by_correction: { select: { reason: true } },
         },
     });

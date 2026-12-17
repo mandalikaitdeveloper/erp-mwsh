@@ -21,7 +21,7 @@ import { notificationAtom } from "@/shared/store";
 import { useIncomingDecide, useIncomingSamplingPlans } from "@/features/qc/incoming/use.incoming-decide";
 import { testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
-import { invalidatedKeys, keySet, RM_STOCK_KEYS } from "../qc.render";
+import { FG_STOCK_KEYS, invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS } from "../qc.render";
 import { DETAIL, LISTS, UUID, signedIn } from "./render-incoming-hook";
 
 afterEach(() => {
@@ -160,7 +160,7 @@ it("T24.2 successful replay refreshes the detail, lists and stock and reports a 
     expect(result.current.attempt).toBeNull();
     await waitFor(() => expect(result.current.saved).toBe("failed"));
     expect(store.get(notificationAtom)).toEqual({ title: "Cek kualitas LOT-0012 tersimpan", message: "" });
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS]));
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
 });
 
 const final: FinalCommand = {
@@ -179,8 +179,8 @@ it("a final decision shares the attempt of the page: a lost answer resends the s
     expect(send.mock.calls[1]![1].idempotency_key).toBe(send.mock.calls[0]![1].idempotency_key);
     expect(incomingDecisionService.decide).not.toHaveBeenCalled();
     expect(store.get(notificationAtom)).toEqual({ title: "Keputusan akhir LOT-0012 tersimpan", message: "" });
-    // The goods left for Gudang RM with a new Penyerahan, so its lists are stale too.
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS]));
+    // The goods left for an RM or FG warehouse with a new Penyerahan, and the PO has a new "Tindak Lanjut REJECT".
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
 });
 it.each(["WAREHOUSE_ARCHIVED", "QC_STATE_INVALID"])("a final decision that %s refuses after the replay check unlocks the page", async (code) => {
     const { result } = mountDecide();

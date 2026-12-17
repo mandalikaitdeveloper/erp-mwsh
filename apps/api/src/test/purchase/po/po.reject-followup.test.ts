@@ -10,7 +10,7 @@ import { decideRejectFollowup } from "../../../modules/application/purchase/po/r
 import { detail } from "../../../modules/application/purchase/po/po.service.js";
 import { defectItem } from "../../qc/incoming/incoming.decision-body.fixture.js";
 import { seedBaFiles } from "../../qc/incoming/incoming.decision-place.fixture.js";
-import { decide, decisionsOf, finalRequestOf, finish, requestOf } from "../../qc/incoming/incoming.decision-lot.fixture.js";
+import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf } from "../../qc/incoming/incoming.decision-lot.fixture.js";
 import { coverageOf, raceBehindPoLock } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
@@ -153,6 +153,26 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
             defects: [{ position: 1, source: "SAMPLE", defect_qty: 9, photos: [{ slug: heldPhoto }] }, { position: 2, source: "SORTING", defect_qty: 51, photos: [{ slug: sortedPhoto }] }],
         });
         for (const slug of [heldPhoto, sortedPhoto]) expect((await photoOf(tokens.buyer, po.po_slug, slug)).status).toBe(200);
+    });
+
+    test("a VOIDED follow-up keeps the lines of its own Release after a correction, and the new one shows only the new lines", async () => {
+        const { po, incomingSlug } = await seedRejectScenario(null);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
+        const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
+        await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
+        await seedBaFiles((await decisionsOf(lot.id))[0]!);
+        const round = async (qty: number, reason: string) => {
+            await decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(qty, reason)] }));
+            await finish(seeded, await finalRequestOf(seeded));
+            return (await decisionsOf(lot.id)).slice(-2);
+        };
+        const [release, final] = await round(51, "Penyok");
+        await correctDecisionOf(seeded, final!.slug);
+        await correctDecisionOf(seeded, release!.slug);
+        await round(20, "Gores");
+        expect((await followupsOf(po.po_slug)).map((row) => [row.status, row.reject_qty, row.qc_reason])).toEqual([
+            ["VOIDED", 60, "Tutup bocor; Penyok"], ["PENDING", 29, "Tutup bocor; Gores"],
+        ]);
     });
 
     test("a decision from before the release keeps its text and has no lines", async () => {

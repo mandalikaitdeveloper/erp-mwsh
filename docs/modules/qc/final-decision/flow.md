@@ -23,8 +23,8 @@ A correction takes the lot back one step. It needs the later steps reversed firs
 
 ## Save the final decision
 
-Lock order: PO, Incoming, lot, document numbers, warehouses, ledger. It is the order of the decision today, followed by the one of
-`Penyerahan`.
+Lock order: PO, Incoming, lot, document numbers, warehouses, paired FG, RM, balances. The FG comes before the RM, because a reversal
+of a `Penyerahan` locks them in that order (D14).
 
 1. Check the permission, the PO category, and the replay of the key.
 2. Lock the rows. Check the versions and that the stage is `FINAL`.

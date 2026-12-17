@@ -104,9 +104,15 @@ export function needsDeviationReason(entry: Pick<QualityCheckEntry, "result" | "
   return entry.result === "REJECT_LOT" && recommendation === "ACCEPT";
 }
 
+/** lot-inspection BR47: only a lot without GOOD is rejected as a whole. The rest of a partly decided lot needs its lines, so QC releases it with them. */
+export const canRejectLot = (decisions: readonly LotDecision[]): boolean => summarizeLotDecisions(decisions).good_qty === 0;
+
 /** Rules of a quality check that need the lot or its plan. The paths are relative to the decision item. */
 export function findQualityCheckIssues(entry: QualityCheckEntry, lot: DecisionLot): DecisionIssue[] {
   const issues: DecisionIssue[] = [];
+  if (entry.result === "REJECT_LOT" && !canRejectLot(lot.decisions)) {
+    issues.push({ path: ["result"], message: "Sebagian lot sudah GOOD. Pilih Release, lalu isi sisanya sebagai reject" });
+  }
   if (!findSampleDecision(lot.decisions) && lot.plan) {
     if (entry.total_reject_qty > lot.plan.sample_size) {
       issues.push({ path: ["total_reject_qty"], message: `Total reject melebihi ${lot.plan.sample_size} unit yang diperiksa` });

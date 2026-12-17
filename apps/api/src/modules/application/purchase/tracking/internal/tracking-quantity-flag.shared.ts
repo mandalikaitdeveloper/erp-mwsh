@@ -52,7 +52,7 @@ export const loadShortItemIds = async (db: Prisma.TransactionClient, poIds: read
     return new Set(rows.map((row) => row.po_item_id));
 };
 
-/** The active lots of a shipment item with the count that applies now: the one without a correction. */
+/** The active lots of a shipment item with the count that applies now: the Release without a correction. A Cek ulang or a Hold is no result yet. */
 export const shipmentLotSelect = {
     where: { receive_corrections: { none: { kind: "RECEIVE" } } },
     orderBy: { lot_code: "asc" },
@@ -62,7 +62,7 @@ export const shipmentLotSelect = {
         accepted_qty: true,
         counted_at: true,
         counts: {
-            where: { corrections: { none: {} } },
+            where: { outcome: "RELEASED", corrections: { none: {} } },
             orderBy: [{ created_at: "desc" }, { id: "desc" }],
             select: {
                 reason: true,

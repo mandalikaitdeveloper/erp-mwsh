@@ -28,6 +28,17 @@ export const RM_STOCK_KEYS: QueryKey[] = [
     ["forecast-others"],
 ];
 
+export const FG_STOCK_KEYS: QueryKey[] = [
+    ["inventory.fg.stock.reject"],
+    ["inventory.fg.stock"],
+    ["inventory.fg.stock.summary"],
+    ["inventory", "fg", "stock", "summary"],
+    ["inventory-fg-stock"],
+    ["outlet-stock"],
+    ["forecast"],
+    ["forecast-others"],
+];
+
 export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["purchase-po-candidates"], ["forecast-rm"], ["purchase-tracking"]];
 
 // The question of a dialog before it leaves a save with an unknown result (DS-M07).

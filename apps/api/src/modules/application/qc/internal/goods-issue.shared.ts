@@ -50,6 +50,22 @@ export function assertHoldRemains(lot: LockedLot, taken: Prisma.Decimal): void {
     }
 }
 
+/**
+ * A lot that the quality check released waits for its final decision, which takes the samples and posts the rejects (final-decision
+ * BR14, BR16). Undecided goods that leave before it would skip that decision. The caller holds the locks of the lots.
+ */
+export async function assertNoFinalDecisionWaits(tx: QCClient, lots: readonly Pick<LockedLot, "id" | "lot_code">[]): Promise<void> {
+    if (lots.length === 0) return;
+    const newest = await tx.qCDecision.findMany({
+        where: { lot_id: { in: lots.map((lot) => lot.id) }, corrections: { none: {} } },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }], distinct: ["lot_id"], select: { lot_id: true, result: true },
+    });
+    const waiting = newest.find((decision) => decision.result === "RELEASED");
+    if (!waiting) return;
+    const lot = lots.find(({ id }) => id === waiting.lot_id)!;
+    throw stateInvalid(`Lot ${lot.lot_code} menunggu Keputusan Akhir. Simpan Keputusan Akhir dulu, atau koreksi cek kualitasnya`);
+}
+
 /** One ledger entry of a lot: the QC warehouse, or the destination of a lot found in `targets`. */
 export const ledgerEntry = (
     lot: LockedLot,
@@ -139,6 +155,7 @@ async function postGoodsIssues(
     const { actor, period } = context;
     const lines = issues.flatMap((issue) => issue.lines);
     const targets = await destinationTargets(tx, lines.map(({ lot }) => lot));
+    await assertNoFinalDecisionWaits(tx, lines.filter((line) => line.source_condition === "HOLD" && !isDirect(line.lot)).map(({ lot }) => lot));
     const taken = new Map<string, Prisma.Decimal>();
     for (const { lot, expected_version, source_condition, qty } of lines) {
         const target = targets.get(lot.id);

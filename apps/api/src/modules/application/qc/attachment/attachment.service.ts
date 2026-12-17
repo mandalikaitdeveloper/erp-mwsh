@@ -77,7 +77,7 @@ type Owner = {
     version_id: string;
     suppliers: SupplierCategory[];
     audit: { owner: QCAuditOwner; lot_id?: string };
-    /** A cancelled Incoming (BR7) or a corrected HOLD (lot-inspection BR57) takes no new file. */
+    /** A cancelled Incoming (BR7), a corrected HOLD (lot-inspection BR57), or a HOLD of a corrected receive takes no new file. */
     is_closed: boolean;
 };
 /** The owners of a Berita Acara: the HOLD of a quality check (lot-inspection BR51) or of a quantity check (final-decision BR7). */
@@ -87,7 +87,7 @@ const lotSupplierSelect = { select: { lot: { select: { incoming: { select: { po:
 
 const holdSelect = {
     id: true, lot_id: true, incoming_id: true, corrections: { select: { id: true } },
-    lot: { select: { incoming: { select: { po: { select: { supplier: supplierSelect } } } } } },
+    lot: { select: { receive_corrections: { select: { id: true } }, incoming: { select: { po: { select: { supplier: supplierSelect } } } } } },
 } as const;
 
 async function resolveOwner(type: QCAttachmentOwnerType, slug: string): Promise<Owner> {
@@ -101,7 +101,7 @@ async function resolveOwner(type: QCAttachmentOwnerType, slug: string): Promise<
         if (row) {
             return {
                 id: row.id, version_id: row.lot_id, suppliers: [row.lot.incoming.po.supplier],
-                audit: { owner: { incoming_id: row.incoming_id }, lot_id: row.lot_id }, is_closed: row.corrections.length > 0,
+                audit: { owner: { incoming_id: row.incoming_id }, lot_id: row.lot_id }, is_closed: row.corrections.length > 0 || row.lot.receive_corrections.length > 0,
             };
         }
     } else {
@@ -111,11 +111,14 @@ async function resolveOwner(type: QCAttachmentOwnerType, slug: string): Promise<
     throw qcNotFound("Dokumen pemilik lampiran tidak ditemukan");
 }
 
-/** Owner permission (read or write) plus the Purchase category read key of every PO behind the owner. */
+/**
+ * Owner permission (read or write) plus the Purchase category key of every PO behind the owner. A write on a count needs the
+ * category receive key too, as the count itself does (final-decision api.md).
+ */
 async function authorizeOwner(type: QCAttachmentOwnerType, slug: string, actor: QCActor, access: "read" | "write"): Promise<Owner> {
     const owner = await resolveOwner(type, slug);
     assertPermission(actor, OWNER_PERMISSIONS[type][access]);
-    for (const supplier of owner.suppliers) assertPurchaseCategory(actor, supplier, "read");
+    for (const supplier of owner.suppliers) assertPurchaseCategory(actor, supplier, type === "COUNT" && access === "write" ? "receive" : "read");
     return owner;
 }
 
@@ -185,9 +188,9 @@ const lockedIncomingStatus = async (tx: QCClient, id: string): Promise<QCIncomin
     (await tx.qCIncoming.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
 
 /** `is_closed`, read again after the row lock: a cancel or a correction that committed first is visible (D14). */
-async function isClosedUnderLock(tx: QCClient, type: QCAttachmentOwnerType, ownerId: string): Promise<boolean> {
-    if (type === "INCOMING") return await lockedIncomingStatus(tx, ownerId) === "CANCELLED";
-    return isHold(type) && await tx.qCIncomingCorrection.count({ where: ownerFkOfHold(type, ownerId) }) > 0;
+async function isClosedUnderLock(tx: QCClient, type: QCAttachmentOwnerType, owner: Owner): Promise<boolean> {
+    if (type === "INCOMING") return await lockedIncomingStatus(tx, owner.id) === "CANCELLED";
+    return isHold(type) && await tx.qCIncomingCorrection.count({ where: { OR: [ownerFkOfHold(type, owner.id), { lot_id: owner.version_id, kind: "RECEIVE" }] } }) > 0;
 }
 
 /** lot-inspection BR53: a HOLD is open while it is the newest active check of its kind. The caller holds the lock of the lot. */
@@ -257,7 +260,7 @@ export const upload = async (
             // A concurrent identical upload committed while this one waited: replay before the version check.
             const concurrent = await findUploadReplay(tx, type, input.idempotency_key, hash);
             if (concurrent) return { replay: concurrent };
-            if (await isClosedUnderLock(tx, type, owner.id)) throw uploadLocked(type);
+            if (await isClosedUnderLock(tx, type, owner)) throw uploadLocked(type);
             if (version !== input.expected_version) throw staleVersion();
             await assertBelowLimit(tx, type, owner.id);
             const created = await tx.qCAttachment.create({

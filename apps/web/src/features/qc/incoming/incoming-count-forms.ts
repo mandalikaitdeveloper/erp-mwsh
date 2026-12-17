@@ -31,7 +31,9 @@ export const countLots = (incoming: ResponseQCIncomingDTO, corrected?: string): 
     const hold = corrected === undefined ? openCountHold(lot) : undefined;
     return {
       slug: lot.slug, version: lot.version, unit: item.rm.uom, received_qty: lot.received_qty, surplus_remainder_qty: lot.surplus_remainder_qty,
-      lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold, after_hold: hold !== undefined,
+      lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold,
+      // A correction of the Release after a HOLD opens that HOLD again, so its new count can only be a Release.
+      after_hold: hold !== undefined || (corrected !== undefined && checks.at(-1)?.outcome === "HOLD"),
       check_number: checks.length + 1, rechecks_left: rechecksLeft(checks.map((count) => ({ result: count.outcome, reversed: false }))),
     };
   }));

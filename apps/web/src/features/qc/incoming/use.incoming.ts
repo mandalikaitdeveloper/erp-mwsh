@@ -10,6 +10,7 @@ import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/i
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject/use.reject";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
@@ -133,12 +134,12 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
   return outcome;
 }
 
-/** Reverses a receive or a decision. The count has its own correction (use.incoming-count.ts). */
+/** Reverses a receive or a decision. The stock of an older lot can be FG at its destination (lot-release BR5). The count has its own correction (use.incoming-count.ts). */
 export function useIncomingCorrect(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
     invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS],
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: (client) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]),
     reloads: () => incomingOwnKeys(slug),
   });
 }

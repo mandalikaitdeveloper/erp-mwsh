@@ -127,6 +127,21 @@ describe("end a HOLD", () => {
         await expect(finish(lot, await finalRequestOf(lot))).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
     });
 
+    test("AC66: the rest of an older lot with GOOD 600 is not rejected without lines; a Release with 400 sorted rejects does it", async () => {
+        const lot = await seedSampledLot(observer, { place: "QC_WAREHOUSE" });
+        const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
+        await recordSplit(lot.slug, splitBody(view, view.items![0]!.lots[0]!, { good: 600, reject: 0 }), SYSTEM_ACTOR);
+        await save(lot, { result: "HOLD", defects: [], deviation_reason: "Cetakan pudar" });
+        await seedBaFiles(await newestOf(lot));
+        const before = await decisionStateOf(lot);
+        expect(await issuePaths(save(lot, { result: "REJECT_LOT", deviation_reason: "Pudar semua" }))).toEqual([["decision_items", 0, "result"]]);
+        expect(await decisionStateOf(lot)).toEqual(before);
+
+        await save(lot, { defects: [defectItem(400, "Cetakan pudar")] });
+        await finish(lot, await finalRequestOf(lot));
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 600, reject: 400, hold: 0 });
+    });
+
     test("a Release after a HOLD needs a typed reason; its 51 sorted pcs and the 9 of the sample give REJECT 60 in the final decision", async () => {
         const { lot, hold } = await seedHeldLot(1, "QC_WAREHOUSE");
         const entry: Entry = { defects: [defectItem(51, "Tutup bocor")] };

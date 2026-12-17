@@ -1,6 +1,6 @@
 import type { FieldPath } from "react-hook-form";
 import {
-  activeDecisions, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, startDecisionQuantities, summarizeLotDecisions,
+  activeDecisions, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, startDecisionQuantities,
   type DecisionLot, type LotDecision,
 } from "@erp/shared/qc/incoming/decision-calculation";
 import { lotStage, rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
@@ -101,11 +101,12 @@ export const activeBaFiles = (hold: Pick<LotDecisionResponse, "ba_files"> | unde
 
 /** Why a lot is held: the sample of the HOLD, or of the `first` decision when the rest of a decided lot is held (BR44). */
 export function holdSample(hold: LotDecisionResponse, first: LotDecisionResponse | undefined) {
-  const defects = hold.defects.length ? hold.defects : first?.defects ?? [];
+  const sampleOf = (decision: LotDecisionResponse | undefined) => decision?.defects.filter((defect) => defect.source === "SAMPLE") ?? [];
+  const own = sampleOf(hold);
   return {
     plan: hold.sampling_plan ?? first?.sampling_plan ?? null,
     defectQty: hold.sample_defect_qty ?? first?.sample_defect_qty ?? null,
-    defects: defects.filter((defect) => defect.source === "SAMPLE"),
+    defects: own.length > 0 ? own : sampleOf(first),
   };
 }
 
@@ -222,10 +223,6 @@ export const shownRecommendation = (values: DecisionFormValues, context: Decisio
 /** The reason of a choice against the sampling plan shows only when a rule asks for it (final-decision BR12). */
 export const asksDeviationReason = (values: DecisionFormValues, context: DecisionContext): boolean =>
   needsDeviationReason(decisionEntry(values, context), context.lot);
-
-/** "Tolak seluruh lot" is the whole lot only while no part of it has left as GOOD (BR47). */
-export const rejectsWholeLot = ({ lot }: DecisionContext): boolean =>
-  round2(summarizeLotDecisions(lot.decisions).reject_qty + lot.undecided_qty) === lot.lot_qty;
 
 /** One quality check of one lot. The photos have an id each, so the key layer sees another photo as another payload (FS10). */
 export type CheckCommand = {

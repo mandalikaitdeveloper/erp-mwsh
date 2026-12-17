@@ -10,7 +10,7 @@ import {
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { countedAs, countItem } from "../../qc/incoming/incoming.count-body.fixture.js";
+import { countBody, countedAs, countItem } from "../../qc/incoming/incoming.count-body.fixture.js";
 import { arriveDirect, cleanupCoverage, countLot, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import { TRACKING_PERMS, TRACKING_READER, day, seedShipment, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
@@ -178,6 +178,18 @@ describe("Count result of a shipment (BR32)", () => {
         expect(result?.lots).toEqual([
             { lot_code: expect.any(String), note: expect.any(String), opened_box_reason: "Box tidak dibuka", over_receipt_reason: REASON },
         ]);
+    });
+
+    test("a Cek ulang or a Hold is no count result: only the Release shows its note (final-decision BR5, BR7)", async () => {
+        const po = await seedCountPo(1800);
+        const incoming = await ship(po, await seedCoverageWarehouse(), 1800);
+        await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: incoming } }, data: { uom_snapshot: "PCS" } });
+        for (const outcome of ["RECHECK", "HOLD"] as const) {
+            const view = await incomingOf(incoming);
+            const lot = view.items![0]!.lots[0]!;
+            await incomingService.recordCounts(incoming, countBody(view, [{ ...countItem(lot, countedAs(1760)), outcome }]), SYSTEM_ACTOR);
+            expect((await resultsOf(po)).get(1800)).toEqual({ received_qty: 1800, counted_qty: null, difference_qty: null, lots: [] });
+        }
     });
 
     test("a corrected count answers with the latest count only", async () => {

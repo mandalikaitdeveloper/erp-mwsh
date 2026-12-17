@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError } from "../../../../lib/errors.js";
-import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
+import { lockStockItem, lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { assertPostedFgsActive, resolvePairedFgs } from "./fg-pair.shared.js";
 import { applyLotChanges } from "./goods-issue.shared.js";
@@ -50,6 +50,15 @@ export async function lockHandoverWarehouses(tx: QCClient, sourceId: string, des
     if (warehouseDestinationKind(warehouse) === null || !warehouse.type.includes(type)) {
         throw new BadRequestError(`Gudang ${destination.name} bukan lagi gudang ${destination.kind}`, "WAREHOUSE_STOCK_ROLE_INVALID");
     }
+}
+
+/**
+ * Locks the paired FG of each lot. The ledger locks FG before RM, so a command that posts RM in an earlier statement than the
+ * Penyerahan calls this before its first posting (D14). Without it, a reversal of another lot of the same items can deadlock.
+ */
+export async function lockHandoverFgs(tx: QCClient, rmIds: readonly string[], destination: HandoverDestination): Promise<void> {
+    if (destination.kind !== "FG") return;
+    for (const id of [...new Set((await resolvePairedFgs(tx, rmIds)).values())].sort()) await lockStockItem(tx, "FG", id);
 }
 
 /** The stock of one line (lot-release BR17): the RM leaves Gudang QC, and the RM or its paired FG arrives. A reversal passes the negative quantity. */

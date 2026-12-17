@@ -7,13 +7,14 @@ Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspec
 | `POST /qc/incoming/:slug/counts` | `qc:incoming:count` + PO category `read`, `receive` | `count_items[].outcome` | Cek Kuantitas |
 | `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | `result` is `RECHECK`, `HOLD`, `RELEASED`, or `REJECT_LOT`; `total_reject_qty`; no GOOD, REJECT, defect source, or samples | Cek Kualitas |
 | `POST /qc/incoming/:slug/final-decisions` | `qc:incoming:decide` + PO category `read`; with samples also `qc:issue:write` | new | Keputusan Akhir |
-| `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` to write, `qc:incoming:read` to read | new owner type | Unggah BA |
+| `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`. The client gets the step of a lot from `lotStage` and `rechecksLeft` of `@erp/shared` | Incoming detail |
 
 ## Quality check item
 
 The server knows which check this is. Lines of a first check are the cacat sampel, and lines after a Hold are the cacat sortir.
 `REJECT_LOT` sends no lines. It stores a `DECIDED` decision with the whole undecided quantity as REJECT (BR13).
+A lot that has GOOD already answers 422 at `result`.
 
 ## Final decision request
 
@@ -36,6 +37,6 @@ The server knows which check this is. Lines of a first check are the cacat sampe
 |---|---|---|
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
 | `QC_HOLD_BA_REQUIRED` | 409 | the next step after a Hold without a signed BA; now also for a count |
-| `QC_STATE_INVALID` | 400 | a step out of order (AB3) |
+| `QC_STATE_INVALID` | 400 | a step out of order (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39.

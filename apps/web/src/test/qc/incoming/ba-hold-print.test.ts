@@ -40,6 +40,14 @@ describe("BA HOLD print (BR51)", () => {
     expect(buildBaHoldDocument(data).rows).toHaveLength(1);
   });
 
+  test("the held rest with sorted lines of its own still shows the 3 rejects of the first sample", () => {
+    const first = wireDecision("qcd-1", { good_qty: 600, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields, defects: [wireDefect(1, 3, "Tutup bocor")] });
+    const sorted = { ...wireDefect(1, 2, "Penyok"), source: "SORTING" };
+    const hold = { ...wireHold(), sample_defect_qty: null, sample_decision_slug: "qcd-1", defects: [sorted], held_qty: 397 };
+    const document = buildBaHoldDocument(printOf({ good_qty: 600, hold_qty: 397, decisions: [first, hold] }));
+    expect(document.rows).toMatchObject([{ reason: "Tutup bocor", defect_qty: "3" }]);
+  });
+
   test("a KG lot without a plan has units on its numbers, and no n unit or Ac / Re", () => {
     const hold = { ...wireHold(), sampling_plan: undefined, recommendation: null, sample_defect_qty: 5.5, held_qty: 100, defects: [wireDefect(1, 5.5, "Bau")] };
     const data = printOf({ sampling_plan: undefined, decisions: [hold] }, { uom: "KG" });

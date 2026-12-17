@@ -71,8 +71,8 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR10 | With a Total Reject above 0, lines with a quantity and a reason appear. Both are required. A line can have up to 5 photos | user 2026-12-17 | service, form | implemented |
 | BR11 | The check cannot be saved while the sum of the lines differs from Total Reject. The form shows both numbers | user 2026-12-17 | service, form | implemented |
 | BR12 | With a Total Reject above 0, QC chooses Cek ulang (at most 3), Hold, or Release. Without one it is a Release. A Release at or above Re, and a Hold below it, need a typed reason | user 2026-12-17 ("boleh, wajib alasan") | service, form | implemented |
-| BR13 | A quality Hold has a BA. After a signed file, QC releases the lot, with sorted defects when there are any, or rejects the whole lot | user 2026-12-17; S2 BR47, BR53 | service, form | implemented |
-| BR14 | A quality Release moves no stock. The lot waits for the final decision | follows BR16 | service | implemented |
+| BR13 | A quality Hold has a BA. After a signed file, QC releases the lot, with sorted defects when there are any, or rejects the whole lot. The rest of an older lot that is partly GOOD needs its lines, so QC releases it with them | user 2026-12-17; S2 BR47, BR53, AC66 | service, form | implemented |
+| BR14 | A quality Release moves no stock. The lot waits for the final decision. Until then no Goods Issue takes its undecided goods | follows BR16 | service | implemented |
 | BR15 | Card 1 is read-only: Good = Jumlah diterima (or Hasil hitung when it is higher) − Reject kuantitas − Reject kualitas, and the two rejects | user 2026-12-17 | service, form | implemented |
 | BR16 | Card 2 takes samples: one line each for QC and Prodev, and more lines on request. A line has its recipient, reason, and pcs. The recipient of the first two lines is filled in | user 2026-12-17 | service, form | implemented |
 | BR17 | Total Good = Good − samples. Total Reject = Reject kuantitas + Reject kualitas + samples. The two add up to the goods of Card 1 | user 2026-12-17 | pure calculation, form | implemented |
@@ -124,6 +124,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC22 | BR21 | Given a half-filled form, when QC closes it or reloads the page, then the entries and photos are there when it opens again | all three | FE UI test |
 | AC23 | BR21 | Given a saved form, or "Mulai dari awal", then the next open is empty. Another account on the device does not see the entries | all three | FE UI test |
 | AC24 | BR19 | Given a surplus of 10 (1.010 counted) and 3 rejects, then Good is 1.007 | Keputusan Akhir | shared test, API test |
+| AC25 | BR13 | Given an older lot with GOOD 600 and a held rest of 400 with its BA file, when QC rejects the rest without lines, then it is refused. With Release and 400 sorted defects, the final decision gives REJECT 400 | Cek Kualitas | API test, FE UI test |
 
 QA scope: report needed: black box AC1–AC24, white box BR1–BR21.
 
@@ -138,6 +139,7 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21.
 | AB5 | Fourth check in parallel | Two Cek ulang at the limit run at the same time | One is saved, one is refused | D12–D14 | API test | implemented |
 | AB6 | Wrong warehouse | The final decision names a warehouse | 422; the server reads the destination | S10 | API test | implemented |
 | AB7 | Mismatched lines | A direct request sends lines that differ from its Total Reject | 422 | BR11 | API test | implemented |
+| AB8 | Goods leave before the decision | A Goods Issue takes the undecided goods of an older lot after its quality Release | Refused; no stock moves | BR14 | API test | implemented |
 
 ## SOP decisions
 

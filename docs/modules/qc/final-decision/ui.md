@@ -63,7 +63,7 @@ Simpan @success | Tutup @muted
 | Baris reject | quantity, reason, photos; the first line opens by itself above 0 | Tambah Keterangan, remove | same | AC8 |
 | Jumlah baris | the sum against Total Reject; "Simpan" is off while they differ | – | same | AC9 |
 | Hasil pilihan, Alasan | as above; a red notice at or above Re; the reason of BR12 | – | same | AC10, AC11 |
-| After a Hold | BA download and upload; then "Release" with sorted defects, or "Tolak seluruh lot" | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13 |
+| After a Hold | BA download and upload; then "Release" with sorted defects, or "Tolak seluruh lot". A held rest of a partly GOOD lot shows only "Release", with a hint | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13 |
 
 ### Keputusan Akhir dialog
 
