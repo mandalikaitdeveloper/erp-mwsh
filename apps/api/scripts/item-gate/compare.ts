@@ -96,7 +96,7 @@ function resultRecords(results: GateExport["results"], rename: Rename): Record_[
         }
     }
     for (const row of results.rm) {
-        const sku = rename(row.sku, "RM", null);
+        const sku = rename(row.sku, "RM", row.src_id);
         records.push({ group: "bom_need", sku, period: null, key: "total", values: { total_need: normalizeValue(row.total_need) } });
         for (const entry of row.monthly) {
             records.push({ group: "bom_need", sku, period: periodOf(entry.year, entry.month), key: "", values: { effective_need: normalizeValue(entry.effective_need) } });

@@ -14,7 +14,12 @@ export const DATA_GROUPS = ["master", "stock", "issuance", "recipe_lines", "supp
 export type DataGroup = (typeof DATA_GROUPS)[number];
 export type DataRow = Record<string, string | number | boolean | null>;
 /** `paired_fg_skus`: FG SKUs of the live paired RM rows (side A only; side B has no pair). The intended differences ID1 and ID6 use them. */
-export type DataExport = { side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[] };
+export type DataExport = { side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[]; paired_rms: PairedRm[] };
+/**
+ * A paired RM by its source identity (side A only): the compare step resolves a mapping row of the RM (by barcode or by
+ * `id:<uuid>`) to its FG item, because side A reports the rows of a paired RM as rows of the FG SKU (ID7).
+ */
+export type PairedRm = { rm_id: string; barcode: string | null; fg_sku: string };
 
 type Reader = Pick<Prisma.TransactionClient, "$queryRaw">;
 
@@ -164,7 +169,24 @@ export async function exportData(db: Reader, side: GateSide): Promise<DataExport
         side, groups,
         paired_fg_skus: side === "A" ? await readPairedFgSkus(db) : [],
         count_fg_stock_skus: side === "A" ? await readCountFgStockSkus(db) : [],
+        paired_rms: side === "A" ? await readPairedRms(db) : [],
     };
+}
+
+/** Every RM that points to an FG (`raw_materials.paired_fg_id`), by id, in id order. */
+async function readPairedRms(db: Reader): Promise<PairedRm[]> {
+    const rows = await db.$queryRaw<{ rm_id: string; barcode: string | null; fg_sku: string }[]>`
+        SELECT rm.id::text AS rm_id, rm.barcode, fg.code AS fg_sku
+        FROM raw_materials rm JOIN finish_goods fg ON fg.id = rm.paired_fg_id
+        ORDER BY rm.id::text`;
+    return rows.map((row) => ({ rm_id: row.rm_id, barcode: row.barcode, fg_sku: row.fg_sku }));
+}
+
+/** The RM id of each slug that exists (side A result rows name an RM by slug). A slug with no RM has no entry. */
+export async function readRmIdsBySlug(db: Reader, slugs: readonly string[]): Promise<Map<string, string>> {
+    if (slugs.length === 0) return new Map();
+    const rows = await db.$queryRaw<{ slug: string; id: string }[]>`SELECT slug, id::text AS id FROM raw_materials WHERE slug = ANY(${[...slugs]}::text[])`;
+    return new Map(rows.map((row) => [row.slug, row.id]));
 }
 
 const byCodeUnit = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
@@ -190,18 +212,25 @@ async function readPairedFgSkus(db: Reader): Promise<string[]> {
     return rows.map((row) => row.sku).sort(byCodeUnit);
 }
 
-/**
- * The command path: refuses a database that is not on the allow list, opens its own connection, exports in one READ
- * ONLY transaction, and closes the connection (N5). The forecast runs never use this connection.
- */
-export async function runDataExport(databaseUrl: string, side: GateSide, allowedDatabases?: readonly string[]): Promise<DataExport> {
+/** Refuses a database that is not on the allow list, opens its own connection, runs in one READ ONLY transaction, and closes it (N5). */
+async function withReadOnlyConnection<T>(databaseUrl: string, allowedDatabases: readonly string[] | undefined, run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     assertAllowedDatabase(databaseUrl, allowedDatabases);
     const pool = new Pool({ connectionString: databaseUrl, max: 2 });
     const client = new PrismaClient({ adapter: new PrismaPg(pool) });
     try {
-        return await withExportTransaction(client, (tx) => exportData(tx, side));
+        return await withExportTransaction(client, run);
     } finally {
         await client.$disconnect();
         await pool.end();
     }
+}
+
+/** The command path of the data export. The forecast runs never use this connection. */
+export function runDataExport(databaseUrl: string, side: GateSide, allowedDatabases?: readonly string[]): Promise<DataExport> {
+    return withReadOnlyConnection(databaseUrl, allowedDatabases, (tx) => exportData(tx, side));
+}
+
+/** The command path of the slug lookup: side A result rows get their RM id after the forecast read (q2-F1). */
+export function runRmSlugLookup(databaseUrl: string, slugs: readonly string[], allowedDatabases?: readonly string[]): Promise<Map<string, string>> {
+    return withReadOnlyConnection(databaseUrl, allowedDatabases, (tx) => readRmIdsBySlug(tx, slugs));
 }

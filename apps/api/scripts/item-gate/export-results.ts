@@ -5,7 +5,14 @@ export type { FetchLike } from "./api-client.js";
 export type FgMonth = { month: number; year: number; base_forecast: number | null; gross_forecast: number | null; final_forecast: number | null };
 export type FgResultRow = { sku: string; monthly: FgMonth[] };
 export type RmMonth = { month: number; year: number; effective_need: number };
-export type RmResultRow = { sku: string; total_need: number | null; recommendation_quantity: number | null; monthly: RmMonth[] };
+/**
+ * `rm_slug` is the slug of the side A API row. Side A resolves it to the RM id (`src_type` RM, `src_id`), so an RM without
+ * a barcode joins its `id:<uuid>` mapping row. The compare step never compares these three fields.
+ */
+export type RmResultRow = {
+    sku: string; total_need: number | null; recommendation_quantity: number | null; monthly: RmMonth[];
+    rm_slug?: string; src_type?: "RM"; src_id?: string | null;
+};
 /** `skipped_fg_forecast_mode`: the build refused the RM run because FG Forecast mode is active (code RM_RUN_FG_FORECAST_ACTIVE). */
 export type RunState = "completed" | "skipped_fg_forecast_mode";
 /** The run states are absent from an export made before Q1. */
@@ -31,7 +38,7 @@ type Page<T> = { items: T[]; total: number };
 // Side A (`main`) names a row by `fg_code` / `rm_code`; side B (`staging`) by `sku` (ADR 0031 → Gate endpoints).
 type RawFgRow = { sku?: string | null; fg_code?: string | null; monthly_data?: Array<Partial<Record<keyof FgMonth, number | null>>> };
 type RawRmRow = {
-    sku?: string | null; rm_code?: string | null; total_need?: number; recommendation_quantity?: number;
+    sku?: string | null; rm_code?: string | null; rm_slug?: string | null; total_need?: number; recommendation_quantity?: number;
     planning?: { total_need?: number; recommendation_quantity?: number; monthly?: Array<{ month: number; year: number; effective_need: number }> };
 };
 
@@ -108,6 +115,7 @@ export async function exportResults(client: GateApiClient, options: ResultOption
         }))),
         rm: bySku(rmRows.map((row) => ({
             sku: skuOf(row),
+            ...(typeof row.rm_slug === "string" && row.rm_slug !== "" ? { rm_slug: row.rm_slug } : {}),
             total_need: row.planning?.total_need ?? row.total_need ?? null,
             recommendation_quantity: row.planning?.recommendation_quantity ?? row.recommendation_quantity ?? null,
             monthly: (row.planning?.monthly ?? []).map((entry) => ({ month: entry.month, year: entry.year, effective_need: entry.effective_need })),

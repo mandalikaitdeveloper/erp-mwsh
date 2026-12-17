@@ -19,10 +19,27 @@ import { renderGapReport } from "./gap-report.js";
 import { applyIntended, loadIntendedFiles, selfLineContributions } from "./intended.js";
 import { buildMapping, renameSku, type BuiltMapping } from "./mapping.js";
 import { parseMappingFile } from "../item-migration/mapping-file.js";
-import { runDataExport, type DataExport } from "./export-data.js";
+import { runDataExport, runRmSlugLookup, type DataExport, type PairedRm } from "./export-data.js";
 import { exportResults, type ResultExport } from "./export-results.js";
 
-export type GateExport = { side: DataExport["side"]; data: DataExport["groups"]; paired_fg_skus?: string[]; count_fg_stock_skus?: string[]; results: ResultExport };
+export type GateExport = {
+    side: DataExport["side"]; data: DataExport["groups"]; paired_fg_skus?: string[]; count_fg_stock_skus?: string[]; paired_rms?: PairedRm[]; results: ResultExport;
+};
+
+/** One console line at the end of an export: the operator sees a skipped RM run without opening the JSON. */
+export function formatRunStateLine(results: ResultExport): string {
+    return `FG run: ${results.fg_run ?? "not recorded"}, RM run: ${results.rm_run ?? "not recorded"}`;
+}
+
+/**
+ * Side A: the RM result rows name an RM by slug. Resolve each slug to the RM id on clone A (READ ONLY), so a row of an RM
+ * without a barcode joins its `id:<uuid>` mapping row (q2-F1).
+ */
+async function attachRmSources(results: ResultExport, databaseUrl: string): Promise<ResultExport> {
+    const slugs = [...new Set(results.rm.flatMap((row) => (row.rm_slug === undefined ? [] : [row.rm_slug])))];
+    const ids = await runRmSlugLookup(databaseUrl, slugs);
+    return { ...results, rm: results.rm.map((row) => (row.rm_slug !== undefined && ids.has(row.rm_slug) ? { ...row, src_type: "RM" as const, src_id: ids.get(row.rm_slug)! } : row)) };
+}
 
 /** Months of the forecast read: from the current month in Asia/Jakarta, horizon 4 (the default of the screens). */
 function currentPeriod(now: Date): { startMonth: number; startYear: number } {
@@ -32,11 +49,11 @@ function currentPeriod(now: Date): { startMonth: number; startYear: number } {
 }
 
 /** The mapping file as a SKU rename map per source (ID5, Q2) and the values it sets (ID7). A refused row stops the compare. */
-async function readMapping(mappingPath: string | null): Promise<BuiltMapping> {
-    if (mappingPath === null) return buildMapping([]);
+async function readMapping(mappingPath: string | null, pairedRms: readonly PairedRm[]): Promise<BuiltMapping> {
+    if (mappingPath === null) return buildMapping([], pairedRms);
     const parsed = parseMappingFile(Buffer.from(await readFile(mappingPath)));
     if (parsed.refusals.length > 0) throw new ArgsError(`Berkas mapping ditolak di baris ${parsed.refusals[0]!.line}: ${parsed.refusals[0]!.reason}`);
-    return buildMapping(parsed.rows);
+    return buildMapping(parsed.rows, pairedRms);
 }
 
 /** `compare`: reads two exports, writes the GAP report, exits 1 when a GAP is left (BR20, BR21). */
@@ -46,7 +63,7 @@ async function runCompare(argv: readonly string[]): Promise<number> {
     const b = JSON.parse(await readFile(args.bPath, "utf8")) as GateExport;
     if (a.side !== "A" || b.side !== "B") throw new ArgsError("Argumen pertama harus ekspor sisi A, argumen kedua ekspor sisi B");
     const intended = await loadIntendedFiles(args.intendedPaths);
-    const { skuMapping, values: mappingValues } = await readMapping(args.mappingPath);
+    const { skuMapping, values: mappingValues } = await readMapping(args.mappingPath, a.paired_rms ?? []);
     // The paired FG SKUs are side A FG codes; a GAP carries the side B SKU, so they pass the FG mapping rows too.
     const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
     const countFgStockSkus = new Set((a.count_fg_stock_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
@@ -71,10 +88,14 @@ export async function main(argv: readonly string[], options: { fetch?: FetchLike
         const client = createGateApiClient({ baseUrl: args.apiBaseUrl, token, ...(options.fetch ? { fetch: options.fetch } : {}) });
 
         const data = await runDataExport(args.databaseUrl, args.side);
-        const results = await exportResults(client, { ...currentPeriod(options.now ?? new Date()), horizon: 4 });
-        const output: GateExport = { side: args.side, data: data.groups, paired_fg_skus: data.paired_fg_skus, count_fg_stock_skus: data.count_fg_stock_skus, results };
+        const read = await exportResults(client, { ...currentPeriod(options.now ?? new Date()), horizon: 4 });
+        const results = args.side === "A" ? await attachRmSources(read, args.databaseUrl) : read;
+        const output: GateExport = {
+            side: args.side, data: data.groups, paired_fg_skus: data.paired_fg_skus, count_fg_stock_skus: data.count_fg_stock_skus, paired_rms: data.paired_rms, results,
+        };
         await writeFile(args.outPath, `${JSON.stringify(output, null, 2)}\n`);
         console.log(`Export sisi ${args.side} selesai: ${args.outPath}`);
+        console.log(formatRunStateLine(results));
         return 0;
     } catch (error) {
         if (error instanceof ArgsError) {
