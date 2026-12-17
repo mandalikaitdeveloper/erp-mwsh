@@ -1,4 +1,4 @@
-# L536 — Split a service and keep its tx helpers outside service files
+# L569 — Split a service and keep its tx helpers outside service files
 
 Date: 2026-12-16 · Area: backend · Source: verify · Status: active
 Keywords: split, service, tx, R003, shared, check:conventions, refactor
