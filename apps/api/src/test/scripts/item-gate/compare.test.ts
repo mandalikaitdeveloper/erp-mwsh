@@ -176,18 +176,37 @@ describe("intended differences", () => {
 
     const pairedContext = { pairedFgSkus: new Set(["GOR-30"]) };
 
-    test("ID1: the RM Recommendation difference of a paired FG is removed, the same difference on an unpaired FG stays a GAP", async () => {
-        const intended = await loadIntendedFiles([]);
-        const paired = gap({ group: "rm_recommendation", sku: "GOR-30", field: "recommendation_quantity", a: "5", b: "0" });
-        const unpaired = gap({ group: "rm_recommendation", sku: "GOR-50", field: "recommendation_quantity", a: "5", b: "0" });
+    // ID1 uses the SKUs of live paired FGs with count_fg_stock_in_rm_planning on, not every paired FG (g2-F1).
+    const countContext = { pairedFgSkus: new Set(["GOR-30", "GOR-50"]), countFgStockSkus: new Set(["GOR-30"]) };
 
-        expect(applyIntended([paired], intended, pairedContext).gaps).toEqual([]);
-        expect(applyIntended([unpaired], intended, pairedContext).gaps).toEqual([unpaired]);
-        // Without the paired list in the export, nothing is removed.
-        expect(applyIntended([paired], intended).gaps).toEqual([paired]);
-        // Only the affected result kind: a paired FG forecast difference stays a GAP.
+    test("ID1: the recommendation_quantity difference of a flagged paired FG is removed", async () => {
+        const intended = await loadIntendedFiles([]);
+        const flagged = gap({ group: "rm_recommendation", sku: "GOR-30", field: "recommendation_quantity", a: "5", b: "0" });
+
+        expect(applyIntended([flagged], intended, countContext).gaps).toEqual([]);
+        // Without the list in the export, nothing is removed.
+        expect(applyIntended([flagged], intended).gaps).toEqual([flagged]);
+        expect(applyIntended([flagged], intended, { pairedFgSkus: new Set(["GOR-30"]) }).gaps).toEqual([flagged]);
+    });
+
+    test("ID1: the same difference on a paired FG without the flag stays a GAP", async () => {
+        const intended = await loadIntendedFiles([]);
+        const unflagged = gap({ group: "rm_recommendation", sku: "GOR-50", field: "recommendation_quantity", a: "5", b: "0" });
+
+        expect(applyIntended([unflagged], intended, countContext).gaps).toEqual([unflagged]);
+    });
+
+    test("ID1: another field, another kind, or another result kind of a flagged FG stays a GAP", async () => {
+        const intended = await loadIntendedFiles([]);
+        const totalNeed = gap({ group: "bom_need", sku: "GOR-30", key: "total", field: "total_need", a: "3", b: "4" });
+        const missingRow = gap({ group: "rm_recommendation", sku: "GOR-30", kind: "missing_in_b", field: "(row)", a: "recommendation_quantity=5", b: null });
+        const otherField = gap({ group: "rm_recommendation", sku: "GOR-30", field: "other_field", a: "5", b: "0" });
         const forecast = gap({ group: "fg_forecast", sku: "GOR-30", period: "2027-01", field: "final_forecast", a: "100", b: "95" });
-        expect(applyIntended([forecast], intended, pairedContext).gaps).toEqual([forecast]);
+
+        // Both lists set: the rm_recommendation rows would go with the old paired_fg rule.
+        expect(applyIntended([missingRow, otherField, forecast], intended, countContext).gaps).toEqual([missingRow, otherField, forecast]);
+        // Only the count list is set: ID6-BOM (paired_fg) stays out, so this proves that ID1 alone does not hide total_need.
+        expect(applyIntended([totalNeed], intended, { countFgStockSkus: new Set(["GOR-30"]) }).gaps).toEqual([totalNeed]);
     });
 
     test("ID6: the dropped self line and the BOM need of a paired FG are removed, the same on an unpaired FG stay GAPs", async () => {
@@ -202,9 +221,9 @@ describe("intended differences", () => {
         expect(applyIntended([other], intended, pairedContext).gaps).toEqual([other]);
     });
 
-    test("the compare command reads paired_fg_skus of side A and removes the paired FG difference", async () => {
+    test("the compare command reads count_fg_stock_skus of side A and removes only the flagged FG recommendation difference", async () => {
         const dir = await mkdtemp(join(tmpdir(), "item-gate-paired-"));
-        const a = { ...makeExport("A", {}, { rm: [rmResult("GOR-30", 3, 5), rmResult("GOR-50", 3, 5)] }), paired_fg_skus: ["GOR-30"] };
+        const a = { ...makeExport("A", {}, { rm: [rmResult("GOR-30", 3, 5), rmResult("GOR-50", 3, 5)] }), paired_fg_skus: ["GOR-30", "GOR-50"], count_fg_stock_skus: ["GOR-30"] };
         const b = makeExport("B", {}, { rm: [rmResult("GOR-30", 3, 0), rmResult("GOR-50", 3, 0)] });
         await writeFile(join(dir, "a.json"), JSON.stringify(a));
         await writeFile(join(dir, "b.json"), JSON.stringify(b));

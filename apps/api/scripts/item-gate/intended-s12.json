@@ -1,10 +1,10 @@
 {
-  "notes": "Intended differences of S12 (docs/modules/item/release/data.md section 8). ID2 (stock history), ID3 (merged category names), and ID5 (mapping file SKUs) need no row: the export reads stock at the cutover month only, a merged name stays equal, and `compare --mapping` joins renamed SKUs. ID1 and ID6 use `paired_fg`: they match only the FG SKUs that the side A export lists in `paired_fg_skus` (live rows with raw_materials.paired_fg_id).",
+  "notes": "Intended differences of S12 (docs/modules/item/release/data.md section 8). ID2 (stock history), ID3 (merged category names), and ID5 (mapping file SKUs) need no row: the export reads stock at the cutover month only, a merged name stays equal, and `compare --mapping` joins renamed SKUs. ID1 uses `count_fg_stock`: it matches only a `changed` difference of `recommendation_quantity` for the SKUs that the side A export lists in `count_fg_stock_skus` (live FGs with count_fg_stock_in_rm_planning on and a live paired RM). ID6 uses `paired_fg`: it matches only the FG SKUs that the side A export lists in `paired_fg_skus` (live rows with raw_materials.paired_fg_id).",
   "differences": [
     {
       "id": "ID1",
       "area": "RM planning of a paired FG",
-      "rule": { "group": "rm_recommendation", "paired_fg": true }
+      "rule": { "group": "rm_recommendation", "field": "recommendation_quantity", "kind": "changed", "count_fg_stock": true }
     },
     {
       "id": "ID4",
