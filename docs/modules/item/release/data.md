@@ -55,7 +55,7 @@ the item module. Category rows that no FG or RM uses are copied too, so a later 
 | `fg_recipe_items` | `production_recipe_lines` | new id | `component_item_id` from the map; `quantity`, `use_size_calc` copied; `unit_id` NULL (= component item unit, F1). A line whose component maps to the recipe's own item is dropped (BR8, Q19; CHECK `production_recipe_lines_not_self_check`). Two lines with the same component stay two lines (dev: 8 pairs, one fixed and one size-based quantity; the table has no unique key on the component) |
 | `fg_stocks`, `rm_stocks` (cutover month) | `item_stock_balances` + `item_stock_movements` | `(item_id, location, condition)` | One IN entry per nonzero row through `postItemStockEntries` (`lib/item-stock-ledger.ts:304`), reason "Migrasi saldo", one posting group per run. A paired RM row and its FG row on the same key add up; the control total (BR13) checks the sum |
 | `fg_issuances`, `rm_issuances` | `item_issuances` | `(item_id, channel_id, year, month)` | `qty`, `locked_at`, `locked_by`, `created_by`, `updated_by` copied. A collision on the target key (an FG and its paired RM in one channel and month) is a blocker that the user fixes in the old system (BR3, Q20); the mapping file has no row kind for it |
-| 24 ADR 0029 tables | same table | `item_id`, `item_type` | `UPDATE … SET item_id, item_type` from the old key; the old key stays (BR11). A collision on a mirror unique key is a blocker (BR3) |
+| 24 ADR 0029 tables | same table | `item_id`, `item_type` | One `UPDATE … SET item_id, item_type, <old key> = NULL` per table from the temporary map (BR11, Q22; CHECK `*_owner_check` allows one owner per row). The report JSON keeps the map of each old FG or RM id to its item id. A collision on a mirror unique key is a blocker (BR3) |
 | `stock_opname_items`, `stock_transfer_items` (LEGACY domain) | – | – | Not touched (Q21): CHECK `*_identity_check` allows `item_id` only on `stock_domain` ITEM. The lines stay frozen history with their old keys |
 
 The 24 tables of ADR 0029 are listed in [README → Codebase findings](README.md#schema-apps-apiprismaschemaprisma-migrations).
@@ -136,7 +136,7 @@ One migration, in this order:
 2. Drop the CHECKs that name an old key (`*_owner_check`, `*_identity_check`, the pair and anchor CHECKs listed in
    README → Codebase findings).
 3. Drop the old FK constraints and the unique keys and indexes on the old keys.
-4. Drop the old key columns: `fg_id`, `rm_id`, `raw_material_id` (dual-key tables only), `anchor_rm_id`,
+4. Drop the old key columns, which the script left empty (Q22): `fg_id`, `rm_id`, `raw_material_id` (dual-key tables only), `anchor_rm_id`,
    `reference_fg_id`. `stock_transfer_items` and `stock_opname_items` keep `fg_id`, `rm_id`, `entity_type`, `entity_id`,
    and their identity CHECKs: their LEGACY lines still use them (Q21).
 5. Set `item_id` and `item_type` NOT NULL and drop the `*_item_pair_check` CHECKs, except on `stock_transfer_items` and
