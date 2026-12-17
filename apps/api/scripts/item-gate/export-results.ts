@@ -29,9 +29,9 @@ type RunStatus = { jobId: string; state: "queued" | "active" | "completed" | "fa
 type Page<T> = { items: T[]; total: number };
 
 // Side A (`main`) names a row by `fg_code` / `rm_code`; side B (`staging`) by `sku` (ADR 0031 → Gate endpoints).
-type RawFgRow = { sku?: string; fg_code?: string; monthly_data?: Array<Partial<Record<keyof FgMonth, number | null>>> };
+type RawFgRow = { sku?: string | null; fg_code?: string | null; monthly_data?: Array<Partial<Record<keyof FgMonth, number | null>>> };
 type RawRmRow = {
-    sku?: string; rm_code?: string; total_need?: number; recommendation_quantity?: number;
+    sku?: string | null; rm_code?: string | null; total_need?: number; recommendation_quantity?: number;
     planning?: { total_need?: number; recommendation_quantity?: number; monthly?: Array<{ month: number; year: number; effective_need: number }> };
 };
 
@@ -66,10 +66,13 @@ async function readAllPages<T>(client: GateApiClient, path: string, query: Recor
 
 const bySku = <T extends { sku: string }>(rows: T[]): T[] => rows.sort((left, right) => (left.sku < right.sku ? -1 : left.sku > right.sku ? 1 : 0));
 
-function skuOf(row: { sku?: string; fg_code?: string; rm_code?: string }): string {
+/** A NULL code (an RM without a barcode) reads as the empty SKU, as side A data does; a missing key still throws. */
+function skuOf(row: { sku?: string | null; fg_code?: string | null; rm_code?: string | null }): string {
     const sku = row.sku ?? row.fg_code ?? row.rm_code;
-    if (sku === undefined) throw new Error("Baris forecast tanpa sku, fg_code, atau rm_code");
-    return sku;
+    if (sku === undefined && row.sku === undefined && row.fg_code === undefined && row.rm_code === undefined) {
+        throw new Error("Baris forecast tanpa sku, fg_code, atau rm_code");
+    }
+    return sku ?? "";
 }
 
 /**

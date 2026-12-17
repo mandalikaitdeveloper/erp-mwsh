@@ -15,7 +15,7 @@ const fgRow = (key: "sku" | "fg_code", sku: string) => ({
         { month: 2, year: 2027, base_forecast: 20, gross_forecast: null, final_forecast: null },
     ],
 });
-const rmRow = (key: "sku" | "rm_code", sku: string) => ({
+const rmRow = (key: "sku" | "rm_code", sku: string | null) => ({
     [key]: sku,
     total_need: 99,
     recommendation_quantity: 7,
@@ -27,7 +27,7 @@ const rmRow = (key: "sku" | "rm_code", sku: string) => ({
 });
 
 /** A fake API: records every call, serves two pages per list, and completes a run on its second poll. */
-function fakeApi(options: { fgKey?: "sku" | "fg_code"; rmKey?: "sku" | "rm_code"; failRun?: "fg" | "rm"; rmRunReply?: () => Response; fgRunReply?: () => Response } = {}) {
+function fakeApi(options: { fgKey?: "sku" | "fg_code"; rmKey?: "sku" | "rm_code"; nullRmCode?: boolean; failRun?: "fg" | "rm"; rmRunReply?: () => Response; fgRunReply?: () => Response } = {}) {
     const calls: Call[] = [];
     const polls: Record<string, number> = {};
     const fgKey = options.fgKey ?? "sku";
@@ -52,7 +52,7 @@ function fakeApi(options: { fgKey?: "sku" | "fg_code"; rmKey?: "sku" | "rm_code"
             const page = Number(url.searchParams.get("page"));
             const isRm = path === "/forecast/rm";
             const rows = page === 1
-                ? [isRm ? rmRow(rmKey, "AAA") : fgRow(fgKey, "AAA")]
+                ? [isRm ? rmRow(rmKey, options.nullRmCode ? null : "AAA") : fgRow(fgKey, "AAA")]
                 : page === 2 ? [isRm ? rmRow(rmKey, "BBB") : fgRow(fgKey, "BBB")] : [];
             return ok({ items: rows, total: 2, page, take: Number(url.searchParams.get("take")) });
         }
@@ -117,6 +117,12 @@ describe("exportResults (N5, fake fetch)", () => {
         const result = await exportResults(client(fetchFake), { ...RUN, sleep: noSleep });
         expect(result.fg.map((row) => row.sku)).toEqual(["AAA", "BBB"]);
         expect(result.rm.map((row) => row.sku)).toEqual(["AAA", "BBB"]);
+    });
+
+    test("Q2a: an RM row with a null rm_code (no barcode) reads as the empty SKU and does not stop the export", async () => {
+        const { fetchFake } = fakeApi({ rmKey: "rm_code", nullRmCode: true });
+        const result = await exportResults(client(fetchFake), { ...RUN, sleep: noSleep });
+        expect(result.rm.map((row) => row.sku)).toEqual(["", "BBB"]);
     });
 
     test("a failed run stops the export and the error never holds the token", async () => {

@@ -207,6 +207,51 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         }
     });
 
+    test("Q2a: an unpaired RM with a NULL or blank barcode stays in every side A data group, with an empty-or-blank SKU, src_type RM, and its id", async () => {
+        const unitId = await fixtureUnit();
+        const month = await cutoverMonthDate();
+        const warehouse = await createWarehouse();
+        const channel = await createChannel(`${PREFIX}CH`);
+        const supplierId = await createSupplier(`${PREFIX}S1`);
+        const fgCategory = await createFgCategory("GATE Cat FG");
+        const rmCategory = await createRmCategory("GATE Cat RM");
+        const fg = await createFg({ code: `${PREFIX}FGQ`, category_id: fgCategory, unit_id: unitId });
+        const nullRm = await createRm({ barcode: null, category_id: rmCategory, unit_id: unitId });
+        const blankRm = await createRm({ barcode: "   ", category_id: rmCategory, unit_id: unitId });
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PREFIX}poq`, po_number: `${PREFIX}POQ`, supplier_id: supplierId, source: "MANUAL", status: "ORDERED", currency: "IDR", exchange_rate: 1,
+                po_date: new Date("2026-12-01"), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+                created_by: "gate-test", updated_by: "gate-test",
+            },
+        });
+        made.pos.push(po.id);
+        const rms = [nullRm, blankRm];
+        for (const [index, rm] of rms.entries()) {
+            await createRmStock(rm.id, warehouse, 3, month);
+            await createRmIssuance(rm.id, channel, 2026, 11, 2);
+            await createSupplierMaterial(rm.id, supplierId, true, 900);
+            await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}lq${index}`, po_id: po.id, rm_id: rm.id, rm_name_snapshot: "snap", ordered_qty: 5, unit_price: 10 } });
+            const workOrder = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 1, year: 2027, quantity: 8, status: "DRAFT", created_by: "gate-test" } });
+            made.workOrders.push(workOrder.id);
+        }
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, items: { create: rms.map((rm) => ({ rm_id: rm.id, quantity: 1 })) } } });
+
+        const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
+
+        const expectedSku = new Map([[nullRm.id, ""], [blankRm.id, "   "]]);
+        for (const group of ["master", "stock", "issuance", "suppliers", "open_po_lines", "work_orders"] as const) {
+            const found = a.groups[group].filter((row) => expectedSku.has(String(row.src_id)));
+            expect({ group, rows: found.map((row) => [row.src_id, row.sku, row.src_type]).sort() }).toEqual({
+                group, rows: rms.map((rm) => [rm.id, expectedSku.get(rm.id), "RM"]).sort(),
+            });
+        }
+        const lines = gateRows(a, "recipe_lines").filter((row) => expectedSku.has(String(row.component_src_id)));
+        expect(lines.map((row) => [row.component_src_id, row.component_sku, row.component_src_type]).sort()).toEqual(
+            rms.map((rm) => [rm.id, expectedSku.get(rm.id), "RM"]).sort(),
+        );
+    });
+
     test("each group holds the rows of the fixture (the equal check is not empty)", async () => {
         await buildFixture();
 
