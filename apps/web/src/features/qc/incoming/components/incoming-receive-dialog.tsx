@@ -262,7 +262,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             icon={PackageCheck}
             title="Terima Fisik ke Gudang QC"
             description={`Barang masuk stok ${incoming.qc_warehouse.name} dan belum diputuskan. ${direct
-              ? "Stok gudang tujuan bertambah setelah Penyerahan."
+              ? "Barang pindah ke gudang tujuan sesudah Keputusan Akhir."
               : "Item yang tidak datang tetap menjadi sisa PO."}`}
           />
           <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
@@ -282,7 +282,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
               <ReceiveDocuments form={form} stored={storedDocuments} storedSjDate={incoming.sj_date} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
               <div className="flex flex-col gap-3">
                 {items.map((item) => (
-                  <ReceiveItem key={item.slug} form={form} item={item} references={references} direct={direct} destinations={destinationWarehouses}
+                  <ReceiveItem key={item.slug} form={form} item={item} references={references} qcWarehouse={incoming.qc_warehouse.name} direct={direct} destinations={destinationWarehouses}
                     rows={rows.fields.flatMap((field, index) => (field.po_item_slug === item.po_item_slug ? [{ id: field.id, index }] : []))}
                     onAddBatch={() => rows.append(blankReceiveRow(item.po_item_slug))} onRemoveBatch={rows.remove} />
                 ))}

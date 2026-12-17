@@ -250,7 +250,7 @@ Confirmed by the user on 2026-12-16 (proposed as assumptions, A2 and A5 changed)
 - A4: the Laporan Kualitas has the signature boxes QC and Kepala QC → BR9
 - A5: the label also shows the lot code, and its date is the decision date. The size is 2,5 × 2,5 cm → BR10
 - A6: a returned loan is GOOD again without a new check → BR12
-- A7: the warehouse comes from the shipment and can still change at `Terima Fisik`, as today. The `Penyerahan` cannot change it → BR16
+- A7: the warehouse comes from the shipment. `Terima Fisik` asks for it only when it is missing or refused (user 2026-12-17). The `Penyerahan` cannot change it → BR16
 - A8: QC hands over in one step; the receiver signs the print → BR17, BR18
 - A9: only Kepala QC reverses a `Penyerahan`, once. Corrections wait for that reversal → BR19, BR20
 

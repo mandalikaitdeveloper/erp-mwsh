@@ -63,13 +63,18 @@ function ReceiveBoxLines({ form, row, name, unit }: { form: Form; row: number; n
   );
 }
 
-/** One item of Terima Fisik: its boxes per batch, its destination, and the mark that it did not arrive. */
-export function ReceiveItem({ form, item, rows, references, direct, destinations, onAddBatch, onRemoveBatch }: {
+/**
+ * One item of Terima Fisik: its boxes per batch, and the mark that it did not arrive. Every item goes into Gudang QC. The
+ * warehouse after Keputusan Akhir comes from Tandai Tiba, so its select shows only when that one is missing or refused.
+ */
+export function ReceiveItem({ form, item, rows, references, qcWarehouse, direct, destinations, onAddBatch, onRemoveBatch }: {
   form: Form;
   item: Item;
   /** The batches of this item: the key and the place of each form row. */
   rows: readonly { id: string; index: number }[];
   references: ReadonlyMap<string, number>;
+  /** The name of Gudang QC. */
+  qcWarehouse: string;
   direct: boolean;
   destinations: ReturnType<typeof useReceiveDestinationOptions>;
   onAddBatch: () => void;
@@ -82,6 +87,10 @@ export function ReceiveItem({ form, item, rows, references, direct, destinations
   const total = receivedTotal(all, item.po_item_slug);
   const boxCount = all.filter((row) => row.po_item_slug === item.po_item_slug).flatMap((row) => row.boxes).reduce((sum, box) => sum + (box.box_count ?? 0), 0);
   const difference = total > 0 ? sjDifferenceText(total, item.sj_qty, uom) : null;
+  const stored = item.destination_warehouse?.slug;
+  const chosen = form.watch(`destinations.${item.po_item_slug}`);
+  const destinationError = form.formState.errors.destinations?.[item.po_item_slug];
+  const choosesDestination = direct && (!stored || destinationError !== undefined || Boolean(chosen && chosen !== stored));
   return (
     <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
       <legend className="px-1 text-sm font-bold text-foreground">{name}</legend>
@@ -93,16 +102,17 @@ export function ReceiveItem({ form, item, rows, references, direct, destinations
       </div>
       {!absent && (
         <>
-          {direct && (
+          <p className="text-sm text-foreground">Masuk ke <strong>{qcWarehouse}</strong></p>
+          {choosesDestination && (
             <SelectForm
               name={`destinations.${item.po_item_slug}`}
               control={form.control}
-              label={`Tujuan ${name}`}
+              label={`Gudang sesudah QC ${name}`}
               // BR14: a Kertas Tester item with a paired FG may also go to an FG warehouse (BR13).
               options={item.paired_fg ? [...destinations.options, ...destinations.finishGoodsOptions] : destinations.options}
               placeholder="Pilih gudang tujuan"
               isLoading={destinations.isLoading}
-              error={destinations.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : form.formState.errors.destinations?.[item.po_item_slug]}
+              error={destinations.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : destinationError}
             />
           )}
           {rows.map(({ id, index }, batch) => (
