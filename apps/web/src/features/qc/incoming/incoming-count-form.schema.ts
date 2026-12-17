@@ -5,7 +5,7 @@ import {
   QC_COUNT_MAX_WEIGHTS, type QCCountItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming-count.schema";
 import {
-  findCountBoxIssues, findCountOutcomeIssue, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, remainderBoxContent, resolveCountBoxLines, summarizeCountBoxes,
+  findCountBoxIssues, findCountOutcomeIssue, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, openedBoxes, remainderBoxContent, resolveCountBoxLines, summarizeCountBoxes,
   type CountBoxIssue, type CountSummary,
 } from "@erp/shared/qc/incoming/count-calculation";
 import { QCCountOutcome } from "@erp/shared/enums";
@@ -20,14 +20,13 @@ import { QC_NUMBER_MESSAGE, parseQCNumber } from "./qc-number";
 const text = z.string();
 const LARGEST_NUMBER = 1e12;
 
-export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({ lot_slug: true, expected_lot_version: true, confirm_over_tolerance: true, outcome: true }).extend({
+export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
+  // The form computes the opened boxes (final-decision BR1), so QC has no field for them.
+  lot_slug: true, expected_lot_version: true, opened_box_count: true, confirm_over_tolerance: true, outcome: true,
+}).extend({
   box_lines: z.array(QCCountBoxLineInputSchema.extend({ box_content_qty: text, box_count: text })),
-  opened_box_count: text,
-  /** QC typed "Jumlah Box Dibuka", so the formula no longer fills it (final-decision BR1). */
-  opened_touched: z.boolean(),
-  opened_box_reason: text,
   findings: z.array(QCCountBoxFindingInputSchema.extend({ box_count: text, content_qty: text })),
-  // One row per opened box. Rows beyond "Jumlah Box Dibuka" keep their text and stay out of the request. Position 0: no choice yet.
+  // One row per opened box. Rows beyond the opened boxes keep their text and stay out of the request. Position 0: no choice yet.
   weights: z.array(QCCountBoxWeightInputSchema.extend({ line_position: z.number(), weight_qty: text })),
   over_receipt_reason: text,
   /** What QC does with a difference (final-decision BR4). Empty until QC chooses. */
@@ -57,7 +56,7 @@ export type CountFormLot = {
 const blankLine = (): CountFormValues["box_lines"][number] => ({ box_content_qty: "", box_count: "", has_remainder_box: true });
 
 export const blankCountValues = (): CountFormValues => ({
-  box_lines: [blankLine()], opened_box_count: "", opened_touched: false, opened_box_reason: "", findings: [], weights: [], over_receipt_reason: "", outcome: "", reason: "",
+  box_lines: [blankLine()], findings: [], weights: [], over_receipt_reason: "", outcome: "", reason: "",
 });
 
 /** The start of a count: the boxes of the Packing List (final-decision BR23). A lot without them starts empty. */
@@ -66,10 +65,15 @@ export const packingStartValues = (lines: readonly QCPackingLineDTO[]): CountFor
   box_lines: lines.map((line) => ({ box_content_qty: formatQuantity(line.box_content_qty), box_count: formatQuantity(line.box_count), has_remainder_box: true })),
 };
 
+/** The form still has the boxes of the Packing List, so QC changed nothing (final-decision BR23). */
+export const isPackingEntry = (entered: CountFormValues["box_lines"], lines: readonly QCPackingLineDTO[]): boolean =>
+  lines.length > 0 && entered.length === lines.length && packingStartValues(lines).box_lines
+    .every((line, index) => line.box_count === entered[index]?.box_count && line.box_content_qty === entered[index]?.box_content_qty);
+
 type Count = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number]["counts"][number];
 
 /** The start of a correction: the last count, without its reason (D4). A count without lines starts empty (BR43). */
-export function countStartValues(count: Pick<Count, "box_lines" | "opened_box_count" | "opened_box_reason" | "over_receipt_reason">, unit: string | null): CountFormValues {
+export function countStartValues(count: Pick<Count, "box_lines" | "over_receipt_reason">, unit: string | null): CountFormValues {
   const lines = count.box_lines;
   if (lines.length === 0) return blankCountValues();
   const rows = lines.flatMap((line) => line.findings.map((finding) => ({ ...finding, line_position: line.position })));
@@ -78,9 +82,6 @@ export function countStartValues(count: Pick<Count, "box_lines" | "opened_box_co
     box_lines: lines.map((line) => ({
       box_content_qty: formatQuantity(line.box_content_qty), box_count: formatQuantity(line.box_count), has_remainder_box: line.remainder_qty !== null,
     })),
-    opened_box_count: count.opened_box_count === null ? "" : formatQuantity(count.opened_box_count),
-    opened_touched: count.opened_box_count !== null,
-    opened_box_reason: count.opened_box_reason ?? "",
     findings: weighed ? [] : rows.map((row) => ({ line_position: row.line_position, box_count: formatQuantity(row.box_count), content_qty: formatQuantity(row.content_qty) })),
     weights: weighed ? rows.map((row) => ({ line_position: row.line_position, weight_qty: formatQuantity(row.content_qty), is_remainder_box: row.is_remainder_box })) : [],
     over_receipt_reason: count.over_receipt_reason ?? "",
@@ -90,11 +91,11 @@ export function countStartValues(count: Pick<Count, "box_lines" | "opened_box_co
 }
 
 /** The number of weight fields: one per opened box (BR16). */
-export const weightRowCount = (openedBoxCount: string): number => Math.min(parseQCNumber(openedBoxCount) ?? 0, QC_COUNT_MAX_WEIGHTS);
+export const weightRowCount = (opened: number | null): number => Math.min(opened ?? 0, QC_COUNT_MAX_WEIGHTS);
 
-/** The weight rows for a new "Jumlah Box Dibuka". A lower number keeps the rows that it hides. */
-export function growWeights(weights: CountFormValues["weights"], openedBoxCount: string): CountFormValues["weights"] {
-  const missing = weightRowCount(openedBoxCount) - weights.length;
+/** The weight rows for a new number of opened boxes. A lower number keeps the rows that it hides. */
+export function growWeights(weights: CountFormValues["weights"], opened: number | null): CountFormValues["weights"] {
+  const missing = weightRowCount(opened) - weights.length;
   return missing <= 0 ? weights : [...weights, ...Array.from({ length: missing }, () => ({ line_position: 1, weight_qty: "", is_remainder_box: false }))];
 }
 
@@ -126,7 +127,7 @@ export function weightKinds(lines: readonly EntryLine[], receivedQty: number): W
 }
 
 export type CountFormReading = {
-  /** The request item. Null while the baris isi or "Jumlah Box Dibuka" cannot be read. */
+  /** The request item. Null while the baris isi cannot be read. */
   item: QCCountItemInputDTO | null;
   /** Every field error, with the path of its form field. */
   issues: CountBoxIssue[];
@@ -139,11 +140,10 @@ export type CountFormReading = {
   weightRows: (CountRowResult | null)[];
   kinds: WeightKind[];
   minimum: number | null;
-  /** "Jumlah Box Dibuka" as the form shows it: the minimum until QC types. */
-  openedText: string;
+  /** "Jumlah box dibuka" (final-decision BR1). Null while the baris isi cannot be read. */
+  opened: number | null;
   /** The count differs from Jumlah diterima and QC can choose: Cek ulang, Release, or Hold (final-decision BR4). */
   asksOutcome: boolean;
-  needsOpenedReason: boolean;
   needsSurplusReason: boolean;
   weighed: boolean;
   /** One baris isi leaves a remainder of Jumlah diterima: the form offers the box sisa (BR5). */
@@ -174,13 +174,6 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   const lines = parsedLines.every((line) => line !== null) ? parsedLines : null;
   const total = lines?.reduce((sum, line) => sum + line.box_count, 0) ?? 0;
   const minimum = total > 0 ? minimumOpenedBoxes(total) : null;
-  const openedText = values.opened_touched ? values.opened_box_count : minimum === null ? "" : formatQuantity(minimum);
-  // The automatic number waits for readable baris isi, which have their own errors.
-  const opened = !lines && !values.opened_touched ? null : read(["opened_box_count"], openedText, 0, "Jumlah box dibuka wajib diisi");
-  // The form has one weight field per opened box, up to the limit of the contract.
-  if (weighed && opened !== null && opened > QC_COUNT_MAX_WEIGHTS) {
-    issues.push({ path: ["opened_box_count"], message: `Paling banyak ${QC_COUNT_MAX_WEIGHTS} box dibuka untuk lot dengan satuan KG` });
-  }
   const kinds = lines ? weightKinds(lines, lot.received_qty) : [];
 
   const findings = keepRows(weighed ? [] : values.findings.map((row, index) => ({
@@ -188,7 +181,12 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
     box_count: read(["findings", index, "box_count"], row.box_count, 0, "Jumlah box wajib diisi"),
     content_qty: read(["findings", index, "content_qty"], row.content_qty, 2, "Good per box wajib diisi"),
   })), (row) => row.box_count !== null && row.content_qty !== null, (row) => ({ ...row, box_count: row.box_count!, content_qty: row.content_qty! }));
-  const weights = keepRows(weighed ? values.weights.slice(0, weightRowCount(openedText)).map((row, index) => {
+  const opened = lines && openedBoxes(total, findings.items.reduce((sum, row) => sum + row.box_count, 0));
+  // The form has one weight field per opened box, up to the limit of the contract.
+  if (weighed && opened !== null && opened > QC_COUNT_MAX_WEIGHTS) {
+    issues.push({ path: ["box_lines", 0, "box_count"], message: `Box terlalu banyak: paling banyak ${QC_COUNT_MAX_WEIGHTS} box dibuka untuk lot dengan satuan KG` });
+  }
+  const weights = keepRows(weighed ? values.weights.slice(0, weightRowCount(opened)).map((row, index) => {
     const kind = kinds.length === 1 ? kinds[0] : kinds.find((entry) => entry.line_position === row.line_position && entry.is_remainder_box === row.is_remainder_box);
     if (lines && !kind) issues.push({ path: ["weights", index, "line_position"], message: "Pilih jenis box" });
     return { kind, weight_qty: read(["weights", index, "weight_qty"], row.weight_qty, 2, "Berat bersih wajib diisi") };
@@ -197,25 +195,25 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   }));
 
   const remainderQty = lines?.length === 1 && lines[0]!.box_count > 0 ? remainderBoxContent(lot.received_qty, lines[0]!.box_content_qty) : 0;
-  const needsOpenedReason = minimum !== null && opened !== null && opened < minimum;
   const reading: CountFormReading = {
     item: null, issues, lines, summary: null, findingRows: values.findings.map(() => null), weightRows: values.weights.map(() => null),
-    kinds, minimum, openedText, asksOutcome: false, needsOpenedReason, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
+    kinds, minimum, opened, asksOutcome: false, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
   };
 
-  if (lines) {
+  if (lines && opened !== null) {
     const entry = {
       box_lines: lines,
-      opened_box_count: opened ?? total,
-      ...(needsOpenedReason && optionalText(values.opened_box_reason) && { opened_box_reason: values.opened_box_reason.trim() }),
+      opened_box_count: opened,
       ...(weighed ? { weights: weights.items } : { findings: findings.items }),
     };
     const item: QCCountItemInputDTO = { lot_slug: lot.slug, expected_lot_version: lot.version, ...entry };
     const checked = QCCountItemInputSchema.safeParse(item);
-    const badRows = issues.some((issue) => issue.path[0] === "weights" || issue.path[0] === "opened_box_count");
+    const badRows = issues.some((issue) => issue.path[0] === "weights") || opened > QC_COUNT_MAX_WEIGHTS;
     const ruleIssues = [...(checked.success ? [] : checked.error.issues), ...findCountBoxIssues(entry, { unit: lot.unit, received_qty: lot.received_qty })]
       // A weight row with its own error is not a missing weight.
-      .filter((issue) => !(badRows && issue.path.length === 1 && issue.path[0] === "weights"));
+      .filter((issue) => !(badRows && issue.path.length === 1 && issue.path[0] === "weights"))
+      // Only more differing boxes than boxes can reach this rule, and the baris of "Box tidak sesuai" reports that too.
+      .filter((issue) => issue.path[0] !== "opened_box_count");
     issues.push(...ruleIssues.map(({ path, message }) => ({ path: formPath(path, findings.wireRows, weights.wireRows), message })));
 
     // A line outside the limits of the contract has no result.
@@ -242,7 +240,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
       else issues.push({ path: ["over_receipt_reason"], message: "Alasan jumlah melebihi sisa PO wajib diisi" });
     }
     if (confirmed) item.confirm_over_tolerance = true;
-    if (opened !== null) reading.item = item;
+    reading.item = item;
   }
   if (lot.is_correction && !optionalText(values.reason)) issues.push({ path: ["reason"], message: "Alasan koreksi wajib diisi" });
   return reading;

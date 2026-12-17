@@ -112,7 +112,6 @@ describe("IncomingDetailPage dialog session", () => {
         // 5 box @ 10 KG with 4 weighed boxes: exactly the received 50.
         fireEvent.change(dialog.getByRole("textbox", { name: /^Isi per Box/ }), { target: { value: "10" } });
         fireEvent.change(dialog.getByRole("textbox", { name: /^Jumlah Box Fisik/ }), { target: { value: "5" } });
-        fireEvent.change(dialog.getByRole("textbox", { name: /^Jumlah Box Dibuka/ }), { target: { value: "4" } });
         dialog.getAllByRole("textbox", { name: /^Berat Bersih Box/ }).forEach((weight) => fireEvent.change(weight, { target: { value: "10" } }));
         fireEvent.click(dialog.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(incomingCountService.count).toHaveBeenCalledTimes(1));

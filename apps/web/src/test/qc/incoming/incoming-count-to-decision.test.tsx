@@ -53,7 +53,6 @@ async function openCount(keys: string[], start = before) {
 const enterCount = () => {
   type("Isi per Box", "10");
   type("Jumlah Box Fisik", "6");
-  type("Jumlah Box Dibuka", "4");
 };
 
 beforeEach(() => { vi.restoreAllMocks(); });

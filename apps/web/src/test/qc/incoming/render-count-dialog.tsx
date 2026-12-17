@@ -71,6 +71,8 @@ export const choose = (outcome: string | RegExp) => fireEvent.click(dialog().get
 
 /** The visible text without the repeated spaces of the markup. */
 export const text = (node: Element | null) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
+/** The number under "Jumlah box dibuka", which QC cannot type (final-decision BR1). */
+export const openedBoxCount = () => text(within(dialog().getByRole("group", { name: "Jumlah box dibuka" })).getByRole("status"));
 export const dialogText = () => text(screen.getByRole("dialog"));
 export const breakdown = () => within(dialog().getByRole("table", { name: "Rincian hitungan" })).getAllByRole("row").slice(1)
   .map((row) => within(row).getAllByRole("cell").map(text));

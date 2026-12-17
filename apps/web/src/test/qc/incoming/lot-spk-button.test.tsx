@@ -53,7 +53,6 @@ it("the SPK stays available while a save is uncertain", async () => {
   openCount(countIncoming([countLot("a", 90)]), { kind: "COUNT" }, READ);
   type("Isi per Box", "30");
   type("Jumlah Box Fisik", "3");
-  type("Jumlah Box Dibuka", "3");
   click("Simpan");
   await dialog().findByText("Status penyimpanan belum pasti");
   click(SPK);

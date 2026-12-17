@@ -27,7 +27,6 @@ const weigh = (weights: string[], received = 500, uom = "KG") => {
   openCount(countIncoming([countLot("a", received)], uom));
   type("Isi per Box", "25");
   type("Jumlah Box Fisik", "20");
-  type("Jumlah Box Dibuka", String(weights.length));
   weights.forEach((weight, index) => type(`Berat Bersih Box ${index + 1}`, weight));
 };
 const sixWith = (weight: string) => [weight, "25", "25", "25", "25", "25"];
@@ -40,11 +39,10 @@ beforeEach(() => {
 describe("Cek Kuantitas in KG: the weight of each opened box", () => {
   it("shows one required field per opened box instead of the findings (AC17)", async () => {
     openCount(countIncoming([countLot("a", 500)], "KG"));
-    expect(dialogText()).toContain("Isi jumlah box dibuka untuk memasukkan berat.");
+    expect(dialogText()).toContain("Isi jumlah box dulu untuk memasukkan berat.");
     expect(dialog().queryByRole("button", { name: "Tambah Box" })).toBeNull();
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "20");
-    type("Jumlah Box Dibuka", "6");
     expect(weightFields()).toHaveLength(6);
     expect(dialogText()).toContain("Box isi 25 KG, toleransi ±0,25 KG");
 
@@ -58,16 +56,15 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     openCount(countIncoming([countLot("a", 500)], uom));
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "20");
-    type("Jumlah Box Dibuka", "6");
     expect(weightFields()).toHaveLength(0);
     expect(dialog().getByRole("button", { name: "Tambah Box" })).toBeDefined();
   });
 
   it("keeps the typed weights when the number of opened boxes changes", () => {
     weigh(["24,9", "25", "25", "25", "25", "25"]);
-    type("Jumlah Box Dibuka", "");
+    type("Jumlah Box Fisik", "");
     expect(weightFields()).toHaveLength(0);
-    type("Jumlah Box Dibuka", "7");
+    type("Jumlah Box Fisik", "36");
     expect(weightFields()).toHaveLength(7);
     expect(field("Berat Bersih Box 1")).toHaveProperty("value", "24,9");
   });
@@ -90,7 +87,6 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     openCount(countIncoming([countLot("a", 10)], "KG"));
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "1");
-    type("Jumlah Box Dibuka", "1");
     expect(weightFields()).toHaveLength(1);
     expect(dialog().queryByRole("combobox", { name: "Jenis box" })).toBeNull();
     expect(dialogText()).toContain("Box sisa 10 KG, toleransi ±0,15 KG");
@@ -144,7 +140,6 @@ describe("'Jenis box' (A11)", () => {
 
   it("starts as a full box; the box sisa compares with its own contents after the choice", async () => {
     weigh([], 490);
-    type("Jumlah Box Dibuka", "6");
     for (let place = 1; place <= 6; place++) type(`Berat Bersih Box ${place}`, place === 6 ? "15" : "25");
     expect(text(kind(6))).toBe("Box isi 25 KG");
     expect(dialog().getAllByText(STRONG)).toHaveLength(1);
@@ -159,7 +154,6 @@ describe("'Jenis box' (A11)", () => {
 
   it("a second box sisa shows its error at the choice and takes the focus; another choice clears it", async () => {
     weigh([], 490);
-    type("Jumlah Box Dibuka", "6");
     for (let place = 1; place <= 6; place++) type(`Berat Bersih Box ${place}`, place >= 5 ? "15" : "25");
     pick(kind(5)!, "Box sisa 15 KG");
     pick(kind(6)!, "Box sisa 15 KG");
@@ -191,7 +185,6 @@ describe("'Jenis box' (A11)", () => {
 
     pick(kind(2)!, "Box isi 10 KG");
     type("Berat Bersih Box 2", "10");
-    type("Jumlah Box Dibuka", "6");
     for (let place = 3; place <= 6; place++) type(`Berat Bersih Box ${place}`, "25");
     expect(dialogText()).toContain("Good 510 KG · Reject 90 KG");
     choose("Release");

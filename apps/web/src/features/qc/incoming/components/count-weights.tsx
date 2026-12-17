@@ -15,7 +15,7 @@ const kindLabel = (kind: WeightKind, unit: string | null) => `${kind.is_remainde
 /** Net weight of each opened box of a KG lot (BR16 to BR21). "Jenis box" shows only when a box can be of two kinds (A11). */
 export function CountWeights({ form, reading, unit }: { form: UseFormReturn<CountFormValues>; reading: CountFormReading; unit: string | null }) {
   const { control, formState, setValue, clearErrors } = form;
-  const rows = form.watch("weights").slice(0, weightRowCount(reading.openedText));
+  const rows = form.watch("weights").slice(0, weightRowCount(reading.opened));
   const errors = formState.errors.weights;
   const kinds = reading.kinds;
   const light = (reading.summary?.lines ?? []).filter((line) => line.is_average_below && line.average_weight_qty !== null);
@@ -23,7 +23,7 @@ export function CountWeights({ form, reading, unit }: { form: UseFormReturn<Coun
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold text-foreground">Berat bersih per box</h3>
-      {rows.length === 0 && <p className="text-xs text-muted-foreground">Isi jumlah box dibuka untuk memasukkan berat.</p>}
+      {rows.length === 0 && <p className="text-xs text-muted-foreground">Isi jumlah box dulu untuk memasukkan berat.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {rows.map((row, index) => {
           const kind = kinds.length === 1 ? kinds[0] : kinds.find((entry) => kindValue(entry) === kindValue(row));

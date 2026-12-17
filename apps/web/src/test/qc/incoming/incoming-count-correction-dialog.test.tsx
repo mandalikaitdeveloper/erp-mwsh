@@ -8,7 +8,7 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 
 import { ApiClientError } from "@/lib/api";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
-import { choose, click, countIncoming, countLot, dialog, dialogText, field, openCount, type } from "./render-count-dialog";
+import { choose, click, countIncoming, countLot, dialog, dialogText, field, openCount, openedBoxCount, type } from "./render-count-dialog";
 
 class ResizeObserverMock {
   observe() {}
@@ -52,7 +52,7 @@ describe("Koreksi Hitung", () => {
     expect(screen.getByRole("dialog", { name: "Koreksi Hitung" })).toBeDefined();
     expect(field("Isi per Box")).toHaveProperty("value", "30");
     expect(field("Jumlah Box Fisik")).toHaveProperty("value", "300");
-    expect(field("Jumlah Box Dibuka")).toHaveProperty("value", "19");
+    expect(openedBoxCount()).toBe("19 box");
     expect(dialog().getAllByRole("group", { name: /^Box tidak sesuai/ })).toHaveLength(2);
     expect(dialogText()).toContain("Good 8.999 PCS · Reject 1 PCS");
     expect(field(REASON)).toHaveProperty("value", "");

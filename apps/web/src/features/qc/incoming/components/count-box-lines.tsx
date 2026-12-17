@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useFieldArray, type UseFormReturn } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -5,15 +6,19 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
 import { QC_COUNT_MAX_BOX_LINES } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { summarizeCountBoxes } from "@erp/shared/qc/incoming/count-calculation";
+import { formatQuantity } from "@/lib/utils";
 import { qty } from "../../qc-format";
 import { packingText, type CountLot } from "../incoming-count-forms";
-import { removeBoxLine, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
+import { isPackingEntry, removeBoxLine, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
 import { useFocusAfterRender } from "../use.focus-after-render";
 import { touchField } from "./lot-fields";
 
 export const COUNT_FIELD_CLASS = touchField;
 
-/** Baris isi: "Jumlah Box Fisik" and "Isi per Box" per line, with the box sisa of a single line (BR1, BR5). */
+/**
+ * Baris isi: "Jumlah Box Fisik" and "Isi per Box" per line, with the box sisa of a single line (BR1, BR5). The boxes of
+ * Terima Fisik show as text, and "Jumlah box berbeda" opens the fields (final-decision BR23).
+ */
 export function CountBoxLines({ form, reading, unit, packingLines }: {
   form: UseFormReturn<CountFormValues>;
   reading: CountFormReading;
@@ -24,6 +29,12 @@ export function CountBoxLines({ form, reading, unit, packingLines }: {
   const [addButton, focusAddButton] = useFocusAfterRender<HTMLButtonElement>();
   const { errors } = form.formState;
   const several = fields.length > 1;
+  const [editing, setEditing] = useState(false);
+  const fromPacking = !editing && !errors.box_lines && isPackingEntry(form.watch("box_lines"), packingLines);
+  const edit = () => {
+    setEditing(true);
+    setTimeout(() => form.setFocus("box_lines.0.box_count"), 0);
+  };
 
   const remove = (index: number) => {
     // One reset for the three lists. A `setValue` per list leaves an empty row behind, because the removed fields still
@@ -35,8 +46,21 @@ export function CountBoxLines({ form, reading, unit, packingLines }: {
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold text-foreground">Isi box</h3>
-      {packingLines.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">Packing list {packingText(packingLines)}. Ubah kalau jumlah fisik berbeda.</p>}
-      {fields.map((field, index) => {
+      {fromPacking && (
+        <div className="flex flex-col gap-2">
+          <ul aria-label="Box dari Terima Fisik" className="flex flex-col gap-1 text-sm tabular-nums text-foreground">
+            {packingLines.map((line, index) => (
+              <li key={index}>
+                {formatQuantity(line.box_count)} box @ {qty(line.box_content_qty, unit)} = <strong>{qty(summarizeCountBoxes([{ ...line, position: index + 1, remainder_qty: null, findings: [] }], 0).counted_qty, unit)}</strong>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">Dari Packing List saat Terima Fisik.</p>
+          <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" onClick={edit}>Jumlah box berbeda</Button>
+        </div>
+      )}
+      {!fromPacking && packingLines.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">Packing List: {packingText(packingLines)}. Isi jumlah fisik yang benar.</p>}
+      {!fromPacking && fields.map((field, index) => {
         const place = several ? ` baris ${index + 1}` : "";
         const error = errors.box_lines?.[index];
         // A single line shows its total with the box sisa.
@@ -65,7 +89,7 @@ export function CountBoxLines({ form, reading, unit, packingLines }: {
           {!reading.weighed && <p className="pl-6 text-xs text-muted-foreground">Isinya berbeda? Hapus centang, lalu catat di Box tidak sesuai.</p>}
         </div>
       )}
-      {fields.length < QC_COUNT_MAX_BOX_LINES && (
+      {!fromPacking && fields.length < QC_COUNT_MAX_BOX_LINES && (
         <Button ref={addButton} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11"
           onClick={() => append({ box_content_qty: "", box_count: "", has_remainder_box: true })}>
           <Plus className="mr-1.5 size-3.5" aria-hidden /> Tambah Isi Lain

@@ -81,8 +81,10 @@ describe("final-decision: Good, Reject, the box formula, and the checks of a lot
     expect(countResultText(1_000, 1_005, "Pcs")).toBe("Good 1.005 Pcs · Lebih 5 Pcs");
   });
 
-  test.each([[36, 7, "Minimal √36 + 1 = 7 box"], [40, 8, "Minimal √40 + 1 = 8 box, dibulatkan ke atas"], [1, 1, "Semua box dibuka: 1 box"]])("%i box shows how the number is made (BR1)", (boxes, minimum, expected) => {
-    expect(openedBoxFormula(boxes, minimum)).toBe(expected);
+  test.each([
+    [36, 7, 7, "√36 + 1 = 7 box"], [40, 8, 8, "√40 + 1 = 8 box, dibulatkan ke atas"], [1, 1, 1, "Semua box dibuka: 1 box"], [21, 6, 8, "Naik dari 6 box karena 8 box tidak sesuai"],
+  ])("%i box shows how the number is made (BR1)", (boxes, minimum, opened, expected) => {
+    expect(openedBoxFormula(boxes, minimum, opened)).toBe(expected);
   });
 
   const count = (slug: string, outcome: string, fields = {}) => wireCount(slug, { outcome, ...fields });

@@ -5,10 +5,10 @@ import { ClipboardCheck, OctagonAlert } from "lucide-react";
 import { z } from "zod";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { formatQuantity } from "@/lib/utils";
 import type { QCCountItemInputDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
@@ -25,7 +25,7 @@ import { useLotDialogGuard } from "../use.lot-dialog-guard";
 import { useActionLotPrint } from "../use.lot-print";
 import { renderCountPrint } from "../prints/count-report-print";
 import { useBaUpload } from "./ba-upload-provider";
-import { CountBoxLines, COUNT_FIELD_CLASS } from "./count-box-lines";
+import { CountBoxLines } from "./count-box-lines";
 import { CountBreakdown } from "./count-breakdown";
 import { CountConfirmDialog, type CountConfirmation } from "./count-confirm-dialog";
 import { CountFindings } from "./count-findings";
@@ -127,13 +127,13 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     if (after.current !== "close") startLot(after.current === "next" && next ? next : lot);
     onSaved(after.current, version);
   };
-  // "Jumlah Box Dibuka" can fill itself, so the weight fields follow the shown number (BR16).
+  // The weight fields follow the number of opened boxes (BR16).
   useEffect(() => {
     if (!reading.weighed) return;
     const weights = form.getValues("weights");
-    const grown = growWeights(weights, reading.openedText);
+    const grown = growWeights(weights, reading.opened);
     if (grown !== weights) form.setValue("weights", grown);
-  }, [reading.weighed, reading.openedText, form]);
+  }, [reading.weighed, reading.opened, form]);
 
   // A confirmed refusal unlocks the form. Its error shows once, then the page lets the attempt go.
   const refusal = command.firstSendFailure ?? command.postReplayRejection;
@@ -231,21 +231,14 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           )}
           {!needsBa && (
             <>
-              <CountBoxLines form={form} reading={reading} unit={lot.unit} packingLines={lot.packing_lines} />
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-1 sm:max-w-xs">
-                  <InputForm name="opened_box_count" shownValue={reading.openedText} control={form.control} label="Jumlah Box Dibuka" inputMode="numeric" autoComplete="off" required
-                    aria-describedby="opened_box_count-hint" className={COUNT_FIELD_CLASS} error={errors.opened_box_count}
-                    onChange={() => form.setValue("opened_touched", true)} />
-                  <p id="opened_box_count-hint" className="text-xs text-muted-foreground">
-                    {reading.minimum === null ? "Terisi otomatis dari jumlah box fisik: √box + 1." : openedBoxFormula(total, reading.minimum)}
-                  </p>
-                </div>
-                {(reading.needsOpenedReason || errors.opened_box_reason) && (
-                  <TextareaForm name="opened_box_reason" control={form.control} label="Alasan box dibuka kurang dari minimal" required maxLength={500}
-                    className="min-h-16 max-sm:text-base" error={errors.opened_box_reason} />
-                )}
-              </div>
+              <CountBoxLines key={`${lot.slug}:${lot.check_number}`} form={form} reading={reading} unit={lot.unit} packingLines={lot.packing_lines} />
+              <section className="flex flex-col gap-0.5 rounded-md border border-border bg-muted/40 px-3 py-2.5" aria-labelledby="opened-boxes" role="group">
+                <h3 id="opened-boxes" className="text-sm font-semibold text-foreground">Jumlah box dibuka</h3>
+                <p role="status" className="text-lg font-semibold tabular-nums text-foreground">{reading.opened === null ? "—" : `${formatQuantity(reading.opened)} box`}</p>
+                <p className="text-xs text-muted-foreground">
+                  {reading.minimum === null || reading.opened === null ? "Terhitung otomatis dari jumlah box: √box + 1." : openedBoxFormula(total, reading.minimum, reading.opened)}
+                </p>
+              </section>
               {reading.weighed ? <CountWeights form={form} reading={reading} unit={lot.unit} /> : <CountFindings form={form} reading={reading} unit={lot.unit} />}
               {summary && <CountBreakdown rows={countBreakdown(summary.lines)} unit={lot.unit} />}
               {reading.needsSurplusReason && (

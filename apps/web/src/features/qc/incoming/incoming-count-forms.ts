@@ -47,11 +47,12 @@ export function countResultText(receivedQty: number, countedQty: number, unit: s
   return `Good ${qty(countedQty, unit)} · ${rest}`;
 }
 
-/** "Minimal √40 + 1 = 8 box": how the form fills "Jumlah Box Dibuka" (final-decision BR1). */
-export function openedBoxFormula(boxes: number, minimum: number): string {
+/** "√40 + 1 = 8 box": where "Jumlah box dibuka" comes from (final-decision BR1). */
+export function openedBoxFormula(boxes: number, minimum: number, opened: number): string {
   const root = Math.sqrt(boxes);
+  if (opened > minimum) return `Naik dari ${formatQuantity(minimum)} box karena ${formatQuantity(opened)} box tidak sesuai`;
   if (root + 1 > boxes) return `Semua box dibuka: ${formatQuantity(minimum)} box`;
-  return `Minimal √${formatQuantity(boxes)} + 1 = ${formatQuantity(minimum)} box${Number.isInteger(root) ? "" : ", dibulatkan ke atas"}`;
+  return `√${formatQuantity(boxes)} + 1 = ${formatQuantity(minimum)} box${Number.isInteger(root) ? "" : ", dibulatkan ke atas"}`;
 }
 
 /** "21 box (10 @ 200, 11 @ 100)": the boxes of the Packing List. */
