@@ -58,3 +58,9 @@ access to the browser profile of a shared device can still read it. A draft ends
 - The receive keeps its idempotency key and payload while the outcome is uncertain (FS12). `QC_PACKING_LIST_REQUIRED` unlocks the form, because nothing is saved then.
 - The opened boxes are computed in the form, and the server checks the minimum again (FF05).
 - No new storage, route, permission, HTML output, or dependency.
+
+## Delta: the release key (BR36)
+
+- FS01: "Keputusan Akhir", "Putuskan", "Tolak seluruh lot", and the Release of a held lot show only with `qc:incoming:release`. The server checks the key again.
+- FS04, FS11: the link of "Putuskan" holds the lot slug and a step from a fixed list. `parseIncomingWorkSearch` drops every other value.
+- No new storage, HTML output, or dependency.

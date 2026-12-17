@@ -62,14 +62,20 @@ export type PenyerahanResult = { penyerahan: ResponseQCPenyerahanDTO; replayed: 
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
 
 // ─── Lots: "Siap Diserahkan" (BR13) ──────────────────────────────────────────
+const baFileCount = { _count: { select: { attachments: { where: { deleted_at: null } } } } } as const;
 const lotInclude = {
     ...handoverLotSource,
-    // The newest HOLD that is not corrected. It is the open one when the status of the lot is HOLD (lot-inspection BR53).
+    // The checks that are not corrected, the newest first. At most 3 Cek ulang per check keep them few.
     decisions: {
-        where: { result: "HOLD", corrections: { none: {} } },
+        where: { corrections: { none: {} } },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        select: { result: true, slug: true, ba_number: true, held_qty: true, ...baFileCount },
+    },
+    counts: {
+        where: { corrections: { none: {} } },
         orderBy: [{ created_at: "desc" }, { id: "desc" }],
         take: 1,
-        select: { slug: true, ba_number: true, held_qty: true, _count: { select: { attachments: { where: { deleted_at: null } } } } },
+        select: { outcome: true, slug: true, ba_number: true, ...baFileCount },
     },
 } satisfies Prisma.QCLotInclude;
 type LotRow = Prisma.QCLotGetPayload<{ include: typeof lotInclude }>;
@@ -83,11 +89,30 @@ const rmReference = (item: HandoverLotSource["incoming_item"]) => ({
     uom: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null,
 });
 
-function toLotRow(lot: LotRow): ResponseQCPenyerahanLotDTO {
-    const isHeld = lot.quality_status === "HOLD";
+/** The open HOLD of each check. The newest HOLD is the open one while the status of the lot is HOLD (lot-inspection BR53). */
+function openHolds(lot: LotRow): ResponseQCPenyerahanLotDTO["holds"] {
+    const [count] = lot.counts;
+    const decision = lot.quality_status === "HOLD" ? lot.decisions.find((row) => row.result === "HOLD") : undefined;
+    return [
+        ...(isCountHeld(lot) && count?.ba_number
+            ? [{ owner: "COUNT" as const, slug: count.slug, ba_number: count.ba_number, held_qty: toQty(lot.received_qty), ba_file_count: count._count.attachments }] : []),
+        ...(decision?.ba_number && decision.held_qty
+            ? [{ owner: "DECISION" as const, slug: decision.slug, ba_number: decision.ba_number, held_qty: toQty(decision.held_qty), ba_file_count: decision._count.attachments }] : []),
+    ];
+}
+
+const isCountHeld = (lot: LotRow): boolean => lot.counted_at === null && lot.hold_qty.gt(0) && lot.counts[0]?.outcome === "HOLD";
+
+/** The same conditions as `waitingLots`. Null for a lot that left the list between the two reads. */
+function lotListStatus(lot: LotRow): ResponseQCPenyerahanLotDTO["status"] | null {
+    if (lot.quality_status === "HOLD" || isCountHeld(lot)) return "WAITING";
+    if (lot.quality_status === "RELEASE" && freeOf(lot, "GOOD").gt(0)) return "RELEASE";
+    return lot.counted_at !== null && lot.hold_qty.gt(0) && lot.decisions[0]?.result === "RELEASED" ? "WAITING" : null;
+}
+
+function toLotRow(lot: LotRow, status: ResponseQCPenyerahanLotDTO["status"]): ResponseQCPenyerahanLotDTO {
     const destination = handoverDestinationOf(lot);
     const pairedFg = lot.incoming_item.po_item.rm.paired_fg;
-    const [hold] = lot.decisions;
     return {
         slug: lot.slug,
         lot_code: lot.lot_code,
@@ -99,15 +124,13 @@ function toLotRow(lot: LotRow): ResponseQCPenyerahanLotDTO {
         rm: rmReference(lot.incoming_item),
         fg: destination?.kind === "FG" && pairedFg && pairedFg.deleted_at === null ? { code: pairedFg.code, name: pairedFg.name } : null,
         destination_warehouse: destination && warehouseReference(destination),
-        quality_status: isHeld ? "HOLD" : "RELEASE",
+        status,
         accepted_qty: toQty(lot.accepted_qty),
         reject_qty: toQty(lot.reject_qty),
         issued_qty: toQty(lot.issued_permanent_qty.plus(lot.loan_outstanding_qty)),
         handed_over_qty: toQty(lot.handed_over_qty),
-        available_qty: isHeld ? 0 : toQty(freeOf(lot, "GOOD")),
-        hold: isHeld && hold?.ba_number && hold.held_qty
-            ? { decision_slug: hold.slug, ba_number: hold.ba_number, held_qty: toQty(hold.held_qty), ba_file_count: hold._count.attachments }
-            : null,
+        available_qty: status === "WAITING" ? 0 : toQty(freeOf(lot, "GOOD")),
+        holds: openHolds(lot),
     };
 }
 
@@ -121,19 +144,27 @@ function categoryCondition(actor: QCActor): Prisma.Sql | null {
     return conditions.length === 0 ? Prisma.sql`FALSE` : Prisma.sql`(${Prisma.join(conditions, " OR ")})`;
 }
 
-/**
- * The FROM and WHERE of the lot list. The first two conditions are the ones of the partial index `qc_lots_handover_list_idx`, so
- * the scan reads only the lots that wait in Gudang QC now.
- */
+/** The newest check of a lot that no correction took back. */
+const newestCheck = (column: Prisma.Sql, table: Prisma.Sql, correctionKey: Prisma.Sql) => Prisma.sql`(
+    SELECT checked.${column}::text FROM ${table} checked
+    WHERE checked.lot_id = lot.id AND NOT EXISTS (SELECT 1 FROM qc_incoming_corrections correction WHERE correction.${correctionKey} = checked.id)
+    ORDER BY checked.created_at DESC, checked.id DESC LIMIT 1)`;
+
+/** GOOD that a draft of the old handover reserves never leaves, so a lot with only that has nothing to hand over. */
+const RELEASED_LOT = Prisma.sql`(lot.quality_status IS NOT DISTINCT FROM 'RELEASE' AND lot.good_qty > lot.allocated_good_qty)`;
+/** final-decision BR36: a HOLD of either check, or both checks released and no final decision yet. */
+const WAITING_LOT = Prisma.sql`(lot.quality_status IS NOT DISTINCT FROM 'HOLD' OR (lot.hold_qty > 0 AND NOT ${RELEASED_LOT} AND CASE WHEN lot.counted_at IS NULL
+    THEN ${newestCheck(Prisma.sql`outcome`, Prisma.sql`qc_counts`, Prisma.sql`count_id`)} = 'HOLD'
+    ELSE ${newestCheck(Prisma.sql`result`, Prisma.sql`qc_decisions`, Prisma.sql`decision_id`)} = 'RELEASED' END))`;
+const LISTED_LOT = { WAITING: WAITING_LOT, RELEASE: RELEASED_LOT } satisfies Record<ResponseQCPenyerahanLotDTO["status"], Prisma.Sql>;
+
+/** The FROM and WHERE of the lot list: the lots that wait in Gudang QC now. */
 function waitingLots(query: QueryQCPenyerahanLotDTO, actor: QCActor): Prisma.Sql {
     const category = categoryCondition(actor);
     const pattern = query.search ? `%${escapeLike(query.search)}%` : null;
     const conditions = [
         Prisma.sql`lot.stock_place = 'QC_WAREHOUSE'`,
-        Prisma.sql`(lot.quality_status = 'HOLD' OR (lot.quality_status = 'RELEASE' AND lot.good_qty > 0))`,
-        // GOOD that a draft of the old handover reserves never leaves, so a lot with only that has nothing to hand over.
-        Prisma.sql`(lot.quality_status = 'HOLD' OR lot.good_qty > lot.allocated_good_qty)`,
-        ...(query.status ? [Prisma.sql`lot.quality_status = ${query.status}::"QCLotQualityStatus"`] : []),
+        query.status ? LISTED_LOT[query.status] : Prisma.sql`(${WAITING_LOT} OR ${RELEASED_LOT})`,
         ...(query.lots ? [Prisma.sql`lot.slug IN (${Prisma.join(query.lots.split(","))})`] : []),
         ...(category ? [category] : []),
         ...(pattern === null ? [] : [Prisma.sql`(
@@ -150,18 +181,18 @@ function waitingLots(query: QueryQCPenyerahanLotDTO, actor: QCActor): Prisma.Sql
         WHERE ${Prisma.join(conditions, " AND ")}`;
 }
 
-/** Lots on HOLD, and RELEASE lots with Dapat diserahkan above 0. The lot with the newest decision is first (data.md → Reads). */
+/** Lots that wait for the release decision, and RELEASE lots with Dapat diserahkan above 0. The lot with the newest decision is first (data.md → Reads). */
 export const listLots = async (query: QueryQCPenyerahanLotDTO, actor: QCActor): Promise<PaginatedResponse<ResponseQCPenyerahanLotDTO, QueryQCPenyerahanLotDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
     const lots = waitingLots(query, actor);
     const [page, [count]] = await Promise.all([
         prisma.$queryRaw<Array<{ id: string }>>`
             SELECT lot.id::text AS id ${lots}
-            ORDER BY (
+            ORDER BY COALESCE((
                 SELECT MAX(decision.created_at) FROM qc_decisions decision
                 WHERE decision.lot_id = lot.id
                   AND NOT EXISTS (SELECT 1 FROM qc_incoming_corrections correction WHERE correction.decision_id = decision.id)
-            ) DESC NULLS LAST, lot.id
+            ), (SELECT MAX(counted.created_at) FROM qc_counts counted WHERE counted.lot_id = lot.id)) DESC NULLS LAST, lot.id
             OFFSET ${skip} LIMIT ${take}`,
         prisma.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total ${lots}`,
     ]);
@@ -171,7 +202,8 @@ export const listLots = async (query: QueryQCPenyerahanLotDTO, actor: QCActor): 
         // A lot that left the list between the two reads can have another status; it is not shown.
         items: page.flatMap(({ id }) => {
             const row = byId.get(id);
-            return row && (row.quality_status === "HOLD" || row.quality_status === "RELEASE") ? [toLotRow(row)] : [];
+            const status = row ? lotListStatus(row) : null;
+            return row && status ? [toLotRow(row, status)] : [];
         }),
         total: count!.total, page: query.page, take, query,
     };

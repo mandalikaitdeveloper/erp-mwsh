@@ -71,3 +71,13 @@ Each abuse case AB1–AB7 has an API test.
 - The dropped CHECK on the SJ number removes no row. The SJ is evidence for a claim, so its absence is a decision of the user (README → W5).
 - S03: the audit event names the attachments by slug and type, without file content.
 - Tests: `incoming.receive.test.ts`, `incoming.count.test.ts`, `incoming.routes.test.ts`, `qc-arrival-document.migration.test.ts`.
+
+## Delta: the release key (BR36)
+
+- S01: `POST /qc/incoming/:slug/final-decisions` needs `qc:incoming:release` instead of `qc:incoming:decide`.
+- S01: the service asserts the same key for `REJECT_LOT`, for `RELEASED` on a held lot without a new sample, and for a count Release with the quantity of the open HOLD.
+- S14: the release is a separate key, so QC staff who check a lot cannot release it. One account can still hold both keys.
+- Accepted: staff can end a Hold with a new check. That check posts no GOOD, because the final decision needs the key.
+- S05: `GET /qc/penyerahan/lots` still leaves out the PO categories that the account cannot read. The new status reads only the newest count and check of each lot.
+- Deploy: no role gets the key from a migration. Until an administrator grants it, only a system account can release a lot.
+- Tests: `incoming.final-decision.test.ts`, `incoming.decision-hold.test.ts`, `incoming.count-outcome.test.ts`, `penyerahan.list.test.ts`.

@@ -155,6 +155,8 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
     checkDecisionPhotos(item.defects ?? [], data.photos ?? []);
     // BR12, AB1: an item that names its version needs the choose key. The key check runs before any read or write.
     if (item.sampling_standard_slug !== undefined) assertPermission(actor, PERMISSIONS.qc.incomingSamplingChoose);
+    // final-decision BR36: the rejection of the whole lot is a final decision.
+    if (item.result === "REJECT_LOT") assertPermission(actor, PERMISSIONS.qc.incomingRelease);
     const identity = await findIncomingIdentity(prisma, slug);
     await assertDecisionCategory(identity.po_id, actor);
     const photos = await readDecisionPhotos(data.photos ?? []);
@@ -198,6 +200,8 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     // BR34: a check of a held lot that names its plan takes a new sample, so it replaces the HOLD. Without a plan it follows the HOLD.
     const restarted = item.sampling_plan_key !== undefined && item.result !== "REJECT_LOT" ? historyBeforeRecheck(loaded) : undefined;
     assertCheckAllowed(lot, loaded, item.result, restarted !== undefined);
+    // BR36: without a new sample the Release overrules the HOLD, so it needs the release key. A new check only ends the check.
+    if (item.result === "RELEASED" && !restarted && loaded.decisions.at(-1)?.result === "HOLD") assertPermission(actor, PERMISSIONS.qc.incomingRelease);
     const history = restarted ?? loaded;
     const { active, row: plan } = await planDecision(tx, lot, history, item);
     const decisionLot = toDecisionLot(lot, history, plan);

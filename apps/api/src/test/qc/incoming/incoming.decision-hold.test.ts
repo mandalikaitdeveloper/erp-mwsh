@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
@@ -10,7 +11,7 @@ import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.j
 import { defectItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, issuePaths, finalRequestOf, finish, requestOf, seedSampledLot, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
-import { balanceOf, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { balanceOf, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupPlanIncoming, decisionStateOf } from "./incoming.sampling-plan.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 
@@ -117,6 +118,19 @@ describe("end a HOLD", () => {
         const accepted = await seedSampledLot(observer);
         await save(accepted, { result: "HOLD", defects: [defectItem(2)], deviation_reason: "Tunggu supplier" });
         expect(await issuePaths(save(accepted, {}))).toEqual([["decision_items", 0, "deviation_reason"]]);
+    });
+
+    test("BR36: without qc:incoming:release a held lot is neither released nor rejected; a new check is open to QC staff", async () => {
+        const { lot } = await seedHeldLot(0);
+        const staff = staffActor([PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
+        const before = await decisionStateOf(lot);
+        for (const entry of [RELEASE, { result: "REJECT_LOT" } as const]) {
+            await expect(incomingService.recordDecisions(lot.slug, await requestOf(lot, entry), staff)).rejects.toMatchObject({ statusCode: 403 });
+        }
+        expect(await decisionStateOf(lot)).toEqual(before);
+        const { plan_key } = (await incomingService.detail(lot.slug, SYSTEM_ACTOR)).items![0]!.lots[0]!.sampling_plan!;
+        await incomingService.recordDecisions(lot.slug, await requestOf(lot, { defects: [defectItem(2, "Tutup bocor")], sampling_plan_key: plan_key }), staff);
+        expect(await newestOf(lot)).toMatchObject({ result: "RELEASED", posting_group_id: null });
     });
 
     test("AC13: the rejection of the lot is its final decision, without a signed BA", async () => {

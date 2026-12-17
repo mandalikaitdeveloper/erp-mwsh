@@ -18,6 +18,7 @@ import { PURCHASE_ORDER_PERMISSIONS } from "../../../purchase/internal/purchase-
 import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     assertFgWholeQuantities,
+    assertPermission,
     assertCountCorrectable,
     downstreamExists,
     hasDownstream,
@@ -111,9 +112,9 @@ const outcomeOf = (item: CountItemInput): QCCountOutcome => item.outcome ?? "REL
 
 /**
  * final-decision BR5, BR35: at most 3 Cek ulang per lot, and a Release with the quantity of an open HOLD needs its reason. Returns that
- * reason. The caller holds the lock of the lot, so a parallel check that committed first counts (I5).
+ * reason and the release key (BR36). The caller holds the lock of the lot, so a parallel check that committed first counts (I5).
  */
-async function checkOutcome(tx: QCClient, item: CountItemInput, lot: LockedLot, countedQty: number): Promise<string | null> {
+async function checkOutcome(tx: QCClient, item: CountItemInput, lot: LockedLot, countedQty: number, actor: QCActor): Promise<string | null> {
     const outcome = outcomeOf(item);
     const checks = await tx.qCCount.findMany({
         where: { lot_id: lot.id, corrections: { none: {} } },
@@ -123,6 +124,7 @@ async function checkOutcome(tx: QCClient, item: CountItemInput, lot: LockedLot, 
     if (outcome === "RECHECK" && rechecksLeft(checks.map((check) => ({ result: check.outcome, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
     const newest = checks.at(-1);
     if (outcome !== "RELEASED" || newest?.outcome !== "HOLD" || toQty(newest.actual_qty) !== countedQty) return null;
+    assertPermission(actor, PERMISSIONS.qc.incomingRelease);
     const reason = item.release_reason?.trim();
     if (!reason) throw new ValidationError(RELEASE_REASON_REQUIRED, [{ path: ["count_items", 0, "release_reason"], message: RELEASE_REASON_REQUIRED }]);
     return reason;
@@ -205,7 +207,7 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
     const result = await resolveCount(tx, item, lot);
     const { summary } = result;
     const outcome = outcomeOf(item);
-    const reason = await checkOutcome(tx, item, lot, summary.counted_qty);
+    const reason = await checkOutcome(tx, item, lot, summary.counted_qty, actor);
     assertFgWholeQuantities(destinationKind(lot), [summary.counted_qty]);
     if (outcome !== "RELEASED") return postCheck(context, item, lot, result, outcome);
     const actual = new Prisma.Decimal(summary.counted_qty);

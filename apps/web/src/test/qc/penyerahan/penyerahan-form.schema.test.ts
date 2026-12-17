@@ -26,7 +26,7 @@ describe("handOverFormSchema (BR15, BR17)", () => {
 
   it("refuses a lot that has nothing left, or that is on HOLD by now", () => {
     expect(problem({ ...lot!, available_qty: 0 }, "1")).toEqual([["lines.0.qty", "Tidak ada sisa lot LOT-0012. Keluarkan lot ini."]]);
-    expect(problem({ ...lot!, quality_status: "HOLD" }, "1")).toEqual([["lines.0.qty", "Tidak ada sisa lot LOT-0012. Keluarkan lot ini."]]);
+    expect(problem({ ...lot!, status: "WAITING" }, "1")).toEqual([["lines.0.qty", "Tidak ada sisa lot LOT-0012. Keluarkan lot ini."]]);
   });
 });
 
@@ -48,9 +48,9 @@ it("a fresh read moves an untouched quantity, and a typed one stays", () => {
 
 describe("checkSelection (AC13, AC15)", () => {
   const [held] = rowsOf(wireHoldLot());
-  it("leaves out a lot on HOLD and says so", () => {
-    expect(checkSelection([lot!, held!])).toEqual({ lots: [lot], message: "1 lot HOLD tidak ikut." });
-    expect(checkSelection([held!])).toEqual({ lots: [], message: "1 lot HOLD tidak ikut." });
+  it("leaves out a lot that waits for its release and says so", () => {
+    expect(checkSelection([lot!, held!])).toEqual({ lots: [lot], message: "1 lot yang menunggu keputusan rilis tidak ikut." });
+    expect(checkSelection([held!])).toEqual({ lots: [], message: "1 lot yang menunggu keputusan rilis tidak ikut." });
     expect(checkSelection([lot!])).toEqual({ lots: [lot], message: null });
   });
   it("refuses lots of two warehouses, a lot without one, and more than 50 lots", () => {

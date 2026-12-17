@@ -77,7 +77,7 @@ export function DecisionPlanCard({ plan, context, isDefault, changed, loading, c
 const CHECK_HINT: Record<DecisionFormValues["result"], string> = {
   "": "Ada issue. Pilih kelanjutan lot ini.",
   RECHECK: "Pemeriksaan ini tersimpan di riwayat, lalu lot diperiksa lagi.",
-  RELEASED: "Cek kualitas selesai. Keputusan Akhir terbuka sesudah cek kuantitas juga selesai.",
+  RELEASED: "Cek kualitas selesai. Sesudah kedua cek selesai, lot menunggu keputusan rilis Kepala QC.",
   HOLD: "Cek selesai dan lot ditahan di Gudang QC. Berita Acara bisa langsung diunduh.",
   REJECT_LOT: "",
 };

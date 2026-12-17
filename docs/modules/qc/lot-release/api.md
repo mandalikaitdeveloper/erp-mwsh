@@ -20,7 +20,7 @@ Each request also needs the PO category `read` key of each lot. A list leaves ou
 
 | Method | Path | Purpose | Permission | Success | Errors |
 |---|---|---|---|---|---|
-| GET | `/api/app/qc/penyerahan/lots` | Lots on HOLD and RELEASE lots with Dapat diserahkan above 0 (BR13) | `qc:penyerahan:read` | 200 | 401, 403, 422 |
+| GET | `/api/app/qc/penyerahan/lots` | Lots that wait for the release decision (a HOLD of either check, or both checks released) and RELEASE lots with Dapat diserahkan above 0 (BR13) | `qc:penyerahan:read` | 200 | 401, 403, 422 |
 | GET | `/api/app/qc/penyerahan` | Documents (BR18) | `qc:penyerahan:read` | 200 | 401, 403, 422 |
 | GET | `/api/app/qc/penyerahan/:slug` | Detail and print data | `qc:penyerahan:read` + PO category `read` keys | 200 | 401, 403, 404 |
 | POST | `/api/app/qc/penyerahan` | Hands over one or more lots to their warehouse (BR12, BR14–BR17) | `qc:penyerahan:submit` + PO category `read` keys | 201, 200 on a replay | 400, 401, 403, 404, 409, 422 |
@@ -40,7 +40,7 @@ of the physical boxes of the last count (BR11). The Laporan Kualitas and the Lab
 
 ## Requests
 
-- The lot list takes `search`, `status` (`HOLD` or `RELEASE`), `lots`, `page`, and `take`. `lots` holds 1–40 lot slugs with commas, for
+- The lot list takes `search`, `status` (`WAITING` or `RELEASE`), `lots`, `page`, and `take`. `lots` holds 1–40 lot slugs with commas, for
   one fresh read of the lots of a hand over. The document list takes `search`, `status`
   (`RECEIVED` or `REVERSED`), `page`, and `take`. The order is fixed: newest first.
 - A hand over has 1–50 lines. Each line holds the lot, its version, and the quantity. A lot is in one line only.

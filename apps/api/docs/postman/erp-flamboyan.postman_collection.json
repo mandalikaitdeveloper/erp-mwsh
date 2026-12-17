@@ -19977,7 +19977,7 @@
                     "final-decisions"
                   ]
                 },
-                "description": "Keputusan Akhir of a lot that Cek Kuantitas and Cek Kualitas both released (final-decision BR15 to BR20, BR28). samples[] (at most 10) are the pcs for QC (SAMPLING), Prodev (PRODEV), or OTHER, and each one makes a Goods Issue that does not come back. The server computes Good, Reject, and the totals, posts GOOD and REJECT, and makes one Penyerahan of Total Good to destination_warehouse_slug (optional; without it, the stored destination of the lot), all or nothing. A total in the body answers 422. Requires qc:incoming:decide and the category read key; with samples also qc:issue:write. 201 new, 200 replay; 400 QC_STATE_INVALID (no count, or no release from Cek Kualitas), WAREHOUSE_STOCK_ROLE_INVALID; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (samples above Good), WAREHOUSE_STOCK_ROLE_INVALID or QC_DESTINATION_NOT_ALLOWED (the chosen warehouse).",
+                "description": "Keputusan Akhir of a lot that Cek Kuantitas and Cek Kualitas both released (final-decision BR15 to BR20, BR28). samples[] (at most 10) are the pcs for QC (SAMPLING), Prodev (PRODEV), or OTHER, and each one makes a Goods Issue that does not come back. The server computes Good, Reject, and the totals, posts GOOD and REJECT, and makes one Penyerahan of Total Good to destination_warehouse_slug (optional; without it, the stored destination of the lot), all or nothing. A total in the body answers 422. Requires qc:incoming:release (Kepala QC, final-decision BR36) and the category read key; with samples also qc:issue:write. 201 new, 200 replay; 400 QC_STATE_INVALID (no count, or no release from Cek Kualitas), WAREHOUSE_STOCK_ROLE_INVALID; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (samples above Good), WAREHOUSE_STOCK_ROLE_INVALID or QC_DESTINATION_NOT_ALLOWED (the chosen warehouse).",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"lot_slug\": \"{{qc_lot_slug}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"samples\": [{ \"purpose\": \"SAMPLING\", \"recipient_name\": \"QC\", \"purpose_detail\": \"Uji segel\", \"qty\": 1 }],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -20772,7 +20772,7 @@
                     }
                   ]
                 },
-                "description": "Lots on HOLD, and RELEASE lots with Dapat diserahkan above 0 (lot-release BR13). Requires qc:penyerahan:read; lots of a category without its read key are left out. Query: search, status (HOLD or RELEASE), lots (1-40 lot slugs with a comma between them), page, take. 200; 401; 403; 422."
+                "description": "Lots that wait for the release decision (status WAITING: a HOLD of either check in holds[], or both checks released), and RELEASE lots with Dapat diserahkan above 0 (lot-release BR13, final-decision BR36). Requires qc:penyerahan:read; lots of a category without its read key are left out. Query: search, status (WAITING or RELEASE), lots (1-40 lot slugs with a comma between them), page, take. 200; 401; 403; 422."
               },
               "event": [
                 {
@@ -20781,7 +20781,7 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
-                      "const lot = pm.response.json().data.items.find((row) => row.quality_status === \"RELEASE\");",
+                      "const lot = pm.response.json().data.items.find((row) => row.status === \"RELEASE\");",
                       "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }"
                     ]
                   }

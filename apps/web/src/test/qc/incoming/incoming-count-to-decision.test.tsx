@@ -65,7 +65,7 @@ afterEach(() => { stops.splice(0).forEach((stop) => stop()); });
 
 describe("After Cek Kuantitas (final-decision BR28, AC38)", () => {
   it("AC38 opens Keputusan Akhir when the quality check of the lot is done", async () => {
-    const { read, count } = await openCount([...COUNT_KEYS, "qc:incoming:decide"], beforeChecked);
+    const { read, count } = await openCount([...COUNT_KEYS, "qc:incoming:decide", "qc:incoming:release"], beforeChecked);
     enterCount();
     read.mockResolvedValue(afterChecked);
     click("Simpan");

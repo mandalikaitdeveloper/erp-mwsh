@@ -6,7 +6,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useActionReportPrint } from "../use.penyerahan";
 
-/** "Laporan": the results of both checks of a lot, also while it is on HOLD (BR14). */
+/** "Laporan": the results of both checks of a lot, also before its release (BR14). */
 export function LotReportsMenu({ row }: { row: ResponseQCPenyerahanLotDTO }) {
   const { has } = usePermissions();
   const { printReport, isPending } = useActionReportPrint();

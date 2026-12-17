@@ -6,15 +6,16 @@ import { SelectFilter } from "@/components/ui/form/select";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCFilterBar } from "../../components/qc-filter-bar";
-import { LOT_QUALITY_STATUS } from "../../components/qc-labels";
+import { PENYERAHAN_LOT_STATUS } from "../../components/qc-labels";
 import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
 import { checkSelection } from "../penyerahan-form.schema";
 import type { ReadySearch } from "../penyerahan-search";
 import { usePenyerahanLots } from "../use.penyerahan";
-import { HoldBaActions } from "./hold-ba-actions";
 import { LotReportsMenu } from "./lot-reports-menu";
 import { ListPanel } from "./list-panel";
+import { HOLD_CHECK } from "../penyerahan-hold";
+import { WaitingActions } from "./waiting-actions";
 import { LotCode, PenyerahanList, type RowField, type RowSelection } from "./penyerahan-fields";
 
 type Row = ResponseQCPenyerahanLotDTO;
@@ -23,8 +24,8 @@ const NO_ROWS: Row[] = [];
 const PINNING = { left: ["lot"], right: ["available", "actions"] };
 
 const amount = (value: number, uom: string | null) => <QCQty value={value} uom={uom} className="text-sm" />;
-// A HOLD has no result yet. A quantity of an earlier decision still shows.
-const result = (row: Row, value: number) => (row.quality_status === "HOLD" && value === 0 ? "–" : amount(value, row.rm.uom));
+// A lot that waits for its release has no result yet. A quantity of an earlier decision still shows.
+const result = (row: Row, value: number) => (row.status === "WAITING" && value === 0 ? "–" : amount(value, row.rm.uom));
 
 const FIELDS: RowField<Row>[] = [
   {
@@ -52,13 +53,16 @@ const FIELDS: RowField<Row>[] = [
     header: "Status",
     cell: (row) => (
       <div className="flex flex-col gap-1">
-        <QCStatusBadge {...LOT_QUALITY_STATUS[row.quality_status]} />
-        {row.hold && <span className="text-xs text-muted-foreground">{row.hold.ba_number} · {qty(row.hold.held_qty, row.rm.uom)}</span>}
+        <QCStatusBadge {...PENYERAHAN_LOT_STATUS[row.status]} />
+        {row.holds.map((hold) => (
+          <span key={hold.slug} className="text-xs text-muted-foreground">Hold {HOLD_CHECK[hold.owner].toLowerCase()} · {hold.ba_number} · {qty(hold.held_qty, row.rm.uom)}</span>
+        ))}
+        {row.status === "WAITING" && row.holds.length === 0 && <span className="text-xs text-muted-foreground">Cek kuantitas dan kualitas selesai</span>}
       </div>
     ),
   },
   { id: "warehouse", header: "Gudang tujuan", cell: (row) => <span className="text-sm">{row.destination_warehouse?.name ?? "Belum ada"}</span> },
-  { id: "accepted", header: "Hasil hitung", numeric: true, cell: (row) => amount(row.accepted_qty, row.rm.uom) },
+  { id: "accepted", header: "Hasil hitung", numeric: true, cell: (row) => (row.holds.some(({ owner }) => owner === "COUNT") ? "–" : amount(row.accepted_qty, row.rm.uom)) },
   { id: "reject", header: "Issue", numeric: true, cell: (row) => result(row, row.reject_qty) },
   { id: "issued", header: "Sampel & pengeluaran", numeric: true, cell: (row) => result(row, row.issued_qty) },
   { id: "handed_over", header: "Sudah diserahkan", numeric: true, cell: (row) => result(row, row.handed_over_qty) },
@@ -66,13 +70,13 @@ const FIELDS: RowField<Row>[] = [
     id: "available",
     header: "Dapat diserahkan",
     numeric: true,
-    cell: (row) => (row.quality_status === "HOLD" ? "–" : <QCQty value={row.available_qty} uom={row.rm.uom} className="text-sm font-bold text-success" />),
+    cell: (row) => (row.status === "WAITING" ? "–" : <QCQty value={row.available_qty} uom={row.rm.uom} className="text-sm font-bold text-success" />),
   },
 ];
 
 type ReadyTabProps = { search: ReadySearch; onChange: (search: ReadySearch) => void; onHandOver: (lots: Row[]) => void };
 
-/** Tab "Siap Diserahkan": HOLD and RELEASE lots in one list, the newest decision first (D3). */
+/** Tab "Siap Diserahkan": the lots that wait for the release decision and the RELEASE lots in one list, the newest decision first (D3). */
 export function ReadyTab({ search, onChange, onHandOver }: ReadyTabProps) {
   const { tab: _tab, ...query } = search;
   const lots = usePenyerahanLots(query);
@@ -87,7 +91,7 @@ export function ReadyTab({ search, onChange, onHandOver }: ReadyTabProps) {
     id: "actions",
     header: "Aksi",
     wide: true,
-    cell: (row) => (row.quality_status === "HOLD" ? <HoldBaActions row={row} /> : (
+    cell: (row) => (row.status === "WAITING" ? <WaitingActions row={row} /> : (
       <div className="flex flex-wrap gap-2">
         <LotReportsMenu row={row} />
         {canSubmit && row.destination_warehouse && (
@@ -106,8 +110,8 @@ export function ReadyTab({ search, onChange, onHandOver }: ReadyTabProps) {
     <>
       <QCFilterBar search={search.search ?? ""} searchLabel="Cari item, lot, atau PO" active={filtered}
         onSearch={(value) => onChange({ ...search, search: value, page: 1 })} onReset={() => onChange({ ...search, search: undefined, status: undefined, page: 1 })}>
-        <SelectFilter aria-label="Filter status" value={search.status ?? null} placeholder="Semua status" className="h-9 w-full bg-card text-xs md:w-44"
-          options={QCPenyerahanLotStatusSchema.options.map((value) => ({ value, label: LOT_QUALITY_STATUS[value].label }))}
+        <SelectFilter aria-label="Filter status" value={search.status ?? null} placeholder="Semua status" className="h-9 w-full bg-card text-xs md:w-56"
+          options={QCPenyerahanLotStatusSchema.options.map((value) => ({ value, label: PENYERAHAN_LOT_STATUS[value].label }))}
           onChange={(value) => onChange({ ...search, status: QCPenyerahanLotStatusSchema.safeParse(value).data, page: 1 })} onReset={() => onChange({ ...search, status: undefined, page: 1 })} />
       </QCFilterBar>
       <ListPanel noun="lot" selection={canSubmit ? {
@@ -121,7 +125,7 @@ export function ReadyTab({ search, onChange, onHandOver }: ReadyTabProps) {
         ),
       } : undefined}
         query={lots} failed="Gagal memuat daftar lot." onFirstPage={() => onChange({ ...search, page: 1 })}
-        empty={filtered ? { title: "Tidak ada lot yang cocok.", hint: "Ubah filter." } : { title: "Belum ada lot untuk diserahkan.", hint: "Lot muncul di sini setelah keputusan akhir disimpan, bila belum punya gudang tujuan." }}>
+        empty={filtered ? { title: "Tidak ada lot yang cocok.", hint: "Ubah filter." } : { title: "Belum ada lot untuk diserahkan.", hint: "Lot muncul di sini saat di-hold atau setelah kedua cek selesai." }}>
         <PenyerahanList tableId="qc-penyerahan-lots" pinning={PINNING} label="Lot" fields={fields} selection={selection} rows={rows} getRowId={(row) => row.slug} page={search.page} take={search.take}
           total={lots.data?.total ?? 0} onPage={(page) => onChange({ ...search, page })} onTake={(take) => onChange({ ...search, take, page: 1 })} />
       </ListPanel>

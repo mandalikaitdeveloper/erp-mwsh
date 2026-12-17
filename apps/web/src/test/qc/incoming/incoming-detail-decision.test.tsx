@@ -16,6 +16,7 @@ import * as decisionService from "@/features/qc/incoming/incoming-decision.servi
 import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import * as standardService from "@/features/qc/sampling-standard/sampling-standard.service";
 import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
+import type { IncomingWorkSearch } from "@/features/qc/incoming/incoming-work-search";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
 import { plainLot, wireIncoming } from "../qc.fixtures";
@@ -56,17 +57,31 @@ function detail(hold = 150, lot = "LOT-PRIVATE") {
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const stops: Array<() => void> = [];
-function page(store = signInWith(grants), frame = () => {}, data = detail()) {
+function page(store = signInWith(grants), frame = () => {}, data = detail(), work?: IncomingWorkSearch) {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const read = vi.spyOn(service, "detail").mockResolvedValue(data);
   const write = vi.spyOn(decisionService, "decide").mockResolvedValue(detail(0));
   stops.push(watchIncomingScope(client, store), () => client.clear());
   render(<Provider store={store}><QueryClientProvider client={client}><Profiler id="incoming" onRender={frame}>
-    <IncomingDetailPage slug="inc-1" />
+    <IncomingDetailPage slug="inc-1" work={work} />
   </Profiler></QueryClientProvider></Provider>);
   return { store, read, write, client };
 }
+describe("the release decision (final-decision BR36)", () => {
+  const released = () => incomingWith([wireLot("lot-0012", { decisions: [wireDecision("qcd-1", { result: "RELEASED", good_qty: 0, reject_qty: 0 })] })]);
+  const work = { lot: "lot-0012", step: "final" } as const;
+  it("Putuskan of Penyerahan opens Keputusan Akhir of its lot for a holder of the release key", async () => {
+    page(signInWith([...grants, "qc:incoming:release"]), undefined, released(), work);
+    expect(await screen.findByRole("dialog", { name: "Keputusan Akhir" })).toBeTruthy();
+  });
+  it("without the key the lot waits, and nothing opens", async () => {
+    page(signInWith(grants), undefined, released(), work);
+    expect(await screen.findByText("Menunggu keputusan rilis Kepala QC")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Keputusan Akhir" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
 async function decide(save = "Simpan") {
   fireEvent.click((await screen.findAllByRole("button", { name: "Cek Kualitas" }))[0]!);
   fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });

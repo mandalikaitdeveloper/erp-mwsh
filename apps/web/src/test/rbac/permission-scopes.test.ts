@@ -95,7 +95,7 @@ describe("permission scope hierarchy", () => {
             "qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish", "qc:incoming:sampling-choose",
         ]));
         expect(qcItems.map((item) => item.key)).not.toContain("qc:sampling-standard:manage");
-        expect(qcItems).toHaveLength(19);
+        expect(qcItems).toHaveLength(20);
         const scopes = getPermissionScopes(qcItems);
         expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-penyerahan", "qc-sampling-standard"]);
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);

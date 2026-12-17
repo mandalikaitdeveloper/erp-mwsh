@@ -16,6 +16,8 @@ import { WithBaUpload } from "./ba-upload.render";
 
 // "Cek Kualitas" and "Keputusan Akhir" with the page state around them. Each test file mocks the decision service, the photo copy, and the router.
 export const DECIDE_GRANTS = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
+/** Kepala QC: releases a lot and decides a held one (final-decision BR36). */
+export const RELEASE_GRANTS = [...DECIDE_GRANTS, "qc:incoming:release"];
 const reload = vi.fn(async () => true);
 
 type PageProps = { view: DecisionView; incoming: ResponseQCIncomingDTO; open: boolean; onOpenChange: (open: boolean) => void; onFinal: () => void };
@@ -44,9 +46,9 @@ function openView(view: DecisionView, incoming: ResponseQCIncomingDTO, grants: s
   const { rerender, unmount } = render(ui(incoming, true), { wrapper });
   return { client, onOpenChange, onFinal, unmount, update: (next: ResponseQCIncomingDTO, open = true) => rerender(ui(next, open)) };
 }
-export const openDecision = (incoming: ResponseQCIncomingDTO, grants = DECIDE_GRANTS) => openView("QUALITY", incoming, grants);
+export const openDecision = (incoming: ResponseQCIncomingDTO, grants = RELEASE_GRANTS) => openView("QUALITY", incoming, grants);
 /** "Keputusan Akhir". A sample is a Goods Issue, so it needs the key of that screen too. */
-export const openFinal = (incoming: ResponseQCIncomingDTO, grants = [...DECIDE_GRANTS, "qc:issue:write"]) => openView("FINAL", incoming, grants);
+export const openFinal = (incoming: ResponseQCIncomingDTO, grants = [...RELEASE_GRANTS, "qc:issue:write"]) => openView("FINAL", incoming, grants);
 
 export const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 export const field = (name: string | RegExp, scope = within(document.body)) => scope.getByRole<HTMLInputElement>("textbox", { name });

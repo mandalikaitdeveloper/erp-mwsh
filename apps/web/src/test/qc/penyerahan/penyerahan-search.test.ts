@@ -9,8 +9,8 @@ describe("parsePenyerahanSearch", () => {
   });
 
   it("keeps the status of its own tab only", () => {
-    expect(parsePenyerahanSearch({ tab: "ready", status: "HOLD", page: "2" })).toEqual({ tab: "ready", status: "HOLD", page: 2, take: 25 });
-    expect(parsePenyerahanSearch({ tab: "history", status: "HOLD", search: "QCH" })).toEqual({ tab: "history", search: "QCH", page: 1, take: 25 });
+    expect(parsePenyerahanSearch({ tab: "ready", status: "WAITING", page: "2" })).toEqual({ tab: "ready", status: "WAITING", page: 2, take: 25 });
+    expect(parsePenyerahanSearch({ tab: "history", status: "WAITING", search: "QCH" })).toEqual({ tab: "history", search: "QCH", page: 1, take: 25 });
     expect(parsePenyerahanSearch({ tab: "history", status: "REVERSED" })).toMatchObject({ status: "REVERSED" });
     // A REJECT lot never joins the list (BR13).
     expect(parsePenyerahanSearch({ status: "REJECT" })).not.toHaveProperty("status");

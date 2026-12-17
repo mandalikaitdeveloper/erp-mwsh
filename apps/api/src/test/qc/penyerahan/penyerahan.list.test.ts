@@ -31,7 +31,7 @@ const decidedAt = (lot: WaitingLot, time: string) => prisma.$executeRaw`
     UPDATE qc_decisions SET created_at = ${new Date(time)} WHERE lot_id = ${lot.lotId}::uuid`;
 
 describe("Siap Diserahkan", () => {
-    test("AC12: a HOLD lot and a RELEASE lot with GOOD left are listed; a REJECT lot and an undecided lot are not", async () => {
+    test("AC12: a held lot and a RELEASE lot with GOOD left are listed; a REJECT lot and an undecided lot are not", async () => {
         const held = await seedHeldLot({ qty: 50 });
         const released = await seedWaitingLot({ qty: 1000, good: 997, reject: 3 });
         await seedWaitingLot({ qty: 20, reject: 20 });
@@ -43,7 +43,7 @@ describe("Siap Diserahkan", () => {
         const all = await lotsOf();
         expect(ResponseQCPenyerahanLotListSchema.parse(all).total).toBe(2);
         expect(all.items.map((row) => row.lot_code).sort()).toEqual([held.code, released.code].sort());
-        expect(await codesOf({ status: "HOLD" })).toEqual([held.code]);
+        expect(await codesOf({ status: "WAITING" })).toEqual([held.code]);
         expect(await codesOf({ status: "RELEASE" })).toEqual([released.code]);
     });
 
@@ -73,7 +73,7 @@ describe("Siap Diserahkan", () => {
         await issueFrom(lot, 15);
         await issueFrom(lot, 10, { loan: true });
         expect((await lotsOf()).items[0]).toMatchObject({
-            lot_code: lot.code, quality_status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 25, handed_over_qty: 0, available_qty: 972, hold: null, fg: null,
+            lot_code: lot.code, status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 25, handed_over_qty: 0, available_qty: 972, holds: [], fg: null,
             destination_warehouse: { slug: lot.destination.slug, name: lot.destination.name, kind: "RM" },
         });
         await issueFrom(lot, 972);
@@ -93,7 +93,7 @@ describe("Siap Diserahkan", () => {
         const { ba_number } = await prisma.qCDecision.findUniqueOrThrow({ where: { id: hold.id } });
         const { version } = await lotState(lot.lotSlug);
         expect((await lotsOf()).items).toMatchObject([{
-            quality_status: "HOLD", version, available_qty: 0, hold: { decision_slug: hold.slug, ba_number: ba_number!, held_qty: 50, ba_file_count: 1 },
+            status: "WAITING", version, available_qty: 0, holds: [{ owner: "DECISION", slug: hold.slug, ba_number: ba_number!, held_qty: 50, ba_file_count: 1 }],
         }]);
     });
 

@@ -27,7 +27,7 @@ export const staffActor = (perms: string[], id = TEST_STAFF_ID, email = "qc-staf
 
 export const QC_INCOMING_KEYS = [
     PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.incomingReceive,
-    PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingCorrect,
+    PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingRelease, PERMISSIONS.qc.incomingCorrect,
     PERMISSIONS.qc.incomingCancel,
 ];
 export const LOCAL_PURCHASE_KEYS = [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];

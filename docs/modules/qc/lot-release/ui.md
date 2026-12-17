@@ -43,7 +43,7 @@ flowchart LR
 |---|---|---|---|
 | D1 | `Penyerahan` is a list report with two tabs: "Siap Diserahkan" (lots) and "Riwayat" (documents). Paged (user 2026-12-16) | Two menu items: the same task and the same users | BR13, BR18, DS-F02 |
 | D2 | QC selects lots in the list, then enters the quantities in a dialog (user 2026-12-16). Each quantity starts with Dapat diserahkan | A page (DS-F04): more room, but one more page for a short task. Known deviation, as the count and the decision | BR15 |
-| D3 | HOLD and RELEASE are in one list, newest decision first. A HOLD row has its own actions, and no quantity to hand over | A tab per status: the user asked for one list with both | BR13, BR14 |
+| D3 | The lots that wait for the release decision and the RELEASE lots are in one list, newest decision first. A waiting row has its own actions, and no quantity to hand over | A tab per status: the user asked for one list with both | BR13, BR14 |
 | D4 | The user never picks the warehouse. The list shows it, and the dialog repeats it in its title | A select in the dialog: it can send goods to the wrong warehouse | BR16, AB5 |
 | D5 | After the save, the detail opens with "Cetak" | A print that opens by itself: the browser blocks it without a click | BR18 |
 | D6 | One label is one print page of 2,5 × 2,5 cm (user 2026-12-16) | An A4 sheet: the user has a label printer | BR10 |
@@ -75,21 +75,21 @@ Cari item, lot, atau PO | Status: Semua
 12 lot · 2 dipilih | Serahkan @primary | Muat Ulang | Kolom
 [ ] | Lot / Item | PO / Supplier | Status | Gudang tujuan | Hasil hitung | Reject | Sampel & pengeluaran | Sudah diserahkan | Dapat diserahkan | Aksi @table
 [x] | LOT-0012 BOX PARFUM | PO-0012 | RELEASE | Kandangan | 1.000 | 3 | 15 | 0 | 982 | ...
-[ ] | LOT-0013 TUTUP BOTOL | PO-0012 | HOLD | Kandangan | 500 | – | – | – | – | Laporan, Unduh BA, Unggah BA
+[ ] | LOT-0013 TUTUP BOTOL | PO-0012 | Menunggu keputusan rilis | Kandangan | 500 | – | – | – | – | Putuskan, Laporan, Unduh BA, Unggah BA
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | List | lot code, item, PO, supplier, status, warehouse, the quantities, BA number of a HOLD, and whether its BA is uploaded | `GET /api/app/qc/penyerahan/lots` | `qc:penyerahan:read` | AC12 |
-| Search, filter Status | item, lot, or PO number; HOLD or RELEASE | same, page 1 | same | AC12 |
-| Serahkan (primary, toolbar) | active when one or more selected lots are RELEASE | → Serahkan dialog. With a HOLD lot in the selection: "1 lot HOLD tidak ikut." With two warehouses: "Pilih lot dengan gudang tujuan yang sama." and no dialog | `qc:penyerahan:submit` | AC13, AC15 |
+| Search, filter Status | item, lot, or PO number; Menunggu keputusan rilis or RELEASE | same, page 1 | same | AC12 |
+| Serahkan (primary, toolbar) | active when one or more selected lots are RELEASE | → Serahkan dialog. With a waiting lot in the selection: "1 lot yang menunggu keputusan rilis tidak ikut." With two warehouses: "Pilih lot dengan gudang tujuan yang sama." and no dialog | `qc:penyerahan:submit` | AC13, AC15 |
 | Row, RELEASE | "Serahkan" | → Serahkan dialog with this lot | `qc:penyerahan:submit` | AC14 |
-| Row, HOLD | "Laporan" (also on a RELEASE row); "Unduh BA"; "Unggah BA", or "Lihat BA" after the upload | BA print; → Unggah BA dialog | `qc:incoming:read`; upload: `qc:incoming:decide` | AC13 |
+| Row, waiting | "Putuskan" → the open step in `/qc/incoming/$slug?lot=&step=` (`qc:incoming:release`), else "Menunggu Kepala QC"; a HOLD of both checks has one button and one BA per check; "Laporan" (also on a RELEASE row); "Unduh BA"; "Unggah BA", or "Lihat BA" after the upload | BA print; → Unggah BA dialog | `qc:incoming:read`; upload: `qc:incoming:decide` | AC13 |
 | Lot code | – | → `/qc/incoming/$slug` of the lot | `qc:incoming:read`; else plain text | – |
 
 At 1440 px the table scrolls sideways. "Lot / Item", "Dapat diserahkan", and "Aksi" start pinned.
 
-After a BA upload the row stays on HOLD. The hint "BA sudah diunggah. Lanjutkan di Keputusan Kualitas." links to the Incoming.
+After a BA upload the row keeps its status. QC staff without the release key gets the link "Cek lagi di Incoming" on a held lot.
 
 ### Serahkan dialog
 

@@ -15,3 +15,12 @@ export function HoldRecheckCard({ checkNumber, example, disabled, onStart }: { c
     </section>
   );
 }
+
+/** What a user without the release key reads in the follow-up of a HOLD (final-decision BR36). */
+export function ReleaseKeyNotice() {
+  return (
+    <p role="status" className="rounded-md border border-warning/40 px-3 py-2.5 text-sm">
+      <strong>Menunggu keputusan rilis.</strong> Release atau penolakan lot hanya bisa disimpan oleh Kepala QC atau pengguna dengan hak akses rilis.
+    </p>
+  );
+}

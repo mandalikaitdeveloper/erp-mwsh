@@ -13,9 +13,9 @@ afterEach(() => { fetchMock.mockReset(); });
 describe("penyerahan.service reads", () => {
   it("listLots sends the query and reads both kinds of rows", async () => {
     fetchMock.mockResolvedValueOnce(wireLots([wireReadyLot(), wireHoldLot()]));
-    const result = await penyerahanService.listLots({ status: "HOLD", page: 2 });
-    expect(fetchMock.mock.calls).toEqual([["/qc/penyerahan/lots", { searchParams: { status: "HOLD", page: 2 } }]]);
-    expect(result.items.map((row) => [row.lot_code, row.available_qty, row.hold?.ba_number])).toEqual([["LOT-0012", 982, undefined], ["LOT-0013", 0, "BAH-202612-00001"]]);
+    const result = await penyerahanService.listLots({ status: "WAITING", page: 2 });
+    expect(fetchMock.mock.calls).toEqual([["/qc/penyerahan/lots", { searchParams: { status: "WAITING", page: 2 } }]]);
+    expect(result.items.map((row) => [row.lot_code, row.available_qty, row.holds[0]?.ba_number])).toEqual([["LOT-0012", 982, undefined], ["LOT-0013", 0, "BAH-202612-00001"]]);
   });
 
   it("list reads the documents with real dates", async () => {
@@ -32,7 +32,7 @@ describe("penyerahan.service reads", () => {
   });
 
   it("refuses an answer that breaks the contract", async () => {
-    fetchMock.mockResolvedValueOnce(wireLots([wireReadyLot({ quality_status: "REJECT" })]));
+    fetchMock.mockResolvedValueOnce(wireLots([wireReadyLot({ status: "REJECT" })]));
     await expect(penyerahanService.listLots()).rejects.toMatchObject({ message: "Respons penyerahan tidak valid. Coba lagi." });
   });
 });

@@ -17,7 +17,7 @@ import { renderQualityReportPrint } from "../incoming/prints/quality-report-prin
 import { useActionLotPrint } from "../incoming/use.lot-print";
 import { useBaUploadPart } from "../incoming/use.ba-upload";
 import { useQCCommand } from "../use.qc-command";
-import { findHold, findLot } from "./penyerahan-hold";
+import { findLot, type RowHold } from "./penyerahan-hold";
 import type { PenyerahanSearch, ReadySearch } from "./penyerahan-search";
 import * as penyerahanService from "./penyerahan.service";
 import { penyerahanQueries, qcPenyerahanKeys } from "./penyerahan.queries";
@@ -26,18 +26,21 @@ export const usePenyerahanLots = (query: Partial<QueryQCPenyerahanLotDTO>) => us
 export const usePenyerahanList = (query: Partial<QueryQCPenyerahanDTO>) => useQuery(penyerahanQueries.list(query));
 export const usePenyerahanDetail = (slug: string) => useQuery(penyerahanQueries.detail(slug));
 
-/** "Unduh BA" of a HOLD row (BR14). The row has only its number, so the print reads the Incoming of the lot. */
+/** "Unduh BA" of one HOLD of a row (BR14). The row has only its number, so the print reads the Incoming of the lot. */
 export function useActionBaPrint() {
   const client = useQueryClient();
   const store = useStore();
   const scope = useAuthScope();
   const { print, isPending } = useActionLotPrint();
-  const printBa = ({ incoming, slug, hold }: ResponseQCPenyerahanLotDTO) =>
+  const printBa = ({ incoming, slug }: ResponseQCPenyerahanLotDTO, hold: RowHold) =>
     print(async () => {
       const detail = await client.query({ ...incomingQueries.detail(incoming.slug, scope, () => authScopeFromStore(store)), staleTime: 0 });
-      const found = hold ? findHold(detail, slug, hold.decision_slug) : undefined;
-      if (!found) throw new ApiClientError(404, "BA tidak ditemukan. Muat ulang daftar.");
-      return renderBaHoldPrint({ incoming: detail, ...found });
+      const found = findLot(detail, slug);
+      const count = found?.lot.counts.find((entry) => entry.slug === hold.slug);
+      if (found && count) return renderCountPrint({ incoming: detail, ...found, count });
+      const decision = found?.lot.decisions.find((entry) => entry.slug === hold.slug);
+      if (!found || !decision) throw new ApiClientError(404, "BA tidak ditemukan. Muat ulang daftar.");
+      return renderBaHoldPrint({ incoming: detail, ...found, hold: decision });
     });
   return { printBa, isPending };
 }
@@ -111,7 +114,7 @@ export function usePenyerahanBaUpload(search: PenyerahanSearch) {
   return useBaUploadPart({
     refreshQueryKeys: shown,
     readVersion: (client, holdSlug) =>
-      shown.flatMap((queryKey) => client.getQueryData<ResponseQCPenyerahanLotListDTO>(queryKey)?.items ?? []).find(({ hold }) => hold?.decision_slug === holdSlug)?.version,
+      shown.flatMap((queryKey) => client.getQueryData<ResponseQCPenyerahanLotListDTO>(queryKey)?.items ?? []).find(({ holds }) => holds.some(({ slug }) => slug === holdSlug))?.version,
   });
 }
 

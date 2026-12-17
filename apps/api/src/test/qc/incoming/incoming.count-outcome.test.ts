@@ -6,6 +6,7 @@ import * as s3Lib from "../../../lib/s3.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
@@ -159,6 +160,24 @@ describe("Hold (BR7, AC6)", () => {
         await release(lot);
         expect(await stateOf(lot)).toEqual(RELEASED);
         expect((await read(lot)).row.counts.map((item) => item.reason)).toEqual([null, "Diterima apa adanya"]);
+    });
+
+    test("BR36: the Release with the quantity of the HOLD needs qc:incoming:release; Penyerahan lists the lot until then", async () => {
+        const lot = await seedReceived();
+        await count(lot, "HOLD");
+        const { ba_number } = (await read(lot)).row.counts[0]!;
+        const waiting = () => penyerahanService.listLots({ page: 1, take: 25, status: "WAITING" }, SYSTEM_ACTOR);
+        expect((await waiting()).items).toMatchObject([{ slug: lot.lot_slugs[0]!, status: "WAITING", available_qty: 0, holds: [{ owner: "COUNT", ba_number, held_qty: 1000, ba_file_count: 0 }] }]);
+
+        const request = await requestFor(lot, "RELEASED");
+        const body: typeof request = { ...request, count_items: [{ ...request.count_items[0]!, release_reason: "Diterima apa adanya" }] };
+        const staff = [PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS];
+        await expect(incomingService.recordCounts(lot.slug, body, staffActor(staff))).rejects.toMatchObject({ statusCode: 403 });
+        expect((await read(lot)).row.counted_at).toBeNull();
+        await incomingService.recordCounts(lot.slug, body, staffActor([...staff, PERMISSIONS.qc.incomingRelease]));
+        expect((await read(lot)).row.counted_at).not.toBeNull();
+        // The quality check is still open, so nobody can decide the release yet.
+        expect((await waiting()).total).toBe(0);
     });
 
     test("AC44: a new count of a held lot can end in a Cek ulang, in another Hold, or in a Release without a reason when its quantity differs", async () => {

@@ -110,7 +110,7 @@ Simpan @success | Tutup @muted
 | Baris issue | quantity, reason, photos; the first line opens by itself above 0 | Tambah Keterangan, remove | same | AC8 |
 | Jumlah baris | the sum against Total Issue; "Simpan" is off while they differ | – | same | AC9 |
 | Hasil pilihan, Alasan | as above; a red notice at or above Re; the reason of BR12 | – | same | AC10, AC11 |
-| Tindak Lanjut Hold | the result of the Hold; BA download and optional upload, with "BA bertanda tangan belum ada"; "Mulai Cek N"; "Release" with a reason and optional sorted defects, or "Tolak seluruh lot". Cek Kuantitas has the same dialog with "Mulai Cek N" and "Release" with a reason. A held rest of a partly GOOD lot shows only "Release", with a hint | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13, AC43, AC44 |
+| Tindak Lanjut Hold | without `qc:incoming:release` only "Mulai Cek N" and "Menunggu keputusan rilis" (BR36); with it: the result of the Hold; BA download and optional upload, with "BA bertanda tangan belum ada"; "Mulai Cek N"; "Release" with a reason and optional sorted defects, or "Tolak seluruh lot". Cek Kuantitas has the same dialog with "Mulai Cek N" and "Release" with a reason. A held rest of a partly GOOD lot shows only "Release", with a hint | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13, AC43, AC44 |
 
 ### Keputusan Akhir dialog
 
@@ -127,7 +127,7 @@ Simpan & Transfer @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Card 1 | Good, Issue kuantitas, Issue kualitas; read-only | – | `qc:incoming:decide` + PO category `read` | AC15 |
+| Card 1 | Good, Issue kuantitas, Issue kualitas; read-only | – | `qc:incoming:release` + PO category `read` | AC15 |
 | Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready with their Penerima filled in; an empty quantity is no sample | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
 | Gudang tujuan | the destination of Tandai Tiba, filled in; RM warehouses, and FG warehouses for an item with a paired FG. Hidden when the goods are not in Gudang QC; off when nothing is left | select; `GET /qc/incoming/destination-warehouses` | same | AC35 |
 | Totals | Total Good, Total Issue, the quantity and its warehouse | – | same | AC16 |

@@ -81,7 +81,7 @@ For an FG warehouse, the last step posts the paired FG there. Gudang QC always h
 | Kertas Tester in QC (`loadQcFgLotStock`) | The same newest row. It subtracts only the lots for an RM warehouse whose stock is in Gudang QC (`stock_place`). An old direct lot is not in that balance, so it must not lower it (AC27). The kind comes from the Incoming item, because a new incoming has none (`incoming.service.ts:444`) | BR4, handover-to-fg BR11 |
 | Forecast Open PO | none: it subtracts the not counted quantity for `COUNT` incomings only (`purchase.coverage.shared.ts:39`) | BR2 |
 | Operational RM stock | none: it leaves QC warehouses out | BR4 |
-| Lot list | one query for the page, with the newest decision of each lot for the order, and one for its count. A partial index on `quality_status` covers only the lots that are in Gudang QC now | BR13, D09 |
+| Lot list | one query for the page, with the newest decision of each lot for the order, and one for its count. A waiting lot also reads its newest count or check, so the partial index on `quality_status` no longer covers the whole list | BR13, D09 |
 
 The document list leaves out drafts and cancelled documents of the old handover. It also leaves out a document whose only lot has a PO category that the
 user cannot read.

@@ -11,8 +11,8 @@ const HandOverValuesSchema = z.object({ lines: z.array(HandOverLineSchema) });
 export type HandOverLine = z.infer<typeof HandOverLineSchema>;
 export type HandOverValues = z.infer<typeof HandOverValuesSchema>;
 
-/** Dapat diserahkan (BR12). A lot that is on HOLD by now has none (BR14). */
-export const leftOf = (row: Row): number => (row.quality_status === "RELEASE" ? row.available_qty : 0);
+/** Dapat diserahkan (BR12). A lot that waits for its release has none (BR14). */
+export const leftOf = (row: Row): number => (row.status === "RELEASE" ? row.available_qty : 0);
 const toFG = (row: Row): boolean => row.destination_warehouse?.kind === "FG";
 
 /** Each quantity starts with Dapat diserahkan (D2). */
@@ -52,12 +52,12 @@ export function toHandOverItems({ lines }: HandOverValues, rows: readonly Row[])
 
 /** What "Serahkan" of the toolbar can do with the selected lots (AC13, AC15). `lots` is empty when no dialog can open. */
 export function checkSelection(selected: readonly Row[]): { lots: Row[]; message: string | null } {
-  const lots = selected.filter((row) => row.quality_status === "RELEASE");
-  const held = selected.length - lots.length;
+  const lots = selected.filter((row) => row.status === "RELEASE");
+  const waiting = selected.length - lots.length;
   const stop = (message: string) => ({ lots: [], message });
   const homeless = lots.find((row) => row.destination_warehouse === null);
   if (homeless) return stop(`${homeless.lot_code} tidak punya gudang tujuan.`);
   if (new Set(lots.map((row) => row.destination_warehouse?.slug)).size > 1) return stop("Pilih lot dengan gudang tujuan yang sama.");
   if (lots.length > QC_PENYERAHAN_MAX_LINES) return stop(`Pilih paling banyak ${QC_PENYERAHAN_MAX_LINES} lot.`);
-  return { lots, message: held > 0 ? `${held} lot HOLD tidak ikut.` : null };
+  return { lots, message: waiting > 0 ? `${waiting} lot yang menunggu keputusan rilis tidak ikut.` : null };
 }

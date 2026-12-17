@@ -11,12 +11,12 @@ export const FG_WAREHOUSE = { slug: "wh-fg", name: "Gudang FG", kind: "FG" };
 export const wireReadyLot = (fields: Wire = {}): Wire => ({
   slug: "lot-0012", lot_code: "LOT-0012", version: 4, supplier_batch: "B-77", incoming: { slug: "inc-1", incoming_number: "QCI-2026-0001" },
   po: { slug: "po-1", po_number: "PO-0012" }, supplier: { slug: "sup-1", name: "PT Pemasok" }, rm: { slug: "rm-1", code: "RM01", name: "BOX PARFUM", uom: "Pcs" },
-  fg: null, destination_warehouse: RM_WAREHOUSE, quality_status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, handed_over_qty: 0,
-  available_qty: 982, hold: null, ...fields,
+  fg: null, destination_warehouse: RM_WAREHOUSE, status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, handed_over_qty: 0,
+  available_qty: 982, holds: [], ...fields,
 });
 export const wireHoldLot = (ba_file_count = 0, fields: Wire = {}): Wire => wireReadyLot({
-  slug: "lot-0013", lot_code: "LOT-0013", version: 2, rm: { slug: "rm-2", code: "RM02", name: "TUTUP BOTOL", uom: "Pcs" }, quality_status: "HOLD", accepted_qty: 1000,
-  reject_qty: 0, issued_qty: 0, available_qty: 0, hold: { decision_slug: "qcd-hold", ba_number: "BAH-202612-00001", held_qty: 1000, ba_file_count }, ...fields,
+  slug: "lot-0013", lot_code: "LOT-0013", version: 2, rm: { slug: "rm-2", code: "RM02", name: "TUTUP BOTOL", uom: "Pcs" }, status: "WAITING", accepted_qty: 1000,
+  reject_qty: 0, issued_qty: 0, available_qty: 0, holds: [{ owner: "DECISION", slug: "qcd-hold", ba_number: "BAH-202612-00001", held_qty: 1000, ba_file_count }], ...fields,
 });
 export const wireDocument = (fields: Wire = {}): Wire => ({
   slug: "qch-1", handover_number: "QCH-202612-00001", version: 1, status: "RECEIVED", occurred_on: "2026-12-16", source_warehouse: { slug: "wh-qc", name: "Gudang QC" },

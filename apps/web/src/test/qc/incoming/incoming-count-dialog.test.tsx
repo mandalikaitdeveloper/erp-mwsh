@@ -310,6 +310,16 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     }));
   });
 
+  it("BR36 without the release key the follow-up of a Hold has no Release, and Cek 2 with the same result neither", () => {
+    openCount(countIncoming([countLot("a", 1_000, held())]), { kind: "COUNT" }, ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"]);
+    expect(dialog().getByText("Menunggu keputusan rilis.")).toBeTruthy();
+    expect(dialog().queryByRole("button", { name: "Release" })).toBeNull();
+    click("Mulai Cek 2");
+    expect(dialog().getByRole("button", { name: "Release" })).toHaveProperty("disabled", true);
+    expect(dialog().getByRole("button", { name: "Hold" })).toHaveProperty("disabled", false);
+    expect(dialog().getByText(/Release hanya bisa dipilih Kepala QC/)).toBeTruthy();
+  });
+
   it("AC44 Cek lagi opens Cek 2 with the entries of the Hold and the three choices (BR34)", async () => {
     openCount(countIncoming([countLot("a", 1_000, held()), countLot("b", 600)]), { kind: "COUNT", lotSlug: "a" });
     click("Mulai Cek 2");

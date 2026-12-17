@@ -75,7 +75,7 @@ export function IncomingLotWork({ lot, uom, actions, countBa, qualityBa }: {
         <Step name="Cek Kuantitas" icon={ClipboardCheck} badge={checkBadge(steps.count, lot.counts)} open={steps.count !== "DONE"} action={actions.count} lot={lot} held={steps.count === "HOLD"} holdBa={countBa} />
         <Step name="Cek Kualitas" icon={ShieldCheck} badge={checkBadge(steps.quality, lot.decisions)} open={steps.quality !== "DONE"} action={actions.quality} lot={lot} held={steps.quality === "HOLD"} holdBa={qualityBa} />
         <Step name="Keputusan Akhir" icon={PackageCheck} open={steps.final === "READY"} action={actions.final} lot={lot}
-          badge={steps.final === "DONE" ? { label: "Selesai", tone: "success" } : steps.final === "READY" ? { label: "Siap diputuskan", tone: "info" } : { label: "Menunggu kedua cek", tone: "neutral" }} />
+          badge={steps.final === "DONE" ? { label: "Selesai", tone: "success" } : steps.final === "READY" ? { label: "Menunggu keputusan rilis", tone: "warning" } : { label: "Menunggu kedua cek", tone: "neutral" }} />
       </ul>
       {/* The rest of a partly decided older lot keeps its result. An open HOLD is on its own step. */}
       {lot.hold_qty > 0 && lot.quality_status !== "HOLD" && <div><IncomingLotStatus lot={lot} uom={uom} /></div>}

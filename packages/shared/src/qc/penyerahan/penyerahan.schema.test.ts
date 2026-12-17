@@ -49,8 +49,8 @@ test("a reversal needs the version of the document and a reason of 1 to 500 char
 });
 
 describe("list queries", () => {
-  test("the lots filter by HOLD or RELEASE (BR13)", () => {
-    expect(QueryQCPenyerahanLotSchema.parse({ page: "2", take: "50", status: "HOLD", search: " BOX " })).toEqual({ page: 2, take: 50, status: "HOLD", search: "BOX" });
+  test("the lots filter by WAITING or RELEASE (BR13)", () => {
+    expect(QueryQCPenyerahanLotSchema.parse({ page: "2", take: "50", status: "WAITING", search: " BOX " })).toEqual({ page: 2, take: 50, status: "WAITING", search: "BOX" });
     expect(QueryQCPenyerahanLotSchema.parse({ search: "" })).toEqual({ page: 1, take: 25, search: undefined });
     expect(QueryQCPenyerahanLotSchema.safeParse({ status: "REJECT" }).success).toBe(false);
   });
@@ -74,14 +74,14 @@ const rm = { slug: "rm-a", code: "RM-1", name: "BOX PARFUM", uom: "PCS" };
 const lotRow = {
   slug: "lot-a", lot_code: "LOT-0012", version: 3, supplier_batch: null, incoming: { slug: "qci-a", incoming_number: "QCI-1" },
   po: { slug: "po-a", po_number: "PO-0012" }, supplier: { slug: "sup", name: "PT Box" }, rm, fg: null, destination_warehouse: warehouse,
-  quality_status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, handed_over_qty: 0, available_qty: 982, hold: null,
+  status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, handed_over_qty: 0, available_qty: 982, holds: [],
 };
 
 describe("responses", () => {
   test("a lot on HOLD names its BA and the number of its files (BR14)", () => {
     expect(paths(ResponseQCPenyerahanLotSchema.safeParse(lotRow))).toEqual([]);
-    const hold = { decision_slug: "qcd-a", ba_number: "BAH-202612-00001", held_qty: 1000, ba_file_count: 0 };
-    expect(paths(ResponseQCPenyerahanLotSchema.safeParse({ ...lotRow, quality_status: "HOLD", available_qty: 0, hold }))).toEqual([]);
+    const hold = { owner: "DECISION", slug: "qcd-a", ba_number: "BAH-202612-00001", held_qty: 1000, ba_file_count: 0 };
+    expect(paths(ResponseQCPenyerahanLotSchema.safeParse({ ...lotRow, status: "WAITING", available_qty: 0, holds: [hold] }))).toEqual([]);
     // A lot without a destination is listed, but it cannot be handed over.
     expect(paths(ResponseQCPenyerahanLotSchema.safeParse({ ...lotRow, destination_warehouse: null }))).toEqual([]);
   });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/boundary.js";
-import { QCHandoverStatusEnumSchema, QCLotQualityStatusEnumSchema } from "../../enums.js";
+import { QCHandoverStatusEnumSchema } from "../../enums.js";
 import {
   RMStockBalanceQuantitySchema,
   RMStockQuantitySchema,
@@ -65,8 +65,9 @@ const penyerahanListFields = {
   take: zListTake,
 };
 
-// A lot in Gudang QC is on HOLD or RELEASE here. A REJECT lot never joins the list (BR13).
-export const QCPenyerahanLotStatusSchema = QCLotQualityStatusEnumSchema.extract(["HOLD", "RELEASE"], { error: "Status lot harus HOLD atau RELEASE" });
+// WAITING: a check holds the lot, or both checks ended and the release decision is open (final-decision BR36). RELEASE: it has
+// goods to hand over. A REJECT lot never joins the list (BR13).
+export const QCPenyerahanLotStatusSchema = z.enum(["WAITING", "RELEASE"], { error: "Status lot harus WAITING atau RELEASE" });
 export type QCPenyerahanLotStatusDTO = z.infer<typeof QCPenyerahanLotStatusSchema>;
 
 // A Penyerahan posts at once, so a document is RECEIVED or REVERSED. The other values belong to the old handover.
@@ -114,7 +115,7 @@ export const ResponseQCPenyerahanLotSchema = z.object({
   fg: QCFinishedGoodReferenceSchema.nullable(),
   // Null for an older lot without a destination: it cannot be handed over (QC_DESTINATION_MISMATCH).
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable(),
-  quality_status: QCPenyerahanLotStatusSchema,
+  status: QCPenyerahanLotStatusSchema,
   accepted_qty: RMStockBalanceQuantitySchema,
   reject_qty: RMStockBalanceQuantitySchema,
   // "Sampel & pengeluaran": permanent issues and open loans.
@@ -122,15 +123,15 @@ export const ResponseQCPenyerahanLotSchema = z.object({
   handed_over_qty: RMStockBalanceQuantitySchema,
   // Dapat diserahkan (BR12).
   available_qty: RMStockBalanceQuantitySchema,
-  // The open HOLD with its Berita Acara; null for a RELEASE lot (BR14).
-  hold: z
-    .object({
-      decision_slug: z.string(),
-      ba_number: z.string(),
-      held_qty: RMStockBalanceQuantitySchema,
-      ba_file_count: z.number().int().nonnegative(),
-    })
-    .nullable(),
+  // The open HOLD of each check with its Berita Acara (BR14). A WAITING lot without one waits for its final decision.
+  holds: z.array(z.object({
+    /** The owner type of its BA files: COUNT is Cek Kuantitas, DECISION is Cek Kualitas. */
+    owner: z.enum(["COUNT", "DECISION"]),
+    slug: z.string(),
+    ba_number: z.string(),
+    held_qty: RMStockBalanceQuantitySchema,
+    ba_file_count: z.number().int().nonnegative(),
+  })),
 });
 export type ResponseQCPenyerahanLotDTO = z.infer<typeof ResponseQCPenyerahanLotSchema>;
 

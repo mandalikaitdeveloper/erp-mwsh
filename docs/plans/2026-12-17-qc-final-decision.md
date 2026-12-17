@@ -100,6 +100,8 @@ One session writes every track in order, on one branch. No parallel writer.
 | CODE review | r9 | codex:gpt-6.3-astra | ca4d8ff82 | the fixes of r8, T19 | – | REVISE, 3 findings; 1 fixed and not read again, 2 rejected, [r9](../reviews/2026-12-17-qc-final-decision-code-r9.md) |
 | verify | T16–T19 | claude:opus-5-5 | 1dee76e69 | three gates, full API suite, `test:ui`, `build`, `check:security`, parity, golden, positions | 0 | 10502 and 4518 pass |
 | verify | T16 | claude:opus-5-5 | 1dee76e69 | `test:migration` on PostgreSQL 17 | 1 | 662 pass, 1 known fail (QA Q4); no lesson |
+| build | after T19 | claude:opus-5-5 | 1dee76e69 → b7b54bfa2 | QC tests per change | 0 | direct changes that the user asked for during the local trial; BR26–BR35 in the module README |
+| build | BR36 | claude:opus-5-5 | b7b54bfa2 → the commit of this row | three gates, API QC tests, web QC tests, parity | 0 | the release key; no model review after ca4d8ff82, no browser run, no QA rows |
 
 The reviewer question, the doc review, and the browser question were covered by the waiver of the user. The final report names them.
 Lessons: L570, L571.

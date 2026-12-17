@@ -39,7 +39,7 @@ describe("the work of a lot (final-decision BR28, AC38)", () => {
     ["the quality check ended first", { counted_at: null, decisions: [released] }, ["Belum dicek", "Selesai", "Menunggu kedua cek"], ["Cek Kuantitas"]],
     ["the count ended first", {}, ["Selesai", "Belum dicek", "Menunggu kedua cek"], ["Cek Kualitas"]],
     ["a recheck", { decisions: [{ ...released, result: "RECHECK" }] }, ["Selesai", "Menunggu cek ke-2", "Menunggu kedua cek"], ["Cek Kualitas"]],
-    ["both ended", { decisions: [released] }, ["Selesai", "Selesai", "Siap diputuskan"], ["Keputusan Akhir"]],
+    ["both ended", { decisions: [released] }, ["Selesai", "Selesai", "Menunggu keputusan rilis"], ["Keputusan Akhir"]],
   ])("AC38 %s", (_case, fields, badges, buttons) => {
     const view = work(fields);
     badges.forEach((badge, index) => expect(view.steps[index]).toContain(badge));

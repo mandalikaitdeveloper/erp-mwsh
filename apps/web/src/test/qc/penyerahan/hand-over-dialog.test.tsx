@@ -42,12 +42,12 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); });
 
 describe("selection (AC13, AC15)", () => {
-  it("opens one dialog for the selected RELEASE lots, and a lot on HOLD stays out with a message", async () => {
+  it("opens one dialog for the selected RELEASE lots, and a lot that waits for its release stays out with a message", async () => {
     openPage(QC_STAFF);
     await tableRow(/LOT-0012/);
     expect(toolbar().disabled).toBe(true);
     await pick("LOT-0013");
-    expect(screen.getByText("1 lot HOLD tidak ikut.")).toBeTruthy();
+    expect(screen.getByText("1 lot yang menunggu keputusan rilis tidak ikut.")).toBeTruthy();
     expect(toolbar().disabled).toBe(true);
     await pick("LOT-0012");
     await pick("LOT-0015");

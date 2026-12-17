@@ -96,6 +96,16 @@ describe("save", () => {
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 0, reject: 3, hold: 0, issued: 17 });
     });
 
+    test("BR36: Penyerahan lists the lot that both checks released until its final decision", async () => {
+        const lot = await seedCounted();
+        const listed = () => penyerahanService.listLots({ page: 1, take: 25 }, SYSTEM_ACTOR);
+        expect((await listed()).total).toBe(0);
+        await decide(lot, await requestOf(lot, { defects: THREE }));
+        expect(await listed()).toMatchObject({ total: 1, items: [{ slug: lot.lot_slugs[0]!, status: "WAITING", available_qty: 0, holds: [], accepted_qty: 998 }] });
+        await finish(lot, await finalRequestOf(lot));
+        expect((await listed()).total).toBe(0);
+    });
+
     test("AC24: a surplus of 10 and 3 rejects give Good 1.007, all of it in Gudang RM", async () => {
         const lot = await seedReleased({ counted: "1010" });
         await finish(lot, await finalRequestOf(lot));
@@ -341,7 +351,7 @@ describe("correction", () => {
     });
 });
 
-test("the route: 401, 403 without each key, 422 for own totals or an unknown warehouse, then 201 and 200 (AB1, AB4, AB6)", async () => {
+test("the route: 401, 403 without each key (BR36: qc:incoming:decide alone does not release a lot), 422 for own totals or an unknown warehouse, then 201 and 200 (AB1, AB4, AB6)", async () => {
     const { local } = await routeTokens();
     const lot = await seedReleased();
     const path = `${BASE}/${lot.slug}/final-decisions`;
@@ -352,8 +362,11 @@ test("the route: 401, 403 without each key, 422 for own totals or an unknown war
 
     expect((await send("", "POST", path, request)).status).toBe(401);
     expect((await send(await token([P.incomingRead, P.issueWrite, ...LOCAL_PURCHASE_KEYS]), "POST", path, request)).status).toBe(403);
-    expect((await send(await token([P.incomingRead, P.incomingDecide, ...LOCAL_PURCHASE_KEYS]), "POST", path, request)).status).toBe(403);
-    expect((await send(await token([P.incomingRead, P.incomingDecide, P.issueWrite]), "POST", path, request)).status).toBe(403);
+    const withoutRelease = await token([P.incomingRead, P.incomingCount, P.incomingDecide, P.incomingCorrect, P.issueWrite, ...LOCAL_PURCHASE_KEYS]);
+    expect((await send(withoutRelease, "POST", path, request)).status).toBe(403);
+    expect((await send(withoutRelease, "POST", path, withoutSamples)).status).toBe(403);
+    expect((await send(await token([P.incomingRead, P.incomingRelease, ...LOCAL_PURCHASE_KEYS]), "POST", path, request)).status).toBe(403);
+    expect((await send(await token([P.incomingRead, P.incomingRelease, P.issueWrite]), "POST", path, request)).status).toBe(403);
     for (const extra of [{ good_qty: 995 }, { reject_qty: 0 }, { total_good_qty: 998 }]) {
         expect((await send(local, "POST", path, { ...request, ...extra })).status).toBe(422);
     }
@@ -362,10 +375,10 @@ test("the route: 401, 403 without each key, 422 for own totals or an unknown war
     expect(await everything(lot)).toEqual(before);
 
     // Without a sample the Goods Issue key is not needed.
-    const decideOnly = await token([P.incomingRead, P.incomingDecide, ...LOCAL_PURCHASE_KEYS]);
-    expect((await send(decideOnly, "POST", path, { ...withoutSamples, destination_warehouse_slug: "gudang-lain" })).status).toBe(422);
-    expect((await send(decideOnly, "POST", path, withoutSamples)).status).toBe(201);
-    expect((await send(decideOnly, "POST", path, withoutSamples)).status).toBe(200);
+    const releaseOnly = await token([P.incomingRead, P.incomingRelease, ...LOCAL_PURCHASE_KEYS]);
+    expect((await send(releaseOnly, "POST", path, { ...withoutSamples, destination_warehouse_slug: "gudang-lain" })).status).toBe(422);
+    expect((await send(releaseOnly, "POST", path, withoutSamples)).status).toBe(201);
+    expect((await send(releaseOnly, "POST", path, withoutSamples)).status).toBe(200);
     expect(await prisma.loggingActivity.count({ where: { description: { contains: lot.lot_slugs[0]! } } })).toBe(1);
     expect((await lot.stock()).destination).toBe(995);
 });

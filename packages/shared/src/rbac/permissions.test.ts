@@ -343,7 +343,7 @@ test("registers QC Incoming and Goods Issue permissions, and no handover permiss
   expect(PERMISSIONS.qc.issueSettle).toBe("qc:issue:settle");
   expect(PERMISSIONS.qc.issueReverse).toBe("qc:issue:reverse");
   const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
-  expect(qcKeys).toHaveLength(19);
+  expect(qcKeys).toHaveLength(20);
   // AC5 (remove-qc-handover): no key of the removed handover remains.
   expect(qcKeys.some((permission) => permission.key.startsWith("qc:handover:"))).toBe(false);
   expect(Object.keys(PERMISSIONS.qc).some((name) => name.startsWith("handover"))).toBe(false);
@@ -381,6 +381,13 @@ describe("T4 sampling standard keys (BR15, BR16)", () => {
     expect(permissionPrerequisites("qc:incoming:sampling-choose")).toEqual([
       "qc:incoming:read", "qc:incoming:decide", "qc:sampling-standard:read",
     ]);
+  });
+
+  test("final-decision BR36: qc:incoming:release is a full Incoming key that needs both check keys", () => {
+    expect(PERMISSIONS.qc.incomingRelease).toBe("qc:incoming:release");
+    expect(group("qc:incoming:release")).toBe("QC — Incoming");
+    expect(permissionLevel("qc:incoming:release")).toBe("full");
+    expect(permissionPrerequisites("qc:incoming:release")).toEqual(["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide"]);
   });
 
   test("T4 AB8: qc:sampling-standard:manage is no longer a key, so a role update that sends it is refused", () => {

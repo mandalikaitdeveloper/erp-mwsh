@@ -9,15 +9,16 @@ import { formatFileSize } from "../../attachment/qc-attachment-files";
 import { QCDialogHeader, QCError, QCLoading } from "../../components/qc-ui";
 import { activeBaFiles } from "../../incoming/incoming-decision-forms";
 import { useIncomingDetail } from "../../incoming/use.incoming";
-import { findHold } from "../penyerahan-hold";
+import { findLot, type RowHold } from "../penyerahan-hold";
 
-type BaFilesDialogProps = { row: ResponseQCPenyerahanLotDTO; hold: NonNullable<ResponseQCPenyerahanLotDTO["hold"]>; onClose: () => void };
+type BaFilesDialogProps = { row: ResponseQCPenyerahanLotDTO; hold: RowHold; onClose: () => void };
 
 /** "Lihat BA": the signed files of one HOLD. The list has only their number, so it reads the Incoming. */
 export function BaFilesDialog({ row, hold, onClose }: BaFilesDialogProps) {
   const { data, isLoading, isError, refetch } = useIncomingDetail(row.incoming.slug);
   const [file, setFile] = useState<ResponseQCAttachmentDTO | null>(null);
-  const files = data ? activeBaFiles(findHold(data, row.slug, hold.decision_slug)?.hold) : [];
+  const lot = data && findLot(data, row.slug)?.lot;
+  const files = lot ? activeBaFiles([...lot.decisions, ...lot.counts].find(({ slug }) => slug === hold.slug)) : [];
   return (
     <>
       <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -40,7 +41,7 @@ export function BaFilesDialog({ row, hold, onClose }: BaFilesDialogProps) {
           <div className="flex justify-end"><Button type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={onClose}>Tutup</Button></div>
         </DialogContent>
       </Dialog>
-      {file && <AttachmentPreviewDialog open onOpenChange={(open) => { if (!open) setFile(null); }} attachment={file} ownerType="DECISION" ownerSlug={hold.decision_slug} />}
+      {file && <AttachmentPreviewDialog open onOpenChange={(open) => { if (!open) setFile(null); }} attachment={file} ownerType={hold.owner} ownerSlug={hold.slug} />}
     </>
   );
 }

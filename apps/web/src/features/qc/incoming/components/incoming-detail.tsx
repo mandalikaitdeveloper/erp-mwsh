@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useSetAtom } from "jotai";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, PackageCheck, PackageMinus, Paperclip, FileText, Undo2, XCircle } from "lucide-react";
@@ -18,6 +18,8 @@ import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
 import { useAfterLastCount, useIncomingCountPart, type IncomingCountPart } from "../use.incoming-count";
+import { lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
+import type { IncomingWorkSearch } from "../incoming-work-search";
 import { incomingStatusView } from "../incoming-status";
 import { IncomingShipmentHint } from "./incoming-shipment-hint";
 import { useIncomingDecisionRecovery } from "../use.incoming-decision-recovery";
@@ -51,9 +53,11 @@ type IncomingDetailViewProps = {
   receiveLanded: boolean;
   reload: () => Promise<boolean>;
   issue: IssueCreate;
+  /** The step to open at once. The page keeps it, so a hidden detail does not open it again. */
+  work: RefObject<IncomingWorkSearch>;
 };
 
-function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, reload, issue }: IncomingDetailViewProps) {
+function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, reload, issue, work }: IncomingDetailViewProps) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -93,7 +97,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const decisionAttempt = decision.recovery.command.attempt?.payload;
   const attempted = decisionAttempt?.kind;
   const canDecide = decision.allowed && ((received && ready > 0) || attempted === "CHECK");
-  const canFinish = decision.allowed && ((received && released > 0) || attempted === "FINAL");
+  const canFinish = decision.finalAllowed && ((received && released > 0) || attempted === "FINAL");
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
   const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
   const attachmentWritable = incoming.status !== "CANCELLED";
@@ -120,8 +124,8 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   else if (canReceive) inspectionTitle = "Terima barang sesuai surat jalan";
   else if (received && toCount > 0) inspectionTitle = toCheck > 0 ? "Menunggu cek kuantitas dan kualitas" : "Menunggu cek kuantitas";
   else if (received && toCheck > 0) inspectionTitle = "Menunggu cek kualitas";
-  else if (received && released > 0) inspectionTitle = "Menunggu keputusan akhir";
-  else if (received && heldLots > 0) inspectionTitle = "Lot di-hold, menunggu keputusan";
+  else if (received && released > 0) inspectionTitle = "Menunggu keputusan rilis Kepala QC";
+  else if (received && heldLots > 0) inspectionTitle = "Lot di-hold, menunggu keputusan rilis";
 
   useAfterLastCount(count, incoming, (lotSlug) => {
     const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
@@ -137,6 +141,16 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
     final: canFinish ? { start: (lotSlug) => decision.show("FINAL", lotSlug), disabled: decisionDisabled,
       keptLot: decisionAttempt?.kind === "FINAL" ? decisionAttempt.body.lot_slug : undefined } : undefined,
   };
+
+  // "Putuskan" of Penyerahan opens its step one time, when the user can still do it.
+  useEffect(() => {
+    const { lot: lotSlug, step } = work.current;
+    work.current = {};
+    const lot = lots.find(({ slug }) => slug === lotSlug);
+    if (!lot || !step) return;
+    const steps = lotSteps(lot);
+    if (step === "final" ? steps.final === "READY" : steps[step] !== "DONE") lotActions[step]?.start(lot.slug);
+  }, []);
 
   const openCorrection = (target: IncomingCorrectionTarget) => {
     if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });
@@ -223,7 +237,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
                 {toCount > 0 && `${toCount} lot menunggu cek kuantitas. `}
                 {toCheck > 0 && `${toCheck} lot menunggu cek kualitas. `}
                 {heldLots > 0 && `${heldLots} lot di-hold. `}
-                {released > 0 && `${released} lot menunggu keputusan akhir. `}
+                {released > 0 && `${released} lot menunggu keputusan rilis. `}
                 {incoming.summary.outstanding_loan_qty > 0 && "Masih ada pinjaman yang perlu diselesaikan."}
               </p>}
               {incoming.status === "AWAITING_RECEIPT" && !canReceive && (
@@ -325,14 +339,15 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
 }
 
 const defaultListSearch = QueryQCIncomingSchema.parse({});
-type PageProps = { slug: string; listSearch?: QueryQCIncomingDTO };
+type PageProps = { slug: string; listSearch?: QueryQCIncomingDTO; work?: IncomingWorkSearch };
 
 export function IncomingDetailPage(props: PageProps) {
   const session = useQCSession();
   return <ScopedIncomingDetail key={JSON.stringify([props.slug, session.revision])} {...props} />;
 }
 
-function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProps) {
+function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: start = {} }: PageProps) {
+  const work = useRef(start);
   const notify = useSetAtom(notificationAtom);
   const { has } = usePermissions();
   // The receive attempt lives on this page, so it outlives the dialog (FS12-1).
@@ -374,7 +389,11 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
   const permissions = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
-  const decision: IncomingDecisionPart = { recovery, open: decisionOpen, lot: decisionLot, show: showDecision, permissions, allowed: !!detail.data && permissions.every(has) };
+  const finalPermissions = detail.data ? [PERMISSIONS.qc.incomingRelease, poPermission(detail.data.po.category, "read")] : [];
+  const decision: IncomingDecisionPart = {
+    recovery, open: decisionOpen, lot: decisionLot, show: showDecision, permissions, allowed: !!detail.data && permissions.every(has),
+    finalPermissions, finalAllowed: !!detail.data && finalPermissions.every(has),
+  };
   let content;
   if (detail.data && showDetail) {
     content = <>
@@ -383,7 +402,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} reload={reload} issue={issue} />
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} reload={reload} issue={issue} work={work} />
     </>;
   } else if (hideDetail && count.uncertain) {
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;

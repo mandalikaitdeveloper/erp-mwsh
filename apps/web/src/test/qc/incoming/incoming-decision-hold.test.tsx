@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 }));
 
 import { incomingWith, livePlan, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
-import { click, field, fillDefect, openDecision, pick, total, type, typeTotal } from "./decision.render";
+import { click, DECIDE_GRANTS, field, fillDefect, openDecision, pick, total, type, typeTotal } from "./decision.render";
 
 const SAVE = "Simpan";
 const NO_BA = "BA bertanda tangan belum ada. Lot tetap bisa dilanjutkan.";
@@ -200,6 +200,16 @@ describe("a lot on HOLD with its signed BA", () => {
     await waitFor(() => expect(item()).toMatchObject({ result: "RELEASED", total_reject_qty: 51, defects: [{ defect_qty: 51, reason: "Tutup bocor", photos: [] }] }));
     update(fresh);
     await waitFor(() => expect(onFinal.mock.calls).toEqual([["lot-0012"]]));
+  });
+
+  it("BR36 without the release key the follow-up has only Cek lagi and says who decides", () => {
+    openDecision(held([wireBaFile()]), DECIDE_GRANTS);
+    expect(document.body.textContent).toContain("Menunggu keputusan rilis. Release atau penolakan lot hanya bisa disimpan oleh Kepala QC");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
+    click("Mulai Cek 2");
+    expect(total()).toBeTruthy();
+    expect(screen.getByRole("button", { name: SAVE })).toBeTruthy();
   });
 
   it("a held rest of 400 is rejected with its lines, so only Release is offered (lot-inspection AC66)", () => {

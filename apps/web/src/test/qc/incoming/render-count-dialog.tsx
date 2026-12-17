@@ -42,7 +42,7 @@ function Page({ incoming, target, reload }: { incoming: ResponseQCIncomingDTO; t
   );
 }
 
-export function openCount(incoming: ResponseQCIncomingDTO, target: CountTarget = { kind: "COUNT" }, grants?: string[]) {
+export function openCount(incoming: ResponseQCIncomingDTO, target: CountTarget = { kind: "COUNT" }, grants = ["qc:incoming:read", "qc:incoming:release"]) {
   const { wrapper } = signedIn(grants);
   vi.mocked(incomingService.detail).mockResolvedValue(incoming);
   const reload = vi.fn(async () => true);

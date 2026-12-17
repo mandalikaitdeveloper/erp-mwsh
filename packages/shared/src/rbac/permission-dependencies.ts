@@ -161,6 +161,8 @@ export const PERMISSION_PREREQUISITES = {
   "qc:incoming:receive": ["qc:incoming:read"],
   "qc:incoming:count": ["qc:incoming:read"],
   "qc:incoming:decide": ["qc:incoming:read"],
+  // The release decision opens the follow-up of a Hold of either check.
+  "qc:incoming:release": ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide"],
   "qc:incoming:correct": ["qc:incoming:read"],
   "qc:incoming:cancel": ["qc:incoming:read"],
   // README A3 of qc/sampling-standard-simplify: the choice is part of a decision, and it lists the versions.

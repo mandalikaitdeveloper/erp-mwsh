@@ -15,13 +15,16 @@ export type IncomingDecisionPart = {
   /** The lot that the user chose for it. */
   lot: string | undefined;
   show: (view: DecisionView | null, lotSlug?: string) => void;
-  /** Both keys of the two dialogs, and whether the user holds them. */
+  /** The keys of "Cek Kualitas", and whether the user holds them. */
   permissions: PermissionKey[];
   allowed: boolean;
+  /** The keys of "Keputusan Akhir": the release of a lot has its own key (final-decision BR36). */
+  finalPermissions: PermissionKey[];
+  finalAllowed: boolean;
 };
 
 /** The uncertain decision on the page while its dialog is closed (DS-M07). */
-export function IncomingDecisionNotice({ decision: { recovery, open, show, permissions } }: { decision: IncomingDecisionPart }) {
+export function IncomingDecisionNotice({ decision: { recovery, open, show, permissions, finalPermissions } }: { decision: IncomingDecisionPart }) {
   const { command, reload } = recovery;
   if (!command.attempt?.replay || open) return null;
   const resend = () => {
@@ -32,7 +35,7 @@ export function IncomingDecisionNotice({ decision: { recovery, open, show, permi
   return (
     <div className="flex flex-wrap items-center gap-2">
       <DecisionStatusNotice canResend={command.canResend} busy={command.isSaving} reload={reload} />
-      {command.canResend && <Can allOf={permissions}>
+      {command.canResend && <Can allOf={command.attempt.payload.kind === "FINAL" ? finalPermissions : permissions}>
         <Button size="sm" variant="outline" disabled={command.isSaving} onClick={resend}>Kirim Ulang</Button>
       </Can>}
     </div>
@@ -40,16 +43,18 @@ export function IncomingDecisionNotice({ decision: { recovery, open, show, permi
 }
 
 /** `visible`: the page shows the detail. The dialogs stay mounted, so a hidden detail does not end its attempt. */
-export function IncomingDecisionDialogs({ decision: { recovery, open, lot, show, permissions, allowed }, incoming, visible }: {
+export function IncomingDecisionDialogs({ decision: { recovery, open, lot, show, permissions, allowed, finalPermissions, finalAllowed }, incoming, visible }: {
   decision: IncomingDecisionPart;
   incoming: ResponseQCIncomingDTO;
   visible: boolean;
 }) {
-  const shown = visible && allowed ? open : null;
-  return (
+  const shown = visible ? open : null;
+  return <>
     <Can allOf={permissions}>
-      <IncomingDecisionDialog {...recovery} incoming={incoming} initialLot={lot} open={shown === "QUALITY"} onOpenChange={(next) => show(next ? "QUALITY" : null)} onFinal={(next) => show("FINAL", next)} />
-      <IncomingFinalDialog incoming={incoming} recovery={recovery} initialLot={lot} open={shown === "FINAL"} onClose={() => show(null)} />
+      <IncomingDecisionDialog {...recovery} incoming={incoming} initialLot={lot} open={shown === "QUALITY" && allowed} onOpenChange={(next) => show(next ? "QUALITY" : null)} onFinal={(next) => show(finalAllowed ? "FINAL" : null, next)} />
     </Can>
-  );
+    <Can allOf={finalPermissions}>
+      <IncomingFinalDialog incoming={incoming} recovery={recovery} initialLot={lot} open={shown === "FINAL" && finalAllowed} onClose={() => show(null)} />
+    </Can>
+  </>;
 }

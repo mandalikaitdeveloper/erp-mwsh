@@ -38,10 +38,10 @@ incomingDecisionRoute.post(
     multipartFilesBodyLimit(),
     decisionHandler,
 );
-// final-decision api.md. The samples also need qc:issue:write, which the service checks before any read (BR16).
+// final-decision api.md: only Kepala QC, or another holder of the release key, releases a lot (BR36). The samples also need qc:issue:write, which the service checks before any read (BR16).
 incomingDecisionRoute.post(
     "/:slug/final-decisions",
-    requirePerm(PERMISSIONS.qc.incomingDecide),
+    requirePerm(PERMISSIONS.qc.incomingRelease),
     validate("param", ParamQCIncomingSchema),
     incomingBodyLimit,
     validate("json", RequestQCIncomingFinalDecisionSchema),

@@ -183,6 +183,7 @@ export const PERMISSION_LEVELS = {
   "qc:incoming:receive": "manage",
   "qc:incoming:count": "manage",
   "qc:incoming:decide": "full",
+  "qc:incoming:release": "full",
   "qc:incoming:correct": "full",
   "qc:incoming:cancel": "full",
   "qc:incoming:sampling-choose": "full",
