@@ -4,7 +4,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { lotState } from "../qc-flow.fixture.js";
 import { countBody, countItem } from "./incoming.count-body.fixture.js";
-import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { fgBalance, receiveInDirectFlow, seedDirectScenario, seedKertasTester, type Scenario } from "./incoming.direct.fixture.js";
 import { cleanupQcIncoming, jakartaDate, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
@@ -43,7 +43,7 @@ const count = async (s: Scenario, qty: number, index = 1) => {
 };
 const decide = async (s: Scenario, good: number, reject: number, index = 1) => {
     const { incoming, lot } = await read(s, index);
-    await incomingService.recordDecisions(incoming.slug, decisionBody(incoming, [decisionItem(lot, { good, reject })]), SYSTEM_ACTOR);
+    await recordSplit(incoming.slug, splitBody(incoming, lot, { good, reject }), SYSTEM_ACTOR);
     return prisma.qCDecision.findFirstOrThrow({ where: { lot: { slug: lot.slug } }, orderBy: { created_at: "desc" } });
 };
 const correct = async (s: Scenario, kind: "COUNT" | "DECISION" | "RECEIVE", sourceSlug: string, replacement?: number, index = 1) => {

@@ -82,3 +82,11 @@ export async function readMultipartPayload<T>(
     }
     return { payload: parsed.data, parts };
 }
+
+// S06 (QA Q6): the largest body of these writes is smaller than a decision body (incoming.decision.route.ts), so the
+// 2 MiB limit keeps a margin. A larger body is refused with 413 before it is parsed.
+const INCOMING_MAX_BODY_BYTES = 2 * 1024 * 1024;
+export const incomingBodyLimit = bodyLimit({
+    maxSize: INCOMING_MAX_BODY_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 2 MB"); },
+});

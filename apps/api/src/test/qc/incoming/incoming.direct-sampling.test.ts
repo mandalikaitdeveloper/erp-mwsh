@@ -5,7 +5,7 @@ import { connectTestClient } from "../sampling-standard/sampling-standard.fixtur
 import { balanceOf, cleanupQcIncoming, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { fgBalance, receiveInDirectFlow, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
 import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
-import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { giveRmUnit, PLAN_UNIT_PREFIX, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
 
 // Merge of PR #879 into sampling-standard-simplify (plan addendum T28): a DIRECT lot (arrival-document BR17, BR18) takes
@@ -64,9 +64,9 @@ describe("T28: the sampling plan of a DIRECT lot (simplify BR11–BR13, arrival-
         if (chosen?.state !== "APPLICABLE") return;
         const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
 
-        await incomingService.recordDecisions(s.incoming.slug, decisionBody(incoming, [decisionItem(lot, {
+        await recordSplit(s.incoming.slug, splitBody(incoming, lot, {
             good: 56, reject: 2, reason: "Cacat", sampling_plan_key: chosen.plan_key, sampling_standard_slug: longgar.slug, sampling_reason: REASON,
-        })]), SYSTEM_ACTOR);
+        }), SYSTEM_ACTOR);
 
         expect(await storedPlanOf(s)).toEqual({
             standard_id: longgar.id, sample_size: chosen.sample_size, ac: chosen.ac, was_default: false, chosen_reason: REASON,
@@ -86,7 +86,7 @@ describe("T28: the sampling plan of a DIRECT lot (simplify BR11–BR13, arrival-
         expect(live).toMatchObject({ state: "APPLICABLE" });
         if (live?.state !== "APPLICABLE") return;
 
-        await incomingService.recordDecisions(s.incoming.slug, decisionBody(incoming, [decisionItem(lot, { good: 58, reject: 0, sampling_plan_key: live.plan_key })]), SYSTEM_ACTOR);
+        await recordSplit(s.incoming.slug, splitBody(incoming, lot, { good: 58, reject: 0, sampling_plan_key: live.plan_key }), SYSTEM_ACTOR);
 
         expect(await storedPlanOf(s)).toEqual({ standard_id: umum.id, sample_size: live.sample_size, ac: live.ac, was_default: true, chosen_reason: null });
     });

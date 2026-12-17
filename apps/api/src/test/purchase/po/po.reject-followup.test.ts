@@ -10,6 +10,7 @@ import { decideRejectFollowup } from "../../../modules/application/purchase/po/r
 import { detail } from "../../../modules/application/purchase/po/po.service.js";
 import { defectItem } from "../../qc/incoming/incoming.decision-body.fixture.js";
 import { seedBaFiles } from "../../qc/incoming/incoming.decision-place.fixture.js";
+import { decide, decisionsOf, finalRequestOf, finish, requestOf } from "../../qc/incoming/incoming.decision-lot.fixture.js";
 import { coverageOf, raceBehindPoLock } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
@@ -129,21 +130,29 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
         }
     });
 
-    test("a REJECT after a HOLD shows the cacat sampel of the HOLD before its own cacat sortir, and their photos open", async () => {
-        const { po, incomingSlug } = await seedRejectScenario({ good: 0, reject: 0, result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" });
-        const hold = await prisma.qCDecision.findFirstOrThrow({ where: { lot: { incoming: { slug: incomingSlug } } }, include: { defects: { include: { photos: true } } } });
-        const heldPhoto = hold.defects[0]!.photos[0]!.slug;
-        expect(await followupsOf(po.po_slug)).toEqual([]);
+    test("AC21: the final decision after a HOLD shows the cacat sampel of the HOLD before the sorted lines of the Release, and every photo opens", async () => {
+        const { po, incomingSlug } = await seedRejectScenario(null);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
+        const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
+        await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
+        const [hold] = await decisionsOf(lot.id);
+        const heldPhoto = hold!.defects[0]!.photos[0]!.slug;
         expect((await photoOf(tokens.buyer, po.po_slug, heldPhoto)).status).toBe(404);
-        await seedBaFiles(hold);
-        await decideLot(incomingSlug, { good: 520, reject: 60, deviation_reason: "Sudah disortir", defects: [defectItem(51, "Penyok", [1], "SORTING")] });
+        await seedBaFiles(hold!);
+        await decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(51, "Penyok")] }));
+        const sortedPhoto = (await decisionsOf(lot.id))[1]!.defects[0]!.photos[0]!.slug;
+        // Purchasing sees the lines only after the final decision.
+        expect(await followupsOf(po.po_slug)).toEqual([]);
+        expect((await photoOf(tokens.buyer, po.po_slug, sortedPhoto)).status).toBe(404);
+
+        await finish(seeded, await finalRequestOf(seeded, { samples: [{ purpose: "SAMPLING", recipient_name: "Lab QC", qty: 5, purpose_detail: "Uji" }] }));
 
         const [row] = await followupsOf(po.po_slug);
         expect(row).toMatchObject({
             reject_qty: 60, qc_reason: "Tutup bocor; Penyok",
-            defects: [{ position: 1, source: "SAMPLE", defect_qty: 9, photos: [{ slug: heldPhoto }] }, { position: 2, source: "SORTING", defect_qty: 51 }],
+            defects: [{ position: 1, source: "SAMPLE", defect_qty: 9, photos: [{ slug: heldPhoto }] }, { position: 2, source: "SORTING", defect_qty: 51, photos: [{ slug: sortedPhoto }] }],
         });
-        expect((await photoOf(tokens.buyer, po.po_slug, heldPhoto)).status).toBe(200);
+        for (const slug of [heldPhoto, sortedPhoto]) expect((await photoOf(tokens.buyer, po.po_slug, slug)).status).toBe(200);
     });
 
     test("a decision from before the release keeps its text and has no lines", async () => {
@@ -166,7 +175,7 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
 
     test("a REJECT of the rest with enough cacat sortir shows only its own lines", async () => {
         const { po, incomingSlug } = await seedRejectScenario({ good: 300, reject: 3, defects: [defectItem(3, "Tutup bocor")] });
-        await decideLot(incomingSlug, { good: 267, reject: 10, defects: [defectItem(10, "Penyok", [1], "SORTING")] });
+        await decideLot(incomingSlug, { good: 267, reject: 10, defects: [defectItem(10, "Penyok")] });
 
         expect((await followupsOf(po.po_slug)).map((row) => row.qc_reason)).toEqual(["Tutup bocor", "Penyok"]);
     });

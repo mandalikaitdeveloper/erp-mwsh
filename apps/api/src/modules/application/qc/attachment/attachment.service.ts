@@ -42,7 +42,7 @@ import {
 
 export type AttachmentResult = { attachment: ResponseQCAttachmentDTO; replayed: boolean };
 export type AttachmentDocumentType = ResponseQCAttachmentDTO["document_type"];
-// document_type: required for owner INCOMING; ISSUE accepts only OTHER, DECISION only BERITA_ACARA (api.md → Upload request).
+// document_type: required for owner INCOMING; ISSUE accepts only OTHER, DECISION and COUNT only BERITA_ACARA (api.md → Upload request).
 type QCAttachmentOwnerType = QCAttachmentOwnerTypeDTO;
 export type UploadAttachmentInput = { document_type?: AttachmentDocumentType | undefined; title: string; expected_version: number; idempotency_key: string };
 export type RemoveAttachmentInput = { expected_version: number; idempotency_key: string; reason: string };
@@ -52,23 +52,26 @@ const OWNER_PERMISSIONS: Record<QCAttachmentOwnerType, { read: PermissionKey; wr
     INCOMING: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingCreate },
     ISSUE: { read: PERMISSIONS.qc.issueRead, write: PERMISSIONS.qc.issueWrite },
     DECISION: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingDecide },
+    COUNT: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingCount },
 };
-// Identifier whitelist: the owner type selects a constant table name, never request input. A decision has no version of its
+// Identifier whitelist: the owner type selects a constant table name, never request input. A decision and a count have no version of their
 // own: its files take the version of its lot, so an open decision form with an older version answers STALE_VERSION.
 const VERSION_TABLES: Record<QCAttachmentOwnerType, Prisma.Sql> = {
     INCOMING: Prisma.raw("qc_incomings"),
     ISSUE: Prisma.raw("qc_issues"),
     DECISION: Prisma.raw("qc_lots"),
+    COUNT: Prisma.raw("qc_lots"),
 };
 const DOCUMENT_LIMITS = { active: QC_ATTACHMENT_MAX_ACTIVE, bytes: DOCUMENT_FILE_MAX_BYTES };
 const OWNER_LIMITS: Record<QCAttachmentOwnerType, { active: number; bytes: number }> = {
     INCOMING: DOCUMENT_LIMITS,
     ISSUE: DOCUMENT_LIMITS,
     DECISION: { active: QC_BA_MAX_ACTIVE, bytes: QC_BA_MAX_BYTES },
+    COUNT: { active: QC_BA_MAX_ACTIVE, bytes: QC_BA_MAX_BYTES },
 };
 
 type SupplierCategory = { is_fragrance: boolean; source: "LOCAL" | "IMPORT" };
-/** `version_id` is the row that carries the version: the owner itself, or the lot of a decision. */
+/** `version_id` is the row that carries the version: the owner itself, or the lot of a check. */
 type Owner = {
     id: string;
     version_id: string;
@@ -77,19 +80,24 @@ type Owner = {
     /** A cancelled Incoming (BR7) or a corrected HOLD (lot-inspection BR57) takes no new file. */
     is_closed: boolean;
 };
+/** The owners of a Berita Acara: the HOLD of a quality check (lot-inspection BR51) or of a quantity check (final-decision BR7). */
+const isHold = (type: QCAttachmentOwnerType): type is "DECISION" | "COUNT" => type === "DECISION" || type === "COUNT";
 const supplierSelect = { select: { is_fragrance: true, source: true } } as const;
 const lotSupplierSelect = { select: { lot: { select: { incoming: { select: { po: { select: { supplier: supplierSelect } } } } } } } } as const;
+
+const holdSelect = {
+    id: true, lot_id: true, incoming_id: true, corrections: { select: { id: true } },
+    lot: { select: { incoming: { select: { po: { select: { supplier: supplierSelect } } } } } },
+} as const;
 
 async function resolveOwner(type: QCAttachmentOwnerType, slug: string): Promise<Owner> {
     if (type === "INCOMING") {
         const row = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, status: true, po: { select: { supplier: supplierSelect } } } });
         if (row) return { id: row.id, version_id: row.id, suppliers: [row.po.supplier], audit: { owner: { incoming_id: row.id } }, is_closed: row.status === "CANCELLED" };
-    } else if (type === "DECISION") {
-        // Only a HOLD has a Berita Acara (lot-inspection BR51).
-        const row = await prisma.qCDecision.findFirst({
-            where: { slug, result: "HOLD" },
-            select: { id: true, lot_id: true, incoming_id: true, corrections: { select: { id: true } }, lot: { select: { incoming: { select: { po: { select: { supplier: supplierSelect } } } } } } },
-        });
+    } else if (isHold(type)) {
+        const row = type === "DECISION"
+            ? await prisma.qCDecision.findFirst({ where: { slug, result: "HOLD" }, select: holdSelect })
+            : await prisma.qCCount.findFirst({ where: { slug, outcome: "HOLD" }, select: holdSelect });
         if (row) {
             return {
                 id: row.id, version_id: row.lot_id, suppliers: [row.lot.incoming.po.supplier],
@@ -111,14 +119,17 @@ async function authorizeOwner(type: QCAttachmentOwnerType, slug: string, actor: 
     return owner;
 }
 
-function ownerFk(type: QCAttachmentOwnerType, id: string): { incoming_id: string } | { issue_id: string } | { decision_id: string } {
+function ownerFk(type: QCAttachmentOwnerType, id: string): { incoming_id: string } | { issue_id: string } | { decision_id: string } | { count_id: string } {
     if (type === "INCOMING") return { incoming_id: id };
-    return type === "ISSUE" ? { issue_id: id } : { decision_id: id };
+    if (type === "ISSUE") return { issue_id: id };
+    return type === "DECISION" ? { decision_id: id } : { count_id: id };
 }
 
-/** Locks the row with the version of the owner. A HOLD locks its Incoming before its lot, as a decision does: the audit event needs the Incoming too. */
+const ownerFkOfHold = (type: "DECISION" | "COUNT", id: string) => (type === "DECISION" ? { decision_id: id } : { count_id: id });
+
+/** Locks the row with the version of the owner. A HOLD locks its Incoming before its lot, as a check does: the audit event needs the Incoming too. */
 async function lockOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, owner: Owner): Promise<number> {
-    if (type === "DECISION") {
+    if (isHold(type)) {
         const [lot] = await lockLotsWithIncomings(tx, [owner.version_id]);
         if (!lot) throw qcNotFound("Dokumen pemilik lampiran tidak ditemukan");
         return lot.version;
@@ -145,13 +156,13 @@ async function assertBelowLimit(client: QCClient, type: QCAttachmentOwnerType, o
 }
 
 const uploadLocked = (type: QCAttachmentOwnerType) => attachmentLocked(
-    type === "DECISION" ? "HOLD yang sudah dikoreksi tidak dapat menerima file baru" : "Incoming yang dibatalkan tidak dapat menerima lampiran baru",
+    isHold(type) ? "HOLD yang sudah dikoreksi tidak dapat menerima file baru" : "Incoming yang dibatalkan tidak dapat menerima lampiran baru",
 );
 const deleteLocked = () => attachmentLocked("Lampiran hanya dapat dihapus sebelum Terima Fisik");
 const baDeleteLocked = () => attachmentLocked("BA hanya dapat dihapus selama lot masih HOLD");
 
 /**
- * BR3: an Incoming file has one of its three types. ISSUE keeps OTHER, and DECISION keeps BERITA_ACARA (lot-inspection BR52).
+ * BR3: an Incoming file has one of its three types. ISSUE keeps OTHER, and a HOLD keeps BERITA_ACARA (lot-inspection BR52).
  * The status is 400, as the request is malformed.
  */
 function resolveDocumentType(type: QCAttachmentOwnerType, requested: AttachmentDocumentType | undefined): AttachmentDocumentType {
@@ -161,7 +172,7 @@ function resolveDocumentType(type: QCAttachmentOwnerType, requested: AttachmentD
         if (requested === "BERITA_ACARA") throw refuse("Berita Acara hanya untuk lot HOLD");
         return requested;
     }
-    if (type === "DECISION") {
+    if (isHold(type)) {
         if (requested !== undefined && requested !== "BERITA_ACARA") throw refuse("Lot HOLD hanya menerima Berita Acara");
         return "BERITA_ACARA";
     }
@@ -176,16 +187,17 @@ const lockedIncomingStatus = async (tx: QCClient, id: string): Promise<QCIncomin
 /** `is_closed`, read again after the row lock: a cancel or a correction that committed first is visible (D14). */
 async function isClosedUnderLock(tx: QCClient, type: QCAttachmentOwnerType, ownerId: string): Promise<boolean> {
     if (type === "INCOMING") return await lockedIncomingStatus(tx, ownerId) === "CANCELLED";
-    return type === "DECISION" && await tx.qCIncomingCorrection.count({ where: { decision_id: ownerId } }) > 0;
+    return isHold(type) && await tx.qCIncomingCorrection.count({ where: ownerFkOfHold(type, ownerId) }) > 0;
 }
 
-/** lot-inspection BR53: a HOLD is open while it is the newest active decision of its lot. The caller holds the lock of the lot. */
-async function isOpenHold(tx: QCClient, owner: Owner): Promise<boolean> {
-    const newest = await tx.qCDecision.findFirst({
+/** lot-inspection BR53: a HOLD is open while it is the newest active check of its kind. The caller holds the lock of the lot. */
+async function isOpenHold(tx: QCClient, type: "DECISION" | "COUNT", owner: Owner): Promise<boolean> {
+    const newestFirst = {
         where: { lot_id: owner.version_id, corrections: { none: {} } },
-        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        orderBy: [{ created_at: "desc" as const }, { id: "desc" as const }],
         select: { id: true },
-    });
+    };
+    const newest = type === "DECISION" ? await tx.qCDecision.findFirst(newestFirst) : await tx.qCCount.findFirst(newestFirst);
     return newest?.id === owner.id;
 }
 
@@ -317,7 +329,7 @@ export const remove = async (
             }
             // BR7: only an arrival that waits for the receive lets a file go. The status is read under the lock the receive also takes (AB4).
             if (type === "INCOMING" && await lockedIncomingStatus(tx, owner.id) !== "AWAITING_RECEIPT") throw deleteLocked();
-            if (type === "DECISION" && !await isOpenHold(tx, owner)) throw baDeleteLocked();
+            if (isHold(type) && !await isOpenHold(tx, type, owner)) throw baDeleteLocked();
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
             // BR5: the last active Surat Jalan or Packing List file stays. One count under the lock; no per-row query (T09).

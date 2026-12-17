@@ -4,7 +4,7 @@ import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { attachSjFile } from "../qc.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
-import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // S11 over the release of the count by boxes and of the quality decision: the first result of a request is stored before the release, its answer is
@@ -73,11 +73,11 @@ describe("replay of a result from before the count by boxes and the quality deci
 
     test("a decision returns its first result, and the count shows no lines and its typed reason as the note", async () => {
         const incoming = await counted();
-        const body = decisionBody(incoming, [decisionItem(lotOf(incoming), { good: 27, reject: 0 })]);
-        await incomingService.recordDecisions(incoming.slug, body, SYSTEM_ACTOR);
+        const body = splitBody(incoming, lotOf(incoming), { good: 27, reject: 0 });
+        await recordSplit(incoming.slug, body, SYSTEM_ACTOR);
         await makeLegacy(body.idempotency_key, "Kurang 3");
 
-        const retry = await incomingService.recordDecisions(incoming.slug, body, SYSTEM_ACTOR);
+        const retry = await recordSplit(incoming.slug, body, SYSTEM_ACTOR);
 
         expect(retry.replayed).toBe(true);
         // The old release had no HOLD decision, no cacat, and no status; the stock follows the rule of the migration.

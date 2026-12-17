@@ -1,7 +1,8 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type QCCountOutcome } from "@prisma/client";
 import { RMStockNonnegativeQuantitySchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 import {
     findCountBoxIssues,
+    findCountOutcomeIssue,
     isAboveTolerance,
     needsSurplusReason,
     resolveCountBoxLines,
@@ -9,6 +10,7 @@ import {
     type CountBoxLine,
     type CountSummary,
 } from "@erp/shared/qc/incoming/count-calculation";
+import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { notifyAccounts } from "../../../../../lib/notification.js";
@@ -19,10 +21,13 @@ import {
     assertUndecided,
     downstreamExists,
     hasDownstream,
+    holdBaRequired,
     insufficientBalance,
     lockLots,
+    nextQcNumbers,
     purchaseCategoryOf,
     qcNotFound,
+    recheckLimit,
     refreshIncomingStatuses,
     staleVersion,
     stateInvalid,
@@ -77,7 +82,8 @@ type CountPostingContext = {
 /**
  * The stored lines and the quantity of one count, from the boxes that QC entered (lot-inspection BR1-BR21). Every field
  * rule that needs the lot or its PO item answers in one 422: the box rules, and the reason of a surplus above the PO
- * remainder (BR24). The coverage is read after the locks, without the own Selisih of the lot (plan N5).
+ * remainder (BR24). The coverage is read after the locks, without the own Selisih of the lot (plan N5). Only a Release moves
+ * the surplus, so only a Release asks for its reason.
  */
 async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedLot): Promise<{ lines: CountBoxLine[]; summary: CountSummary }> {
     const receivedQty = toQty(lot.received_qty);
@@ -87,7 +93,9 @@ async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedLot):
     const issues = findCountBoxIssues(item, { unit, received_qty: receivedQty });
     // The same upper bound as every other RM quantity of a request, so a decision can take the whole lot.
     if (!RMStockNonnegativeQuantitySchema.safeParse(summary.counted_qty).success) issues.push({ path: ["box_lines"], message: COUNTED_QTY_TOO_LARGE });
-    if (summary.difference_qty > 0 && !item.over_receipt_reason?.trim()) {
+    const outcomeIssue = findCountOutcomeIssue(item.outcome, summary.difference_qty);
+    if (outcomeIssue) issues.push(outcomeIssue);
+    if (outcomeOf(item) === "RELEASED" && summary.difference_qty > 0 && !item.over_receipt_reason?.trim()) {
         const [coverage] = await loadSupplierCoverageForItems(tx, [lot.po_item_id]);
         if (needsSurplusReason(summary.difference_qty, lotSurplusRemainder(coverage, lot))) {
             issues.push({ path: ["over_receipt_reason"], message: SURPLUS_REASON_REQUIRED });
@@ -98,13 +106,35 @@ async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedLot):
     return { lines, summary };
 }
 
+/** A count without a difference has no choice to make, so it is a Release (final-decision BR4). */
+const outcomeOf = (item: CountItemInput): QCCountOutcome => item.outcome ?? "RELEASED";
+
+/**
+ * final-decision BR5, BR7: at most 3 Cek ulang per lot, and after a HOLD only a Release with a signed BA file. The caller holds the
+ * lock of the lot, so a parallel check that committed first counts (I5).
+ */
+async function assertOutcomeAllowed(tx: QCClient, lot: LockedLot, outcome: QCCountOutcome): Promise<void> {
+    const checks = await tx.qCCount.findMany({
+        where: { lot_id: lot.id, corrections: { none: {} } },
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        select: { outcome: true, _count: { select: { attachments: { where: { deleted_at: null } } } } },
+    });
+    const newest = checks.at(-1);
+    if (newest?.outcome === "HOLD") {
+        if (outcome !== "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD, jadi hanya bisa di-release`);
+        if (newest._count.attachments === 0) throw holdBaRequired(lot.lot_code);
+    } else if (outcome === "RECHECK" && rechecksLeft(checks.map((check) => ({ result: check.outcome, reversed: false }))) === 0) {
+        throw recheckLimit(lot.lot_code);
+    }
+}
+
 /** The count with its baris isi and baris temuan. The lines stay as they are after this write (BR13). */
 async function createCount(
     { tx, incoming, actor, occurredOn }: CountPostingContext,
     item: CountItemInput,
     lot: LockedLot,
     { lines, summary }: { lines: readonly CountBoxLine[]; summary: CountSummary },
-    posting: { delta: Prisma.Decimal; groupId: string | null },
+    posting: { outcome: QCCountOutcome; delta: Prisma.Decimal; groupId: string | null; baNumber?: string },
 ): Promise<string> {
     const isBelowMinimum = item.opened_box_count < summary.minimum_opened_box_count;
     const { id } = await tx.qCCount.create({
@@ -118,6 +148,8 @@ async function createCount(
             previous_qty: lot.accepted_qty,
             actual_qty: summary.counted_qty,
             delta_qty: posting.delta,
+            outcome: posting.outcome,
+            ba_number: posting.baNumber ?? null,
             opened_box_count: item.opened_box_count,
             minimum_opened_box_count: summary.minimum_opened_box_count,
             opened_box_reason: isBelowMinimum ? item.opened_box_reason!.trim() : null,
@@ -162,7 +194,8 @@ export async function notifyCountDifference(
 /**
  * The count checks and postings shared by a count request and the replacement of a Koreksi Hitung: box rules, surplus
  * reason (BR24), confirmation above 110% (BR25), count and line rows, coverage row, stock posting, lot update, and audit.
- * A surplus is always posted: no PO remainder and no tolerance refuses it (BR22). The caller holds the PO, Incoming, and
+ * A surplus is always posted: no PO remainder and no tolerance refuses it (BR22). Cek ulang and Hold store the count and move
+ * nothing, so they tell Purchasing nothing (final-decision BR5, BR7). The caller holds the PO, Incoming, and
  * lot locks, passes the freshly locked lot, and moves the PO version.
  */
 export async function postCount(context: CountPostingContext, item: CountItemInput, lot: LockedLot): Promise<PostedCount> {
@@ -171,7 +204,10 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
     if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
     const result = await resolveCount(tx, item, lot);
     const { summary } = result;
+    const outcome = outcomeOf(item);
+    await assertOutcomeAllowed(tx, lot, outcome);
     assertFgWholeQuantities(destinationKind(lot), [summary.counted_qty]);
+    if (outcome !== "RELEASED") return postCheck(context, item, lot, result, outcome);
     const actual = new Prisma.Decimal(summary.counted_qty);
     const delta = actual.minus(lot.accepted_qty);
     if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
@@ -183,7 +219,7 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
     // A COUNT lot earns its first coverage at its first active count: the whole counted quantity (receipt flow BR4).
     const coverageDelta = incoming.coverage_rule === "COUNT" && lot.counted_at === null ? actual : delta;
     const postingGroupId = delta.isZero() ? null : crypto.randomUUID();
-    const countId = await createCount(context, item, lot, result, { delta, groupId: postingGroupId });
+    const countId = await createCount(context, item, lot, result, { outcome, delta, groupId: postingGroupId });
     if (!coverageDelta.isZero()) {
         await tx.purchaseReceiptQuantityCorrection.create({
             data: {
@@ -216,9 +252,26 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
         source_id: countId,
         posting_group_id: postingGroupId,
         ...(idempotency && { idempotency }),
-        payload: { delta_qty: delta.toFixed(2), ...(posting && posting.fgs) },
+        payload: { outcome, delta_qty: delta.toFixed(2), ...(posting && posting.fgs) },
     }]);
     return { countId, differenceQty: summary.difference_qty, coverageMoved: !coverageDelta.isZero() };
+}
+
+/** Stores a Cek ulang or a Hold of the quantity check. The lot keeps its quantity and waits for the next count. */
+async function postCheck(
+    context: CountPostingContext, item: CountItemInput, lot: LockedLot, result: Awaited<ReturnType<typeof resolveCount>>, outcome: "RECHECK" | "HOLD",
+): Promise<PostedCount> {
+    const { tx, incoming, actor, idempotency } = context;
+    const [baNumber] = outcome === "HOLD" ? await nextQcNumbers(tx, "BAK") : [];
+    const countId = await createCount(context, item, lot, result, { outcome, delta: new Prisma.Decimal(0), groupId: null, ...(baNumber && { baNumber }) });
+    await tx.qCLot.update({ where: { id: lot.id }, data: { version: { increment: 1 } } });
+    await refreshIncomingStatuses(tx, [incoming.id]);
+    await writeAuditEvents(tx, [{
+        event_type: "INCOMING_COUNTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, source_type: "QC_COUNT", source_id: countId,
+        ...(idempotency && { idempotency }),
+        payload: { outcome, counted_qty: new Prisma.Decimal(result.summary.counted_qty).toFixed(2), ...(baNumber && { ba_number: baNumber }) },
+    }]);
+    return { countId, differenceQty: 0, coverageMoved: false };
 }
 
 /** Reverses the last count of a lot and, with a replacement (BR12), records the new count. Returns true when the coverage moved. */
@@ -244,7 +297,7 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
     const active = await tx.qCCount.findMany({
         where: { lot_id: lot.id, corrections: { none: {} } },
         orderBy: [{ created_at: "desc" }, { id: "desc" }],
-        select: { id: true },
+        select: { id: true, outcome: true },
     });
     if (active[0]?.id !== count.id) throw stateInvalid("Hanya hitung terakhir lot yang dapat dikoreksi");
     // Dependency guard before any ledger posting (R3-F6): decisions, issues, loans, and a Penyerahan block the reversal.
@@ -295,8 +348,8 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
         data: {
             accepted_qty: { increment: delta },
             hold_qty: { increment: delta },
-            // The lot returns to QUANTITY_CHECK when no active count remains.
-            ...(active.length === 1 && { counted_at: null }),
+            // The lot returns to QUANTITY_CHECK when no active Release remains. A corrected Cek ulang or Hold was never one.
+            ...(active.filter((row) => row.id !== count.id && row.outcome === "RELEASED").length === 0 && { counted_at: null }),
             version: { increment: 1 },
         },
     });

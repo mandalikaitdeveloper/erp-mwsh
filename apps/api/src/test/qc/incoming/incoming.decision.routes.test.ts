@@ -7,7 +7,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { receiveAndCount } from "../qc-flow.fixture.js";
 import { commitTemplateDraft, commitTemplateVersion, connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { decisionBody, decisionForm, decisionItem, sendDecision } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, decisionForm, defectItem, sendDecision } from "./incoming.decision-body.fixture.js";
 import { cleanupQcIncoming, LOCAL_PURCHASE_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
 import { auth, BASE, routeTokens, send, token } from "./incoming.routes.fixture.js";
 import {
@@ -36,22 +36,22 @@ beforeEach(async () => {
 afterEach(cleanupQcIncoming);
 
 describe("POST /qc/incoming/:slug/decisions", () => {
-    test("401 without a token; needs qc:incoming:decide; 422 for a zero total, a REJECT without baris cacat, or two lots; 201 then 200 on retry", async () => {
+    test("401 without a token; needs qc:incoming:decide; 422 for lines that do not cover Total Reject, or two lots; 201 then 200 on retry", async () => {
         const { incoming: counted } = await receiveAndCount(ctx, 100);
         const path = `${BASE}/${counted.slug}/decisions`;
-        const body = decisionBody(counted, [decisionItem(counted.items![0]!.lots[0]!, { good: 80, reject: 20, reason: "Rusak" })]);
+        const body = decisionBody(counted, [checkItem(counted.items![0]!.lots[0]!, { defects: [defectItem(20, "Rusak")] })]);
         const [item] = body.decision_items;
         const noDecide = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
         expect((await app.request(path, { method: "POST", body: decisionForm(body) })).status).toBe(401);
         expect((await sendDecision(noDecide, path, body)).status).toBe(403);
-        expect((await sendDecision(tokens.local, path, { ...body, decision_items: [{ ...item, good_qty: 0, reject_qty: 0 }] })).status).toBe(422);
+        expect((await sendDecision(tokens.local, path, { ...body, decision_items: [{ ...item, total_reject_qty: 21 }] })).status).toBe(422);
         expect((await sendDecision(tokens.local, path, { ...body, photos: [], decision_items: [{ ...item, defects: [] }] })).status).toBe(422);
         expect((await sendDecision(tokens.local, path, { ...body, decision_items: [item, item] })).status).toBe(422);
         const first = await sendDecision(tokens.local, path, body);
         expect(first.status).toBe(201);
         expect(ResponseQCIncomingSchema.safeParse(((await first.json()) as { data: unknown }).data).success).toBe(true);
         expect((await sendDecision(tokens.local, path, body)).status).toBe(200);
-        expect(await prisma.loggingActivity.count({ where: { description: { contains: "Decided QC Incoming" } } })).toBe(1);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: "Checked quality of QC Incoming" } } })).toBe(1);
     });
 
     test("a JSON body of an old tab answers 400 VALIDATION_ERROR and stores nothing", async () => {
@@ -73,7 +73,7 @@ describe("POST /qc/incoming/:slug/decisions", () => {
         // The same valid decision with spaces around it: only its size decides.
         const valid = JSON.stringify({
             expected_version: 1, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: "qcl-unknown", expected_lot_version: 1, result: "DECIDED", good_qty: 1, reject_qty: 0, no_defects: true }],
+            decision_items: [{ lot_slug: "qcl-unknown", expected_lot_version: 1, result: "RELEASED", total_reject_qty: 0 }],
         });
         const sendPadded = (bytes: number) => {
             const body = new FormData();
@@ -160,7 +160,7 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
         await publishPlanVersion(observer, 1);
         const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("150")] }], { hold_balance: true });
         const [key] = await planKeysOf(seeded);
-        const body = await decisionRequestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: key! }]);
+        const body = await decisionRequestOf(seeded, [{ lot: 0, sampling_plan_key: key! }]);
         return { seeded, path: `${BASE}/${seeded.slug}/decisions`, body };
     };
 

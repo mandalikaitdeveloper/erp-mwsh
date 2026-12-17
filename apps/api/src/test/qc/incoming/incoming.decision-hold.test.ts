@@ -8,13 +8,14 @@ import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
 import { defectItem } from "./incoming.decision-body.fixture.js";
-import { correctDecisionOf, decide, decisionsOf, issuePaths, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
+import { correctDecisionOf, decide, decisionsOf, issuePaths, finalRequestOf, finish, requestOf, seedSampledLot, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
 import { balanceOf, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupPlanIncoming, decisionStateOf } from "./incoming.sampling-plan.fixture.js";
+import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 
-// HOLD with its Berita Acara, the quality status, and the corrections (lot-inspection BR39, BR40, BR47, BR49-BR51, BR53, BR57;
-// lot-release BR6; plan T13). The lot has 1.000 pcs: 80 unit, Ac 7 / Re 8.
+// HOLD of the quality check with its Berita Acara, and the corrections (final-decision BR12-BR14, AC12; lot-inspection BR51, BR53,
+// BR57; lot-release BR6). The lot has 1.000 pcs: 80 unit, Ac 7 / Re 8.
 
 const observer = await connectTestClient();
 const put = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -28,6 +29,7 @@ beforeEach(cleanupPlanIncoming);
 afterEach(cleanupPlanIncoming);
 
 const HOLD_9: Entry = { result: "HOLD", defects: [defectItem(9, "Tutup bocor")] };
+const RELEASE: Entry = { deviation_reason: "Sudah disortir" };
 const DOWNSTREAM = { statusCode: 400, code: "QC_DOWNSTREAM_EXISTS" };
 
 type Lot = { slug: string; lot_slugs: string[]; lot_ids: string[] };
@@ -66,15 +68,6 @@ describe("save a HOLD", () => {
         },
     );
 
-    test("AB15: GOOD or REJECT at 9 of 80 is refused, also as the rejection of the whole lot", async () => {
-        const lot = await seedSampledLot(observer);
-        const before = await decisionStateOf(lot);
-        for (const [good_qty, reject_qty] of [[991, 9], [0, 1000]] as const) {
-            await expect(save(lot, { good_qty, reject_qty, defects: HOLD_9.defects })).rejects.toMatchObject({ statusCode: 422, code: "QC_HOLD_REQUIRED" });
-        }
-        expect(await decisionStateOf(lot)).toEqual(before);
-    });
-
     test("BA numbers follow each other, and a correction does not free a number", async () => {
         const lot = await seedSampledLot(observer);
         const numbers: number[] = [];
@@ -87,76 +80,72 @@ describe("save a HOLD", () => {
         expect(numbers[1]).toBe(numbers[0]! + 1);
     });
 
-    test("AC59: a KG lot without a plan needs a typed reason for a HOLD", async () => {
+    test("AC59: a HOLD that the plan does not ask for needs a typed reason: a KG lot without a plan, and a lot below Re", async () => {
         const counted = await seedCountedLot({ qty: 100 });
-        const lot: Lot = { slug: counted.incoming.slug, lot_slugs: [counted.lotSlug], lot_ids: [counted.lotId] };
-        expect(await issuePaths(save(lot, { result: "HOLD", no_defects: true }))).toEqual([["decision_items", 0, "deviation_reason"]]);
-        await save(lot, { result: "HOLD", no_defects: true, deviation_reason: "Bau menyimpang" });
-        expect(await newestOf(lot)).toMatchObject({ result: "HOLD", recommendation: null, deviation_reason: "Bau menyimpang" });
-        expect(await statusOf(lot)).toBe("HOLD");
+        const kg: Lot = { slug: counted.incoming.slug, lot_slugs: [counted.lotSlug], lot_ids: [counted.lotId] };
+        const pcs = await seedSampledLot(observer);
+        for (const [lot, recommendation] of [[kg, null], [pcs, "ACCEPT"]] as const) {
+            const entry: Entry = { result: "HOLD", defects: [defectItem(2, "Bau menyimpang")] };
+            expect(await issuePaths(save(lot, entry))).toEqual([["decision_items", 0, "deviation_reason"]]);
+            await save(lot, { ...entry, deviation_reason: "Tunggu supplier" });
+            expect(await newestOf(lot)).toMatchObject({ result: "HOLD", recommendation, deviation_reason: "Tunggu supplier" });
+            expect(await statusOf(lot)).toBe("HOLD");
+        }
     });
 
-    test("a second HOLD on an open HOLD, and a HOLD without an undecided quantity, are refused", async () => {
+    test("an open HOLD refuses a second HOLD and a Cek ulang, and a lot without a HOLD refuses the rejection of the lot", async () => {
         const { lot } = await seedHeldLot();
-        await expect(save(lot, { result: "HOLD", deviation_reason: "Lagi" })).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
-        await save(lot, { good_qty: 0, reject_qty: 1000 });
-        await expect(save(lot, { result: "HOLD", deviation_reason: "Lagi" })).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+        for (const result of ["HOLD", "RECHECK"] as const) {
+            await expect(save(lot, { result, defects: [defectItem(1)], deviation_reason: "Lagi" })).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+        }
+        await save(lot, { result: "REJECT_LOT" });
+        await expect(save(lot, HOLD_9)).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
         expect(await decisionsOf(lot.lot_ids[0]!)).toHaveLength(2);
+        await cleanupPlanIncoming();
+        await expect(save(await seedSampledLot(observer), { result: "REJECT_LOT" })).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
     });
 });
 
 describe("end a HOLD", () => {
-    test("AC62, AB13: without an active BA file a sort and a rejection are refused; with one file the rejection of the whole lot is saved", async () => {
+    test("AC12, AC13: without an active BA file a Release and a rejection are refused; with one file the rejection of the lot is its final decision", async () => {
         const { lot, hold } = await seedHeldLot();
         await prisma.qCAttachment.updateMany({ where: { decision_id: hold.id }, data: { deleted_at: new Date(), deleted_by: "x", delete_reason: "Salah file" } });
         const before = await decisionStateOf(lot);
-        for (const entry of [{ good_qty: 991, reject_qty: 9, deviation_reason: "Sudah disortir" }, { good_qty: 0, reject_qty: 1000 }]) {
+        for (const entry of [RELEASE, { result: "REJECT_LOT" }] satisfies Entry[]) {
             await expect(save(lot, entry)).rejects.toMatchObject({ statusCode: 409, code: "QC_HOLD_BA_REQUIRED" });
         }
         expect(await decisionStateOf(lot)).toEqual(before);
 
         await seedBaFiles(hold);
-        await save(lot, { good_qty: 0, reject_qty: 1000 });
-        expect(await newestOf(lot)).toMatchObject({ sample_decision_id: hold.id, deviation_reason: null, defects: [] });
+        await save(lot, { result: "REJECT_LOT" });
+        const rejected = await newestOf(lot);
+        expect(rejected).toMatchObject({ result: "DECIDED", sample_decision_id: hold.id, deviation_reason: null, defects: [] });
+        expect([rejected.good_qty, rejected.reject_qty].map(Number)).toEqual([0, 1000]);
         expect(await statusOf(lot)).toBe("REJECT");
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 0, reject: 1000, hold: 0 });
+        expect(await prisma.purchaseRejectFollowup.count({ where: { qc_decision_id: rejected.id } })).toBe(1);
+        await expect(finish(lot, await finalRequestOf(lot))).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
     });
 
-    test("AC46: GOOD after a HOLD needs a typed reason; S3 AC6: GOOD 900 and REJECT 100 gives RELEASE", async () => {
-        const { lot } = await seedHeldLot(1, "QC_WAREHOUSE");
-        expect(await issuePaths(save(lot, { good_qty: 991, reject_qty: 9 }))).toEqual([["decision_items", 0, "deviation_reason"]]);
-        await save(lot, { good_qty: 900, reject_qty: 100, deviation_reason: "Sudah disortir", defects: [defectItem(91, "Tutup bocor", [1], "SORTING")] });
-        expect((await newestOf(lot)).deviation_reason).toBe("Sudah disortir");
-        expect(await statusOf(lot)).toBe("RELEASE");
-        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 900, reject: 100, hold: 0 });
-    });
+    test("a Release after a HOLD needs a typed reason; its 51 sorted pcs and the 9 of the sample give REJECT 60 in the final decision", async () => {
+        const { lot, hold } = await seedHeldLot(1, "QC_WAREHOUSE");
+        const entry: Entry = { defects: [defectItem(51, "Tutup bocor")] };
+        expect(await issuePaths(save(lot, entry))).toEqual([["decision_items", 0, "deviation_reason"]]);
+        await save(lot, { ...entry, deviation_reason: "Sudah disortir" });
+        const release = await newestOf(lot);
+        expect(release).toMatchObject({ result: "RELEASED", sample_decision_id: hold.id, defect_qty: null, recommendation: null, deviation_reason: "Sudah disortir" });
+        expect(release.defects.map((defect) => [defect.source, Number(defect.defect_qty)])).toEqual([["SORTING", 51]]);
+        expect(await statusOf(lot)).toBeNull();
 
-    test("AC53: REJECT 60 needs the cacat sortir 51, and the recommendation still names 9 of 80", async () => {
-        const { lot, hold } = await seedHeldLot();
-        const entry: Entry = { good_qty: 940, reject_qty: 60, deviation_reason: "Sudah disortir" };
-        expect(await issuePaths(save(lot, entry))).toEqual([["decision_items", 0, "reject_qty"]]);
-        await save(lot, { ...entry, defects: [defectItem(51, "Tutup bocor", [1], "SORTING")] });
-        expect(await newestOf(lot)).toMatchObject({ sample_decision_id: hold.id, defect_qty: null, recommendation: null });
-        expect(Number((await decisionsOf(lot.lot_ids[0]!))[0]!.defect_qty)).toBe(9);
-    });
-
-    test("AC66: after GOOD 600 the HOLD holds 400; REJECT 400 needs a cacat sortir of 400", async () => {
-        const lot = await seedSampledLot(observer);
-        await save(lot, { good_qty: 600, reject_qty: 0, no_defects: true });
-        expect(await statusOf(lot)).toBe("RELEASE");
-        await save(lot, { result: "HOLD", deviation_reason: "Sisa basah" });
-        const hold = await newestOf(lot);
-        expect(Number(hold.held_qty)).toBe(400);
-        expect(await statusOf(lot)).toBe("HOLD");
-        await seedBaFiles(hold);
-        expect(await issuePaths(save(lot, { good_qty: 0, reject_qty: 400 }))).toEqual([["decision_items", 0, "reject_qty"]]);
-        await save(lot, { good_qty: 0, reject_qty: 400, defects: [defectItem(400, "Basah", [1], "SORTING")] });
+        await finish(lot, await finalRequestOf(lot));
+        expect([(await newestOf(lot)).good_qty, (await newestOf(lot)).reject_qty].map(Number)).toEqual([940, 60]);
         expect(await statusOf(lot)).toBe("RELEASE");
     });
 
     test("AB17: a delete of the last BA file and a decision at the same time: exactly one is saved", async () => {
         const { lot, hold } = await seedHeldLot();
         const file = await prisma.qCAttachment.findFirstOrThrow({ where: { decision_id: hold.id } });
-        const request = await requestOf(lot, { good_qty: 0, reject_qty: 1000 });
+        const request = await requestOf(lot, { result: "REJECT_LOT" });
         const { version } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } });
         const lock = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lot.lot_ids[0]!}::uuid FOR UPDATE`; });
         const settled = Promise.allSettled([
@@ -177,7 +166,7 @@ describe("end a HOLD", () => {
 });
 
 describe("corrections", () => {
-    test("AC65: the correction of a HOLD makes 1.000 undecided and moves no stock; after a sort it is refused", async () => {
+    test("AC65: the correction of a HOLD makes 1.000 undecided and moves no stock; after a Release it is refused", async () => {
         const { lot, hold } = await seedHeldLot();
         const movements = await prisma.stockMovement.count();
         await correctDecisionOf(lot, hold.slug);
@@ -186,11 +175,11 @@ describe("corrections", () => {
         expect(await prisma.stockMovement.count()).toBe(movements);
         expect(await prisma.qCIncomingCorrection.findFirstOrThrow({ where: { decision_id: hold.id } })).toMatchObject({ posting_group_id: null });
 
-        // The lot is undecided again, so its next decision is a first one.
+        // The lot is undecided again, so its next check is a first one.
         await save(lot, HOLD_9);
         const second = await newestOf(lot);
         await seedBaFiles(second);
-        await save(lot, { good_qty: 0, reject_qty: 1000 });
+        await save(lot, RELEASE);
         const before = await decisionStateOf(lot);
         await expect(correctDecisionOf(lot, second.slug)).rejects.toMatchObject(DOWNSTREAM);
         expect(await decisionStateOf(lot)).toEqual(before);
@@ -199,7 +188,7 @@ describe("corrections", () => {
     test("AC65: a new count of 990 after the correction keeps the held quantity 1.000 and the BA number", async () => {
         const counted = await seedCountedLot({ qty: 1000 });
         const lot: Lot = { slug: counted.incoming.slug, lot_slugs: [counted.lotSlug], lot_ids: [counted.lotId] };
-        await save(lot, { result: "HOLD", no_defects: true, deviation_reason: "Bau menyimpang" });
+        await save(lot, { result: "HOLD", defects: [defectItem(1)], deviation_reason: "Bau menyimpang" });
         const hold = await newestOf(lot);
         await correctDecisionOf(lot, hold.slug);
         let view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
@@ -215,47 +204,34 @@ describe("corrections", () => {
         expect([Number(after.held_qty), after.ba_number]).toEqual([1000, hold.ba_number]);
     });
 
-    test("AC56, AC67: REJECT 9 then 991; the HOLD stays ended while one is active, and opens again without both", async () => {
+    test("the steps are corrected from the newest: the final decision, the Release, then the HOLD that opens again", async () => {
         const { lot, hold } = await seedHeldLot();
-        await save(lot, { good_qty: 0, reject_qty: 9 });
-        const nine = await newestOf(lot);
-        expect(await statusOf(lot)).toBeNull();
-        await save(lot, { good_qty: 0, reject_qty: 991 });
-        const rest = await newestOf(lot);
-        expect(await statusOf(lot)).toBe("REJECT");
+        await save(lot, RELEASE);
+        const release = await newestOf(lot);
+        await finish(lot, await finalRequestOf(lot));
+        const final = await newestOf(lot);
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 991, reject: 9, hold: 0 });
 
-        await correctDecisionOf(lot, nine.slug);
+        await expect(correctDecisionOf(lot, release.slug)).rejects.toMatchObject(DOWNSTREAM);
+        await correctDecisionOf(lot, final.slug);
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 0, reject: 0, hold: 1000 });
         expect(await statusOf(lot)).toBeNull();
-        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ hold: 9, reject: 991 });
-        await prisma.qCAttachment.updateMany({ where: { decision_id: hold.id }, data: { deleted_at: new Date(), deleted_by: "x", delete_reason: "Uji" } });
-        await save(lot, { good_qty: 0, reject_qty: 9 });
-        await correctDecisionOf(lot, (await newestOf(lot)).slug);
-
-        await correctDecisionOf(lot, rest.slug);
+        await correctDecisionOf(lot, release.slug);
         expect(await statusOf(lot)).toBe("HOLD");
-        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ hold: 1000, reject: 0 });
-        await expect(save(lot, { good_qty: 0, reject_qty: 1000 })).rejects.toMatchObject({ statusCode: 409, code: "QC_HOLD_BA_REQUIRED" });
-    });
-
-    test("a decision before an active HOLD is corrected only after that HOLD, because the BA names the undecided quantity (BR39)", async () => {
-        const lot = await seedSampledLot(observer);
-        await save(lot, { good_qty: 600, reject_qty: 0, no_defects: true });
-        const first = await newestOf(lot);
-        await save(lot, { result: "HOLD", deviation_reason: "Sisa basah" });
-        const hold = await newestOf(lot);
-        await expect(correctDecisionOf(lot, first.slug)).rejects.toMatchObject({ ...DOWNSTREAM, message: expect.stringContaining(hold.ba_number!) });
-        await correctDecisionOf(lot, hold.slug);
-        await correctDecisionOf(lot, first.slug);
-        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ hold: 1000, good: 0 });
-        expect(await statusOf(lot)).toBeNull();
+        await prisma.qCAttachment.updateMany({ where: { decision_id: hold.id }, data: { deleted_at: new Date(), deleted_by: "x", delete_reason: "Uji" } });
+        await expect(save(lot, RELEASE)).rejects.toMatchObject({ statusCode: 409, code: "QC_HOLD_BA_REQUIRED" });
     });
 
     test.each([["a lot in Gudang QC", "QC_WAREHOUSE"], ["an older lot", undefined]] as const)(
-        "%s: the correction of GOOD 597 and REJECT 3 gives both back to the undecided stock; the status follows the rest", async (_label, place) => {
+        "%s with two split decisions from before final-decision: the first one is corrected alone, and the next check is a first one", async (_label, place) => {
             const lot = await seedSampledLot(observer, place ? { place } : {});
-            await save(lot, { good_qty: 597, reject_qty: 3, defects: THREE });
-            const first = await newestOf(lot);
-            await save(lot, { good_qty: 100, reject_qty: 0 });
+            const split = async (good: number, reject: number) => {
+                const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
+                await recordSplit(lot.slug, splitBody(view, view.items![0]!.lots[0]!, { good, reject }), SYSTEM_ACTOR);
+                return newestOf(lot);
+            };
+            const first = await split(597, 3);
+            await split(100, 0);
             await correctDecisionOf(lot, first.slug);
 
             const stock = (condition: "GOOD" | "HOLD" | "REJECT") => balanceOf(lot.rm_ids[0]!, lot.qc_warehouse_id, condition, jakartaPeriod());
@@ -263,11 +239,24 @@ describe("corrections", () => {
             expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 100, hold: 900, reject: 0 });
             expect(await statusOf(lot)).toBe("RELEASE");
 
-            // The next decision is a first one again. Its plan covers the counted quantity: A15 is only for a decision from before the release.
-            await save(lot, { good_qty: 900, reject_qty: 0, no_defects: true });
+            await save(lot, {});
             const next = await newestOf(lot);
             expect(next.sample_decision_id).toBeNull();
             expect(Number(next.sampling_plan!.lot_qty)).toBe(1000);
         },
     );
+
+    test("a split decision before an active HOLD is corrected only after that HOLD, because the BA names the undecided quantity (BR39)", async () => {
+        const lot = await seedSampledLot(observer);
+        const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
+        await recordSplit(lot.slug, splitBody(view, view.items![0]!.lots[0]!, { good: 600, reject: 0 }), SYSTEM_ACTOR);
+        const first = await newestOf(lot);
+        await save(lot, { result: "HOLD", defects: [defectItem(1)], deviation_reason: "Sisa basah" });
+        const hold = await newestOf(lot);
+        expect(Number(hold.held_qty)).toBe(400);
+        await expect(correctDecisionOf(lot, first.slug)).rejects.toMatchObject({ ...DOWNSTREAM, message: expect.stringContaining(hold.ba_number!) });
+        await correctDecisionOf(lot, hold.slug);
+        await correctDecisionOf(lot, first.slug);
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ hold: 1000, good: 0 });
+    });
 });

@@ -14,7 +14,7 @@ import {
 } from "./incoming.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
-import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { openQtyOf, receiveInDirectFlow, seedDirectScenario } from "./incoming.direct.fixture.js";
 
 // Change 2 (BR12-BR14): a COUNT correction carries one replacement count and runs as one transaction.
@@ -155,7 +155,7 @@ describe("Koreksi Hitung with a replacement count (BR12)", () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 30, 30);
         const counted = await countOf(received, countedAs(27, "Kurang 3"));
-        const { incoming: decided } = await incomingService.recordDecisions(counted.slug, decisionBody(counted, [decisionItem(lotOf(counted), { good: 27, reject: 0 })]), SYSTEM_ACTOR);
+        const { incoming: decided } = await recordSplit(counted.slug, splitBody(counted, lotOf(counted), { good: 27, reject: 0 }), SYSTEM_ACTOR);
         const before = await snapshot(ctx, decided);
 
         await expect(incomingService.correct(decided.slug, correctionOf(decided, countedAs(28, "Salah hitung")), SYSTEM_ACTOR))

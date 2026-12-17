@@ -24,17 +24,17 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     if (lot.good_qty.minus(lot.allocated_good_qty).lt(decision.good_qty) || lot.reject_qty.lt(decision.reject_qty)) {
         throw downstreamExists("Saldo keputusan sudah dialokasikan atau dipakai dokumen lain; selesaikan dokumen terkait");
     }
-    const { decisions } = await loadDecisionHistory(tx, lot.id);
-    const later = decisions.slice(decisions.findIndex(({ row }) => row.id === decision.id) + 1);
-    if (decision.result === "HOLD" && later.length > 0) {
-        throw downstreamExists(`HOLD lot ${lot.lot_code} sudah dilanjutkan dengan keputusan lain. Koreksi keputusan itu dulu`);
+    const { rows } = await loadDecisionHistory(tx, lot.id);
+    const later = rows.slice(rows.findIndex((row) => row.id === decision.id) + 1);
+    // A check is the ground of every row after it. A HOLD or a Release after a decision names the undecided quantity of that moment
+    // (lot-inspection BR39, final-decision BR14), so no older decision gives a quantity back under it.
+    if (later.length > 0 && (decision.result !== "DECIDED" || later.some((row) => row.result !== "DECIDED"))) {
+        const newest = later.at(-1)!;
+        throw downstreamExists(`Lot ${lot.lot_code} punya ${newest.ba_number ? `HOLD ${newest.ba_number}` : "pemeriksaan atau keputusan"} sesudah ini. Koreksi yang terbaru dulu`);
     }
-    // BR39: a HOLD holds the whole undecided quantity, and its signed BA names it. So no older decision gives a quantity back under it.
-    const laterHold = later.find(({ result }) => result === "HOLD");
-    if (laterHold) throw downstreamExists(`Lot ${lot.lot_code} punya HOLD ${laterHold.row.ba_number} sesudah keputusan ini. Koreksi HOLD itu dulu`);
     const returned = reversed({ good: decision.good_qty, reject: decision.reject_qty });
-    // A HOLD moved no stock, so its correction moves none (BR57).
-    const postingGroupId = decision.result === "HOLD" ? null : crypto.randomUUID();
+    // Only a final decision moved stock, so the correction of a check moves none (BR57).
+    const postingGroupId = decision.result === "DECIDED" ? crypto.randomUUID() : null;
     const fgs = postingGroupId && await postDecidedStock(tx, lot, returned, {
         period: occurredOn.period, posting_group_id: postingGroupId, source_group_id: decision.posting_group_id, actor: actor.email, reason: "QC decision correction",
     });

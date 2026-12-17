@@ -7,7 +7,7 @@ import type { CountIncomingInput } from "../../../modules/application/qc/incomin
 type CountItem = CountIncomingInput["count_items"][0];
 type BoxEntry = Omit<CountItem, "lot_slug" | "expected_lot_version">;
 /** The quantity that the count must give. Without `actual_qty` it is Jumlah diterima of the lot. */
-export type CountRow = { actual_qty?: number; over_receipt_reason?: string; confirm_over_tolerance?: boolean };
+export type CountRow = { actual_qty?: number; outcome?: CountItem["outcome"]; over_receipt_reason?: string; confirm_over_tolerance?: boolean };
 type CountLot = { slug: string; version: number };
 
 /** A count equal to Jumlah diterima of the lot. The name is from the time when a user could tick "Sesuai SJ". */
@@ -29,7 +29,8 @@ const oneBox = (quantity: number): BoxEntry => quantity === 0
     ? { box_lines: [{ box_content_qty: 1, box_count: 0, has_remainder_box: false }], opened_box_count: 0 }
     : { box_lines: [{ box_content_qty: quantity, box_count: 1, has_remainder_box: false }], opened_box_count: 0, opened_box_reason: "Box tidak dibuka" };
 
-export const boxEntry = (lot: CountLot, entry: BoxEntry): CountItem => ({ lot_slug: lot.slug, expected_lot_version: lot.version, ...entry });
+/** A difference needs an outcome (final-decision BR4). A test that only needs a counted lot releases it. */
+export const boxEntry = (lot: CountLot, entry: BoxEntry): CountItem => ({ lot_slug: lot.slug, expected_lot_version: lot.version, outcome: "RELEASED", ...entry });
 
 /** `received_qty` is the number of a response or the decimal of a Prisma row. Only MATCHES_SJ needs it. */
 export const countItem = (lot: CountLot & { received_qty?: number | { toNumber: () => number } }, { actual_qty, ...rest }: CountRow): CountItem => {

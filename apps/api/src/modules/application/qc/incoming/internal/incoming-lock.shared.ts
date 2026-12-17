@@ -18,7 +18,7 @@ import {
     type QCIdempotency,
     type QCReplay,
 } from "../../internal/qc.shared.js";
-import type { LockedPo } from "./incoming-arrival.shared.js";
+import { lockPurchaseOrder, type LockedPo } from "./incoming-arrival.shared.js";
 import type { KnownActiveStandard } from "./incoming-decision-view.shared.js";
 import { loadIncoming } from "./incoming-read.shared.js";
 import { parseStoredIncoming } from "./incoming-stored-result.shared.js";
@@ -60,6 +60,28 @@ export async function lockIncomingLots(tx: QCClient, incomingId: string, request
         if (lot.version !== row.expected_lot_version) throw staleVersion();
     }
     return bySlug;
+}
+
+/**
+ * The locked rows of a quality check or a final decision: PO, Incoming, then the counted lot. A REJECT makes a follow-up of the PO, so
+ * the PO row lock comes first (plan N2, D14). Null when a concurrent identical request committed first.
+ */
+export async function lockDecidableLot(
+    tx: QCClient,
+    { identity, expected_version, item, actor, idempotency }: {
+        identity: { id: string; po_id: string }; expected_version: number; item: { lot_slug: string; expected_lot_version: number }; actor: QCActor; idempotency: QCIdempotency;
+    },
+): Promise<{ po: LockedPo; incoming: LockedIncoming; lot: LockedLot } | null> {
+    const po = await lockPurchaseOrder(tx, identity.po_id);
+    assertPurchaseCategory(actor, po, "read");
+    const incoming = await lockIncoming(tx, identity.id);
+    const concurrent = await findQcReplay(tx, idempotency);
+    if (concurrent?.incoming_id) return null;
+    if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
+    if (incoming.version !== expected_version) throw staleVersion();
+    const lot = (await lockIncomingLots(tx, incoming.id, [item])).get(item.lot_slug)!;
+    if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
+    return { po, incoming, lot };
 }
 
 /** Recomputes the PO status after a coverage change and increments the PO version under the PO lock. */

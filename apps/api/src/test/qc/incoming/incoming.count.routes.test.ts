@@ -151,7 +151,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         const withFindings = (box_count: number) => ({
             ...countBody(received, [countItem(lot, countedAs(100))]),
             count_items: [{
-                lot_slug: lot.slug, expected_lot_version: lot.version, box_lines: [{ box_content_qty: 25, box_count: 4, has_remainder_box: false }],
+                lot_slug: lot.slug, expected_lot_version: lot.version, outcome: "RELEASED", box_lines: [{ box_content_qty: 25, box_count: 4, has_remainder_box: false }],
                 opened_box_count: 2, opened_box_reason: "Forklift rusak", findings: [{ line_position: 1, box_count, content_qty: 24 }],
             }],
         });

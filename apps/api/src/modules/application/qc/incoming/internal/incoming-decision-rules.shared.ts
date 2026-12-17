@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
-import { findDecisionIssues, findSampleDecision, isHoldRequired, type DecisionEntry, type DecisionLot, type LotDecision } from "@erp/shared/qc/incoming/decision-calculation";
+import { activeDecisions, findQualityCheckIssues, findSampleDecision, type DecisionLot, type LotDecision, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
+import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { ValidationError } from "../../../../../lib/errors.js";
-import { holdBaRequired, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
+import { holdBaRequired, recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import { computeSamplingPlan } from "../../internal/sampling-plan.calc.utils.js";
 import { samplingStandardInclude, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
@@ -13,8 +14,11 @@ import { sampledQuantity, type ActiveStandard } from "./incoming-decision-view.s
 const decisionInclude = { defects: { select: { source: true, defect_qty: true } }, sampling_plan: true } satisfies Prisma.QCDecisionInclude;
 type DecisionRow = Prisma.QCDecisionGetPayload<{ include: typeof decisionInclude }>;
 
-/** The active decisions of a lot from the oldest to the newest, and the one with its cacat sampel (BR44). */
-export type DecisionHistory = { decisions: Array<LotDecision & { row: DecisionRow }>; sample: DecisionRow | undefined };
+/**
+ * The active decisions of a lot from the oldest to the newest, and the one with its cacat sampel (BR44). `decisions` leaves out each
+ * Cek ulang, because the next check replaces it; `rows` holds them too (final-decision BR12).
+ */
+export type DecisionHistory = { rows: DecisionRow[]; decisions: Array<LotDecision & { row: DecisionRow }>; sample: DecisionRow | undefined };
 
 export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<DecisionHistory> {
     const rows = await tx.qCDecision.findMany({
@@ -22,7 +26,7 @@ export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: decisionInclude,
     });
-    const decisions = rows.map((row) => ({
+    const decisions = activeDecisions(rows).map((row) => ({
         row,
         result: row.result,
         good_qty: toQty(row.good_qty),
@@ -32,20 +36,29 @@ export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<
         recommendation: row.recommendation,
         defects: row.defects.map((defect) => ({ source: defect.source, defect_qty: toQty(defect.defect_qty) })),
     }));
-    return { decisions, sample: findSampleDecision(decisions)?.row };
+    return { rows, decisions, sample: findSampleDecision(decisions)?.row };
 }
 
 /**
- * An open HOLD ends with the next decision of the lot, and only after a signed BA file is active (BR53, AB13). A HOLD already
- * holds the whole undecided quantity, so a second one has nothing to hold. The caller holds the lock of the lot.
+ * The step of the lot accepts this check (final-decision BR12, BR13, AB3). An open HOLD ends with a Release or the rejection of the
+ * lot, and only after a signed BA file is active (lot-inspection BR53, AB13). The caller holds the lock of the lot.
  */
-export async function assertHoldDecidable(tx: QCClient, lot: LockedLot, history: DecisionHistory, result: DecisionEntry["result"]): Promise<void> {
-    if (result === "HOLD" && lot.hold_qty.lte(0)) throw stateInvalid(`Lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan`);
+export async function assertCheckAllowed(tx: QCClient, lot: LockedLot, history: DecisionHistory, result: QualityCheckEntry["result"]): Promise<void> {
+    if (lot.hold_qty.lte(0)) throw stateInvalid(`Lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan`);
     const newest = history.decisions.at(-1)?.row;
-    if (newest?.result !== "HOLD") return;
-    if (result === "HOLD") throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD`);
-    if ((await tx.qCAttachment.count({ where: { decision_id: newest.id, deleted_at: null } })) === 0) throw holdBaRequired(lot.lot_code);
+    if (newest?.result === "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} sudah di-release dan menunggu keputusan akhir`);
+    if (newest?.result === "HOLD") {
+        if (result === "HOLD" || result === "RECHECK") throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD`);
+        if ((await tx.qCAttachment.count({ where: { decision_id: newest.id, deleted_at: null } })) === 0) throw holdBaRequired(lot.lot_code);
+        return;
+    }
+    if (result === "REJECT_LOT") throw stateInvalid(`Seluruh lot ${lot.lot_code} hanya bisa ditolak sesudah HOLD`);
+    if (result === "RECHECK" && rechecksLeft(history.rows.map((row) => ({ result: row.result, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
 }
+
+/** What the calculation rules read from the locked lot. */
+export const toDecisionLot = (lot: LockedLot, history: DecisionHistory, plan: DecisionPlanRow | null): DecisionLot =>
+    ({ lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), decisions: history.decisions, plan });
 
 /** The plan of a decision: what the rules read, and the row that it stores. Null for a lot without a plan (BR42). */
 export type DecisionPlanRow = Omit<Prisma.QCDecisionSamplingPlanCreateManyInput, "decision_id">;
@@ -105,14 +118,10 @@ export async function planDecision(tx: QCClient, lot: LockedLot, history: Decisi
     };
 }
 
-/** Refuses an entry that breaks a rule of the lot (BR36-BR40, BR44-BR47). The paths name the fields of the decision item. */
-export function assertDecisionRules(entry: DecisionEntry, lot: DecisionLot): void {
-    if (entry.result === "DECIDED" && isHoldRequired(lot, entry.defects ?? [])) {
-        const message = "Jumlah cacat mencapai batas tolak. Simpan lot ini sebagai HOLD dulu";
-        throw new ValidationError(message, [{ path: ["decision_items", 0, "result"], message }], 422, "QC_HOLD_REQUIRED");
-    }
-    const issues = findDecisionIssues(entry, lot);
+/** Refuses a check that breaks a rule of the lot (final-decision BR9-BR12). The paths name the fields of the decision item. */
+export function assertCheckRules(entry: QualityCheckEntry, lot: DecisionLot): void {
+    const issues = findQualityCheckIssues(entry, lot);
     if (issues.length > 0) {
-        throw new ValidationError("Data keputusan tidak valid", issues.map(({ path, message }) => ({ path: ["decision_items", 0, ...path], message })), 422);
+        throw new ValidationError("Data cek kualitas tidak valid", issues.map(({ path, message }) => ({ path: ["decision_items", 0, ...path], message })), 422);
     }
 }

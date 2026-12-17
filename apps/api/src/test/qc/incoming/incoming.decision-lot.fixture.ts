@@ -2,8 +2,9 @@ import { expect } from "bun:test";
 import type { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { recordFinalDecision, type FinalDecisionInput } from "../../../modules/application/qc/incoming/incoming.final-decision.service.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.service.js";
-import { decisionBody, defectItem, type DecisionItem, type DefectItem } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, defectItem, type CheckRow, type DefectItem } from "./incoming.decision-body.fixture.js";
 import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
@@ -20,14 +21,25 @@ export const seedSampledLot = async (observer: Client, input: { place?: "QC_WARE
     return seeded;
 };
 
-export type Entry = Omit<Partial<DecisionItem>, "lot_slug" | "expected_lot_version">;
-/** The request of one lot on a fresh detail read. The photos are one per position that the baris cacat name. */
-export const requestOf = async (seeded: { slug: string; lot_slugs: string[] }, entry: Entry, lot = 0): Promise<DecideIncomingInput> => {
+export type Entry = CheckRow;
+type Lots = { slug: string; lot_slugs: string[] };
+const readLot = async (seeded: Lots, lot: number) => {
     const view = await incomingService.detail(seeded.slug, SYSTEM_ACTOR);
-    const row = view.items!.flatMap((item) => item.lots).find((candidate) => candidate.slug === seeded.lot_slugs[lot])!;
-    return decisionBody(view, [{ lot_slug: row.slug, expected_lot_version: row.version, result: "DECIDED", ...entry }]);
+    return { view, row: view.items!.flatMap((item) => item.lots).find((candidate) => candidate.slug === seeded.lot_slugs[lot])! };
+};
+/** The check of one lot on a fresh detail read. The photos are one per position that the baris reject name. */
+export const requestOf = async (seeded: Lots, entry: Entry, lot = 0): Promise<DecideIncomingInput> => {
+    const { view, row } = await readLot(seeded, lot);
+    return decisionBody(view, [checkItem(row, entry)]);
 };
 export const decide = (seeded: { slug: string }, request: DecideIncomingInput) => incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR);
+
+/** The final decision of one lot on a fresh detail read. */
+export const finalRequestOf = async (seeded: Lots, content: Pick<FinalDecisionInput, "samples" | "notes"> = {}, lot = 0): Promise<FinalDecisionInput> => {
+    const { view, row } = await readLot(seeded, lot);
+    return { expected_version: view.version, idempotency_key: crypto.randomUUID(), lot_slug: row.slug, expected_lot_version: row.version, ...content };
+};
+export const finish = (seeded: { slug: string }, request: FinalDecisionInput) => recordFinalDecision(seeded.slug, request, SYSTEM_ACTOR);
 
 export const THREE: DefectItem[] = [defectItem(2, "Tutup bocor", [1]), defectItem(1, "Cetakan miring", [2])];
 export const decisionsOf = (lotId: string) => prisma.qCDecision.findMany({

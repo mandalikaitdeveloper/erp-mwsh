@@ -4,7 +4,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { seedHold } from "../incoming/incoming.decision-place.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ } from "../incoming/incoming.count-body.fixture.js";
-import { decisionBody, decisionItem } from "../incoming/incoming.decision-body.fixture.js";
+import { recordSplit, splitBody } from "../incoming/incoming.split-decision.fixture.js";
 import { receiveInDirectFlow, seedDirectScenario, seedWarehouse } from "../incoming/incoming.direct.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
@@ -116,7 +116,7 @@ test("a lot of the direct flow posts and returns at its destination", async () =
     let incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
     const lotRow = () => incoming.items!.flatMap((item) => item.lots)[0]!;
     incoming = (await incomingService.recordCounts(incoming.slug, countBody(incoming, [countItem(lotRow(), MATCHES_SJ)]), SYSTEM_ACTOR)).incoming;
-    await incomingService.recordDecisions(incoming.slug, decisionBody(incoming, [decisionItem(lotRow(), { good: 60, reject: 0 })]), SYSTEM_ACTOR);
+    await recordSplit(incoming.slug, splitBody(incoming, lotRow(), { good: 60, reject: 0 }), SYSTEM_ACTOR);
     const good = () => balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod());
 
     const loan = await issueOf(lotRow().slug, 10, { type: "LOAN" });

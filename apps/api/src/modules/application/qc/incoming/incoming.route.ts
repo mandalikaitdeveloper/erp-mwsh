@@ -1,13 +1,11 @@
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { QCIncomingCorrectionKindEnumSchema } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
+import { incomingBodyLimit, multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
 import {
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
@@ -63,14 +61,6 @@ const CorrectIncomingSchema = z.discriminatedUnion("correction_kind", [RequestQC
 const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
-
-// S06 (QA Q6): the largest body of these writes is smaller than a decision body (incoming.decision.route.ts), so the
-// 2 MiB limit keeps a margin. A larger body is refused with 413 before it is parsed.
-const INCOMING_MAX_BODY_BYTES = 2 * 1024 * 1024;
-const incomingBodyLimit = bodyLimit({
-    maxSize: INCOMING_MAX_BODY_BYTES,
-    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 2 MB"); },
-});
 
 incomingRoute.get("/", requirePerm(PERMISSIONS.qc.incomingRead), validate("query", QueryQCIncomingSchema), listHandler);
 incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBodyLimit, validate("json", CreateIncomingSchema), createHandler);

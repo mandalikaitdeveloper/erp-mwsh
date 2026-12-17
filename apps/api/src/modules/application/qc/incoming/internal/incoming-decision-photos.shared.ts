@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { QCDefectSource } from "@prisma/client";
 import type { z } from "zod";
 import {
     QC_DECISION_MAX_PHOTO_BYTES,
@@ -74,12 +75,12 @@ async function loadEarlierPhotos(tx: QCClient, lotId: string, defects: readonly 
 
 /** Writes the baris cacat of a decision with their photos (BR41, BR45). An earlier photo gets its own row for the same object. */
 export async function createDefects(
-    tx: QCClient, decision: { id: string; lot_id: string }, defects: readonly DefectInput[], stored: readonly StoredDecisionPhoto[],
+    tx: QCClient, decision: { id: string; lot_id: string }, source: QCDefectSource, defects: readonly DefectInput[], stored: readonly StoredDecisionPhoto[],
 ): Promise<void> {
     if (defects.length === 0) return;
     const earlier = await loadEarlierPhotos(tx, decision.lot_id, defects);
     const rows = defects.map((defect, defectIndex) => ({
-        defect: { id: crypto.randomUUID(), decision_id: decision.id, position: defectIndex + 1, source: defect.source, defect_qty: defect.defect_qty, reason: defect.reason },
+        defect: { id: crypto.randomUUID(), decision_id: decision.id, position: defectIndex + 1, source, defect_qty: defect.defect_qty, reason: defect.reason },
         photos: defect.photos.map((photo, photoIndex): PhotoFileRow => {
             if ("photo_slug" in photo) {
                 const file = earlier.get(photo.photo_slug);

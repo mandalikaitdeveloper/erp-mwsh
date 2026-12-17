@@ -5,7 +5,7 @@ import * as incomingService from "../../modules/application/qc/incoming/incoming
 import { applyRelease, planRelease } from "../../modules/application/qc/internal/release-step.shared.js";
 import { day, seedShipment } from "../purchase/tracking/tracking.fixture.js";
 import { countBody, countItem, MATCHES_SJ } from "../qc/incoming/incoming.count-body.fixture.js";
-import { decisionBody, decisionItem } from "../qc/incoming/incoming.decision-body.fixture.js";
+import { recordSplit, splitBody } from "../qc/incoming/incoming.split-decision.fixture.js";
 import { fgBalance, openQtyOf, receiveInDirectFlow, seedDirectScenario, seedKertasTester, tag, type Scenario } from "../qc/incoming/incoming.direct.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, saveShipmentDocuments, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
@@ -38,7 +38,7 @@ const decide = async (s: Scenario, good: number, reject: number) => {
     const counting = await read(s);
     await incomingService.recordCounts(counting.incoming.slug, countBody(counting.incoming, [countItem(counting.lot, MATCHES_SJ)]), SYSTEM_ACTOR);
     const { incoming, lot } = await read(s);
-    return (await incomingService.recordDecisions(incoming.slug, decisionBody(incoming, [decisionItem(lot, { good, reject })]), SYSTEM_ACTOR)).incoming;
+    return (await recordSplit(incoming.slug, splitBody(incoming, lot, { good, reject }), SYSTEM_ACTOR)).incoming;
 };
 const events = () => prisma.qCAuditEvent.findMany({ where: { event_type: "LOT_PLACE_DECIDED" } });
 const places = async () => (await prisma.qCLot.findMany({ orderBy: [{ created_at: "asc" }, { id: "asc" }], select: { stock_place: true } })).map((lot) => lot.stock_place);
@@ -219,10 +219,10 @@ describe("two runs at the same time", () => {
         await incomingService.recordCounts(counting.incoming.slug, countBody(counting.incoming, [countItem(counting.lot, MATCHES_SJ)]), SYSTEM_ACTOR);
         const { incoming, lot } = await read(s);
         const plan = await planRelease(prisma);
-        const body = decisionBody(incoming, [decisionItem(lot, { good: 60, reject: 0 })]);
+        const body = splitBody(incoming, lot, { good: 60, reject: 0 });
         const [moved, decided] = await behindIncoming<unknown>(s, [
             () => applyRelease(prisma, plan).then((rows) => rows.length),
-            () => incomingService.recordDecisions(incoming.slug, body, SYSTEM_ACTOR).then(() => "saved", (error: { code: string }) => error.code),
+            () => recordSplit(incoming.slug, body, SYSTEM_ACTOR).then(() => "saved", (error: { code: string }) => error.code),
         ]);
         const state = [await rmGood(s), await qcHold(s, RM), await places()];
         if (moved === 1) expect([decided, ...state]).toEqual(["STALE_VERSION", 0, 60, ["QC_WAREHOUSE"]]);

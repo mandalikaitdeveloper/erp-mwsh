@@ -3,16 +3,17 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { seedCountedLot } from "../qc-flow.fixture.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { defectItem, photoFile, sendDecision, type DefectItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, issuePaths, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
-import { balanceOf, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, routeTokens } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming, decisionStateOf, planKeysOf, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
+import { cleanupPlanIncoming, decisionStateOf, planKeysOf } from "./incoming.sampling-plan.fixture.js";
 
-// The baris cacat of a decision with their photos (lot-inspection BR36-BR38, BR40, BR41, BR44, BR45; plan T12). The lot of S2
-// AC42 has 1.000 pcs under "Umum AQL 4,0": 80 unit, Ac 7 / Re 8.
+// The quality check of a lot with its baris reject and photos (final-decision BR8-BR14, AC8-AC11; lot-inspection BR41, BR44, BR45).
+// The lot of S2 AC42 has 1.000 pcs under "Umum AQL 4,0": 80 unit, Ac 7 / Re 8.
 
 const observer = await connectTestClient();
 const put = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -32,74 +33,85 @@ afterEach(cleanupPlanIncoming);
 const storedKeys = () => put.mock.calls.map(([key]) => key).sort();
 const deletedKeys = () => del.mock.calls.map(([key]) => key).sort();
 
-describe("the first decision", () => {
-    test.each([["a lot in Gudang QC (S3 AC3)", "QC_WAREHOUSE"], ["an older lot", undefined]] as const)(
-        "S2 AC44 %s: 2 'Tutup bocor' and 1 'Cetakan miring' save GOOD 997 and REJECT 3 without another reason", async (_label, place) => {
+describe("the first check", () => {
+    test.each([["a lot in Gudang QC", "QC_WAREHOUSE"], ["an older lot", undefined]] as const)(
+        "AC14 %s: Total Reject 3 with two lines is released; no stock moves and no follow-up exists before the final decision", async (_label, place) => {
             const seeded = await seedSampledLot(observer, place ? { place } : {});
             const [key] = await planKeysOf(seeded);
+            const before = await lotState(seeded.lot_slugs[0]!);
+            const movements = await prisma.stockMovement.count();
 
-            await decide(seeded, await requestOf(seeded, { good_qty: 997, reject_qty: 3, defects: THREE, sampling_plan_key: key }));
+            await decide(seeded, await requestOf(seeded, { defects: THREE, sampling_plan_key: key }));
 
             const [decision] = await decisionsOf(seeded.lot_ids[0]!);
-            expect(decision).toMatchObject({ result: "DECIDED", recommendation: "ACCEPT", deviation_reason: null, reason: null, sample_decision_id: null });
-            expect([decision!.good_qty, decision!.reject_qty, decision!.defect_qty].map(Number)).toEqual([997, 3, 3]);
+            expect(decision).toMatchObject({ result: "RELEASED", recommendation: "ACCEPT", deviation_reason: null, sample_decision_id: null, posting_group_id: null });
+            expect([decision!.good_qty, decision!.reject_qty, decision!.defect_qty].map(Number)).toEqual([0, 0, 3]);
             expect(decision!.sampling_plan).toMatchObject({ sample_size: 80, ac: 7 });
             expect(decision!.defects.map((defect) => [defect.source, Number(defect.defect_qty), defect.reason, defect.photos.map((photo) => photo.original_name)]))
                 .toEqual([["SAMPLE", 2, "Tutup bocor", ["foto-1.jpg"]], ["SAMPLE", 1, "Cetakan miring", ["foto-2.jpg"]]]);
             expect(decision!.defects.flatMap((defect) => defect.photos.map((photo) => photo.file_key)).sort()).toEqual(storedKeys());
-            const stock = (condition: "GOOD" | "HOLD" | "REJECT") => balanceOf(seeded.rm_ids[0]!, seeded.qc_warehouse_id, condition, jakartaPeriod());
-            expect([await stock("GOOD"), await stock("REJECT"), await stock("HOLD")]).toEqual([997, 3, 0]);
-            expect(await prisma.purchaseRejectFollowup.count({ where: { qc_lot_id: seeded.lot_ids[0]! } })).toBe(1);
+            expect(await lotState(seeded.lot_slugs[0]!)).toEqual({ ...before, version: before.version + 1 });
+            expect(await prisma.stockMovement.count()).toBe(movements);
+            expect(await prisma.purchaseRejectFollowup.count({ where: { qc_lot_id: seeded.lot_ids[0]! } })).toBe(0);
             expect(deletedKeys()).toEqual([]);
         },
     );
 
-    test("S2 AC50: the tick 'Tidak ada cacat' stores 0 and the recommendation Terima", async () => {
+    test("a Total Reject of 0 needs no line, and the recommendation is Terima", async () => {
         const seeded = await seedSampledLot(observer);
-        await decide(seeded, await requestOf(seeded, { good_qty: 1000, reject_qty: 0, no_defects: true }));
+        await decide(seeded, await requestOf(seeded, {}));
         const [decision] = await decisionsOf(seeded.lot_ids[0]!);
-        expect(decision).toMatchObject({ recommendation: "ACCEPT", defects: [] });
+        expect(decision).toMatchObject({ result: "RELEASED", recommendation: "ACCEPT", defects: [] });
         expect(Number(decision!.defect_qty)).toBe(0);
     });
 
-    test("S2 AC42: no baris cacat and no tick is refused on the field defects; nothing is stored", async () => {
+    test("AC8: a line without a photo is saved", async () => {
         const seeded = await seedSampledLot(observer);
-        const before = await decisionStateOf(seeded);
-        expect(await issuePaths(decide(seeded, await requestOf(seeded, { good_qty: 1000, reject_qty: 0 })))).toEqual([["decision_items", 0, "defects"]]);
-        expect(await decisionStateOf(seeded)).toEqual(before);
+        await decide(seeded, await requestOf(seeded, { defects: [defectItem(2, "Penyok", [])] }));
+        expect((await decisionsOf(seeded.lot_ids[0]!))[0]!.defects.map((defect) => [defect.reason, defect.photos])).toEqual([["Penyok", []]]);
+        expect(storedKeys()).toEqual([]);
     });
 
-    test.each([8, 81])("%d cacat sampel with a decided result answers 422 QC_HOLD_REQUIRED and deletes the new photo", async (defects) => {
+    test("AC11: a Release at 8 of 80 needs a typed reason; the refusal deletes the new photo, and the saved reason stays", async () => {
         const seeded = await seedSampledLot(observer);
         const before = await decisionStateOf(seeded);
-        await expect(decide(seeded, await requestOf(seeded, { good_qty: 1000 - defects, reject_qty: defects, defects: [defectItem(defects)] })))
-            .rejects.toMatchObject({ statusCode: 422, code: "QC_HOLD_REQUIRED" });
+        expect(await issuePaths(decide(seeded, await requestOf(seeded, { defects: [defectItem(8)] })))).toEqual([["decision_items", 0, "deviation_reason"]]);
         expect(await decisionStateOf(seeded)).toEqual(before);
         expect(storedKeys()).toHaveLength(1);
         expect(deletedKeys()).toEqual(storedKeys());
+
+        await decide(seeded, await requestOf(seeded, { defects: [defectItem(8)], deviation_reason: "Disetujui kepala QC" }));
+        expect((await decisionsOf(seeded.lot_ids[0]!))[0]).toMatchObject({ result: "RELEASED", recommendation: "HOLD", deviation_reason: "Disetujui kepala QC" });
     });
 
-    test("S2 AC46: 3 cacat sampel with GOOD 1.000 needs a typed reason, and the decision stores it", async () => {
+    test("a reason that no rule asks for is not stored", async () => {
         const seeded = await seedSampledLot(observer);
-        const entry: Entry = { good_qty: 1000, reject_qty: 0, defects: THREE };
-        expect(await issuePaths(decide(seeded, await requestOf(seeded, entry)))).toEqual([["decision_items", 0, "deviation_reason"]]);
-        await decide(seeded, await requestOf(seeded, { ...entry, deviation_reason: "Cacat ringan, disetujui" }));
-        expect((await decisionsOf(seeded.lot_ids[0]!))[0]).toMatchObject({ recommendation: "ACCEPT", deviation_reason: "Cacat ringan, disetujui" });
+        await decide(seeded, await requestOf(seeded, { defects: THREE, deviation_reason: "Tidak perlu" }));
+        expect((await decisionsOf(seeded.lot_ids[0]!))[0]!.deviation_reason).toBeNull();
     });
 
-    test("REJECT above the baris cacat is refused; a fraction is refused for a lot with a plan", async () => {
+    test("Total Reject above the sample and a fraction are refused for a lot with a plan", async () => {
         const seeded = await seedSampledLot(observer);
-        expect(await issuePaths(decide(seeded, await requestOf(seeded, { good_qty: 996, reject_qty: 4, defects: THREE })))).toEqual([["decision_items", 0, "reject_qty"]]);
-        expect(await issuePaths(decide(seeded, await requestOf(seeded, { good_qty: 998.5, reject_qty: 1.5, defects: [defectItem(1.5)] }))))
-            .toEqual([["decision_items", 0, "defects", 0, "defect_qty"]]);
+        expect(await issuePaths(decide(seeded, await requestOf(seeded, { defects: [defectItem(81)], deviation_reason: "x" })))).toEqual([["decision_items", 0, "total_reject_qty"]]);
+        expect(await issuePaths(decide(seeded, await requestOf(seeded, { defects: [defectItem(1.5)] }))))
+            .toEqual([["decision_items", 0, "total_reject_qty"], ["decision_items", 0, "defects", 0, "defect_qty"]]);
     });
 
-    test("S2 AC48: a KG lot has no plan and no recommendation; 5 'Basah' saves GOOD 95 and REJECT 5", async () => {
+    test("a KG lot has no plan and no recommendation; 5 'Basah' is released", async () => {
         const lot = await seedCountedLot({ qty: 100 });
-        await decide(lot.incoming, await requestOf({ slug: lot.incoming.slug, lot_slugs: [lot.lotSlug] }, { good_qty: 95, reject_qty: 5, defects: [defectItem(5, "Basah")] }));
+        await decide(lot.incoming, await requestOf({ slug: lot.incoming.slug, lot_slugs: [lot.lotSlug] }, { defects: [defectItem(5, "Basah")] }));
         const [decision] = await decisionsOf(lot.lotId);
-        expect(decision).toMatchObject({ recommendation: null, sampling_plan: null });
-        expect([decision!.good_qty, decision!.reject_qty, decision!.defect_qty].map(Number)).toEqual([95, 5, 5]);
+        expect(decision).toMatchObject({ result: "RELEASED", recommendation: null, sampling_plan: null });
+        expect(Number(decision!.defect_qty)).toBe(5);
+    });
+
+    test("AB3: a released lot waits for its final decision and refuses another check", async () => {
+        const seeded = await seedSampledLot(observer);
+        await decide(seeded, await requestOf(seeded, {}));
+        for (const result of ["RECHECK", "HOLD", "RELEASED", "REJECT_LOT"] as const) {
+            await expect(decide(seeded, await requestOf(seeded, { result, defects: THREE, deviation_reason: "x" }))).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+        }
+        expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(1);
     });
 
     test("A15: after a decision from before the release, the plan covers the undecided quantity", async () => {
@@ -112,7 +124,7 @@ describe("the first decision", () => {
             },
         });
         await prisma.qCLot.update({ where: { id: lotId }, data: { good_qty: 900, hold_qty: 100 } });
-        await decide(seeded, await requestOf(seeded, { good_qty: 100, reject_qty: 0, no_defects: true }));
+        await decide(seeded, await requestOf(seeded, {}));
         const decision = (await decisionsOf(lotId)).at(-1)!;
         expect(decision.sampling_plan).toMatchObject({ lot_min: 91, lot_max: 150, sample_size: 20 });
         expect(Number(decision.sampling_plan!.lot_qty)).toBe(100);
@@ -120,36 +132,44 @@ describe("the first decision", () => {
     });
 });
 
-describe("a later decision (S2 AC49, BR44)", () => {
-    test("it asks for no cacat sampel and no reason, links the first decision, and stores a copy of its plan", async () => {
+describe("Cek ulang (BR12, AC10)", () => {
+    const recheck: Entry = { result: "RECHECK", defects: THREE };
+
+    test("three are saved without a stock change, the fourth is refused, and a Release is then the first decision of the lot", async () => {
         const seeded = await seedSampledLot(observer);
-        await decide(seeded, await requestOf(seeded, { good_qty: 597, reject_qty: 3, defects: THREE }));
-        // A new default does not change the plan of the lot.
-        const strict = await publishNamedVersion(observer, 2, { name: "Kritis AQL 1,0", aql: 1 });
-        await prisma.$transaction([
-            prisma.qCSamplingStandard.updateMany({ where: { is_default: true }, data: { is_default: false } }),
-            prisma.qCSamplingStandard.update({ where: { id: strict.id }, data: { is_default: true } }),
-        ]);
+        const before = await lotState(seeded.lot_slugs[0]!);
+        for (let round = 0; round < 3; round += 1) {
+            const [key] = await planKeysOf(seeded);
+            await decide(seeded, await requestOf(seeded, { ...recheck, sampling_plan_key: key }));
+        }
+        expect(await lotState(seeded.lot_slugs[0]!)).toEqual({ ...before, version: before.version + 3 });
+        await expect(decide(seeded, await requestOf(seeded, recheck))).rejects.toMatchObject({ statusCode: 409, code: "QC_RECHECK_LIMIT" });
 
-        await decide(seeded, await requestOf(seeded, { good_qty: 400, reject_qty: 0 }));
-
-        const [first, later] = await decisionsOf(seeded.lot_ids[0]!);
-        expect(later).toMatchObject({ sample_decision_id: first!.id, defect_qty: null, recommendation: null, deviation_reason: null, defects: [] });
-        const { decision_id: _first, ...plan } = first!.sampling_plan!;
-        expect(later!.sampling_plan).toEqual({ ...plan, decision_id: later!.id });
+        await decide(seeded, await requestOf(seeded, { defects: [defectItem(1)] }));
+        const rows = await decisionsOf(seeded.lot_ids[0]!);
+        expect(rows.map((row) => [row.result, Number(row.defect_qty), row.sample_decision_id])).toEqual([["RECHECK", 3, null], ["RECHECK", 3, null], ["RECHECK", 3, null], ["RELEASED", 1, null]]);
+        expect(rows.at(-1)!.defects.map((defect) => defect.source)).toEqual(["SAMPLE"]);
     });
 
-    test("the tick, a cacat sampel, and a plan key are refused; a cacat sortir covers more REJECT", async () => {
+    test("AB5: two checks at the same time with one Cek ulang left store one", async () => {
         const seeded = await seedSampledLot(observer);
-        await decide(seeded, await requestOf(seeded, { good_qty: 597, reject_qty: 3, defects: THREE }));
-        expect(await issuePaths(decide(seeded, await requestOf(seeded, { good_qty: 400, reject_qty: 0, no_defects: true })))).toEqual([["decision_items", 0, "no_defects"]]);
-        expect(await issuePaths(decide(seeded, await requestOf(seeded, { good_qty: 399, reject_qty: 1, defects: [defectItem(1)] }))))
-            .toEqual([["decision_items", 0, "defects", 0, "source"]]);
-        await expect(decide(seeded, await requestOf(seeded, { good_qty: 400, reject_qty: 0, sampling_plan_key: "ab".repeat(32) })))
-            .rejects.toMatchObject({ statusCode: 409, code: "SAMPLING_PLAN_CHANGED" });
+        for (let round = 0; round < 2; round += 1) await decide(seeded, await requestOf(seeded, recheck));
+        const requests = [await requestOf(seeded, recheck), await requestOf(seeded, recheck)];
+        const lock = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${seeded.id}::uuid FOR UPDATE`; });
+        const settled = Promise.allSettled(requests.map((request) => decide(seeded, request)));
+        await waitForLockWaiters(2);
+        await lock.release();
+        expect((await settled).map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect((await settled).find((result) => result.status === "rejected")).toMatchObject({ reason: { statusCode: 409, code: "STALE_VERSION" } });
+        expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(3);
+    });
 
-        await decide(seeded, await requestOf(seeded, { good_qty: 390, reject_qty: 10, defects: [defectItem(10, "Tutup bocor", [1], "SORTING")] }));
-        expect((await decisionsOf(seeded.lot_ids[0]!))[1]!.defects.map((defect) => [defect.source, Number(defect.defect_qty)])).toEqual([["SORTING", 10]]);
+    test("a corrected Cek ulang gives its turn back", async () => {
+        const seeded = await seedSampledLot(observer);
+        for (let round = 0; round < 3; round += 1) await decide(seeded, await requestOf(seeded, recheck));
+        await correctDecisionOf(seeded, (await decisionsOf(seeded.lot_ids[0]!)).at(-1)!.slug);
+        await decide(seeded, await requestOf(seeded, recheck));
+        expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(4);
     });
 });
 
@@ -158,7 +178,7 @@ describe("the photos", () => {
         const seeded = await seedSampledLot(observer);
         const before = await decisionStateOf(seeded);
         put.mockImplementationOnce(async () => {}).mockImplementationOnce(() => Promise.reject(new Error("storage down")));
-        await expect(decide(seeded, await requestOf(seeded, { good_qty: 997, reject_qty: 3, defects: THREE }))).rejects.toThrow("storage down");
+        await expect(decide(seeded, await requestOf(seeded, { defects: THREE }))).rejects.toThrow("storage down");
         expect(await decisionStateOf(seeded)).toEqual(before);
         expect(deletedKeys()).toEqual([put.mock.calls[0]![0]]);
     });
@@ -168,7 +188,7 @@ describe("the photos", () => {
         ["a PDF with a photo name and type", new File(["%PDF-1.7 isi"], "cacat.jpg", { type: "image/jpeg" })],
     ])("AB10: %s is refused with 400 on its position, and nothing reaches the storage", async (_label, file) => {
         const seeded = await seedSampledLot(observer);
-        const request = await requestOf(seeded, { good_qty: 997, reject_qty: 3, defects: THREE });
+        const request = await requestOf(seeded, { defects: THREE });
         await expect(decide(seeded, { ...request, photos: [photoFile(), file] }))
             .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_FILE_INVALID", details: [{ path: ["photos", 1] }] });
         expect(storedKeys()).toEqual([]);
@@ -177,7 +197,7 @@ describe("the photos", () => {
 
     test("a photo above 10 MiB answers 413 before it is read", async () => {
         const seeded = await seedSampledLot(observer);
-        const request = await requestOf(seeded, { good_qty: 999, reject_qty: 1, defects: [defectItem(1)] });
+        const request = await requestOf(seeded, { defects: [defectItem(1)] });
         const large = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "besar.jpg", { type: "image/jpeg" });
         await expect(decide(seeded, { ...request, photos: [large] })).rejects.toMatchObject({ statusCode: 413, code: "DOCUMENT_FILE_TOO_LARGE" });
         expect(storedKeys()).toEqual([]);
@@ -190,7 +210,7 @@ describe("the photos", () => {
         ["a position without a file", positions(1, 2), 1],
     ])("%s answers 422 QC_DEFECT_PHOTO_INVALID", async (_label, defects, files) => {
         const seeded = await seedSampledLot(observer);
-        const request = await requestOf(seeded, { good_qty: 1000 - defects.length, reject_qty: defects.length, defects });
+        const request = await requestOf(seeded, { defects });
         await expect(decide(seeded, { ...request, photos: Array.from({ length: files }, (_value, index) => photoFile(`f${index}`)) }))
             .rejects.toMatchObject({ statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID" });
         expect(storedKeys()).toEqual([]);
@@ -198,10 +218,10 @@ describe("the photos", () => {
 
     test("AB11: only a photo of a corrected decision of the same lot can be used again", async () => {
         const seeded = await seedSampledLot(observer, { lots: 2 });
-        await decide(seeded, await requestOf(seeded, { good_qty: 999, reject_qty: 1, defects: [defectItem(1)] }));
+        await decide(seeded, await requestOf(seeded, { defects: [defectItem(1)] }));
         const [first] = await decisionsOf(seeded.lot_ids[0]!);
         const photo = first!.defects[0]!.photos[0]!;
-        const again: Entry = { good_qty: 998, reject_qty: 2, defects: [{ ...defectItem(1), photos: [{ photo_slug: photo.slug }] }, defectItem(1, "Penyok", [1])] };
+        const again: Entry = { defects: [{ ...defectItem(1), photos: [{ photo_slug: photo.slug }] }, defectItem(1, "Penyok", [1])] };
         const refused = { statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID" };
 
         // Of another lot, also after the correction of its decision.
@@ -219,9 +239,9 @@ describe("the photos", () => {
 
     test("AB11: a photo of an active decision of the lot is refused", async () => {
         const seeded = await seedSampledLot(observer);
-        await decide(seeded, await requestOf(seeded, { good_qty: 599, reject_qty: 1, defects: [defectItem(1)] }));
+        await decide(seeded, await requestOf(seeded, { result: "RECHECK", defects: [defectItem(1)] }));
         const slug = (await decisionsOf(seeded.lot_ids[0]!))[0]!.defects[0]!.photos[0]!.slug;
-        await expect(decide(seeded, await requestOf(seeded, { good_qty: 399, reject_qty: 1, defects: [{ source: "SORTING", defect_qty: 1, reason: "Bocor", photos: [{ photo_slug: slug }] }] })))
+        await expect(decide(seeded, await requestOf(seeded, { defects: [{ defect_qty: 1, reason: "Bocor", photos: [{ photo_slug: slug }] }] })))
             .rejects.toMatchObject({ statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID" });
     });
 });
@@ -229,7 +249,7 @@ describe("the photos", () => {
 describe("replay (S11)", () => {
     test("a resend returns the first result and stores no photo; another photo with the same key is a conflict", async () => {
         const seeded = await seedSampledLot(observer);
-        const request = await requestOf(seeded, { good_qty: 999, reject_qty: 1, defects: [defectItem(1)] });
+        const request = await requestOf(seeded, { defects: [defectItem(1)] });
         expect((await decide(seeded, request)).replayed).toBe(false);
         put.mockClear();
         expect((await decide(seeded, request)).replayed).toBe(true);
@@ -244,7 +264,7 @@ describe("replay (S11)", () => {
         const idempotency_key = crypto.randomUUID();
         const sent = [];
         for (const [lot, actor] of officers.entries()) {
-            const request = { ...await requestOf(seeded, { good_qty: 999, reject_qty: 1, defects: [defectItem(1)] }, lot), idempotency_key };
+            const request = { ...await requestOf(seeded, { defects: [defectItem(1)] }, lot), idempotency_key };
             const result = await incomingService.recordDecisions(seeded.slug, request, actor);
             expect(result.replayed).toBe(false);
             sent.push({ request, actor, incoming: result.incoming });
@@ -257,7 +277,7 @@ describe("replay (S11)", () => {
 
     test("two equal sends at the same time: one decision, and the photos of the second send are deleted", async () => {
         const seeded = await seedSampledLot(observer);
-        const request = await requestOf(seeded, { good_qty: 999, reject_qty: 1, defects: [defectItem(1)] });
+        const request = await requestOf(seeded, { defects: [defectItem(1)] });
         // Both sends pass the replay check first: the storage answers after both photos arrived.
         let arrived = 0;
         let open: () => void = () => {};
@@ -277,23 +297,25 @@ describe("replay (S11)", () => {
     });
 });
 
-test("S2 AC50, AC51: the route refuses the tick with a baris cacat, the number 0, an empty reason, and no photo; a stale version answers 409", async () => {
+test("AC8, AC9, AB7: the route refuses lines that do not add up, an empty reason, and quantities of the final decision; a stale version answers 409", async () => {
     const { local } = await routeTokens();
     const seeded = await seedSampledLot(observer);
     const path = `${BASE}/${seeded.slug}/decisions`;
-    const request = await requestOf(seeded, { good_qty: 999, reject_qty: 1, defects: [defectItem(1)] });
+    const request = await requestOf(seeded, { total_reject_qty: 3, defects: THREE });
     const [item] = request.decision_items;
     const [defect] = item!.defects!;
-    const pathsOf = async (change: Record<string, unknown>, photos = request.photos): Promise<unknown> => {
+    const issuesOf = async (change: Record<string, unknown>, photos = request.photos) => {
         const res = await sendDecision(local, path, { ...request, photos, decision_items: [{ ...item, ...change }] });
         expect(res.status).toBe(422);
-        return ((await res.json()) as { details: Array<{ path: unknown }> }).details.map((issue) => issue.path);
+        return ((await res.json()) as { details: Array<{ path: unknown; message: string }> }).details;
     };
+    const pathsOf = async (...input: Parameters<typeof issuesOf>) => (await issuesOf(...input)).map((issue) => issue.path);
     const at = (...rest: Array<string | number>) => [["decision_items", 0, ...rest]];
-    expect(await pathsOf({ no_defects: true })).toEqual(at("no_defects"));
-    expect(await pathsOf({ defects: [{ ...defect, defect_qty: 0 }] })).toEqual(at("defects", 0, "defect_qty"));
-    expect(await pathsOf({ defects: [{ ...defect, reason: " " }] })).toEqual(at("defects", 0, "reason"));
-    expect(await pathsOf({ defects: [{ ...defect, photos: [] }] }, [])).toEqual(at("defects", 0, "photos"));
+    const short = await issuesOf({ defects: [defect] }, request.photos!.slice(0, 1));
+    expect(short).toMatchObject([{ message: "Jumlah baris 2 dari 3" }]);
+    expect(await pathsOf({ defects: [{ ...defect, defect_qty: 0 }] })).toContainEqual(at("defects", 0, "defect_qty")[0]);
+    expect(await pathsOf({ total_reject_qty: 2, defects: [{ ...defect, reason: " " }] })).toEqual(at("defects", 0, "reason"));
+    for (const extra of [{ good_qty: 997 }, { reject_qty: 3 }, { samples: [] }, { source: "SAMPLE" }]) expect((await issuesOf(extra)).length).toBeGreaterThan(0);
     const stale = await sendDecision(local, path, { ...request, expected_version: request.expected_version + 1 });
     expect(stale.status).toBe(409);
     expect(((await stale.json()) as { code: string }).code).toBe("STALE_VERSION");

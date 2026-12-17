@@ -14,12 +14,14 @@ const attachmentRoute = new Hono<{ Variables: { user: RequestUser } }>();
 // The route admits any owner key of the access level; the service requires the key of the owner type
 // and the Purchase category read key of the owner (attachments inherit the owner permission).
 const READ_KEYS = [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.issueRead] as const;
-const WRITE_KEYS = [PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.issueWrite, PERMISSIONS.qc.incomingDecide] as const;
+const WRITE_KEYS = [PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.issueWrite, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingCount] as const;
 const OWNER_KEYS: Record<ParamQCAttachmentDTO["owner_type"], { read: PermissionKey; write: PermissionKey }> = {
     INCOMING: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingCreate },
     ISSUE: { read: PERMISSIONS.qc.issueRead, write: PERMISSIONS.qc.issueWrite },
     // The signed Berita Acara of a HOLD (lot-inspection BR52).
     DECISION: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingDecide },
+    // The signed Berita Acara of a quantity HOLD (final-decision BR7).
+    COUNT: { read: PERMISSIONS.qc.incomingRead, write: PERMISSIONS.qc.incomingCount },
 };
 // The key of the validated owner type before the body limit and the owner lookup; the service check stays the authority.
 const requireOwnerPerm = (access: "read" | "write"): MiddlewareHandler<{ Variables: { user: RequestUser } }> => (c, next) =>
@@ -34,8 +36,10 @@ const fileBodyLimit = (maxFileBytes: number, message: string): MiddlewareHandler
     bodyLimit({ maxSize: maxFileBytes + 1024 * 1024, onError: () => { throw new PayloadTooLargeError(message, "DOCUMENT_FILE_TOO_LARGE"); } });
 const documentBodyLimit = fileBodyLimit(DOCUMENT_FILE_MAX_BYTES, "Ukuran file maksimal 50 MB");
 const baBodyLimit = fileBodyLimit(QC_BA_MAX_BYTES, "Ukuran file maksimal 10 MB");
-const ownerBodyLimit: MiddlewareHandler = (c, next) =>
-    (getValidated<ParamQCAttachmentDTO>(c, "param").owner_type === "DECISION" ? baBodyLimit : documentBodyLimit)(c, next);
+const ownerBodyLimit: MiddlewareHandler = (c, next) => {
+    const { owner_type } = getValidated<ParamQCAttachmentDTO>(c, "param");
+    return (owner_type === "DECISION" || owner_type === "COUNT" ? baBodyLimit : documentBodyLimit)(c, next);
+};
 
 attachmentRoute.post(
     "/:owner_type/:owner_slug",

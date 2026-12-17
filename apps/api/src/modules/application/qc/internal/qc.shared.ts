@@ -3,6 +3,7 @@ import { Prisma, type QCAttachmentDocumentType, type QCAttachmentOwnerType, type
 import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import { QC_MAX_RECHECKS } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { QCLotReferenceDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
@@ -35,7 +36,10 @@ export const arrivalDocumentRequired = (message = "Lampirkan minimal 1 file Sura
     new BadRequestError(message, "QC_ARRIVAL_DOCUMENT_REQUIRED");
 // A HOLD ends only after its signed Berita Acara is uploaded (lot-inspection BR53, AB13).
 export const holdBaRequired = (lotCode: string) =>
-    new ConflictError(`Upload Berita Acara yang sudah ditandatangani sebelum memutuskan lot ${lotCode}`, "QC_HOLD_BA_REQUIRED");
+    new ConflictError(`Upload Berita Acara yang sudah ditandatangani sebelum melanjutkan lot ${lotCode}`, "QC_HOLD_BA_REQUIRED");
+// A lot has at most QC_MAX_RECHECKS "Cek ulang" per check (final-decision BR5, BR12).
+export const recheckLimit = (lotCode: string) =>
+    new ConflictError(`Lot ${lotCode} sudah dicek ulang ${QC_MAX_RECHECKS} kali. Pilih hold atau release.`, "QC_RECHECK_LIMIT");
 // A decision item names a sampling plan that is not the plan of its locked lot (sampling standard BR12, AB13).
 export const samplingPlanChanged = () =>
     new ConflictError("Rencana sampling sudah berubah. Tampilkan rencana terbaru, lalu simpan lagi.", "SAMPLING_PLAN_CHANGED");
@@ -133,6 +137,8 @@ const NUMBER_TARGETS = {
     QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
     // Berita Acara of a HOLD (lot-inspection BR51).
     BAH: { table: Prisma.raw("qc_decisions"), column: Prisma.raw("ba_number") },
+    // Berita Acara of a quantity HOLD (final-decision BR7).
+    BAK: { table: Prisma.raw("qc_counts"), column: Prisma.raw("ba_number") },
     // Penyerahan (lot-release BR18).
     QCH: { table: Prisma.raw("qc_handovers"), column: Prisma.raw("handover_number") },
 } as const;

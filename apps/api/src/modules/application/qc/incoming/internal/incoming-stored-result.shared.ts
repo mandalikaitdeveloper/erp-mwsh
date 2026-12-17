@@ -13,6 +13,10 @@ const StoredCountSchema = z.looseObject({ reason: z.string().nullable() }).trans
     over_receipt_reason: null,
     note: count.reason,
     box_lines: [],
+    // A count from before final-decision is a Release.
+    outcome: "RELEASED",
+    ba_number: null,
+    ba_files: [],
     ...count,
 }));
 

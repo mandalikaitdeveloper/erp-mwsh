@@ -13,7 +13,7 @@ import {
     type QcContext,
 } from "./incoming.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
-import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, defectItem } from "./incoming.decision-body.fixture.js";
 
 // README handover-to-fg BR3, BR6: a Kertas Tester PO to an FG warehouse goes through QC Incoming.
 beforeEach(cleanupQcIncoming);
@@ -70,7 +70,7 @@ describe("QC whole quantities for an FG lot (README BR6, AB7)", () => {
         const { incoming: counted, lotSlug } = await receiveAndCount(ctx, 100);
         const lot = counted.items![0]!.lots[0]!;
 
-        const fraction = decisionItem(lot, { good: 89.5, reject: 10.5, reason: "fraction" });
+        const fraction = checkItem(lot, { defects: [defectItem(10.5, "fraction")] });
         await expect(incomingService.recordDecisions(counted.slug, decisionBody(counted, [fraction]), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
 
         await expect(issueService.create({

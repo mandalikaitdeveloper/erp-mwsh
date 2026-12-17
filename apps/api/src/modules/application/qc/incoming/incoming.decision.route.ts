@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { ParamQCDefectPhotoSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { ParamQCDefectPhotoSchema, RequestQCIncomingFinalDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
@@ -8,8 +8,8 @@ import {
     ParamQCIncomingSchema,
     QueryQCIncomingSamplingPlansSchema,
 } from "./incoming.schema.js";
-import { decisionHandler, defectPhotoHandler, samplingPlansHandler } from "./incoming.decision.controller.js";
-import { multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
+import { decisionHandler, defectPhotoHandler, finalDecisionHandler, samplingPlansHandler } from "./incoming.decision.controller.js";
+import { incomingBodyLimit, multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
 
 // The decision part of an Incoming, mounted at the root of incoming.route.ts.
 const incomingDecisionRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -37,6 +37,15 @@ incomingDecisionRoute.post(
     validate("param", ParamQCIncomingSchema),
     multipartFilesBodyLimit(),
     decisionHandler,
+);
+// final-decision api.md. The samples also need qc:issue:write, which the service checks before any read (BR16).
+incomingDecisionRoute.post(
+    "/:slug/final-decisions",
+    requirePerm(PERMISSIONS.qc.incomingDecide),
+    validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCIncomingFinalDecisionSchema),
+    finalDecisionHandler,
 );
 
 export default incomingDecisionRoute;

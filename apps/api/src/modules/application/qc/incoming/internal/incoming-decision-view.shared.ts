@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { activeDecisions } from "@erp/shared/qc/incoming/decision-calculation";
 import { decisionDefectSelect, toDecisionDefects } from "../../internal/decision-defect.shared.js";
 import { dateOnly, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../../internal/sampling-plan.calc.utils.js";
@@ -55,7 +56,7 @@ export type SamplingPlanSource = { standard: SamplingPlanStandard | null; stored
  * key (rows 2 to 6): from the sampled quantity after the count, else from `received_qty`, marked provisional (BR8).
  */
 function lotSamplingPlan(lot: DecisionLotRow, unit: string | null, source: SamplingPlanSource): QCSamplingPlanDTO | undefined {
-    const active = lot.decisions.filter((decision) => decision.corrections.length === 0);
+    const active = activeDecisions(lot.decisions).filter((decision) => decision.corrections.length === 0);
     const shown = lot.hold_qty.gt(0) ? active.find((decision) => decision.defect_qty !== null) : active.at(-1);
     if (shown) return source.stored.get(shown.id);
     if (!lot.hold_qty.gt(0)) return undefined;
@@ -89,7 +90,7 @@ async function readBoxTotals(client: QCClient, lotIds: readonly string[]): Promi
         FROM (
             SELECT DISTINCT ON (c.lot_id) c.id, c.lot_id
             FROM qc_counts c
-            WHERE c.lot_id = ANY(${[...lotIds]}::uuid[])
+            WHERE c.lot_id = ANY(${[...lotIds]}::uuid[]) AND c.outcome = 'RELEASED'
               AND NOT EXISTS (SELECT 1 FROM qc_incoming_corrections x WHERE x.count_id = c.id)
             ORDER BY c.lot_id, c.created_at DESC, c.id DESC
         ) latest

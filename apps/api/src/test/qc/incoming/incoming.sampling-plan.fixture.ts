@@ -20,7 +20,7 @@ import {
 } from "../sampling-standard/sampling-standard.fixture.js";
 import { arriveShipmentOf, countLot, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
 import { MATCHES_SJ } from "./incoming.count-body.fixture.js";
-import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, defectItem } from "./incoming.decision-body.fixture.js";
 import { cleanupQcIncoming, jakartaDate, jakartaPeriod, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // Builders of the sampling plan cases of the Incoming detail and the decision write (plan 2026-12-04-qc-sampling-standard,
@@ -367,12 +367,11 @@ export const planKeysOf = async (seeded: SeededPlanIncoming, indexes: readonly n
 };
 
 /**
- * One decision item: the lot by input index, the quantities, and the plan key to send (absent: no field). A chosen
+ * One released check: the lot by input index, Total Reject, and the plan key to send (absent: no field). A chosen
  * version and its reason (plan 2026-12-09, BR12, BR13) are sent only when given.
  */
 export type DecisionRow = {
     lot: number;
-    good: number;
     reject?: number;
     sampling_plan_key?: string;
     sampling_standard_slug?: string;
@@ -381,7 +380,7 @@ export type DecisionRow = {
 
 /**
  * The decision request of the given rows on a fresh detail read: the current Incoming and lot versions, the given
- * idempotency key or a new one, and a reason for each REJECT.
+ * idempotency key or a new one, and one line for a Total Reject.
  */
 export const decisionRequestOf = async (
     seeded: SeededPlanIncoming,
@@ -393,10 +392,8 @@ export const decisionRequestOf = async (
     const items = rows.map((row) => {
         const lot = lots.find((candidate) => candidate.slug === seeded.lot_slugs[row.lot]);
         if (!lot) throw new Error(`the detail has no lot ${row.lot}`);
-        return decisionItem(lot, {
-            good: row.good,
-            reject: row.reject ?? 0,
-            ...(row.reject !== undefined && row.reject > 0 && { reason: "Kemasan rusak" }),
+        return checkItem(lot, {
+            ...(row.reject !== undefined && row.reject > 0 && { defects: [defectItem(row.reject)] }),
             ...(row.sampling_plan_key !== undefined && { sampling_plan_key: row.sampling_plan_key }),
             ...(row.sampling_standard_slug !== undefined && { sampling_standard_slug: row.sampling_standard_slug }),
             ...(row.sampling_reason !== undefined && { sampling_reason: row.sampling_reason }),

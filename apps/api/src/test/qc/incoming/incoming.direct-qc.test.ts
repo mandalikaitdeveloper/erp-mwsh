@@ -6,7 +6,7 @@ import { postStockEntries } from "../../../lib/stock-ledger.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { fgBalance, openQtyOf, receiveInDirectFlow, receiveRequest, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
 import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
-import { decisionBody, decisionItem } from "./incoming.decision-body.fixture.js";
+import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 
 // Part B QC on a DIRECT incoming (BR17–BR19, BR20, D12–D14, A4): the decision and the goods issue move GOOD of
 // the lot destination. Numbers come from the README rows AC33–AC40 and AB9 (the arrival-document README of the QC module docs).
@@ -66,11 +66,10 @@ const countLotOf = async (s: Scenario, rmIndex: number, row: CountRow): Promise<
     await incomingService.recordCounts(s.incoming.slug, countBody(incoming, [countItem(await lotOf(s, rmIndex), row)]), SYSTEM_ACTOR);
 };
 
-/** A decision request for the current versions of the incoming and its lots. */
-const decisionRequest = async (s: Scenario, rows: Array<{ rmIndex: number; good: number; reject: number }>) => {
+/** A decision request for the current versions of the incoming and its lot. */
+const decisionRequest = async (s: Scenario, { rmIndex, good, reject }: { rmIndex: number; good: number; reject: number }) => {
     const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
-    return decisionBody(incoming, await Promise.all(rows.map(async ({ rmIndex, good, reject }) =>
-        decisionItem(await lotOf(s, rmIndex), { good, reject, ...(reject > 0 && { reason: "Cacat" }) }))));
+    return splitBody(incoming, await lotOf(s, rmIndex), { good, reject, reason: "Cacat" });
 };
 
 /** A CONSUMPTION goods issue of one lot; the condition defaults to GOOD. */
@@ -98,7 +97,7 @@ describe("AC35: a QC REJECT moves GOOD to REJECT and waits for Purchasing (BR18)
         await receiveBoth(s);
         await countLotOf(s, 0, countedAs(58, "Selisih timbang"));
 
-        await incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 0, good: 53, reject: 5 }]), SYSTEM_ACTOR);
+        await recordSplit(s.incoming.slug, await decisionRequest(s, { rmIndex: 0, good: 53, reject: 5 }), SYSTEM_ACTOR);
 
         expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(53);
         expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "REJECT", jakartaPeriod())).toBe(5);
@@ -118,7 +117,7 @@ describe("AC36: a non-QC stock movement out of the destination makes a REJECT re
         await moveOutGood(s.po.rm_ids[0]!, s.gudangRmA.id, 53);
         expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(5);
 
-        await expect(incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 0, good: 48, reject: 10 }]), SYSTEM_ACTOR))
+        await expect(recordSplit(s.incoming.slug, await decisionRequest(s, { rmIndex: 0, good: 48, reject: 10 }), SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT", message: OPNAME_MESSAGE });
 
         expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(5);
@@ -135,7 +134,7 @@ describe("AC37: an incoming received before the release keeps the old flow (BR20
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(60);
 
         await countLotOf(s, 0, MATCHES_SJ);
-        await incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 0, good: 60, reject: 0 }]), SYSTEM_ACTOR);
+        await recordSplit(s.incoming.slug, await decisionRequest(s, { rmIndex: 0, good: 60, reject: 0 }), SYSTEM_ACTOR);
 
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(0);
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "GOOD", jakartaPeriod())).toBe(60);
@@ -148,7 +147,7 @@ describe("AC40: a Kertas Tester lot posts on the paired FG of its destination (B
         const s = await seedDirectScenario();
         await receiveBoth(s);
         await countLotOf(s, 1, countedAs(48, "Selisih timbang"));
-        await incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 1, good: 45, reject: 3 }]), SYSTEM_ACTOR);
+        await recordSplit(s.incoming.slug, await decisionRequest(s, { rmIndex: 1, good: 45, reject: 3 }), SYSTEM_ACTOR);
 
         expect(await fgBalance(s.ktFgId, s.gudangFgA.id, "GOOD")).toBe(45);
         expect(await fgBalance(s.ktFgId, s.gudangFgA.id, "REJECT")).toBe(3);
@@ -192,12 +191,12 @@ describe("AB9: a REJECT and a non-QC movement on the last GOOD never make stock 
         expect(await balanceOf(rmId, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBe(5);
 
         // Both postings wait on the RM row lock (lockStockItem), so they run one after the other on the same GOOD balance.
-        const decision = await decisionRequest(s, [{ rmIndex: 0, good: 53, reject: 5 }]);
+        const decision = await decisionRequest(s, { rmIndex: 0, good: 53, reject: 5 });
         const holder = await holdRawMaterialLock(rmId);
         let settled: PromiseSettledResult<unknown>[];
         try {
             const calls = Promise.allSettled([
-                incomingService.recordDecisions(s.incoming.slug, decision, SYSTEM_ACTOR),
+                recordSplit(s.incoming.slug, decision, SYSTEM_ACTOR),
                 moveOutGood(rmId, s.gudangRmA.id, 5),
             ]);
             await waitUntil(async () => (await lockWaiters()) >= 2);
@@ -223,7 +222,7 @@ describe("BR17, BR18: corrections of a DIRECT lot move the destination GOOD back
         const s = await seedDirectScenario();
         await receiveBoth(s);
         await countLotOf(s, 0, countedAs(58, "Selisih timbang"));
-        await incomingService.recordDecisions(s.incoming.slug, await decisionRequest(s, [{ rmIndex: 0, good: 53, reject: 5 }]), SYSTEM_ACTOR);
+        await recordSplit(s.incoming.slug, await decisionRequest(s, { rmIndex: 0, good: 53, reject: 5 }), SYSTEM_ACTOR);
         const lot = await lotOf(s, 0);
         const decision = await prisma.qCDecision.findFirstOrThrow({ where: { lot_id: lot.id }, select: { slug: true } });
         const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);

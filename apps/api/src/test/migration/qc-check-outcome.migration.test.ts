@@ -58,7 +58,7 @@ describe("qc_decisions result (I2)", () => {
     it("Cek ulang and Release move nothing and hold nothing", async () => {
         for (const result of ["RECHECK", "RELEASED"]) {
             expect(await violated("qc_decisions", { ...check, result })).toBeNull();
-            for (const extra of [{ good_qty: 1 }, { posting_group_id: UUID }, { held_qty: 1 }, { ba_number: "BAH-202612-00001" }]) {
+            for (const extra of [{ good_qty: 1 }, { posting_group_id: UUID }, { held_qty: 1 }, { ba_number: "BAH-202612-00001" }] as Array<Record<string, string | number>>) {
                 expect(await violated("qc_decisions", { ...check, result, ...extra })).toBe("qc_decisions_quantity_check");
             }
         }

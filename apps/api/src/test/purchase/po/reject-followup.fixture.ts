@@ -14,7 +14,7 @@ import {
     seedCoverageWarehouse,
 } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { countedAs } from "../../qc/incoming/incoming.count-body.fixture.js";
-import { decisionBody, decisionItem, type DecisionRow } from "../../qc/incoming/incoming.decision-body.fixture.js";
+import { recordSplit, splitBody, type SplitRow } from "../../qc/incoming/incoming.split-decision.fixture.js";
 import type { TrackingPoFixture } from "../tracking/tracking.fixture.js";
 
 // Receipt flow T6 support: one COUNT incoming of a 1000-unit PO item, 600 arrived and received, 580 counted, then a
@@ -40,22 +40,19 @@ export type RejectScenario = {
     followupSlug: string;
 };
 
-/** A HOLD sends no quantity, so `good` and `reject` count only for a decided result. */
-export const decideLot = async (incomingSlug: string, input: DecisionRow, actor: RequestUser = DECIDER) => {
+export const decideLot = async (incomingSlug: string, input: SplitRow, actor: RequestUser = DECIDER) => {
     const current = await incomingOf(incomingSlug);
-    const { good_qty, reject_qty, ...rest } = decisionItem(current.items![0]!.lots[0]!, { reason: "Kemasan rusak", ...input });
-    const item = input.result === "HOLD" ? rest : { good_qty, reject_qty, ...rest };
-    return (await incomingService.recordDecisions(incomingSlug, decisionBody(current, [item]), actor)).incoming;
+    return (await recordSplit(incomingSlug, splitBody(current, current.items![0]!.lots[0]!, { reason: "Kemasan rusak", ...input }), actor)).incoming;
 };
 
-/** `followupSlug` is empty when the decision has no REJECT. */
-export const seedRejectScenario = async (decision: DecisionRow = { good: 550, reject: 30 }): Promise<RejectScenario> => {
+/** `followupSlug` is empty without a REJECT. `null` leaves the counted lot without a decision. */
+export const seedRejectScenario = async (decision: SplitRow | null = { good: 550, reject: 30 }): Promise<RejectScenario> => {
     const po = await seedCountPo(1000);
     const warehouse = await seedCoverageWarehouse();
     const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
     await receivePhysical(po, incomingSlug, 600);
     await countLot(incomingSlug, countedAs(580, "Kurang 20 saat hitung"));
-    await decideLot(incomingSlug, decision);
+    if (decision) await decideLot(incomingSlug, decision);
     const followup = await prisma.purchaseRejectFollowup.findFirst({ where: { po_id: po.po_id }, select: { slug: true } });
     return { po, incomingSlug, followupSlug: followup?.slug ?? "" };
 };

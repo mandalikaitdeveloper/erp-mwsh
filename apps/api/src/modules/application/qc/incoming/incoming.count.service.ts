@@ -45,13 +45,15 @@ export const countItemHash = (item: CountItemInput) => ({
     weights: (item.weights ?? []).map((weight) => ({ ...weight, weight_qty: decimalText(weight.weight_qty) })),
     over_receipt_reason: item.over_receipt_reason?.trim() || null,
     confirm_over_tolerance: item.confirm_over_tolerance ?? false,
+    // Absent on a request from before final-decision, so its hash stays the same.
+    ...(item.outcome && { outcome: item.outcome }),
 });
 
 /**
  * Records the count of one lot on the server date, from the boxes that QC entered; the server computes the quantity (S10).
  * A non-zero delta against the accepted quantity writes an immutable PurchaseReceiptQuantityCorrection, moves the stock
  * through the ledger, and changes the supplier coverage and the PO status in the same transaction. A zero delta records
- * only the count. The SJ and receipt stay unchanged.
+ * only the count. The SJ and receipt stay unchanged. Cek ulang and Hold record the count and move nothing (final-decision BR5, BR7).
  */
 export const recordCounts = async (slug: string, data: CountIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     const [item] = data.count_items;

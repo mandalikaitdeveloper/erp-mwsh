@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { summarizeCountBoxes, surplusRemainder } from "@erp/shared/qc/incoming/count-calculation";
 import type { SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
-import { dateOnly, toQty } from "../../internal/qc.shared.js";
+import { dateOnly, toQcAttachment, toQty } from "../../internal/qc.shared.js";
 import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
 
 // The count part of an Incoming lot: what the detail loads for it and how it answers it. The decision part is in
@@ -20,6 +20,7 @@ export const countLotInclude = {
             corrections: { select: { id: true } },
             receipt_correction: { select: { over_receipt_reason: true } },
             box_lines: countBoxInclude,
+            attachments: { where: { deleted_at: null }, orderBy: [{ created_at: "asc" }, { id: "asc" }] },
         },
     },
 } satisfies Prisma.QCLotInclude;
@@ -97,6 +98,9 @@ export function mapCountPart({ lot, coverage }: CountPartSource): CountPart {
             opened_box_reason: count.opened_box_reason,
             over_receipt_reason: count.receipt_correction?.over_receipt_reason ?? null,
             ...mapCountBoxes(count),
+            outcome: count.outcome,
+            ba_number: count.ba_number,
+            ba_files: count.attachments.map((file) => toQcAttachment(file)),
         })),
     };
 }
