@@ -74,7 +74,7 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR13 | A quality Hold has a BA. After a signed file, QC releases the lot, with sorted defects when there are any, or rejects the whole lot | user 2026-12-17; S2 BR47, BR53 | service, form | implemented |
 | BR14 | A quality Release moves no stock. The lot waits for the final decision | follows BR16 | service | implemented |
 | BR15 | Card 1 is read-only: Good = Jumlah diterima (or Hasil hitung when it is higher) − Reject kuantitas − Reject kualitas, and the two rejects | user 2026-12-17 | service, form | implemented |
-| BR16 | Card 2 takes samples: one line each for QC and Prodev, and more lines on request. A line has its reason and pcs, and an added line also its recipient | user 2026-12-17 | service, form | implemented |
+| BR16 | Card 2 takes samples: one line each for QC and Prodev, and more lines on request. A line has its recipient, reason, and pcs. The recipient of the first two lines is filled in | user 2026-12-17 | service, form | implemented |
 | BR17 | Total Good = Good − samples. Total Reject = Reject kuantitas + Reject kualitas + samples. The two add up to the goods of Card 1 | user 2026-12-17 | pure calculation, form | implemented |
 | BR18 | The samples are at most Good. The server computes every total; the request holds only the samples | BR17, S10 | service | implemented |
 | BR19 | The save posts GOOD and REJECT, the samples, and one `Penyerahan` of Total Good to the destination, all or nothing | user 2026-12-17 ("langsung otomatis") | service | implemented |

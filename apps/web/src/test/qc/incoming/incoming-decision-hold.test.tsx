@@ -161,7 +161,7 @@ describe("a lot on HOLD with its signed BA", () => {
     pick("Release");
     typeTotal("51");
     await fillDefect(1, "51", "Tutup bocor");
-    expect(screen.getByText("Good 940 · Reject 51 Pcs")).toBeTruthy();
+    expect(screen.getByText("Good 940 · Reject 60 Pcs (9 sampel + 51 sortir)")).toBeTruthy();
     expect(screen.getByText("9 reject dari 80 unit, tolak mulai 8.")).toBeTruthy();
     const reason = screen.queryByRole("textbox", { name: /^Alasan release/ });
     if (reason) fireEvent.change(reason, { target: { value: "Sudah disortir" } });

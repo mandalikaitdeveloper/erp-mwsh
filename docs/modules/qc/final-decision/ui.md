@@ -70,8 +70,8 @@ Simpan @success | Tutup @muted
 ```wireframe
 Keputusan Akhir @primary
 Good 995 | Reject Kuantitas 2 | Reject Kualitas 3 @card
-Sampel QC: Jumlah | Keterangan @card
-Sampel Prodev: Jumlah | Keterangan | Tambah Pengambilan @card
+Sampel QC: Jumlah | Penerima | Keterangan @card
+Sampel Prodev: Jumlah | Penerima | Keterangan | Tambah Pengambilan @card
 Total Good 978 · Total Reject 22 @primary
 Dikirim ke Gudang RM
 Simpan & Transfer @success | Tutup @muted
@@ -80,7 +80,7 @@ Simpan & Transfer @success | Tutup @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Card 1 | Good, Reject kuantitas, Reject kualitas; read-only | – | `qc:incoming:decide` + PO category `read` | AC15 |
-| Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready; an empty quantity is no sample; an added line also has its Penerima | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
+| Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready with their Penerima filled in; an empty quantity is no sample | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
 | Totals | Total Good, Total Reject, the warehouse | – | same | AC16 |
 | Simpan & Transfer | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
 

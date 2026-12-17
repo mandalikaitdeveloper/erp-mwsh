@@ -53,7 +53,7 @@ export const QCDecisionSampleInputSchema = z.strictObject({
   purpose: QCDecisionSamplePurposeSchema,
   recipient_name: refuseNulCharacter(z.string().trim().min(1, "Penerima wajib diisi").max(255, "Penerima maksimal 255 karakter")),
   qty: RMStockQuantitySchema,
-  purpose_detail: refuseNulCharacter(z.string().trim().min(1, "Keperluan wajib diisi").max(500, "Keperluan maksimal 500 karakter")),
+  purpose_detail: refuseNulCharacter(z.string().trim().min(1, "Keterangan wajib diisi").max(500, "Keterangan maksimal 500 karakter")),
 });
 export type QCDecisionSampleInputDTO = z.input<typeof QCDecisionSampleInputSchema>;
 

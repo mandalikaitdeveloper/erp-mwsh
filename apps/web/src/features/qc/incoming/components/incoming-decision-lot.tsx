@@ -1,3 +1,4 @@
+import { startDecisionQuantities } from "@erp/shared/qc/incoming/decision-calculation";
 import type { UseFormReturn } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
@@ -137,5 +138,10 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
 export function decisionSummary(values: DecisionFormValues, context: DecisionContext): string {
   if (rejectsLot(values, context)) return `REJECT ${qty(context.lot.undecided_qty, context.uom)}`;
   const good = checkedGood(values, context);
-  return good === null ? "Good — · Reject —" : `Good ${formatQuantity(good)} · Reject ${qty(readQuantity(values.total_reject_qty), context.uom)}`;
+  if (good === null) return "Good — · Reject —";
+  const typed = readQuantity(values.total_reject_qty);
+  // After a HOLD the rejects of its sample count too, so Good and Reject add up to the lot (final-decision BR13).
+  const sampled = context.stage === "FIRST" ? 0 : startDecisionQuantities(context.lot).reject_qty;
+  const parts = sampled > 0 ? ` (${formatQuantity(sampled)} sampel + ${formatQuantity(typed)} sortir)` : "";
+  return `Good ${formatQuantity(good)} · Reject ${qty(sampled + typed, context.uom)}${parts}`;
 }

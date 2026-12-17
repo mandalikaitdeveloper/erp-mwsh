@@ -69,6 +69,15 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     });
   });
 
+  it("a sample needs its Keterangan, and samples above Good show no negative total", async () => {
+    openFinal(one());
+    fill("Sampel QC", "986", "");
+    expect(screen.getByText("Total Good — · Total Reject —")).toBeTruthy();
+    click(SAVE);
+    expect(await screen.findByText("Keterangan wajib diisi")).toBeTruthy();
+    expect(screen.queryByText(/Pcs dikirim ke|Tidak ada barang/)).toBeNull();
+  });
+
   it("AC17 a sample above Good names the most that is left, and nothing is sent", async () => {
     openFinal(one());
     fill("Sampel QC", "986", "Uji segel");

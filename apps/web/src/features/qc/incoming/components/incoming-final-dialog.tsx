@@ -145,6 +145,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const summary = finalSummary(values, row, canSample);
   const destination = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   // A lot of the direct flow is at its destination already.
+  const overdrawn = summary.total_good_qty < 0;
   const moves = lot.stock_place === "QC_WAREHOUSE" && summary.total_good_qty > 0;
   const cards: [string, number][] = [["Good", summary.good_qty], ["Reject kuantitas", summary.reject_quantity_qty], ["Reject kualitas", summary.reject_quality_qty]];
   return (
@@ -159,7 +160,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues()); }} />}
         </>}
-        summary={!waiting && `Total Good ${qty(summary.total_good_qty, uom)} · Total Reject ${qty(summary.total_reject_qty, uom)}`}
+        summary={!waiting && (overdrawn ? "Total Good — · Total Reject —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Reject ${qty(summary.total_reject_qty, uom)}`)}
         actions={<LotSaveActions saveLabel="Simpan & Transfer" onSaveStay={hasNext ? () => void save(false)() : undefined} busy={busy} waiting={waiting}
           uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept} />}
       >
@@ -175,8 +176,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
           {canSample && <FinalSamples form={form} uom={uom} />}
           <div className="text-sm">
             <p>Total Good = Good − pengambilan. Total Reject = reject kuantitas + reject kualitas + pengambilan.</p>
-            <p className="mt-1 font-semibold">
-              {moves ? destination ? `${qty(summary.total_good_qty, uom)} dikirim ke ${destination.name}` : "Lot ini belum punya gudang tujuan, jadi barang tetap di gudang QC."
+            <p className="mt-1 font-semibold empty:hidden">
+              {overdrawn ? null : moves ? destination ? `${qty(summary.total_good_qty, uom)} dikirim ke ${destination.name}` : "Lot ini belum punya gudang tujuan, jadi barang tetap di gudang QC."
                 : summary.total_good_qty > 0 ? `Barang sudah berada di ${destination?.name ?? "gudang tujuan"}` : "Tidak ada barang yang dikirim"}
             </p>
           </div>
