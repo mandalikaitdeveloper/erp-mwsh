@@ -1,4 +1,4 @@
-# L574 — A data-move design reads every CHECK of the target rows
+# L574 — List target CHECKs first
 
 Date: 2026-12-17 · Area: backend · Source: build · Status: active
 Keywords: migration, script, check, owner, identity, lead_time, item_id, adr-0029, s12
