@@ -1,0 +1,98 @@
+# QC final decision (S4) — UI
+
+Status: planned. Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+"Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
+
+## Screen flow
+
+```mermaid
+flowchart LR
+  detail["/qc/incoming/$slug (entry: QC staff)"] -->|"Cek Kuantitas"| count{{"Cek Kuantitas"}}
+  count -->|"Cek Ulang"| count
+  count -->|"Hold"| detail
+  count -->|"Release"| quality{{"Cek Kualitas"}}
+  detail -->|"Cek Kualitas"| quality
+  quality -->|"Cek Ulang"| quality
+  quality -->|"Hold"| detail
+  quality -->|"Release"| final{{"Keputusan Akhir"}}
+  detail -->|"Keputusan Akhir"| final
+  final -->|"Simpan & Transfer"| detail
+```
+
+The page shows one primary action per lot, from its stage. A Hold shows "Unggah BA" first.
+
+## Elements
+
+### Cek Kuantitas dialog
+
+```wireframe
+Cek Kuantitas @primary | Cek ke-1 @muted
+Jumlah diterima 1.000 Pcs
+Isi per Box | Jumlah Box Fisik | = 1.000 Pcs
+Jumlah Box Dibuka 8 (√40 + 1 = 8 box)
+Box tidak sesuai: Jumlah Box | Good per Box | Reject 2 Pcs | Tambah Box
+Good 998 · Reject 2 @card
+(x) Cek ulang (sisa 3) | ( ) Release | ( ) Hold
+Simpan @success | Tutup @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Jumlah Box Dibuka | filled from the formula until QC types; the formula below it | – | `qc:incoming:count` + PO category keys | AC1 |
+| Box tidak sesuai | Jumlah Box, Good per Box; Reject is read-only | Tambah Box, remove | same | AC2 |
+| Hasil pilihan | shows with a difference; "Cek ulang" names what is left, and it is off at 0 | – | same | AC3, AC4 |
+| Simpan | the entry and its outcome | `POST /qc/incoming/:slug/counts` | same | AC3–AC6 |
+
+### Cek Kualitas dialog
+
+```wireframe
+Cek Kualitas @primary | Cek ke-1 @muted
+Periksa 80 Pcs dari 8 box yang dibuka · Ac 7 · Re 8 | Ubah Standar @muted
+Total Reject 3 | Good 77
+Jumlah | Keterangan | Foto (opsional) | Tambah Keterangan
+Jumlah baris 3 dari 3 @card
+(x) Cek ulang (sisa 3) | ( ) Release | ( ) Hold
+Simpan @success | Tutup @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Total Reject, Good | typed; Good is read-only | – | `qc:incoming:decide` + PO category `read` | AC7 |
+| Baris reject | quantity, reason, photos; the first line opens by itself above 0 | Tambah Keterangan, remove | same | AC8 |
+| Jumlah baris | the sum against Total Reject; "Simpan" is off while they differ | – | same | AC9 |
+| Hasil pilihan, Alasan | as above; a red notice at or above Re; the reason of BR12 | – | same | AC10, AC11 |
+| After a Hold | BA download and upload; then "Release" with sorted defects, or "Tolak seluruh lot" | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13 |
+
+### Keputusan Akhir dialog
+
+```wireframe
+Keputusan Akhir @primary
+Good 995 | Reject Kuantitas 2 | Reject Kualitas 3 @card
+QC: Jumlah | Penerima | Keperluan @card
+Prodev: Jumlah | Penerima | Keperluan | Tambah Pengambilan @card
+Total Good 978 · Total Reject 22 @primary
+Dikirim ke Gudang RM
+Simpan & Transfer @success | Tutup @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Card 1 | Good, Reject kuantitas, Reject kualitas; read-only | – | `qc:incoming:decide` + PO category `read` | AC15 |
+| Card 2 | lines QC and Prodev stand ready; an empty quantity is no sample | Tambah Pengambilan (choice "Lainnya"), remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
+| Totals | Total Good, Total Reject, the warehouse | – | same | AC16 |
+| Simpan & Transfer | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
+
+### Prints
+
+| Print | When | Content |
+|---|---|---|
+| Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Reject, the missing boxes, and the reasons |
+| BA Kuantitas | a quantity Hold | the same, with the BA number and the signature boxes QC, Kepala QC, and Purchasing |
+| Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Reject |
+
+## Entries that stay (BR21)
+
+- A form stores its entries 300 ms after each change. Closing keeps them and asks nothing.
+- The next open shows the entries and "Isian terakhir dipulihkan" with "Mulai dari awal".
+- Entries for another version of the lot stay, and the form checks them against the fresh lot.
+- Entries older than 7 days are removed. A browser that refuses storage keeps today's behavior, without an error.

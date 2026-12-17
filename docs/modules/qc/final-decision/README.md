@@ -1,0 +1,189 @@
+# QC checks with an outcome, and the final decision (S4)
+
+Status: planned ([plan](../../../plans/2026-12-17-qc-final-decision.md))
+Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
+Base path: `/api/app/qc`
+Plans: [2026-12-17-qc-final-decision](../../../plans/2026-12-17-qc-final-decision.md)
+
+## Purpose
+
+A lot passes three steps after `Terima Fisik`: the quantity check, the quality check, and the final decision.
+Each check ends with an outcome: check again, hold, or release. The final decision shows the result, takes the samples, and
+moves the good quantity to the destination warehouse in the same save.
+
+This change builds on [lot-inspection](../lot-inspection/README.md) (S2) and [lot-release](../lot-release/README.md) (S3). Their
+rules stay, except the rows of "Rules that this change replaces".
+
+## Problem and impact
+
+- Problem: a shortage in the count has no outcome. QC cannot count again without a correction, and cannot hold the lot with a
+  document.
+- Problem: one form holds the defects, GOOD, REJECT, and the samples. QC then makes a separate `Penyerahan`.
+- Problem: a closed or reloaded form loses its entries.
+- Who: QC staff, the warehouse that waits for the goods, and Purchasing, which reads the shortage.
+- Outcome: one lot goes from receipt to the destination warehouse in three short forms, with a document per outcome.
+- Success signal: AC1–AC24 pass.
+- Non-goals: a claim to the supplier for a sample, an approval by the receiver, and a draft that moves to another device.
+- Affected data: counts, decisions, attachments, Goods Issues, `Penyerahan`, and stock of Gudang QC and the destination.
+
+## Codebase findings
+
+- Exists: the count from boxes with ⌈√N⌉ + 1 (`packages/shared/src/qc/incoming/count-calculation.ts`, `minimumOpenedBoxes`).
+- Exists: the sampling plan from the AQL matrix (`apps/api/src/modules/application/qc/internal/sampling-plan.calc.utils.ts`).
+- Reuse: a HOLD decision stores defects without a stock posting, and a later decision links to its sample
+  (`apps/api/src/modules/application/qc/incoming/incoming.decision.service.ts`, `decideLot`).
+- Reuse: samples post as Goods Issues in the transaction of the decision (`postDecisionSamples`).
+- Gap: only `penyerahan.service.ts` can hand over. A service must not import the service of another feature, so the posting moves
+  to `qc/internal/`.
+- Gap: the attachment owner has no count, so a count cannot own a signed Berita Acara.
+- Gap: the web app keeps form entries in React state only.
+
+Weak points (told to the user):
+
+- W1: PR #978 is not merged. This branch contains it, so #978 merges first or closes.
+- W2: a release at or above Re accepts a lot that the sampling standard rejects. BR12 asks for a reason and prints it.
+- W3: a defect without a photo is weaker evidence for a claim (BR10).
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| QC staff | Save a quantity check with its outcome; upload its signed BA | `qc:incoming:count` + PO category `read` and `receive` keys | PO categories of the role | planned |
+| QC staff | Save a quality check and the final decision | `qc:incoming:decide` + PO category `read` key | PO categories of the role | planned |
+| QC staff | Add samples to the final decision | also `qc:issue:write` | as above | planned |
+| QC reader | Print the reports and the BA | `qc:incoming:read` + PO category `read` key | as above | planned |
+
+No new key. The final decision moves the goods without `qc:penyerahan:submit`, because the transfer is part of the decision.
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | The quantity check fills "Jumlah box dibuka" with ⌈√N⌉ + 1 and shows the formula. QC can open more; fewer needs the reason of S2 BR10 | user 2026-12-17 | form | planned |
+| BR2 | QC enters the boxes first, then the pcs. A box whose contents differ has a line with its number of boxes and its Good per box. Reject is the shortage: Isi per box − Good, times the boxes. A box of 25 with 23 gives Good 23 and Reject 2 | user 2026-12-17 ("2 pcs") | pure calculation, form | planned |
+| BR3 | Reject kuantitas of a lot is Jumlah diterima − Hasil hitung, and 0 for a surplus. A missing box counts too | follows BR2 and S2 BR6 | pure calculation | planned |
+| BR4 | A count with a difference needs an outcome: Cek ulang, Release, or Hold. A count without a difference is a Release | user 2026-12-17 | service, form | planned |
+| BR5 | Cek ulang stores the count and moves no stock. A lot has at most 3 of them in the quantity check | user 2026-12-17 | service, form | planned |
+| BR6 | Release posts the counted quantity, as a count does today. It has a Laporan Kuantitas with the missing quantity | user 2026-12-17 | service, print | planned |
+| BR7 | Hold stores the count with a BA number and moves no stock. The next count of the lot needs a signed BA file and can only be a Release | user 2026-12-17; S2 BR53 for the BA | service, form | planned |
+| BR8 | The quality check fills the number of units from the sampling plan. It names the number of opened boxes as the source of the sample | user 2026-12-17; S2 BR36 | form | planned |
+| BR9 | QC enters Total Reject. Good is the units to check minus Total Reject | user 2026-12-17 | form | planned |
+| BR10 | With a Total Reject above 0, lines with a quantity and a reason appear. Both are required. A line can have up to 5 photos | user 2026-12-17 | service, form | planned |
+| BR11 | The check cannot be saved while the sum of the lines differs from Total Reject. The form shows both numbers | user 2026-12-17 | service, form | planned |
+| BR12 | With a Total Reject above 0, QC chooses Cek ulang (at most 3), Hold, or Release. Without one it is a Release. A Release at or above Re, and a Hold below it, need a typed reason | user 2026-12-17 ("boleh, wajib alasan") | service, form | planned |
+| BR13 | A quality Hold has a BA. After a signed file, QC releases the lot, with sorted defects when there are any, or rejects the whole lot | user 2026-12-17; S2 BR47, BR53 | service, form | planned |
+| BR14 | A quality Release moves no stock. The lot waits for the final decision | follows BR16 | service | planned |
+| BR15 | Card 1 is read-only: Good = Jumlah diterima (or Hasil hitung when it is higher) − Reject kuantitas − Reject kualitas, and the two rejects | user 2026-12-17 | service, form | planned |
+| BR16 | Card 2 takes samples: one line each for QC and Prodev, and more lines on request. A line has its recipient, reason, and pcs | user 2026-12-17 | service, form | planned |
+| BR17 | Total Good = Good − samples. Total Reject = Reject kuantitas + Reject kualitas + samples. The two add up to the goods of Card 1 | user 2026-12-17 | pure calculation, form | planned |
+| BR18 | The samples are at most Good. The server computes every total; the request holds only the samples | BR17, S10 | service | planned |
+| BR19 | The save posts GOOD and REJECT, the samples, and one `Penyerahan` of Total Good to the destination, all or nothing | user 2026-12-17 ("langsung otomatis") | service | planned |
+| BR20 | A sample is never a REJECT of the supplier: it makes no "Tindak Lanjut REJECT" | S2 BR55 | service | planned |
+| BR21 | The entries of the three forms stay after a close, a reload, and a lost session, on the same device and account. A save or "Mulai dari awal" removes them | user 2026-12-17 | form | planned |
+
+Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Total Good is 970 and Total Reject is 30. Together they are 1.000.
+`Good − Total Reject` would subtract the 15 rejected units twice, because Good is already without them.
+
+## Rules that this change replaces
+
+| Rule | Change |
+|---|---|
+| S2 BR39 | A Hold is no longer forced at or above Re (BR12) |
+| S2 BR45 | The photo is optional (BR10) |
+| S2 BR54, BR55 | The samples move from the quality check to the final decision (BR16) |
+| S3 BR13, BR15 | A lot of the new flow goes out with its final decision. The `Penyerahan` screen keeps the history, the reversal, and lots without a destination |
+| S2 ui.md D5 | "Buang perubahan?" goes away, because the entries stay (BR21) |
+
+## Acceptance criteria
+
+The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8, destination Gudang RM.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given 40 boxes, then Jumlah box dibuka is 8 and the form shows "√40 + 1 = 8". QC can enter 9 | Cek Kuantitas | FE UI test |
+| AC2 | BR2, BR3 | Given 1 box with Good 23, then its Reject is 2, Hasil hitung is 998, and Reject kuantitas is 2 | Cek Kuantitas | shared test, FE UI test |
+| AC3 | BR4 | Given the count of AC2 without an outcome, then the save is refused. A count of 1.000 needs none | Cek Kuantitas | API test, FE UI test |
+| AC4 | BR5 | Given AC2 with Cek ulang, then Gudang QC still holds HOLD 1.000 and the lot can be counted. A fourth Cek ulang is refused | Cek Kuantitas | API test |
+| AC5 | BR6 | Given AC2 with Release, then HOLD is 998, PO Open rises by 2, and the Laporan Kuantitas shows 2 missing | Incoming | API test, FE UI test |
+| AC6 | BR7 | Given AC2 with Hold, then HOLD is 1.000 and the lot has a BA number. The next count is refused without a BA file, and with one it must be a Release | Incoming | API test |
+| AC7 | BR8, BR9 | Given the lot of AC5, then the form shows 80 units from 8 boxes. Total Reject 3 gives Good 77 | Cek Kualitas | FE UI test |
+| AC8 | BR10 | Given Total Reject 3 and a line without a reason, then the save is refused at that field. A line without a photo is accepted | Cek Kualitas | API test, FE UI test |
+| AC9 | BR11 | Given Total Reject 3 and lines of 1 and 1, then the save is refused with "Jumlah baris 2 dari 3". Lines of 2 and 1 are accepted | Cek Kualitas | API test, FE UI test |
+| AC10 | BR12 | Given 3 rejects with Cek ulang, then no stock moves and the lot can be checked again. A fourth Cek ulang is refused | Cek Kualitas | API test |
+| AC11 | BR12 | Given 9 rejects and Release without a reason, then it is refused. With a reason it is saved, and the Laporan Kualitas shows the reason | Cek Kualitas | API test, FE UI test |
+| AC12 | BR13 | Given a Hold with 9 rejects, then a Release is refused without a BA file. With one, 91 sorted defects give Reject kualitas 100 | Cek Kualitas | API test |
+| AC13 | BR13 | Given that Hold with its BA file, when QC rejects the whole lot, then REJECT is 998 and nothing goes to Gudang RM | Cek Kualitas | API test |
+| AC14 | BR14 | Given a Release with 3 rejects, then Gudang QC holds HOLD 998 and the lot shows "Menunggu keputusan akhir" | Incoming | API test |
+| AC15 | BR15 | Given AC14, then Card 1 shows Good 995, Reject kuantitas 2, and Reject kualitas 3, without an input | Keputusan Akhir | FE UI test |
+| AC16 | BR16, BR17 | Given samples QC 5, Prodev 10, and one more line of 2, then Total Good is 978 and Total Reject is 22 | Keputusan Akhir | shared test, FE UI test |
+| AC17 | BR18 | Given samples of 996, then the save is refused with "Paling banyak 995 Pcs" | Keputusan Akhir | API test, FE UI test |
+| AC18 | BR19 | Given AC16 is saved, then Gudang RM holds 978, Gudang QC holds REJECT 3 and GOOD 0, and one `Penyerahan` of 978 and three Goods Issues exist | Keputusan Akhir | API test |
+| AC19 | BR19 | Given a destination that is archived, when QC saves AC16, then it is refused and no stock moves | Keputusan Akhir | API test |
+| AC20 | BR19 | Given samples of 995, then the save makes no `Penyerahan` | Keputusan Akhir | API test |
+| AC21 | BR20 | Given AC18, then "Tindak Lanjut REJECT" of the PO shows 3, not 22 | PO detail | API test |
+| AC22 | BR21 | Given a half-filled form, when QC closes it or reloads the page, then the entries and photos are there when it opens again | all three | FE UI test |
+| AC23 | BR21 | Given a saved form, or "Mulai dari awal", then the next open is empty. Another account on the device does not see the entries | all three | FE UI test |
+| AC24 | BR19 | Given a surplus of 10 (1.010 counted) and 3 rejects, then Good is 1.007 | Keputusan Akhir | shared test, API test |
+
+QA scope: report needed: black box AC1–AC24, white box BR1–BR21.
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Own totals | The final decision sends `good_qty` or `reject_qty` | 422; the server computes them | S10, BR18 | API test | planned |
+| AB2 | Double submit | The same final decision twice, or in parallel | One decision, one `Penyerahan`, one stock posting | S11 | API test | planned |
+| AB3 | Skipped step | A final decision without a quality Release, or a quality check during a quantity Hold | Refused | BR7, BR14 | API test | planned |
+| AB4 | Cross-scope | An account without the PO category key saves a check or a final decision | 403 | S05 | API test | planned |
+| AB5 | Fourth check in parallel | Two Cek ulang at the limit run at the same time | One is saved, one is refused | D12–D14 | API test | planned |
+| AB6 | Wrong warehouse | The final decision names a warehouse | 422; the server reads the destination | S10 | API test | planned |
+| AB7 | Mismatched lines | A direct request sends lines that differ from its Total Reject | 422 | BR11 | API test | planned |
+
+## SOP decisions
+
+| Topic | Decision | Rule |
+|---|---|---|
+| Outcomes | New values on the count and on the decision result, not new tables. The history, the BA, and the correction then work as they do | A08 |
+| Final decision | Its own endpoint. The decision endpoint keeps the checks and the rejection of a whole lot | S10 |
+| Transfer | The posting of `Penyerahan` moves to `qc/internal/`, and both services call it | A04 |
+| Limit of 3 | Counted under the lot lock, from the stored checks that are not corrected | D14 |
+| Entries that stay | IndexedDB in the browser, per account, lot, and form. It can hold photos; `localStorage` cannot. No token or key goes in it | FS02 |
+| Undo | Reverse the `Penyerahan` and the samples, then correct the final decision, as today | S3 BR20 |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user 2026-12-17 |
+| C2 | Actors, permissions, scope | Clear | S2 and S3 keys |
+| C3 | Scope and non-goals | Clear | user 2026-12-17 |
+| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC24 |
+| C5 | Data, lifecycle, delete strategy | Clear | nothing is deleted; a correction reverses |
+| C6 | States and transitions | Clear | [flow.md](flow.md) |
+| C7 | UX flow and list mode | Clear | dialogs (S2 D1); no new list |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB7 |
+| C9 | Integrations and background work | N/A | none |
+| C10 | Non-functional, privacy, compliance | Clear | entries stay on the device only (BR21) |
+| C11 | Impact on modules and the contract | Clear | Codebase findings |
+| C12 | Terminology | Clear | S2 and S3 terms |
+| C13 | Completion signal | Clear | AC1–AC24 |
+
+## Clarifications
+
+### Session 2026-12-17
+
+- Q: What is the base? → A: PR #978, `feature/qc-lot-inspection` (user)
+- Q: A box of 25 holds 23. What is the reject? → A: 2 pcs (user)
+- Q: How do the goods move after the final decision? → A: automatically, in the same save (user)
+- Q: Is Release possible at or above Re? → A: yes, with a typed reason. It replaces DEC28 of 2026-12-16 (user)
+- Q: Is a photo required per defect line? → A: no. It replaces DEC14 and DEC16 of 2026-12-16 (user)
+- Q: Total Good = good − total reject? → A: BR17. The literal formula subtracts the rejects twice (agent, told to the user)
+- The user asked to work without approval stops: "ayo kerjakan gausah minta approval apapun tapi kalo ga jelas tanyakan".
+
+## Ready
+
+Ready: 2026-12-17, Kujangga (SA). The user waived the Ready stop and the start bundle in the message above.
+
+## Open questions
+
+None.

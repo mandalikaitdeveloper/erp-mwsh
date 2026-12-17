@@ -1,0 +1,36 @@
+# QC final decision (S4) — API
+
+Status: planned. Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
+
+| Method and path | Permission | Change | Consumer |
+|---|---|---|---|
+| `POST /qc/incoming/:slug/counts` | `qc:incoming:count` + PO category `read`, `receive` | `count_items[].outcome` | Cek Kuantitas |
+| `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | results `RECHECK` and `RELEASED`, `total_reject_qty`; no samples | Cek Kualitas |
+| `POST /qc/incoming/:slug/final-decisions` | `qc:incoming:decide` + PO category `read`; with samples also `qc:issue:write` | new | Keputusan Akhir |
+| `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` to write, `qc:incoming:read` to read | new owner type | Unggah BA |
+| `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`; `lots[].stage`, `count_rechecks_left`, `quality_rechecks_left` | Incoming detail |
+
+## Final decision request
+
+```json
+{
+  "expected_version": 5,
+  "idempotency_key": "uuid",
+  "lot_slug": "qcl-…",
+  "expected_lot_version": 4,
+  "samples": [{ "purpose": "SAMPLING", "recipient_name": "Rina", "purpose_detail": "Retain sample", "qty": 5 }],
+  "notes": "optional"
+}
+```
+
+`purpose` is `SAMPLING` (QC), `PRODEV`, or `OTHER`. The object is strict: a total or a warehouse answers 422 (AB1, AB6).
+
+## New error codes
+
+| Code | Status | When |
+|---|---|---|
+| `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
+| `QC_HOLD_BA_REQUIRED` | 409 | the next step after a Hold without a signed BA; now also for a count |
+| `QC_STATE_INVALID` | 400 | a step out of order (AB3) |
+
+`QC_HOLD_REQUIRED` goes away with S2 BR39.

@@ -1,0 +1,42 @@
+# QC final decision (S4) — data
+
+Status: planned. Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+
+## Changes
+
+| Table or enum | Change | Rule |
+|---|---|---|
+| `QCCountOutcome` | new enum: `RECHECK`, `HOLD`, `RELEASED` | BR4 |
+| `qc_counts.outcome` | `QCCountOutcome`, required, default `RELEASED`. Every present count is a Release | BR4 |
+| `qc_counts.ba_number` | text, unique, only with `HOLD` | BR7 |
+| `QCDecisionResult` | new values `RECHECK` and `RELEASED`. `DECIDED` is the final decision | BR12, BR14 |
+| `QCAttachmentOwnerType` | new value `COUNT` | BR7 |
+| `qc_attachments.count_id` | foreign key to `qc_counts`, with an index on (`count_id`, `deleted_at`) | BR7 |
+
+## Invariants
+
+| ID | Invariant | Where |
+|---|---|---|
+| I1 | A `RECHECK` or `HOLD` count has `delta_qty` 0 and no posting group. Only `HOLD` has a `ba_number` | CHECK `qc_counts_outcome_check` |
+| I2 | A `RECHECK` or `RELEASED` decision has no quantity, no posting group, no held quantity, and no BA number | CHECK `qc_decisions_quantity_check` |
+| I3 | Only a count or a decision owns `BERITA_ACARA` files, and it owns no other type | CHECKs of `qc_attachments` |
+| I4 | `counted_at` is set only by a `RELEASED` count | service, under the lot lock |
+| I5 | At most 3 `RECHECK` rows per lot and per check, without the corrected ones | service, under the lot lock |
+
+`actual_qty` of a `RECHECK` or `HOLD` count keeps what QC counted. `qc_counts_reason_check` already accepts it.
+
+## Calculation rules
+
+Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts`, with scaled integers (D07):
+
+- Reject kuantitas = max(0, received − counted).
+- Good = undecided quantity − Reject kualitas. The undecided quantity is the counted quantity, so Reject kuantitas is already out.
+- Total Good = Good − samples. Total Reject = Reject kuantitas + Reject kualitas + samples.
+- Reject kualitas = the sample defects of the released check + its sorted defects.
+
+`lotStage(lot)` gives the next step: `COUNT`, `COUNT_HOLD`, `QUALITY`, `QUALITY_HOLD`, `FINAL`, or `DONE`. The API and the web app both use it.
+
+## Migrations
+
+1. `<ts>_qc_check_outcome_enum_values`: the new enum values, alone (PostgreSQL cannot use them in the same transaction).
+2. `<ts>_qc_check_outcome`: the enum, the columns, the index, the keys, and the CHECKs. It changes no row and removes no row.

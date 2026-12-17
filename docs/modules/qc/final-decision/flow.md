@@ -1,0 +1,38 @@
+# QC final decision (S4) — flow
+
+Status: planned.
+
+## States of a lot
+
+```mermaid
+stateDiagram-v2
+  [*] --> COUNT: Terima Fisik
+  COUNT --> COUNT: Cek ulang (at most 3)
+  COUNT --> COUNT_HOLD: Hold
+  COUNT_HOLD --> QUALITY: signed BA, then Release
+  COUNT --> QUALITY: Release
+  QUALITY --> QUALITY: Cek ulang (at most 3)
+  QUALITY --> QUALITY_HOLD: Hold
+  QUALITY_HOLD --> FINAL: signed BA, then Release
+  QUALITY_HOLD --> DONE: signed BA, then reject the whole lot
+  QUALITY --> FINAL: Release
+  FINAL --> DONE: Keputusan Akhir
+```
+
+A correction takes the lot back one step. It needs the later steps reversed first (lot-release BR20).
+
+## Save the final decision
+
+Lock order: PO, Incoming, lot, document numbers, warehouses, ledger. It is the order of the decision today, followed by the one of
+`Penyerahan`.
+
+1. Check the permission, the PO category, and the replay of the key.
+2. Lock the rows. Check the versions and that the stage is `FINAL`.
+3. Compute Good and Reject kualitas from the stored check.
+4. Check the samples against Good (BR18).
+5. Post GOOD and REJECT, write the `DECIDED` row with a link to the sample, and make the reject follow-up.
+6. Post one Goods Issue per sample.
+7. When Total Good is above 0, the stock is in Gudang QC, and the lot has a destination: post one `Penyerahan` of Total Good.
+8. Store the answer with the key.
+
+Any refusal rolls back every step (AC19). A lot without a destination stays on the `Penyerahan` list.
