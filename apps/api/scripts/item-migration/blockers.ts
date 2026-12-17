@@ -143,7 +143,7 @@ function skuBlockers(items: readonly PlannedItem[]): Blocker[] {
     const bySku = new Map<string, PlannedItem[]>();
     for (const item of items) {
         if (item.sku === null) {
-            blockers.push({ kind: "SKU_MISSING", resolvers: [skuResolver(item)], message: `RM tanpa barcode: ${item.name} (id:${item.source_id})` });
+            blockers.push({ kind: "SKU_MISSING", resolvers: [skuResolver(item)], message: labelOf(item) });
             continue;
         }
         const parsed = ItemSkuSchema.safeParse(item.sku);
