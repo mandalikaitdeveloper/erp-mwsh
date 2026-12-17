@@ -59,6 +59,11 @@ const requestFor = async (lot: Lot, outcome: Outcome, content = 23) => {
 };
 const save = (lot: Lot, request: Awaited<ReturnType<typeof requestFor>>) => incomingService.recordCounts(lot.slug, request, SYSTEM_ACTOR);
 const count = async (lot: Lot, outcome: Outcome, content?: number) => save(lot, await requestFor(lot, outcome, content));
+/** The Release of a held lot with the quantity of its HOLD. */
+const release = async (lot: Lot, release_reason = "Diterima apa adanya") => {
+    const request = await requestFor(lot, "RELEASED");
+    return save(lot, { ...request, count_items: [{ ...request.count_items[0]!, release_reason }] });
+};
 const correctNewest = async (lot: Lot) => {
     const { view, row } = await read(lot);
     return incomingService.correct(lot.slug, {
@@ -141,21 +146,31 @@ describe("Cek ulang (BR5, AC4)", () => {
 });
 
 describe("Hold (BR7, AC6)", () => {
-    test("it keeps 1.000 and gets a BA number; the next count needs a BA file and must be a Release", async () => {
+    test("AC6, AC43: it keeps 1.000 and gets a BA number; a Release of the same quantity needs a reason and no signed BA", async () => {
         const lot = await seedReceived();
         await count(lot, "HOLD");
         expect(await stateOf(lot)).toEqual(WAITING);
         const slug = await heldSlug(lot);
         expect((await read(lot)).row.counts).toMatchObject([{ outcome: "HOLD", ba_number: expect.stringMatching(/^BAK-\d{6}-\d{5}$/), ba_files: [] }]);
 
-        await expect(count(lot, "RELEASED")).rejects.toMatchObject({ statusCode: 409, code: "QC_HOLD_BA_REQUIRED" });
+        expect(await issuePaths(count(lot, "RELEASED"))).toEqual([["count_items", 0, "release_reason"]]);
         await upload(lot, slug);
         expect((await read(lot)).row.counts[0]!.ba_files).toMatchObject([{ title: "BA Kuantitas", document_type: "BERITA_ACARA" }]);
-        for (const outcome of ["RECHECK", "HOLD"] as const) await expect(count(lot, outcome)).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
-        await count(lot, "RELEASED");
+        await release(lot);
         expect(await stateOf(lot)).toEqual(RELEASED);
+        expect((await read(lot)).row.counts.map((item) => item.reason)).toEqual([null, "Diterima apa adanya"]);
     });
 
+    test("AC44: a new count of a held lot can end in a Cek ulang, in another Hold, or in a Release without a reason when its quantity differs", async () => {
+        const lot = await seedReceived();
+        for (const outcome of ["HOLD", "RECHECK", "HOLD"] as const) await count(lot, outcome);
+        const { counts } = (await read(lot)).row;
+        expect(counts.map((item) => item.outcome)).toEqual(["HOLD", "RECHECK", "HOLD"]);
+        expect(counts[2]!.ba_number).not.toBe(counts[0]!.ba_number);
+        expect(await stateOf(lot)).toEqual(WAITING);
+        await count(lot, undefined, 25);
+        expect((await read(lot)).row.counts.at(-1)).toMatchObject({ outcome: "RELEASED", actual_qty: 1000, reason: null });
+    });
 });
 
 describe("the two checks run in any order (BR28, AC38)", () => {
@@ -203,10 +218,10 @@ describe("corrections (BR6)", () => {
         await count(lot, "HOLD");
         const slug = await heldSlug(lot);
         await upload(lot, slug);
-        await count(lot, "RELEASED");
+        await release(lot);
         await correctNewest(lot);
         expect(await stateOf(lot)).toEqual(WAITING);
-        await expect(count(lot, "RECHECK")).rejects.toMatchObject({ code: "QC_STATE_INVALID" });
+        expect(await issuePaths(count(lot, "RELEASED"))).toEqual([["count_items", 0, "release_reason"]]);
 
         const movements = await prisma.stockMovement.count();
         await correctNewest(lot);
@@ -228,9 +243,8 @@ describe("the signed BA of a quantity HOLD", () => {
         await expect(upload(lot, slug, SYSTEM_ACTOR, { document_type: "OTHER" })).rejects.toMatchObject({ statusCode: 400, code: "VALIDATION_ERROR" });
         const first = await upload(lot, slug);
         await remove(lot, slug, first.attachment.slug);
-        await expect(count(lot, "RELEASED")).rejects.toMatchObject({ code: "QC_HOLD_BA_REQUIRED" });
         const second = await upload(lot, slug);
-        await count(lot, "RELEASED");
+        await release(lot);
         await expect(remove(lot, slug, second.attachment.slug)).rejects.toMatchObject({ statusCode: 409, code: "QC_ATTACHMENT_LOCKED" });
     });
 

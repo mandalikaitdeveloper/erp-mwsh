@@ -13,7 +13,7 @@ import { useLotCommandRecovery } from "./use.lot-command-recovery";
 
 // Refusals that the server gives only after its replay check, under the locks: the first send did not commit either.
 const POST_REPLAY_CODES = [
-  "STALE_VERSION", "SAMPLING_PLAN_CHANGED", "QC_STATE_INVALID", "QC_RECHECK_LIMIT", "QC_HOLD_BA_REQUIRED", "WAREHOUSE_ARCHIVED", "WAREHOUSE_STOCK_ROLE_INVALID",
+  "STALE_VERSION", "SAMPLING_PLAN_CHANGED", "QC_STATE_INVALID", "QC_RECHECK_LIMIT", "WAREHOUSE_ARCHIVED", "WAREHOUSE_STOCK_ROLE_INVALID",
   "STOCK_WAREHOUSE_FROZEN", "STOCK_INSUFFICIENT", "QC_FG_QTY_NOT_WHOLE",
 ];
 

@@ -21,7 +21,6 @@ import {
     assertCountCorrectable,
     downstreamExists,
     hasDownstream,
-    holdBaRequired,
     insufficientBalance,
     lockLots,
     nextQcNumbers,
@@ -59,6 +58,7 @@ type CorrectCountInput = CorrectionInput & {
 };
 
 const SURPLUS_REASON_REQUIRED = "Alasan jumlah melebihi sisa PO wajib diisi";
+const RELEASE_REASON_REQUIRED = "Alasan release wajib diisi";
 const COUNTED_QTY_TOO_LARGE = "Hasil hitung melebihi 1.000.000.000";
 
 /** BR25: the user accepts a quantity above 110% of Jumlah diterima first. `details` holds both quantities for the question. */
@@ -110,22 +110,22 @@ async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedLot):
 const outcomeOf = (item: CountItemInput): QCCountOutcome => item.outcome ?? "RELEASED";
 
 /**
- * final-decision BR5, BR7: at most 3 Cek ulang per lot, and after a HOLD only a Release with a signed BA file. The caller holds the
- * lock of the lot, so a parallel check that committed first counts (I5).
+ * final-decision BR5, BR35: at most 3 Cek ulang per lot, and a Release with the quantity of an open HOLD needs its reason. Returns that
+ * reason. The caller holds the lock of the lot, so a parallel check that committed first counts (I5).
  */
-async function assertOutcomeAllowed(tx: QCClient, lot: LockedLot, outcome: QCCountOutcome): Promise<void> {
+async function checkOutcome(tx: QCClient, item: CountItemInput, lot: LockedLot, countedQty: number): Promise<string | null> {
+    const outcome = outcomeOf(item);
     const checks = await tx.qCCount.findMany({
         where: { lot_id: lot.id, corrections: { none: {} } },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
-        select: { outcome: true, _count: { select: { attachments: { where: { deleted_at: null } } } } },
+        select: { outcome: true, actual_qty: true },
     });
+    if (outcome === "RECHECK" && rechecksLeft(checks.map((check) => ({ result: check.outcome, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
     const newest = checks.at(-1);
-    if (newest?.outcome === "HOLD") {
-        if (outcome !== "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD, jadi hanya bisa di-release`);
-        if (newest._count.attachments === 0) throw holdBaRequired(lot.lot_code);
-    } else if (outcome === "RECHECK" && rechecksLeft(checks.map((check) => ({ result: check.outcome, reversed: false }))) === 0) {
-        throw recheckLimit(lot.lot_code);
-    }
+    if (outcome !== "RELEASED" || newest?.outcome !== "HOLD" || toQty(newest.actual_qty) !== countedQty) return null;
+    const reason = item.release_reason?.trim();
+    if (!reason) throw new ValidationError(RELEASE_REASON_REQUIRED, [{ path: ["count_items", 0, "release_reason"], message: RELEASE_REASON_REQUIRED }]);
+    return reason;
 }
 
 /** The count with its baris isi and baris temuan. The lines stay as they are after this write (BR13). */
@@ -134,14 +134,14 @@ async function createCount(
     item: CountItemInput,
     lot: LockedLot,
     { lines, summary }: { lines: readonly CountBoxLine[]; summary: CountSummary },
-    posting: { outcome: QCCountOutcome; delta: Prisma.Decimal; groupId: string | null; baNumber?: string },
+    posting: { outcome: QCCountOutcome; delta: Prisma.Decimal; groupId: string | null; baNumber?: string; reason?: string | null },
 ): Promise<string> {
     const { id } = await tx.qCCount.create({
         data: {
             slug: `qcc-${crypto.randomUUID()}`,
             incoming_id: incoming.id,
             lot_id: lot.id,
-            // Only a count from before this release can say "Sesuai SJ" or hold a typed reason (BR11, BR12).
+            // Only a count from before this release can say "Sesuai SJ" (BR11, BR12).
             matches_sj: false,
             expected_qty: lot.received_qty,
             previous_qty: lot.accepted_qty,
@@ -149,6 +149,8 @@ async function createCount(
             delta_qty: posting.delta,
             outcome: posting.outcome,
             ba_number: posting.baNumber ?? null,
+            // Only the Release of a held lot has one (final-decision BR35).
+            reason: posting.reason ?? null,
             opened_box_count: item.opened_box_count,
             minimum_opened_box_count: summary.minimum_opened_box_count,
             posting_group_id: posting.groupId,
@@ -203,7 +205,7 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
     const result = await resolveCount(tx, item, lot);
     const { summary } = result;
     const outcome = outcomeOf(item);
-    await assertOutcomeAllowed(tx, lot, outcome);
+    const reason = await checkOutcome(tx, item, lot, summary.counted_qty);
     assertFgWholeQuantities(destinationKind(lot), [summary.counted_qty]);
     if (outcome !== "RELEASED") return postCheck(context, item, lot, result, outcome);
     const actual = new Prisma.Decimal(summary.counted_qty);
@@ -217,7 +219,7 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
     // A COUNT lot earns its first coverage at its first active count: the whole counted quantity (receipt flow BR4).
     const coverageDelta = incoming.coverage_rule === "COUNT" && lot.counted_at === null ? actual : delta;
     const postingGroupId = delta.isZero() ? null : crypto.randomUUID();
-    const countId = await createCount(context, item, lot, result, { outcome, delta, groupId: postingGroupId });
+    const countId = await createCount(context, item, lot, result, { outcome, delta, groupId: postingGroupId, reason });
     if (!coverageDelta.isZero()) {
         await tx.purchaseReceiptQuantityCorrection.create({
             data: {

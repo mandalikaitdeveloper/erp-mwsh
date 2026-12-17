@@ -93,7 +93,7 @@ describe("save a HOLD", () => {
         }
     });
 
-    test("an open HOLD refuses a second HOLD and a Cek ulang, and a lot without a HOLD refuses the rejection of the lot", async () => {
+    test("without a new sample an open HOLD refuses a second HOLD and a Cek ulang, and a lot without a HOLD refuses the rejection of the lot", async () => {
         const { lot } = await seedHeldLot();
         for (const result of ["HOLD", "RECHECK"] as const) {
             await expect(save(lot, { result, defects: [defectItem(1)], deviation_reason: "Lagi" })).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
@@ -107,16 +107,20 @@ describe("save a HOLD", () => {
 });
 
 describe("end a HOLD", () => {
-    test("AC12, AC13: without an active BA file a Release and a rejection are refused; with one file the rejection of the lot is its final decision", async () => {
-        const { lot, hold } = await seedHeldLot();
-        await prisma.qCAttachment.updateMany({ where: { decision_id: hold.id }, data: { deleted_at: new Date(), deleted_by: "x", delete_reason: "Salah file" } });
-        const before = await decisionStateOf(lot);
-        for (const entry of [RELEASE, { result: "REJECT_LOT" }] satisfies Entry[]) {
-            await expect(save(lot, entry)).rejects.toMatchObject({ statusCode: 409, code: "QC_HOLD_BA_REQUIRED" });
-        }
-        expect(await decisionStateOf(lot)).toEqual(before);
+    test("AC43: a Release needs a reason and no signed BA, also when the plan accepts the sample", async () => {
+        const { lot } = await seedHeldLot(0);
+        expect(await issuePaths(save(lot, {}))).toEqual([["decision_items", 0, "deviation_reason"]]);
+        await save(lot, RELEASE);
+        expect(await newestOf(lot)).toMatchObject({ result: "RELEASED", deviation_reason: "Sudah disortir" });
+        await cleanupPlanIncoming();
 
-        await seedBaFiles(hold);
+        const accepted = await seedSampledLot(observer);
+        await save(accepted, { result: "HOLD", defects: [defectItem(2)], deviation_reason: "Tunggu supplier" });
+        expect(await issuePaths(save(accepted, {}))).toEqual([["decision_items", 0, "deviation_reason"]]);
+    });
+
+    test("AC13: the rejection of the lot is its final decision, without a signed BA", async () => {
+        const { lot, hold } = await seedHeldLot(0);
         await save(lot, { result: "REJECT_LOT" });
         const rejected = await newestOf(lot);
         expect(rejected).toMatchObject({ result: "DECIDED", sample_decision_id: hold.id, deviation_reason: null, defects: [] });
@@ -137,7 +141,7 @@ describe("end a HOLD", () => {
         expect(await issuePaths(save(lot, { result: "REJECT_LOT", deviation_reason: "Pudar semua" }))).toEqual([["decision_items", 0, "result"]]);
         expect(await decisionStateOf(lot)).toEqual(before);
 
-        await save(lot, { defects: [defectItem(400, "Cetakan pudar")] });
+        await save(lot, { defects: [defectItem(400, "Cetakan pudar")], deviation_reason: "Sisa lot pudar" });
         await finish(lot, await finalRequestOf(lot));
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 600, reject: 400, hold: 0 });
     });
@@ -177,6 +181,48 @@ describe("end a HOLD", () => {
         expect(removed).toMatchObject(removed.status === "fulfilled" ? {} : { reason: { statusCode: 409, code: "QC_ATTACHMENT_LOCKED" } });
         const active = await prisma.qCAttachment.count({ where: { decision_id: hold.id, deleted_at: null } });
         expect([(await decisionsOf(lot.lot_ids[0]!)).length, active]).toEqual(decided.status === "fulfilled" ? [2, 1] : [1, 0]);
+    });
+});
+
+describe("a new check of a held lot (final-decision BR34)", () => {
+    /** The live plan of the lot: a check that names it takes a new sample. */
+    const again = async (lot: Lot, entry: Entry) => {
+        const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
+        return save(lot, { ...entry, sampling_plan_key: view.items![0]!.lots[0]!.sampling_plan!.plan_key });
+    };
+
+    test("AC44: 2 rejects of the new sample replace the 9 of the HOLD, so the final decision rejects 2", async () => {
+        const { lot } = await seedHeldLot(0, "QC_WAREHOUSE");
+        await again(lot, { defects: [defectItem(2, "Tutup bocor")] });
+        const release = await newestOf(lot);
+        expect(release).toMatchObject({ result: "RELEASED", sample_decision_id: null, recommendation: "ACCEPT", deviation_reason: null });
+        expect([Number(release.defect_qty), release.defects[0]!.source]).toEqual([2, "SAMPLE"]);
+        expect(await statusOf(lot)).toBeNull();
+        await finish(lot, await finalRequestOf(lot));
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 998, reject: 2, hold: 0 });
+    });
+
+    test("a Cek ulang ends the HOLD, a second HOLD gets its own BA, and a correction opens the first HOLD again", async () => {
+        const { lot, hold } = await seedHeldLot(0);
+        await again(lot, { result: "RECHECK", defects: [defectItem(1)] });
+        expect(await statusOf(lot)).toBeNull();
+        await correctDecisionOf(lot, (await newestOf(lot)).slug);
+        expect(await statusOf(lot)).toBe("HOLD");
+        await again(lot, HOLD_9);
+        const second = await newestOf(lot);
+        expect(second).toMatchObject({ result: "HOLD", sample_decision_id: null });
+        expect(second.ba_number).not.toBe(hold.ba_number);
+        expect(await statusOf(lot)).toBe("HOLD");
+    });
+
+    test("a chosen version gives the plan of a held lot, and a new check still has at most 3 Cek ulang", async () => {
+        const { lot } = await seedHeldLot(0);
+        const { sampling_plan } = (await incomingService.detail(lot.slug, SYSTEM_ACTOR)).items![0]!.lots[0]!;
+        if (sampling_plan?.state !== "APPLICABLE") throw new Error("the held lot has no plan");
+        const { lots } = await incomingService.samplingPlans(lot.slug, { standard: sampling_plan.standard.slug }, SYSTEM_ACTOR);
+        expect(lots.map((row) => [row.lot_slug, row.sampling_plan.plan_key])).toEqual([[lot.lot_slugs[0]!, sampling_plan.plan_key!]]);
+        for (let round = 0; round < 3; round += 1) await again(lot, { result: "RECHECK", defects: [defectItem(1)] });
+        await expect(again(lot, { result: "RECHECK", defects: [defectItem(1)] })).rejects.toMatchObject({ statusCode: 409, code: "QC_RECHECK_LIMIT" });
     });
 });
 
@@ -233,8 +279,6 @@ describe("corrections", () => {
         expect(await statusOf(lot)).toBeNull();
         await correctDecisionOf(lot, release.slug);
         expect(await statusOf(lot)).toBe("HOLD");
-        await prisma.qCAttachment.updateMany({ where: { decision_id: hold.id }, data: { deleted_at: new Date(), deleted_by: "x", delete_reason: "Uji" } });
-        await expect(save(lot, RELEASE)).rejects.toMatchObject({ statusCode: 409, code: "QC_HOLD_BA_REQUIRED" });
     });
 
     test.each([["a lot in Gudang QC", "QC_WAREHOUSE"], ["an older lot", undefined]] as const)(

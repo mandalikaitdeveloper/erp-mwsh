@@ -34,7 +34,7 @@ export function LotBaSection({ hold, files, onOpen, onPrint, printing }: LotBaSe
         </Button>
       </div>
       <BaUploadNotice />
-      {files.length === 0 ? <p className="text-sm text-muted-foreground">BA bertanda tangan: belum ada. Unggah dulu untuk melanjutkan lot ini.</p> : (
+      {files.length === 0 ? <p className="text-sm text-warning">BA bertanda tangan belum ada. Lot tetap bisa dilanjutkan.</p> : (
         <ul aria-label="BA bertanda tangan" className="flex flex-col gap-1">
           {files.map((file) => (
             <li key={file.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
@@ -52,7 +52,7 @@ export function LotBaSection({ hold, files, onOpen, onPrint, printing }: LotBaSe
         </ul>
       )}
       {files.length < QC_BA_MAX_ACTIVE && !upload.uncertain && (
-        <Button type="button" variant={files.length === 0 ? "default" : "outline"} size="sm" className="w-fit max-sm:h-11" onClick={() => upload.open(hold)}>
+        <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" onClick={() => upload.open(hold)}>
           <Upload className="size-3.5" aria-hidden /> Unggah BA
         </Button>
       )}

@@ -92,14 +92,14 @@ describe("final-decision: Good, Issue, the box formula, and the checks of a lot"
   const count = (slug: string, outcome: string, fields = {}) => wireCount(slug, { outcome, ...fields });
   const lotsOf = (counts: ReturnType<typeof count>[], corrected?: string) => countLots(incomingWith([wireLot("lot-1", { counted_at: null, hold_qty: 0, counts })]), corrected);
 
-  test("each Cek ulang takes one of the 3, and a HOLD waits for a Release (BR5, BR7)", () => {
-    expect(lotsOf([])[0]).toMatchObject({ check_number: 1, rechecks_left: 3, after_hold: false });
-    expect(lotsOf([count("c-1", "RECHECK"), count("c-2", "RECHECK")])[0]).toMatchObject({ check_number: 3, rechecks_left: 1, after_hold: false });
+  test("each Cek ulang takes one of the 3, and the count after a HOLD knows its quantity (BR5, BR35)", () => {
+    expect(lotsOf([])[0]).toMatchObject({ check_number: 1, rechecks_left: 3, held_qty: undefined });
+    expect(lotsOf([count("c-1", "RECHECK"), count("c-2", "RECHECK")])[0]).toMatchObject({ check_number: 3, rechecks_left: 1, held_qty: undefined });
     const held = lotsOf([count("c-1", "RECHECK"), count("c-2", "HOLD", { ba_number: "BAK-202612-00001" })])[0];
-    expect(held).toMatchObject({ after_hold: true, hold: { slug: "c-2", ba_number: "BAK-202612-00001" } });
-    // "Koreksi Hitung" of the Release after a HOLD opens that HOLD again, so the new count can only be a Release.
-    expect(lotsOf([count("c-1", "HOLD"), count("c-2", "RELEASED")], "c-2")[0]).toMatchObject({ after_hold: true, hold: undefined });
-    expect(lotsOf([count("c-1", "RELEASED")], "c-1")[0]).toMatchObject({ after_hold: false });
+    expect(held).toMatchObject({ held_qty: 998, hold: { slug: "c-2", ba_number: "BAK-202612-00001" } });
+    // "Koreksi Hitung" of the Release after a HOLD opens that HOLD again, so the same quantity needs its reason again.
+    expect(lotsOf([count("c-1", "HOLD"), count("c-2", "RELEASED")], "c-2")[0]).toMatchObject({ held_qty: 998, hold: undefined });
+    expect(lotsOf([count("c-1", "RELEASED")], "c-1")[0]).toMatchObject({ held_qty: undefined });
     expect(lotsOf([count("c-1", "RECHECK", { reversed: true })])[0]).toMatchObject({ check_number: 1, rechecks_left: 3 });
   });
 });

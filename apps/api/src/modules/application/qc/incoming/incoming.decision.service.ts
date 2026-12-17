@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
-import { entryRecommendation, needsDeviationReason, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
+import { activeDecisions, decisionsBeforeRecheck, entryRecommendation, needsDeviationReason, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
 import type { RequestQCIncomingDecisionSchema, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
@@ -34,7 +34,7 @@ import {
     type StoredDecisionPhoto,
 } from "./internal/incoming-decision-photos.shared.js";
 import { storeDecision } from "./internal/incoming-decision-posting.shared.js";
-import { assertCheckAllowed, assertCheckRules, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
+import { assertCheckAllowed, assertCheckRules, historyBeforeRecheck, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
 import { planQuantity } from "./internal/incoming-decision-view.shared.js";
 import {
     TX_OPTIONS,
@@ -70,15 +70,14 @@ const samplingPlanLotsSelect = {
             uom_snapshot: true,
             po_item: { select: { rm: { select: { unit: { select: { name: true } } } } } },
             lots: {
-                where: {
-                    receive_corrections: { none: {} }, hold_qty: { gt: 0 },
-                    // BR44: a later decision keeps the plan of the first one, so its lot has no version choice.
-                    decisions: { none: { corrections: { none: {} }, defect_qty: { not: null }, result: { not: "RECHECK" } } },
-                },
+                where: { receive_corrections: { none: {} }, hold_qty: { gt: 0 } },
                 orderBy: { lot_code: "asc" },
                 select: {
                     slug: true, counted_at: true, received_qty: true, accepted_qty: true, hold_qty: true,
-                    decisions: { where: { corrections: { none: {} } }, select: { defect_qty: true, sample_decision_id: true } },
+                    decisions: {
+                        where: { corrections: { none: {} } }, orderBy: [{ created_at: "asc" }, { id: "asc" }],
+                        select: { result: true, defect_qty: true, sample_decision_id: true },
+                    },
                 },
             },
         },
@@ -103,10 +102,13 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
         standard: { slug: version.slug, version_number: standard.version_number, name: version.name, is_default: version.is_default },
         lots: incoming.items.flatMap((item) => {
             const unit = effectiveLotUnit(item);
-            return item.lots.map((lot) => ({
-                lot_slug: lot.slug,
-                sampling_plan: computeSamplingPlan({ unit, ...planQuantity(lot, lot.decisions) }, standard),
-            }));
+            return item.lots.flatMap((lot) => {
+                const active = activeDecisions(lot.decisions);
+                // A held lot can start a new check (final-decision BR34). BR44: a later decision keeps the plan of the first one, so its lot has no version choice.
+                const before = decisionsBeforeRecheck(active) ?? active;
+                if (before.some((decision) => decision.defect_qty !== null)) return [];
+                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan({ unit, ...planQuantity(lot, before) }, standard) }];
+            });
         }),
     };
 };
@@ -192,8 +194,11 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     const entry: QualityCheckEntry = { result: item.result, total_reject_qty: item.total_reject_qty ?? 0, defects, deviation_reason: item.deviation_reason };
     assertFgWholeQuantities(destinationKind(lot), [entry.total_reject_qty, ...defects.map((defect) => defect.defect_qty)], ["decision_items", 0, "total_reject_qty"]);
 
-    const history = await loadDecisionHistory(tx, lot.id);
-    await assertCheckAllowed(tx, lot, history, item.result);
+    const loaded = await loadDecisionHistory(tx, lot.id);
+    // BR34: a check of a held lot that names its plan takes a new sample, so it replaces the HOLD. Without a plan it follows the HOLD.
+    const restarted = item.sampling_plan_key !== undefined && item.result !== "REJECT_LOT" ? historyBeforeRecheck(loaded) : undefined;
+    assertCheckAllowed(lot, loaded, item.result, restarted !== undefined);
+    const history = restarted ?? loaded;
     const { active, row: plan } = await planDecision(tx, lot, history, item);
     const decisionLot = toDecisionLot(lot, history, plan);
     assertCheckRules(entry, decisionLot);

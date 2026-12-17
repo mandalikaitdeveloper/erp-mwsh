@@ -32,8 +32,8 @@ import type { IncomingCorrectionTarget, IncomingReasonCorrectionTarget } from ".
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
 import { CountStatusNotice } from "./count-lot-dialog";
-import { isCountableLot } from "../incoming-count-forms";
-import { decidableLots, finalLots } from "../incoming-decision-forms";
+import { isCountableLot, openCountHold } from "../incoming-count-forms";
+import { decidableLots, finalLots, isHeldLot } from "../incoming-decision-forms";
 import { IncomingDecisionDialogs, IncomingDecisionNotice, type IncomingDecisionPart } from "./incoming-decision-actions";
 import { DecisionStatusNotice } from "./incoming-decision-status";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
@@ -65,6 +65,12 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const lots = items.flatMap((item) => item.lots);
   const uncounted = lots.filter(isCountableLot).length;
   const ready = decidableLots(incoming).length;
+  // BR34: a held lot waits for a decision, not for a check.
+  const countHolds = new Set(lots.filter(openCountHold).map((lot) => lot.slug));
+  const qualityHolds = decidableLots(incoming).filter(isHeldLot).map(({ lot }) => lot.slug);
+  const toCount = uncounted - countHolds.size;
+  const toCheck = ready - qualityHolds.length;
+  const heldLots = new Set([...countHolds, ...qualityHolds]).size;
   const released = finalLots(incoming).length;
   const [tab, setTab] = useState("inspection");
   // QC keys never grant Purchase category access: actions that touch the PO also need the category key (contract §5).
@@ -107,14 +113,15 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
   let inspectionTitle = status.label;
-  if (canCount && canDecide) inspectionTitle = "Cek kuantitas dan kualitas tiap lot";
-  else if (canCount) inspectionTitle = "Cek kuantitas tiap lot";
-  else if (canDecide) inspectionTitle = "Cek kualitas tiap lot";
+  if (canCount && toCount > 0 && canDecide && toCheck > 0) inspectionTitle = "Cek kuantitas dan kualitas tiap lot";
+  else if (canCount && toCount > 0) inspectionTitle = "Cek kuantitas tiap lot";
+  else if (canDecide && toCheck > 0) inspectionTitle = "Cek kualitas tiap lot";
   else if (canFinish) inspectionTitle = "Simpan keputusan akhir dan kirim barang";
   else if (canReceive) inspectionTitle = "Terima barang sesuai surat jalan";
-  else if (received && uncounted > 0) inspectionTitle = ready > 0 ? "Menunggu cek kuantitas dan kualitas" : "Menunggu cek kuantitas";
-  else if (received && ready > 0) inspectionTitle = "Menunggu cek kualitas";
+  else if (received && toCount > 0) inspectionTitle = toCheck > 0 ? "Menunggu cek kuantitas dan kualitas" : "Menunggu cek kuantitas";
+  else if (received && toCheck > 0) inspectionTitle = "Menunggu cek kualitas";
   else if (received && released > 0) inspectionTitle = "Menunggu keputusan akhir";
+  else if (received && heldLots > 0) inspectionTitle = "Lot di-hold, menunggu keputusan";
 
   useAfterLastCount(count, incoming, (lotSlug) => {
     const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
@@ -213,8 +220,9 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
             <div aria-live="polite">
               <h2 className="font-semibold">{inspectionTitle}</h2>
               {received && <p className="text-sm text-muted-foreground">
-                {uncounted > 0 && `${uncounted} lot menunggu cek kuantitas. `}
-                {ready > 0 && `${ready} lot menunggu cek kualitas. `}
+                {toCount > 0 && `${toCount} lot menunggu cek kuantitas. `}
+                {toCheck > 0 && `${toCheck} lot menunggu cek kualitas. `}
+                {heldLots > 0 && `${heldLots} lot di-hold. `}
                 {released > 0 && `${released} lot menunggu keputusan akhir. `}
                 {incoming.summary.outstanding_loan_qty > 0 && "Masih ada pinjaman yang perlu diselesaikan."}
               </p>}

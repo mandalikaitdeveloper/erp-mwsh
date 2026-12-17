@@ -60,6 +60,8 @@ export const QCCountItemFieldsSchema = z.strictObject({
   confirm_over_tolerance: z.boolean().optional(),
   // What QC chose for a count with a difference (final-decision BR4). The server knows the difference.
   outcome: QCCountOutcomeEnumSchema.optional(),
+  // Why a held lot is released with the quantity of its HOLD (final-decision BR35).
+  release_reason: CountReasonSchema.optional(),
 });
 export type QCCountItemFieldsDTO = z.input<typeof QCCountItemFieldsSchema>;
 

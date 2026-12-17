@@ -32,6 +32,10 @@ export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
   /** "Jumlah Box" of Good, only while that text is no valid number (final-decision BR31). Else Good follows the issues. */
   good_boxes: text.optional(),
   over_receipt_reason: text,
+  /** Why a held lot is released with the quantity of its HOLD (final-decision BR35). */
+  release_reason: text,
+  /** QC started "Cek lagi" of a held lot, so the form is its next check and no longer the follow-up (final-decision BR34). */
+  recheck: z.boolean(),
   /** What QC does with a difference (final-decision BR4). Empty until QC chooses. */
   outcome: z.enum(["", ...QCCountOutcome]),
   /** "Alasan Koreksi" of Koreksi Hitung. */
@@ -50,8 +54,8 @@ export type CountFormLot = {
   surplus_reason_required?: boolean;
   /** Koreksi Hitung needs "Alasan Koreksi" (BR14). */
   is_correction?: boolean;
-  /** A HOLD waits for this count, so it can only be a Release (final-decision BR7). */
-  after_hold?: boolean;
+  /** The counted quantity of the HOLD before this count: a Release with the same quantity needs a reason (final-decision BR35). */
+  held_qty?: number | undefined;
   /** "Cek ulang" that the lot still has (final-decision BR5). */
   rechecks_left: number;
 };
@@ -63,7 +67,7 @@ export const blankFinding = (is_surplus = false): CountFormValues["findings"][nu
 export const isBlankFinding = (row: CountFormValues["findings"][number]): boolean => !row.box_count.trim() && !row.reject_qty.trim();
 
 export const blankCountValues = (): CountFormValues => ({
-  box_lines: [blankLine()], findings: [blankFinding()], weights: [], over_receipt_reason: "", outcome: "", reason: "",
+  box_lines: [blankLine()], findings: [blankFinding()], weights: [], over_receipt_reason: "", release_reason: "", recheck: false, outcome: "", reason: "",
 });
 
 /** The start of a count: the boxes of the Packing List (final-decision BR23). A lot without them starts empty. */
@@ -98,7 +102,7 @@ export function countStartValues(count: Pick<Count, "box_lines" | "over_receipt_
     findings: findings.some((row) => !row.is_surplus) ? findings : [...findings, blankFinding()],
     weights: weighed ? rows.map((row) => ({ line_position: row.line_position, weight_qty: formatQuantity(row.content_qty), is_remainder_box: row.is_remainder_box })) : [],
     over_receipt_reason: count.over_receipt_reason ?? "",
-    outcome: "",
+    release_reason: "", recheck: false, outcome: "",
     reason: "",
   };
 }
@@ -112,6 +116,10 @@ export function nextCheckValues({ checks, packing_lines, unit }: { checks: reado
   if (!before || before.box_lines.length === 0) return packingStartValues(packing_lines);
   return { ...countStartValues(before, unit), weights: [], over_receipt_reason: "" };
 }
+
+/** The start of a lot in Cek Kuantitas. The follow-up of a HOLD releases the boxes of that HOLD, so it needs only a reason (final-decision BR35). */
+export const countStartOf = (lot: Parameters<typeof nextCheckValues>[0] & { hold: Pick<Count, "box_lines" | "over_receipt_reason"> | undefined }): CountFormValues =>
+  lot.hold ? { ...countStartValues(lot.hold, lot.unit), outcome: "RELEASED" } : nextCheckValues(lot);
 
 type Finding = CountFormValues["findings"][number];
 const issueBoxes = (row: Finding): number => (row.is_surplus ? 0 : parseQCNumber(row.box_count) ?? 0);
@@ -190,6 +198,8 @@ export type CountFormReading = {
   asksOutcome: boolean;
   /** The form shows the three choices: with a difference, and from the first entry in "Issue", also while that row is not complete. */
   offersOutcome: boolean;
+  /** A Release with the quantity of the HOLD before it (final-decision BR35). */
+  needsReleaseReason: boolean;
   needsSurplusReason: boolean;
   weighed: boolean;
   /** One baris isi leaves a remainder of Jumlah diterima: the form offers the box sisa (BR5). */
@@ -262,7 +272,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   const remainderQty = lines?.length === 1 && lines[0]!.box_count > 0 ? remainderBoxContent(lot.received_qty, lines[0]!.box_content_qty) : 0;
   const reading: CountFormReading = {
     item: null, issues, lines, summary: null, findingRows: values.findings.map(() => null), weightRows: values.weights.map(() => null),
-    kinds, minimum, opened, asksOutcome: false, offersOutcome: false, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
+    kinds, minimum, opened, asksOutcome: false, offersOutcome: false, needsReleaseReason: false, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
   };
 
   if (lines && opened !== null) {
@@ -290,15 +300,21 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
       alignRows(reading.findingRows, summary, findings.items, findings.wireRows);
       alignRows(reading.weightRows, summary, weights.items, weights.wireRows);
       const differs = summary.difference_qty !== 0;
-      reading.asksOutcome = differs && !lot.after_hold;
-      const outcome = !differs ? undefined : lot.after_hold ? "RELEASED" : values.outcome || undefined;
+      reading.asksOutcome = differs;
+      const outcome = differs ? values.outcome || undefined : undefined;
       if (outcome) item.outcome = outcome;
       const outcomeIssue = outcome === "RECHECK" && lot.rechecks_left === 0 ? { path: ["outcome"], message: "Cek ulang sudah 3 kali" }
         : findCountOutcomeIssue(outcome, summary.difference_qty);
       if (outcomeIssue) issues.push(outcomeIssue);
+      reading.needsReleaseReason = outcome === "RELEASED" && summary.counted_qty === lot.held_qty;
       // Only a Release moves the PO, so only a Release explains a surplus.
       reading.needsSurplusReason = outcome === "RELEASED" && (reading.needsSurplusReason
         || (lot.surplus_remainder_qty !== undefined && needsSurplusReason(summary.difference_qty, lot.surplus_remainder_qty)));
+    }
+    if (reading.needsReleaseReason) {
+      const reason = optionalText(values.release_reason);
+      if (reason) item.release_reason = reason;
+      else issues.push({ path: ["release_reason"], message: "Alasan release wajib diisi" });
     }
     if (reading.needsSurplusReason) {
       if (optionalText(values.over_receipt_reason)) item.over_receipt_reason = values.over_receipt_reason.trim();
@@ -308,7 +324,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
     reading.item = item;
   }
   const unfinished = !weighed && values.findings.some((row, index) => !isBlankFinding(row) && reading.findingRows[index] === null);
-  reading.offersOutcome = !lot.after_hold && (reading.asksOutcome || unfinished);
+  reading.offersOutcome = reading.asksOutcome || unfinished;
   if (lot.is_correction && !optionalText(values.reason)) issues.push({ path: ["reason"], message: "Alasan koreksi wajib diisi" });
   return reading;
 }

@@ -149,7 +149,8 @@ describe("a lot on HOLD", () => {
     });
 
     test("Release takes the sorted rejects on top of the 9 of the sample, as final-decision AC12", () => {
-        expect(Object.keys(formOf(held, { result: "RELEASED" }).errors)).toContain("total_reject_qty");
+        // BR35: without sorted rejects only the reason is left to type.
+        expect(formOf(held, { result: "RELEASED" }).errors).toEqual({ deviation_reason: expect.any(String) });
         const form = formOf(held, { result: "RELEASED", total_reject_qty: "60", defects: [line("60", "Retak")], deviation_reason: "Sudah disortir" });
         expect(form.errors).toEqual({});
         expect(checkedGood(form.entered, form.context)).toBe(931);
@@ -169,10 +170,14 @@ describe("start values, stored entries, and field paths", () => {
         expect(form.command()).toMatchObject({ photos: [], decision_items: [{ defects: [{ photos: [{ photo_slug: "photo-1" }] }] }] });
     });
 
-    test("BR32 a Cek ulang gives its lines without its photos; a HOLD gives nothing, because its rejects come on top", () => {
+    test("BR32 a Cek ulang gives its lines without its photos; the follow-up of a HOLD starts at 0, and its new check with the lines of the HOLD", () => {
         const recheck = wireDecision("qcd-1", { result: "RECHECK", sample_defect_qty: 3, defects: [wireDefect(1, 3, "Bocor")] });
         expect(startDecisionValues(lotOf({ decisions: [recheck] }))).toMatchObject({ total_reject_qty: "3", result: "", defects: [{ defect_qty: "3", reason: "Bocor", photos: [] }] });
-        expect(startDecisionValues(lotOf({ decisions: [recheck, wireHold([])] }))).toMatchObject({ total_reject_qty: "", defects: [] });
+        expect(startDecisionValues(lotOf({ decisions: [recheck, wireHold([])] }))).toMatchObject({ total_reject_qty: "0", defects: [], recheck: false });
+        const again = lotOf({ decisions: [recheck, wireHold([])] });
+        expect(startDecisionValues(again, true)).toMatchObject({ total_reject_qty: "9", defects: [{ defect_qty: "9", reason: "Tutup bocor", photos: [] }], recheck: true });
+        // BR34: the new check stands alone, so its Release needs no reason below Re.
+        expect(decisionContext(again, "Pcs", again.sampling_plan, true)).toMatchObject({ stage: "FIRST", hold: undefined, lot: { decisions: [] }, check_number: 3 });
         expect(startDecisionValues(lotOf({ decisions: [{ ...recheck, reversed: true }] }))).toMatchObject({ total_reject_qty: "", defects: [] });
     });
 

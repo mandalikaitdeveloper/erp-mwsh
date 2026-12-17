@@ -1,6 +1,6 @@
 import type { FieldPath } from "react-hook-form";
 import {
-  activeDecisions, canRejectLot, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, startDecisionQuantities,
+  activeDecisions, canRejectLot, decisionsBeforeRecheck, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, startDecisionQuantities,
   type DecisionLot, type LotDecision,
 } from "@erp/shared/qc/incoming/decision-calculation";
 import { lotSteps, rechecksLeft, type LotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
@@ -65,11 +65,13 @@ export type DecisionFormValues = {
   /** The chosen sampling version; "" is the default. It belongs to the shown lot (D6). */
   standard: string;
   standard_reason: string;
+  /** QC started "Cek lagi" of a held lot, so the form is a new first check (final-decision BR34). */
+  recheck: boolean;
 };
 
 export const blankDefectLine = (): DefectLine => ({ defect_qty: "", reason: "", photos: [] });
 
-/** FIRST checks the sample. LATER sorts the rest of a lot that has a first decision (BR44). HOLD is an open HOLD (BR53). */
+/** FIRST checks the sample. LATER sorts the rest of a lot that has a first decision (BR44). HOLD is the follow-up of an open HOLD (BR53). */
 export type DecisionStage = "FIRST" | "LATER" | "HOLD";
 export type DecisionContext = {
   stage: DecisionStage;
@@ -125,13 +127,19 @@ export const baCountHoldOf = ({ item, lot }: DecisionLotRow, hold: IncomingLot["
   lot_version: lot.version, file_count: activeBaFiles(hold).length,
 });
 
-/** BR53: a lot on HOLD waits for its signed BA before any decision. */
-export const waitsForBa = ({ stage, hold }: Pick<DecisionContext, "stage" | "hold">): boolean => stage === "HOLD" && activeBaFiles(hold).length === 0;
+/** A quality HOLD that waits for its follow-up keeps the lot out of the lots to check (final-decision BR34). */
+export const isHeldLot = ({ lot }: DecisionLotRow): boolean => lotSteps(lot).quality === "HOLD";
+/** "Cek lagi" replaces the open HOLD. A HOLD of the rest of an older lot has no sample of its own, so it only ends with a Release. */
+export const canRecheck = ({ lot }: DecisionLotRow): boolean => decisionsBeforeRecheck(activeDecisions(lot.decisions)) !== null;
 
-export function decisionContext(lot: IncomingLot, uom: string | null, plan: QCSamplingPlanDTO | undefined): DecisionContext {
-  const decisions = activeDecisions(lot.decisions).map(toLotDecision);
+/** `recheck`: the new check of a held lot, which starts without its HOLD (final-decision BR34). */
+export function decisionContext(lot: IncomingLot, uom: string | null, live: QCSamplingPlanDTO | undefined, recheck = false): DecisionContext {
+  const active = activeDecisions(lot.decisions);
+  const decisions = (recheck ? decisionsBeforeRecheck(active) ?? active : active).map(toLotDecision);
   const first = findSampleDecision(decisions)?.response;
   const hold = hasOpenHold(decisions) ? decisions.at(-1)?.response : undefined;
+  // The follow-up of a HOLD keeps the plan of its sample; the live plan belongs to "Cek lagi".
+  const plan = hold ? hold.sampling_plan ?? first?.sampling_plan ?? undefined : live;
   const packed = (lot.packing_lines ?? []).reduce((sum, line) => sum + line.box_count, 0);
   const count = lot.counts.filter((entry) => !entry.reversed && entry.outcome === "RELEASED").at(-1);
   return {
@@ -140,7 +148,7 @@ export function decisionContext(lot: IncomingLot, uom: string | null, plan: QCSa
       lot_qty: lot.accepted_qty,
       undecided_qty: lot.hold_qty,
       decisions,
-      plan: plan?.state === "APPLICABLE" ? { sample_size: plan.sample_size, ac: plan.ac } : null,
+      plan: plan && "sample_size" in plan ? { sample_size: plan.sample_size, ac: plan.ac } : null,
     },
     first,
     hold,
@@ -153,25 +161,30 @@ export function decisionContext(lot: IncomingLot, uom: string | null, plan: QCSa
 }
 
 /**
- * The check whose baris issue start the new first check: the last Cek ulang (final-decision BR32) or corrected check
- * (lot-inspection ui.md → Start values). A lot with an active sample has none: its next rejects come on top of that sample.
+ * The check whose baris issue start the new first check: the last Cek ulang or, for `recheck`, the HOLD (final-decision BR32), or the
+ * corrected check (lot-inspection ui.md → Start values). A lot with an active sample has none: its next rejects come on top of that sample.
  */
-export const startingCheck = (lot: IncomingLot): LotDecisionResponse | undefined =>
-  activeDecisions(lot.decisions).some((decision) => decision.sample_defect_qty !== null) ? undefined
-    : lot.decisions.filter((decision) => (decision.result === "RECHECK") !== decision.reversed && decision.sample_defect_qty !== null && decision.defects.length > 0).at(-1);
+export function startingCheck(lot: IncomingLot, recheck = false): LotDecisionResponse | undefined {
+  const active = activeDecisions(lot.decisions);
+  const replaced = recheck && decisionsBeforeRecheck(active) ? active.at(-1) : undefined;
+  if (active.some((decision) => decision !== replaced && decision.sample_defect_qty !== null)) return undefined;
+  return lot.decisions.filter((decision) => (decision === replaced || (decision.result === "RECHECK") !== decision.reversed)
+    && decision.sample_defect_qty !== null && decision.defects.length > 0).at(-1);
+}
 
-export function startDecisionValues(lot: IncomingLot): DecisionFormValues {
-  const before = startingCheck(lot);
+export function startDecisionValues(lot: IncomingLot, recheck = false): DecisionFormValues {
+  const before = startingCheck(lot, recheck);
+  const held = !recheck && hasOpenHold(activeDecisions(lot.decisions).map(toLotDecision));
   const defects = (before?.defects ?? []).filter((defect) => defect.source === "SAMPLE");
   return {
-    total_reject_qty: defects.length > 0 ? formatQuantity(round2(defects.reduce((sum, defect) => sum + defect.defect_qty, 0))) : "",
+    total_reject_qty: defects.length > 0 ? formatQuantity(round2(defects.reduce((sum, defect) => sum + defect.defect_qty, 0))) : held ? "0" : "",
     defects: defects.map((defect) => ({
       defect_qty: formatQuantity(defect.defect_qty),
       reason: defect.reason,
       // Only the photos of a corrected check can be used again (AB11). Those of a Cek ulang stay with that check.
       photos: before?.reversed ? defect.photos.map(({ slug, original_name }) => ({ slug, original_name })) : [],
     })),
-    result: "", deviation_reason: "", notes: "", standard: "", standard_reason: "",
+    result: "", deviation_reason: "", notes: "", standard: "", standard_reason: "", recheck,
   };
 }
 

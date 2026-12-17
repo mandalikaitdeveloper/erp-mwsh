@@ -84,9 +84,11 @@ describe("readCountForm: lot that is not weighed", () => {
       expect(errorsOf(short("HOLD"), lot(1_000, { rechecks_left: 0 }))).toEqual({});
     });
 
-    test("after a HOLD the count is a Release without a choice", () => {
-      const reading = readCountForm(short(""), lot(1_000, { after_hold: true }));
-      expect(reading).toMatchObject({ asksOutcome: false, issues: [], item: { outcome: "RELEASED" } });
+    test("BR35 a Release with the 998 of the HOLD needs a reason; another quantity, a Hold, and a Cek ulang do not", () => {
+      expect(errorsOf(short("RELEASED"), lot(1_000, { held_qty: 998 }))).toEqual({ release_reason: "Alasan release wajib diisi" });
+      expect(readCountForm({ ...short("RELEASED"), release_reason: " Kurang 2 " }, lot(1_000, { held_qty: 998 }))).toMatchObject({ issues: [], item: { outcome: "RELEASED", release_reason: "Kurang 2" } });
+      expect(errorsOf(short("RELEASED"), lot(1_000, { held_qty: 997 }))).toEqual({});
+      for (const outcome of ["HOLD", "RECHECK"] as const) expect(errorsOf(short(outcome), lot(1_000, { held_qty: 998 }))).toEqual({});
     });
 
     test("only a Release asks why the count is above the PO", () => {

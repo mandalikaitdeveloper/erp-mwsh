@@ -222,7 +222,8 @@ it("ui.md Uncertain save: while a decision is uncertain, another lot on HOLD off
     return names;
   };
   expect(await documents()).toContain("Unggah BA");
-  await lost(p, "Simpan & Lanjut");
+  // BR34: the held lot is no next lot of the check.
+  await lost(p);
   await closeUnknown();
   expect(await documents()).toEqual(["Unduh BA BAH-202612-00001"]);
 });
@@ -255,7 +256,7 @@ it("DS-M07 an uncertain Unggah BA from Cek Kualitas stays on the page and stops 
   const upload = vi.spyOn(attachmentService, "upload").mockRejectedValueOnce(new TypeError("Lost"));
   const held = wireLot("lot-hold", { quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields });
   page(signInWith(WRITER), undefined, incomingWith([held]));
-  fireEvent.click(await screen.findByRole("button", { name: "Cek Kualitas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Tindak Lanjut Hold" }));
   click("Unggah BA");
   const dialog = () => within(screen.getByRole("dialog", { name: "Unggah BA BAH-202612-00001" }));
   fireEvent.change(dialog().getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "ba.pdf", { type: "application/pdf" })] } });
@@ -263,20 +264,20 @@ it("DS-M07 an uncertain Unggah BA from Cek Kualitas stays on the page and stops 
   await dialog().findByText(uncertain);
   fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
   await leaveUnknown();
-  const decision = within(await screen.findByRole("dialog", { name: "Cek Kualitas" }));
+  const decision = within(await screen.findByRole("dialog", { name: "Tindak Lanjut Hold" }));
   expect(decision.getByText(uncertain)).toBeTruthy();
   expect(decision.queryByRole("button", { name: "Unggah BA" })).toBeNull();
   fireEvent.click(decision.getByRole("button", { name: "Tutup" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  expect(disabled("Cek Kualitas")).toBe(true);
+  expect(disabled("Tindak Lanjut Hold")).toBe(true);
   expect(disabled("Keluarkan Barang")).toBe(true);
   click("Lihat Unggahan BA");
   upload.mockResolvedValueOnce({ owner_version: 4 } as Awaited<ReturnType<typeof attachmentService.upload>>);
   fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(upload.mock.calls[1]!.slice(0, 3)).toEqual(upload.mock.calls[0]!.slice(0, 3));
-  await waitFor(() => expect(disabled("Cek Kualitas")).toBe(false));
+  await waitFor(() => expect(disabled("Tindak Lanjut Hold")).toBe(false));
 });
 
 it("T24.18 no recovery shows only QCError after a temporary failure", async () => {

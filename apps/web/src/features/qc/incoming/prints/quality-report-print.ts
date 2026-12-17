@@ -64,7 +64,7 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
       { label: "Pengambilan sampel", value: qty(sampled_qty, uom) },
       { label: "Total Good", value: qty(round2(total("good_qty") - sampled_qty), uom) },
       { label: "Total Issue", value: qty(round2(missing + total("reject_qty") + sampled_qty), uom) },
-      ...(reason ? [{ label: "Alasan release di atas batas", value: reason }] : []),
+      ...(reason ? [{ label: bas.length > 0 ? "Alasan release sesudah Hold" : "Alasan release di atas batas", value: reason }] : []),
       ...(bas.length > 0 ? [{ label: "Berita Acara HOLD", value: bas.join(", ") }] : []),
     ],
     tableTitle: "Keputusan",

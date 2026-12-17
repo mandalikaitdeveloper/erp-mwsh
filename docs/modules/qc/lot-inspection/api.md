@@ -95,7 +95,7 @@ HOLD (BR39, BR49):
   (`BAH-<year><month>-<number>`, as the other QC numbers).
 - At or above Re, the first decision must be a HOLD. Otherwise the answer is 422 `QC_HOLD_REQUIRED` (AB15).
 - A HOLD without the recommendation HOLD needs the typed reason.
-- A decision of a lot on HOLD is a later decision. Without an active BA file the answer is 409 `QC_HOLD_BA_REQUIRED` (AB13).
+- A decision of a lot on HOLD is a later decision. It needs no BA file since 2026-12-17 (final-decision BR13).
 - A `DECISION` correction of a HOLD uses the present endpoint. It is refused while a later decision is active (BR57).
 
 BA files (BR52, BR53):
@@ -170,7 +170,6 @@ New or changed cases only.
 | 400 | `DOCUMENT_FILE_INVALID` | A photo that is not JPEG, PNG, or WebP (AB10). `details` names the part and the position |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | A photo above 10 MiB, or more than 100 MiB in total |
 | 422 | `QC_HOLD_REQUIRED` | GOOD or REJECT in the first decision at or above Re (BR39) |
-| 409 | `QC_HOLD_BA_REQUIRED` | A decision of a lot on HOLD without a BA file (BR53) |
 | 400 | `DOCUMENT_FILE_INVALID`, `DOCUMENT_LIMIT_REACHED` | A BA file of another type; a sixth active file (BR52) |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | A BA file above 10 MiB (BR52) |
 | 409 | `QC_ATTACHMENT_LOCKED` | A delete of a BA file after a later decision (BR53), or an upload to a corrected HOLD |

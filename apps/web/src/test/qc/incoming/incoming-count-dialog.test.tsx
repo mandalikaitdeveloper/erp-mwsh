@@ -265,16 +265,21 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     expect(count).not.toHaveBeenCalled();
   });
 
-  it.each([["Ulangi Pengecekan (sisa 3)", "RECHECK"], ["Hold", "HOLD"]])("%s stays on the lot, also when another lot follows", async (label, outcome) => {
-    const next = { version: 3, counts: [wireCount("c-1", { outcome, ba_number: outcome === "HOLD" ? "BAK-202612-00001" : null })] };
+  it("AC43 a Hold ends the check: the dialog closes, also when another lot follows", async () => {
+    short({}, countIncoming([countLot("a", 1_000), countLot("b", 600)]));
+    click("Hold");
+    await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "HOLD" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a Cek ulang stays on the lot, also when another lot follows", async () => {
+    const next = { version: 3, counts: [wireCount("c-1", { outcome: "RECHECK" })] };
     const { show } = short({}, countIncoming([countLot("a", 1_000), countLot("b", 600)]));
     expect(dialog().queryByRole("button", { name: "Simpan & Lanjut" })).toBeNull();
-    click(label);
-    await waitFor(() => expect(sentItem()).toMatchObject({ outcome }));
+    click("Ulangi Pengecekan (sisa 3)");
+    await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "RECHECK" }));
     show(countIncoming([countLot("a", 1_000, next), countLot("b", 600)], "PCS", 4));
     await waitFor(() => expect(dialogText()).toContain("Cek ke-2 · Jumlah diterima 1.000 PCS"));
-    if (outcome === "HOLD") expect(dialog().getByRole("heading", { name: "Berita Acara BAK-202612-00001" })).toBeDefined();
-    if (outcome === "HOLD") return;
     // BR32: the next check starts with the boxes and the issue of the saved one.
     await waitFor(() => expect(field("Isi per Box")).toHaveProperty("value", "25"));
     expect(field("Issue per Box")).toHaveProperty("value", "2");
@@ -287,17 +292,37 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     expect(dialog().getByRole("button", { name: "Hold" })).toHaveProperty("disabled", false);
   });
 
-  it("a held lot waits for its signed BA: no fields and no save", () => {
+  it("AC43 the follow-up of a held lot releases the boxes of the Hold with a reason and no signed BA (BR35)", async () => {
     openCount(countIncoming([countLot("a", 1_000, held())]));
+    expect(dialog().getByRole("heading", { name: "Tindak Lanjut Hold" })).toBeDefined();
+    expect(dialog().getAllByRole("tab").map(text)).toEqual(["Cek 1 · Hold", "Tindak Lanjut"]);
+    expect(dialogText()).toContain("BA bertanda tangan belum ada. Lot tetap bisa dilanjutkan.");
     expect(dialogText()).toContain("Kuantitas lot ditahan.");
     expect(dialogText()).toContain("Good 998 PCS · Issue 2 PCS");
     expect(dialog().getByRole("button", { name: "Unggah BA" })).toBeDefined();
-    expect(dialog().queryByRole("textbox")).toBeNull();
-    expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
+    click("Release");
+    expect(await dialog().findByText("Alasan release wajib diisi")).toBeDefined();
+    expect(count).not.toHaveBeenCalled();
+    fireEvent.change(field("Alasan release"), { target: { value: "Kurang 2 diterima" } });
+    click("Release");
+    await waitFor(() => expect(sentItem()).toMatchObject({
+      outcome: "RELEASED", release_reason: "Kurang 2 diterima", opened_box_count: 8, box_lines: [{ box_content_qty: 25, box_count: 40 }], findings: [{ box_count: 1, content_qty: 23 }],
+    }));
+  });
+
+  it("AC44 Cek lagi opens Cek 2 with the entries of the Hold and the three choices (BR34)", async () => {
+    openCount(countIncoming([countLot("a", 1_000, held()), countLot("b", 600)]), { kind: "COUNT", lotSlug: "a" });
+    click("Mulai Cek 2");
+    expect(dialog().getByRole("heading", { name: "Cek Kuantitas" })).toBeDefined();
+    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    fireEvent.change(field("Issue per Box"), { target: { value: "1" } });
+    click("Hold");
+    await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "HOLD", findings: [{ box_count: 1, content_qty: 24 }] }));
   });
 
   it("AC37 each check is a tab: the earlier one is read-only, and the entries of this one stay (BR27)", () => {
-    short(held([file]));
+    openCount(countIncoming([countLot("a", 1_000, held([file]))]));
+    click("Mulai Cek 2");
     const tab = (name: string) => dialog().getByRole("tab", { name });
     expect(dialog().getAllByRole("tab").map(text)).toEqual(["Cek 1 · Hold", "Cek 2 · Sekarang"]);
     fireEvent.mouseDown(tab("Cek 1 · Hold"), { button: 0 });
@@ -312,20 +337,12 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
 
     click("Kembali ke Cek 2");
     expect(field("Isi per Box")).toHaveProperty("value", "25");
-    expect(dialog().getByRole("button", { name: "Simpan" })).toBeDefined();
+    expect(dialog().getByRole("button", { name: "Release" })).toBeDefined();
   });
 
   it("AC37 the first check has no tab (BR27)", () => {
     short();
     expect(dialog().queryByRole("tab")).toBeNull();
-  });
-
-  it("with its BA file the next count is a Release without a choice", async () => {
-    short(held([file]));
-    expect(dialogText()).toContain("Hitung lagi lot ini. Hasilnya langsung di-release.");
-    expect(dialog().queryByRole("button", { name: "Release" })).toBeNull();
-    click("Simpan");
-    await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "RELEASED" }));
   });
 });
 

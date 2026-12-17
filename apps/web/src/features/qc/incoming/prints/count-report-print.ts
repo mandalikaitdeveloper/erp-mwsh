@@ -3,7 +3,7 @@ import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/
 import { formatQuantity } from "@/lib/utils";
 import { formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
-import { countBoxText } from "../incoming-count-forms";
+import { countBoxText, releaseReason } from "../incoming-count-forms";
 import type { IncomingLot } from "../incoming-decision-forms";
 import { lotSourceFields, signatureBox, type LotPrint } from "./lot-document";
 
@@ -38,6 +38,7 @@ export function buildCountDocument({ count, ...source }: CountPrint): PrintDocum
       ...(surplus > 0 ? [{ label: "Barang lebih", value: qty(surplus, uom) }] : []),
       { label: "Rincian selisih", value: count.note },
       ...(count.opened_box_reason ? [{ label: "Alasan box dibuka kurang dari minimal", value: count.opened_box_reason }] : []),
+      ...(releaseReason(count) ? [{ label: "Alasan release", value: releaseReason(count) }] : []),
       ...(count.over_receipt_reason ? [{ label: "Alasan jumlah melebihi sisa PO", value: count.over_receipt_reason }] : []),
       { label: "Diperiksa oleh", value: count.created_by },
     ],

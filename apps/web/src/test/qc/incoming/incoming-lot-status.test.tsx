@@ -35,7 +35,7 @@ describe("the work of a lot (final-decision BR28, AC38)", () => {
 
   it.each([
     ["nothing checked", { counted_at: null }, ["Belum dicek", "Belum dicek", "Menunggu kedua cek"], ["Cek Kuantitas", "Cek Kualitas"]],
-    ["the count is held", { counted_at: null, counts: [heldCount] }, ["Hold", "Belum dicek", "Menunggu kedua cek"], ["Cek Kuantitas", "Cek Kualitas"]],
+    ["the count is held", { counted_at: null, counts: [heldCount] }, ["Hold", "Belum dicek", "Menunggu kedua cek"], ["Tindak Lanjut Hold", "Cek Kualitas"]],
     ["the quality check ended first", { counted_at: null, decisions: [released] }, ["Belum dicek", "Selesai", "Menunggu kedua cek"], ["Cek Kuantitas"]],
     ["the count ended first", {}, ["Selesai", "Belum dicek", "Menunggu kedua cek"], ["Cek Kualitas"]],
     ["a recheck", { decisions: [{ ...released, result: "RECHECK" }] }, ["Selesai", "Menunggu cek ke-2", "Menunggu kedua cek"], ["Cek Kualitas"]],

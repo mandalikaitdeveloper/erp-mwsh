@@ -75,13 +75,13 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR4 | A count with a difference needs an outcome: Cek ulang, Hold, or Release. The first entry in Reject replaces "Simpan" with three buttons: Ulangi Pengecekan, Hold, and Release. A count without a difference is a Release | user 2026-12-17 | service, form | implemented |
 | BR5 | Cek ulang stores the count and moves no stock. A lot has at most 3 of them in the quantity check | user 2026-12-17 | service, form | implemented |
 | BR6 | Release posts the counted quantity, as a count does today. It has a Laporan Kuantitas with the missing quantity | user 2026-12-17 | service, print | implemented |
-| BR7 | Hold stores the count with a BA number and moves no stock. The next count of the lot needs a signed BA file and can only be a Release | user 2026-12-17; S2 BR53 for the BA | service, form | implemented |
+| BR7 | Hold ends the count: it stores the count with a BA number and moves no stock, and the dialog closes. The lot stays in Gudang QC until its follow-up (BR34) | user 2026-12-17 ("kalo hold yaudah di hold"; "kalo statusnya dihold yaudah outputnya BA aja"; "ok" to the proposed flow) | service, form | implemented |
 | BR8 | The quality check fills the number of units from the sampling plan. It names the number of opened boxes as the source of the sample | user 2026-12-17; S2 BR36 | form | implemented |
 | BR9 | QC enters Total Reject. Good is the units to check minus Total Reject | user 2026-12-17 | form | implemented |
 | BR10 | With a Total Reject above 0, lines with a quantity and a reason appear. Both are required. A line can have up to 5 photos | user 2026-12-17 | service, form | implemented |
 | BR11 | The check cannot be saved while the sum of the lines differs from Total Reject. The form shows both numbers | user 2026-12-17 | service, form | implemented |
 | BR12 | With a Total Reject above 0, QC chooses Cek ulang (at most 3), Hold, or Release. Without one it is a Release. A Release at or above Re, and a Hold below it, need a typed reason | user 2026-12-17 ("boleh, wajib alasan") | service, form | implemented |
-| BR13 | A quality Hold has a BA. After a signed file, QC releases the lot, with sorted defects when there are any, or rejects the whole lot. The rest of an older lot that is partly GOOD or issued needs its lines, so QC releases it with them | user 2026-12-17; S2 BR47, BR53, AC66 | service, form | implemented |
+| BR13 | A quality Hold ends the check and has a BA. In its follow-up QC checks again, releases the lot, with sorted defects when there are any, or rejects the whole lot. A signed BA file is optional, and the form says when there is none. The rest of an older lot that is partly GOOD or issued needs its lines, so QC releases it with them | user 2026-12-17; S2 BR47, AC66; the optional file: the answer "ok" of BR7 | service, form | implemented |
 | BR14 | A quality Release moves no stock. The lot waits for the final decision. Until then no Goods Issue takes its undecided goods | follows BR16 | service | implemented |
 | BR15 | Card 1 is read-only: Good = Jumlah diterima (or Hasil hitung when it is higher) − Reject kuantitas − Reject kualitas, and the two rejects | user 2026-12-17 | service, form | implemented |
 | BR16 | Card 2 takes samples: one line each for QC and Prodev, and more lines on request. A line has its recipient, reason, and pcs. The recipient of the first two lines is filled in | user 2026-12-17 | service, form | implemented |
@@ -100,8 +100,10 @@ No new key. The final decision moves the goods without `qc:penyerahan:submit`, b
 | BR29 | In Terima Fisik, Isi per Box fills Jumlah Box: the full boxes of the sent quantity that no other line holds. A new line with 1 box takes the rest. QC can change both, and a typed Jumlah Box stays | user 2026-12-17 ("diisi otomatis input boxnya berdasarkan dari input pcs"; "muncul kolom input baru berdasarkan rekomendasinya"); a typed count stays: agent | form | implemented |
 | BR30 | The QC screens, messages, and prints say "Issue" for rejected goods, and "ISSUE" for the stock condition REJECT. The code, the API, and the database keep `reject` and `REJECT`. In these docs, "reject" names the same goods | user 2026-12-17 ("jangan pernah menggunakan kata reject ganti dengan issue di qc") | page, shared messages | implemented |
 | BR31 | Cek Kuantitas shows, in this order: the total, Jumlah box dibuka, Good, and Issue. QC can type the boxes of Good or of Issue, and the other one follows, so both together are Jumlah box dibuka. The boxes that stay closed count with their stated contents, so the Good of the lot covers all boxes | user 2026-12-17 ("1. total pcs, 2. jumlah box dibuka, 3. inputan jumlah good, 4. inputan jumlah issue"; "jumlah box ini harusnya ngikutin box dari sampel"); the link of both fields: agent | form | implemented |
-| BR32 | The next check starts with the entries of the check before it, and QC can change each one. The last check is the result; checks are not added up. The weights of a KG lot and the photos start empty. After a Hold, Cek Kualitas starts empty, because its rejects come on top of the sample | user 2026-12-17 ("iya ikuti saranmu") | form | implemented |
+| BR32 | The next check starts with the entries of the check before it, and QC can change each one. The last check is the result; checks are not added up. The weights of a KG lot and the photos start empty. "Cek lagi" after a Hold starts with the entries of that Hold | user 2026-12-17 ("iya ikuti saranmu") | form | implemented |
 | BR33 | Cek Kualitas shows "Rumus pengecekan" in its own card: the lot quantity with its range and level, the units to check with the units per box, the limits, and the standard. A second card shows Diperiksa − Total Issue = Good, and QC types only Total Issue | user 2026-12-17 ("buatin kan card tersendiri untuk informasi rumus pengecekan") | form | implemented |
+| BR34 | A held lot has the button "Tindak Lanjut Hold" in its step, beside "Unduh BA". It offers "Cek lagi", Release, and, for quality only, "Tolak seluruh lot". Only "Cek lagi" opens the next check. That check can end in Cek ulang, Hold, or Release. In Cek Kualitas it takes a new sample, and its result replaces the Hold; the two are not added up. A held lot is not in the list of the lots to check | user 2026-12-17 ("kalo hold yaudah di hold"; "kalo statusnya dihold yaudah outputnya BA aja"; "ok" to the proposed flow); replace, not add: agent | service, form, page | implemented |
+| BR35 | A Release that follows a Hold without a new result needs a typed reason: every quality Release without a new sample, and a count Release with the counted quantity of the Hold. The follow-up of a quantity Hold sends the boxes of that Hold again | user 2026-12-17 ("kalo hold yaudah di hold"; "kalo statusnya dihold yaudah outputnya BA aja"; "ok" to the proposed flow) | service, form | implemented |
 
 Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Total Good is 970 and Total Reject is 30. Together they are 1.000.
 `Good − Total Reject` would subtract the 15 rejected units twice, because Good is already without them.
@@ -112,6 +114,7 @@ Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Tota
 |---|---|
 | S2 BR2, BR10 | "Jumlah box dibuka" is computed, not typed. Fewer boxes than the minimum are refused, and the reason field goes away (BR1) |
 | S2 BR39 | A Hold is no longer forced at or above Re (BR12) |
+| S2 BR53 | A Hold ends without a signed BA file. The file is optional, and "Cek lagi" is a new way on (BR13, BR34) |
 | S2 BR45 | The photo is optional (BR10) |
 | S2 BR54, BR55 | The samples move from the quality check to the final decision (BR16) |
 | S3 BR7, BR8 | The SPK goes away (BR25) |
@@ -130,14 +133,14 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC3 | BR4 | Given the count of AC2 without an outcome, then the save is refused. A count of 1.000 needs none | Cek Kuantitas | API test, FE UI test |
 | AC4 | BR5 | Given AC2 with Cek ulang, then Gudang QC still holds HOLD 1.000 and the lot can be counted. A fourth Cek ulang is refused | Cek Kuantitas | API test |
 | AC5 | BR6 | Given AC2 with Release, then HOLD is 998, PO Open rises by 2, and the Laporan Kuantitas shows 2 missing | Incoming | API test, FE UI test |
-| AC6 | BR7 | Given AC2 with Hold, then HOLD is 1.000 and the lot has a BA number. The next count is refused without a BA file, and with one it must be a Release | Incoming | API test |
+| AC6 | BR7 | Given AC2 with Hold, then HOLD is 1.000 and the lot has a BA number. A Release of the same 998 without a reason is refused. With a reason and no BA file it is saved | Incoming | API test |
 | AC7 | BR8, BR9 | Given the lot of AC5, then the form shows 80 units from 8 boxes. Total Reject 3 gives Good 77 | Cek Kualitas | FE UI test |
 | AC8 | BR10 | Given Total Reject 3 and a line without a reason, then the save is refused at that field. A line without a photo is accepted | Cek Kualitas | API test, FE UI test |
 | AC9 | BR11 | Given Total Reject 3 and lines of 1 and 1, then the save is refused with "Jumlah baris 2 dari 3". Lines of 2 and 1 are accepted | Cek Kualitas | API test, FE UI test |
 | AC10 | BR12 | Given 3 rejects with Cek ulang, then no stock moves and the lot can be checked again. A fourth Cek ulang is refused | Cek Kualitas | API test |
 | AC11 | BR12 | Given 9 rejects and Release without a reason, then it is refused. With a reason it is saved, and the Laporan Kualitas shows the reason | Cek Kualitas | API test, FE UI test |
-| AC12 | BR13 | Given a Hold with 9 rejects, then a Release is refused without a BA file. With one, 91 sorted defects give Reject kualitas 100 | Cek Kualitas | API test |
-| AC13 | BR13 | Given that Hold with its BA file, when QC rejects the whole lot, then REJECT is 998 and nothing goes to Gudang RM | Cek Kualitas | API test |
+| AC12 | BR13 | Given a Hold with 9 rejects and no BA file, then a Release with a reason and 91 sorted defects give Reject kualitas 100 | Cek Kualitas | API test |
+| AC13 | BR13 | Given that Hold, when QC rejects the whole lot, then REJECT is 998 and nothing goes to Gudang RM | Cek Kualitas | API test |
 | AC14 | BR14 | Given a Release with 3 rejects, then Gudang QC holds HOLD 998 and the lot shows "Menunggu keputusan akhir" | Incoming | API test |
 | AC15 | BR15 | Given AC14, then Card 1 shows Good 995, Reject kuantitas 2, and Reject kualitas 3, without an input | Keputusan Akhir | FE UI test |
 | AC16 | BR16, BR17 | Given samples QC 5, Prodev 10, and one more line of 2, then Total Good is 978 and Total Reject is 22 | Keputusan Akhir | shared test, FE UI test |
@@ -149,7 +152,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC22 | BR21 | Given a half-filled form, when QC closes it or reloads the page, then the entries and photos are there when it opens again | all three | FE UI test |
 | AC23 | BR21 | Given a saved form, or "Mulai dari awal", then the next open is empty. Another account on the device does not see the entries | all three | FE UI test |
 | AC24 | BR19 | Given a surplus of 10 (1.010 counted) and 3 rejects, then Good is 1.007 | Keputusan Akhir | shared test, API test |
-| AC25 | BR13 | Given an older lot with GOOD 600 and a held rest of 400 with its BA file, when QC rejects the rest without lines, then it is refused. With Release and 400 sorted defects, the final decision gives REJECT 400 | Cek Kualitas | API test, FE UI test |
+| AC25 | BR13 | Given an older lot with GOOD 600 and a held rest of 400, when QC rejects the rest without lines, then it is refused. With Release and 400 sorted defects, the final decision gives REJECT 400 | Cek Kualitas | API test, FE UI test |
 | AC26 | BR22 | Given 10 boxes of 200 and 11 boxes of 100 on the Packing List, then Jumlah diterima is 3.100 and the lot keeps both lines. A request with another total is refused | Terima Fisik | shared test, API test, FE UI test |
 | AC27 | BR22 | Given a second item without boxes, then the save is refused at that item. With "Item ini tidak datang" it is saved without that item | Terima Fisik | FE UI test |
 | AC28 | BR23, BR1 | Given the lot of AC26, then Cek Kuantitas shows both lines as text and Jumlah box dibuka 6, from √21 + 1. QC can save without typing | Cek Kuantitas | FE UI test |
@@ -161,14 +164,16 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC34 | BR25 | Given a received lot before its count, then Cek Kuantitas and Cek Kualitas show no "Unduh SPK", and the lot has no "Dokumen" menu. After a released count the menu has the Laporan Kuantitas | Incoming | FE UI test |
 | AC35 | BR26 | Given AC16 with another RM warehouse chosen, then that warehouse gets 978 and the lot shows it. Without a stored or chosen warehouse the form asks for one | Keputusan Akhir | API test, FE UI test |
 | AC36 | BR1 | Given a received lot of 100 boxes of 300, then the lot table shows "100 box @ 300" and "11 dari 100 box" before the count. After the count it shows the number of the count | Incoming | FE UI test |
-| AC37 | BR27 | Given a lot with one held check, then the tabs are "Cek 1 · Hold" and "Cek 2 · Sekarang". "Cek 1" shows its Good, Reject, time, user, and BA without a save button. The entries of "Cek 2" stay | Cek Kuantitas, Cek Kualitas | FE UI test |
+| AC37 | BR27 | Given a lot with one held check, then the tabs are "Cek 1 · Hold" and "Tindak Lanjut". After "Cek lagi" the last tab is "Cek 2 · Sekarang". "Cek 1" shows its Good, Reject, time, user, and BA without a save button. The entries of "Cek 2" stay | Cek Kuantitas, Cek Kualitas | FE UI test |
 | AC38 | BR28 | Given a received lot without a check, then its row shows "Cek Kuantitas" and "Cek Kualitas". A quality Release before the count is stored and moves no stock. "Keputusan Akhir" shows only after both are released; a request for it before the count is refused | Incoming detail | FE UI test, API test |
 | AC39 | BR29 | Given 5.952 Pcs sent, when QC types Isi per Box 200, then Jumlah Box is 29 and a new line shows 1 box of 152. With Jumlah Box typed as 10, it stays 10 and the line of the rest goes | Terima Fisik | FE logic test, FE UI test |
 | AC40 | BR31 | Given 12 boxes of 1.000, then 5 are opened and Good shows 5. When QC types 4 in Good, then Issue has 1 box and waits for its pcs. With Issue 2 the lot has Good 11.998. With 6 in Good, the save is refused: "Paling banyak 5 box dibuka" | Cek Kuantitas | FE logic test, FE UI test |
 | AC41 | BR32 | Given Cek 1 with 1 box that misses 2 and Cek ulang, then Cek 2 opens with 1 box and 2. When QC changes it to 1 box and 5, then the lot has Issue 5, not 7 | Cek Kuantitas, Cek Kualitas | FE logic test, FE UI test |
 | AC42 | BR33 | Given a lot of 1.000 with 8 opened boxes, then the card shows 80 to check, 10 per box, accepted at 0–7, and held from 8. With Total Issue 3 the second card shows 80 − 3 = 77 | Cek Kualitas | FE UI test |
+| AC43 | BR7, BR13, BR35 | Given AC2 or 9 rejects of 80, when QC presses Hold, then the dialog closes and the row shows "Hold", "Unduh BA", and "Tindak Lanjut Hold". A Release there without a reason is refused; with one it is saved without a BA file | Cek Kuantitas, Cek Kualitas | API test, FE UI test |
+| AC44 | BR34 | Given a quality Hold with 9 rejects, when QC starts "Cek lagi" and releases with 2, then the final decision has Reject kualitas 2, not 11. A quantity Hold takes a new Cek ulang, Hold, or Release in "Cek 2" | Cek Kuantitas, Cek Kualitas | API test, FE UI test |
 
-QA scope: report needed: black box AC1–AC42, white box BR1–BR33.
+QA scope: report needed: black box AC1–AC44, white box BR1–BR35.
 
 ## Abuse cases
 
@@ -235,6 +240,7 @@ QA scope: report needed: black box AC1–AC42, white box BR1–BR33.
 - Q: Can QC change "Jumlah box dibuka"? → A: no. It follows the formula and rises by itself with "Box tidak sesuai" (user)
 - Q: Which document does Terima Fisik need? → A: the Packing List. The Surat Jalan is optional (user). Later the same day: the SJ number, date, and file are required (user)
 - Q: Is the SPK still needed? → A: no, because QC does both checks in the form. It replaces S3 BR7 (user)
+- Q: Must the signed BA be uploaded before a held lot goes on? → A: no. Hold ends the check with its BA as the output, and the follow-up is its own step. It replaces DEC29 of 2026-12-16 (user)
 - ASSUMPTION: a lot without box lines needs its boxes typed once in Cek Kuantitas (agent, told to the user).
 - ASSUMPTION: an item with two supplier batches has two lots, and each lot has its own number of boxes to open (agent).
 - ASSUMPTION: an item without boxes is not skipped silently; it needs "Item ini tidak datang" (agent, told to the user).

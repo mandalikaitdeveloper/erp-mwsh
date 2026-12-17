@@ -11,21 +11,23 @@ stateDiagram-v2
     [*] --> CountOpen
     CountOpen --> CountOpen: Cek ulang (at most 3)
     CountOpen --> CountHold: Hold
-    CountHold --> CountDone: signed BA, then Release
+    CountHold --> CountDone: Release with a reason
+    CountHold --> CountOpen: Cek lagi
     CountOpen --> CountDone: Release
     --
     [*] --> QualityOpen
     QualityOpen --> QualityOpen: Cek ulang (at most 3)
     QualityOpen --> QualityHold: Hold
-    QualityHold --> QualityDone: signed BA, then Release
+    QualityHold --> QualityDone: Release with a reason
+    QualityHold --> QualityOpen: Cek lagi
     QualityOpen --> QualityDone: Release
   }
   Checks --> Ready: both checks done
-  Checks --> Decided: counted, signed BA, then reject the whole lot
+  Checks --> Decided: counted, on Hold, then reject the whole lot
   Ready --> Decided: Keputusan Akhir
 ```
 
-The two checks run in any order (BR28). A quality check moves no stock, so a Koreksi Hitung stays possible until a decision posts GOOD or
+The state stays Hold until the new check of "Cek lagi" is saved (BR34). The two checks run in any order (BR28). A quality check moves no stock, so a Koreksi Hitung stays possible until a decision posts GOOD or
 REJECT. A receive correction still needs the lot without an active check of the quality. The plan of the first quality check stays stored
 when a later count gives another quantity. Each save changes the version of the Incoming: a second user who saves at the same time gets
 409 `STALE_VERSION`, keeps the entries, and saves again on the fresh data.

@@ -314,7 +314,7 @@ N/A: no new list screen. `/purchase/delivery` and the tab `Riwayat` keep their m
 | Hitung Kuantitas | baris isi, box sisa, opened boxes, findings or weights, reasons | BR1–BR3, BR8, BR10, BR16, BR24, BR25 | 422 details → the field of the line, or a form message for an error of a whole list; 409 → form message and a fresh read; entries stay | implemented |
 | Koreksi Hitung | the same, and Alasan Koreksi | the same, BR14 | the same; stock opname message (AB8) → form message | implemented |
 | Unggah BA | 1–5 files | type and size (BR52) | 400, 413 → at the file; 409 `QC_ATTACHMENT_LOCKED` → form message and a fresh read | implemented |
-| Keputusan Kualitas | result, cacat sampel, tick, cacat sortir, photos, action, GOOD, REJECT, reasons, samples, Catatan | BR36, BR39, BR40, BR45, BR47, BR49, BR54, BR55 | 422 details → the field of the line; a refused photo → its line; 413 → form message; 409 `SAMPLING_PLAN_CHANGED` as today; 409 `QC_HOLD_BA_REQUIRED` → the HOLD state of the dialog | implemented |
+| Keputusan Kualitas | result, cacat sampel, tick, cacat sortir, photos, action, GOOD, REJECT, reasons, samples, Catatan | BR36, BR39, BR40, BR45, BR47, BR49, BR54, BR55 | 422 details → the field of the line; a refused photo → its line; 413 → form message; 409 `SAMPLING_PLAN_CHANGED` as today | implemented |
 | Terima Fisik | existing | BR26 | existing | implemented |
 
 Rules for all four:

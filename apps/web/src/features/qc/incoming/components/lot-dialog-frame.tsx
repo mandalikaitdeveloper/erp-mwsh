@@ -25,6 +25,8 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
   fact?: ReactNode;
   /** The earlier checks of the lot, oldest first. With one, each check is a tab, and the form is the last tab (final-decision BR27). */
   checks?: readonly LotCheck[];
+  /** The name of the last tab when it is no check, for example "Tindak Lanjut". */
+  currentTab?: string | undefined;
   /** Esc, the close button, and a click outside. The owner asks before it drops entries. */
   onClose: () => void;
   /** A save runs or its result is unknown: the fields are read-only. */
@@ -43,7 +45,7 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
  * The frame of "Cek Kuantitas", "Koreksi Hitung", "Cek Kualitas", and "Keputusan Akhir" (ui.md → D1, D2, D7): one lot per view,
  * and only the body scrolls. Mount it while the dialog is open.
  */
-export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, checks = [], onClose, methods, onSubmit, locked, loading = false,
+export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, checks = [], currentTab, onClose, methods, onSubmit, locked, loading = false,
   notice, summary, actions, children }: LotDialogFrameProps) {
   const body = useRef<HTMLFieldSetElement>(null);
   const opener = useRef<Element | null>(null);
@@ -65,7 +67,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
   const [picked, setPicked] = useState({ view, tab: CURRENT });
   const earlier = locked || loading || picked.view !== view ? undefined : checks.find((check) => check.slug === picked.tab);
   const showTab = (tab: string) => setPicked({ view, tab });
-  const currentName = `Cek ${checks.length + 1}`;
+  const currentName = currentTab ?? `Cek ${checks.length + 1}`;
   const fields = <fieldset ref={body} disabled={locked} className="flex min-w-0 flex-col gap-4">{children}</fieldset>;
 
   const place = lots.findIndex((entry) => entry.slug === lot);
@@ -109,7 +111,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
               <Tabs value={earlier?.slug ?? CURRENT} onValueChange={showTab} className="gap-4">
                 <TabsList aria-label="Riwayat cek" className="max-w-full justify-start overflow-x-auto max-sm:h-11">
                   {checks.map((check, index) => <TabsTrigger key={check.slug} value={check.slug} disabled={locked} className="flex-none px-3">Cek {index + 1} · {check.outcome}</TabsTrigger>)}
-                  <TabsTrigger value={CURRENT} className="flex-none px-3">{currentName} · Sekarang</TabsTrigger>
+                  <TabsTrigger value={CURRENT} className="flex-none px-3">{currentName}{!currentTab && " · Sekarang"}</TabsTrigger>
                 </TabsList>
                 {checks.map((check) => <TabsContent key={check.slug} value={check.slug}>{check.content}</TabsContent>)}
                 {/* The form stays mounted, so its entries stay while QC reads an earlier check. */}

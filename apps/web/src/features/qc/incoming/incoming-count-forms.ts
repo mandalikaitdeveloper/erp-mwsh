@@ -16,7 +16,7 @@ export type CountLot = CountFormLot & {
   check_number: number;
   /** The checks before it, oldest first. */
   checks: readonly LotCount[];
-  /** The quantity HOLD that this count ends (final-decision BR7). */
+  /** The open HOLD of the lot: it waits for its follow-up (final-decision BR34). */
   hold: LotCount | undefined;
   /** The boxes of the Packing List (final-decision BR22). */
   packing_lines: readonly QCPackingLineDTO[];
@@ -36,11 +36,14 @@ export const countLots = (incoming: ResponseQCIncomingDTO, corrected?: string): 
     return {
       slug: lot.slug, version: lot.version, unit: item.rm.uom, received_qty: lot.received_qty, surplus_remainder_qty: lot.surplus_remainder_qty,
       lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold, packing_lines: lot.packing_lines ?? [],
-      // A correction of the Release after a HOLD opens that HOLD again, so its new count can only be a Release.
-      after_hold: hold !== undefined || (corrected !== undefined && checks.at(-1)?.outcome === "HOLD"),
+      // A correction of the Release after a HOLD opens that HOLD again, so the same quantity needs its reason again.
+      held_qty: checks.at(-1)?.outcome === "HOLD" ? checks.at(-1)?.actual_qty : undefined,
       checks, check_number: checks.length + 1, rechecks_left: rechecksLeft(checks.map((count) => ({ result: count.outcome, reversed: false }))),
     };
   }));
+
+/** Why a held lot was released with the quantity of its HOLD (final-decision BR35). An older count has its `reason` as its note. */
+export const releaseReason = (count: Pick<LotCount, "opened_box_count" | "reason">): string | null => (count.opened_box_count === null ? null : count.reason);
 
 /** "Good 998 Pcs · Issue 2 Pcs": Reject is the shortage, and a surplus has its own word (final-decision BR3). */
 export function countResultText(receivedQty: number, countedQty: number, unit: string | null): string {

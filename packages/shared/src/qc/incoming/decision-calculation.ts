@@ -54,9 +54,29 @@ export function recommendDecision(sampleDefectQty: number, plan: DecisionPlan | 
   return sampleDefectQty <= plan.ac ? "ACCEPT" : "HOLD";
 }
 
-/** The decisions that count for the lot: no corrected one, and no RECHECK, because the next check replaces it (final-decision BR12). */
-export const activeDecisions = <T extends { result: QCDecisionResultDTO; reversed?: boolean }>(decisions: readonly T[]): T[] =>
-  decisions.filter((decision) => decision.result !== "RECHECK" && !decision.reversed);
+/** Own Jumlah cacat: `sample_defect_qty` in an answer, `defect_qty` in a row of the database. */
+type SampleRow = { result: QCDecisionResultDTO; reversed?: boolean } & ({ sample_defect_qty: number | null } | { defect_qty: unknown });
+const hasOwnSample = (row: SampleRow): boolean => ("sample_defect_qty" in row ? row.sample_defect_qty : row.defect_qty) !== null;
+
+/**
+ * The decisions that count for the lot, from the oldest to the newest: no corrected one, and no check that a later check replaced. The
+ * next check replaces a RECHECK (final-decision BR12). It replaces a HOLD only when it took its own sample (BR34); a Release or a
+ * rejection that follows the HOLD keeps it.
+ */
+export const activeDecisions = <T extends SampleRow>(decisions: readonly T[]): T[] => {
+  const kept = decisions.filter((decision) => !decision.reversed);
+  return kept.filter((decision, index) => decision.result !== "RECHECK"
+    && !(decision.result === "HOLD" && hasOwnSample(decision) && kept.slice(index + 1).some((later) => later.result !== "DECIDED" && hasOwnSample(later))));
+};
+
+/**
+ * The active decisions that a new check of a held lot starts from: without the open HOLD, which that check replaces (BR34). Null when
+ * the lot has no such HOLD. A HOLD of the rest of an older lot has no own sample, so it only ends with a Release.
+ */
+export function decisionsBeforeRecheck<T extends SampleRow>(active: readonly T[]): T[] | null {
+  const newest = active.at(-1);
+  return newest?.result === "HOLD" && hasOwnSample(newest) ? active.slice(0, -1) : null;
+}
 
 const isFromBeforeRelease = (decision: LotDecision): boolean => decision.sample_defect_qty === null && !decision.uses_earlier_sample;
 
@@ -96,11 +116,11 @@ export function startDecisionQuantities(lot: DecisionLot): { good_qty: number; r
   return { good_qty: fromHundredths(undecided - reject), reject_qty: fromHundredths(reject) };
 }
 
-/** A choice against the sampling plan (final-decision BR12): a Release at or above Re, a HOLD below it, or the rejection of a lot that the plan accepts. */
+/** A choice against the sampling plan (final-decision BR12): a Release at or above Re or after a HOLD (BR35), a HOLD below Re, or the rejection of a lot that the plan accepts. */
 export function needsDeviationReason(entry: Pick<QualityCheckEntry, "result" | "total_reject_qty">, lot: DecisionLot): boolean {
   const recommendation = entryRecommendation(lot, entry.total_reject_qty);
   if (entry.result === "HOLD") return findSampleDecision(lot.decisions) !== undefined || recommendation !== "HOLD";
-  if (entry.result === "RELEASED") return recommendation === "HOLD";
+  if (entry.result === "RELEASED") return recommendation === "HOLD" || hasOpenHold(lot.decisions);
   return entry.result === "REJECT_LOT" && recommendation === "ACCEPT";
 }
 
@@ -134,7 +154,7 @@ export function findQualityCheckIssues(entry: QualityCheckEntry, lot: DecisionLo
   return issues;
 }
 
-/** BR53: the newest active decision is a HOLD. Any later active decision ends it. */
+/** lot-inspection BR53: the newest active decision is a HOLD. Any later active decision ends it. */
 export function hasOpenHold(decisions: readonly Pick<LotDecision, "result">[]): boolean {
   return decisions.at(-1)?.result === "HOLD";
 }

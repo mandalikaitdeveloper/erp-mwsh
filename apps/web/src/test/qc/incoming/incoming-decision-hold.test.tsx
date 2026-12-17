@@ -12,11 +12,11 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
 }));
 
-import { incomingWith, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
+import { incomingWith, livePlan, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { click, field, fillDefect, openDecision, pick, total, type, typeTotal } from "./decision.render";
 
 const SAVE = "Simpan";
-const NO_BA = "BA bertanda tangan: belum ada. Unggah dulu untuk melanjutkan lot ini.";
+const NO_BA = "BA bertanda tangan belum ada. Lot tetap bisa dilanjutkan.";
 const item = (call = 0) => decideMock.mock.calls[call]![1].decision_items[0];
 const heldLot = (files: Record<string, unknown>[] = [], fields = {}) =>
   wireLot("lot-0012", { version: 3, quality_status: "HOLD", decisions: [wireHold(files)], sampling_plan: planFields, ...fields });
@@ -41,22 +41,20 @@ describe("Hold", () => {
     openDecision(incomingWith([heldLot([wireBaFile()], {
       decisions: [wireDecision("qcd-0", { result: "RECHECK", sample_defect_qty: 1, reversed: true }), wireHold([wireBaFile()])],
     })]));
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Cek 1 · Hold", "Cek 2 · Sekarang"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Cek 1 · Hold", "Tindak Lanjut"]);
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Cek 1 · Hold" }), { button: 0 });
     const shown = screen.getByRole("tabpanel").textContent;
     expect(shown).toContain("Total Issue9 Pcs");
     expect(shown).toContain("Tutup bocor");
     expect(shown).toContain("BAH-202612-00001");
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
-    click("Kembali ke Cek 2");
+    click("Kembali ke Tindak Lanjut");
     expect(screen.getByRole("button", { name: SAVE })).toBeTruthy();
   });
 
-  it("D12 9 rejects are sent as HOLD, and the dialog stays on the lot with its BA number", async () => {
+  it("AC43 9 rejects are sent as HOLD, and the check ends: the dialog closes", async () => {
     const other = wireLot("lot-0013");
-    const fresh = incomingWith([heldLot(), other], { version: 9 });
-    decideMock.mockResolvedValue(fresh);
-    const { onOpenChange, update } = openDecision(incomingWith([wireLot("lot-0012"), other]));
+    const { onOpenChange, onFinal } = openDecision(incomingWith([wireLot("lot-0012"), other]));
     typeTotal("9");
     await fillDefect(1, "9", "Tutup bocor");
     pick("Hold");
@@ -67,11 +65,8 @@ describe("Hold", () => {
       defects: [{ defect_qty: 9, reason: "Tutup bocor", photos: [] }],
     });
 
-    update(fresh);
-
-    expect(await screen.findByRole("heading", { name: "Berita Acara BAH-202612-00001" })).toBeTruthy();
-    expect(screen.getByText("Cek ke-2 · HOLD 1.000 Pcs")).toBeTruthy();
-    expect(onOpenChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onFinal).not.toHaveBeenCalled();
   });
 
   it("a KG lot without a plan needs Alasan menahan lot", async () => {
@@ -90,14 +85,37 @@ describe("Hold", () => {
 });
 
 describe("a lot on HOLD without a signed BA", () => {
-  it("shows why it is held, and nothing can be decided", () => {
+  it("AC43 shows why it is held, and a Release needs only its reason (final-decision BR35)", async () => {
     openDecision(held());
+    expect(screen.getByRole("heading", { name: "Tindak Lanjut Hold" })).toBeTruthy();
+    expect(screen.getByText("Ditahan 1.000 Pcs")).toBeTruthy();
     expect(screen.getByText("Lot ditahan.")).toBeTruthy();
     expect(screen.getByText("9 issue dari 80 unit, tolak mulai 8.")).toBeTruthy();
     expect(screen.getByText(NO_BA)).toBeTruthy();
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
+    pick("Release");
+    click(SAVE);
+    await waitFor(() => expect(field(/^Alasan release/).getAttribute("aria-invalid")).toBe("true"));
+    expect(decideMock).not.toHaveBeenCalled();
+    type(/^Alasan release/, "Disetujui pembeli");
+    click(SAVE);
+    await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", total_reject_qty: 0, deviation_reason: "Disetujui pembeli" }));
+  });
+
+  it("AC44 Cek lagi opens Cek 2 with the plan and the issues of the Hold, and sends a new check (final-decision BR34)", async () => {
+    openDecision(incomingWith([heldLot([], { sampling_plan: livePlan })]));
+    expect(screen.queryByText("Rumus pengecekan")).toBeNull();
+    click("Mulai Cek 2");
+    expect(screen.getByRole("heading", { name: "Cek Kualitas" })).toBeTruthy();
+    expect(screen.getByText("Rumus pengecekan")).toBeTruthy();
+    expect(total().value).toBe("9");
+    typeTotal("2");
+    await fillDefect(1, "2", "Tutup bocor");
+    pick("Release");
+    expect(screen.queryByRole("textbox", { name: /^Alasan release/ })).toBeNull();
+    click(SAVE);
+    await waitFor(() => expect(item()).toEqual({
+      lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", total_reject_qty: 2, sampling_plan_key: PLAN_KEY, defects: [{ defect_qty: 2, reason: "Tutup bocor", photos: [] }],
+    }));
   });
 
   it("D12 Unduh BA prints the Berita Acara before a file exists", async () => {
@@ -113,23 +131,21 @@ describe("a lot on HOLD without a signed BA", () => {
     expect(screen.queryByText("ba-1.pdf")).toBeNull();
   });
 
-  it("Lot Berikutnya opens the next lot, and Batal closes the dialog", () => {
+  it("a held lot is no lot to check: Cek Kualitas opens the other lot alone, and Batal closes the dialog", () => {
     const { onOpenChange } = openDecision(incomingWith([heldLot(), wireLot("lot-0013")]));
-    click("Lot Berikutnya");
     expect(screen.getByText("Cek ke-1 · Hasil hitung 1.000 Pcs")).toBeTruthy();
-    expect(total().value).toBe("");
+    expect(screen.queryByRole("button", { name: "Simpan & Lanjut" })).toBeNull();
     click("Batal");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("without another lot only Tutup is there", () => {
+  it("Tutup leaves the lot on HOLD", () => {
     const { onOpenChange } = openDecision(held());
-    expect(screen.queryByRole("button", { name: "Lot Berikutnya" })).toBeNull();
     click("Tutup");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("an uploaded BA opens the choice in the same dialog without a warning (final-decision BR13)", async () => {
+  it("an uploaded BA takes the warning away, and the entries stay (final-decision BR13)", async () => {
     uploadMock.mockResolvedValue({ ...wireBaFile(), owner_version: 4 });
     const { update } = openDecision(held());
     click("Unggah BA");

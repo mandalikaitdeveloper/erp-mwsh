@@ -11,11 +11,16 @@ flowchart LR
   receive -->|"Terima ke Gudang QC"| detail
   detail -->|"Cek Kuantitas"| count{{"Cek Kuantitas"}}
   count -->|"Cek Ulang"| count
-  count -->|"Hold: BA in the same dialog"| count
+  count -->|"Hold"| detail
+  detail -->|"Tindak Lanjut Hold"| followup{{"Tindak Lanjut Hold"}}
+  followup -->|"Mulai Cek N"| count
+  followup -->|"Mulai Cek N"| quality
+  followup -->|"Release, other check done"| final
+  followup -->|"Tolak seluruh lot"| detail
   count -->|"Release, quality check done"| final{{"Keputusan Akhir"}}
   detail -->|"Cek Kualitas"| quality{{"Cek Kualitas"}}
   quality -->|"Cek Ulang"| quality
-  quality -->|"Hold: BA in the same dialog"| quality
+  quality -->|"Hold"| detail
   quality -->|"Release, count done"| final
   detail -->|"Keputusan Akhir"| final
   final -->|"Simpan & Transfer"| detail
@@ -24,7 +29,7 @@ flowchart LR
 Under the quantities of each lot, a second row has one box per step of the lot: "Cek Kuantitas", "Cek Kualitas", and "Keputusan Akhir" (BR28). Each box has its
 status ("Belum dicek", "Menunggu cek ke-N", "Hold", "Selesai", "Menunggu kedua cek", "Siap diputuskan") and an outline button while the step
 is open. The button opens the dialog on that lot. A decided lot shows only its result. The header of the page has no button of a check.
-After a Hold the dialog stays on the lot and shows its Berita Acara with "Unduh BA" and "Unggah BA". A check that releases the
+After a Hold the dialog closes. The step of the lot then has "Tindak Lanjut Hold" and "Unduh BA" in place of the button of the check (BR34). A check that releases the
 last lot opens "Keputusan Akhir" only when both checks of a lot are done. The close button is "Tutup" while the entries stay on the device, and "Batal" when they do not.
 
 ## Elements
@@ -78,13 +83,13 @@ Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Tab per cek | from the second check: "Cek 1 · Hold", "Cek 2 · Sekarang". An earlier tab is read-only, and its only button is "Kembali ke Cek 2". Cek Kualitas has the same tabs | – | same as the dialog | AC37 |
+| Tab per cek | from the second check: "Cek 1 · Cek ulang", "Cek 2 · Sekarang". The last tab of a follow-up is "Tindak Lanjut". An earlier tab is read-only, and its only button is "Kembali ke Cek 2". Cek Kualitas has the same tabs | – | same as the dialog | AC37 |
 | Total Pcs | the total of the boxes, and the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
 | Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
 | Good | Jumlah box of the opened boxes, Total good lot, and how that total is made. Jumlah Box is a field: it shows the opened boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2, AC40 |
 | Issue | Jumlah box, Jumlah isi. Rows: Jumlah Box, Issue per Box. An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
 | Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Issue, and with every difference. "Ulangi Pengecekan" names what is left, and it is off at 0 | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
-| Simpan | a count without a difference, and the count after a HOLD | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |
+| Simpan | a count without a difference | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |
 
 ### Cek Kualitas dialog
 
@@ -101,11 +106,11 @@ Simpan @success | Tutup @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Rumus pengecekan | Jumlah lot with its range and level, Diperiksa with the units per box, Diterima (Ac), Ditahan (Re), Standar | Ubah Standar | same as the dialog | AC42 |
-| Hasil pemeriksaan | Diperiksa − Total Issue = Good. Only Total Issue is typed. After a HOLD the title is "Hasil sortir" | – | `qc:incoming:decide` + PO category `read` | AC7 |
+| Hasil pemeriksaan | Diperiksa − Total Issue = Good. Only Total Issue is typed. In the follow-up of a HOLD the title is "Hasil sortir", and Total Issue starts at 0 | – | `qc:incoming:decide` + PO category `read` | AC7 |
 | Baris issue | quantity, reason, photos; the first line opens by itself above 0 | Tambah Keterangan, remove | same | AC8 |
 | Jumlah baris | the sum against Total Issue; "Simpan" is off while they differ | – | same | AC9 |
 | Hasil pilihan, Alasan | as above; a red notice at or above Re; the reason of BR12 | – | same | AC10, AC11 |
-| After a Hold | BA download and upload; then "Release" with sorted defects, or "Tolak seluruh lot". A held rest of a partly GOOD lot shows only "Release", with a hint | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13 |
+| Tindak Lanjut Hold | the result of the Hold; BA download and optional upload, with "BA bertanda tangan belum ada"; "Mulai Cek N"; "Release" with a reason and optional sorted defects, or "Tolak seluruh lot". Cek Kuantitas has the same dialog with "Mulai Cek N" and "Release" with a reason. A held rest of a partly GOOD lot shows only "Release", with a hint | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13, AC43, AC44 |
 
 ### Keputusan Akhir dialog
 

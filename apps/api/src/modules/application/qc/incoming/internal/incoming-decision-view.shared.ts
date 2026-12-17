@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { activeDecisions } from "@erp/shared/qc/incoming/decision-calculation";
+import { activeDecisions, decisionsBeforeRecheck } from "@erp/shared/qc/incoming/decision-calculation";
 import { decisionDefectSelect, toDecisionDefects } from "../../internal/decision-defect.shared.js";
 import { dateOnly, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../../internal/sampling-plan.calc.utils.js";
@@ -61,11 +61,12 @@ export type SamplingPlanSource = { standard: SamplingPlanStandard | null; stored
 /**
  * The plan of one lot (api.md → state table). A lot without HOLD quantity shows the stored plan of its latest decision
  * that is not corrected, or none (row 1). An undecided rest after a first decision shows the stored plan of that decision
- * without a key, because the next decision copies it (lot-inspection BR44). Another undecided lot gets the live plan with its
- * key (rows 2 to 6): from the sampled quantity after the count, else from `received_qty`, marked provisional (BR8).
+ * without a key, because the next decision copies it (lot-inspection BR44). Another undecided lot, and a held lot that can start a new
+ * check (final-decision BR34), gets the live plan with its key (rows 2 to 6): from the sampled quantity after the count, else from `received_qty`, marked provisional (BR8).
  */
 function lotSamplingPlan(lot: DecisionLotRow, unit: string | null, source: SamplingPlanSource): QCSamplingPlanDTO | undefined {
-    const active = activeDecisions(lot.decisions).filter((decision) => decision.corrections.length === 0);
+    const decided = activeDecisions(lot.decisions.filter((decision) => decision.corrections.length === 0));
+    const active = lot.hold_qty.gt(0) ? decisionsBeforeRecheck(decided) ?? decided : decided;
     const shown = lot.hold_qty.gt(0) ? active.find((decision) => decision.defect_qty !== null) : active.at(-1);
     if (shown) return source.stored.get(shown.id);
     if (!lot.hold_qty.gt(0)) return undefined;

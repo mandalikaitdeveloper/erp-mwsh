@@ -33,9 +33,16 @@ difference answers 422 at `items.<i>.packing_lines` (AB9). The field is optional
 - `opened_box_reason` in a request answers 422, because the item is strict. The response keeps the field for older counts.
 - The web app computes the number with `openedBoxes` of `@erp/shared`.
 
+## Count after a Hold
+
+`release_reason` is required when a `RELEASED` count has the counted quantity of the open Hold (BR35). Without it the answer is 422 at
+`count_items.<i>.release_reason`. The response gives it as `reason` of the count.
+
 ## Quality check item
 
 The server knows which check this is. Lines of a first check are the cacat sampel, and lines after a Hold are the cacat sortir.
+A held lot has a live plan with its `plan_key`. An item with that `sampling_plan_key` is a new check, which replaces the Hold (BR34).
+An item without it follows the Hold: `RELEASED` with `deviation_reason` (BR35), or `REJECT_LOT`. `RECHECK` and `HOLD` without it answer 400.
 `REJECT_LOT` sends no lines. It stores a `DECIDED` decision with the whole undecided quantity as REJECT (BR13).
 A lot that has GOOD already, or that lost goods to a Goods Issue, answers 422 at `result`.
 
@@ -65,7 +72,6 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 | Code | Status | When |
 |---|---|---|
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
-| `QC_HOLD_BA_REQUIRED` | 409 | the next step after a Hold without a signed BA; now also for a count |
 | `QC_STATE_INVALID` | 400 | a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
-`QC_HOLD_REQUIRED` goes away with S2 BR39.
+`QC_HOLD_REQUIRED` goes away with S2 BR39, and `QC_HOLD_BA_REQUIRED` with S2 BR53.

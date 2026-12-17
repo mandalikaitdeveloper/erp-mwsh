@@ -5,7 +5,7 @@ import { formatNumber, formatQuantity } from "@/lib/utils";
 import { CHECK_OUTCOME } from "../../components/qc-labels";
 import { formatAuditTime, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
-import { countColumns } from "../incoming-count-forms";
+import { countColumns, releaseReason } from "../incoming-count-forms";
 import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
 import { CountColumn, GoodRows } from "./count-columns";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
@@ -62,7 +62,7 @@ function CountCheck({ count, uom }: { count: Count; uom: string | null }) {
       </div>
       <div className="text-xs"><CountBoxes count={count} uom={uom} /></div>
       <CheckFacts rows={[
-        ["Catatan", count.note], ["Alasan jumlah melebihi sisa PO", count.over_receipt_reason], ["Berita Acara", count.ba_number], ["BA bertanda tangan", fileNames(count)],
+        ["Catatan", count.note], ["Alasan release", releaseReason(count)], ["Alasan jumlah melebihi sisa PO", count.over_receipt_reason], ["Berita Acara", count.ba_number], ["BA bertanda tangan", fileNames(count)],
       ]} />
     </div>
   );

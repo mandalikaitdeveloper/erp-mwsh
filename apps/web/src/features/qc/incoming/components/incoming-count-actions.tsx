@@ -19,7 +19,8 @@ export function IncomingCountNotice({ count, allowed, reload }: { count: Incomin
     const sent = command.attempt?.payload;
     command.resend().then((result) => {
       if (!result.sent) return;
-      if (sent && !("correction_kind" in sent.body)) count.finish(sent.lot.slug);
+      // A Cek ulang and a Hold leave the lot uncounted, so nothing follows them.
+      if (sent && !("correction_kind" in sent.body) && sent.after !== "stay" && sent.after !== "held") count.finish(sent.lot.slug);
       else count.close();
     }).catch(() => undefined);
   };

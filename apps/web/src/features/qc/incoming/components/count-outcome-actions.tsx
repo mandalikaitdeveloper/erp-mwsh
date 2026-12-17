@@ -25,7 +25,7 @@ export function CountOutcomeHint({ error }: { error: string | undefined }) {
   return (
     <div className="flex flex-col gap-1 text-xs text-muted-foreground">
       <p><strong>Ulangi Pengecekan</strong>: hitungan masuk riwayat, stok tidak berubah, lalu lot dihitung lagi.</p>
-      <p><strong>Hold</strong>: lot ditahan dengan Berita Acara Kuantitas.</p>
+      <p><strong>Hold</strong>: cek selesai, lot ditahan di Gudang QC, dan Berita Acara Kuantitas bisa diunduh.</p>
       <p><strong>Release</strong>: jumlah good diterima, dan Laporan Kuantitas mencatat barang yang kurang.</p>
       <QCFormError message={error} />
     </div>

@@ -133,7 +133,7 @@ it.each([[422, "VALIDATION_ERROR"], [404, "NOT_FOUND"], [429, "RATE_LIMITED"]] a
 );
 it.each([
     ["first send", 409, "SAMPLING_PLAN_CHANGED"], ["resend", 409, "SAMPLING_PLAN_CHANGED"], ["resend", 409, "STALE_VERSION"],
-    ["resend", 409, "QC_RECHECK_LIMIT"], ["resend", 409, "QC_HOLD_BA_REQUIRED"],
+    ["resend", 409, "QC_RECHECK_LIMIT"],
 ] as const)("T24.2 on %s acknowledges %i %s and unlocks", async (phase, status, code) => {
     const { result } = mountDecide();
     if (phase === "resend") {

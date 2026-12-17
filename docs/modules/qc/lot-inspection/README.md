@@ -299,7 +299,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR50 | The screens call an undecided quantity "Belum diputuskan". "HOLD" names only a lot with an open HOLD | user 2026-12-16 (HOLD and RELEASE as results); user 2026-12-16 (A12) | page | implemented |
 | BR51 | A HOLD creates one BA HOLD with its own number. QC can download it at once and later. It shows the number, date, PO, supplier, SJ number, item, lot, supplier batch, quantity, n unit, Ac / Re, Jumlah cacat, the baris cacat, and the signature boxes | user 2026-12-16 ("langsung keluar BA karena hold"); signatures: user 2026-12-16 (A14) | service, print | implemented |
 | BR52 | QC uploads the signed BA to its HOLD: 1–5 files, each a PDF, JPEG, PNG, or WebP of at most 10 MiB | user 2026-12-16 ("kalo hold ada upload berita acara") | service, form | implemented |
-| BR53 | A HOLD ends only after one or more BA files are uploaded. QC then sorts the lot, or rejects the whole lot (BR40, BR47). After that, no BA file can be deleted | user 2026-12-16 (DEC29) | service, form | implemented |
+| BR53 | Replaced 2026-12-17 by final-decision BR13 and BR34: the BA file is optional. A HOLD ends only after one or more BA files are uploaded. QC then sorts the lot, or rejects the whole lot (BR40, BR47). After that, no BA file can be deleted | user 2026-12-16 (DEC29) | service, form | implemented |
 | BR57 | QC can correct a HOLD with a reason while no later decision of the lot is active. The lot is undecided again. The BA keeps its number and shows "Dibatalkan" | S13, as the decision correction today; user 2026-12-16 (A12) | service, form | implemented |
 
 ### Permintaan Sampel
@@ -431,7 +431,7 @@ QA scope: report needed: black box AC1–AC67, white box BR1–BR57.
 | AB10 | Wrong file | A PDF, or another file with a photo extension, is sent as a photo | 400; the server checks the file content | S19, BR45 | API test | implemented |
 | AB11 | Foreign photo | A request links a photo of another lot or Incoming | Refused; nothing is saved | S05, BR45 | API test | implemented |
 | AB12 | Photo read | An account without the PO category read key asks for a photo link | Refused; a link is short-lived | S05, S19, BR48 | API test | implemented |
-| AB13 | Skipped BA | A direct request sorts or rejects a HOLD lot without a BA file | Refused; no stock posting | BR53, D12 | API test | implemented |
+| AB13 | Skipped BA; no abuse since 2026-12-17 (final-decision BR13) | A direct request sorts or rejects a HOLD lot without a BA file | Refused; no stock posting | BR53, D12 | API test | implemented |
 | AB14 | Foreign BA | A BA file is uploaded to, or read from, a HOLD of another Incoming or a PO category without its key | 404 or 403; nothing is saved | S05, S09 | API test | implemented |
 | AB15 | Skipped HOLD | A direct request saves GOOD or REJECT at 9 of 80 without a HOLD | Refused; the server computes the recommendation | S10, BR39 | API test | implemented |
 | AB16 | Sample above GOOD | A decision with samples and a Goods Issue of the same lot run at the same time | Their sum never goes above GOOD; one is refused | D12–D14, BR55 | API test | implemented |

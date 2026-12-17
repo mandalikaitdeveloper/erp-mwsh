@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  activeDecisions, entryRecommendation, findQualityCheckIssues, hasOpenHold, lotQualityStatus, needsDeviationReason, recommendDecision,
+  activeDecisions, decisionsBeforeRecheck, entryRecommendation, findQualityCheckIssues, hasOpenHold, lotQualityStatus, needsDeviationReason, recommendDecision,
   startDecisionQuantities, sumDefects, summarizeLotDecisions, type DecisionDefectInput, type DecisionLot, type LotDecision, type QualityCheckEntry,
 } from "./decision-calculation.js";
 
@@ -66,11 +66,11 @@ describe("typed reason (final-decision BR12)", () => {
     expect(reason(check("HOLD", [8]), lotOf(1_000))).toBe(false);
   });
 
-  test("after a HOLD at Re each Release needs it, and the rejection of the lot does not", () => {
+  test("after a HOLD each Release needs it (BR35), and the rejection of the lot only below Re", () => {
     expect(reason(check("RELEASED"), HELD)).toBe(true);
     expect(reason(check("REJECT_LOT"), HELD)).toBe(false);
     const below = lotOf(1_000, [hold(first(0, 0, sample(3)))]);
-    expect(reason(check("RELEASED"), below)).toBe(false);
+    expect(reason(check("RELEASED"), below)).toBe(true);
     expect(reason(check("REJECT_LOT"), below)).toBe(true);
   });
 
@@ -110,8 +110,16 @@ describe("rules of a check (final-decision BR9–BR13)", () => {
   });
 
   test("a corrected decision and a Cek ulang have no effect on the lot", () => {
-    const rows = [{ result: "RECHECK" as const, reversed: false }, { result: "HOLD" as const, reversed: true }, { result: "RELEASED" as const, reversed: false }];
+    const row = (result: LotDecision["result"], sample_defect_qty: number | null = 0, reversed = false) => ({ result, sample_defect_qty, reversed });
+    const rows = [row("RECHECK"), row("HOLD", 9, true), row("RELEASED")];
     expect(activeDecisions(rows)).toEqual([rows[2]!]);
+    // final-decision BR34: a new sample replaces the HOLD, also when it ends in a Cek ulang. Without a new sample the HOLD stays.
+    expect(activeDecisions([row("HOLD", 9), row("RECHECK", 2)])).toEqual([]);
+    expect(activeDecisions([row("HOLD", 9), row("HOLD", 8)])).toEqual([row("HOLD", 8)]);
+    expect(activeDecisions([row("HOLD", 9), row("RELEASED", null)])).toHaveLength(2);
+    expect(activeDecisions([row("HOLD", 9), row("RECHECK", 2, true)])).toEqual([row("HOLD", 9)]);
+    expect(decisionsBeforeRecheck([row("DECIDED", null), row("HOLD", 9)])).toEqual([row("DECIDED", null)]);
+    expect([decisionsBeforeRecheck([row("HOLD", null)]), decisionsBeforeRecheck([row("RELEASED")]), decisionsBeforeRecheck([])]).toEqual([null, null, null]);
   });
 });
 

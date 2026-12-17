@@ -78,12 +78,12 @@ const CHECK_HINT: Record<DecisionFormValues["result"], string> = {
   "": "Ada issue. Pilih kelanjutan lot ini.",
   RECHECK: "Pemeriksaan ini tersimpan di riwayat, lalu lot diperiksa lagi.",
   RELEASED: "Cek kualitas selesai. Keputusan Akhir terbuka sesudah cek kuantitas juga selesai.",
-  HOLD: "Lot ditahan dengan Berita Acara. Lot dilanjutkan sesudah BA bertanda tangan diunggah.",
+  HOLD: "Cek selesai dan lot ditahan di Gudang QC. Berita Acara bisa langsung diunduh.",
   REJECT_LOT: "",
 };
 const HOLD_HINT: Record<DecisionFormValues["result"], string> = {
   "": "", RECHECK: "", HOLD: "",
-  RELEASED: "Isi total issue hasil sortir. Isi 0 bila tidak ada tambahan issue.",
+  RELEASED: "Lot diterima tanpa cek lagi. Isi total issue hasil sortir hanya bila ada tambahan issue.",
   REJECT_LOT: "Semua barang yang belum diputuskan menjadi ISSUE. Tidak ada yang dikirim ke gudang tujuan.",
 };
 const REASON_LABEL = { RECHECK: "Alasan", RELEASED: "Alasan release di atas batas", HOLD: "Alasan menahan lot", REJECT_LOT: "Alasan menolak lot" } as const;
@@ -119,11 +119,11 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   const result = entryResult(values, context);
   const asksTotal = !held || values.result === "RELEASED";
   const rejected = readQuantity(values.total_reject_qty);
-  const before = startingCheck(lot);
+  const before = startingCheck(lot, values.recheck);
   const sum = defectSum(values, context);
   const good = checkedGood(values, context);
   const outcome = (
-    <LotOutcomeField form={form} name="result" title="Kelanjutan lot" hint={held && !rejectable
+    <LotOutcomeField form={form} name="result" title={held ? "Putuskan tanpa cek lagi" : "Kelanjutan lot"} hint={held && !rejectable
       ? `Semua sisa lot issue? Isi ${qty(startDecisionQuantities(context.lot).good_qty, context.uom)} pada Total Issue Hasil Sortir.`
       : (held ? HOLD_HINT : CHECK_HINT)[values.result]}
       options={held
@@ -174,7 +174,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
         defectQty={stage === "FIRST" ? rejected : first?.sample_defect_qty ?? 0} />}
       {!held && rejected > 0 && outcome}
       {asksDeviationReason(values, context) && result && (
-        <InputForm name="deviation_reason" control={form.control} label={REASON_LABEL[result]} required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
+        <InputForm name="deviation_reason" control={form.control} label={held && result === "RELEASED" ? "Alasan release" : REASON_LABEL[result]} required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
       )}
       {(!held || values.result !== "") && (
         <InputForm name="notes" control={form.control} label="Catatan (opsional)" maxLength={NOTES_MAX} autoComplete="off" className={touchField} />
@@ -185,6 +185,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
 
 /** The result of the entries in the footer (D7). */
 export function decisionSummary(values: DecisionFormValues, context: DecisionContext): string {
+  if (context.stage === "HOLD" && values.result === "") return "";
   if (rejectsLot(values, context)) return `ISSUE ${qty(context.lot.undecided_qty, context.uom)}`;
   const good = checkedGood(values, context);
   if (good === null) return "Total issue belum diisi";

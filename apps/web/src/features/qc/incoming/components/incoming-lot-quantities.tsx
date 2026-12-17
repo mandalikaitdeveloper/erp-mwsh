@@ -5,6 +5,7 @@ import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
+import { HoldBaButton } from "./hold-ba-button";
 import { IncomingLotWork, type LotActions } from "./incoming-lot-work";
 import { IncomingSamplingPlan } from "./incoming-sampling-plan";
 import { LotDocumentsMenu } from "./lot-documents-menu";
@@ -97,7 +98,8 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
             <TableRow className="hover:bg-transparent max-md:block max-md:pb-2">
               <TableCell colSpan={6} className="whitespace-normal pt-0 max-md:block">
                 <div className="flex flex-wrap items-start gap-2 lg:flex-nowrap">
-                  <IncomingLotWork lot={lot} uom={uom} actions={actions} />
+                  <IncomingLotWork lot={lot} uom={uom} actions={actions}
+                    countBa={<HoldBaButton check="count" incoming={incoming} item={item} lot={lot} />} qualityBa={<HoldBaButton check="quality" incoming={incoming} item={item} lot={lot} />} />
                   <div className="ml-auto lg:py-2"><LotDocumentsMenu incoming={incoming} item={item} lot={lot} locked={locked} /></div>
                 </div>
               </TableCell>

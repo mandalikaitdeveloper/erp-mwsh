@@ -31,6 +31,7 @@ const DecisionFormFieldsSchema = z.object({
   notes: z.string(),
   standard: z.string(),
   standard_reason: z.string(),
+  recheck: z.boolean(),
 });
 
 /** The stored entries of an earlier visit, or null when this form does not know them (FT03). */

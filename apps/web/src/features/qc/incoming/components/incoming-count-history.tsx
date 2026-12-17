@@ -3,7 +3,7 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
-import { countBoxText } from "../incoming-count-forms";
+import { countBoxText, releaseReason } from "../incoming-count-forms";
 import { CHECK_OUTCOME } from "../../components/qc-labels";
 import { activeBaFiles } from "../incoming-decision-forms";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
@@ -50,6 +50,7 @@ function CountLine({ count, uom }: { count: Count; uom: string | null }) {
       {activeBaFiles(count).length > 0 && <span className="block break-words">BA bertanda tangan: {activeBaFiles(count).map((file) => file.original_name).join(", ")}</span>}
       {count.note && <span className="block break-words">Catatan: {count.note}</span>}
       {count.opened_box_reason && <span className="block break-words">Alasan box dibuka kurang dari minimal: {count.opened_box_reason}</span>}
+      {releaseReason(count) && <span className="block break-words">Alasan release: {releaseReason(count)}</span>}
       {count.over_receipt_reason && <span className="block break-words">Alasan jumlah melebihi sisa PO: {count.over_receipt_reason}</span>}
     </span>
   );

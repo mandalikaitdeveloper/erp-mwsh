@@ -1,8 +1,8 @@
 import type { Prisma } from "@prisma/client";
-import { activeDecisions, findQualityCheckIssues, findSampleDecision, type DecisionLot, type LotDecision, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
+import { activeDecisions, decisionsBeforeRecheck, findQualityCheckIssues, findSampleDecision, type DecisionLot, type LotDecision, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
 import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { ValidationError } from "../../../../../lib/errors.js";
-import { holdBaRequired, recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
+import { recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import { computeSamplingPlan } from "../../internal/sampling-plan.calc.utils.js";
 import { samplingStandardInclude, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
@@ -16,7 +16,7 @@ type DecisionRow = Prisma.QCDecisionGetPayload<{ include: typeof decisionInclude
 
 /**
  * The active decisions of a lot from the oldest to the newest, and the one with its cacat sampel (BR44). `decisions` leaves out each
- * Cek ulang, because the next check replaces it; `rows` holds them too (final-decision BR12).
+ * check that a later one replaced; `rows` holds them too (final-decision BR12, BR34).
  */
 export type DecisionHistory = { rows: DecisionRow[]; decisions: Array<LotDecision & { row: DecisionRow }>; sample: DecisionRow | undefined };
 
@@ -39,22 +39,25 @@ export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<
     return { rows, decisions, sample: findSampleDecision(decisions)?.row };
 }
 
+/** The history that a new check of a held lot starts from, or undefined when the lot has no HOLD that it can replace (final-decision BR34). */
+export function historyBeforeRecheck({ rows, decisions }: DecisionHistory): DecisionHistory | undefined {
+    const before = decisionsBeforeRecheck(decisions);
+    return before ? { rows, decisions: before, sample: findSampleDecision(before)?.row } : undefined;
+}
+
 /**
- * The step of the lot accepts this check (final-decision BR12, BR13, AB3). An open HOLD ends with a Release or the rejection of the
- * lot, and only after a signed BA file is active (lot-inspection BR53, AB13). The caller holds the lock of the lot.
+ * The step of the lot accepts this check (final-decision BR12, BR13, BR34, AB3). `starts`: the check takes a new sample. An open HOLD
+ * also takes a Release or the rejection of the lot without one. The caller holds the lock of the lot.
  */
-export async function assertCheckAllowed(tx: QCClient, lot: LockedLot, history: DecisionHistory, result: QualityCheckEntry["result"]): Promise<void> {
+export function assertCheckAllowed(lot: LockedLot, history: DecisionHistory, result: QualityCheckEntry["result"], starts: boolean): void {
     if (lot.hold_qty.lte(0)) throw stateInvalid(`Lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan`);
     // BR28: the rejection of a lot moves its stock, so the quantity must be known first.
     if (result === "REJECT_LOT" && lot.counted_at === null) throw stateInvalid(`Selesaikan cek kuantitas lot ${lot.lot_code} dulu, lalu tolak seluruh lot`);
     const newest = history.decisions.at(-1)?.row;
     if (newest?.result === "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} sudah di-release dan menunggu keputusan akhir`);
     if (newest?.result === "HOLD") {
-        if (result === "HOLD" || result === "RECHECK") throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD`);
-        if ((await tx.qCAttachment.count({ where: { decision_id: newest.id, deleted_at: null } })) === 0) throw holdBaRequired(lot.lot_code);
-        return;
-    }
-    if (result === "REJECT_LOT") throw stateInvalid(`Seluruh lot ${lot.lot_code} hanya bisa ditolak sesudah HOLD`);
+        if (!starts && (result === "HOLD" || result === "RECHECK")) throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD. Mulai cek baru dari Tindak Lanjut Hold`);
+    } else if (result === "REJECT_LOT") throw stateInvalid(`Seluruh lot ${lot.lot_code} hanya bisa ditolak sesudah HOLD`);
     if (result === "RECHECK" && rechecksLeft(history.rows.map((row) => ({ result: row.result, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
 }
 

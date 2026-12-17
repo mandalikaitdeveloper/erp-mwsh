@@ -8,8 +8,8 @@ import * as incomingCountService from "./incoming-count.service";
 import { INCOMING_PURCHASE_KEYS } from "./use.incoming";
 import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 
-/** "Simpan & Lanjut" goes on to the next lot. "Simpan" closes the dialog. A Cek ulang and a Hold stay on the lot. */
-export type AfterCount = "next" | "stay" | "close";
+/** "Simpan & Lanjut" goes on to the next lot. "Simpan" closes the dialog. A Cek ulang stays on the lot. A Hold ends the check ("held"). */
+export type AfterCount = "next" | "stay" | "held" | "close";
 
 /** One save of Cek Kuantitas, or of Koreksi Hitung with a source count. A reopened dialog shows `values` again (DS-M07). */
 export type CountCommand = {
@@ -27,7 +27,6 @@ export const COUNT_POST_REPLAY_CODES = [
   "QC_STATE_INVALID",
   "STALE_VERSION",
   "QC_RECHECK_LIMIT",
-  "QC_HOLD_BA_REQUIRED",
   "QC_LOT_ALREADY_COUNTED",
   "QC_DOWNSTREAM_EXISTS",
   "QC_COUNT_CONFIRMATION_REQUIRED",
@@ -85,7 +84,7 @@ export function useIncomingCountPart(slug: string) {
 export type IncomingCountPart = ReturnType<typeof useIncomingCountPart>;
 
 /**
- * After the count of the last lot the user goes on with "Keputusan Akhir" when the quality check of that lot is done too
+ * After the count of the last lot that waits for one the user goes on with "Keputusan Akhir" when the quality check of that lot is done too
  * (final-decision BR28). It waits for the fresh Incoming, because the decision takes its lots from it. A failed read ends the wait: the page then shows "Muat Ulang" and the normal buttons.
  */
 export function useAfterLastCount({ finished, clearFinished, recovery }: IncomingCountPart, incoming: ResponseQCIncomingDTO, next: (lotSlug: string) => void) {
@@ -95,6 +94,6 @@ export function useAfterLastCount({ finished, clearFinished, recovery }: Incomin
   useEffect(() => {
     if (finished === null || !(failed || fresh)) return;
     clearFinished();
-    if (fresh && !lots.some((lot) => lot.countable)) next(finished);
+    if (fresh && !lots.some((lot) => lot.countable && !lot.hold)) next(finished);
   });
 }
