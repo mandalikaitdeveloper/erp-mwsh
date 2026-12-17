@@ -1,0 +1,73 @@
+import { describe, expect, test } from "bun:test";
+import { ArgsError, parseExportArgs } from "../../../../scripts/item-gate/args.js";
+import { GateRefusal, assertAllowedApi, assertAllowedDatabase } from "../../../../scripts/item-gate/allow-list.js";
+
+describe("AB6: clone allow list", () => {
+    test("accepts the two clone databases", () => {
+        expect(() => assertAllowedDatabase("postgresql://u:p@localhost:5432/flamboyan_s12_gate_a?schema=public")).not.toThrow();
+        expect(() => assertAllowedDatabase("postgresql://u:p@localhost:5432/flamboyan_s12_gate_b")).not.toThrow();
+    });
+
+    test("refuses a production or development database name", () => {
+        expect(() => assertAllowedDatabase("postgresql://u:p@localhost:5432/flamboyan")).toThrow(GateRefusal);
+        expect(() => assertAllowedDatabase("postgresql://u:p@localhost:5432/flamboyan_s12_gate")).toThrow(GateRefusal);
+    });
+
+    test("a refusal never prints the password or the full URL", () => {
+        try {
+            assertAllowedDatabase("postgresql://admin:s3cret-pass@db.prod.example:5432/erp_prod");
+            throw new Error("must refuse");
+        } catch (error) {
+            const message = (error as Error).message;
+            expect(message).toContain("erp_prod");
+            expect(message).not.toContain("s3cret-pass");
+            expect(message).not.toContain("admin");
+        }
+    });
+
+    test("refuses a malformed database URL", () => {
+        expect(() => assertAllowedDatabase("not a url")).toThrow(GateRefusal);
+    });
+
+    test("accepts localhost and 127.0.0.1 API hosts, any port", () => {
+        expect(() => assertAllowedApi("http://localhost:3000")).not.toThrow();
+        expect(() => assertAllowedApi("http://127.0.0.1:3100/api/app")).not.toThrow();
+    });
+
+    test("refuses any other API host, including look-alikes", () => {
+        expect(() => assertAllowedApi("https://erp.example.com")).toThrow(GateRefusal);
+        expect(() => assertAllowedApi("http://localhost.evil.example")).toThrow(GateRefusal);
+        expect(() => assertAllowedApi("http://127.0.0.1.evil.example")).toThrow(GateRefusal);
+        expect(() => assertAllowedApi("nonsense")).toThrow(GateRefusal);
+    });
+
+    test("an injected allow list replaces the default", () => {
+        expect(() => assertAllowedDatabase("postgresql://u:p@localhost/flamboyan_s12_gate_test", ["flamboyan_s12_gate_test"])).not.toThrow();
+        expect(() => assertAllowedApi("http://gate.local", ["gate.local"])).not.toThrow();
+    });
+});
+
+describe("parseExportArgs", () => {
+    const base = ["export", "--side", "A", "--db", "postgresql://u:p@localhost/x", "--api", "http://localhost:3000", "--token", "/tmp/t", "--out", "/tmp/o.json"];
+
+    test("reads every flag", () => {
+        expect(parseExportArgs(base)).toEqual({
+            side: "A", databaseUrl: "postgresql://u:p@localhost/x", apiBaseUrl: "http://localhost:3000", tokenPath: "/tmp/t", outPath: "/tmp/o.json",
+        });
+    });
+
+    test("refuses a missing flag, a bad side, and an unknown flag", () => {
+        expect(() => parseExportArgs(["export", "--side", "A"])).toThrow(ArgsError);
+        expect(() => parseExportArgs(base.map((value) => (value === "A" ? "C" : value)))).toThrow(ArgsError);
+        expect(() => parseExportArgs([...base, "--x", "1"])).toThrow(ArgsError);
+    });
+
+    test("an args error never holds the database URL", () => {
+        try {
+            parseExportArgs(["export", "--side", "A", "--db", "postgresql://u:topsecret@localhost/x"]);
+            throw new Error("must refuse");
+        } catch (error) {
+            expect((error as Error).message).not.toContain("topsecret");
+        }
+    });
+});

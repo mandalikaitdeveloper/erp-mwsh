@@ -1,0 +1,174 @@
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { Pool } from "pg";
+import { assertAllowedDatabase } from "./allow-list.js";
+import type { GateSide } from "./args.js";
+
+/**
+ * Data part of the release gate (BR20, AB6, N5). Side A reads the legacy tables (the `main` schema); side B reads the
+ * item tables (the `staging` schema after the script). Both clones hold every table. Every query is a plain read in one
+ * READ ONLY transaction. A paired RM row joins its FG SKU on side A (data.md §1), so both sides name a row by the SKU
+ * that the item will have. A renamed SKU of the mapping file is joined later, in the compare step.
+ */
+export const DATA_GROUPS = ["master", "stock", "issuance", "recipe_lines", "suppliers", "open_po_lines", "work_orders"] as const;
+export type DataGroup = (typeof DATA_GROUPS)[number];
+export type DataRow = Record<string, string | number | boolean | null>;
+export type DataExport = { side: GateSide; groups: Record<DataGroup, DataRow[]> };
+
+type Reader = Pick<Prisma.TransactionClient, "$queryRaw">;
+
+/** One READ ONLY, repeatable-read transaction: all groups read one snapshot, and a write fails (AB6). */
+export async function withExportTransaction<T>(db: Pick<PrismaClient, "$transaction">, run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return db.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return run(tx);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 600_000 });
+}
+
+/** Rows sort by their values in code-unit order, so both sides give one order whatever the database collation. */
+function sortRows(rows: DataRow[]): DataRow[] {
+    const key = (row: DataRow): string => JSON.stringify(Object.values(row));
+    return rows.sort((left, right) => {
+        const a = key(left);
+        const b = key(right);
+        return a < b ? -1 : a > b ? 1 : 0;
+    });
+}
+
+// Cutover month as the script reads it (data.md A2): the month of now() in Asia/Jakarta. now() is fixed inside a transaction.
+const MONTH_START = Prisma.sql`(date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta'))::date`;
+const OPEN_PO = Prisma.sql`po.status::text IN ('ORDERED', 'PARTIALLY_RECEIVED')`;
+
+const sideA: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
+    master: (db) => db.$queryRaw<DataRow[]>`
+        SELECT fg.code AS sku, 'FG' AS type, fg.name, c.name AS category, u.name AS unit, fg.status::text AS status,
+               fg.gender::text AS gender, s.size AS size, NULL::text AS min_stock, fg.is_others, (fg.deleted_at IS NOT NULL) AS deleted
+        FROM finish_goods fg
+        LEFT JOIN finish_good_categories c ON c.id = fg.category_id
+        LEFT JOIN units u ON u.id = fg.unit_id
+        LEFT JOIN finish_good_sizes s ON s.id = fg.size_id
+        UNION ALL
+        SELECT rm.barcode, 'RM', rm.name, c.name, u.name, 'ACTIVE', NULL::text, NULL::int, rm.min_stock::numeric(18,2)::text,
+               rm.is_others, (rm.deleted_at IS NOT NULL)
+        FROM raw_materials rm
+        LEFT JOIN raw_mat_categories c ON c.id = rm.raw_mat_categories_id
+        LEFT JOIN units u ON u.id = rm.unit_id
+        WHERE rm.paired_fg_id IS NULL AND rm.barcode IS NOT NULL`,
+    stock: (db) => db.$queryRaw<DataRow[]>`
+        SELECT sku, location_id, condition, SUM(qty)::numeric(18,2)::text AS qty FROM (
+            SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS condition, s.qty::numeric AS qty
+            FROM fg_stocks s JOIN finish_goods fg ON fg.id = s.fg_id
+            WHERE s.period_month = ${MONTH_START}
+            UNION ALL
+            SELECT COALESCE(pfg.code, rm.barcode), s.location_id, s.stock_condition::text, s.qty
+            FROM rm_stocks s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+            WHERE s.period_month = ${MONTH_START}
+        ) legacy
+        WHERE sku IS NOT NULL
+        GROUP BY sku, location_id, condition
+        HAVING SUM(qty) <> 0`,
+    issuance: (db) => db.$queryRaw<DataRow[]>`
+        SELECT sku, channel, year, month, SUM(qty)::numeric(18,2)::text AS qty FROM (
+            SELECT fg.code AS sku, ic.code AS channel, f.year::int AS year, f.month::int AS month, f.qty::numeric AS qty
+            FROM fg_issuances f JOIN finish_goods fg ON fg.id = f.fg_id JOIN issuance_channels ic ON ic.id = f.channel_id
+            UNION ALL
+            SELECT COALESCE(pfg.code, rm.barcode), ic.code, r.year::int, r.month::int, r.qty
+            FROM rm_issuances r JOIN raw_materials rm ON rm.id = r.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+            JOIN issuance_channels ic ON ic.id = r.channel_id
+        ) legacy
+        WHERE sku IS NOT NULL
+        GROUP BY sku, channel, year, month`,
+    recipe_lines: (db) => db.$queryRaw<DataRow[]>`
+        SELECT fg.code AS sku, COALESCE(cpfg.code, crm.barcode) AS component_sku, ri.quantity::numeric(18,6)::text AS quantity,
+               ri.use_size_calc
+        FROM fg_recipe_items ri
+        JOIN finish_goods fg ON fg.id = ri.fg_id
+        JOIN raw_materials crm ON crm.id = ri.rm_id
+        LEFT JOIN finish_goods cpfg ON cpfg.id = crm.paired_fg_id`,
+    suppliers: (db) => db.$queryRaw<DataRow[]>`
+        SELECT COALESCE(pfg.code, rm.barcode) AS sku, s.code AS supplier_code, sm.unit_price::numeric(20,4)::text AS unit_price,
+               sm.currency::text AS currency, sm.min_buy::numeric(18,2)::text AS min_buy, sm.lead_time, sm.is_preferred
+        FROM supplier_materials sm
+        JOIN suppliers s ON s.id = sm.supplier_id
+        JOIN raw_materials rm ON rm.id = sm.raw_material_id
+        LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+        WHERE COALESCE(pfg.code, rm.barcode) IS NOT NULL`,
+    open_po_lines: (db) => db.$queryRaw<DataRow[]>`
+        SELECT COALESCE(pfg.code, rm.barcode) AS sku, po.po_number, poi.ordered_qty::numeric(18,2)::text AS ordered_qty,
+               poi.cancelled_qty::numeric(18,2)::text AS cancelled_qty, poi.unit_price::numeric(20,4)::text AS unit_price
+        FROM purchase_order_items poi
+        JOIN purchase_orders po ON po.id = poi.po_id
+        JOIN raw_materials rm ON rm.id = poi.rm_id
+        LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+        WHERE ${OPEN_PO} AND COALESCE(pfg.code, rm.barcode) IS NOT NULL`,
+    work_orders: (db) => db.$queryRaw<DataRow[]>`
+        SELECT COALESCE(pfg.code, rm.barcode) AS sku, w.year::int AS year, w.month::int AS month, w.quantity::numeric(18,2)::text AS quantity,
+               w.status::text AS status, w.source::text AS source
+        FROM rm_work_orders w
+        JOIN raw_materials rm ON rm.id = w.rm_id
+        LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+        WHERE COALESCE(pfg.code, rm.barcode) IS NOT NULL`,
+};
+
+const sideB: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
+    master: (db) => db.$queryRaw<DataRow[]>`
+        SELECT i.sku, i.type::text AS type, i.name, c.name AS category, u.name AS unit, i.status::text AS status,
+               i.gender::text AS gender, s.size AS size, i.min_stock::numeric(18,2)::text AS min_stock, i.is_others,
+               (i.deleted_at IS NOT NULL) AS deleted
+        FROM items i
+        JOIN item_categories c ON c.id = i.category_id
+        JOIN units u ON u.id = i.unit_id
+        LEFT JOIN finish_good_sizes s ON s.id = i.size_id`,
+    stock: (db) => db.$queryRaw<DataRow[]>`
+        SELECT i.sku, COALESCE(b.warehouse_id, b.outlet_id) AS location_id, b.stock_condition::text AS condition,
+               b.qty::numeric(18,2)::text AS qty
+        FROM item_stock_balances b JOIN items i ON i.id = b.item_id
+        WHERE b.qty <> 0`,
+    issuance: (db) => db.$queryRaw<DataRow[]>`
+        SELECT i.sku, ic.code AS channel, n.year::int AS year, n.month::int AS month, n.qty::numeric(18,2)::text AS qty
+        FROM item_issuances n JOIN items i ON i.id = n.item_id JOIN issuance_channels ic ON ic.id = n.channel_id`,
+    recipe_lines: (db) => db.$queryRaw<DataRow[]>`
+        SELECT r.sku, c.sku AS component_sku, l.quantity::numeric(18,6)::text AS quantity, l.use_size_calc
+        FROM production_recipe_lines l
+        JOIN items r ON r.id = l.recipe_item_id
+        JOIN items c ON c.id = l.component_item_id`,
+    suppliers: (db) => db.$queryRaw<DataRow[]>`
+        SELECT i.sku, s.code AS supplier_code, x.unit_price::numeric(20,4)::text AS unit_price, x.currency::text AS currency,
+               x.min_buy::numeric(18,2)::text AS min_buy, x.lead_time, x.is_preferred
+        FROM item_suppliers x JOIN items i ON i.id = x.item_id JOIN suppliers s ON s.id = x.supplier_id`,
+    open_po_lines: (db) => db.$queryRaw<DataRow[]>`
+        SELECT i.sku, po.po_number, poi.ordered_qty::numeric(18,2)::text AS ordered_qty,
+               poi.cancelled_qty::numeric(18,2)::text AS cancelled_qty, poi.unit_price::numeric(20,4)::text AS unit_price
+        FROM purchase_order_items poi
+        JOIN purchase_orders po ON po.id = poi.po_id
+        JOIN items i ON i.id = poi.item_id
+        WHERE ${OPEN_PO}`,
+    work_orders: (db) => db.$queryRaw<DataRow[]>`
+        SELECT i.sku, w.year::int AS year, w.month::int AS month, w.quantity::numeric(18,2)::text AS quantity,
+               w.status::text AS status, w.source::text AS source
+        FROM rm_work_orders w JOIN items i ON i.id = w.item_id`,
+};
+
+/** Reads all seven data groups of BR20 for one side. Writes nothing; call it inside `withExportTransaction`. */
+export async function exportData(db: Reader, side: GateSide): Promise<DataExport> {
+    const readers = side === "A" ? sideA : sideB;
+    const groups = {} as Record<DataGroup, DataRow[]>;
+    for (const group of DATA_GROUPS) groups[group] = sortRows(await readers[group](db));
+    return { side, groups };
+}
+
+/**
+ * The command path: refuses a database that is not on the allow list, opens its own connection, exports in one READ
+ * ONLY transaction, and closes the connection (N5). The forecast runs never use this connection.
+ */
+export async function runDataExport(databaseUrl: string, side: GateSide, allowedDatabases?: readonly string[]): Promise<DataExport> {
+    assertAllowedDatabase(databaseUrl, allowedDatabases);
+    const pool = new Pool({ connectionString: databaseUrl, max: 2 });
+    const client = new PrismaClient({ adapter: new PrismaPg(pool) });
+    try {
+        return await withExportTransaction(client, (tx) => exportData(tx, side));
+    } finally {
+        await client.$disconnect();
+        await pool.end();
+    }
+}
