@@ -11,7 +11,7 @@ import { assertDocumentFile } from "../../../../../lib/document-file.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { assertItemStockCovers, lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
-import { generateKey, presignUrl, putObject } from "../../../../../lib/s3.js";
+import { buildContentDisposition, generateKey, presignUrl, putObject } from "../../../../../lib/s3.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
 import { beginItemStockRead, ITEM_STOCK_READ_TX, type ItemStockSnapshotClient } from "../stock-read.shared.js";
@@ -448,7 +448,6 @@ export async function getAttachmentDownload(slug: string, attachmentSlug: string
     });
     if (!attachment) throw new NotFoundError("Lampiran tidak ditemukan", "STOCK_DOCUMENT_NOT_FOUND");
     const ttl = env.S3_PRESIGNED_TTL_SEC;
-    // RFC 5987 encoding keeps quotes, CR/LF and other control characters in original_name out of the header.
-    const contentDisposition = `inline; filename*=UTF-8''${encodeURIComponent(attachment.original_name || "lampiran")}`;
+    const contentDisposition = buildContentDisposition("inline", attachment.original_name, "lampiran");
     return { url: presignUrl(attachment.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
 }

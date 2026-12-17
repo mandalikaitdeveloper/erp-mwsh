@@ -1,4 +1,4 @@
-import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { describe, test, expect, mock, beforeEach, afterAll } from "bun:test";
 import { StorageError } from "../../lib/errors.js";
 
 // --- Mock setup MUST come before any import of s3.ts ---
@@ -19,8 +19,14 @@ import {
     keyFromUrl,
 } from "../../lib/s3.js";
 
-spyOn(S3Client.prototype, "file").mockImplementation((_key: string) => {
+const fileSpy = spyOn(S3Client.prototype, "file").mockImplementation((_key: string) => {
     return { write: mockWrite, delete: mockDelete, presign: mockPresign } as any;
+});
+
+// The spy patches the shared Bun prototype; a later file in the same process (s3.presign-limit.test.ts)
+// needs the real presign, so restore it.
+afterAll(() => {
+    fileSpy.mockRestore();
 });
 
 beforeEach(() => {
@@ -104,6 +110,22 @@ describe("presignUrl", () => {
         const url = presignUrl("accounts/id/uuid.webp");
         expect(url).toBe("https://bucket.r2.dev/test/id/uuid.webp?sig=abc");
     });
+
+    test("maps a signing error to StorageError S3_PRESIGN_ERROR", () => {
+        mockPresign.mockImplementationOnce(() => {
+            throw new Error("Failed to retrieve S3 content. Are the credentials correct?");
+        });
+        expect(() => presignUrl("accounts/id/uuid.webp")).toThrow(StorageError);
+        mockPresign.mockImplementationOnce(() => {
+            throw new Error("boom");
+        });
+        try {
+            presignUrl("accounts/id/uuid.webp");
+            throw new Error("expected presignUrl to throw");
+        } catch (error) {
+            expect(error).toMatchObject({ code: "S3_PRESIGN_ERROR", statusCode: 502 });
+        }
+    });
 });
 
 describe("presignPutUrl", () => {
@@ -123,6 +145,15 @@ describe("presignPutUrl", () => {
             type: "application/pdf",
             expiresIn: 1800,
         });
+    });
+});
+
+describe("presignPutUrl errors", () => {
+    test("maps a signing error to StorageError S3_PRESIGN_ERROR", () => {
+        mockPresign.mockImplementationOnce(() => {
+            throw new Error("boom");
+        });
+        expect(() => presignPutUrl("docs/id/uuid.pdf", "application/pdf")).toThrow(StorageError);
     });
 });
 

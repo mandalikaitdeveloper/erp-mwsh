@@ -476,6 +476,8 @@ Lesson ids on staging differ from main for these lessons:
 - The list search loading lessons L501–L503 from main are L502–L504.
 - The FG Grouping bound lesson L504 from main is L518 (back-merge #841/#842/#843). Main records of `forecast-group-alerts` keep L504.
 - The review spec lesson L352 from main is L359, and the whoami fetch lesson L360 from main is L371 (merged earlier with an edited rule).
+- The CI Redis index lesson L388 from main is L431 (folded into `docs/testing/ci.md`).
+- The S3 presign limit lesson L536 from main is L569 (back-merge of #990). Main records of `s3-presign-long-filename` keep L536.
 | L439 | 2026-12-05 | docs | Before discovery of a print change, read the DS-P rules in docs/DESIGN.md and the existing print colors. | print, DS-P01, grayscale, design, discovery | folded → .agents/skills/feature-discovery/SKILL.md |
 | L440 | 2026-12-05 | backend | Give each table-report projection value its own column; a cell holds one primitive and row keys match columns. | report, projection, ResponseTableReportSchema, ReportCellSchema, print, columns | folded → .agents/skills/export-csv/references/table-report-core.md |
 | L441 | 2026-12-05 | review | Assert the response columns and values in the route test of a new response projection, not only the status. | route, test, projection, response, status, print | folded → .agents/skills/backend-testing/SKILL.md |
@@ -606,3 +608,6 @@ Lesson ids on staging differ from main for these lessons:
 | L566 | 2026-12-16 | process | Build the contract-lock caller list from a typecheck of the draft lock, not from module folders. | contract-lock, caller, typecheck, hand-off, N3, feature-plan | active |
 | L567 | 2026-12-16 | process | When a plan moves a web route folder, list its scripts/parity/allowlist.ts entry in the same task. | parity, allowlist, route, move, check-parity, module-parity, feature-plan | active |
 | L568 | 2026-12-16 | process | Before a plan changes what an endpoint accepts, grep tests and scripts outside the module for its path. | endpoint, path, caller, fixture, benchmark, outlet-sales, plan-checks, N3 | active |
+| L569 | 2026-12-17 | backend | Probe a library input limit with every character class before you write the limit as a rule. | limit, probe, bun, presign, encoding, content-disposition, s3 | active |
+| L570 | 2026-12-16 | process | Commit the back-merge plan mini before the first port commit; run check:plan-gate before the push. | back-merge, port, plan-gate, plan, order, staging, commit | active |
+| L571 | 2026-12-16 | backend | Restore every spy on a shared Bun prototype in afterAll; later files in the process need the real method. | spyOn, prototype, S3Client, mockRestore, afterAll, leak, ci, presign | active |

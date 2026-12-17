@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime,
 import { ResponseItemStockConditionAttachmentDownloadSchema } from "@erp/shared/warehouse/stock/condition/condition-attachment.schema";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
+import { LONG_MANDARIN_FILE_NAME, signWithRealBun } from "../../../fixtures/presign-probe.js";
 import { create, getAttachmentDownload } from "../../../../modules/application/warehouse/stock/condition/condition.service.js";
 import {
     REJECT_ACTOR,
@@ -57,6 +58,17 @@ describe("reject attachment download: presigned link (AB23, api.md → Attachmen
         const [key, , options] = presignSpy.mock.calls[0]!;
         expect(key).toBe(attachment.file_key);
         expect(options).toEqual({ contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(ORIGINAL_NAME)}` });
+    });
+
+    test("a long Mandarin file name gets a header that Bun can sign, with the extension kept", async () => {
+        const row = await prisma.itemStockDocumentAttachment.create({ data: attachmentRowData(documentId, 1, { original_name: LONG_MANDARIN_FILE_NAME }) });
+
+        await getAttachmentDownload(documentSlug, row.slug);
+
+        const header = presignSpy.mock.calls.at(-1)![2]!.contentDisposition as string;
+        expect(header).toStartWith("inline; filename*=UTF-8''");
+        expect(header).toEndWith(".pdf");
+        expect(() => signWithRealBun(header)).not.toThrow();
     });
 
     test("the response has no storage key field; the presigned url is the only link to the object", async () => {

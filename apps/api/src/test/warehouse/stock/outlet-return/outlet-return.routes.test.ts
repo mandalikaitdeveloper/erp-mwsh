@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
+import { LONG_MANDARIN_FILE_NAME, signWithRealBun } from "../../../fixtures/presign-probe.js";
 import { get, post, tokenWith } from "../stock.fixture.js";
 import { PDF_BYTES, attachmentFile } from "../condition/condition.fixture.js";
 import {
@@ -266,6 +267,20 @@ describe("POST and GET attachments of a receipt (AC132, AC141)", () => {
         expect(denied.status).toBe(403);
         expect(allowed.status).toBe(200);
         expect((await allowed.json()).data.url).toBe("https://storage.test/unduh/lampiran");
+    });
+
+    test("the download of a long Mandarin file name answers 200 with a header that Bun can sign", async () => {
+        const { document } = await seedOutletReturn(fixture);
+        const uploaded = await uploadRaw(document.slug, await tokenOf([OUTLET_KEY]), "Surat jalan", attachmentFile(LONG_MANDARIN_FILE_NAME, PDF_BYTES));
+        const attachmentSlug = (await uploaded.json()).data.attachment.slug;
+        presignSpy.mockClear();
+
+        const res = await get(`${BASE}/${document.slug}/attachments/${attachmentSlug}/download`, await tokenOf([READ_KEY, OUTLET_KEY]));
+
+        expect(res.status).toBe(200);
+        const header = presignSpy.mock.calls.at(-1)![2]!.contentDisposition as string;
+        expect(header).toEndWith(".pdf");
+        expect(() => signWithRealBun(header)).not.toThrow();
     });
 });
 
