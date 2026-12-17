@@ -5,9 +5,10 @@ import type { MappingRow } from "../../../../scripts/item-migration/mapping-file
 
 const fg = (id: string, code: string, extra: Partial<LegacyFg> = {}): LegacyFg => ({ id, code, name: `FG ${code}`, status: "ACTIVE", deleted_at: null, ...extra });
 const rm = (id: string, barcode: string | null, extra: Partial<LegacyRm> = {}): LegacyRm => ({ id, barcode, name: `RM ${barcode ?? "x"}`, paired_fg_id: null, deleted_at: null, ...extra });
-const sup = (rm_id: string, supplier_code: string, is_preferred: boolean): SupplierRow => ({ rm_id, supplier_code, is_preferred });
+const sup = (rm_id: string, supplier_code: string, is_preferred: boolean): SupplierRow => ({ rm_id, supplier_code, is_preferred, lead_time: null });
 const snapshot = (extra: Partial<LegacySnapshot> = {}): LegacySnapshot => ({
-    fgs: [], rms: [], supplier_rows: [], issuance_collisions: [], unknown_locations: [], key_collisions: [], incomplete_items: [], ...extra,
+    fgs: [], rms: [], supplier_rows: [], issuance_collisions: [], unknown_locations: [], key_collisions: [], incomplete_items: [],
+    issuance_fractional: [], recipe_quantity_invalid: [], stock_fractional: [], stock_refused: [], ...extra,
 });
 const row = (line: number, kind: MappingRow["kind"], source_type: "FG" | "RM", source_code: string, value: string): MappingRow => ({ line, kind, source_type, source_code, value });
 const kinds = (snap: LegacySnapshot, mapping = emptyMapping()) => collectBlockers(snap, mapping).map((blocker) => blocker.kind);

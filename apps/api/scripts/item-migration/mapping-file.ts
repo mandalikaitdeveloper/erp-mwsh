@@ -5,7 +5,22 @@ import { DecodeCsv, DetectCsvDelimiter, TrackCsvSourceRows } from "../../src/lib
 const MAX_RECORD_BYTES = 100 * 1024;
 
 export const MAPPING_HEADER = ["KIND", "SOURCE_TYPE", "SOURCE_CODE", "VALUE"] as const;
-export const MAPPING_KINDS = ["SKU", "STATUS", "PREFERRED_SUPPLIER", "DROP_SUPPLIER"] as const;
+export const MAPPING_KINDS = ["SKU", "STATUS", "PREFERRED_SUPPLIER", "DROP_SUPPLIER", "LEAD_TIME"] as const;
+/** The CHECK `item_suppliers_lead_time_max_check` upper bound; the lower bound is 1 (`item_suppliers_lead_time_check`). */
+const LEAD_TIME_MAX_DAYS = 36500;
+
+/** `<supplier code>:<days>` or `<supplier code>:-` (days null). Null when the value has another shape. */
+export function splitLeadTime(value: string): { supplier_code: string; days: number | null } | null {
+    const at = value.lastIndexOf(":");
+    if (at <= 0) return null;
+    const supplier_code = value.slice(0, at).trim();
+    const days = value.slice(at + 1).trim();
+    if (supplier_code === "") return null;
+    if (days === "-") return { supplier_code, days: null };
+    if (!/^\d+$/.test(days)) return null;
+    const count = Number(days);
+    return count >= 1 && count <= LEAD_TIME_MAX_DAYS ? { supplier_code, days: count } : null;
+}
 export const MAPPING_STATUS_VALUES = ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] as const;
 
 export type MappingKind = (typeof MAPPING_KINDS)[number];
@@ -55,7 +70,10 @@ export function parseMappingFile(buffer: Buffer): ParsedMappingFile {
         }
         const [kind, source_type, source_code, value] = cells.map((cell) => cell.trim()) as [MappingKind, MappingSourceType, string, string];
         // DROP_SUPPLIER may repeat for one source with different suppliers; the other kinds hold one value per source.
-        const key = kind === "DROP_SUPPLIER" ? `${kind}|${source_type}|${source_code}|${value}` : `${kind}|${source_type}|${source_code}`;
+        // LEAD_TIME repeats per supplier: the key holds the supplier part of VALUE.
+        const key = kind === "DROP_SUPPLIER" ? `${kind}|${source_type}|${source_code}|${value}`
+            : kind === "LEAD_TIME" ? `${kind}|${source_type}|${source_code}|${splitLeadTime(value)?.supplier_code ?? value}`
+            : `${kind}|${source_type}|${source_code}`;
         if (seen.has(key)) {
             refusals.push({ line, reason: "Baris ganda untuk sumber dan jenis yang sama" });
             continue;
@@ -105,6 +123,9 @@ function checkRow(rawCells: string[]): string | null {
     if (kind === "STATUS") {
         if (sourceType !== "FG") return "STATUS hanya berlaku untuk FG";
         if (!(MAPPING_STATUS_VALUES as readonly string[]).includes(value)) return `VALUE STATUS harus ${MAPPING_STATUS_VALUES.join(", ")}`;
+    }
+    if (kind === "LEAD_TIME" && splitLeadTime(value) === null) {
+        return `VALUE LEAD_TIME harus <kode supplier>:<hari 1-${LEAD_TIME_MAX_DAYS}> atau <kode supplier>:-`;
     }
     return null;
 }

@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { leadTimeKey } from "./blockers.js";
 import type { ControlTotal } from "./control-totals.js";
 import { asTotal, chunksOf, SCRIPT_ACTOR, type Stage } from "./stage.js";
 
@@ -23,7 +24,9 @@ export const suppliersRecipesStage: Stage = {
             if (applied.drop.get(item.ref)?.has(row.supplier.code)) continue;
             supplierRows.push({
                 item_id: itemId(item.ref), supplier_id: row.supplier_id, unit_price: row.unit_price, currency: row.currency,
-                min_buy: row.min_buy, lead_time: row.lead_time,
+                min_buy: row.min_buy,
+                // A LEAD_TIME mapping row replaces a lead time that breaks the item rule (BR3); the dry run lists every such row.
+                lead_time: applied.lead_time.has(leadTimeKey(item.ref, row.supplier.code)) ? applied.lead_time.get(leadTimeKey(item.ref, row.supplier.code)) : row.lead_time,
                 is_preferred: row.is_preferred || applied.preferred.get(item.ref) === row.supplier.code,
             });
         }
