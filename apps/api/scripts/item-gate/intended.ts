@@ -22,6 +22,8 @@ const RuleSchema = z.strictObject({
     b: z.string().nullable().optional(),
     /** A recipe line whose component is its own SKU (ID6). */
     self_line: z.boolean().optional(),
+    /** Only the FG SKUs that side A export lists in `paired_fg_skus` (ID1, ID6). */
+    paired_fg: z.boolean().optional(),
 });
 
 const DifferenceSchema = z.strictObject({ id: z.string().min(1), area: z.string().min(1), rule: RuleSchema, note: z.string().optional() });
@@ -69,11 +71,15 @@ export async function loadIntendedFiles(extraPaths: readonly string[]): Promise<
     return rows;
 }
 
-function matches(rule: IntendedRule, gap: Gap): boolean {
+/** Facts that the exports hold and the rules use. `pairedFgSkus` are side B SKUs (the mapping is applied). */
+export type IntendedContext = { pairedFgSkus?: ReadonlySet<string> };
+
+function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolean {
     if (rule.group !== gap.group) return false;
     if (rule.field !== undefined && rule.field !== gap.field) return false;
     if (rule.kind !== undefined && rule.kind !== gap.kind) return false;
     if (rule.skus !== undefined && !rule.skus.includes(gap.sku)) return false;
+    if (rule.paired_fg === true && context.pairedFgSkus?.has(gap.sku) !== true) return false;
     if (rule.a !== undefined && rule.a !== gap.a) return false;
     if (rule.b !== undefined && rule.b !== gap.b) return false;
     if (rule.self_line === true && gap.key !== `component_sku=${gap.sku}`) return false;
@@ -81,11 +87,13 @@ function matches(rule: IntendedRule, gap: Gap): boolean {
 }
 
 /** Removes each GAP that the first matching row covers. `applied` counts the GAPs per row, rows with no match included. */
-export function applyIntended(gaps: readonly Gap[], intended: readonly IntendedDifference[]): { gaps: Gap[]; applied: AppliedDifference[] } {
+export function applyIntended(
+    gaps: readonly Gap[], intended: readonly IntendedDifference[], context: IntendedContext = {},
+): { gaps: Gap[]; applied: AppliedDifference[] } {
     const counts = new Map<IntendedDifference, number>(intended.map((row) => [row, 0]));
     const remaining: Gap[] = [];
     for (const gap of gaps) {
-        const row = intended.find((candidate) => matches(candidate.rule, gap));
+        const row = intended.find((candidate) => matches(candidate.rule, gap, context));
         if (row) counts.set(row, (counts.get(row) ?? 0) + 1);
         else remaining.push(gap);
     }

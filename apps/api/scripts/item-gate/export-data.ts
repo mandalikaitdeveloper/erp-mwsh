@@ -13,7 +13,8 @@ import type { GateSide } from "./args.js";
 export const DATA_GROUPS = ["master", "stock", "issuance", "recipe_lines", "suppliers", "open_po_lines", "work_orders"] as const;
 export type DataGroup = (typeof DATA_GROUPS)[number];
 export type DataRow = Record<string, string | number | boolean | null>;
-export type DataExport = { side: GateSide; groups: Record<DataGroup, DataRow[]> };
+/** `paired_fg_skus`: FG SKUs of the live paired RM rows (side A only; side B has no pair). The intended differences ID1 and ID6 use them. */
+export type DataExport = { side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[] };
 
 type Reader = Pick<Prisma.TransactionClient, "$queryRaw">;
 
@@ -154,7 +155,16 @@ export async function exportData(db: Reader, side: GateSide): Promise<DataExport
     const readers = side === "A" ? sideA : sideB;
     const groups = {} as Record<DataGroup, DataRow[]>;
     for (const group of DATA_GROUPS) groups[group] = sortRows(await readers[group](db));
-    return { side, groups };
+    return { side, groups, paired_fg_skus: side === "A" ? await readPairedFgSkus(db) : [] };
+}
+
+/** FG SKUs that a live paired RM points to (`raw_materials.paired_fg_id`), in code-unit order. */
+async function readPairedFgSkus(db: Reader): Promise<string[]> {
+    const rows = await db.$queryRaw<{ sku: string }[]>`
+        SELECT DISTINCT fg.code AS sku
+        FROM raw_materials rm JOIN finish_goods fg ON fg.id = rm.paired_fg_id
+        WHERE rm.paired_fg_id IS NOT NULL AND rm.deleted_at IS NULL`;
+    return rows.map((row) => row.sku).sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 }
 
 /**

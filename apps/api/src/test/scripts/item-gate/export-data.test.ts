@@ -203,6 +203,15 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         expect(gateRows(a, "work_orders").map((row) => [row.sku, row.quantity])).toEqual([[`${PREFIX}RM1`, "25.00"]]);
     });
 
+    test("side A lists the FG SKU of the live paired RM, and the unpaired RM is not listed; side B lists none", async () => {
+        await buildFixture();
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(a.paired_fg_skus.filter((sku) => sku.startsWith(PREFIX))).toEqual([`${PREFIX}FG1`]);
+        expect(b.paired_fg_skus).toEqual([]);
+    });
+
     test("a changed value on side B shows as a different row", async () => {
         const { itemRm, warehouse } = await buildFixture();
         await prisma.itemStockBalance.update({

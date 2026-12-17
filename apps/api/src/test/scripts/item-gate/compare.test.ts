@@ -170,8 +170,52 @@ describe("intended differences", () => {
     test("the default S12 file removes the FAVOURITE to ACTIVE status change and the dropped self line", async () => {
         const intended = await loadIntendedFiles([]);
         const self = gap({ group: "recipe_lines", kind: "missing_in_b", sku: "GOR-30", key: "component_sku=GOR-30", field: "(row)", a: "component_sku=GOR-30", b: null });
-        expect(applyIntended([gap(), self], intended).gaps).toEqual([]);
+        expect(applyIntended([gap(), self], intended, { pairedFgSkus: new Set(["GOR-30"]) }).gaps).toEqual([]);
         expect(applyIntended([gap({ b: "DISCONTINUE" })], intended).gaps).toHaveLength(1);
+    });
+
+    const pairedContext = { pairedFgSkus: new Set(["GOR-30"]) };
+
+    test("ID1: the RM Recommendation difference of a paired FG is removed, the same difference on an unpaired FG stays a GAP", async () => {
+        const intended = await loadIntendedFiles([]);
+        const paired = gap({ group: "rm_recommendation", sku: "GOR-30", field: "recommendation_quantity", a: "5", b: "0" });
+        const unpaired = gap({ group: "rm_recommendation", sku: "GOR-50", field: "recommendation_quantity", a: "5", b: "0" });
+
+        expect(applyIntended([paired], intended, pairedContext).gaps).toEqual([]);
+        expect(applyIntended([unpaired], intended, pairedContext).gaps).toEqual([unpaired]);
+        // Without the paired list in the export, nothing is removed.
+        expect(applyIntended([paired], intended).gaps).toEqual([paired]);
+        // Only the affected result kind: a paired FG forecast difference stays a GAP.
+        const forecast = gap({ group: "fg_forecast", sku: "GOR-30", period: "2027-01", field: "final_forecast", a: "100", b: "95" });
+        expect(applyIntended([forecast], intended, pairedContext).gaps).toEqual([forecast]);
+    });
+
+    test("ID6: the dropped self line and the BOM need of a paired FG are removed, the same on an unpaired FG stay GAPs", async () => {
+        const intended = await loadIntendedFiles([]);
+        const selfLine = (sku: string): Gap => gap({ group: "recipe_lines", kind: "missing_in_b", sku, key: `component_sku=${sku}`, field: "(row)", a: `component_sku=${sku}`, b: null });
+        const bom = (sku: string): Gap => gap({ group: "bom_need", sku, period: "2027-01", field: "effective_need", a: "3", b: "0" });
+
+        expect(applyIntended([selfLine("GOR-30"), bom("GOR-30")], intended, pairedContext).gaps).toEqual([]);
+        expect(applyIntended([selfLine("GOR-50"), bom("GOR-50")], intended, pairedContext).gaps).toEqual([selfLine("GOR-50"), bom("GOR-50")]);
+        // A paired FG keeps its real recipe lines: a missing non-self line is still a GAP.
+        const other = gap({ group: "recipe_lines", kind: "missing_in_b", sku: "GOR-30", key: "component_sku=RM-001", field: "(row)", a: "component_sku=RM-001", b: null });
+        expect(applyIntended([other], intended, pairedContext).gaps).toEqual([other]);
+    });
+
+    test("the compare command reads paired_fg_skus of side A and removes the paired FG difference", async () => {
+        const dir = await mkdtemp(join(tmpdir(), "item-gate-paired-"));
+        const a = { ...makeExport("A", {}, { rm: [rmResult("GOR-30", 3, 5), rmResult("GOR-50", 3, 5)] }), paired_fg_skus: ["GOR-30"] };
+        const b = makeExport("B", {}, { rm: [rmResult("GOR-30", 3, 0), rmResult("GOR-50", 3, 0)] });
+        await writeFile(join(dir, "a.json"), JSON.stringify(a));
+        await writeFile(join(dir, "b.json"), JSON.stringify(b));
+
+        const code = await main(["compare", join(dir, "a.json"), join(dir, "b.json"), "--out", join(dir, "report.md")]);
+
+        const report = await readFile(join(dir, "report.md"), "utf8");
+        expect(code).toBe(1);
+        expect(report.split("\n").filter((line) => line.startsWith("| GAP-"))).toHaveLength(1);
+        expect(report).toContain("GOR-50");
+        expect(report.split("\n").filter((line) => line.startsWith("| GAP-") && line.includes("GOR-30"))).toHaveLength(0);
     });
 });
 
