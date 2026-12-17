@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import prisma from "../../../config/prisma.js";
 import { runApply } from "../../../../scripts/item-migration/apply.js";
 import { describeUnexpectedError, main, runDryRun } from "../../../../scripts/item-migration/index.js";
-import { NOTHING_WRITTEN, resetApplyWorld, seedFg, stageOneTwoCounts } from "./apply-fixture.js";
+import { legacyCategoryNameCount, NOTHING_WRITTEN, resetApplyWorld, seedFg, stageOneTwoCounts } from "./apply-fixture.js";
 import { createFgCategory, createRmCategory, createSupplier } from "./legacy-fixture.js";
 
 // Fixes of CODE review r1 (docs/reviews/2026-12-17-item-s12a-code-be-r1.md): s2-F2 and s3-F1 (locks), s3-F2 (category
@@ -89,12 +89,14 @@ describe("s3-F2: legacy category names that item_categories cannot hold", () => 
         const fgCategory = await createFgCategory(`${"a".repeat(99)}!`);
         await createRmCategory(`${"a".repeat(99)}?`);
         await seedFg("GOR-30", { category_id: fgCategory });
+        const legacyNames = await legacyCategoryNameCount();
 
         const result = await runApply(prisma, { mapping: null });
 
         expect(result.exitCode).toBe(0);
         const categories = await prisma.itemCategory.findMany({ select: { slug: true } });
-        expect(categories).toHaveLength(2);
+        expect(categories).toHaveLength(legacyNames);
+        expect(await prisma.itemCategory.count({ where: { name: { startsWith: "a".repeat(99) } } })).toBe(2);
         expect(Math.max(...categories.map((category) => category.slug.length))).toBeLessThanOrEqual(100);
     });
 
@@ -147,13 +149,14 @@ describe("s4-F1: the safe message of an unexpected error", () => {
 describe("s4-F2: two runs in parallel (BR12, D14)", () => {
     test("exactly one run succeeds, the other is refused, and every count shows one effect", async () => {
         await seedFg("GOR-30");
+        const legacyNames = await legacyCategoryNameCount();
 
         const results = await Promise.all([runApply(prisma, { mapping: null }), runApply(prisma, { mapping: null })]);
 
         expect(results.map((result) => result.exitCode).sort()).toEqual([0, 1]);
         const refused = results.find((result) => result.exitCode === 1)!;
         expect(refused.lines.join("\n")).toContain("Tabel item sudah berisi: items");
-        expect(await stageOneTwoCounts()).toEqual({ items: 1, categories: 1, suppliers: 0, recipes: 0, lines: 0 });
+        expect(await stageOneTwoCounts()).toEqual({ items: 1, categories: legacyNames, suppliers: 0, recipes: 0, lines: 0 });
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Migrasi item dari FG/RM" } } })).toBe(1);
     }, 30_000);
 });

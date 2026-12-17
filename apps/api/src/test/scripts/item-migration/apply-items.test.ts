@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { runApply } from "../../../../scripts/item-migration/apply.js";
 import { createFgCategory, createItemRow, createRmCategory } from "./legacy-fixture.js";
-import { csvOf, itemBySku, NOTHING_WRITTEN, resetApplyWorld, seedFg, seedPair, seedRm, stageOneTwoCounts } from "./apply-fixture.js";
+import { csvOf, itemBySku, legacyCategoryNameCount, NOTHING_WRITTEN, resetApplyWorld, seedFg, seedPair, seedRm, stageOneTwoCounts } from "./apply-fixture.js";
 
 beforeEach(resetApplyWorld);
 afterEach(resetApplyWorld);
@@ -73,6 +73,7 @@ describe("runApply stage 1: categories (BR5)", () => {
         await seedFg("GOR-30", { category_id: fgCategory });
         await seedRm("BTL-30", { category_id: rmCategory });
         await createRmCategory("Tidak Dipakai");
+        const legacyNames = await legacyCategoryNameCount();
 
         await runApply(prisma, { mapping: null });
 
@@ -81,7 +82,8 @@ describe("runApply stage 1: categories (BR5)", () => {
         expect((await itemBySku("GOR-30"))?.category_id).toBe(botol[0]!.id);
         expect((await itemBySku("BTL-30"))?.category_id).toBe(botol[0]!.id);
         expect(await prisma.itemCategory.count({ where: { name: "Tidak Dipakai" } })).toBe(1);
-        expect(await prisma.itemCategory.count()).toBe(2);
+        expect(await prisma.itemCategory.count()).toBe(legacyNames);
+        expect(await prisma.itemCategory.count({ where: { name: { in: ["Botol", "Tidak Dipakai"] } } })).toBe(2);
     });
 
     test("two names with the same slug get two categories with different slugs", async () => {

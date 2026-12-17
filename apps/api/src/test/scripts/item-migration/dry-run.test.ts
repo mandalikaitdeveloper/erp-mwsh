@@ -5,7 +5,7 @@ import {
     cleanupLegacyFixtures, createChannel, createFg, createFgCategory, createFgIssuance, createFgStock, createItemRow, createLegacyTransfer,
     createPair, createRm, createRmCategory, createRmIssuance, createSupplier, createSupplierMaterial, createWarehouse, cutoverMonthDate,
 } from "./legacy-fixture.js";
-import { resetApplyWorld, seedFg, seedPair, seedRm } from "./apply-fixture.js";
+import { legacyCategoryNameCount, resetApplyWorld, seedFg, seedPair, seedRm } from "./apply-fixture.js";
 
 // T8: an FG needs a category, a unit, and a size, and an RM a category and a unit, or the dry run lists an ITEM_INCOMPLETE
 // blocker. The tests of clean data use the complete fixtures of apply-fixture.ts.
@@ -173,12 +173,13 @@ describe("runDryRun: clean data", () => {
         await createFgStock(fg.id, warehouse, 40, month);
         const supplier = await createSupplier("IMIG-S1");
         await createSupplierMaterial(rm.id, supplier, true);
+        const legacyNames = await legacyCategoryNameCount();
 
         const result = await runDryRun(prisma, { mapping: null });
 
         expect(result.exitCode).toBe(0);
         expect(result.report.counts).toMatchObject({
-            fg: 2, rm: 2, rm_paired: 1, items: 3, items_fg: 2, items_rm: 1, categories: 3, supplier_rows: 1, stock_rows: 1,
+            fg: 2, rm: 2, rm_paired: 1, items: 3, items_fg: 2, items_rm: 1, categories: legacyNames, supplier_rows: 1, stock_rows: 1,
         });
         expect(output(result)).toContain("DRY RUN");
     });

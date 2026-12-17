@@ -54,4 +54,16 @@ export async function stageOneTwoCounts() {
     };
 }
 
+/**
+ * Distinct legacy category names (`lower(btrim(name))`, BR5) now in `finish_good_categories` and `raw_mat_categories`.
+ * The script copies every legacy category (data.md §1), and an earlier test file may leave legacy rows (L573), so a test
+ * that counts item categories compares with this number instead of a literal. Call it after the seeding, before the run.
+ */
+export async function legacyCategoryNameCount(): Promise<number> {
+    const rows = await prisma.$queryRaw<{ total: number }[]>`
+        SELECT count(DISTINCT lower(btrim(name)))::int AS total
+        FROM (SELECT name FROM finish_good_categories UNION ALL SELECT name FROM raw_mat_categories) legacy`;
+    return rows[0]!.total;
+}
+
 export const NOTHING_WRITTEN = { items: 0, categories: 0, suppliers: 0, recipes: 0, lines: 0 };
