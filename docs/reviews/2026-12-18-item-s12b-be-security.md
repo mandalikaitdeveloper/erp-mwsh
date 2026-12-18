@@ -64,4 +64,5 @@ Re-review: finding 2 fixed (`8a80d0981`, type fix `05a853a91`). `removeLegacyRep
 Re-review: finding 3 accepted as a Rollout note, no code. Task T27 writes the note (one `redis-cli` check of the four removed import queue key prefixes after deploy; delete only after the user agrees).
 Re-review: finding 4 fixed (`18fa97961`). `assertStockRoleChangeable` reads `stockMovement.findFirst({ where: { location_id } })` again (one query, no loop, inside the existing `Promise.all`). The path is in the frozen-table arch allowlist with the comment "role-change guard keeps legacy history; S12d decides". New test: a Warehouse with only a legacy movement answers 400 `WAREHOUSE_STOCK_ROLE_LOCKED`; RED before the code (the update resolved), GREEN after.
 Re-review: commands run after the fixes on head `05a853a91`: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error 1 warn R007 on a file outside the diff; arch 128 pass 0 fail; tsc clean). `bun run --cwd apps/api test` exit 0: 11974 pass, 0 fail, 763 files, 301.05 s. `bun run check:security` is run by the orchestrator (O7).
-Status: RESOLVED (4 low: findings 1, 2, 4 fixed; finding 3 accepted as a Rollout note for T27)
+Result: 4 low; findings 1, 2, 4 fixed at 9f1097ec3, 8a80d0981, 05a853a91, 18fa97961; finding 3 accepted as a Rollout note (T27).
+Status: PASS
