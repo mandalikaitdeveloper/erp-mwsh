@@ -112,7 +112,7 @@ describe("Status WO filter and visibility (BR13, BR16)", () => {
     test("an old RM Work Order never counts for an item with the same SKU (BR3)", async () => {
         await seedItems();
         // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
-        const oldRm = await createLegacyRm("rmsc-r1");
+        const oldRm = await createLegacyRm("rmsc-r1", { barcode: `${PREFIX}R1` });
         await createLegacyWorkOrder(oldRm.id, 5, { month: 1, year: 2027, status: "APPROVED" });
         try {
             expect(await skus({ work_order_review: "APPROVED" })).toEqual([]);

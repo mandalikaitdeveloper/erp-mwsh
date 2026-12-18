@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { resetDatabase } from "../setup.js";
-import { NO_LEGACY_ROWS, countLegacyRows } from "../fixtures/legacy-rows.js";
+import { legacyRowTotal } from "../fixtures/legacy-rows.js";
 import { runSeed } from "./run-seed.js";
 
 import fgFixture from "../../../prisma/seed-data/fg.json" with { type: "json" };
@@ -72,7 +72,7 @@ describe("item seed (BR16, AC27)", () => {
     test("fills items, recipes, item suppliers, item stock, and item issuance on an empty database and leaves the legacy tables empty", async () => {
         await runSeed();
 
-        expect(await countLegacyRows()).toEqual(NO_LEGACY_ROWS);
+        expect(await legacyRowTotal()).toBe(0);
 
         const snapshot = await itemSnapshot();
         expect(snapshot.items.filter((item) => item.type === "FG")).toHaveLength(fgFixture.length);
@@ -132,6 +132,6 @@ describe("item seed (BR16, AC27)", () => {
 
         expect(await itemSnapshot()).toEqual(first);
         expect(await prisma.itemStockMovement.count()).toBe(movements);
-        expect(await countLegacyRows()).toEqual(NO_LEGACY_ROWS);
+        expect(await legacyRowTotal()).toBe(0);
     }, 60_000);
 });

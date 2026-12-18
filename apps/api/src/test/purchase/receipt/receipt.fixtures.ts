@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
-import { legacyOn, legacyRm, legacyRmStock, legacyStockMovement, legacySupplierMaterial } from "../../fixtures/legacy-rows.js";
+import { seedLegacyReceiptLedger, legacyRm, legacyRmStock, legacyStockMovement, legacySupplierMaterial } from "../../fixtures/legacy-rows.js";
 import { nextPurchaseReceiptNumber } from "../../../lib/purchase-coverage/coverage.js";
 import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { hashRequest } from "../../../lib/idempotency.js";
@@ -367,26 +367,9 @@ export const seedLegacyReceipt = async (
       const rmId = po.rm_ids[line.item_index]!;
       let movementId: number | null = null;
       if (line.qty > 0) {
-        const where = { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD" as const };
-        const ledger = legacyOn(tx);
-        const exact = await ledger.rmStock.findUnique({ where: { rm_stock_period_unique: { ...where, period_month: period } } });
-        const prior = exact ?? await ledger.rmStock.findFirst({ where: { ...where, period_month: { lt: period } }, orderBy: { period_month: "desc" } });
-        const before = prior?.qty ?? new Prisma.Decimal(0);
-        const after = before.plus(line.qty);
-        await ledger.rmStock.upsert({
-          where: { rm_stock_period_unique: { ...where, period_month: period } },
-          create: { ...where, period_month: period, qty: after, qty_before: before, updated_by: actor },
-          update: { qty: after, qty_before: before, updated_by: actor },
+        movementId = await seedLegacyReceiptLedger(tx, {
+          rmId, locationId: po.warehouse_id, period, qty: line.qty, actor, reason: `Purchase receipt ${receipt.receipt_number}`,
         });
-        await ledger.rmStock.updateMany({ where: { ...where, period_month: { gt: period } }, data: { qty: { increment: line.qty }, updated_by: actor } });
-        const movement = await ledger.movements.create({
-          data: {
-            entity_type: "RM", entity_id: rmId, location_id: po.warehouse_id, period_month: period, type: "IN",
-            stock_condition: "GOOD", qty: line.qty, qty_before: before, qty_after: after,
-            reason: `Purchase receipt ${receipt.receipt_number}`, created_by: actor,
-          },
-        });
-        movementId = movement.id;
       }
       const item = await tx.purchaseReceiptItem.create({
         data: {

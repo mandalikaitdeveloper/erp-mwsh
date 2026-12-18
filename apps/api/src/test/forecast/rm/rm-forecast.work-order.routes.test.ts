@@ -214,7 +214,7 @@ describe("POST /workorder/:item_id/approve (AC17b)", () => {
 
     test("an item of the same SKU as an old RM approves only its own row; the old RM Work Order never changes (BR3)", async () => {
         // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
-        const old = await createLegacyRm("wo-old");
+        const old = await createLegacyRm("wo-old", { barcode: `${PREFIX}R1` });
         const oldOrder = await createLegacyWorkOrder(old.id, 9, PERIOD);
         try {
             const order = await seedOrder();

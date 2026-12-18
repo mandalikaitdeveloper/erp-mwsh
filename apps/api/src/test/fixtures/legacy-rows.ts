@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { MovementEntityType, Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import type { MovementEntityType, PrismaClient } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import { nextStockDocumentNumber } from "../../lib/stock-document-number.js";
 import type { TransferActor } from "../../modules/application/warehouse/transfer/internal/transfer.shared.js";
@@ -77,26 +78,65 @@ export async function cleanupLegacyWorkOrders(): Promise<void> {
   await prisma.rawMaterial.deleteMany({ where: { id: { in: rmIds } } });
 }
 
-/** The same delegates on a transaction client: a cleanup inside `$transaction` must not use the module client. */
-export const legacyOn = (client: Client) => ({
-  rm: client.rawMaterial,
-  rmStock: client.rMStock,
-  movements: client.stockMovement,
-  supplierLinks: client.supplierMaterial,
-});
+// ---------------------------------------------------------------------------------------------------------------------
+// Transaction-client seed and cleanup (N8: seed and cleanup only). A fixture inside `$transaction` must not use the module client.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Seeds what the old direct-receipt writer posted for one RM line (an OLD-ROW fixture for the legacy reversal test):
+ * the GOOD balance of `period` carried into every later month, and one IN movement. Returns the movement id.
+ */
+export async function seedLegacyReceiptLedger(
+  client: Client,
+  input: { rmId: string; locationId: string; period: Date; qty: number; actor: string; reason: string },
+): Promise<number> {
+  const where = { rm_id: input.rmId, location_id: input.locationId, stock_condition: "GOOD" as const };
+  const exact = await client.rMStock.findUnique({ where: { rm_stock_period_unique: { ...where, period_month: input.period } } });
+  const prior = exact ?? await client.rMStock.findFirst({ where: { ...where, period_month: { lt: input.period } }, orderBy: { period_month: "desc" } });
+  const before = prior?.qty ?? new Prisma.Decimal(0);
+  const after = before.plus(input.qty);
+  await client.rMStock.upsert({
+    where: { rm_stock_period_unique: { ...where, period_month: input.period } },
+    create: { ...where, period_month: input.period, qty: after, qty_before: before, updated_by: input.actor },
+    update: { qty: after, qty_before: before, updated_by: input.actor },
+  });
+  await client.rMStock.updateMany({ where: { ...where, period_month: { gt: input.period } }, data: { qty: { increment: input.qty }, updated_by: input.actor } });
+  const movement = await client.stockMovement.create({
+    data: {
+      entity_type: "RM", entity_id: input.rmId, location_id: input.locationId, period_month: input.period, type: "IN",
+      stock_condition: "GOOD", qty: input.qty, qty_before: before, qty_after: after, reason: input.reason, created_by: input.actor,
+    },
+  });
+  return movement.id;
+}
+
+/** Cleanup on a transaction client: old RM balances at these Warehouses. */
+export async function removeLegacyRmStockAt(client: Client, locationIds: string[]): Promise<void> {
+  await client.rMStock.deleteMany({ where: { location_id: { in: locationIds } } });
+}
+
+/** Cleanup on a transaction client: old ledger movements by id. */
+export async function removeLegacyMovementsById(client: Client, ids: number[]): Promise<void> {
+  await client.stockMovement.deleteMany({ where: { id: { in: ids } } });
+}
+
+/** Cleanup on a transaction client: old supplier links of these suppliers, then the old RMs. */
+export async function removeLegacySupplierRows(client: Client, input: { supplierIds: number[]; rmIds: string[] }): Promise<void> {
+  await client.supplierMaterial.deleteMany({ where: { supplier_id: { in: input.supplierIds } } });
+  await client.rawMaterial.deleteMany({ where: { id: { in: input.rmIds } } });
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Seed tests (BR16, AC27: the development seed writes nothing into the legacy tables). A count only; no assertion here.
+// Seed test (BR16, AC27: the development seed writes nothing into the legacy tables, a rule still in force).
+// One total over the tables the old seed wrote; the test asserts it is 0.
 // ---------------------------------------------------------------------------------------------------------------------
-export async function countLegacyRows() {
-  const [finishGoods, rawMaterials, fgRecipes, supplierMaterials, fgStocks, rmStocks, fgIssuances] = await Promise.all([
+export async function legacyRowTotal(): Promise<number> {
+  const counts = await Promise.all([
     prisma.finishGood.count(), prisma.rawMaterial.count(), prisma.fGRecipe.count(), prisma.supplierMaterial.count(),
     prisma.fGStock.count(), prisma.rMStock.count(), prisma.fGIssuance.count(),
   ]);
-  return { finishGoods, rawMaterials, fgRecipes, supplierMaterials, fgStocks, rmStocks, fgIssuances };
+  return counts.reduce((sum, count) => sum + count, 0);
 }
-
-export const NO_LEGACY_ROWS = { finishGoods: 0, rawMaterials: 0, fgRecipes: 0, supplierMaterials: 0, fgStocks: 0, rmStocks: 0, fgIssuances: 0 };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Forecast, prodev, production, and integration tests: old FG and RM rows (S12b, BR14). A test may use them only when it
@@ -121,15 +161,10 @@ export async function createLegacyFg(key: string, options: { status?: "ACTIVE" |
   return fg;
 }
 
-/** The status of an old FG row, for a test that shows a reader left the row alone. */
-export async function legacyFgStatus(fgId: string) {
-  return (await prisma.finishGood.findUniqueOrThrow({ where: { id: fgId }, select: { status: true } })).status;
-}
-
-/** An old RM row. */
-export async function createLegacyRm(key: string) {
+/** An old RM row. `barcode` sets the barcode (a test that needs the same SKU as an item); the slug stays prefixed. */
+export async function createLegacyRm(key: string, options: { barcode?: string } = {}) {
   return prisma.rawMaterial.create({
-    data: { slug: `${SLUG_PREFIX}-rm-${key}`.toLowerCase(), barcode: `${LEGACY_PREFIX}-${key}`, name: `${LEGACY_PREFIX} RM ${key}`, is_others: false, updated_by: ACTOR },
+    data: { slug: `${SLUG_PREFIX}-rm-${key}`.toLowerCase(), barcode: options.barcode ?? `${LEGACY_PREFIX}-${key}`, name: `${LEGACY_PREFIX} RM ${key}`, is_others: false, updated_by: ACTOR },
   });
 }
 

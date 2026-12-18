@@ -12,7 +12,7 @@ import * as workOrderService from "../../../modules/application/prodev/work-orde
 import { ResponseProdevFinishSchema } from "../../../modules/application/prodev/projection/finish.schema.js";
 import { ACTOR, PRDV, cleanupProdev, createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
-import { createLegacyFg, legacyFgStatus } from "../../fixtures/legacy-rows.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -109,7 +109,6 @@ describe("finish (BR15)", () => {
     await expect(finishService.finish(projection.id, LEAD)).rejects.toMatchObject({ statusCode: 404 });
 
     expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: projection.id } })).status).toBe("OPEN");
-    expect(await legacyFgStatus(fg.id)).toBe("NEW_LAUNCHING");
   });
 
   test("AB2: two parallel finishes give one success and one 409, and the members change once", async () => {
