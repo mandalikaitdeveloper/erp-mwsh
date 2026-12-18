@@ -346,6 +346,21 @@ describe("ITEM count, add item, and correction routes (S7c2)", () => {
         expect(await logCount(people.pj, `${number}: selesai hitung`)).toBe(1);
     });
 
+    test("a CSV upload over 1 MB answers 413 before the parser runs, and an in-limit upload passes (S06)", async () => {
+        const { opname } = await itemOpname("COUNTING");
+        const send = (body: string) => {
+            const form = new FormData();
+            form.set("file", new File([body], "big.csv", { type: "text/csv" }));
+            return app.request(`${base}/${opname.slug}/counts/preview`, { method: "POST", headers: { Authorization: `Bearer ${tokens.pj}` }, body: form });
+        };
+        const header = "sku,counted_qty\r\n";
+
+        // The body limit refuses the first one before the multipart parser reads it; the second one reaches the service check.
+        expect((await send(`${header}${"a".repeat(1_300_000)}`)).status).toBe(413);
+        expect((await send(`${header}${"a".repeat(1_048_576)}`)).status).toBe(413);
+        expect((await send(`${header}UNKNOWN-SKU,1`)).status).toBe(200);
+    });
+
     test("POST corrections: no reason or a blank reason is 422 on reason, an unchanged line 422, POSTED 409, a non-PJ 403", async () => {
         const { opname, lineId } = await itemOpname("WAITING_APPROVAL");
         const url = `${base}/${opname.slug}/corrections`;
