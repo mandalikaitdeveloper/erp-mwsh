@@ -80,8 +80,10 @@ Rollout notes for the user (ASSUMPTION A4); the design does not choose the mecha
 6. Run one FG Forecast run and one RM forecast run; check the screens.
 7. The Rollout notes of the earlier slices apply too (brief → Rollout notes): S8, S7e/f/g, S3b-2, S4, S9, S10, S11.
 
-Rollback before step 5: restore the backup and deploy the `main` build. After step 5, new item rows exist; a rollback
-then loses them (the runbook states this).
+Rollback (S12c-1 review): production is never reset. The script commits fully or writes nothing. Going back to the
+`main` build before step 5 is possible only when every new migration is `main-compatible` (S12c-1 T6b); otherwise the
+runbook says forward-fix only. A backup restore is the user's disaster-recovery step, never a routine rollback. After
+step 5, new item rows exist and a return to `main` would hide them.
 
 ## 4. Release gate (S12c, BR20, BR21)
 
