@@ -805,7 +805,6 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
             heldPermissions.add("purchase:po:local:write");
             heldPermissions.add("supplier:read");
             heldPermissions.add("warehouse:read");
-            heldPermissions.add("inventory:rm:read");
             heldPermissions.add("master:charge_category:read");
             heldPermissions.add("purchase:po:local:delete");
             const draft = { ...po, status: "DRAFT" as const, po_number: null };
@@ -854,7 +853,7 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
 describe("PurchaseOrderDetail hand-offs", () => {
     const draftPo = { ...po, status: "DRAFT" as const, po_number: null };
     const grantDraft = () => {
-        for (const key of ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read", "inventory:rm:read", "master:charge_category:read"]) heldPermissions.add(key);
+        for (const key of ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read","master:charge_category:read"]) heldPermissions.add(key);
     };
 
     beforeEach(() => {
@@ -1012,7 +1011,7 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
     });
 
     test("a draft keeps at most one primary action and its status in the header", () => {
-        for (const key of ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read", "inventory:rm:read", "master:charge_category:read"]) heldPermissions.add(key);
+        for (const key of ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read","master:charge_category:read"]) heldPermissions.add(key);
         render(<PurchaseOrderDetail po={{ ...po, status: "DRAFT", po_number: null }} />, { wrapper });
         const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
         expect(within(header).getByRole("button", { name: /ajukan persetujuan/i })).toBeDefined();

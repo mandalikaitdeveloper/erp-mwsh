@@ -276,9 +276,7 @@ describe("sidebar permission filtering", () => {
         ]);
         const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead]));
         expect(groupNamed(reader, "Produksi")?.items.map((item) => item.title)).toEqual(["Resep (BOM)"]);
-        const both = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead]));
-        expect(groupNamed(both, "Produksi")?.items.map((item) => item.title)).toEqual(["Resep (BOM)"]);
-        expect(itemsOf(both, "Resep (BOM) (Lama)")).toHaveLength(0);
+        expect(itemsOf(reader, "Resep (BOM) (Lama)")).toHaveLength(0);
         const noRecipe = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
         expect(noRecipe.some((group) => group.label === "Produksi")).toBe(false);
     });

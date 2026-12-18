@@ -32,7 +32,7 @@ describe("ResponseRoleSchema", () => {
       id: ID, slug: "ic-staff", name: "IC · Staff",
       division: { id: ID, name: "IC", slug: "ic" },
       position: { id: ID, name: "Staff", slug: "staff", rank: null, is_system: false, is_cross_division: false },
-      permissions: ["inventory:fg:read"], account_count: 2,
+      permissions: ["item:fg:read"], account_count: 2,
       created_at: "2026-10-16T00:00:00.000Z", updated_at: "2026-10-16T00:00:00.000Z",
     });
     expect(parsed.created_at).toBeInstanceOf(Date);

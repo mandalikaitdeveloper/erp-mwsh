@@ -573,3 +573,10 @@ test("S7f outlet item stock keys: group, level, and read dependency (ADR 0028 D8
     expect(permissionPrerequisites(key)).toEqual(key === "outlet:item-stock:read" ? [] : ["outlet:item-stock:read"]);
   }
 });
+
+test("the registry holds only the issuance channel key under inventory: (S12b)", () => {
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("inventory:"))).toEqual(["inventory:issuance-channel:manage"]);
+  for (const removed of ["inventory:fg:read", "inventory:rm:read", "inventory:rm-issuance:read", "inventory:fg-issuance:read", "inventory:rm-issuance:write"]) {
+    expect(isValidPermissionKey(removed)).toBe(false);
+  }
+});

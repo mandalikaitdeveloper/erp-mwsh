@@ -91,7 +91,7 @@ beforeEach(() => {
     lineRows = [];
     heldPermissions.clear();
     for (const permission of [
-        "purchase:po:local:read", "purchase:po:local:write", "supplier:read", "inventory:rm:read", PERMISSIONS.master.chargeCategoryRead,
+        "purchase:po:local:read", "purchase:po:local:write", "supplier:read", PERMISSIONS.master.chargeCategoryRead,
     ]) heldPermissions.add(permission);
     Element.prototype.scrollIntoView = vi.fn();
 });

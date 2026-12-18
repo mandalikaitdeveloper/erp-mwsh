@@ -9,7 +9,7 @@ describe("ResponseAuthMeSchema (issuance-mode BR5, H06)", () => {
     role: "warehouse-staff",
     position: { name: "Staff", slug: "staff" },
     division: { name: "Warehouse", slug: "warehouse" },
-    permissions: ["inventory:rm-issuance:read"],
+    permissions: ["item:rm-issuance:read"],
     is_system: false,
     profile: { first_name: "Sari", last_name: null, photo: null },
     created_at: "2026-11-30T07:00:00.000Z",

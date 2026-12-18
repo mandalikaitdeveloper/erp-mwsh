@@ -79,7 +79,6 @@ const warehouseCatalog = [
     { key: "purchase:po:local:read", description: "Lihat PO lokal", module: "purchase" },
     { key: "purchase:po:local:write", description: "Buat PO lokal", module: "purchase" },
     { key: "supplier:read", description: "Lihat supplier", module: "supplier" },
-    { key: "inventory:rm:read", description: "Lihat RM", module: "inventory" },
     { key: "master:charge_category:read", description: "Lihat jenis biaya", module: "master" },
 ];
 // The twelve Peran Gudang keys (BR13) with their catalog names: the transfer and stock opname keys of the panel Gudang.

@@ -55,7 +55,7 @@ import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail
 import { NO_TERMS_WARNING } from "@/features/purchase/po/components/actions/submit-financials-recap";
 import { poQueries } from "@/features/purchase/po/po.queries";
 
-const WRITE_KEYS = ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read", "inventory:rm:read", "master:charge_category:read"];
+const WRITE_KEYS = ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read","master:charge_category:read"];
 
 const draft = (over: Partial<ResponsePurchaseOrderDTO> = {}, seed: Parameters<typeof buildPurchaseOrder>[0] = {}): ResponsePurchaseOrderDTO =>
     ({ ...buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1000)], ...seed }), slug: "po-a", version: 4, ...over }) as ResponsePurchaseOrderDTO;

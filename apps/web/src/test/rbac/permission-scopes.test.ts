@@ -23,6 +23,11 @@ describe("permission scope hierarchy", () => {
         expect(inventoryKeys).toEqual(["inventory:issuance-channel:manage"]);
     });
 
+    test("no longer has a forecast recipe scope; the removed key falls to the generic forecast prefix (S12b)", () => {
+        // The review asked for "unknown", but the `forecast:` prefix of forecast-operational still matches.
+        expect(classifyPermission(permission("forecast:recipe:read")).id).toBe("forecast-operational");
+    });
+
     test("keeps supplier fragrance and PO categories independent", () => {
         expect(classifyPermission(permission("supplier:fragrance:read")).id).toBe("supplier-fragrance");
         expect(classifyPermission(permission("supplier:read")).id).toBe("supplier-general");

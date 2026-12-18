@@ -6,7 +6,7 @@ const ME_ACCOUNT = {
   email: "a@b.com",
   status: "ACTIVE",
   role: "staff",
-  permissions: ["inventory:rm-issuance:read"],
+  permissions: ["item:rm-issuance:read"],
   profile: { first_name: "Mika", last_name: null, photo: null },
   created_at: "2026-11-30T00:00:00.000Z",
 };
