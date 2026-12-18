@@ -96,7 +96,7 @@ Notes:
   fixture text, not a repo file). The test bans the delegates of the frozen
   tables (data.md §5) and the relation `anchor_rm` of `purchase_approval_corrections`.
 - N8 (ARC, 2026-12-18, during T16b): a test that guards a rule still in force after S12b (old-row filters until S12d;
-  Restrict FKs from frozen tables) may seed one legacy row only through a seed-and-clean helper:
+  Restrict FKs from frozen tables) may use legacy rows only through a helper for seed, cleanup, and read-back assertions of tests that guard a rule still in force; every use marked OLD-ROW or FK-GUARD:
   `apps/api/src/test/fixtures/legacy-rows.ts` or a per-folder `legacy-rows.fixture.ts` that a worker reports. T17
   allowlists these exact paths with the comment "remove with the old-row filters in S12d; FK guards stay until the frozen
   tables are dropped". The S12d plan deletes them with the filters.
@@ -134,10 +134,10 @@ Notes:
 - Team mode: team
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-18-item-s12b.md` (black box AC24–AC27, AC32, AC33, AB4, Q23, Q24; white box BR14–BR16, BR18, BR19)
-- Contract SHA: `PENDING`
-- Fork SHA: `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (planned: be `flamboyan_s12b` / `flamboyan_s12b_test`; contract test DB `flamboyan_s12b_contract_test`; Redis 6382 indexes 4, 5)
+- Contract SHA: `24b23a7ad` (T6, the contract lock)
+- Fork SHA: `24b23a7ad` (the be and fe tracks forked here)
+- Base commit: `ada7210c5` (merge base with `staging`: the S12a merge, #1004)
+- Environment per track: be: dev DB `flamboyan_s12b` and test DB `flamboyan_s12b_test`, Redis 6382 indexes 4, 5 · fe: no database (Vitest) · contract and QA: dev DB `flamboyan_s12b_contract`, test DB `flamboyan_s12b_contract_test`, Redis 6382 index 3 (test) and index 9 (QA worker), API port 3201, web port 3202
 
 ## GitHub
 
@@ -165,6 +165,8 @@ Notes:
 | review-CODE fe | r1 | codex:gpt-6-luna high | `b3ead4479` | 8 slices | REVISE, 2 medium + 1 low accepted | `docs/reviews/2026-12-18-item-s12b-code-fe-r1.md` |
 | fix | fe r1 | claude:sonnet (Orca) | `b3ead4479` → `67f034117` | web gate; item UI | 0 | FT01 double assertion removed, commented JSX removed, fe evidence Re-review with the backend permission check |
 | review-CODE fe | r2 | codex:gpt-6-luna high | `67f034117` | delta | APPROVED, 0 open | `docs/reviews/2026-12-18-item-s12b-code-fe-r2.md` |
+| hand-off | T25 | orchestrator | merge `747297869` | – | – | fe track merged into the feature branch after fe CODE review r2 APPROVED; next ARC |
+| task | T13 | claude:sonnet (Orca) | `a5fc0564e` → `bb3a1dce0`, tests `a77d263e9` | scoped API tests; `typecheck:heap` | 0 | legacy inventory API, `/master/fg-category` and `/master/rm-category`, FG/RM queues, and env entries deleted (commit history; orchestrator reran the gate after the BE merge) |
 | task | T11 | claude:sonnet (Orca) | `050868a7b` → `c350ae63e` | warehouse and lib tests; `typecheck:heap`; arch; conventions | 0 | `lib/stock-lock.ts` (8 importers), carry job removed, LEGACY send/post/count refused (409), Q23 history readers kept with tests; orchestrator rerun 2798 pass, tc 0. To T13: delete `lib/stock-ledger.ts` with its last users, the unreachable LEGACY count code, and a bootstrap that removes stale repeatable jobs (carry, attachment purge, FG/RM sheet sync, fg/rm sheet-failure cleanup) plus a Rollout note |
 | task | T12 | claude:sonnet (Orca) | `26bb0ece4` → `6af764407` | purchase and integration tests; `typecheck:heap` | 0 | PO publish locks items only; RM-only helpers removed (item guards already exist); Q24 reversal of a legacy-ledger receipt → 409 `PURCHASE_RECEIPT_LEGACY_REVERSAL_REFUSED` (RED 2/4 → GREEN); `receipt.service.test.ts` deleted (legacy reversal only); integration id check kept; orchestrator rerun 2163 pass, 0 fail. For review: receipt still filters `po_item.rm_id` (old-row filter until S12d) |
 | decision | N8 | orchestrator (ARC) | – | worker question during T16b | – | legacy-rows helper approved with conditions; all parallel test workers told |
@@ -174,7 +176,6 @@ Notes:
 | task | T27 | claude:sonnet (Orca) | `baa0648e2` | AC32/AC33 rg checks; links; check:workflow; lessons check | 0 | 36 doc files: BR18 history banners, BR19 notes, inventory history README, Rollout notes (S12b) incl. drain list (T18 finding 3) and frozen readers incl. the role-change guard; worker ended without worker_done, orchestrator checked the commit |
 | self-review BE | T18 | claude:sonnet (Orca) | `2cdd0def6`, fixes `9f1097ec3`, `8a80d0981`, `05a853a91`, `18fa97961`, `4d4580c01`; PASS `d3503e370` | backend-security-review; gate; full API suite 11974 pass | pass | 4 low: 1, 2, 4 fixed; 3 Rollout note (T27); evidence status set to exact PASS by the orchestrator; check:security PASS (311 files) |
 | review-CODE be | r1 | codex:gpt-6-luna high | `d3503e370` | 11 slices | REVISE, 1 high + 6 medium accepted, 1 medium deferred (user follow-up group) | `docs/reviews/2026-12-18-item-s12b-code-be-r1.md` |
-| review-CODE be | r1 | codex:gpt-6-luna high | `d3503e370` | 11 slices | REVISE: 1 high + 6 medium accepted, 1 medium deferred (user) | `docs/reviews/2026-12-18-item-s12b-code-be-r1.md` |
 | task | fix r1 | claude:sonnet (Orca) | `1597035e1`, `266e702a6`, `37957b256`, `259b33332` | API gate; full suite | 0 | helper limited to seed and cleanup; same-SKU legacy RM restored; 413 CSV test; opname replay 403 after key removal; AB16 replay half; each guard proven by a temporary mutation; full suite 11976 pass |
 | review-CODE be | r2 | codex:gpt-6-luna high | `259b33332` | delta | APPROVED | `docs/reviews/2026-12-18-item-s12b-code-be-r2.md` |
 | hand-off | T19 | orchestrator | merge | – | – | be merged into the feature branch; next ARC (T26) |
@@ -183,5 +184,5 @@ Notes:
 | task | T26 fix r1 | claude:sonnet (Orca) | `207377954` | shared gate 2996; web gate 6239; test:ui 5321; security script test 33 | 0 | all r1 findings fixed; heredoc append against the Edit rule noted |
 | review-CODE contract | r2 | agy:gemini high | `207377954` | delta | APPROVED | `docs/reviews/2026-12-18-item-s12b-code-contract-r2.md` |
 | hand-off | T28 | orchestrator | – | – | – | records (T27) and contract (T26) done; next QA |
-| task | T29, T30 | claude:sonnet (Orca) | `25c178c6d` → `793c697d7` | API black box BB1–BB12; docs checks; arch and migration tests | 0 | BB1–BB12 PASS; WB1–WB9 PASS; Q1 low (forecast README row) fixed `a253ca504` |
+| task | T29, T30 | claude:sonnet (Orca) | `25c178c6d` → `793c697d7` | API black box BB1–BB12; docs checks; arch and migration tests | 0 | BB1–BB12 PASS; WB1–WB10 PASS; Q1 low (forecast README row) fixed `a253ca504` |
 | task | T23 (browser) | claude:haiku subagent (Orca browser, split pane) | `a253ca504` | BB13–BB15 live on ports 3201/3202, dev DB `flamboyan_s12b_contract` | 0 | 10/10 PASS; orchestrator checked screenshots; servers were killed by the dispatch release once and restarted with nohup; servers stopped after the run |

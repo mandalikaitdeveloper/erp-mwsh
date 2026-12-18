@@ -2,7 +2,7 @@
 
 # Item S12 — data
 
-Status: S12a implemented (QA pending; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12b–S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA pending ([plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c and S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 S12 adds no table and no endpoint. It moves rows from the legacy tables to the item tables (S12a), freezes the legacy
 tables (S12b), and drops the old keys (S12d).
@@ -123,7 +123,7 @@ resolves only the supplier lead time (`LEAD_TIME`); the user fixes the others in
 
 These tables keep their rows and their Prisma models after S12b. No source file names them outside the allowlist of README BR14: `apps/api/prisma/`, the S12a script and gate
 tool, the test setup and migration tests, the three history readers of Q23, the integration stock document id
-check, the warehouse role-change guard (`warehouse.service.ts`), and the legacy-rows test helper (`src/test/fixtures/legacy-rows.ts`, seed and cleanup only). The frozen-table arch test holds the list.
+check, the warehouse role-change guard (`warehouse.service.ts`), and the legacy-rows test helper (`src/test/fixtures/legacy-rows.ts`: seed, cleanup, and read-back assertions of tests that guard a rule still in force; every use marked OLD-ROW or FK-GUARD). The frozen-table arch test holds the list.
 
 `finish_goods`, `raw_materials`, `finish_good_categories`, `raw_mat_categories`, `fg_stocks`, `rm_stocks`,
 `stock_movements`, `stock_condition_documents`, `stock_document_attachments` (legacy attachments; items use
