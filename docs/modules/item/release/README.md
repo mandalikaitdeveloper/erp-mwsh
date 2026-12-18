@@ -125,7 +125,7 @@ Out of scope:
 | BR11 | On every table of ADR 0029, the script sets `item_id` and `item_type` from the old key by the map of BR1 and BR2 and clears the old key in the same row (CHECK `*_owner_check`: one owner per row, ADR 0029 item 3). The report file keeps the map of every old id to its item. Exception: lines of legacy transfer and opname documents (`stock_domain` = LEGACY) stay as they are, frozen history with their old keys. | User Q2, Q21, Q22; ADR 0029 items 3, 7 | script | draft |
 | BR12 | The script refuses to start when any item-world table holds a row, or when a legacy transfer, opname, or condition document is not closed. | User Q9, Q10 | script | draft |
 | BR13 | The script runs in one database transaction: a failure writes nothing. It prints record counts and control totals (quantity sums) per stage for the source and the target. | User Q10; ERPNext validate the migration | script | draft |
-| BR14 | S12b removes every reader and writer of the legacy tables from the API, web, `@erp/shared`, queues, scripts, and tests. An arch test refuses any new reference to a legacy table or delegate. The legacy tables stay in the database, frozen. | User Q3; brief S12 items 3, 7, 8, 9 | arch test | draft |
+| BR14 | S12b removes every reader and writer of the legacy tables from the API, web, `@erp/shared`, queues, scripts, and tests. An arch test refuses any new reference to a legacy table or delegate. The legacy tables stay in the database, frozen. Allowed readers: the S12a scripts, test setup and migration tests, the three history readers of Q23, and the integration stock document id check (no reuse of a pre-cutover movement id). | User Q3; brief S12 items 3, 7, 8, 9 | arch test | draft |
 | BR15 | Each role that holds a legacy key holds the matching item key of the ADR 0031 Key map after release 1; then the legacy keys are removed. No key outside the map is added. | User Q12; ADR 0031 | migrations | draft |
 | BR16 | The development seed loads the same seed data into items, item stock, item issuance, production recipes, and item suppliers, not into the legacy tables. | User Q14 | seed | draft |
 | BR17 | S12d drops the old key columns (except on `stock_transfer_items` and `stock_opname_items`, whose LEGACY lines keep them, Q21), the CHECKs that name them, `raw_materials.paired_fg_id`, the pair triggers and function, and `finish_goods.count_fg_stock_in_rm_planning`. It runs only after release 1 is stable and the user signs off in writing. The migration aborts when any ADR 0029 row still has `item_id` NULL. | User Q6, Q15; brief S12 items 3, 5 | migration | draft |
@@ -262,6 +262,14 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - Q22 (S12a build, T12 report): 22 CHECKs `*_owner_check` hold `num_nonnulls(<old key>, item_id) = 1`, so a row
   cannot keep its old key next to `item_id`. → A: Swap the keys in the same row; the report JSON keeps the map of old
   ids to items; the frozen legacy tables keep the SKU link (user). Applied: BR11, AC18.
+- Q23 (S12b plan, 2026-12-18): History screens of legacy transfer and opname documents show item names from the frozen
+  tables. → A: Keep the names; the three history readers (`warehouse/stock-opname/stock-opname.shared.ts`,
+  `warehouse/stock-opname/plan/plan.service.ts`, `warehouse/transfer/internal/transfer.shared.ts`) stay on the arch test
+  allowlist (user). Applied: BR14.
+- Q24 (S12b plan): Reverse of a PO receipt posted before the cutover (its stock was in `rm_stocks`)? → A: Refused with a
+  clear message; corrections use an item stock adjustment (user).
+- Q25 (S12b plan): `apps/api/scripts/benchmark/` and `scripts/repair-forecast-percentage-data.ts`? → A: Delete both; a
+  benchmark on items is a deferred follow-up (user).
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to

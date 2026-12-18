@@ -126,8 +126,12 @@ S12a script, and the gate tool names them. The frozen-table arch test holds the 
 `stock_movements`, `stock_condition_documents`, `stock_document_attachments` (legacy attachments; items use
 `item_stock_document_attachments`), `fg_issuances`,
 `rm_issuances`, `fg_recipes`, `fg_recipe_items`, `supplier_materials`, `fg_sheet_sync_failures`,
-`raw_material_sheet_sync_failures`, `rm_anchor_group_items`, `purchase_approval_corrections`, `qc_handover_items`,
-`forecast_config_histories` (legacy rows).
+`raw_material_sheet_sync_failures`, `rm_anchor_group_items`, `qc_handover_items`.
+
+Correction 2026-12-18 (S12b plan; ASSUMPTION A3 was wrong for two tables): `forecast_config_histories` and
+`purchase_approval_corrections` stay live tables, because item code writes them (`forecast/settings/settings.service.ts`,
+`item/item-forecast.service.ts`, `purchase/po/approval/approval.service.ts`). Only the column
+`purchase_approval_corrections.anchor_rm_id` is legacy; new rows leave it empty, and the arch test refuses its relation.
 
 The models stay in `schema.prisma`, so `prisma migrate dev` never generates a DROP for them. A later job drops them
 (user Q3).
