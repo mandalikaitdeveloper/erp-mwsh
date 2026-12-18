@@ -22,7 +22,7 @@ import {
     type ConcreteForecastModel,
 } from "../../../lib/planning/forecast.engine.js";
 import { ITEM_PLANNING_ACTOR, itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // RM engine on items (S3b-2, docs/modules/forecast/rm-items BR22–BR27, AC27–AC31). Every row of the suite carries one prefix.
 const PREFIX = "S3B2E-";

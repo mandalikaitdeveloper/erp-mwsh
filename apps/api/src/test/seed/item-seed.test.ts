@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { resetDatabase } from "../setup.js";
-import { NO_LEGACY_ROWS, countLegacyRows } from "./legacy-rows.fixture.js";
+import { NO_LEGACY_ROWS, countLegacyRows } from "../fixtures/legacy-rows.js";
 import { runSeed } from "./run-seed.js";
 
 import fgFixture from "../../../prisma/seed-data/fg.json" with { type: "json" };

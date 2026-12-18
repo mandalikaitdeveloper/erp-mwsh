@@ -3,7 +3,7 @@ import pg from "pg";
 import { ResponseProductionRecipeListSchema } from "@erp/shared/production/recipe/recipe.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
-import { createLegacyFg } from "../legacy-rows.fixture.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 import {
     PREFIX,
     RECIPE_URL,

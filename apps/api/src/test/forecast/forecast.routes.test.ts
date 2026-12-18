@@ -18,7 +18,7 @@ import { z } from "zod";
 import { parse } from "csv-parse/sync";
 import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
 import { TOKO_120, useOutletSales } from "./forecast.outlet-sales.fixture.js";
-import { cleanupLegacyRows, createLegacyFg } from "../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyFg } from "../fixtures/legacy-rows.js";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY, getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import { redisClient } from "../../config/redis.js";
 import { run as runForecast } from "../../modules/application/forecast/forecast.service.js";

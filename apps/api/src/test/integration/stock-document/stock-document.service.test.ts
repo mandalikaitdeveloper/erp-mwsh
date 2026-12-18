@@ -9,7 +9,7 @@ import {
 } from "./stock-document.fixture.js";
 import { RequestIntegrationStockDocumentSchema } from "../../../modules/integration/stock-document/stock-document.schema.js";
 import { holdLock, waitForLockWaiters, waitUntil, lockWaiters } from "../../fixtures/race.js";
-import { createLegacyStockMovement, removeLegacyStockMovements } from "../../production/legacy-rows.fixture.js";
+import { createLegacyStockMovement, removeLegacyStockMovements } from "../../fixtures/legacy-rows.js";
 
 // POST /stock-documents on the item stock ledger (S11 BR10–BR15). Every test starts from GOOD 20 of FG1–FG4 at both outlets (seedStock).
 // The cases of BR13 (sign per kind, occurred_at window, outlet check) stay from plan 2; the cases that depended on the old month ledger

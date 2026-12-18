@@ -14,7 +14,7 @@ import {
     upsertSafetyPercentageRm,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 import { ConflictError, NotFoundError } from "../../../lib/errors.js";
 
 // S3b-2 T11 (BR3, BR22, BR25): the manual update, the safety ratio, the safety percentage, the reset by item, and the bulk

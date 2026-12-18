@@ -15,7 +15,7 @@ import {
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
 // BE-SEC-04, BR11: while FG Forecast is active, an Others RM outside every BOM-eligible recipe is not in Forecast RM.

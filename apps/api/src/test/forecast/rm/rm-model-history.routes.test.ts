@@ -10,7 +10,7 @@ import {
 } from "@erp/shared/forecast/rm/rm-model-history.schema";
 import type { Prisma } from "@prisma/client";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // GET /forecast/rm/:item_id/model-history on items (S3b-1 T11, BR3, BR19; model-switch-margin BR10, D-3; AC16, AC23 data; AB3, AB4).
 

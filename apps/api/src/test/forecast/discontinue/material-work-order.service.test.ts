@@ -9,7 +9,7 @@ import {
   PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemOpenPo, createItemRm, createItemWorkOrder, createSupplier,
   lockWaiters, setItemAnchor, setItemForecastStatus, setItemRecipe, waitUntil,
 } from "./discontinue.fixtures.js";
-import { createLegacyFg, createLegacyRecipe, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg, createLegacyRecipe, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);

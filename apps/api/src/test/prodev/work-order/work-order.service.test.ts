@@ -9,7 +9,7 @@ import {
 } from "../../../modules/application/prodev/work-order/work-order.schema.js";
 import { ACTOR, PRDV, cleanupProdev, createFgItem, createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
-import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {

@@ -16,7 +16,7 @@ import {
   itemSku, pinSalesHistoryMonths, setItemRecipe,
 } from "../prodev.fixtures.js";
 import { LAUNCH as SEED_LAUNCH, createProdevWorkOrder } from "../prodev.seed.js";
-import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {

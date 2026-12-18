@@ -1,6 +1,6 @@
 import type { ForecastRole } from "@prisma/client";
 import prisma from "../../config/prisma.js";
-import { cleanupLegacyRows } from "../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows } from "../fixtures/legacy-rows.js";
 
 // Every Prodev fixture carries "PRDV" in its code, slug, or name key so cleanup stays scoped to these tests.
 export const PRDV = "PRDV";
@@ -14,7 +14,7 @@ const ITEM_CATEGORY_SLUG = "prdv-item-cat";
 const ITEM_UNIT_SLUG = "prdv-item-unit";
 
 export async function cleanupProdev(): Promise<void> {
-  // Old rows (legacy-rows.fixture.ts) restrict their Work Orders and anchors: they go first.
+  // Old rows (fixtures/legacy-rows.ts) restrict their Work Orders and anchors: they go first.
   await cleanupLegacyRows();
   // S3b-1: item Work Orders (General, no Projection) restrict their item (L290); they go before it.
   await prisma.rMWorkOrderChange.deleteMany({ where: { item: { sku: { contains: PRDV } } } });

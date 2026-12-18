@@ -6,7 +6,7 @@ import { getForecastRm, getForecastRmDetail } from "../../../modules/application
 import { fetchProdevSupplyMap, prodevSupplySql } from "../../../modules/application/forecast/rm/internal/rm-open-po.shared.js";
 import { ACTOR, cleanupProdev, createGroup, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 
 // S9a BR13 (replaces rm-items BR9, 0 until S9): the General supply of an item = stock + Open PO − the Prodev reservation of

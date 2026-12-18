@@ -6,7 +6,7 @@ import {
     resolveItemPlanningGroups,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.item-scope.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // Item scope of RM Recommendation (S3b-1 T9, docs/modules/forecast/rm-items BR1, BR10, BR11, BR17).
 // Real Postgres; no app import. The need source is the item BOM projection (T8).

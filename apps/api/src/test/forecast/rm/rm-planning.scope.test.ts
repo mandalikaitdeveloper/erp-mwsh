@@ -3,7 +3,7 @@ import { QueryForecastRmSchema, type QueryForecastRmDTO } from "@erp/shared/fore
 import prisma from "../../../config/prisma.js";
 import { getForecastRm } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 
 // The item scope of the Recommendation list (S3b-1 T10, BR1, BR3, BR10, BR11, BR16). Real Postgres.
 // Removed with the RM key (L234): `fetchRmPlanningScope` (SQL base CTE, demand order, anchor TESTER order), `fetchPlanningGroupMap`

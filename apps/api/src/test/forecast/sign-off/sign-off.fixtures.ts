@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { loadUnitContent } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { unitsOfWorkOrders } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { itemPlanningFixture } from "../rm/fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows } from "../../fixtures/legacy-rows.js";
 
 // Fixtures of the WO signature tests. Every row carries the "WOSG-" barcode prefix or the "@wosg.test" email
 // suffix, so cleanup stays scoped. The period is far from the periods of other test files, because a

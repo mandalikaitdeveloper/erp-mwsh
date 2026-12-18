@@ -7,7 +7,7 @@ import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../sign-off/sign-off.route-helpers.js";
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 
 // Item Work Order routes (S3b-1 T11, docs/modules/forecast/rm-items api.md): AC17, AC24, AC25, AC17b, AB2, AB3.
 // The success path of approve and the 409 cases of approve and correction need a DIAJUKAN unit; they belong to T12, which

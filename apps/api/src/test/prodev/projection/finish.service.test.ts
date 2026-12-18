@@ -12,7 +12,7 @@ import * as workOrderService from "../../../modules/application/prodev/work-orde
 import { ResponseProdevFinishSchema } from "../../../modules/application/prodev/projection/finish.schema.js";
 import { ACTOR, PRDV, cleanupProdev, createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
-import { createLegacyFg, legacyFgStatus } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg, legacyFgStatus } from "../../fixtures/legacy-rows.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {

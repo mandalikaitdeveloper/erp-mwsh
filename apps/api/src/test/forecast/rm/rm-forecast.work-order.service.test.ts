@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 import {
     listWorkOrders,
     resetWorkOrder,
@@ -18,7 +18,7 @@ const ACTOR = "rm-work-order-race@test.local";
 const WO_ACTOR = "rm-work-order-coverage@test.local";
 const WO_PREFIX = "PO-WO-";
 // The Purchase item of the coverage test still names an old RM (purchase_order_items.rm_id), kept for its FK until S4.
-// The old RM row of the old-row tests below (legacy-rows.fixture.ts); the tests set it before they use it.
+// The old RM row of the old-row tests below (fixtures/legacy-rows.ts); the tests set it before they use it.
 let OLD_RM_ID = "";
 
 let ITEM_ID = "";

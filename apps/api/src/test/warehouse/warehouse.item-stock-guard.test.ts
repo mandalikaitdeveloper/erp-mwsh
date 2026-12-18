@@ -10,7 +10,7 @@ import type { WarehouseScope } from "../../modules/application/warehouse/warehou
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { demoteQcWarehouse } from "../fixtures/qc-warehouse.js";
-import { cleanupLegacyFgStock, seedLegacyFgStock } from "./legacy-rows.fixture.js";
+import { cleanupLegacyFgStock, seedLegacyFgStock } from "../fixtures/legacy-rows.js";
 
 // BR18 and BR48 (warehouse.item-stock-guard): the role lock of a Warehouse with item stock, and the Clean Trash
 // that keeps a Warehouse with item stock history (flow.md → Clean Trash of Warehouses). Real Postgres, route and service.

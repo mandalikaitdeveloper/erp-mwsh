@@ -7,7 +7,7 @@ import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/syste
 import {
     actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture,
 } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../legacy-rows.fixture.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S12b: the steps before the send (prepare, request-send, the send approval) run on ITEM documents of the item RM and FG.
 // The old FG/RM posting paths are gone: send and every later step answer 409 for a LEGACY document (the last describe).

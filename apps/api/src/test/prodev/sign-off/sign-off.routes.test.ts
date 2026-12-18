@@ -9,7 +9,7 @@ import {
 } from "../../forecast/sign-off/sign-off.route-helpers.js";
 import { ACTOR, PRDV, cleanupProdev, createRmItem } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
-import { createLegacyFg } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import prisma from "../../config/prisma.js";
-import { cleanupLegacyRows, createLegacyFg } from "../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyFg } from "../fixtures/legacy-rows.js";
 
 // Every fixture row carries this prefix: groups in `name`, FG items in `sku`, channels in `code`.
 export const FG_FIXTURE_PREFIX = "itfg";

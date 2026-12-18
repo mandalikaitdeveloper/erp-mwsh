@@ -14,7 +14,7 @@ import {
 import { z } from "zod";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // RM Recommendation routes on items (S3b-1 T10, docs/modules/forecast/rm-items api.md). The read routes, the report routes, the
 // permission matrix of every route, and the 404 cases run here. The write behavior (Work Order, note, override, visibility,

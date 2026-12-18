@@ -1,5 +1,5 @@
 import app from "../../../app.js";
-import { cleanupLegacyRows } from "../legacy-rows.fixture.js";
+import { cleanupLegacyRows } from "../../fixtures/legacy-rows.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createItem } from "../../../modules/application/item/item.service.js";
@@ -245,7 +245,7 @@ export async function seedPreferredSupplier(
 }
 
 export async function cleanup(): Promise<void> {
-    // Old rows of legacy-rows.fixture.ts (the forecast rows of an old FG restrict it).
+    // Old rows of fixtures/legacy-rows.ts (the forecast rows of an old FG restrict it).
     await cleanupLegacyRows();
     // Issuance rows and the supplier rows go before the items they point to (Restrict FKs).
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });

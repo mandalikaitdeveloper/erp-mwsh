@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { loadItemPlanningSource, needOfMonth } from "../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // The need source of the item planning (S3b-1 T10, BR4, BR5). The projection rules are tested in `recipe/recipe-bom.item.test.ts`;
 // this file covers the planning wrapper. Removed with the RM key (L234): `loadRmPlanningSource` tests (anchor groups, paired stock,

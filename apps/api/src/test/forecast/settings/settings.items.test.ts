@@ -16,7 +16,7 @@ import {
 } from "../../../modules/application/forecast/settings/settings.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { itemForecastFixture } from "../fixtures/item-forecast.fixture.js";
-import { cleanupLegacyRows, createLegacyFg } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyFg } from "../../fixtures/legacy-rows.js";
 import {
     QueryForecastItemOptionSchema,
     ResponseForecastItemOptionSchema,
@@ -57,7 +57,7 @@ async function cleanup(): Promise<void> {
         where: { item: { sku: { startsWith: PREFIX } } },
         data: { forecast_group_id: null, forecast_role: null },
     });
-    // The old FG rows (legacy-rows.fixture.ts) hold their param row in the group: they go before the group.
+    // The old FG rows (fixtures/legacy-rows.ts) hold their param row in the group: they go before the group.
     await cleanupLegacyRows();
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
     await fixture.cleanup();

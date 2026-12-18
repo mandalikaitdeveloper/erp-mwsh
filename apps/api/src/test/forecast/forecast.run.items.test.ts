@@ -4,7 +4,7 @@ import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import { loadItemSalesHistory, runForecast } from "../../modules/application/forecast/internal/forecast.run.shared.js";
 import { ITEM_FORECAST_ACTOR, itemForecastFixture, type FgItemInput } from "./fixtures/item-forecast.fixture.js";
-import { cleanupLegacyRows, createLegacyFg } from "../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyFg } from "../fixtures/legacy-rows.js";
 
 // S8 run on FG items (docs/modules/forecast/fg-items README BR1, BR2, BR5, BR8; AC1, AC2, AC11).
 const fixture = itemForecastFixture({ prefix: "FCRI-" });

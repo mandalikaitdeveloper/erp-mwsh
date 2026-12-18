@@ -5,7 +5,7 @@ import * as projectionService from "../../../modules/application/prodev/projecti
 import { ResponseProdevForecastSchema, ResponseProdevRunSchema } from "../../../modules/application/prodev/forecast/forecast.schema.js";
 import { runForecastEngine, type ForecastModelKey } from "../../../lib/planning/forecast.engine.js";
 import { normalizeEngineForecast } from "../../../lib/planning/forecast.formula.utils.js";
-import { createLegacyFg } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 import { ACTOR, PRDV, addItemIssuance, cleanupProdev, createChannel, createFgItem, createGroup, createRmItem, itemSku, pinForecastSetting } from "../prodev.fixtures.js";
 
 let restoreSetting: () => Promise<void>;

@@ -3,7 +3,7 @@ import prisma from "../../config/prisma.js";
 import * as optionsService from "../../modules/application/prodev/options/options.service.js";
 import * as projectionService from "../../modules/application/prodev/projection/projection.service.js";
 import { ACTOR, cleanupProdev, createFgItem, createGroup, createRmItem, itemSku, pinSalesHistoryMonths } from "./prodev.fixtures.js";
-import { createLegacyFg } from "../production/legacy-rows.fixture.js";
+import { createLegacyFg } from "../fixtures/legacy-rows.js";
 
 // S9a BR1, ADR 0029: a forecast parameter row keys an old FG (`fg_id`) or an item (`item_id`). Prodev reads item rows only.
 // A group that holds both kinds shows its item members only, and a group with an old FG row is never adopted.

@@ -6,7 +6,7 @@ import { goodReservationOf } from "../../../modules/application/warehouse/stock/
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, seedLegacyCatalog } from "../legacy-rows.fixture.js";
+import { cleanupLegacyTransferCatalog, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S7c1 item transfer lifecycle (docs/modules/warehouse/transfer/flow.md → S7c1: Reservation lifecycle; item-stock README
 // BR11, BR52, BR54). Submit, cancel, prepare, request-send, send, receipt, return, and loss of an ITEM document.

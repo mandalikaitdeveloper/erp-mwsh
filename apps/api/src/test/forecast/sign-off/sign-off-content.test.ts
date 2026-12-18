@@ -10,7 +10,7 @@ import {
 } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
-import { createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
+import { createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
   ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createExcludedItem, createItemRm, deleteRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,

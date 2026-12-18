@@ -6,7 +6,7 @@ import {
   ACTOR, EXCLUDED_SKU, PERIOD, cleanupDiscontinue, createItemConversion, createItemFg, createItemOpenPo, createItemRm, createPrismaCallCounter,
   createRate, createSupplier, lockWaiters, setItemAnchor, setItemPreferredPrice, setItemRecipe, setItemStock, waitUntil,
 } from "./discontinue.fixtures.js";
-import { createLegacyFg, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);

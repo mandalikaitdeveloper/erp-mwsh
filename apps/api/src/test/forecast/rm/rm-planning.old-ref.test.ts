@@ -6,7 +6,7 @@ import {
     deleteCorrectionWithClient,
     saveCorrectionWithClient,
 } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 
 // S12b (Q22, BR14): after the S12a script every old row has an item_id, so a Work Order or sign-off ref that still carries
@@ -24,7 +24,7 @@ async function cleanup(): Promise<void> {
 beforeEach(cleanup);
 afterEach(cleanup);
 
-// Guards the S12b refusal of an old RM owner (BR14, Q22): every test seeds an old RM row through legacy-rows.fixture.ts.
+// Guards the S12b refusal of an old RM owner (BR14, Q22): every test seeds an old RM row through fixtures/legacy-rows.ts.ts.
 const createRm = () => createLegacyRm(`orf-${next()}`);
 
 const PERIOD = { month: 1, year: 2027 };

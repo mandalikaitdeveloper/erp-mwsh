@@ -5,7 +5,7 @@ import {
   ACTOR, EXCLUDED_SKU, PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemRm, createItemWorkOrder,
   setItemAnchor, setItemRecipe,
 } from "./discontinue.fixtures.js";
-import { createLegacyFg, createLegacyRecipe, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg, createLegacyRecipe, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);

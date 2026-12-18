@@ -4,7 +4,7 @@ import * as planServiceModule from "../../../modules/application/warehouse/stock
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameListItemSchema, ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
-import { cleanupLegacyFgRows, seedLegacyFgRows } from "../legacy-rows.fixture.js";
+import { cleanupLegacyFgRows, seedLegacyFgRows } from "../../fixtures/legacy-rows.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, systemActor, trackResultRows, type Person } from "./fixtures.js";
 
 // These tests check the rows, the summary, and the detail fields. The system actor only adds `next_steps` to them;

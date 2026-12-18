@@ -8,7 +8,7 @@ import {
     getForecastRmOpenPo,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyFg, createLegacyRecipe, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyFg, createLegacyRecipe, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 
 // Item reads of RM Recommendation (S3b-1 T10, docs/modules/forecast/rm-items BR1, BR3, BR4–BR9, BR17, BR18, BR19).
 // Real Postgres; the reader is called without the app. The legacy RM-keyed reads (Open PO batches, PO gaps, anchor
@@ -35,7 +35,7 @@ async function cleanupAll(): Promise<void> {
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: "rmrd-po-" } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: "rmrd-po-" } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: "RMRDS" } } });
-    // The old rows (legacy-rows.fixture.ts) go after the PO that points at them.
+    // The old rows (fixtures/legacy-rows.ts) go after the PO that points at them.
     await cleanupLegacyRows();
     await fixture.cleanup();
 }

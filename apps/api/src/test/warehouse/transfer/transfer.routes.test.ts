@@ -9,7 +9,7 @@ import { ResponseStockTransferListSchema, ResponseStockTransferPrintDataSchema, 
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { TRF_PREFIX, actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../legacy-rows.fixture.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 import { PERM, cleanupOpnames, cleanupRbacFixtures, createPerson, postItemOpname, type Person } from "../stock-opname/fixtures.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 

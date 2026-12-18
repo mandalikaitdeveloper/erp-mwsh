@@ -4,7 +4,7 @@ import * as noteService from "../../../../modules/application/forecast/rm/note/n
 import { readItemNotes } from "../../../../modules/application/forecast/rm/internal/rm-note.read.shared.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { itemPlanningFixture } from "../fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../../fixtures/legacy-rows.js";
 import {
     ResponseRmNoteHistoryListSchema,
     ResponseRmNoteSaveSchema,

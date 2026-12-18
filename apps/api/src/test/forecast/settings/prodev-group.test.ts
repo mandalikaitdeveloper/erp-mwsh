@@ -4,7 +4,7 @@ import * as settingsService from "../../../modules/application/forecast/settings
 import * as finishService from "../../../modules/application/prodev/projection/finish.service.js";
 import { ACTOR, PRDV, cleanupProdev, createFgItem, createGroup, createRmItem, itemSku, pinSalesHistoryMonths } from "../../prodev/prodev.fixtures.js";
 import { seedProjection } from "../../prodev/prodev.seed.js";
-import { createLegacyFg } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 
 // S9a T12, BR14, AC28: the Forecast Settings guard reads the item members of an OPEN Projection, and the delete of a
 // group that any Projection uses stays refused, an old Projection (members with `fg_id` only) included.

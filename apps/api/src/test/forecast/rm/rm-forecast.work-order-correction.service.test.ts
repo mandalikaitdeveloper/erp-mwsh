@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { deleteCorrectionWithClient, saveCorrectionWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import type { RequestRmWorkOrderCorrectionDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 import { listHistory } from "../../../modules/application/forecast/rm/history/history.service.js";
 
 const PREFIX = "RMWC-";

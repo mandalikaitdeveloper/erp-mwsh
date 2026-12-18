@@ -4,7 +4,7 @@ import * as countService from "../../../modules/application/warehouse/stock-opna
 import * as decisionService from "../../../modules/application/warehouse/stock-opname/decision/decision.service.js";
 import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
-import { cleanupLegacyOpnameCatalog, seedLegacyOpnameCatalog } from "../legacy-rows.fixture.js";
+import { cleanupLegacyOpnameCatalog, seedLegacyOpnameCatalog } from "../../fixtures/legacy-rows.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, type Person } from "./fixtures.js";
 
 // S12b, Q23: a LEGACY opname stays readable as history. Its lines keep the item names of the old FG and RM master rows.

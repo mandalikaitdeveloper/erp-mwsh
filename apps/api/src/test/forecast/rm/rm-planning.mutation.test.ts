@@ -11,7 +11,7 @@ import {
 } from "../../../modules/application/forecast/rm/internal/rm-planning.mutation.shared.js";
 import { finalizeForecastRmPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // Planning writes on items (S3b-1 T11, docs/modules/forecast/rm-items BR1, BR3, BR16, BR25, AB2). The anchor-lock cases left
 // with the anchor feature (BR12).

@@ -16,7 +16,7 @@ import {
   ACTOR, PRDV, addItemIssuance, bulkFgItems, cleanupProdev, createChannel, createFgItem, createGroup, createRmItem, currentPeriod,
   itemSku, pinSalesHistoryMonths, setItemRecipe, shiftPeriod,
 } from "../prodev.fixtures.js";
-import { createLegacyFg } from "../../production/legacy-rows.fixture.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {

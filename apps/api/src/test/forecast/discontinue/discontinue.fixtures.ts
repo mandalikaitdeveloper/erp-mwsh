@@ -2,7 +2,7 @@ import { Prisma, type ItemStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { createItem } from "../../../modules/application/item/item.service.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
-import { cleanupLegacyRows } from "../../production/legacy-rows.fixture.js";
+import { cleanupLegacyRows } from "../../fixtures/legacy-rows.js";
 
 // Fixtures of the forecast/discontinue tests. Every row carries the FDISC prefix, so cleanup stays scoped.
 export const PREFIX = "FDISC";

@@ -6,7 +6,7 @@ import { goodReservationOf } from "../../../modules/application/warehouse/stock/
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../legacy-rows.fixture.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S7c1 reservation reduction (docs/modules/warehouse/transfer/api.md → S7c1: POST /:slug/reservation-reductions;
 // item-stock README BR54, AC108, AC109). It lowers `reserved_qty` of ITEM lines before Send, with a reason.

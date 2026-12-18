@@ -10,7 +10,7 @@ import {
 } from "../../../modules/application/prodev/recommendation/recommendation.schema.js";
 import { ACTOR, PRDV, cleanupProdev, createFgItem, createItemUnitConversion, createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
-import { createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
+import { createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {

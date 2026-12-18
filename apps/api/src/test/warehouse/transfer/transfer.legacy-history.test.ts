@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { actorOf, cleanupTransferFixtures, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog, type LegacyCatalog } from "../legacy-rows.fixture.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog, type LegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S12b, Q23: a LEGACY transfer stays readable as history and shows the names of its old FG and RM lines.
 const MAKER = actorOf("bbbbbbbb-0000-0000-0000-000000000011", "legacy-history@test.local");

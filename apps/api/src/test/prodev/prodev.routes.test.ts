@@ -31,7 +31,7 @@ import { encryptAccess } from "../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../setup.js";
 import { ACTOR, PRDV, cleanupProdev, createFgItem, createGroup, createRmItem, itemSku, pinSalesHistoryMonths, setItemRecipe } from "./prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "./prodev.seed.js";
-import { createLegacyFg } from "../production/legacy-rows.fixture.js";
+import { createLegacyFg } from "../fixtures/legacy-rows.js";
 
 const BASE = "/api/app/prodev";
 const EMAILS = { read: "prodev.read@test.local", manage: "prodev.manage@test.local", finish: "prodev.finish@test.local", none: "prodev.none@test.local" };

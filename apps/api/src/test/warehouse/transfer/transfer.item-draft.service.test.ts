@@ -5,7 +5,7 @@ import * as warehouseService from "../../../modules/application/warehouse/wareho
 import { transfers as transferService } from "../../fixtures/transfer-api.js";
 import { RequestStockTransferSchema, ResponseStockTransferItemOptionSchema, ResponseStockTransferSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { MAKER, OTHER, actorOf, cleanupTransferFixtures, itemBalance, newTransferItem, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../legacy-rows.fixture.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S7c1 item transfer drafts (docs/modules/warehouse/transfer/flow.md → S7c1: item transfer delta; item-stock README
 // BR12, BR50, BR56). A draft holds item lines and reserves its GOOD quantity at the source (Dipesan, BR50).

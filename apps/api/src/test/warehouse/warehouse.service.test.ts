@@ -15,7 +15,7 @@ import { cleanupReceiptFixtures } from "../purchase/receipt/receipt.fixtures.js"
 import { cleanupTracking } from "../purchase/tracking/tracking.fixture.js";
 import { cleanupShipping } from "../purchase/tracking/tracking.shipping.fixture.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
-import { cleanupLegacyRmStock, seedLegacyRmStock } from "./legacy-rows.fixture.js";
+import { cleanupLegacyRmStock, seedLegacyRmStock } from "../fixtures/legacy-rows.js";
 
 const ACTOR = "wh.test@test.local";
 
