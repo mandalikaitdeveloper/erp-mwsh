@@ -2,9 +2,9 @@ import { describe, expect, test } from "vitest";
 import { isRmIssuanceKey, permissionDiff, pinRmIssuanceKeys, replacePermissionSelection, togglePermissionScope } from "@/features/rbac/role/permission-selection";
 
 describe("RM Issuance keys while the scope is hidden (BR4)", () => {
-    test("isRmIssuanceKey matches only the inventory:rm-issuance: and item:rm-issuance: prefixes", () => {
-        expect(isRmIssuanceKey("inventory:rm-issuance:write")).toBe(true);
-        expect(isRmIssuanceKey("inventory:rm-issuance:lock")).toBe(true);
+    test("isRmIssuanceKey matches only the item:rm-issuance: prefix (the inventory prefix is removed in S12b)", () => {
+        expect(isRmIssuanceKey("inventory:rm-issuance:write")).toBe(false);
+        expect(isRmIssuanceKey("inventory:rm-issuance:lock")).toBe(false);
         expect(isRmIssuanceKey("item:rm-issuance:write")).toBe(true);
         expect(isRmIssuanceKey("item:rm-issuance:import")).toBe(true);
         expect(isRmIssuanceKey("item:fg-issuance:read")).toBe(false);
@@ -16,22 +16,22 @@ describe("RM Issuance keys while the scope is hidden (BR4)", () => {
     });
 
     test("pinRmIssuanceKeys keeps the loaded RM Issuance keys and drops every other RM Issuance key", () => {
-        const loaded = new Set(["a", "inventory:rm-issuance:read", "inventory:rm-issuance:write"]);
-        const selected = new Set(["a", "b", "inventory:rm-issuance:read", "inventory:rm-issuance:lock"]);
-        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["a", "b", "inventory:rm-issuance:read", "inventory:rm-issuance:write"]);
+        const loaded = new Set(["a", "item:rm-issuance:read", "item:rm-issuance:write"]);
+        const selected = new Set(["a", "b", "item:rm-issuance:read", "item:rm-issuance:lock"]);
+        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["a", "b", "item:rm-issuance:read", "item:rm-issuance:write"]);
     });
 
-    test("pinRmIssuanceKeys keeps the loaded keys of both prefixes and drops the submitted keys of both (BR6)", () => {
-        const loaded = new Set(["a", "inventory:rm-issuance:write", "item:rm-issuance:read"]);
-        const selected = new Set(["b", "inventory:rm-issuance:lock", "item:rm-issuance:write"]);
-        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["b", "inventory:rm-issuance:write", "item:rm-issuance:read"]);
+    test("pinRmIssuanceKeys keeps the loaded keys and drops the submitted keys of the item prefix (BR6)", () => {
+        const loaded = new Set(["a", "item:rm-issuance:read"]);
+        const selected = new Set(["b", "item:rm-issuance:write"]);
+        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["b", "item:rm-issuance:read"]);
     });
 
     test("pinRmIssuanceKeys takes no non-RM key from the loaded set and does not change its inputs", () => {
-        const loaded = new Set(["a", "inventory:rm-issuance:read"]);
+        const loaded = new Set(["a", "item:rm-issuance:read"]);
         const selected = new Set(["b"]);
-        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["b", "inventory:rm-issuance:read"]);
-        expect([...loaded].sort()).toEqual(["a", "inventory:rm-issuance:read"]);
+        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["b", "item:rm-issuance:read"]);
+        expect([...loaded].sort()).toEqual(["a", "item:rm-issuance:read"]);
         expect([...selected]).toEqual(["b"]);
     });
 });
@@ -94,13 +94,13 @@ describe("automatic prerequisites", () => {
     test("selecting a PO write key adds its read key and the draft bundle and reports them (AC4)", () => {
         const result = selectWithPrerequisites(new Set(), "purchase:po:local:write");
         expect(result.selected.has("purchase:po:local:write")).toBe(true);
-        expect(result.added.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "purchase:po:local:read", "supplier:read"]);
+        expect(result.added.sort()).toEqual(["master:charge_category:read", "purchase:po:local:read", "supplier:read"]);
         expect(result.added).not.toContain("warehouse:read");
     });
 
     test("already selected prerequisites are not reported again", () => {
-        const result = selectWithPrerequisites(new Set(["inventory:rm:read", "supplier:read"]), "purchase:po:local:write");
-        expect(result.added).not.toContain("inventory:rm:read");
+        const result = selectWithPrerequisites(new Set(["master:charge_category:read", "supplier:read"]), "purchase:po:local:write");
+        expect(result.added).not.toContain("master:charge_category:read");
         expect(result.added).not.toContain("supplier:read");
     });
 
@@ -223,7 +223,7 @@ describe("bulk prerequisites (code review §B r1 F1)", () => {
         const before = new Set(["warehouse:read"]);
         const next = new Set(["warehouse:read", "purchase:po:local:read", "purchase:po:local:write"]);
         const result = withPrerequisites(before, next);
-        expect(result.added.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "supplier:read"]);
+        expect(result.added.sort()).toEqual(["master:charge_category:read", "supplier:read"]);
         expect(result.selected.has("supplier:read")).toBe(true);
     });
 

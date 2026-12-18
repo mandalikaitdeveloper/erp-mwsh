@@ -41,12 +41,6 @@ describe("DashboardPage KPI gating", () => {
         expect(screen.getAllByText("Anda tidak punya akses")).toHaveLength(1);
     });
 
-    it("ignores the legacy inventory read permissions", () => {
-        state.perms = new Set([PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead]);
-        render(<DashboardPage />);
-        expect(state.useQuery.mock.calls.map(([options]) => options.enabled)).toEqual([false, false]);
-    });
-
     it("reads the item FG and RM lists with take 1", () => {
         state.perms = new Set([PERMISSIONS.item.fgRead, PERMISSIONS.item.rmRead]);
         render(<DashboardPage />);

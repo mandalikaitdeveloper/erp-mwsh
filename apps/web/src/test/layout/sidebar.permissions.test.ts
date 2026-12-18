@@ -262,11 +262,9 @@ describe("sidebar permission filtering", () => {
         expect(forecast.some((group) => group.label === "PPIC")).toBe(true);
         expect(forecast.some((group) => group.label === "Inventory")).toBe(false);
         expect(itemsOf(forecast, "Forecast RM")).toHaveLength(0);
-        for (const perms of [[], [PERMISSIONS.inventory.fgRead], [PERMISSIONS.inventory.rmRead]]) { // legacy keys grant no menu after S12b
-            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms));
-            expect(groups.some((group) => group.label === "Inventory" || group.label === "PPIC")).toBe(false);
-            expect(groups.every((group) => group.items.length > 0)).toBe(true);
-        }
+        const none = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([]));
+        expect(none.some((group) => group.label === "Inventory" || group.label === "PPIC")).toBe(false);
+        expect(none.every((group) => group.items.length > 0)).toBe(true);
     });
 
     it("places the group Produksi after PPIC with Resep (BOM) only for production:recipe:read (BR25, AC40)", () => {
@@ -278,7 +276,7 @@ describe("sidebar permission filtering", () => {
         ]);
         const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead]));
         expect(groupNamed(reader, "Produksi")?.items.map((item) => item.title)).toEqual(["Resep (BOM)"]);
-        const both = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead, PERMISSIONS.forecastRecipe.read]));
+        const both = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead]));
         expect(groupNamed(both, "Produksi")?.items.map((item) => item.title)).toEqual(["Resep (BOM)"]);
         expect(itemsOf(both, "Resep (BOM) (Lama)")).toHaveLength(0);
         const noRecipe = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
@@ -336,22 +334,6 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Raw Material")).toBe(false);
         expect(titles.has("Gudang")).toBe(false);
         expect(titles.has("Manajemen User")).toBe(false);
-    });
-
-    it("keeps the legacy inventory master and stock keys from opening any menu (S12b, BR14)", () => {
-        for (const key of [
-            PERMISSIONS.inventory.fgRead,
-            PERMISSIONS.inventory.rmRead,
-            PERMISSIONS.inventory.fgStockRead,
-            PERMISSIONS.inventory.rmStockRead,
-            PERMISSIONS.inventory.fgStockWrite,
-            PERMISSIONS.inventory.fgIssuanceRead,
-            PERMISSIONS.inventory.rmIssuanceRead,
-        ]) {
-            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([key]));
-            expect(labelsOf(groups), key).toEqual([undefined, "Data master"]);
-            expect([...titlesOf(groups)].sort(), key).toEqual(["Dashboard", "Kurs Valuta"]);
-        }
     });
 
     it("shows Satuan UOM in Data master for a holder of master:unit:read alone", () => {
@@ -692,7 +674,7 @@ describe("sidebar permission filtering", () => {
     it("hides Issuance without FG read, RM read, or channel manage", () => {
         const groups = filterSidebarGroups(
             SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.inventory.fgIssuanceImport]),
+            canFrom([PERMISSIONS.item.fgIssuanceImport]),
         );
 
         expect(itemsOf(groups, "Issuance")).toHaveLength(0);

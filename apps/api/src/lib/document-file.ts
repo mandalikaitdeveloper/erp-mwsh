@@ -1,7 +1,7 @@
 import {
     DOCUMENT_ATTACHMENT_MAX_BYTES,
     DOCUMENT_ATTACHMENT_MIME_TYPES,
-} from "@erp/shared/inventory/document-attachment/document-attachment.schema";
+} from "@erp/shared/warehouse/stock/document-attachment.schema";
 import { BadRequestError, PayloadTooLargeError } from "./errors.js";
 
 // Neutral document file checks (contract §10): 50 MiB, PDF/JPEG/PNG/WebP, magic bytes must match the MIME.

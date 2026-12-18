@@ -25,7 +25,7 @@ let protectedTargetId: string;
 beforeAll(async () => {
     actorRole = await createRoleFixture(PREFIX, "actor", { permissions: ["system:account:assign", "supplier:read"] });
     plainRole = await createRoleFixture(PREFIX, "plain", { permissions: ["supplier:read"] });
-    richRole = await createRoleFixture(PREFIX, "rich", { permissions: ["supplier:read", "inventory:fg:read"] });
+    richRole = await createRoleFixture(PREFIX, "rich", { permissions: ["supplier:read", "item:fg:read"] });
     systemRole = await createRoleFixture(PREFIX, "system", { isSystem: true });
     hiddenRole = await createRoleFixture(PREFIX, "hidden", { hiddenDivision: true });
     actorId = await createAccountFixture(PREFIX, "actor", actorRole.roleId);
@@ -105,7 +105,7 @@ describe("assertRoleAssignable", () => {
 
     test("403 with the missing key when the Role holds a key the actor lacks", async () => {
         await expect(assign({ actorId, targetAccountId: targetId, roleId: richRole.roleId, via: "rbac" })).rejects.toThrow(
-            /inventory:fg:read/,
+            /item:fg:read/,
         );
         await expect(assign({ actorId, targetAccountId: null, roleId: richRole.roleId, via: "user" })).rejects.toThrow(ForbiddenError);
     });
@@ -143,10 +143,10 @@ describe("assertPermissionsDelegable", () => {
     });
 
     test("403 with the key list when the actor lacks a key", async () => {
-        await expect(delegate(actorId, ["supplier:read", "inventory:fg:read"])).rejects.toThrow(/inventory:fg:read/);
+        await expect(delegate(actorId, ["supplier:read", "item:fg:read"])).rejects.toThrow(/item:fg:read/);
     });
 
     test("a system actor (from the DB) may add any key", async () => {
-        await expect(delegate(TEST_SUPERADMIN_ID, ["inventory:fg:read", "user:create"])).resolves.toBeUndefined();
+        await expect(delegate(TEST_SUPERADMIN_ID, ["item:fg:read", "user:create"])).resolves.toBeUndefined();
     });
 });

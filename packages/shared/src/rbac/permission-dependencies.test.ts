@@ -29,7 +29,7 @@ describe("permission dependencies", () => {
 
     test("a non-read key needs the read key of its own scope", () => {
         expect(permissionPrerequisites(PERMISSIONS.warehouse.delete)).toContain(PERMISSIONS.warehouse.read);
-        expect(permissionPrerequisites(PERMISSIONS.inventory.fgStockReverseReject)).toContain(PERMISSIONS.inventory.fgStockRead);
+        expect(permissionPrerequisites(PERMISSIONS.item.fgDelete)).toContain(PERMISSIONS.item.fgRead);
         expect(permissionPrerequisites(PERMISSIONS.warehouse.read)).toEqual([]);
     });
 

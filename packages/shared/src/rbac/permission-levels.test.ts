@@ -27,7 +27,7 @@ describe("permission levels", () => {
         expect(defaultPermissionLevel("forecast:rm:workorder-write")).toBe("manage");
         expect(defaultPermissionLevel("master:exchange_rate:refresh")).toBe("manage");
         expect(defaultPermissionLevel("purchase:po:local:approve")).toBe("full");
-        expect(defaultPermissionLevel("inventory:fg-stock:reverse-reject")).toBe("full");
+        expect(defaultPermissionLevel("warehouse:item-stock:fg:reverse-reject")).toBe("full");
     });
 
     test("production:recipe:read is view and production:recipe:write is manage (BR12)", () => {
@@ -125,15 +125,15 @@ describe("warehouse item stock key levels (A3)", () => {
         }
     });
 
-    test("each item stock level equals the level of its old inventory key", () => {
-        const pairs: Array<[string, string]> = [
-            ["warehouse:item-stock:fg:read", "inventory:fg-stock:read"],
-            ["warehouse:item-stock:fg:write", "inventory:fg-stock:write"],
-            ["warehouse:item-stock:fg:reject", "inventory:fg-stock:reject"],
-            ["warehouse:item-stock:fg:reverse-reject", "inventory:fg-stock:reverse-reject"],
-            ["warehouse:item-stock:rm:read", "inventory:rm-stock:read"],
-            ["warehouse:item-stock:rm:write", "inventory:rm-stock:write"],
+    test("each item stock key keeps the level of its removed inventory key (ADR 0031 Key map)", () => {
+        const levels: Array<[string, "view" | "manage" | "full"]> = [
+            ["warehouse:item-stock:fg:read", "view"],
+            ["warehouse:item-stock:fg:write", "manage"],
+            ["warehouse:item-stock:fg:reject", "full"],
+            ["warehouse:item-stock:fg:reverse-reject", "full"],
+            ["warehouse:item-stock:rm:read", "view"],
+            ["warehouse:item-stock:rm:write", "manage"],
         ];
-        for (const [next, old] of pairs) expect(permissionLevel(next)).toBe(permissionLevel(old));
+        for (const [key, level] of levels) expect(permissionLevel(key)).toBe(level);
     });
 });

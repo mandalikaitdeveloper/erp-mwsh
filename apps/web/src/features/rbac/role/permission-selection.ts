@@ -22,13 +22,13 @@ export function permissionDiff(initial: ReadonlySet<string>, selected: ReadonlyS
     };
 }
 
-const RM_ISSUANCE_KEY_PREFIXES = ["inventory:rm-issuance:", "item:rm-issuance:"] as const;
+const RM_ISSUANCE_KEY_PREFIX = "item:rm-issuance:";
 
 /**
- * BR4, BR6 (issuance mode): the keys of the scopes "Inventory — RM Issuance" and "Item — RM Issuance".
- * The editor hides both scopes while FG Forecast is active.
+ * BR4, BR6 (issuance mode): the keys of the scope "Item — RM Issuance".
+ * The editor hides the scope while FG Forecast is active.
  */
-export const isRmIssuanceKey = (key: string): boolean => RM_ISSUANCE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
+export const isRmIssuanceKey = (key: string): boolean => key.startsWith(RM_ISSUANCE_KEY_PREFIX);
 
 /**
  * BR4, BR6: the RM Issuance keys of `selected` become exactly the RM Issuance keys of `loaded` (the saved Role keys).

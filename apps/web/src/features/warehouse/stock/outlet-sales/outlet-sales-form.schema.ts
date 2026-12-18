@@ -4,7 +4,7 @@ import {
     type RequestCancelItemStockSalesImportDTO,
     type RequestPreviewItemStockSalesImportDTO,
 } from "@erp/shared/warehouse/stock/outlet-sales/outlet-sales.schema";
-import { StockBusinessDateSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { StockBusinessDateSchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import { OUTLET_SALES_DATE_AFTER_TODAY } from "./outlet-sales-wizard";
 
 /** The business date of today in Asia/Jakarta, `YYYY-MM-DD`: the upper limit of "Tanggal Penjualan" (BR88). */

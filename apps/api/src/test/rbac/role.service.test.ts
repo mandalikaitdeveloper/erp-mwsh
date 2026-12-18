@@ -132,14 +132,14 @@ describe("updateRolePermissions", () => {
     });
 
     test("a non-system actor may add held keys and remove any key, but not add a key it lacks", async () => {
-        const role = await createRoleFixture(PREFIX, "perm-deleg", { permissions: ["inventory:fg:read"] });
-        expect((await updateRolePermissions(role.roleId, ["inventory:fg:read", "supplier:read"], actorId)).permissions).toEqual([
-            "inventory:fg:read",
+        const role = await createRoleFixture(PREFIX, "perm-deleg", { permissions: ["item:fg:read"] });
+        expect((await updateRolePermissions(role.roleId, ["item:fg:read", "supplier:read"], actorId)).permissions).toEqual([
+            "item:fg:read",
             "supplier:read",
         ]);
         expect((await updateRolePermissions(role.roleId, ["supplier:read"], actorId)).permissions).toEqual(["supplier:read"]);
-        await expect(updateRolePermissions(role.roleId, ["supplier:read", "inventory:fg:read"], actorId)).rejects.toThrow(
-            /inventory:fg:read/,
+        await expect(updateRolePermissions(role.roleId, ["supplier:read", "item:fg:read"], actorId)).rejects.toThrow(
+            /item:fg:read/,
         );
         expect((await prisma.role.findUniqueOrThrow({ where: { id: role.roleId } })).permissions).toEqual(["supplier:read"]);
     });
@@ -324,11 +324,11 @@ describe("deleteRole", () => {
 });
 
 // BR4 (server part) and plan N5: while FG Forecast is active, RM Issuance is off. The save keeps the stored
-// `inventory:rm-issuance:*` keys and ignores submitted ones. While FG Forecast is inactive, the submitted set is saved.
+// `item:rm-issuance:*` keys and ignores submitted ones. While FG Forecast is inactive, the submitted set is saved.
 describe("updateRolePermissions and RM Issuance keys (BR4)", () => {
-    const RM_READ = "inventory:rm-issuance:read";
-    const RM_WRITE = "inventory:rm-issuance:write";
-    const RM_LOCK = "inventory:rm-issuance:lock";
+    const RM_READ = "item:rm-issuance:read";
+    const RM_WRITE = "item:rm-issuance:write";
+    const RM_LOCK = "item:rm-issuance:lock";
 
     const storedKeys = async (roleId: string): Promise<string[]> =>
         (await prisma.role.findUniqueOrThrow({ where: { id: roleId }, select: { permissions: true } })).permissions.sort();
@@ -401,14 +401,12 @@ describe("updateRolePermissions and RM Issuance keys (BR4)", () => {
     });
 });
 
-// BR6 (server part), AC17, AB3, plan N4: the `item:rm-issuance:*` keys follow the same rule as the `inventory:rm-issuance:*`
-// keys. While FG Forecast is active, the save keeps the stored keys of each prefix and drops the submitted ones.
+// BR6 (server part), AC17, AB3, plan N4: the `item:rm-issuance:*` keys follow the same rule as in BR4 (the inventory
+// prefix is removed in S12b). While FG Forecast is active, the save keeps the stored keys and drops the submitted ones.
 describe("updateRolePermissions and item RM Issuance keys (BR6)", () => {
     const ITEM_READ = "item:rm-issuance:read";
     const ITEM_WRITE = "item:rm-issuance:write";
     const ITEM_LOCK = "item:rm-issuance:lock";
-    const INV_READ = "inventory:rm-issuance:read";
-    const INV_WRITE = "inventory:rm-issuance:write";
 
     const storedKeys = async (roleId: string): Promise<string[]> =>
         (await prisma.role.findUniqueOrThrow({ where: { id: roleId }, select: { permissions: true } })).permissions.sort();
@@ -445,14 +443,6 @@ describe("updateRolePermissions and item RM Issuance keys (BR6)", () => {
         await updateRolePermissions(role.roleId, ["supplier:read", ITEM_WRITE], TEST_SUPERADMIN_ID);
 
         expect(await storedKeys(role.roleId)).toEqual([ITEM_LOCK, ITEM_READ, "supplier:read"]);
-    });
-
-    test("while FG Forecast is active, both prefixes keep their stored keys in one save", async () => {
-        const role = await createRoleFixture(PREFIX, "item-both", { permissions: [ITEM_READ, INV_READ] });
-
-        await updateRolePermissions(role.roleId, ["supplier:read", ITEM_WRITE, INV_WRITE], TEST_SUPERADMIN_ID);
-
-        expect(await storedKeys(role.roleId)).toEqual([INV_READ, ITEM_READ, "supplier:read"]);
     });
 
     test("while FG Forecast is inactive, the save replaces the item:rm-issuance:* keys with the submitted set", async () => {

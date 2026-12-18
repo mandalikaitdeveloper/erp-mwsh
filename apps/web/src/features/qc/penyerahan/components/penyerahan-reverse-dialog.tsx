@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSetAtom } from "jotai";
 import { RotateCcw } from "lucide-react";
-import { StockReasonSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { StockReasonSchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import type { ResponseQCPenyerahanDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";

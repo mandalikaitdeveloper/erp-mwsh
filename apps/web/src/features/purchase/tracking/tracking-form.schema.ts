@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { StockBusinessDateSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { StockBusinessDateSchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import {
     PurchaseTrackingQuantitySchema,
     RequestPurchaseTrackingProductionBaseSchema,

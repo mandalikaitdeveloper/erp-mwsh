@@ -194,7 +194,6 @@ describe("Purchase PO detail — action visibility by permission", () => {
             PERMISSIONS.purchase.localWrite,
             PERMISSIONS.supplier.read,
             PERMISSIONS.warehouse.read,
-            PERMISSIONS.inventory.rmRead,
             PERMISSIONS.master.chargeCategoryRead,
         ]) heldPermissions.add(permission);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });

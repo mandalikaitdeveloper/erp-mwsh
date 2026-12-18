@@ -2,8 +2,7 @@ import { z } from "zod";
 import { SupplierCurrency, SupplierSource } from "../enums.js";
 import { UnitPriceSchema } from "../lib/unit-price.js";
 
-// The supplier row of an item link (RM material link, item purchase data). Moved from
-// inventory/rm/rm.schema.ts (item purchase data plan N2); that file re-exports these names.
+// The supplier row of an item link (item purchase data).
 
 // An inline supplier: created with the row when `supplier_slug` is not sent (BR7).
 export const SupplierRefSchema = z.object({

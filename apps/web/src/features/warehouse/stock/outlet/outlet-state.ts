@@ -2,7 +2,7 @@ import { z } from "zod";
 import { withListWindow } from "@erp/shared/lib/boundary";
 import { PeriodMonthSchema } from "@erp/shared/lib/period-month";
 import { ItemStockSalesImportStatusEnumSchema, StockTransferOutletDirectionEnumSchema } from "@erp/shared/enums";
-import { StockBusinessDateSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { StockBusinessDateSchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import {
     QueryItemStockOutletCardSchema,
     QueryItemStockOutletSchema,

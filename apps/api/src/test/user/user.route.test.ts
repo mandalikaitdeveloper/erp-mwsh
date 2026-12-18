@@ -29,7 +29,7 @@ beforeAll(async () => {
   noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local" });
 
   regular = await createRoleFixture(PREFIX, "finance", { permissions: ["supplier:read"] });
-  rich = await createRoleFixture(PREFIX, "rich", { permissions: ["supplier:read", "inventory:fg:read"] });
+  rich = await createRoleFixture(PREFIX, "rich", { permissions: ["supplier:read", "item:fg:read"] });
   hidden = await createRoleFixture(PREFIX, "hidden", { hiddenDivision: true });
   system = await createRoleFixture(PREFIX, "system", { isSystem: true });
   const actorRole = await createRoleFixture(PREFIX, "actor", { permissions: ["user:read", "user:create", "user:update", "supplier:read"] });
@@ -110,7 +110,7 @@ describe("POST /api/app/users", () => {
   test("403 delegation, 403 system Role (also for a system actor), 409 hidden Division", async () => {
     const denied = await post(actorToken, newUser(rich.roleId));
     expect(denied.status).toBe(403);
-    expect(((await denied.json()) as { message: string }).message).toContain("inventory:fg:read");
+    expect(((await denied.json()) as { message: string }).message).toContain("item:fg:read");
     expect((await post(superToken, newUser(system.roleId))).status).toBe(403);
     const hiddenRes = await post(superToken, newUser(hidden.roleId));
     expect(hiddenRes.status).toBe(409);

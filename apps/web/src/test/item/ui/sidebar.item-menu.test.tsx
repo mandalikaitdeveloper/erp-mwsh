@@ -51,8 +51,8 @@ describe("AC18 sidebar item menus (BR13)", () => {
         expect(screen.queryByRole("link", { name: "Finish Goods" })).toBeNull();
     });
 
-    it("AC25: shows Finish Goods and no old (Lama) menu for item:fg-issuance:read, even with the legacy key", () => {
-        state.permissions = [PERMISSIONS.item.fgIssuanceRead, PERMISSIONS.inventory.fgIssuanceRead];
+    it("AC25: shows Finish Goods and no old (Lama) menu for item:fg-issuance:read", () => {
+        state.permissions = [PERMISSIONS.item.fgIssuanceRead];
         state.location = { pathname: "/item/issuance/fg", search: {} };
         render(<SidebarNav />);
         expect(screen.getByRole("link", { name: "Finish Goods" }).getAttribute("href")).toBe("/item/issuance/fg");

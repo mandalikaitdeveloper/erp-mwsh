@@ -17,11 +17,10 @@ describe("permission scope hierarchy", () => {
         expect(scopes[0]?.items).toHaveLength(8);
     });
 
-    test("keeps the issuance channel key in its own scope and drops the legacy inventory scopes (S12b)", () => {
+    test("keeps the issuance channel key in its own scope and the registry holds no other inventory key (S12b)", () => {
         expect(classifyPermission(permission("inventory:issuance-channel:manage")).id).toBe("inventory-issuance-channel");
-        for (const key of ["inventory:rm-stock:read", "inventory:rm-forecast:read", "inventory:rm:read", "inventory:fg:read"]) {
-            expect(classifyPermission(permission(key)).id, key).toBe("unknown");
-        }
+        const inventoryKeys = getAllPermissions().map((entry) => entry.key).filter((key) => key.startsWith("inventory:"));
+        expect(inventoryKeys).toEqual(["inventory:issuance-channel:manage"]);
     });
 
     test("keeps supplier fragrance and PO categories independent", () => {
@@ -203,9 +202,7 @@ describe("permission scope hierarchy", () => {
 
     test("covers the static registry without falling back to unknown", () => {
         // sso: and drp: keys come from data with an app (BR19, BR30); until T9 removes them from the registry, leave them out here.
-        // The legacy inventory keys have no scope after S12b (BR15); until T26 removes them from the registry, leave them out too.
-        const legacyInventory = (key: string) => key.startsWith("inventory:") && !key.startsWith("inventory:issuance-channel:");
-        const registry = getAllPermissions().filter((item) => !item.key.startsWith("sso:") && !item.key.startsWith("drp:") && !legacyInventory(item.key));
+        const registry = getAllPermissions().filter((item) => !item.key.startsWith("sso:") && !item.key.startsWith("drp:"));
         const scopes = getPermissionScopes(registry);
         expect(scopes.flatMap((scope) => scope.items)).toHaveLength(registry.length);
         expect(scopes.some((scope) => scope.id === "unknown")).toBe(false);

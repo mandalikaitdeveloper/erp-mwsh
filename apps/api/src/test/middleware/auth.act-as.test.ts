@@ -322,7 +322,7 @@ describe("GET /api/auth/me with an act-as token", () => {
         await grantBudi();
         const { token } = await startAs("budi", "sari"); // the token claims perms ["supplier:read"] and is_system true
         const role = await prisma.role.findFirstOrThrow({ where: { slug: `${P}-gudang-staff` }, select: { id: true, permissions: true } });
-        await prisma.role.update({ where: { id: role.id }, data: { permissions: ["qc:incoming:read", "inventory:fg:read"] } });
+        await prisma.role.update({ where: { id: role.id }, data: { permissions: ["qc:incoming:read", "item:fg:read"] } });
         try {
             const res = await me(token);
 
@@ -330,7 +330,7 @@ describe("GET /api/auth/me with an act-as token", () => {
             const { account } = ((await res.json()) as MeBody).data;
             expect(account.id).toBe(acc("sari"));
             expect(account.email).toBe(email("sari"));
-            expect([...account.permissions].sort()).toEqual(["inventory:fg:read", "qc:incoming:read"]);
+            expect([...account.permissions].sort()).toEqual(["item:fg:read", "qc:incoming:read"]);
             expect(account.is_system).toBe(false);
         } finally {
             await prisma.role.update({ where: { id: role.id }, data: { permissions: role.permissions } });

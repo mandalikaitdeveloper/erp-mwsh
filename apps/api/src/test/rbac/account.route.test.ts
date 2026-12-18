@@ -31,7 +31,7 @@ beforeAll(async () => {
     actorId = await createAccountFixture(PREFIX, "actor", actorRole.roleId);
     startRole = await createRoleFixture(PREFIX, "start");
     plainRole = await createRoleFixture(PREFIX, "plain", { permissions: ["supplier:read"] });
-    richRole = await createRoleFixture(PREFIX, "rich", { permissions: ["supplier:read", "inventory:fg:read"] });
+    richRole = await createRoleFixture(PREFIX, "rich", { permissions: ["supplier:read", "item:fg:read"] });
     systemRole = await createRoleFixture(PREFIX, "system", { isSystem: true });
     hiddenRole = await createRoleFixture(PREFIX, "hidden", { hiddenDivision: true });
 
@@ -129,7 +129,7 @@ describe("PATCH /api/app/rbac/accounts/:id/role", () => {
         const id = await target(startRole.roleId);
         const res = await assign(assignToken, id, { role_id: richRole.roleId });
         expect(res.status).toBe(403);
-        expect(((await res.json()) as { message: string }).message).toContain("inventory:fg:read");
+        expect(((await res.json()) as { message: string }).message).toContain("item:fg:read");
         expect((await assign(superToken, id, { role_id: richRole.roleId })).status).toBe(200);
     });
 
@@ -162,7 +162,7 @@ describe("PATCH /api/app/rbac/accounts/:id/role", () => {
         let pending: Promise<Response> | undefined;
         await prisma.$transaction(async (tx) => {
             await takeLock(tx, RBAC_GRANT);
-            await tx.role.update({ where: { id: grantRole.roleId }, data: { permissions: ["supplier:read", "inventory:fg:read"] } });
+            await tx.role.update({ where: { id: grantRole.roleId }, data: { permissions: ["supplier:read", "item:fg:read"] } });
             pending = Promise.resolve(assign(assignToken, id, { role_id: grantRole.roleId }));
             await Bun.sleep(300);
         });

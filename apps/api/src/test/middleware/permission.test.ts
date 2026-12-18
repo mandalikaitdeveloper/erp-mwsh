@@ -14,7 +14,7 @@ import type { RequestUser } from "../../types/index.js";
  * isolation from the auth stack.
  */
 
-function appWith(user: RequestUser | undefined, key: PermissionKey = "inventory:fg:read") {
+function appWith(user: RequestUser | undefined, key: PermissionKey = "item:fg:read") {
     const app = new Hono<{ Variables: { user: RequestUser } }>();
     app.onError(errorHandler);
     app.use("*", async (c, next) => {
@@ -46,12 +46,12 @@ const baseUser: RequestUser = {
 
 describe("requirePerm", () => {
     test("403 when user lacks the permission", async () => {
-        const res = await appWith({ ...baseUser, perms: ["inventory:rm:read"] }).request("/guarded");
+        const res = await appWith({ ...baseUser, perms: ["item:rm:read"] }).request("/guarded");
         expect(res.status).toBe(403);
     });
 
     test("200 when user holds the permission", async () => {
-        const res = await appWith({ ...baseUser, perms: ["inventory:fg:read"] }).request("/guarded");
+        const res = await appWith({ ...baseUser, perms: ["item:fg:read"] }).request("/guarded");
         expect(res.status).toBe(200);
     });
 
@@ -128,12 +128,12 @@ describe("requirePerm with the scoped option", () => {
 });
 
 describe("requireAnyPerm", () => {
-    const keyA: PermissionKey = "inventory:fg-issuance:read";
+    const keyA: PermissionKey = "item:fg-issuance:read";
     const keyB: PermissionKey = "inventory:issuance-channel:manage";
     const keys: PermissionKey[] = [keyA, keyB];
 
     test("403 when user holds neither key", async () => {
-        const res = await appWithAny({ ...baseUser, perms: ["inventory:rm:read"] }, ...keys).request("/guarded");
+        const res = await appWithAny({ ...baseUser, perms: ["item:rm:read"] }, ...keys).request("/guarded");
         expect(res.status).toBe(403);
     });
 

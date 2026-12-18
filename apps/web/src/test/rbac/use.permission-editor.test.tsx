@@ -123,7 +123,7 @@ describe("usePermissionEditor", () => {
 });
 
 describe("usePermissionEditor levels and prerequisites (#111)", () => {
-    const keys = ["warehouse:read", "warehouse:create", "warehouse:delete", "purchase:po:local:read", "purchase:po:local:write", "supplier:read", "inventory:rm:read", "master:charge_category:read"];
+    const keys = ["warehouse:read", "warehouse:create", "warehouse:delete", "purchase:po:local:read", "purchase:po:local:write", "supplier:read", "master:charge_category:read"];
     beforeEach(() => {
         catalogMock.mockReset().mockResolvedValue(keys.map((key) => ({ key, description: key, module: key.split(":")[0] })));
         detailMock.mockReset().mockResolvedValue(makeRole("r1", ["warehouse:read"]));
@@ -145,7 +145,7 @@ describe("usePermissionEditor levels and prerequisites (#111)", () => {
         const result = await ready();
         act(() => result.current.toggleKey("purchase:po:local:write"));
         expect(result.current.selected.has("purchase:po:local:read")).toBe(true);
-        expect(result.current.autoAdded.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "purchase:po:local:read", "supplier:read"]);
+        expect(result.current.autoAdded.sort()).toEqual(["master:charge_category:read", "purchase:po:local:read", "supplier:read"]);
     });
 
     test("toggleKey on a needed key asks to confirm, then clears the dependents", async () => {
@@ -173,10 +173,10 @@ describe("usePermissionEditor levels and prerequisites (#111)", () => {
         const result = await ready();
         act(() => result.current.setScopeLevel(["purchase:po:local:read", "purchase:po:local:write"], "manage"));
         expect(result.current.selected.has("supplier:read")).toBe(true);
-        expect(result.current.autoAdded.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "supplier:read"]);
+        expect(result.current.autoAdded.sort()).toEqual(["master:charge_category:read", "supplier:read"]);
         act(() => result.current.setScopeLevel(["purchase:po:local:read", "purchase:po:local:write"], "none"));
         act(() => result.current.toggleScope(["purchase:po:local:read", "purchase:po:local:write"]));
-        expect(result.current.selected.has("inventory:rm:read")).toBe(true);
+        expect(result.current.selected.has("master:charge_category:read")).toBe(true);
     });
 
     test("a key without dependents clears at once", async () => {
@@ -368,7 +368,7 @@ describe("usePermissionEditor warehouse access (BR16-BR18, AC32-AC36)", () => {
     });
 
     test("selecting a PO write key keeps Tidak ada akses and adds no Warehouse key (AC24 revised, BR17)", async () => {
-        catalog.push("purchase:po:local:write", "purchase:po:local:read", "supplier:read", "inventory:rm:read", "master:charge_category:read");
+        catalog.push("purchase:po:local:write", "purchase:po:local:read", "supplier:read", "master:charge_category:read");
         const result = await ready(["a"]);
         act(() => result.current.toggleKey("purchase:po:local:write"));
         expect(result.current.warehouseChoice.scope).toBe("none");
@@ -377,7 +377,7 @@ describe("usePermissionEditor warehouse access (BR16-BR18, AC32-AC36)", () => {
     });
 
     describe("a change that removes warehouse:read while a PO write key is selected (AC24 revised, rbac AC5 removed)", () => {
-        const PO = ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "inventory:rm:read", "master:charge_category:read"];
+        const PO = ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "master:charge_category:read"];
         const openWithPo = async () => {
             catalog.push(...PO.filter((key) => !catalog.includes(key)));
             return ready(["a", "warehouse:read", ...PO]);
@@ -530,9 +530,9 @@ describe("usePermissionEditor with satellite app items (sso-multi-app T14)", () 
     });
 });
 
-// BR4 for the Inventory prefix, BR6 (AC16) for the Item prefix: the same behavior per prefix.
-describe.each(["inventory", "item"])("usePermissionEditor RM Issuance scope hidden, %s:rm-issuance: (BR4, BR6, AC13, AC16, AC30)", (module) => {
-    const FG_READ = "inventory:fg-issuance:read";
+// BR4, BR6 (AC16): the Item prefix is the only RM Issuance prefix after S12b removed the inventory keys.
+describe.each(["item"])("usePermissionEditor RM Issuance scope hidden, %s:rm-issuance: (BR4, BR6, AC13, AC16, AC30)", (module) => {
+    const FG_READ = "item:fg-issuance:read";
     const RM_READ = `${module}:rm-issuance:read`;
     const RM_WRITE = `${module}:rm-issuance:write`;
     const RM_LOCK = `${module}:rm-issuance:lock`;
@@ -694,63 +694,5 @@ describe.each(["inventory", "item"])("usePermissionEditor RM Issuance scope hidd
         const { result } = await ready(false);
         act(() => result.current.toggleScope(CATALOG_KEYS));
         expect(result.current.autoAdded.filter((key) => key.startsWith(`${module}:rm-issuance:`))).toEqual([]);
-    });
-});
-
-// BR6 (AC16): the two RM Issuance prefixes are hidden together, so a role that holds both keeps both.
-describe("usePermissionEditor RM Issuance scope hidden, both prefixes together (BR6)", () => {
-    const INV_WRITE = "inventory:rm-issuance:write";
-    const ITEM_READ = "item:rm-issuance:read";
-    const ITEM_WRITE = "item:rm-issuance:write";
-    const ITEM_LOCK = "item:rm-issuance:lock";
-    const INV_LOCK = "inventory:rm-issuance:lock";
-    const CATALOG_KEYS = ["a", "b", INV_WRITE, INV_LOCK, ITEM_READ, ITEM_WRITE, ITEM_LOCK];
-    const TARGET_KEYS = ["a", INV_WRITE, ITEM_READ, ITEM_WRITE];
-    const SOURCE_KEYS = ["b", INV_LOCK, ITEM_READ, ITEM_LOCK];
-    const sorted = (keys: Iterable<string>) => [...keys].sort();
-    const savedKeys = () => sorted((mutateMock.mock.calls[0]?.[0] as { body: { permissions: string[] } }).body.permissions);
-
-    async function ready() {
-        const store = createStore();
-        store.set(currentUserAtom, {
-            id: "account-1",
-            email: "admin@example.com",
-            status: "ACTIVE" as const,
-            role: "admin",
-            permissions: [],
-            is_system: false,
-            profile: { first_name: "Admin", last_name: null, photo: null },
-            features: { rm_issuance_enabled: false },
-        });
-        const target = makeRole("r1", TARGET_KEYS);
-        catalogMock.mockReset().mockResolvedValue(CATALOG_KEYS.map((key) => ({ key, description: key, module: key.split(":")[0] })));
-        detailMock.mockReset().mockImplementation(async (id: string) => (id === "r1" ? target : makeRole(id, SOURCE_KEYS)));
-        mutateMock.mockReset();
-        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const wrapper = ({ children }: { children: ReactNode }) => (
-            <JotaiProvider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></JotaiProvider>
-        );
-        const hook = renderHook(() => usePermissionEditor({ open: true, role: target }), { wrapper });
-        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
-        return hook.result;
-    }
-
-    test("Kosongkan semua keeps the loaded keys of both prefixes", async () => {
-        const result = await ready();
-        act(() => result.current.toggleScope(CATALOG_KEYS));
-        act(() => result.current.toggleScope(CATALOG_KEYS));
-        act(() => result.current.save());
-        expect(mutateMock).toHaveBeenCalledTimes(1);
-        expect(savedKeys()).toEqual(sorted([INV_WRITE, ITEM_READ, ITEM_WRITE]));
-    });
-
-    test("a copy drops the source keys of both prefixes and keeps the target keys of both", async () => {
-        const result = await ready();
-        await act(async () => { await result.current.copyFrom("r2"); });
-        act(() => result.current.save());
-        expect(mutateMock).toHaveBeenCalledTimes(1);
-        expect(savedKeys()).toEqual(sorted(["b", INV_WRITE, ITEM_READ, ITEM_WRITE]));
-        expect(savedKeys()).not.toContain(INV_LOCK);
-        expect(savedKeys()).not.toContain(ITEM_LOCK);
     });
 });

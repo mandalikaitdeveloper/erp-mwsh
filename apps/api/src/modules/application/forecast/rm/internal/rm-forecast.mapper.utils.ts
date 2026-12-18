@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/forecast/rm/planning-constants";
 import { applyRmForecastBuffer } from "@erp/shared/forecast/rm/buffer.schema";
 import {
     NO_RM_FORECAST_BUFFER,
