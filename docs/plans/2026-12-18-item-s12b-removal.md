@@ -191,3 +191,4 @@ Notes:
 | self-review QA | T31 | orchestrator | – | docs/qa/README.md checklist | – | every BB and WB row PASS with evidence; no open finding; QA final review r1, r2 REVISE fixed; r3 below |
 | qa | T29–T31 | orchestrator | – | – | PASS | `docs/qa/2026-12-18-item-s12b.md` Result PASS |
 | hand-off | T32 | orchestrator | – | end stop | – | user black box sign-off "Ya, sign-off" 2026-12-18; push + draft PR to staging |
+| review-QA | final r1–r5 | agy:gemini (r1), codex:gpt-6-luna high (r2–r5) | `08057b6e8` | – | APPROVED (r5) | records `docs/reviews/2026-12-18-item-s12b-qa-final-r{1..5}.md`; r2–r4 administrative fixes; one leftover bare `:8` in WB1 written as a full path after r5 |
