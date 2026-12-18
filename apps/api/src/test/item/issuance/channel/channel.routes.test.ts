@@ -109,6 +109,32 @@ describe("Item Issuance Channel routes", () => {
         expect(res.status).toBe(403);
     });
 
+    test("PATCH /:id with read-only perm (no manage) → 403 and the row stays", async () => {
+        const created = await prisma.issuanceChannel.create({ data: { code: "RT-CH-DENIED-PATCH", name: "RT-CH-SALURAN-1", created_by: "test" } });
+        try {
+            const res = await app.request(`${BASE}/${created.id}`, {
+                method: "PATCH",
+                headers: auth(readOnlyToken),
+                body: JSON.stringify({ name: "RT-CH-UPDATE" }),
+            });
+            expect(res.status).toBe(403);
+            expect((await prisma.issuanceChannel.findUniqueOrThrow({ where: { id: created.id } })).name).toBe("RT-CH-SALURAN-1");
+        } finally {
+            await prisma.issuanceChannel.deleteMany({ where: { id: created.id } });
+        }
+    });
+
+    test("DELETE /:id with read-only perm (no manage) → 403 and the row stays", async () => {
+        const created = await prisma.issuanceChannel.create({ data: { code: "RT-CH-DENIED-DELETE", name: "RT-CH-SALURAN-1", created_by: "test" } });
+        try {
+            const res = await app.request(`${BASE}/${created.id}`, { method: "DELETE", headers: auth(readOnlyToken) });
+            expect(res.status).toBe(403);
+            expect(await prisma.issuanceChannel.count({ where: { id: created.id } })).toBe(1);
+        } finally {
+            await prisma.issuanceChannel.deleteMany({ where: { id: created.id } });
+        }
+    });
+
     test("POST / creates → 201 and valid Response shape", async () => {
         const res = await app.request(BASE, {
             method: "POST",
