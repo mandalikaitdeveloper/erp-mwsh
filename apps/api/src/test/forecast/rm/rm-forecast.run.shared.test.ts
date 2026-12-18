@@ -794,6 +794,17 @@ describe("runRmForecast on items (BR22–BR27)", () => {
             await issue(rmO.id, "RM", period, 40);
         }
 
+        // t1-F1: an FG Forecast row of the Others FG item that the user keeps by hand. Neither run may change it.
+        const handRow = await prisma.forecast.create({
+            data: {
+                item_id: fgO.id, item_type: "FG", month: 12, year: 2026, base_forecast: 321, final_forecast: 123,
+                forecast_for: new Date(Date.UTC(2026, 11, 1)), generated_in: new Date(Date.UTC(2026, 11, 1)), updated_by: ACTOR,
+            },
+        });
+        const handValues = () => prisma.forecast.findUniqueOrThrow({ where: { id: handRow.id } })
+            .then((row) => ({ base: Number(row.base_forecast), final: Number(row.final_forecast), status: row.status, updated_at: row.updated_at.getTime() }));
+        const before = await handValues();
+
         const result = await runItem(undefined, 2026, 12, "SIMPLE_MOVING_AVERAGE");
 
         expect(result.skipped_items).not.toContain(rmO.sku);
@@ -801,9 +812,11 @@ describe("runRmForecast on items (BR22–BR27)", () => {
         expect(Number(row?.base_forecast)).toBe(15);
         expect(row?.item_type).toBe("FG");
         expect(await prisma.rMForecast.count({ where: { item_id: rmO.id } })).toBe(0);
-        expect(await prisma.forecast.count({ where: { item_id: fgO.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: fgO.id } })).toBe(1);
+        expect(await handValues()).toEqual(before);
         const targeted = await runItem(fgO.id, 2026, 12, "SIMPLE_MOVING_AVERAGE");
         expect(targeted.processed_record_count).toBe(1);
+        expect(await handValues()).toEqual(before);
         await expect(runItem(rmO.id, 2026, 12)).rejects.toMatchObject({ statusCode: 404 });
     });
 

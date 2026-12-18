@@ -297,6 +297,38 @@ describe("runApply: readable refusals before any write (security review findings
         return planAnchorConversions(db, identity);
     };
 
+    // s1-F1: the write stage reuses a unit by slug across all groups, so two groups that plan one slug with two names must refuse.
+    const planGroups = (groups: Array<{ id: number; name: string; yield: string }>) => {
+        const db = {
+            rmAnchorGroup: { findMany: async () => groups.map((group) => ({
+                id: group.id, name: group.name, anchor_unit_label: LABEL, stock_per_anchor_unit: new Prisma.Decimal("0.25"),
+                items: [
+                    { role: "ANCHOR", yield_per_anchor_unit: null, rm: { id: `ka${group.id}`, unit_id: 1 } },
+                    { role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(group.yield), rm: { id: `m${group.id}`, unit_id: 1 } },
+                ],
+            })) },
+            unit: { findMany: async () => [{ id: 1, name: "KG", slug: "kg" }] },
+            unitConversion: { findMany: async () => [] },
+        } as unknown as Parameters<typeof planAnchorConversions>[0];
+        const identity = { itemOfFg: () => { throw new Error("unused"); }, itemOfRm: (rmId: string) => ({ ref: `RM:${rmId}` }) } as unknown as IdentityMap;
+        return planAnchorConversions(db, identity);
+    };
+
+    test("s1-F1: two groups that plan one piece unit slug with two names refuse, naming both units", async () => {
+        const plan = await planGroups([{ id: 1, name: "IMIG G1", yield: "1.5" }, { id: 2, name: "IMIG G2", yield: "15" }]);
+
+        expect(plan.conversions).toHaveLength(1);
+        expect(plan.problems.join("\n")).toContain("IMIG G2");
+        expect(plan.problems.join("\n")).toContain("slug");
+    });
+
+    test("s1-F1: two groups that plan the same piece unit name share the unit and plan without a problem", async () => {
+        const plan = await planGroups([{ id: 1, name: "IMIG G1", yield: "144" }, { id: 2, name: "IMIG G2", yield: "144" }]);
+
+        expect(plan.problems).toEqual([]);
+        expect(plan.conversions).toHaveLength(2);
+    });
+
     test("finding 2: the plan refuses a piece yield of 0 and a yield above the level limit with a readable line", async () => {
         for (const bad of ["0", "-1", "2000000000"]) {
             const plan = await planWithYield(bad);

@@ -73,6 +73,8 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
 
     const conversions: PlannedAnchorConversion[] = [];
     const problems: string[] = [];
+    /** Planned piece unit name per slug over all groups (s1-F1). */
+    const nameBySlug = new Map<string, string>();
     for (const group of groups) {
         const label = `Konversi KA "${group.name}"`;
         const anchor = group.items.find((row) => row.role === "ANCHOR");
@@ -98,7 +100,6 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
         const pieces: PlannedPieceUnit[] = [];
         const members: PlannedAnchorConversion["members"] = [];
         const seen = new Set<string>();
-        const nameBySlug = new Map<string, string>();
         for (const row of group.items) {
             if (row.role !== "MEMBER" || row.yield_per_anchor_unit === null) continue;
             const member = identity.itemOfRm(row.rm.id);
@@ -119,9 +120,9 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
                 problems.push(`  - ${label}: hasil potongan ${pieceYield} di luar batas level konversi (lebih dari 0, paling banyak ${LEVEL_QUANTITY_MAX.toFixed()}, ${LEVEL_DECIMALS} desimal)`);
             }
             if (name.length > UNIT_NAME_MAX) problems.push(`  - ${label}: nama unit "${name}" lebih dari ${UNIT_NAME_MAX} karakter`);
-            // Two names can give one slug (for example "1.5" and "15"): both would be one child unit of one conversion.
+            // Two names can give one slug (for example "1.5" and "15"). The write stage reuses a unit by slug across all groups, so the check spans all groups.
             const slugOwner = nameBySlug.get(slug);
-            if (slugOwner !== undefined) problems.push(`  - ${label}: unit "${name}" dan "${slugOwner}" memberi slug yang sama "${slug}"`);
+            if (slugOwner !== undefined && slugOwner !== name) problems.push(`  - ${label}: unit "${name}" dan "${slugOwner}" memberi slug yang sama "${slug}"`);
             else nameBySlug.set(slug, name);
             checkExistingUnit(slug, name, existingUnitName, label, problems);
             pieces.push({ slug, name, yield: pieceYield });

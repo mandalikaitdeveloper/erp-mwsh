@@ -151,19 +151,39 @@ const twin = (data: Partial<Record<DataGroup, DataRow[]>>): Partial<Record<DataG
 
 describe("X1: whole-unit floor of recipe lines (rm-items ID6)", () => {
     const data = { master: [FG_ACTIVE("FG-1"), FG_ACTIVE("FG-2")], recipe_lines: [LINE("FG-1", "FO-1", "0.4"), LINE("FG-2", "FO-1", "0.1")] };
-    const a = (extra: Partial<RmInput> = {}) => makeExport("A", { data, rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [5635, 5635, 5635, 5635], total: 22540, recommendation: 22545, ...extra })] });
-    const b = (extra: Partial<RmInput> = {}) => makeExport("B", { data: twin(data), rm: [rmRow({ sku: "FO-1", need: [5635.2, 5635.4, 5635.1, 5635.3], total: 22541, recommendation: 22546.5, ...extra })] });
+    // Final forecast of the two recipe item FGs per month (the same on both sides). A floors each line: floor(F1 x 0.4) + floor(F2 x 0.1) = 5635 every month.
+    // B keeps the decimals: F1 x 0.4 + F2 x 0.1 = 5635.2, 5635.4, 5636.1, 5635.8 (total 22542.5).
+    const finals = { "FG-1": [14088, 14088, 14087, 14087], "FG-2": [0, 2, 13, 10] };
+    const forecast = () => (Object.entries(finals) as [string, number[]][]).map(([sku, final]) => fgRow({ sku, gross: final, final }));
+    const a = (extra: Partial<RmInput> = {}, fg = forecast()) => makeExport("A", { data, fg, rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [5635, 5635, 5635, 5635], total: 22540, recommendation: 26440, safety: 4000, stock: 100, ...extra })] });
+    const b = (extra: Partial<RmInput> = {}, fg = forecast()) => makeExport("B", { data: twin(data), fg, rm: [rmRow({ sku: "FO-1", need: [5635.2, 5635.4, 5636.1, 5635.8], total: 22542.5, recommendation: 26442.9, safety: 4000.4, stock: 100, ...extra })] });
 
-    test("removes a side B value above a whole side A value by less than the lines times the months", async () => {
+    test("removes a side B value that is the unfloored recipe lines of the forecast, per month, in total, and in the recommendation", async () => {
         expect(await remaining(a(), b())).toEqual([]);
     });
 
+    test("keeps a same-field difference inside the old bound that is not the rounding (month, total, recommendation)", async () => {
+        const month = await remaining(a(), b({ need: [5635.9, 5635.4, 5636.1, 5635.8] }));
+        expect(view(month)).toEqual(["bom_need|FO-1|2026-12|effective_need|5635->5635.9"]);
+        const total = await remaining(a(), b({ total: 22543 }));
+        // The recommendation rebuilds from the exported total of the row, so a wrong total keeps its recommendation GAP, too.
+        expect(view(total)).toEqual(["bom_need|FO-1|-|total_need|22540->22543", "rm_recommendation|FO-1|-|recommendation_quantity|26440->26442.9"]);
+        const recommendation = await remaining(a(), b({ recommendation: 26443 }));
+        expect(view(recommendation)).toEqual(["rm_recommendation|FO-1|-|recommendation_quantity|26440->26443"]);
+    });
+
+    test("keeps a value when the forecast of a recipe line FG is missing or side A is not the floor of the forecast", async () => {
+        expect(await remaining(a({}, []), b({}, []))).toHaveLength(6);
+        const notFloor = await remaining(a({ need: [5634, 5635, 5635, 5635], total: 22539, recommendation: 26439 }), b());
+        expect(view(notFloor)).toContain("bom_need|FO-1|2026-12|effective_need|5634->5635.2");
+    });
+
     test("keeps B below A, a fractional A, a difference at the bound, and an SKU with no recipe line", async () => {
-        const below = await remaining(a(), b({ need: [5634.9, 5635, 5635, 5635] }));
+        const below = await remaining(a(), b({ need: [5634.9, 5635.4, 5636.1, 5635.8] }));
         expect(view(below)).toEqual(["bom_need|FO-1|2026-12|effective_need|5635->5634.9"]);
-        const fractional = await remaining(a({ need: [5635.5, 5635, 5635, 5635] }), b({ need: [5635.9, 5635, 5635, 5635] }));
-        expect(view(fractional)).toEqual(["bom_need|FO-1|2026-12|effective_need|5635.5->5635.9"]);
-        const atBound = await remaining(a(), b({ need: [5637, 5635, 5635, 5635] })); // L = 2 lines, n = 1 month: bound 2
+        const fractional = await remaining(a({ need: [5635.5, 5635, 5635, 5635] }), b({ need: [5635.9, 5635.4, 5636.1, 5635.8] }));
+        expect(view(fractional)).toContain("bom_need|FO-1|2026-12|effective_need|5635.5->5635.9");
+        const atBound = await remaining(a(), b({ need: [5637, 5635.4, 5636.1, 5635.8] })); // L = 2 lines, n = 1 month: bound 2
         expect(view(atBound)).toEqual(["bom_need|FO-1|2026-12|effective_need|5635->5637"]);
         const noLines = await remaining(
             makeExport("A", { rm: [rmRow({ sku: "RM-9", src: "id-RM-9", need: [10, 10, 10, 10], total: 40, recommendation: 40 })] }),
@@ -174,8 +194,8 @@ describe("X1: whole-unit floor of recipe lines (rm-items ID6)", () => {
 
     test("an unrelated difference of the same SKU stays a GAP", async () => {
         const gaps = await remaining(
-            makeExport("A", { data: { ...data, suppliers: [{ sku: "FO-1", supplier_code: "S1", unit_price: "100", src_type: "RM", src_id: "id-FO-1" }] }, rm: a().results.rm }),
-            makeExport("B", { data: { ...twin(data), suppliers: [{ sku: "FO-1", supplier_code: "S1", unit_price: "120" }] }, rm: b().results.rm }),
+            makeExport("A", { data: { ...data, suppliers: [{ sku: "FO-1", supplier_code: "S1", unit_price: "100", src_type: "RM", src_id: "id-FO-1" }] }, fg: forecast(), rm: a().results.rm }),
+            makeExport("B", { data: { ...twin(data), suppliers: [{ sku: "FO-1", supplier_code: "S1", unit_price: "120" }] }, fg: forecast(), rm: b().results.rm }),
         );
         expect(view(gaps)).toEqual(["suppliers|FO-1|-|unit_price|100->120"]);
     });

@@ -154,16 +154,69 @@ function slotOf(gap: Gap): Slot | null {
     return null;
 }
 
-/** X1: side A is a whole number; side B is above it by less than the lines of the component times the months the value spans. */
+/**
+ * X1 need per month from the exported FG forecasts: side A floors each recipe line to whole units (floor(round(final A) x quantity)) and sums
+ * the lines; side B keeps the decimals (round(final B) x quantity). Null when a line has no forecast, a line uses the size calculation, or a final is null.
+ */
+function wholeUnitNeeds(sku: string, facts: RelationFacts): { periods: string[]; a: number[]; b: number[] } | null {
+    const linesA = facts.linesA.get(sku);
+    const linesB = facts.linesB.get(sku);
+    if (linesA === undefined || linesA.length === 0 || linesB === undefined || linesA.some((line) => line.useSize)) return null;
+    const periods = [...(facts.fgA.get(linesA[0]!.fg)?.keys() ?? [])];
+    if (periods.length === 0) return null;
+    const a = periods.map(() => 0);
+    const b = periods.map(() => 0);
+    for (const line of linesA) {
+        const monthsA = facts.fgA.get(line.fg);
+        if (monthsA === undefined) return null;
+        for (const [index, period] of periods.entries()) {
+            const final = monthsA.get(period)?.final;
+            if (final === null || final === undefined) return null;
+            a[index]! += Math.floor(Math.round(final) * line.quantity + 1e-9);
+        }
+    }
+    for (const line of linesB) {
+        const monthsB = facts.fgB.get(line.recipe);
+        if (monthsB === undefined) return null;
+        for (const [index, period] of periods.entries()) {
+            const final = monthsB.get(period)?.final;
+            const finalA = facts.fgA.get(line.recipe)?.get(period)?.final;
+            if (final === null || final === undefined || finalA === null || finalA === undefined) return null;
+            // A forecast that differs between the sides is not the unflooring of the lines: the other relations (X2, X4) or a GAP own it.
+            if (Math.round(finalA) !== Math.round(final)) return null;
+            b[index]! += Math.round(final) * line.quantity;
+        }
+    }
+    return { periods, a, b };
+}
+
+/**
+ * X1: both values of the GAP equal the rebuilt values (compare step rounding). Need per month and the total follow wholeUnitNeeds; the recommendation is
+ * max(0, total + safety - stock - open PO) on each side from the exported fields, with the total rebuilt and equal to the exported total of the row.
+ * A difference that the unflooring of the lines does not give stays a GAP, however small.
+ */
 function wholeUnitFloor(gap: Gap, facts: RelationFacts): boolean {
     const slot = slotOf(gap);
-    const lines = facts.linesA.get(gap.sku)?.length ?? 0;
-    const months = facts.rmA.get(gap.sku)?.months;
-    if (slot === null || lines === 0 || months === undefined) return false;
-    const span = slot.kind === "month" ? 1 : slot.kind === "total" ? months : months + SAFETY_WINDOW_MONTHS;
-    const valueA = num(gap.a);
-    const difference = num(gap.b) - valueA;
-    return Number.isInteger(valueA) && difference > 0 && difference < lines * span;
+    const needs = wholeUnitNeeds(gap.sku, facts);
+    const rowA = facts.rmA.get(gap.sku);
+    const rowB = facts.rmB.get(gap.sku);
+    if (slot === null || needs === null || rowA === undefined || rowB === undefined || needs.periods.length !== rowA.months) return false;
+    const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
+    if (slot.kind === "month") {
+        const index = needs.periods.indexOf(slot.period);
+        return index >= 0 && equals(gap.a, needs.a[index]!) && equals(gap.b, needs.b[index]!);
+    }
+    const totalA = sum(needs.a);
+    const totalB = sum(needs.b);
+    if (slot.kind === "total") return equals(gap.a, totalA) && equals(gap.b, totalB);
+    if (rowA.total === null || rowB.total === null || normalizeValue(rowA.total) !== normalizeValue(totalA) || normalizeValue(rowB.total) !== normalizeValue(totalB)) return false;
+    if (rowA.safety === undefined || rowA.stock === undefined || rowB.safety === undefined || rowB.stock === undefined) return false;
+    // An open PO line without an exported outstanding quantity has no exact supply: the relation refuses it.
+    const exact = facts.openPoA !== undefined && facts.openPoB !== undefined;
+    if (!exact && facts.openPoSkus.has(gap.sku)) return false;
+    const recommendationA = Math.max(0, totalA + rowA.safety - rowA.stock - (facts.openPoA?.get(gap.sku) ?? 0));
+    const recommendationB = Math.max(0, totalB + rowB.safety - rowB.stock - (facts.openPoB?.get(gap.sku) ?? 0));
+    return equals(gap.a, recommendationA) && equals(gap.b, recommendationB);
 }
 
 /** X3: a paired FG item is planned itself. Need A = round(final A); need B = max(0, round(gross A)); total = the sum over the months. */
