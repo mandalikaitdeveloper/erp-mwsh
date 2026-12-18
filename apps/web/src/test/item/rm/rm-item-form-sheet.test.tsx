@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ITEM_PREFERRED_REQUIRED_MESSAGE, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
 import { ApiClientError } from "@/lib/api";
-import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
+import { seedRmIssuance } from "../issuance/rm-issuance-flag";
 import { itemRow } from "../fixtures";
 
 const state = vi.hoisted(() => ({

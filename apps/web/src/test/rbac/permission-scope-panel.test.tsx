@@ -6,25 +6,24 @@ import { getPermissionScopes } from "@/features/rbac/permission/permission-scope
 import { PermissionScopePanel } from "@/features/rbac/role/components/permission-scope-panel";
 import { buildPermissionMeta } from "@/features/rbac/role/permission-selection";
 
-test("forecast write assignments explain the Master prerequisite and retain original selection keys", () => {
-    const key = "inventory:fg-forecast:write";
+test("a scope panel keeps the original selection keys on a toggle and on Pilih sisanya", () => {
+    const key = "item:fg:write";
     const onToggle = vi.fn();
     const onToggleScope = vi.fn();
     render(<PermissionScopePanel
-        scopes={getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("inventory:fg-forecast:")))}
+        scopes={getPermissionScopes(getAllPermissions().filter((item) => item.key === "item:fg:read" || item.key === key))}
         selected={new Set([key])}
         onToggle={onToggle}
         onToggleScope={onToggleScope}
         onScopeLevel={vi.fn()}
         delegable={() => true}
     />);
-    const checkbox = screen.getByRole("checkbox", { name: /Edit parameter forecast FG/ });
+    const checkbox = screen.getByRole("checkbox", { name: /Tambah\/edit/ });
     expect(checkbox.getAttribute("data-state")).toBe("checked");
-    expect(screen.getByText(/Tambah\/edit Finish Good/)).toBeDefined();
     fireEvent.click(checkbox);
     expect(onToggle).toHaveBeenCalledWith(key);
     fireEvent.click(screen.getByRole("button", { name: "Pilih sisanya" }));
-    expect(onToggleScope).toHaveBeenCalledWith(["inventory:fg-forecast:read", key]);
+    expect(onToggleScope).toHaveBeenCalledWith(["item:fg:read", key]);
 });
 
 // #111 access level control, auto-added notice, and blocked prerequisites.

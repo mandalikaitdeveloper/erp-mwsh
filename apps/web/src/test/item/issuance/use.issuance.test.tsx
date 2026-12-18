@@ -9,7 +9,7 @@ import { ApiClientError } from "@/lib/api";
 import * as authService from "@/features/auth/auth.service";
 import { applyMeAnswerAtom, clearSessionAtom, rmIssuanceEnabledAtom, setSessionAtom, startMeRequestAtom } from "@/features/auth/auth.store";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { makeIssuanceUser, seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
+import { makeIssuanceUser, seedRmIssuance } from "./rm-issuance-flag";
 import {
     useActionItemIssuance,
     useActionItemIssuanceReport,

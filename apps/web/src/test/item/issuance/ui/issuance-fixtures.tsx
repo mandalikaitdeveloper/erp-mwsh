@@ -7,7 +7,7 @@ import {
   type ResponseItemIssuanceRekapDTO,
 } from "@erp/shared/item/issuance/issuance.schema";
 import { getDefaultStore } from "jotai";
-import { seedRmIssuance } from "../../../inventory/issuance/rm/rm-issuance-flag";
+import { seedRmIssuance } from "../rm-issuance-flag";
 import { queryStub } from "../../fixtures";
 
 export const GOR_ID = "5f3c1a2e-9b7d-4c1e-8a2b-0d9e8f7a6b51";

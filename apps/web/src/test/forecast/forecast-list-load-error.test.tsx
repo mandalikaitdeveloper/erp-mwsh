@@ -95,9 +95,6 @@ vi.mock("@/features/item/category/category.service", () => ({
     list: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("@/features/master/fg-category/use.fg-category-picker", () => ({
-    useFGCategorySelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }),
-}));
 vi.mock("@/features/master/size/use.size-picker", () => ({
     useSizeSelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }),
 }));
