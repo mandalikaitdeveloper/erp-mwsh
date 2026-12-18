@@ -1,0 +1,293 @@
+# Item S12 — migration, FG and RM removal, release
+
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b–S12d designed, not planned.
+Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
+Base path: none (no new endpoint expected)
+Plans: [S12a](../../../plans/2026-12-17-item-s12a-migration-script.md) (approved 2026-12-17); S12b–S12d plans follow after S12a merges. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
+
+## Purpose
+
+S12 is the last item slice. It moves the production data of the old FG and RM masters to items, removes the FG and
+RM code, and ends with the `staging` → `main` release. After S12, every module uses items only.
+
+## Problem and impact
+
+- **Problem.** Production (`main`) has no item slice (D5). Every module on `staging` reads only rows with an `item_id`
+  (ADR 0029). If `staging` goes to production without a data move, every moved screen is empty: no item, no stock,
+  no issuance history, no recipe, no supplier, no open PO line.
+- **Who has it.** Every production user of Inventory, Warehouse, Forecast, Purchase, QC, Prodev, Outlet, and the
+  integration clients (POS, e-commerce).
+- **Outcome.** One release moves production from FG and RM to items with no loss of data and no unexplained change
+  of a result.
+- **Success signal.** The release gate (slices-todo §6 Decision 2026-12-07 item 8): on one production clone, side A
+  (`main` build) and side B (`staging` build after the script) agree per SKU on the data and per SKU and month on the
+  results. Each difference is on the "intended differences" list of a slice.
+- **Non-goals.** Item stock Follow-ups 4–7, 9, 10 (after S12, user 2026-12-17). QC lot inspection (PR #978). A new
+  screen or endpoint. Organization or tenant isolation (`AGENTS.md` → Open decisions).
+- **Affected.** Database (24 dual-key tables, about 20 legacy tables), API (about 111 pure legacy files, about 58
+  item-world files that still read legacy tables), web (about 190 legacy files), `@erp/shared` (about 40 files),
+  scripts, seeds, about 380 test files.
+
+## Codebase findings
+
+### Production data shape (development database `flamboyan`, schema of `main`, 178 migrations, 2026-12-17)
+
+- No `items` table exists. Production has no item, item stock, item issuance, item recipe, or item supplier. [Certain]
+- Legacy rows: 374 FG, 465 RM (464 live; 77 paired with an FG), 11,060 `fg_issuances`, 6,346 `fg_stocks`, 6,255
+  `rm_stocks`, 3,982 `stock_movements`, 3,472 `forecasts`, 2,437 `fg_safety_stocks`, 255 `fg_recipes` with 1,282
+  lines, 677 `supplier_materials`, 123 `purchase_orders` with 607 lines, 242 `rm_work_orders`, 2,048
+  `stock_opname_items`. [Certain]
+- Old stock is a monthly snapshot per item, location, condition, and month (`fg_stocks`, `rm_stocks`, periods
+  2026-04 to 2026-12, GOOD only in the development data). Item stock is a live balance plus a ledger (ADR 0023). [Certain]
+- SKU map (FG code or RM barcode = SKU, item README BR3): 77 paired RM have RM barcode = FG code (D4: they map to
+  the FG item). 8 FG codes equal the barcode of an RM that is not their pair. 2 RM have no barcode. `items.sku` is
+  unique across types (`schema.prisma` model `Item`). [Certain]
+- 6 category names exist in both `finish_good_categories` (30) and `raw_mat_categories` (36). Items use one
+  `item_categories` list. [Certain]
+- No open legacy transfer; 5 legacy opnames, all POSTED. [Certain, development data only]
+
+### Schema (`apps/api/prisma/schema.prisma`, migrations)
+
+- 24 tables hold an old key and `item_id` with CHECK `num_nonnulls(<old>, item_id) = 1` (ADR 0029): forecast (3),
+  RM planning (12), PO and QC (3), prodev and discontinue (5), `stock_transfer_items`, `stock_opname_items`.
+  Migrations `20261208120000`, `20261209120000`, `20261214140000`, `20261216150000`, `20261204050731`,
+  `20261204192014`. [Certain]
+- Legacy tables with an item-world twin: `fg_recipes`/`fg_recipe_items` → production recipe; `fg_stocks`/`rm_stocks`
+  → `item_stock_balances`; `stock_movements` → `item_stock_movements`; `stock_condition_documents` → item condition
+  documents; `supplier_materials` → `item_suppliers`; `fg_issuances`/`rm_issuances` → `item_issuances`. [Certain]
+- Legacy tables with no item twin: `purchase_approval_corrections.anchor_rm_id`, `rm_anchor_group_items` (anchor
+  groups were removed in S3b), `qc_handover_items.fg_id` (handover removed, #925), `forecast_config_histories`
+  (audit, polymorphic). [Certain]
+- `items.size_id` → `finish_good_sizes`: the size table stays (F3). [Certain]
+- `purchase_receipt_items.stock_movement_id` → `stock_movements` (Restrict), with a CHECK that also covers
+  `item_stock_movement_id` (`20261215100000_qc_item_flow_penyerahan`). [Certain]
+- Pair objects still live: `raw_materials.paired_fg_id`, function `fg_rm_pair_invariant_check()`, triggers
+  `fg_rm_pair_invariant_rm` and `fg_rm_pair_invariant_fg` (`20261112090000`), column
+  `finish_goods.count_fg_stock_in_rm_planning` (`20261112150000`). [Certain]
+- No item table has an FK to `finish_goods` or `raw_materials`. [Certain]
+
+### Code
+
+- Pure legacy API: `inventory/fg` (39 files), `inventory/rm` (26), `inventory/issuance/{fg,rm}` (22),
+  `inventory/stock-condition`, `master/fg-category`, `master/rm-category`, `queues/fg-sheet.queue.ts`, the FG and RM
+  part of `sheet-failure-cleanup`. Queues `FG_SHEET_SYNC`, `FG_IMPORT`, `RM_IMPORT`, `RM_SHEET_SYNC`,
+  `FG_ISSUANCE_IMPORT`, `RM_ISSUANCE_IMPORT`. Keys `packages/shared/src/rbac/permissions.ts:49-76`. [Certain]
+- Must move before a delete: the issuance channel code (item issuance uses it), the generic stock-condition schemas
+  (about 8 web files), `lib/stock-ledger.ts` (legacy ledger used by transfer, opname, receipt, QC),
+  `MOVEMENT_ENTITY_TYPE`, `DEFAULT_RM_Z_VALUE`, `PAIR_UNIT_LOCKED`, the supplier part of sheet-failure cleanup. [Certain]
+- About 58 item-world API files still read legacy tables, and 42 files carry the old-row filter
+  (`item_id IS NOT NULL`). After S12 the filter is redundant. [Certain]
+- No arch test freezes the legacy tables today. [Certain]
+- Seeds: `prisma/seed.ts` and `prisma/seed-data/{fg,rm,fg-stocks,rm-stocks,fg-issuances,fg-recipes}.json` load the
+  legacy tables. [Certain]
+
+### Practice
+
+- Practice: load masters first, then opening balances per item and warehouse at the cutover, then reconcile with
+  record counts and control totals against the source after each stage. Keep the old system data read-only.
+  [ERPNext: validate the migration](https://docs.frappe.io/erpnext/validate-the-migration),
+  [ERPNext: accounting migration overview](https://docs.frappe.io/erpnext/accounting-migration-overview)
+- Practice: expand, migrate data, then contract in a separate step. Drop an old column only when no running code
+  reads it. [Prisma: data migration](https://www.prisma.io/docs/guides/data-migration),
+  [GitLab: dropping columns](https://archives.docs.gitlab.com/14.10/ee/development/database/avoiding_downtime_in_migrations.html)
+
+## Scope
+
+Sub-slices, one PR each into `staging` (user 2026-12-17, Q7). Release 1 ships S12a–S12c; release 2 ships S12d (Q6).
+
+| Sub-slice | Content | Rules | Release |
+|---|---|---|---|
+| S12a | Migration script with dry run and mapping file, pair removal step 1, release gate tool | BR1–BR13 | 1 |
+| S12b | Removal of the FG and RM code (API, web, `@erp/shared`, queues, category endpoints and pickers, sheet sync), frozen-table arch test, permission key copy, item seeds, pair code (step 2 code part), docs and terms | BR14–BR16, BR18, BR19 | 1 |
+| S12c | Runbook, rehearsal on a fresh production clone, release gate run and GAP report | BR13, BR21 | 1 |
+| S12d | Contract migration: drop old keys, the CHECKs that name them, the pair column, triggers, function, and `count_fg_stock_in_rm_planning` | BR17 | 2 |
+
+Out of scope:
+- A drop of the frozen legacy tables: a later job (Q3).
+- Item stock Follow-ups 4–7, 9, 10: after S12 (user 2026-12-17).
+- A UI for the stock history before the cutover: the frozen legacy tables hold it (Q5).
+- QC lot inspection (PR #978); organization or tenant isolation.
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | The script creates one item per FG and per RM, with SKU = FG code (type FG) or RM barcode (type RM). A soft-deleted FG or RM becomes an item in Trash with the same `deleted_at`. | User Q1; item README BR3 | script | draft |
+| BR2 | A paired RM gets no item of its own. Every row of the paired RM maps to the FG item with the same SKU (D4). | D4 (user 2026-12-16) | script | draft |
+| BR3 | The script writes nothing while any blocker is open. Blockers: a SKU used by two items, an RM without a barcode, an FG with status PENDING, an item with suppliers but no preferred row, an item with more than 5 suppliers, a unique-key collision after the map, and any other old value that breaks an item rule (Q18), for example a SKU that fails `ItemSkuSchema` (`packages/shared/src/item/item.schema.ts:36`). The dry run lists every blocker. A mapping file resolves each one, except an issuance collision of an FG and its paired RM, which the user fixes in the old system before the cutover; the script never guesses. | User Q4, Q11, Q18, Q20 | script | draft |
+| BR4 | FG status maps ACTIVE → ACTIVE, NEW_LAUNCHING → NEW_LAUNCHING, DISCONTINUE → DISCONTINUE, FAVOURITE → ACTIVE. PENDING is a blocker (BR3). | User Q11 | script | draft |
+| BR5 | One item category exists per category name, compared case-insensitive after trim. FG and RM categories with the same name become one item category. | User Q8 | script | draft |
+| BR6 | Item fields come from the old master: name, unit, description, `is_others`; FG also size and gender; RM also `min_stock`. `plan_purchase` is true for an FG that has a paired RM, false for every other FG. | `schema.prisma` models `FinishGood`, `RawMaterial`, `Item`; user Q17 | script | draft |
+| BR7 | Each `supplier_materials` row becomes an `item_suppliers` row of the mapped item with the same supplier, price, currency, MOQ, lead time, and preferred flag. | User Q2 | script | draft |
+| BR8 | Each FG recipe becomes the production recipe of its FG item. Each line keeps its quantity and size flag; its component is the mapped item (a paired RM maps to the FG item, BR2); its unit is the component item unit (F1 default). A line whose component maps to the recipe's own item is dropped; a recipe with no line left is not created. | User Q2, Q19; F1; CHECK `production_recipe_lines_not_self_check` | script | draft |
+| BR9 | For each item, Warehouse or outlet, and condition with a nonzero balance in the cutover month of `fg_stocks` or `rm_stocks`, the script posts one IN movement of that balance at the cutover time with the reason "Migrasi saldo". A negative balance is a blocker (BR3). Older months are not copied. | User Q5; ADR 0023 | script | draft |
+| BR10 | Each `fg_issuances` and `rm_issuances` row becomes an `item_issuances` row with the same channel, year, month, quantity, and lock state. | User Q2 | script | draft |
+| BR11 | On every table of ADR 0029, the script sets `item_id` and `item_type` from the old key by the map of BR1 and BR2 and clears the old key in the same row (CHECK `*_owner_check`: one owner per row, ADR 0029 item 3). The report file keeps the map of every old id to its item. Exception: lines of legacy transfer and opname documents (`stock_domain` = LEGACY) stay as they are, frozen history with their old keys. | User Q2, Q21, Q22; ADR 0029 items 3, 7 | script | draft |
+| BR12 | The script refuses to start when any item-world table holds a row, or when a legacy transfer, opname, or condition document is not closed. | User Q9, Q10 | script | draft |
+| BR13 | The script runs in one database transaction: a failure writes nothing. It prints record counts and control totals (quantity sums) per stage for the source and the target. | User Q10; ERPNext validate the migration | script | draft |
+| BR14 | S12b removes every reader and writer of the legacy tables from the API, web, `@erp/shared`, queues, scripts, and tests. An arch test refuses any new reference to a legacy table or delegate. The legacy tables stay in the database, frozen. | User Q3; brief S12 items 3, 7, 8, 9 | arch test | draft |
+| BR15 | Each role that holds a legacy key holds the matching item key of the ADR 0031 Key map after release 1; then the legacy keys are removed. No key outside the map is added. | User Q12; ADR 0031 | migrations | draft |
+| BR16 | The development seed loads the same seed data into items, item stock, item issuance, production recipes, and item suppliers, not into the legacy tables. | User Q14 | seed | draft |
+| BR17 | S12d drops the old key columns (except on `stock_transfer_items` and `stock_opname_items`, whose LEGACY lines keep them, Q21), the CHECKs that name them, `raw_materials.paired_fg_id`, the pair triggers and function, and `finish_goods.count_fg_stock_in_rm_planning`. It runs only after release 1 is stable and the user signs off in writing. The migration aborts when any ADR 0029 row still has `item_id` NULL. | User Q6, Q15; brief S12 items 3, 5 | migration | draft |
+| BR18 | The pair docs (`docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, `docs/testing/fg-paired-rm-fe-uit.md`) are marked history. | Brief S12 item 4 | docs | draft |
+| BR19 | "FG item" and "RM item" stay as item types. The terms of the old masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) are removed or marked history in `docs/product-context.md` and the module docs. | User Q16 | docs | draft |
+| BR20 | The release gate tool reads data in a read-only transaction and writes nothing except the forecast runs it starts on the clone builds. It exports, per SKU, the master, stock per Warehouse and condition, issuance per month, recipe lines, suppliers, open PO lines, and Work Orders, and per SKU and month the FG Forecast, BOM need, and RM Recommendation, from side A (`main` build) and side B (`staging` build after the script) on one clone. Each difference not on the intended differences list is a GAP. | User Q13; slices-todo §6 item 8 | tool | draft |
+| BR21 | A GAP blocks release 1 until it is fixed or the user adds it to the intended differences list. | slices-todo §6 item 8 | runbook | draft |
+
+## Acceptance criteria
+
+SKUs below are examples in the shape of the development data.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given FG `GOR-30` (code `GOR-30`, ACTIVE) and RM barcode `BTL-30`, when the script runs, then item FG `GOR-30` and item RM `BTL-30` exist | `/item/fg`, `/item/rm` | script test |
+| AC2 | BR1 | Given RM `LBL-OLD` soft-deleted on 2026-10-01, when the script runs, then item RM `LBL-OLD` is in Trash with `deleted_at` 2026-10-01 | item Trash | script test |
+| AC3 | BR2 | Given FG `A30-GOR` and its paired RM with barcode `A30-GOR` holding 40 GOOD at `grm-prd`, when the script runs, then one item `A30-GOR` (FG) exists and it holds 40 GOOD at `grm-prd` | `/warehouse/stock` | script test |
+| AC4 | BR3 | Given FG `A10M-GOR` and an unpaired RM with barcode `A10M-GOR`, and no mapping row, when the script runs, then it writes nothing and lists the blocker "SKU A10M-GOR dipakai FG dan RM" | - | script test |
+| AC5 | BR3 | Given the AC4 data and a mapping row that gives the RM the SKU `A10M-GOR-AT`, when the script runs, then items `A10M-GOR` (FG) and `A10M-GOR-AT` (RM) exist | - | script test |
+| AC6 | BR3 | Given an RM without a barcode and no mapping row, when the dry run runs, then the RM is listed as a blocker and no row is written | - | script test |
+| AC7 | BR3, BR7 | Given RM `ALK-96` with 2 supplier rows and none preferred, and no mapping row, when the script runs, then it refuses and lists `ALK-96` | - | script test |
+| AC8 | BR4 | Given FG `FAV-50` with status FAVOURITE, when the script runs, then item `FAV-50` has status ACTIVE | `/item/fg` | script test |
+| AC9 | BR4 | Given FG `NEW-50` with status PENDING and no mapping row, when the script runs, then it refuses and lists `NEW-50` | - | script test |
+| AC10 | BR5 | Given FG category "Botol" and RM category " botol ", when the script runs, then one item category "Botol" exists and both items use it | - | script test |
+| AC11 | BR6 | Given FG `A30-GOR` with a paired RM and FG `B30-SUN` without one, when the script runs, then `A30-GOR` has "Rencanakan Pembelian" = Ya and `B30-SUN` has Tidak | FG item detail | script test |
+| AC12 | BR7 | Given RM `BTL-30` with supplier `SUP-1` at 1,500.0000 IDR, MOQ 1,000, lead time 14, preferred, when the script runs, then item `BTL-30` has one supplier row with the same values | RM item detail | script test |
+| AC13 | BR8 | Given the FG recipe of `GOR-30` with lines `BTL-30` × 1 and `A30-GOR`-paired RM × 1, when the script runs, then the recipe of item `GOR-30` has lines `BTL-30` × 1 PCS and `A30-GOR` × 1 in the unit of item `A30-GOR` | `/production/recipe` | script test |
+| AC34 | BR8 | Given the FG recipe of `GS15-B5` with lines `GS15-B5` (its paired RM) × 1 and `KEM-GIF` × 1, and the recipe of `KEM-GIF` with only its paired RM line, when the script runs, then item `GS15-B5` has one line `KEM-GIF` × 1 and item `KEM-GIF` has no recipe | `/production/recipe` | script test |
+| AC14 | BR9 | Given `fg_stocks` of `GOR-30` at `gfg-bdg` GOOD: 2026-11 = 30, 2026-12 = 12, and the cutover in 2026-12, when the script runs, then item `GOR-30` has GOOD 12 at `gfg-bdg` from one movement "Migrasi saldo", and no movement for 2026-11 | Kartu Stok | script test |
+| AC15 | BR9 | Given a zero balance of `BTL-30` at `grm-kdn` in the cutover month, when the script runs, then no movement exists for that pair | - | script test |
+| AC16 | BR9, BR3 | Given an FG GOOD balance of −5 for `GOR-30` at `gfg-bdg` in the cutover month, when the script runs, then it refuses and lists the row (RM stock cannot be negative: CHECK `rm_stocks_qty_nonnegative_check`) | - | script test |
+| AC17 | BR10 | Given `fg_issuances` of `GOR-30`, channel Online, 2026-11, qty 120, locked, when the script runs, then `item_issuances` holds `GOR-30`, Online, 2026-11, 120, locked | item issuance | script test |
+| AC18 | BR11 | Given a `forecasts` row of FG `GOR-30` for 2027-01 with `item_id` NULL, when the script runs, then the row has the `item_id` of item `GOR-30`, its `fg_id` is NULL, and the report maps the old FG id to item `GOR-30` | `/forecast` | script test |
+| AC35 | BR11 | Given a POSTED legacy opname line of FG `GOR-30` (`stock_domain` LEGACY), when the script runs, then the line keeps `entity_id` and `item_id` stays NULL | - | script test |
+| AC19 | BR11, BR3 | Given legacy rows whose old unique keys hold (for example `paired_fg_id` unique, `purchase_order_items` unique `(po_id, rm_id)`), when the dry run runs the collision guard on every ADR 0029 mirror key, then it lists no false collision; a constructed collision on a mirror key is listed with its table and key (S12a T8: a real collision cannot arise from legacy data, because the map is injective and item rows cannot exist before the run, BR12) | - | script test |
+| AC20 | BR12 | Given one item exists, when the script runs, then it refuses with "Tabel item sudah berisi" and writes nothing | - | script test |
+| AC21 | BR12 | Given a legacy transfer in status SENT, when the script runs, then it refuses and lists the transfer number | - | script test |
+| AC22 | BR13 | Given a database failure in the stock stage, when the script runs, then no item, item stock, or `item_id` value exists afterwards | - | script test |
+| AC23 | BR13 | Given 374 FG and 465 RM with 77 paired, when the script runs, then the report shows 762 items (374 FG, 388 RM) and equal quantity sums for source and target stock | - | script test |
+| AC24 | BR14 | Given a source file that queries `prisma.finishGood`, when the arch tests run, then the frozen-table arch test fails and names the file | - | arch test |
+| AC25 | BR15 | Given a role with `inventory:fg-stock:read` and no item stock key, when every release 1 migration runs, then the role holds `warehouse:item-stock:fg:read` and not `inventory:fg-stock:read` | role editor | migration test |
+| AC26 | BR15 | Given a role with `inventory:rm-forecast:write` only, when the migrations run, then the role holds no `inventory:` key and did not get `forecast:settings` | - | migration test |
+| AC27 | BR16 | Given an empty development database, when the seed runs, then items, item stock, and item issuance hold the seed rows and `finish_goods` is empty | - | seed check |
+| AC28 | BR17 | Given one `forecasts` row with `item_id` NULL, when the S12d migration runs, then it aborts and drops nothing | - | migration test |
+| AC29 | BR17 | Given every ADR 0029 row has an `item_id`, when the S12d migration runs, then `fg_id` is gone from `forecasts` and the pair triggers are gone | - | migration test |
+| AC30 | BR20 | Given side A shows GOOD 12 and side B shows GOOD 12 for `GOR-30` at `gfg-bdg`, when the gate tool runs, then no GAP is reported for that row | - | tool test |
+| AC31 | BR20, BR21 | Given side B shows an FG Forecast of 95 and side A 100 for `GOR-30` in 2027-01, and no intended difference covers it, when the gate tool runs, then one GAP is reported and the release is blocked | - | tool test, QA black box |
+| AC32 | BR18 | Given S12b is merged, when a reader opens `docs/modules/forecast/paired-fg-stock/README.md`, then its first line says the pair is history (removed in S12) | - | QA black box (docs) |
+| AC33 | BR19 | Given S12b is merged, when `rg -i "daftar produk\|barcode rm\|paired rm"` runs on `docs/product-context.md`, then each hit is inside a history note | - | QA black box (docs) |
+
+QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21.
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Double run | The script runs a second time after a success | Refused by BR12; nothing changes | BR12 | script test | planned |
+| AB2 | Partial write | The process stops in the middle | One transaction: nothing is written | BR13 | script test | planned |
+| AB3 | Tampered mapping file | A mapping row gives a SKU with a formula prefix, a SKU already used, or a code that is not a blocker | The row is refused with its line number; nothing is written | BR3 | script test | planned |
+| AB4 | Key escalation | The key map adds a key that the role did not have an equivalent for | Only mapped keys are added; a role without a legacy key does not change | BR15 | migration test | planned |
+| AB5 | Stock inflation | A mapped pair sums the stock of the FG and its paired RM twice at one location | Source and target control totals must be equal, else the script refuses | BR9, BR13 | script test | planned |
+| AB6 | Gate writes | The gate data export changes data on a clone or on production | The export SQL runs in a `READ ONLY` transaction; the only writes are the forecast runs that the tool starts through the API of each clone build (user D1); the tool refuses a database or API URL that is not on its clone allow list | BR20 | tool test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Legacy tables frozen, not deleted; items from soft-deleted FG/RM go to Trash | User Q3; ASSUMPTION A1 |
+| D12 | The script changes no document status; open legacy documents block it (no automatic cancel) | User Q9 |
+| D13 | Target unique keys and CHECKs stay the final guard; S12d adds NOT NULL on `item_id` and a `DO` block guard | data.md §7 |
+| D14 | One transaction for every write; the precondition reads and the writes run in it, so no check-then-act gap | User Q10; ADR 0031 item 2 |
+| D09 | No `await` in a loop over rows: set-based SQL per stage, stock in chunks of 500 | ADR 0031 item 3 |
+| S02 | One activity log row per script run with the counts | flow.md §2 |
+| S09 | No organization boundary: the script moves every row | `AGENTS.md` → Open decisions |
+| H06 | Breaking for API clients that still call `/inventory/*`: removed in S12b; Rollout note | flow.md §3 |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | Brief 2026-12-17; slices-todo §6 item 8 |
+| C2 | Actors, permissions, scope | Clear | BR15 (Q12); the script and gate are run by the deployer (user owns deploy) |
+| C3 | Scope and non-goals | Clear | Q3, Q5, Q6, Q7 |
+| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC35 |
+| C5 | Data, lifecycle, delete strategy | Clear | Q3 (freeze), Q5 (opening balance), BR1 (Trash) |
+| C6 | States and transitions | Clear | Q9 (open documents), Q11 (status map) |
+| C7 | UX flow and list mode | N/A | No new screen; S12b removes legacy screens and menus |
+| C8 | Edge, failure, and abuse cases | Clear | Q10, AB1–AB6 |
+| C9 | Integrations and background work | Clear | Sheet sync removal (2026-12-07); queue drain and integration breaking changes go to the Rollout notes |
+| C10 | Non-functional, privacy, compliance | Clear | BR13 control totals; stock invariant AB5; no personal data moves |
+| C11 | Impact on modules and the contract | Clear | Codebase findings |
+| C12 | Terminology | Clear | Q16 |
+| C13 | Completion signal | Clear | AC1–AC35; release gate BR20, BR21 |
+
+## Clarifications
+
+### Session 2026-12-17
+
+- Q1: Source of the items on production at the S12 release? → A: The script creates items from FG and RM
+  (SKU = FG code or RM barcode) and moves the data (user). Applied: BR1. This replaces the 2026-11-30 "fresh start"
+  note for production; the 2026-12-07 standby script decision holds.
+- Q2: Which data sets does the script move? → A: All: masters with suppliers and recipes, stock balance per
+  Warehouse, issuance history, `item_id` on the ADR 0029 tables ("Semua pokoknya") (user). Applied: BR7–BR11.
+- Q3: End shape of `finish_goods`, `raw_materials`, and the other legacy tables? → A: Freeze them; drop later in its
+  own job (user). Applied: BR14.
+- Q4: SKU collisions (8 FG code = unpaired RM barcode, 2 RM without a barcode)? → A: A mapping file is required; the
+  script refuses without it (user). Applied: BR3.
+- Q5: Stock history depth? → A: Opening balance at the cutover only (user). Applied: BR9.
+- Q6: Release shape? → A: Two releases: release 1 with the code and the script in a maintenance window; release 2
+  with the contract migration (user). Applied: Scope, BR17.
+- Q7: Sub-slice split? → A: Four sub-slices S12a–S12d (user). Applied: Scope.
+- Q8: Category names in both lists? → A: Merge by name (user). Applied: BR5.
+- Q9: Open legacy documents at the cutover? → A: The script refuses (user). Applied: BR12.
+- Q10: Script failure? → A: One transaction; refuse when items exist (user). Applied: BR12, BR13.
+- Q11: FG status PENDING and FAVOURITE? → A: FAVOURITE → ACTIVE; PENDING is a blocker (user). Applied: BR4.
+- Q12: Role permissions on production? → A: A migration copies the mapped item keys and removes the legacy keys
+  (user). Applied: BR15.
+- Q13: Release gate method? → A: An automated read-only comparison tool (user). Applied: BR20.
+- Q14: Development seed? → A: Convert it to an item seed (user). Applied: BR16.
+- Q15: When can release 2 run? → A: After release 1 is stable and the user signs off (user). Applied: BR17.
+- Q16: Terms? → A: "FG item" and "RM item" stay; old master terms go (user). Applied: BR19.
+- Q17: `plan_purchase` on FG items? → A: True for an FG with a paired RM (user). Applied: BR6.
+- Q18: Old data that breaks an item rule? → A: Blocker, resolved in the mapping file (user). Applied: BR3.
+- D1 (design): Where does the gate tool read the results? → A: Through the API of each running build (user).
+  Applied: flow.md §4, ADR 0031 item 6.
+- Q19 (design review r1): Paired FG recipes hold their own paired RM (77 recipes in dev; 9 hold only that line). After D4
+  that line points to the recipe's own item. → A: Drop the self line; a recipe with no line left is not created (user).
+  Applied: BR8, AC34, data.md ID6.
+- Q20 (design review r1): An FG and its paired RM with issuance in the same channel and month? → A: Blocker; the user
+  fixes it in the old system before the cutover; no sum (user). Applied: BR3.
+- Q21 (S12a build, T6 report): Lines of legacy opname and transfer documents cannot take an `item_id`
+  (CHECK `*_identity_check` allows it only on `stock_domain` ITEM; dev: 2,048 LEGACY opname lines). → A: Freeze them as
+  history; the script does not touch them; S12d keeps their old key columns (user). Applied: BR11, BR17, AC35.
+- Q22 (S12a build, T12 report): 22 CHECKs `*_owner_check` hold `num_nonnulls(<old key>, item_id) = 1`, so a row
+  cannot keep its old key next to `item_id`. → A: Swap the keys in the same row; the report JSON keeps the map of old
+  ids to items; the frozen legacy tables keep the SKU link (user). Applied: BR11, AC18.
+- ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
+  start bundle shows it.
+- ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
+  the same Warehouse or outlet id in item stock. The start bundle shows it.
+- ASSUMPTION A3: The legacy tables without an item twin (`purchase_approval_corrections.anchor_rm_id`,
+  `rm_anchor_group_items`, `qc_handover_items`, `forecast_config_histories`, sheet failure tables) stay frozen like
+  the other legacy tables. The start bundle shows it.
+- ASSUMPTION A4: Deploy mechanics (maintenance window, queue drain, who runs the script) are Rollout notes for the
+  user; the design does not choose them.
+
+## Ready
+
+Ready: 2026-12-17, user (Mikael) — the Definition of Ready holds (`feature-discovery` step 7).
+
+### SA hand-off note (2026-12-17)
+
+- SA executor: claude:claude-opus-5-5 (this session, orchestrator).
+- Self-review SA: every BR has at least one AC (BR1–BR21 → AC1–AC33); each rejecting rule has a negative example
+  (AC4, AC6, AC7, AC9, AC16, AC19–AC21, AC28, AC31); no screen element (no `ui.md`: S12 adds no screen). Result: pass.
+- Open for ARC: (1) the legacy tables must stay in `schema.prisma` (or an equivalent) so that `migrate dev` never
+  generates a DROP for them (BR14); (2) whether `rm_*` tables accept FG items for paired RM rows (AC19, ADR 0029 item 4
+  type CHECKs); (3) the mapping file format and its validation (BR3, AB3); (4) the legacy → item key map (BR15);
+  (5) where the moved shared pieces go (issuance channel, stock-condition schemas, `lib/stock-ledger.ts`,
+  `MOVEMENT_ENTITY_TYPE`, `DEFAULT_RM_Z_VALUE`, `PAIR_UNIT_LOCKED`).
+- Next: ARC (Mikael).
+
+## Open questions
+
+- None. ASSUMPTION A1–A4 go to the start bundle.

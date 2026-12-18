@@ -1,0 +1,130 @@
+# Item S12 — flows
+
+Status: S12a implemented (QA pending; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12b–S12d designed. Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+
+## 1. Release timeline
+
+```mermaid
+flowchart LR
+  S12a[S12a script + gate tool] --> S12b[S12b remove FG/RM code]
+  S12b --> S12c[S12c runbook + rehearsal + gate]
+  S12c -->|no GAP| R1[Release 1: staging to main]
+  R1 --> CUT[Cutover: maintenance window, script --apply]
+  CUT --> SO[User sign-off after a stable run]
+  SO --> S12d[S12d contract migration]
+  S12d --> R2[Release 2]
+```
+
+- S12a, S12b, S12c, and S12d each merge into `staging` by their own PR (user Q7).
+- Release 1 carries every `staging` migration except S12d. S12d merges into `staging` only after the user sign-off
+  (BR17), so release 2 is the next `staging` → `main` release after it.
+- A GAP in S12c blocks release 1 (BR21).
+
+## 2. Migration script (S12a)
+
+Command: `bun run --cwd apps/api item:migrate -- [--apply --confirm-db <name>] [--mapping <csv>] [--report <path>]`.
+Without `--apply` the run is a dry run. `--apply` needs `--confirm-db` equal to the database name of
+`DATABASE_URL`; else the script exits before it connects for writes (AB1 guard against the wrong database).
+
+```mermaid
+flowchart TD
+  P[Preconditions BR12] -->|refusal| X[Exit 1, nothing written]
+  P --> M[Build identity map BR1, BR2, mapping file BR3]
+  M --> B[Collect blockers BR3, BR4, negative stock]
+  B -->|any blocker| R[Print blocker list, exit 1]
+  B -->|none, dry run| D[Print planned counts and control totals, exit 0]
+  B -->|none, --apply| T[One transaction]
+  T --> T1[1 categories, items]
+  T1 --> T2[2 suppliers, recipes]
+  T2 --> T3[3 item_id on ADR 0029 tables]
+  T3 --> T4[4 issuance]
+  T4 --> T5[5 stock opening movements]
+  T5 --> C[Control totals source = target]
+  C -->|mismatch| RB[Rollback, exit 1]
+  C -->|equal| CM[Commit, print report, exit 0]
+```
+
+Steps:
+1. **Preconditions** (data.md §4). Read-only. A refusal exits with code 1.
+2. **Identity map.** Read every FG, RM, category, and the mapping file. Apply the mapping rows. Validate the file
+   (data.md §3).
+3. **Blockers.** Collect every blocker of BR3 and BR4 and every collision on a target unique key (data.md §2). The
+   output lists all of them in one run, grouped by kind, so one dry run shows the whole work list.
+4. **Write.** In one `prisma.$transaction`. Its first statement takes a transaction-scoped advisory lock on the key
+   `item-migration`, and it runs the preconditions of step 1 again (D14). It uses `SET LOCAL lock_timeout` and a statement timeout sized from the
+   rehearsal. Each stage uses set-based SQL (`INSERT … SELECT` with the map as a temporary table, or `unnest`); no
+   `await` in a loop over rows. Stock goes through `postItemStockEntries` in chunks of 500 entries, one posting group
+   per run, the reason "Migrasi saldo", and the actor `system:item-migration`. Before the first stock chunk, the
+   script takes the ledger lock order once for the whole run (`lib/item-stock-ledger.ts:8-10`): every Warehouse of the
+   entries with `lockItemStockWarehouse` (ascending id), then every outlet with `lockItemStockOutlets`, then every item
+   with `lockItemStockItems`. The locks hold until the commit.
+5. **Control totals** (BR13). Inside the transaction, compare per stage: row counts (items = FG + unpaired RM; supplier
+   rows; recipe lines; issuance rows; ADR 0029 rows with `item_id`) and quantity sums (stock per location and
+   condition; issuance per month). A mismatch throws, so the transaction rolls back (AB5).
+6. **Report.** Print the counts and totals of the source and the target, and write the same report as JSON to the
+   `--report` path (default `/tmp/item-migration-<timestamp>.json`). The report holds no personal data.
+
+Activity log: the script writes one `logActivity`-shaped row "Migrasi item dari FG/RM" with the counts, inside the
+transaction (S02).
+
+## 3. Cutover (release 1)
+
+Rollout notes for the user (ASSUMPTION A4); the design does not choose the mechanics:
+1. Stop every writer: web, API, and worker. Drain the queues of the removed features (`FG_SHEET_SYNC`,
+   `RM_SHEET_SYNC`, `FG_IMPORT`, `RM_IMPORT`, `FG_ISSUANCE_IMPORT`, `RM_ISSUANCE_IMPORT`, `STOCK_ATTACHMENT_PURGE`)
+   and `RM_FORECAST_RUN` before the deploy.
+2. Take a backup of the production database.
+3. Deploy the `staging` build; `prisma migrate deploy` applies every pending migration.
+4. Run the script as a dry run, then with `--apply` and the mapping file of the rehearsal.
+5. Start the API and the worker. Reload the web app.
+6. Run one FG Forecast run and one RM forecast run; check the screens.
+7. The Rollout notes of the earlier slices apply too (brief → Rollout notes): S8, S7e/f/g, S3b-2, S4, S9, S10, S11.
+
+Rollback before step 5: restore the backup and deploy the `main` build. After step 5, new item rows exist; a rollback
+then loses them (the runbook states this).
+
+## 4. Release gate (S12c, BR20, BR21)
+
+```mermaid
+flowchart LR
+  DUMP[Read-only production dump] --> A[(Clone A)]
+  DUMP --> B[(Clone B)]
+  A --> AB[main build + forecast runs]
+  B --> BB[staging migrate deploy + script + staging build + forecast runs]
+  AB --> EA[gate export --side A]
+  BB --> EB[gate export --side B]
+  EA --> CMP[gate compare]
+  EB --> CMP
+  CMP --> REP[GAP report]
+```
+
+- Command: `bun run --cwd apps/api item:gate -- export --side A|B --db <url> --api <base url> --token <file> --out <json>`
+  and `item:gate -- compare <a.json> <b.json> --intended <file> --out <report.md>`.
+- Data part: SQL in a `READ ONLY` transaction (AB6). Side A reads the legacy tables by FG code or RM barcode; side B
+  reads the item tables by SKU, with the mapping file to join renamed SKUs.
+- Result part (user D1): the tool triggers the FG Forecast run and the RM forecast run through each build's API (the
+  only writes of the tool; they change only the clone), waits
+  for the run status, then reads FG Forecast, BOM need, and RM Recommendation through each build's GET endpoints. The
+  endpoints per side are in [ADR 0031](../../../architecture/0031-item-release-migration.md) → Gate endpoints.
+- Compare: per SKU (data) and per SKU and month (results). Numbers compare exactly after the rounding of the screen.
+  Each difference matches an intended difference row (data.md §8 and the earlier slice lists) or becomes a GAP.
+- The clone databases are local, named `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b`. The production dump needs
+  the user's approval and the user's password (production SSH access). It is read-only.
+- The tool uses a token of a system account on the clone only. It never stores the token in the report.
+- The tool refuses a `--db` URL whose host is not `localhost` or `127.0.0.1` or whose database name is not
+  `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, and an `--api` URL whose host is not `localhost` or `127.0.0.1` or
+  whose port is not 3101 (side A build) or 3102 (side B build). Requests never follow a redirect (AB6; S12a be-gate
+  security review).
+
+## 5. Code removal (S12b)
+
+Order inside the sub-slice, so each commit keeps the gates green:
+1. Move the shared pieces first: the issuance channel (API, contract, web) to the item issuance module; the generic
+   stock-condition schemas to `@erp/shared` `warehouse/stock`; `MOVEMENT_ENTITY_TYPE` stays only where the frozen
+   models need it; `DEFAULT_RM_Z_VALUE` to the RM planning contract; `PAIR_UNIT_LOCKED` removed with its last user.
+2. Rewrite the item-world readers that still read legacy tables (about 58 files) to read items only.
+3. Delete the legacy API folders, queues, worker registrations, routes, and keys; then the contract folders; then the
+   web features, routes, menus, and pickers.
+4. Add the frozen-table arch test (BR14) and the key migration (BR15).
+5. Convert the seed (BR16). Delete the legacy seed JSON files only after the item seed reads the same data.
+6. Update docs and terms (BR18, BR19); the product-context change is a plan task.

@@ -1,0 +1,102 @@
+import { lockItemStockItems, lockItemStockOutlets, lockItemStockWarehouse, postItemStockEntries, type ItemStockEntry } from "../../src/lib/item-stock-ledger.js";
+import type { ControlTotal } from "./control-totals.js";
+import { asTotal, chunksOf, SCRIPT_ACTOR, type ItemMapEntry, type Stage, type StageContext } from "./stage.js";
+
+/** The reason of every opening movement (BR9). */
+export const OPENING_STOCK_REASON = "Migrasi saldo";
+
+type Tx = StageContext["tx"];
+type OpeningBalance = {
+    item_id: string;
+    item_type: "FG" | "RM";
+    location_id: string;
+    is_warehouse: boolean;
+    stock_condition: "GOOD" | "HOLD" | "REJECT" | "RETURN";
+    qty: string;
+};
+type LocationSum = { location_id: string; stock_condition: string; qty: string };
+
+const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+
+/**
+ * The cutover-month balance per item, location, and condition (BR9). A paired RM row lands on its FG item, so its qty adds to the FG row
+ * on the same key. Older months are not read. A zero sum is not posted. One set-based query over both legacy stock tables (D09).
+ */
+async function readOpeningBalances(tx: Tx, month: string, itemMap: readonly ItemMapEntry[]): Promise<OpeningBalance[]> {
+    const mapped = itemMap.map((entry) => ({ source: entry.source, old_id: entry.old_id, item_id: entry.item_id }));
+    return tx.$queryRaw<OpeningBalance[]>`
+        SELECT m.item_id, i.type::text AS item_type, s.location_id,
+               EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id) AS is_warehouse,
+               s.stock_condition::text AS stock_condition,
+               sum(s.qty)::numeric(30, 2)::text AS qty
+        FROM (
+            SELECT 'FG' AS source, fg_id AS old_id, location_id, stock_condition, qty::numeric AS qty
+            FROM fg_stocks WHERE period_month = ${month}::date AND qty <> 0
+            UNION ALL
+            SELECT 'RM', rm_id, location_id, stock_condition, qty
+            FROM rm_stocks WHERE period_month = ${month}::date AND qty <> 0
+        ) s
+        JOIN unnest(${mapped.map((entry) => entry.source)}::text[], ${mapped.map((entry) => entry.old_id)}::text[], ${mapped.map((entry) => entry.item_id)}::text[])
+            AS m(source, old_id, item_id) ON m.source = s.source AND m.old_id = s.old_id
+        JOIN items i ON i.id = m.item_id
+        GROUP BY m.item_id, i.type, s.location_id, s.stock_condition
+        HAVING sum(s.qty) <> 0
+        ORDER BY m.item_id, s.location_id, s.stock_condition`;
+}
+
+/**
+ * Stage 5 (data.md §2, BR9, flow.md §2 step 4): one IN movement per nonzero balance of the cutover month, through `postItemStockEntries`,
+ * the only writer of the item stock tables. The movements take the database time of the run. Lock order of `lib/item-stock-ledger.ts`:
+ * every Warehouse by id (FOR SHARE), then the outlets, then the items (FOR UPDATE), once before the first chunk; the locks hold until the commit.
+ * The entries carry no idempotency key: BR12 refuses a second run while `items` holds a row, and the advisory lock of `apply.ts` serializes runs.
+ * No item opname can freeze a Warehouse here: no item exists before the run, and BR12 refuses an open legacy opname.
+ */
+export const stockStage: Stage = {
+    name: "stock",
+
+    async run({ tx, month, itemMap }) {
+        const balances = await readOpeningBalances(tx, month, itemMap);
+        if (balances.length === 0) return;
+
+        const warehouseIds = [...new Set(balances.filter((row) => row.is_warehouse).map((row) => row.location_id))].sort(compareText);
+        const outletIds = [...new Set(balances.filter((row) => !row.is_warehouse).map((row) => row.location_id))].sort(compareText);
+        // One call per Warehouse: the ledger offers no list lock for Warehouses. The count of Warehouses is small.
+        for (const warehouseId of warehouseIds) await lockItemStockWarehouse(tx, warehouseId);
+        await lockItemStockOutlets(tx, outletIds);
+        await lockItemStockItems(tx, balances.map((row) => row.item_id));
+
+        const entries: ItemStockEntry[] = balances.map((row) => ({
+            item_id: row.item_id,
+            item_type: row.item_type,
+            ...(row.is_warehouse ? { warehouse_id: row.location_id } : { outlet_id: row.location_id }),
+            stock_condition: row.stock_condition,
+            delta: row.qty,
+        }));
+        const context = { posting_group_id: crypto.randomUUID(), actor: SCRIPT_ACTOR, reason: OPENING_STOCK_REASON };
+        // Chunks follow one another on one connection; the next chunk needs the transaction state of the previous one.
+        for (const chunk of chunksOf(entries)) await postItemStockEntries(tx, chunk, context);
+    },
+
+    async totals({ tx, month, itemMap }) {
+        // Rows: the distinct keys after the item map. Quantity: the raw legacy sum per location and condition, so a row that the map drops shows as a mismatch (AB5).
+        const keys = await readOpeningBalances(tx, month, itemMap);
+        const [target] = await tx.$queryRaw<Array<{ rows: number }>>`SELECT count(*)::int AS rows FROM item_stock_balances`;
+        const source = await tx.$queryRaw<LocationSum[]>`
+            SELECT location_id, stock_condition::text AS stock_condition, sum(qty)::numeric(30, 2)::text AS qty FROM (
+                SELECT location_id, stock_condition, qty::numeric AS qty FROM fg_stocks WHERE period_month = ${month}::date
+                UNION ALL SELECT location_id, stock_condition, qty FROM rm_stocks WHERE period_month = ${month}::date
+            ) legacy GROUP BY location_id, stock_condition`;
+        const landed = await tx.$queryRaw<LocationSum[]>`
+            SELECT COALESCE(warehouse_id, outlet_id) AS location_id, stock_condition::text AS stock_condition, sum(qty)::numeric(30, 2)::text AS qty
+            FROM item_stock_balances GROUP BY 1, 2`;
+
+        const keyOf = (row: LocationSum) => `${row.location_id}:${row.stock_condition}`;
+        const sourceByKey = new Map(source.map((row) => [keyOf(row), row.qty] as const));
+        const targetByKey = new Map(landed.map((row) => [keyOf(row), row.qty] as const));
+        const names = [...new Set([...sourceByKey.keys(), ...targetByKey.keys()])].sort(compareText);
+        return [
+            { name: "stock_rows", source: asTotal(keys.length), target: asTotal(target!.rows) },
+            ...names.map((name): ControlTotal => ({ name: `stock_qty:${name}`, source: sourceByKey.get(name) ?? "0.00", target: targetByKey.get(name) ?? "0.00" })),
+        ];
+    },
+};

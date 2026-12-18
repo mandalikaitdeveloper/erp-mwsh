@@ -1,0 +1,124 @@
+import { GateApiError, type FetchLike, type GateApiClient } from "./api-client.js";
+
+export type { FetchLike } from "./api-client.js";
+
+export type FgMonth = { month: number; year: number; base_forecast: number | null; gross_forecast: number | null; final_forecast: number | null };
+export type FgResultRow = { sku: string; monthly: FgMonth[] };
+export type RmMonth = { month: number; year: number; effective_need: number };
+/**
+ * `rm_slug` is the slug of the side A API row. Side A resolves it to the RM id (`src_type` RM, `src_id`), so an RM without
+ * a barcode joins its `id:<uuid>` mapping row. The compare step never compares these three fields.
+ */
+export type RmResultRow = {
+    sku: string; total_need: number | null; recommendation_quantity: number | null; monthly: RmMonth[];
+    rm_slug?: string; src_type?: "RM"; src_id?: string | null;
+};
+/** `skipped_fg_forecast_mode`: the build refused the RM run because FG Forecast mode is active (code RM_RUN_FG_FORECAST_ACTIVE). */
+export type RunState = "completed" | "skipped_fg_forecast_mode";
+/** The run states are absent from an export made before Q1. */
+export type ResultExport = { fg: FgResultRow[]; rm: RmResultRow[]; fg_run?: RunState; rm_run?: RunState };
+
+/** The API code of the 409 that the RM run answers when FG Forecast mode is active (S3b rule). */
+export const RM_RUN_FG_FORECAST_ACTIVE = "RM_RUN_FG_FORECAST_ACTIVE";
+
+export type ResultOptions = {
+    startMonth: number;
+    startYear: number;
+    horizon: number;
+    take?: number;
+    /** Wait between two polls, in milliseconds. */
+    pollMs?: number;
+    maxPolls?: number;
+    sleep?: (ms: number) => Promise<void>;
+};
+
+type RunStatus = { jobId: string; state: "queued" | "active" | "completed" | "failed"; error?: string };
+type Page<T> = { items: T[]; total: number };
+
+// Side A (`main`) names a row by `fg_code` / `rm_code`; side B (`staging`) by `sku` (ADR 0031 → Gate endpoints).
+type RawFgRow = { sku?: string | null; fg_code?: string | null; monthly_data?: Array<Partial<Record<keyof FgMonth, number | null>>> };
+type RawRmRow = {
+    sku?: string | null; rm_code?: string | null; rm_slug?: string | null; total_need?: number; recommendation_quantity?: number;
+    planning?: { total_need?: number; recommendation_quantity?: number; monthly?: Array<{ month: number; year: number; effective_need: number }> };
+};
+
+const DEFAULT_TAKE = 200;
+const DEFAULT_POLL_MS = 2_000;
+const DEFAULT_MAX_POLLS = 900;
+
+const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Starts one run through the build's API and waits for its status. Throws on `failed` or when the poll limit ends. */
+async function runAndWait(client: GateApiClient, label: "FG" | "RM", runPath: string, body: unknown, options: ResultOptions): Promise<void> {
+    const sleep = options.sleep ?? defaultSleep;
+    const maxPolls = options.maxPolls ?? DEFAULT_MAX_POLLS;
+    const started = await client.post<RunStatus>(runPath, body);
+    for (let poll = 0; poll < maxPolls; poll += 1) {
+        const status = await client.get<RunStatus>(`${runPath}/${encodeURIComponent(started.jobId)}`);
+        if (status.state === "completed") return;
+        if (status.state === "failed") throw new Error(`Run ${label} gagal: ${status.error ?? "tanpa pesan"}`);
+        await sleep(options.pollMs ?? DEFAULT_POLL_MS);
+    }
+    throw new Error(`Run ${label} tidak selesai setelah ${maxPolls} kali cek`);
+}
+
+async function readAllPages<T>(client: GateApiClient, path: string, query: Record<string, number>, take: number): Promise<T[]> {
+    const rows: T[] = [];
+    for (let page = 1; ; page += 1) {
+        const result = await client.get<Page<T>>(path, { ...query, page, take });
+        rows.push(...result.items);
+        if (result.items.length === 0 || rows.length >= result.total) return rows;
+    }
+}
+
+const bySku = <T extends { sku: string }>(rows: T[]): T[] => rows.sort((left, right) => (left.sku < right.sku ? -1 : left.sku > right.sku ? 1 : 0));
+
+/** A NULL code (an RM without a barcode) reads as the empty SKU, as side A data does; a missing key still throws. */
+function skuOf(row: { sku?: string | null; fg_code?: string | null; rm_code?: string | null }): string {
+    const sku = row.sku ?? row.fg_code ?? row.rm_code;
+    if (sku === undefined && row.sku === undefined && row.fg_code === undefined && row.rm_code === undefined) {
+        throw new Error("Baris forecast tanpa sku, fg_code, atau rm_code");
+    }
+    return sku ?? "";
+}
+
+/**
+ * Result part of the gate (BR20, user D1): starts the FG run and the RM run through the API of one clone build,
+ * waits for each, then reads FG Forecast (`GET /forecast`) and BOM need plus RM Recommendation (`GET /forecast/rm`).
+ * The runs are the only writes of the tool; they change only the clone.
+ */
+export async function exportResults(client: GateApiClient, options: ResultOptions): Promise<ResultExport> {
+    const take = options.take ?? DEFAULT_TAKE;
+    const period = { start_month: options.startMonth, start_year: options.startYear, horizon: options.horizon };
+
+    await runAndWait(client, "FG", "/forecast/run", period, options);
+    let rmRun: RunState = "completed";
+    try {
+        await runAndWait(client, "RM", "/forecast/rm/run", period, options);
+    } catch (error) {
+        // Only this refusal of the RM run is skipped; the build then serves the RM planning of the active FG mode.
+        if (!(error instanceof GateApiError && error.status === 409 && error.code === RM_RUN_FG_FORECAST_ACTIVE)) throw error;
+        rmRun = "skipped_fg_forecast_mode";
+    }
+
+    const fgRows = await readAllPages<RawFgRow>(client, "/forecast", period, take);
+    const rmRows = await readAllPages<RawRmRow>(client, "/forecast/rm", period, take);
+
+    return {
+        fg_run: "completed", rm_run: rmRun,
+        fg: bySku(fgRows.map((row) => ({
+            sku: skuOf(row),
+            monthly: (row.monthly_data ?? []).map((entry) => ({
+                month: entry.month as number, year: entry.year as number,
+                base_forecast: entry.base_forecast ?? null, gross_forecast: entry.gross_forecast ?? null, final_forecast: entry.final_forecast ?? null,
+            })),
+        }))),
+        rm: bySku(rmRows.map((row) => ({
+            sku: skuOf(row),
+            ...(typeof row.rm_slug === "string" && row.rm_slug !== "" ? { rm_slug: row.rm_slug } : {}),
+            total_need: row.planning?.total_need ?? row.total_need ?? null,
+            recommendation_quantity: row.planning?.recommendation_quantity ?? row.recommendation_quantity ?? null,
+            monthly: (row.planning?.monthly ?? []).map((entry) => ({ month: entry.month, year: entry.year, effective_need: entry.effective_need })),
+        }))),
+    };
+}
