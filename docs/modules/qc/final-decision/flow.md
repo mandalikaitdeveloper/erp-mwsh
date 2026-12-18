@@ -71,3 +71,23 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
 5. Post the received quantities: RM out of Gudang QC, and RM or paired FG into the warehouse.
 6. On each lot: release the reservation, lower GOOD, and raise `handed_over_qty` by the received quantity.
 7. Write the receiver, the reason, the audit event, and the answer with the key.
+
+## Change the supplier batch (BR41–BR47, planned)
+
+`PATCH /qc/incoming/:slug/supplier-batches`, planned (docs/plans/2026-12-19-qc-supplier-batch.md):
+
+1. The route checks `qc:incoming:receive` and the strict body. The service checks the PO category `read` and `receive` keys
+   before any read of lots, and replays a stored answer of the same key (S11).
+2. One transaction locks the Incoming, then every lot of the items in the request, sorted by id. This order is a part of
+   "PO, Incoming, lot" above, so it cannot deadlock with a count or a decision (D14). No stock and no PO coverage change, so the
+   PO is not locked.
+3. Per line: the lot belongs to the Incoming (404), the lot is open (400 `QC_STATE_INVALID`, I15), and the stored batch equals
+   `expected_supplier_batch` (409 `STALE_VERSION`). A line with the stored value is skipped.
+4. The new batches of all locked lots of each item are compared. A repeat answers 422 at its line (I12). The unique index
+   catches a write that skipped this check.
+5. The service writes `qc_lots.supplier_batch` without a new `version`, one `qc_lot_batch_changes` row and one audit event
+   `LOT_BATCH_CHANGED` per changed lot, and one activity log entry. It answers the Incoming detail.
+
+The final decision and `REJECT_LOT` keep their lock order. Under the lot lock, before any posting, a lot without a batch answers
+422 `QC_SUPPLIER_BATCH_REQUIRED` (I16). A batch change and a final decision of one lot wait for each other on the lot lock: the
+first one wins, and the second sees its result (closed lot, or the new batch).

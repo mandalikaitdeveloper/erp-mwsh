@@ -1,6 +1,6 @@
 # QC final decision (S4) — API
 
-Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
+Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/2026-12-19-qc-supplier-batch.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
 
 | Method and path | Permission | Change | Consumer |
 |---|---|---|---|
@@ -14,6 +14,9 @@ Status: implemented. Errors and envelopes: as [lot-inspection api](../lot-inspec
 | `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
 | `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].packing_lines`; the part `packing_list_files`; `sj_number`, `sj_date`, and `sj_files` are optional only when the incoming has them (BR24); the `payload` part is at most 128 KiB | Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
+| `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, planned: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
+| `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | planned: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
+| `GET /qc/incoming/:slug` | as above | planned, additive: `lots[].batch_changes[]` with `from`, `to`, `changed_by`, `changed_at`, oldest first (BR45) | Incoming detail, Riwayat |
 
 ## Boxes of the Packing List
 
@@ -71,12 +74,34 @@ answers 422 at `destination_warehouse_slug`: `WAREHOUSE_STOCK_ROLE_INVALID`, or 
 without an active paired FG (AB6). The choices come from `GET /qc/incoming/destination-warehouses`, which takes
 `qc:incoming:receive` or `qc:incoming:decide`.
 
+## Supplier batch request (change 2026-12-19, planned)
+
+```json
+{
+  "idempotency_key": "uuid",
+  "lots": [{ "lot_slug": "qcl-…", "expected_supplier_batch": null, "supplier_batch": "B-2412" }]
+}
+```
+
+- The object and its lines are strict. A quantity, a box line, an item, or a Surat Jalan field answers 422 (AB16).
+- `lots` has 1 to 200 lines with different `lot_slug`. Each lot belongs to the Incoming of the path; another lot answers 404.
+- `supplier_batch` is trimmed, 1 to 100 characters, or `null` to remove the batch. The messages are those of the receive schema.
+- `expected_supplier_batch` is the batch that the dialog showed. Another stored value answers 409 `STALE_VERSION` (AB18, D12).
+  The change does not raise the lot `version`, so an open count or decision of the lot stays valid.
+- A lot with a final decision, rejected whole, or with a receipt correction answers 400 `QC_STATE_INVALID` (AB17).
+- Two lots of one item with the same batch answer 422 at `lots[i].supplier_batch`: "Item PO dan batch supplier tidak boleh
+  duplikat" (AC57). Closed lots count too.
+- A line with the stored value changes nothing and adds no history row.
+- The answer is the Incoming detail with `replayed`, status 200, as the other writes. The same key replays; the same key with
+  another body answers 409 `IDEMPOTENCY_CONFLICT` (S11).
+
 ## New error codes
 
 | Code | Status | When |
 |---|---|---|
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
 | `QC_RECEIVER_INVALID` | 409 | the sender, or the person who released a lot, receives the goods (AB13) |
+| `QC_SUPPLIER_BATCH_REQUIRED` | 422 | planned: a final decision or a `REJECT_LOT` of a lot without a supplier batch. The message names the lot and "Ubah Terima Fisik" (BR43, AB20) |
 | `QC_STATE_INVALID` | 400 | a receipt or a reversal of a document that no longer waits; a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39, and `QC_HOLD_BA_REQUIRED` with S2 BR53.

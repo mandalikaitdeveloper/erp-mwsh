@@ -1,6 +1,6 @@
 # QC final decision (S4) — UI
 
-Status: implemented. Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): planned (docs/plans/2026-12-19-qc-supplier-batch.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
 "Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
 
 ## Screen flow
@@ -9,6 +9,8 @@ Status: implemented. Frame, accessibility, and uncertain saves: as [lot-inspecti
 flowchart LR
   detail["/qc/incoming/$slug (entry: QC staff)"] -->|"Terima Fisik"| receive{{"Terima Fisik"}}
   receive -->|"Terima ke Gudang QC"| detail
+  detail -->|"Ubah Terima Fisik"| edit{{"Ubah Terima Fisik"}}
+  edit -->|"Simpan"| detail
   detail -->|"Cek Kuantitas"| count{{"Cek Kuantitas"}}
   count -->|"Cek Ulang"| count
   count -->|"Hold"| detail
@@ -35,6 +37,17 @@ status ("Belum dicek", "Menunggu cek ke-N", "Hold", "Selesai", "Menunggu kedua c
 is open. The button opens the dialog on that lot. A decided lot shows only its result. The header of the page has no button of a check.
 After a Hold the dialog closes. The step of the lot then has "Tindak Lanjut Hold" and "Unduh BA" in place of the button of the check (BR34). A check that releases the
 last lot opens "Keputusan Akhir" only when both checks of a lot are done. The close button is "Tutup" while the entries stay on the device, and "Batal" when they do not.
+
+Change 2026-12-19 (BR41–BR47), planned:
+
+- After the receipt, the receipt panel of the page shows the outline button "Ubah Terima Fisik" in place of "Terima Fisik". It shows
+  while one lot is open: no final decision, not rejected whole, and no receipt correction. It needs the keys of `Terima Fisik`.
+  Without them, or without an open lot, it is hidden (DS-O03).
+- The cell "Lot / Batch" shows the batch under the lot code. An open lot without a batch shows "Batch belum diisi" as muted text.
+- The step box "Keputusan Akhir" of a lot without a batch says "Batch supplier belum diisi" in place of "Menunggu keputusan rilis". Its
+  button stays, so Kepala QC can see the numbers (BR43).
+- The "Riwayat" of a lot has one row per batch change: "Batch supplier B-2411 → B-2412", the account, and the time. An empty
+  value shows "-" (BR45).
 
 ## Elements
 
@@ -68,6 +81,35 @@ Batch supplier | Tambah batch
 | Item ini tidak datang | hides the fields of the item; the item stays in the PO remainder | – | same | AC27 |
 | Batch | each supplier batch has its own boxes and becomes its own lot | Tambah batch, remove | same | AC26 |
 | Terima ke Gudang QC | – | `POST /qc/incoming/:slug/receive` | same | AC26, AC27 |
+
+### Ubah Terima Fisik dialog
+
+Change 2026-12-19, planned (docs/plans/2026-12-19-qc-supplier-batch.md). The layout of `Terima Fisik`, as text. Only the batch of an open lot is a field (BR41).
+
+```wireframe
+Ubah Terima Fisik @primary
+Hanya batch supplier yang dapat diubah. @muted
+Packing List: packing-list.pdf | Lihat
+Surat Jalan: SJ-0912 · 18/12/2026 · surat-jalan.pdf | Lihat
+HARDBOX 120ML NO1 PARFUM: Jumlah dikirim supplier 5.470 Pcs @card
+Masuk ke Gudang QC
+LOT-202612-00019: 54 box @ 100 · 1 box @ 70 = 5.470 Pcs
+Batch supplier [B-2412]
+LOT-202612-00020: 10 box @ 100 = 1.000 Pcs · Selesai
+Batch supplier: B-2411 @muted
+Simpan @success | Tutup @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Hint | "Hanya batch supplier yang dapat diubah." | – | `qc:incoming:receive` + PO category `read` and `receive` | AC51 |
+| Packing List, Surat Jalan | the stored files with "Lihat", `sj_number`, `sj_date`; text only, no upload area | Lihat: the file preview of the page | same | AC51 |
+| Item | the RM name, "Jumlah dikirim supplier", "Masuk ke Gudang QC"; text only, no "Item ini tidak datang" | – | same | AC51 |
+| Lot | `lot_code`, `packing_lines` as "54 box @ 100", `received_qty`; text only | – | same | AC51 |
+| Batch supplier, open lot | input with the stored `supplier_batch`, at most 100 characters. An empty field keeps the lot without a batch. A refusal shows at the field: "Batch supplier maksimal 100 karakter", "Item PO dan batch supplier tidak boleh duplikat" | – | same | AC52, AC57 |
+| Batch supplier, closed lot | text, "-" when empty, beside the status badge of the lot as the page shows it, for example "Selesai" or "Penerimaan dikoreksi" | – | same | AC56 |
+| Simpan | sends only the changed lots; off while nothing changed. A changed batch of another account answers 409: an `Alert` "Batch sudah diubah. Muat ulang untuk melihat batch terbaru." | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC52, AC55, AC57 |
+| Tutup | closes the dialog. With a changed field it asks "Buang perubahan?" first (DS-M03) | – | – | – |
 
 ### Cek Kuantitas dialog
 
@@ -137,6 +179,23 @@ Simpan & Transfer @success | Tutup @muted
 | Totals | Total Good, Total Issue, the quantity and its warehouse | – | same | AC16 |
 | Simpan & Transfer | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
 
+### Batch gate (change 2026-12-19, planned)
+
+Keputusan Akhir and "Tolak seluruh lot" of a lot without a batch (BR43). The dialog opens; its save stays off.
+
+```wireframe
+Keputusan Akhir @primary
+Batch supplier belum diisi: isi batch supplier LOT-202612-00019 lewat Ubah Terima Fisik sebelum keputusan akhir. @card
+Good 995 | Issue Kuantitas 2 | Issue Kualitas 3 @card
+Simpan & Transfer (off) @success | Tutup @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Alert, Keputusan Akhir | warning `Alert` at the top: title "Batch supplier belum diisi", body with `lot_code` and "Ubah Terima Fisik" | – | `qc:incoming:release` + PO category `read` | AC53, AC54 |
+| Simpan & Transfer | off while the lot has no batch. A direct save answers 422 `QC_SUPPLIER_BATCH_REQUIRED` | `POST /qc/incoming/:slug/final-decisions` | same | AC53, AC54 |
+| Tindak Lanjut Hold, "Tolak seluruh lot" | the same `Alert`; the choice is off while the lot has no batch. "Mulai Cek N" and "Release" stay | `POST /qc/incoming/:slug/decisions` (`REJECT_LOT`) | same | AC59 |
+
 ### Terima dialog (Penyerahan detail)
 
 ```wireframe
@@ -165,6 +224,16 @@ Status labels: "Menunggu diterima gudang", "Diterima gudang", "Ditolak gudang", 
 | Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Issue, the missing boxes, and the reasons. An older count also shows why fewer boxes were opened |
 | BA Kuantitas | a quantity Hold | the same, with the BA number and the signature boxes QC, Kepala QC, and Purchasing |
 | Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Issue |
+
+## Permission matrix (change 2026-12-19)
+
+| Action (permission) | RM warehouse staff | QC staff | Kepala QC | QC reader |
+|---|---|---|---|---|
+| Ubah Terima Fisik: open it and change a batch (`qc:incoming:receive` + PO category `read` and `receive`) | allow | deny | deny | deny |
+| See the batch and its rows in "Riwayat" (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
+| Keputusan Akhir, "Tolak seluruh lot" of a lot with a batch (`qc:incoming:release` + PO category `read`) | deny | deny | allow | deny |
+
+Roles are table-driven. The columns name the usual grants; an account with both keys can do both actions.
 
 ## Entries that stay (BR21)
 

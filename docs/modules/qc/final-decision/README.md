@@ -116,7 +116,7 @@ Weak points of this change (told to the user):
 | Kepala QC | Add samples to the final decision | also `qc:issue:write` | as above | implemented |
 | Warehouse staff | See the `Penyerahan` of their own warehouse, and receive it (BR37–BR39) | `qc:penyerahan:receive`, which needs `qc:penyerahan:read`, and access to the destination warehouse. No PO category key | their warehouses | implemented |
 | QC reader | Print the reports and the BA | `qc:incoming:read` + PO category `read` key | as above | implemented |
-| Warehouse staff | "Ubah Terima Fisik": see the receipt and change the supplier batch of a lot (BR41–BR46) | `qc:incoming:receive` + PO category `receive` key, as `Terima Fisik`. No new key | PO categories of the role | planned |
+| Warehouse staff | "Ubah Terima Fisik": see the receipt and change the supplier batch of a lot (BR41–BR46) | `qc:incoming:receive` + PO category `read` and `receive` keys, as `Terima Fisik`. No new key | PO categories of the role | planned |
 
 Two new keys, `qc:incoming:release` and `qc:penyerahan:receive`. No role gets them by itself: an administrator gives the first to Kepala QC and the
 second to the warehouse staff before the release, else only a system account can do that step. The final decision sends the goods without `qc:penyerahan:submit`, because the transfer is part of the decision.
@@ -170,7 +170,7 @@ second to the warehouse staff before the release, else only a system account can
 | BR43 | The final decision and "Tolak seluruh lot" need the supplier batch of the lot. Without it the save is refused. The message names the lot and points to "Ubah Terima Fisik". These dialogs do not edit the batch | user 2026-12-19 ("ketika keputusan akhir batch supplier ini jadi wajib"; round 2: only in Ubah Terima Fisik; round 3: both decisions); SAP Business One "On Release Only" | service, form | planned |
 | BR44 | The batch can change until the final decision or "Tolak seluruh lot". After it, the batch is fixed, so the `Penyerahan` and the documents keep the batch of the decision | user 2026-12-19 (round 3) | service, form | planned |
 | BR45 | A batch change needs no reason. The lot history shows the old and the new value, the account, and the time | user 2026-12-19 (round 2); SAP batch master change log, AX 2012 "Reset vendor batch details" | service, page | planned |
-| BR46 | Only a holder of `qc:incoming:receive` and the PO category `receive` key changes the batch, as for `Terima Fisik` | user 2026-12-19 (round 1); arrival-document BR4 | route, service | planned |
+| BR46 | Only a holder of `qc:incoming:receive` and the PO category `read` and `receive` keys changes the batch, as for `Terima Fisik` | user 2026-12-19 (round 1); arrival-document BR4 | route, service | planned |
 | BR47 | The batch stays on the lot, not on a box line. Two supplier batches of one item are two lots | user 2026-12-19 ("Tetap per lot"); ISO 2859-1 §6.1, ASTM E2234 | contract, form | planned |
 
 Example for BR38: QC sends 997 and 970 arrive. The warehouse gets 970, and 27 wait in "Siap Diserahkan" again.
@@ -281,9 +281,9 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | AB14 | Another warehouse | Staff of another warehouse open, list, or receive the document | 403 on the detail, not listed, 404 on the receipt | S05, BR39 | API test | implemented |
 | AB15 | Double receipt | Two receipts, or a receipt and a reversal, at the same time; the same request twice | One posting; the other is refused or replays | S11, D14 | API test | implemented |
 | AB16 | Hidden fields | A direct request of "Ubah Terima Fisik" sends a quantity, a box line, an item, or a Surat Jalan field | 422; nothing changes | S10, BR41 | API test | planned |
-| AB17 | Change after the decision | A batch change after the final decision of the lot | 409; nothing changes | BR44 | API test | planned |
-| AB18 | Lost update | Two changes of one lot, or two lots of one item set to the same batch, at the same time | One is saved; the other gets 409 | D12–D14, BR47 | API test | planned |
-| AB19 | Cross-scope | An account without the PO category `receive` key changes a batch | 403 | S05, BR46 | API test | planned |
+| AB17 | Change after the decision | A batch change after the final decision of the lot, or after "Tolak seluruh lot" | 400 `QC_STATE_INVALID`; nothing changes | BR44 | API test | planned |
+| AB18 | Lost update | Two changes of one lot, or two lots of one item set to the same batch, at the same time | One is saved; the other gets 409 `STALE_VERSION` or 422 at its line | D12–D14, BR47 | API test | planned |
+| AB19 | Cross-scope | An account without the PO category `read` or `receive` key changes a batch | 403 | S05, BR46 | API test | planned |
 | AB20 | Gate bypass | A direct final decision or "Tolak seluruh lot" of a lot without a batch | 422; no stock moves | BR43 | API test | planned |
 
 ## SOP decisions
@@ -298,6 +298,12 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | Entries that stay | IndexedDB in the browser, per account, lot, and form. It can hold photos; `localStorage` cannot. No token or key goes in it | FS02 |
 | Boxes of the Packing List | Their own table and an optional request field. An old client and a replay of an old request keep working | S11 |
 | Undo | Reverse the `Penyerahan`, received or not, and the samples, then correct the final decision, as today | S3 BR20 |
+| Batch change (2026-12-19) | Its own endpoint on the lots of one Incoming. The receive endpoint stays a one-time receipt | S10, A08 |
+| Lost update of a batch | Compare the batch that the dialog showed, not the lot `version`. An open count or decision of the lot stays valid | D12 |
+| Lock of a batch change | Incoming, then the lots of the items by id: a part of the module order. No PO lock: no stock or coverage changes | D14 |
+| Same batch twice | Partial unique index on the item and the batch, plus the service check for the field message | D13 |
+| Batch history | Its own table, never deleted. The detail reads it, as the other rows of "Riwayat" read their tables | D11 |
+| Batch gate | In the final decision and `REJECT_LOT` services, under the lot lock. The client shows the `Alert` from `lots[].supplier_batch` | S10 |
 
 ## Coverage
 
