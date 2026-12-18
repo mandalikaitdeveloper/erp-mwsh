@@ -15,7 +15,6 @@ const channelRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // The item issuance pages load this lookup. A role may hold :write or :import without :read (S01).
 const readChannelPerms = [
-    "inventory:fg-issuance:read", "inventory:rm-issuance:read",
     "item:fg-issuance:read", "item:rm-issuance:read",
     "item:fg-issuance:write", "item:rm-issuance:write",
     "item:fg-issuance:import", "item:rm-issuance:import",

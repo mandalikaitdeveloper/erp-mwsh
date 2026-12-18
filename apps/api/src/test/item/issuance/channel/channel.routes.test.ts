@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { GENDER } from "@prisma/client";
-import { ResponseIssuanceChannelSchema } from "../../../../modules/application/inventory/issuance/channel/channel.schema.js";
+import { ResponseIssuanceChannelSchema } from "../../../../modules/application/item/issuance/channel/channel.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../test/setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
@@ -43,11 +43,11 @@ beforeAll(async () => {
     });
     readOnlyToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff",
-        perms: ["inventory:fg-issuance:read"], is_system: false, email: "reader@test.local",
+        perms: ["item:fg-issuance:read"], is_system: false, email: "reader@test.local",
     });
     rmReadOnlyToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff",
-        perms: ["inventory:rm-issuance:read"], is_system: false, email: "rm-reader@test.local",
+        perms: ["item:rm-issuance:read"], is_system: false, email: "rm-reader@test.local",
     });
     manageOnlyToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff",
@@ -57,10 +57,30 @@ beforeAll(async () => {
 });
 afterAll(cleanup);
 
-const BASE = "/api/app/inventory/issuance/channels";
+const BASE = "/api/app/item/issuance/channels";
+const OLD_BASE = "/api/app/inventory/issuance/channels";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "application/json" });
 
-describe("FG Issuance Channel routes", () => {
+describe("Item Issuance Channel routes", () => {
+    test("GET / without a token → 401", async () => {
+        const res = await app.request(BASE);
+        expect(res.status).toBe(401);
+    });
+
+    test("the old inventory path is gone → 404", async () => {
+        const res = await app.request(OLD_BASE, { headers: auth(manageOnlyToken) });
+        expect(res.status).toBe(404);
+    });
+
+    test("GET / with a legacy inventory read key only → 403", async () => {
+        const legacyToken = await encryptAccess({
+            sub: TEST_STAFF_ID, role: "staff",
+            perms: ["inventory:fg-issuance:read", "inventory:rm-issuance:read"], is_system: false, email: "legacy@test.local",
+        });
+        const res = await app.request(BASE, { headers: auth(legacyToken) });
+        expect(res.status).toBe(403);
+    });
+
     test("GET / without perm → 403", async () => {
         const res = await app.request(BASE, { headers: auth(noPermToken) });
         expect(res.status).toBe(403);

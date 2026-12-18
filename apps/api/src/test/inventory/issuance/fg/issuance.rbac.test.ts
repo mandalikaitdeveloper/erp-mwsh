@@ -15,14 +15,14 @@ import {
     RequestFGIssuanceLockSchema,
     RequestFGIssuanceSchema,
 } from "../../../../modules/application/inventory/issuance/fg/issuance.schema.js";
-import { RequestIssuanceChannelSchema } from "../../../../modules/application/inventory/issuance/channel/channel.schema.js";
+import { RequestIssuanceChannelSchema } from "../../../../modules/application/item/issuance/channel/channel.schema.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ResponseFGIssuanceImportPreviewDTO } from "../../../../modules/application/inventory/issuance/fg/import/import.schema.js";
 import { fgIssuanceImportQueue } from "../../../../modules/application/inventory/issuance/fg/import/queue/issuance-import.queue.js";
 import * as importService from "../../../../modules/application/inventory/issuance/fg/import/import.service.js";
 
 const BASE = "/api/app/inventory/issuance/fg";
-const CHANNEL_BASE = "/api/app/inventory/issuance/channels";
+const CHANNEL_BASE = "/api/app/item/issuance/channels";
 const ACTOR = "fg-issuance-rbac@test.local";
 // The latest closed period: issuance accepts no later month.
 const { year, month } = latestClosedPeriod();
@@ -168,9 +168,9 @@ const endpoints = (): Endpoint[] => [
     { name: "GET /export", permission: "inventory:fg-issuance:export", request: (token) => request(`${BASE}/export`, { headers: auth(token) }) },
     { name: "GET /rekap/export", permission: "inventory:fg-issuance:export", request: (token) => request(`${BASE}/rekap/export?year=${year}&month=${month}`, { headers: auth(token) }) },
     { name: "POST /lock", permission: "inventory:fg-issuance:lock", request: (token) => json("POST", `${BASE}/lock`, { ...FG_ISSUANCE_CONTRACT_FIXTURES.request.lock, fg_slug: fgSlug, year, month }, token) },
-    { name: "GET /channels", permission: "inventory:fg-issuance:read", request: (token) => request(CHANNEL_BASE, { headers: auth(token) }) },
+    { name: "GET /channels", permission: "item:fg-issuance:read", request: (token) => request(CHANNEL_BASE, { headers: auth(token) }) },
     { name: "POST /channels", permission: "inventory:issuance-channel:manage", request: (token) => json("POST", CHANNEL_BASE, { code: uniqueChannelCode("CREATE"), name: "RBAC Created" }, token) },
-    { name: "GET /channels/:id", permission: "inventory:fg-issuance:read", request: (token) => request(`${CHANNEL_BASE}/${channelId}`, { headers: auth(token) }) },
+    { name: "GET /channels/:id", permission: "item:fg-issuance:read", request: (token) => request(`${CHANNEL_BASE}/${channelId}`, { headers: auth(token) }) },
     { name: "PATCH /channels/:id", permission: "inventory:issuance-channel:manage", request: (token) => json("PATCH", `${CHANNEL_BASE}/${channelId}`, { name: "RBAC Updated" }, token) },
     { name: "DELETE /channels/:id", permission: "inventory:issuance-channel:manage", request: async (token, successCase = false) => {
         if (!successCase) return request(`${CHANNEL_BASE}/999999999`, { method: "DELETE", headers: auth(token) });

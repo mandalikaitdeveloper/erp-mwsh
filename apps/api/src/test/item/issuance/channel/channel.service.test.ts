@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import * as channelService from "../../../../modules/application/inventory/issuance/channel/channel.service.js";
+import * as channelService from "../../../../modules/application/item/issuance/channel/channel.service.js";
 
 const ACTOR = "channel.service@test.local";
 
