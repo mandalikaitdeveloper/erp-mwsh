@@ -13,7 +13,7 @@ import {
     resetForecastRmByRm,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
 import { saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
-import { hold, lockWaiters, waitUntil } from "../../inventory/issuance/rm/rm-issuance.fixture.js";
+import { hold, lockWaiters, waitUntil } from "../../item/issuance/issuance-mode.fixture.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 

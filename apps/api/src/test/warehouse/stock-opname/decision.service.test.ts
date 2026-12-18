@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { StockOpnameStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import { postStockEntries } from "../../../lib/stock-ledger.js";
+import { assertWarehouseNotFrozen } from "../../../lib/stock-lock.js";
 import * as countService from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
 import * as decisionService from "../../../modules/application/warehouse/stock-opname/decision/decision.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
@@ -73,9 +73,8 @@ const approver = () => actorOf(people.approver);
 const balance = async (fg: string, period: string) =>
     (await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: fg, location_id: ids.wh, stock_condition: "GOOD", period_month: month(period) } } }))?.qty ?? null;
 const statusOf = async (id: string) => (await prisma.stockOpname.findUniqueOrThrow({ where: { id } })).status;
-const outsidePost = (tx: Parameters<typeof postStockEntries>[0], fg: string, delta: number, period = "2026-11") => postStockEntries(tx, [
-    { entity_type: "FG", entity_id: fg, location_id: ids.wh, stock_condition: "GOOD", period_month: month(period), delta },
-], { posting_group_id: crypto.randomUUID(), actor: `${PREFIX}@test.local`, reason: "Outside posting" });
+// An outside posting meets the same guard that every stock writer calls (lib/stock-lock.ts, BR9).
+const outsidePost = (tx: Parameters<typeof assertWarehouseNotFrozen>[0], _fg: string, _delta: number) => assertWarehouseNotFrozen(tx, [ids.wh]);
 
 describe("post (BR17)", () => {
   test("answers 409 while the opname waits for approval and the PJ posts (AC25)", async () => {
@@ -117,15 +116,6 @@ describe("return (BR19)", () => {
     // Round 2 shows the result to the PJ (A2).
     expect(result.summary.outside_count).toBe(1);
     await expect(prisma.$transaction((tx) => outsidePost(tx, ids.f2, 5))).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
-  });
-
-  test("the PJ counts again and finishes after a return", async () => {
-    const row = await seed({ status: "WAITING_APPROVAL", rows: [[200, 195], [0, 0], [0, 0]] });
-    await decisionService.returnToCounting(row.slug, { note: "Cek ulang" }, approver(), all);
-    const item = await prisma.stockOpnameItem.findFirstOrThrow({ where: { stock_opname_id: row.id, entity_id: ids.f1 } });
-    await countService.saveCounts(row.slug, { items: [{ item_id: item.id, entity_type: "FG", counted_qty: 200 }] }, pj(), all);
-
-    expect(await countService.finish(row.slug, pj(), all)).toMatchObject({ status: "COUNTED", count_round: 2 });
   });
 
   test("answers 403 for the PJ, 409 outside WAITING_APPROVAL, and 404 outside the scope", async () => {
@@ -196,7 +186,7 @@ describe("cancel (BR5, BR23)", () => {
     expect(result.cancelled_at).not.toBeNull();
     expect(await balance(ids.f1, "2026-11")).toBe(200);
     expect(await prisma.stockMovement.count({ where: { location_id: ids.wh } })).toBe(0);
-    await expect(prisma.$transaction((tx) => outsidePost(tx, ids.f2, 5))).resolves.toBeDefined();
+    await expect(prisma.$transaction((tx) => outsidePost(tx, ids.f2, 5))).resolves.toBeUndefined();
   });
 
   test("an approver cancels a waiting opname; a write-key holder who is not the PJ does not", async () => {

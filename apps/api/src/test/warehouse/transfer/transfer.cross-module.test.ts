@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import * as rmStock from "../../../modules/application/inventory/rm/stock/stock.service.js";
-import * as fgStock from "../../../modules/application/inventory/fg/stock/stock.service.js";
-import * as fgReject from "../../../modules/application/inventory/fg/stock/reject/reject.service.js";
 import * as opnamePlan from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import * as opnameTolerance from "../../../modules/application/warehouse/stock-opname/tolerance/tolerance.service.js";
 import { systemActor } from "../stock-opname/fixtures.js";
@@ -105,24 +102,6 @@ describe("readers that count the stock in transit (AC32, AC33, AC40, BR19, BR24,
 });
 
 describe("writers that cannot name the system Warehouse (flow.md → Affected readers and writers)", () => {
-  test("a manual RM adjust at Dalam Perjalanan is refused and the balance is unchanged", async () => {
-    await expect(rmStock.adjust({ rm_slug: fx.rm.slug, location_slug: "dalam-perjalanan", mode: "IN", qty: 5, reason: "Uji", idempotency_key: key() }, maker))
-      .rejects.toMatchObject({ statusCode: 404 });
-    expect(await prisma.rMStock.count({ where: { rm_id: fx.rm.id, location_id: transit.id } })).toBe(0);
-  });
-
-  test("a manual FG adjust at Dalam Perjalanan is refused", async () => {
-    await expect(fgStock.adjust({ fg_slug: fx.fg.slug, location_slug: "dalam-perjalanan", mode: "IN", qty: 5, reason: "Uji", idempotency_key: key() }, maker))
-      .rejects.toMatchObject({ statusCode: 404 });
-    expect(await prisma.fGStock.count({ where: { fg_id: fx.fg.id, location_id: transit.id } })).toBe(0);
-  });
-
-  test("an FG reject at Dalam Perjalanan is refused", async () => {
-    await expect(fgReject.create({ fg_slug: fx.fg.slug, location_type: "WAREHOUSE", location_slug: "dalam-perjalanan", occurred_on: serverPeriod().today, qty: 1, reason: "Uji", idempotency_key: key() }, maker))
-      .rejects.toMatchObject({ statusCode: 404 });
-    expect(await prisma.fGStock.count({ where: { fg_id: fx.fg.id, location_id: transit.id } })).toBe(0);
-  });
-
   // The stock import is removed (stock opname BR25). BR1: an opname runs only for a STANDARD Warehouse.
   test("a stock opname plan, its PJ options, and a tolerance update at Dalam Perjalanan are refused and write nothing", async () => {
     const all = { all: true } as const;

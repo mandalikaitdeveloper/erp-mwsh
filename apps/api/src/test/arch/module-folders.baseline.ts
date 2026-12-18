@@ -19,6 +19,5 @@ export const INTERNAL_BASELINE: InternalBaselineEntry[] = [
     { folder: "qc/internal", doc: "docs/modules/qc/sampling-standard/README.md" },
     { folder: "prodev/internal", doc: "docs/modules/prodev/README.md" },
     { folder: "warehouse/transfer/internal", doc: "docs/modules/warehouse/item-stock/README.md" },
-    { folder: "inventory/issuance/internal", doc: "docs/modules/item/issuance-mode/flow.md" },
     { folder: "item/issuance/internal", doc: "docs/modules/item/issuance-mode/flow.md" },
 ];

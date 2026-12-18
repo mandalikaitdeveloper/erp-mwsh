@@ -3,7 +3,7 @@ import {
     DOCUMENT_ATTACHMENT_MAX_BYTES,
     DOCUMENT_ATTACHMENT_MIME_TYPES,
 } from "@erp/shared/inventory/document-attachment/document-attachment.schema";
-import { assertDocumentFile, detectDocumentFile, DOCUMENT_FILE_MAX_BYTES } from "../../../lib/document-file.js";
+import { assertDocumentFile, detectDocumentFile, DOCUMENT_FILE_MAX_BYTES } from "../../lib/document-file.js";
 
 const bytes = (...values: number[]) => Buffer.from(values);
 const PDF = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(8)]);

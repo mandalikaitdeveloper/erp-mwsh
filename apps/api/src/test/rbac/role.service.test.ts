@@ -13,7 +13,7 @@ import { ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { softDelete as softDeleteWarehouse } from "../../modules/application/warehouse/warehouse.service.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../forecast/rm/forecast-setting.snapshot.js";
-import { hold, lockWaiters, waitUntil } from "../inventory/issuance/rm/rm-issuance.fixture.js";
+import { hold, lockWaiters, waitUntil } from "../item/issuance/issuance-mode.fixture.js";
 
 const PREFIX = `rsvc-${Date.now()}`;
 const MISSING = "11111111-1111-4111-8111-111111111111";
