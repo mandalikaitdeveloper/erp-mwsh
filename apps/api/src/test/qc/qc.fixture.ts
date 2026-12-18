@@ -37,7 +37,6 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.qCAttachment.deleteMany();
         await tx.qCAuditEvent.deleteMany();
         await tx.qCApproval.deleteMany();
-        await tx.qCHandoverItem.deleteMany();
         await tx.qCHandover.deleteMany();
         await tx.qCIssueCorrection.deleteMany();
         await tx.qCReturn.deleteMany();

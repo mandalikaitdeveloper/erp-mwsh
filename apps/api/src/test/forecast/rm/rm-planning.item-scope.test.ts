@@ -98,7 +98,7 @@ describe("fetchPlannedItems (BR1, BR17)", () => {
         expect(await plannedSkus()).toEqual([`${PREFIX}C`, `${PREFIX}R1`]);
     });
 
-    test("AC2: an old RM X (raw_materials, no item) never shows", async () => {
+    test("AC2: an old RM X (legacy row, no item) never shows", async () => {
         const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
         const a = await fixture.createFg({ sku: `${PREFIX}A` });
         await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 1 }]);

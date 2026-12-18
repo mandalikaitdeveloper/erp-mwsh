@@ -26,6 +26,7 @@ export const legacyFgIssuance = prisma.fGIssuance;
 export const legacyRmIssuance = prisma.rMIssuance;
 export const legacyRmStock = prisma.rMStock;
 export const legacyStockMovement = prisma.stockMovement;
+export const legacyRmAnchorGroupItem = prisma.rmAnchorGroupItem;
 
 const LEGACY_WO_PREFIX = "legacy-wo-";
 
