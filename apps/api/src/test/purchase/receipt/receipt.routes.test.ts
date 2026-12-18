@@ -216,7 +216,8 @@ describe("receipt route lifecycle", () => {
     expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
   });
 
-  test("201 reversal parses the shared schema and persists activity", async () => {
+  // Q24 (item S12b): a receipt of the frozen legacy ledger is never reversed; the refusal writes no activity.
+  test("409 PURCHASE_RECEIPT_LEGACY_REVERSAL_REFUSED: a pre-cutover receipt is refused and changes nothing", async () => {
     const fixture = await seedReceivedPo();
     const activityCountBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
     const response = await app.request(
@@ -232,54 +233,13 @@ describe("receipt route lifecycle", () => {
         }),
       },
     );
-    expect(response.status).toBe(201);
-    const body = await response.json() as { data: object };
-    expect(ResponsePurchaseReceiptSchema.safeParse(body.data).success).toBe(true);
-    expect((body.data as { type: string }).type).toBe("REVERSAL");
-    const activities = await prisma.loggingActivity.findMany({
-      where: {
-        email: ACTOR,
-        description: { contains: "Reversed purchase receipt line" },
-      },
-      orderBy: { created_at: "desc" },
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "PURCHASE_RECEIPT_LEGACY_REVERSAL_REFUSED",
+      message: expect.stringContaining("penyesuaian stok item"),
     });
-    expect(activities).toHaveLength(1);
-    expect(activities[0]!.activity).toBe("UPDATE");
-    expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCountBefore + 1);
-  });
-
-  test("exact reversal retry returns the original 201 response", async () => {
-    const fixture = await seedReceivedPo();
-    const idempotencyKey = crypto.randomUUID();
-    const activityCountBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
-    const body = {
-      expected_version: fixture.po_version,
-      idempotency_key: idempotencyKey,
-      receipt_item_slug: fixture.receipt_item_slug,
-      reason: "Koreksi retry",
-    };
-    const first = await app.request(
-      `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
-      { method: "POST", headers: json(receiptReverseToken), body: JSON.stringify(body) },
-    );
-    const firstBody = await first.json() as { data: unknown };
-    const firstData = ResponsePurchaseReceiptSchema.parse(firstBody.data);
-    const activityCountAfterFirst = await prisma.loggingActivity.count({ where: { email: ACTOR } });
-
-    const retry = await app.request(
-      `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
-      { method: "POST", headers: json(receiptReverseToken), body: JSON.stringify(body) },
-    );
-    const retryBody = await retry.json() as { data: unknown };
-    const retryData = ResponsePurchaseReceiptSchema.parse(retryBody.data);
-    const activityCountAfterRetry = await prisma.loggingActivity.count({ where: { email: ACTOR } });
-
-    expect(first.status).toBe(201);
-    expect(retry.status).toBe(201);
-    expect(retryData).toEqual(firstData);
-    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(2);
-    expect(activityCountAfterFirst).toBe(activityCountBefore + 1);
-    expect(activityCountAfterRetry).toBe(activityCountAfterFirst);
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(1);
+    expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCountBefore);
   });
 
   // #178 (FU2): the key is scoped per PO, not per actor (decision 2026-10-27). Another actor with the
@@ -306,20 +266,12 @@ describe("receipt route lifecycle", () => {
       { method: "POST", headers: json(token), body: JSON.stringify(payload) },
     );
 
-    const first = await reverse(receiptReverseToken, body);
-    expect(first.status).toBe(201);
-    const firstData = ResponsePurchaseReceiptSchema.parse((await first.json() as { data: unknown }).data);
-
+    // Q24: the legacy reversal never posts, so the permission check is the only thing that differs by actor.
     expect((await reverse(otherNoKeyToken, body)).status).toBe(403);
-    const changed = await reverse(otherToken, { ...body, reason: "Alasan lain" });
-    expect(changed.status).toBe(409);
-    expect((await changed.json() as { code: string }).code).toBe("PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT");
-
-    const replay = await reverse(otherToken, body);
-    expect(replay.status).toBe(201);
-    expect(ResponsePurchaseReceiptSchema.parse((await replay.json() as { data: unknown }).data)).toEqual(firstData);
-    expect(firstData.created_by).toBe(ACTOR);
-    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(2);
+    const refused = await reverse(otherToken, body);
+    expect(refused.status).toBe(409);
+    expect((await refused.json() as { code: string }).code).toBe("PURCHASE_RECEIPT_LEGACY_REVERSAL_REFUSED");
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(1);
     expect(await prisma.loggingActivity.count({ where: { email: otherActor } })).toBe(0);
   });
 
