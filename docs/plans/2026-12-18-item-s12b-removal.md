@@ -149,3 +149,4 @@ Notes:
 | review-PLAN | r1 | codex:gpt-6-luna high | `b24eb0289` | 2 slices | REVISE, 9 medium (all accepted) | `docs/reviews/2026-12-18-item-s12b-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna high | `e985143cf` | delta | REVISE, 1 medium (T17 name list) → fixed | `docs/reviews/2026-12-18-item-s12b-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6-luna high | `59f3b3aab` | delta | REVISE, 1 medium (scanner finds its own list) → fixed | `docs/reviews/2026-12-18-item-s12b-plan-r3.md` |
+| review-PLAN | r4 | codex:gpt-6-luna high | `b492984db` | delta | APPROVED, 0 open | `docs/reviews/2026-12-18-item-s12b-plan-r4.md` |
