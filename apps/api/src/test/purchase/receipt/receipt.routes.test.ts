@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
+import { legacyRmStock, legacyStockMovement } from "../../fixtures/legacy-rows.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { ResponsePurchaseReceiptSchema } from "@erp/shared/purchase/receipt/receipt.schema";
 import {
@@ -165,7 +166,8 @@ describe("receipt route lifecycle", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: "QC_RECEIPT_REQUIRED" });
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(0);
-    expect(await prisma.rMStock.count({ where: { rm_id: fixture.rm_ids[0]! } })).toBe(0);
+    // OLD-ROW guard (legacy-rows.ts): an old-row PO receipt posts nothing to the frozen ledger.
+    expect(await legacyRmStock.count({ where: { rm_id: fixture.rm_ids[0]! } })).toBe(0);
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id } });
     expect(po).toMatchObject({ status: "ORDERED", version: 1 });
   });
@@ -395,8 +397,9 @@ describe("receipt route lifecycle", () => {
     const state = async () => ({
       po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id }, select: { status: true, version: true } }),
       receipts: await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } }),
-      movements: await prisma.stockMovement.count({ where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id } }),
-      stocks: (await prisma.rMStock.findMany({ where: { rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id }, orderBy: { period_month: "asc" } }))
+      // OLD-ROW guard (legacy-rows.ts): a replayed old-row receipt changes nothing in the frozen ledger.
+      movements: await legacyStockMovement.count({ where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id } }),
+      stocks: (await legacyRmStock.findMany({ where: { rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id }, orderBy: { period_month: "asc" } }))
         .map((row) => [row.period_month.toISOString(), Number(row.qty)]),
       activity: await prisma.loggingActivity.count({ where: { email: ACTOR } }),
     });

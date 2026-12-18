@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { legacyRmStock, legacyStockMovement } from "../../fixtures/legacy-rows.js";
 import { reverseReceiptWithReplayInfo } from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupReceiptFixtures, seedOrderedPo, seedLegacyReceipt, seedReceivedPo } from "./receipt.fixtures.js";
 
-// Q24 (item S12b): a receipt posted before the cutover (stock in rm_stocks) is never reversed.
+// Q24 (item S12b): a receipt posted before the cutover (stock in the frozen legacy ledger) is never reversed.
+// OLD-ROW guard (legacy-rows.ts): the old receipt is the subject of the rule, so the test reads the frozen ledger.
 const ACTOR = "purchase-receipt-q24@test.local";
 const SYSTEM_ACTOR: RequestUser = { id: "test", role: "system", perms: [], email: ACTOR, is_system: true };
 
@@ -25,7 +27,7 @@ const reverse = (
 describe("Q24: reversal of a pre-cutover receipt", () => {
   test("refuses with 409 and changes no stock, receipt, or PO state", async () => {
     const fixture = await seedReceivedPo();
-    const stockBefore = await prisma.rMStock.findMany({
+    const stockBefore = await legacyRmStock.findMany({
       where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
       orderBy: { period_month: "asc" },
       select: { period_month: true, qty: true, qty_before: true },
@@ -41,13 +43,13 @@ describe("Q24: reversal of a pre-cutover receipt", () => {
       message: expect.stringContaining("penyesuaian stok item"),
     });
 
-    expect(await prisma.rMStock.findMany({
+    expect(await legacyRmStock.findMany({
       where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
       orderBy: { period_month: "asc" },
       select: { period_month: true, qty: true, qty_before: true },
     })).toEqual(stockBefore);
     expect(await prisma.purchaseReceiptItem.count({ where: { reversal_of_item_id: fixture.receipt_item_id } })).toBe(0);
-    expect(await prisma.stockMovement.count({ where: { correction_of_id: fixture.original_movement_id } })).toBe(0);
+    expect(await legacyStockMovement.count({ where: { correction_of_id: fixture.original_movement_id } })).toBe(0);
     expect(await prisma.purchaseOrder.findUniqueOrThrow({
       where: { id: fixture.po_id },
       select: { status: true, version: true },

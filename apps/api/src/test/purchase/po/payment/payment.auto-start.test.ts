@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
+import { legacyRm } from "../../../fixtures/legacy-rows.js";
 import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { startProductionOnFirstPayment } from "../../../../modules/application/purchase/internal/tracking-auto-start.shared.js";
 import {
@@ -33,7 +34,7 @@ const cleanup = async (): Promise<void> => {
     }
     await cleanupPaymentFixtures(PREFIX);
     await prisma.item.deleteMany({ where: { sku: { in: EXTRA_SKUS } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: `rm-${PREFIX}-old` } });
+    await legacyRm.deleteMany({ where: { id: `rm-${PREFIX}-old` } });
 };
 
 beforeEach(async () => {
@@ -145,7 +146,8 @@ describe("first payment starts production (BR15, BR16)", () => {
         await seedHistory(RM_A, 20);
         // An old line (rm_id, no item_id) of the same supplier with a finished production of 40 days: it must not enter the average.
         const rmId = `rm-${PREFIX}-old`;
-        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
+        // OLD-ROW guard (legacy-rows.ts, BR3): the old line needs a legacy RM for its Restrict FK.
+        await legacyRm.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
         const oldPo = await prisma.purchaseOrder.create({
             data: {
                 slug: `${PREFIX}-old-row`, supplier_id: supplierId, source: "MANUAL", status: "RECEIVED", currency: "IDR", exchange_rate: 1, po_date: dayOf("2025-01-01"),
@@ -167,7 +169,8 @@ describe("first payment starts production (BR15, BR16)", () => {
     test("BR25: an old-row line of the PO is neither started nor read: the start helper takes item lines only", async () => {
         // The payment service refuses an old-row PO (404, N9); the helper itself also selects `item_id IS NOT NULL` lines only.
         const rmId = `rm-${PREFIX}-old`;
-        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
+        // OLD-ROW guard (legacy-rows.ts, BR3): the old line needs a legacy RM for its Restrict FK.
+        await legacyRm.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
         const oldLine = await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}-old-line`, po_id: po.id, rm_id: rmId, rm_name_snapshot: "x", ordered_qty: 1, unit_price: 1 } });
 
         const started = await prisma.$transaction(async (tx) => startProductionOnFirstPayment(
@@ -182,7 +185,8 @@ describe("first payment starts production (BR15, BR16)", () => {
 
     test("N9 (BR3): a payment on an old-row PO answers 404 and stores nothing", async () => {
         const rmId = `rm-${PREFIX}-old`;
-        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
+        // OLD-ROW guard (legacy-rows.ts, BR3): the old line needs a legacy RM for its Restrict FK.
+        await legacyRm.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
         await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}-old-line`, po_id: po.id, rm_id: rmId, rm_name_snapshot: "x", ordered_qty: 1, unit_price: 1 } });
 
         await expect(pay()).rejects.toMatchObject({ statusCode: 404 });

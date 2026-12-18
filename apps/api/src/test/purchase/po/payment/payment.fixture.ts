@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { legacyRm, legacySupplierMaterial } from "../../../fixtures/legacy-rows.js";
 import { approveAndClearChoices, submitCompleteDraft } from "../po-gate.fixture.js";
 import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { poItemFixture } from "../po-item.fixture.js";
@@ -96,14 +97,14 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplier.id } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplier.id } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplier.id } });
-        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplier.id } });
+        await legacySupplierMaterial.deleteMany({ where: { supplier_id: supplier.id } });
         await prisma.itemSupplier.deleteMany({ where: { supplier_id: supplier.id } });
         await prisma.supplier.delete({ where: { id: supplier.id } });
     }
     // The item of this prefix only: a suite runs several prefixes (`<prefix>-imp`, `<prefix>-b`), and a prefix cleanup of the item
     // fixture would delete the items of the others while their POs still exist. Its unit and category rows are shared and stay.
     await prisma.item.deleteMany({ where: { sku: `${prefix}-rm` } });
-    await prisma.rawMaterial.deleteMany({ where: { id: `rm-${prefix}` } });
+    await legacyRm.deleteMany({ where: { id: `rm-${prefix}` } });
     await prisma.warehouse.deleteMany({ where: { slug: `${prefix}-wh` } });
 }
 

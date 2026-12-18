@@ -4,7 +4,6 @@ import { createDraft, detail, replaceDraft } from "../../../modules/application/
 import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
-import { givePairUnit } from "../../fixtures/pair-unit.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 
 // Purchase receipt flow BR7 (AC11): a PO has no destination warehouse. the shipment sets it; a sent slug is ignored (plan N5).
@@ -13,7 +12,7 @@ const items = poItemFixture(PREFIX);
 let rmItem: PoItemRef;
 const ACTOR_EMAIL = "po-destination@example.test";
 const systemActor: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR_EMAIL, is_system: true };
-const fixture = { supplier: "", standard: "", qc: "", fg: "", both: "", kt: "", ktFg: "" };
+const fixture = { supplier: "", standard: "", qc: "", fg: "", both: "" };
 
 async function cleanup(): Promise<void> {
     const suppliers = await prisma.supplier.findMany({ where: { code: { startsWith: PREFIX } }, select: { id: true } });
@@ -28,10 +27,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await items.cleanup();
-    await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
     await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
@@ -44,10 +40,7 @@ beforeEach(async () => {
     const qc = await ensureQcWarehouse();
     const fg = await prisma.warehouse.create({ data: { slug: `${PREFIX}fg`.toLowerCase(), name: `${PREFIX}fg`, type: ["FINISH_GOODS"] } });
     const both = await prisma.warehouse.create({ data: { slug: `${PREFIX}both`.toLowerCase(), name: `${PREFIX}both`, type: ["RAW_MATERIAL", "FINISH_GOODS"] } });
-    const ktFg = await prisma.finishGood.create({ data: { code: `${PREFIX}KTFG`, slug: `${PREFIX}ktfg`.toLowerCase(), name: `${PREFIX}KT FG`, status: "ACTIVE", updated_by: ACTOR_EMAIL } });
-    const kt = await prisma.rawMaterial.create({ data: { slug: `${PREFIX}kt`.toLowerCase(), barcode: `${PREFIX}KT`, name: `${PREFIX}KT`, unit_id: await givePairUnit(ktFg.id), paired_fg_id: ktFg.id, updated_by: ACTOR_EMAIL } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: kt.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
-    Object.assign(fixture, { supplier: supplier.slug, standard: standard.slug, qc: qc.slug, fg: fg.slug, both: both.slug, kt: kt.slug, ktFg: ktFg.code });
+    Object.assign(fixture, { supplier: supplier.slug, standard: standard.slug, qc: qc.slug, fg: fg.slug, both: both.slug });
 });
 
 afterEach(cleanup);

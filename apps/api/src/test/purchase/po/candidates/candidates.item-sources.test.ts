@@ -6,8 +6,7 @@ import { TEST_STAFF_ID } from "../../../setup.js";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { addToDraft, approveWorkOrder, approveWorkOrdersBulk, listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { listProdevSources } from "../../../../modules/application/purchase/po/prodev-source/prodev-source.service.js";
-import { createRm } from "../../../prodev/prodev.fixtures.js";
-import { createProdevWorkOrder } from "../../../prodev/prodev.seed.js";
+import { seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
 import { releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -121,8 +120,8 @@ describe("S9b AC13, BR11: a Discontinue item Work Order is a candidate", () => {
   });
 
   test("an old rm_id Discontinue Work Order does not show", async () => {
-    const oldRm = await createRm("t14-old-dsc");
-    const old = await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, source: "DISCONTINUE", ...PERIOD, quantity: 9, status: "APPROVED", created_by: ACTOR } });
+    // OLD-ROW guard (legacy-rows.ts, BR1).
+    const { workOrder: old } = await seedLegacyWorkOrder({ tag: "t14-old-dsc", source: "DISCONTINUE", ...PERIOD, quantity: 9, status: "APPROVED", actor: ACTOR });
     await releaseUnitsOf([old.id]);
 
     expect(await rowsOf()).toEqual([]);
@@ -131,9 +130,9 @@ describe("S9b AC13, BR11: a Discontinue item Work Order is a candidate", () => {
 
 describe("AC26, BR1: an old rm_id Prodev Work Order is not a candidate and cannot be allocated", () => {
   test("it is not listed, bulk approve fails as NOT_FOUND, and add-to-draft is denied", async () => {
-    const oldRm = await createRm("t14-old-prodev");
     const projection = await createOpenProjection("o", ka);
-    const old = await createProdevWorkOrder({ rmId: oldRm.id, projectionId: projection.projectionId, quantity: 11, status: "APPROVED", ...PERIOD });
+    // OLD-ROW guard (legacy-rows.ts, AC26, BR1).
+    const { workOrder: old } = await seedLegacyWorkOrder({ tag: "t14-old-prodev", source: "PRODEV", projectionId: projection.projectionId, quantity: 11, status: "APPROVED", ...PERIOD });
     await releaseUnitsOf([old.id]);
 
     expect(await rowsOf()).toEqual([]);
