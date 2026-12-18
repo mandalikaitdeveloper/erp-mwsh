@@ -25,7 +25,6 @@ const previousRoot = process.env.OUTLET_JSON_STORAGE_DIR;
 let root = "";
 let outlets: Awaited<ReturnType<typeof seedOutlets>>;
 let items: Record<string, string>;
-let oldFgId: string;
 
 const NOV_ROWS = [
     { outlet_code: code("tp"), product_code: OLD_FG, date: "2026-11-03", quantity: 11 },
@@ -42,15 +41,6 @@ const sha = (bytes: string): string => createHash("sha256").update(bytes).digest
 const readOld = async (name: string): Promise<string> => readFile(join(root, "sales", name), "utf8");
 const query = (month: string) => QueryOutletSafetyStockSchema.parse({ month, year: "2026", outlet_code: code("tp") });
 
-// The old FG stock rows of the two outlets, as the old outlet views read them.
-const oldFgStocks = () =>
-    prisma.fGStock.findMany({
-        where: { location_id: { in: [outlets.tp!.id, outlets.gc!.id] } },
-        orderBy: [{ location_id: "asc" }, { stock_condition: "asc" }],
-        select: { fg_id: true, location_id: true, stock_condition: true, period_month: true, qty: true, qty_before: true, updated_by: true, updated_at: true },
-    });
-const oldMovementCount = () => prisma.stockMovement.count({ where: { location_id: { in: [outlets.tp!.id, outlets.gc!.id] } } });
-
 beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), "item-sales-iso-"));
     process.env.OUTLET_JSON_STORAGE_DIR = root;
@@ -59,26 +49,17 @@ beforeAll(async () => {
     await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(DEC_ROWS));
 });
 beforeEach(async () => {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P.toUpperCase() } } });
     await cleanupSalesImport(P);
     await clearSalesImportRedis();
-    outlets = await seedOutlets(P, ["tp", "gc"]);
+    outlets =await seedOutlets(P, ["tp", "gc"]);
     items = await seedFgItems(P, ["GOR-30"]);
     // After T7 the old upload reads FG items by SKU: an FG item with the SKU OLD_FG lets the old preview match its rows.
     await prisma.item.deleteMany({ where: { sku: OLD_FG } });
     await newItem("FG", OLD_FG, "OSI old FG item");
     await postGoodAt(outlets.tp!.id, items["GOR-30"]!, 10);
     await postGoodAt(outlets.gc!.id, items["GOR-30"]!, 5);
-    // The old FG has its own code and its own stock rows at the outlet (BR21: no link to the item).
-    const old = await prisma.finishGood.create({ data: { code: OLD_FG, slug: `${P}fg-1`, name: "OSI old FG", status: "ACTIVE" } });
-    oldFgId = old.id;
-    await prisma.fGStock.createMany({ data: [
-        { fg_id: oldFgId, location_id: outlets.tp!.id, stock_condition: "GOOD", period_month: new Date("2026-12-01"), qty: 8, qty_before: 2, updated_by: "old@test.local" },
-        { fg_id: oldFgId, location_id: outlets.gc!.id, stock_condition: "GOOD", period_month: new Date("2026-12-01"), qty: 3, qty_before: 1, updated_by: "old@test.local" },
-    ] });
 });
 afterAll(async () => {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P.toUpperCase() } } });
     await prisma.item.deleteMany({ where: { sku: OLD_FG } });
     await cleanupSalesImport(P);
     await clearSalesImportRedis();
@@ -88,23 +69,18 @@ afterAll(async () => {
 });
 
 describe("AC176, BR95: an item sales import changes nothing of the old outlet sales", () => {
-    test("old fg_stocks rows, old sales JSON files, and the outlet safety stock read the same after an import", async () => {
-        const fgBefore = await oldFgStocks();
-        const movementsBefore = await oldMovementCount();
+    test("old sales JSON files and the outlet safety stock read the same after an import", async () => {
         const novBefore = await readOld("2026-11.json");
         const decBefore = await readOld("2026-12.json");
         const safetyNov = await safetyStockDetail(query("11"));
         const safetyDec = await safetyStockDetail(query("12"));
         expect(safetyNov.has_data).toBe(true);
         expect(safetyNov.data.length).toBeGreaterThan(0);
-        expect(fgBefore).toHaveLength(2);
 
         // AC164: the sales date 2026-12-05 is a date of the December file too, so a crossing write would show there.
         const { slug } = await postSalesImportThroughWorker([`${code("tp")},${P}GOR-30,3`, `${code("gc")},${P}GOR-30,2`], "2026-12-05");
 
         expect(await prisma.itemStockSalesImport.count({ where: { slug } })).toBe(1);
-        expect(await oldFgStocks()).toEqual(fgBefore);
-        expect(await oldMovementCount()).toBe(movementsBefore);
         expect(sha(await readOld("2026-11.json"))).toBe(sha(novBefore));
         expect(sha(await readOld("2026-12.json"))).toBe(sha(decBefore));
         expect(await safetyStockDetail(query("11"))).toEqual(safetyNov);

@@ -15,25 +15,20 @@ const PREFIX = "sode";
 const WH = "sode-wh-";
 const all: WarehouseScope = { all: true };
 const people = {} as Record<"pj" | "approver" | "other" | "both", Person>;
-const ids = { wh: "", wh2: "", f1: "", f2: "", f3: "" };
+// The opname lines of a LEGACY document hold `entity_id` without a foreign key, so these decision tests need no old FG row.
+const ids = { wh: "", wh2: "", f1: crypto.randomUUID(), f2: crypto.randomUUID(), f3: crypto.randomUUID() };
 const fgIds = () => [ids.f1, ids.f2, ids.f3];
 
 async function clean() {
     await cleanupOpnames(WH);
-    await prisma.stockMovement.deleteMany({ where: { location_id: { in: [ids.wh, ids.wh2] } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: "SODE-" } } } });
 }
 
 beforeAll(async () => {
     await cleanupRbacFixtures(PREFIX);
     await clean();
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "SODE-" } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.wh = (await prisma.warehouse.create({ data: { slug: `${WH}a`, name: "SODE A", type: ["FINISH_GOODS"] } })).id;
     ids.wh2 = (await prisma.warehouse.create({ data: { slug: `${WH}b`, name: "SODE B", type: ["FINISH_GOODS"] } })).id;
-    ids.f1 = (await prisma.finishGood.create({ data: { code: "SODE-F1", slug: "sode-f1", name: "Satu" } })).id;
-    ids.f2 = (await prisma.finishGood.create({ data: { code: "SODE-F2", slug: "sode-f2", name: "Dua" } })).id;
-    ids.f3 = (await prisma.finishGood.create({ data: { code: "SODE-F3", slug: "sode-f3", name: "Tiga" } })).id;
     people.pj = await createPerson(PREFIX, "pj", ["warehouse:read", PERM.read, PERM.write]);
     people.approver = await createPerson(PREFIX, "approver", ["warehouse:read", PERM.read, PERM.approve]);
     people.other = await createPerson(PREFIX, "other", ["warehouse:read", PERM.read, PERM.write]);
@@ -44,34 +39,25 @@ afterEach(clean);
 
 afterAll(async () => {
     await clean();
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "SODE-" } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     await cleanupRbacFixtures(PREFIX);
 });
 
 type Row = [system: number, counted: number | null];
-type Seed = { status?: StockOpnameStatus; rows: Row[]; period?: string; tolerance?: number; pjId?: string; round?: number; extraBalances?: Array<[number, string, number]> };
+type Seed = { status?: StockOpnameStatus; rows: Row[]; period?: string; tolerance?: number; pjId?: string; round?: number };
 
-// An opname with its items, and the ledger balance of every item in November equal to its system quantity.
-async function seed({ status = "COUNTED", rows, period = "2026-11", tolerance = 2, pjId = people.pj.id, round = 1, extraBalances = [] }: Seed) {
+// A LEGACY opname with its items. No old ledger balance is seeded: the old ledger takes no posting (S12b).
+async function seed({ status = "COUNTED", rows, period = "2026-11", tolerance = 2, pjId = people.pj.id, round = 1 }: Seed) {
     const row = await createPlanRow({ warehouseId: ids.wh, pjId, status, period, tolerance, countRound: round });
     await prisma.stockOpnameItem.createMany({
         data: rows.map(([system, counted], index) => ({ stock_opname_id: row.id, entity_type: "FG" as const, entity_id: fgIds()[index]!, system_qty: system, counted_qty: counted })),
     });
-    for (const [index, [system]] of rows.entries()) {
-        if (system > 0) await prisma.fGStock.create({ data: { fg_id: fgIds()[index]!, location_id: ids.wh, stock_condition: "GOOD", period_month: month("2026-11"), qty: system } });
-    }
-    for (const [index, periodMonth, qty] of extraBalances) {
-        await prisma.fGStock.create({ data: { fg_id: fgIds()[index]!, location_id: ids.wh, stock_condition: "GOOD", period_month: month(periodMonth), qty } });
-    }
     return row;
 }
 
 const key = () => crypto.randomUUID();
 const pj = () => actorOf(people.pj);
 const approver = () => actorOf(people.approver);
-const balance = async (fg: string, period: string) =>
-    (await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: fg, location_id: ids.wh, stock_condition: "GOOD", period_month: month(period) } } }))?.qty ?? null;
 const statusOf = async (id: string) => (await prisma.stockOpname.findUniqueOrThrow({ where: { id } })).status;
 // An outside posting meets the same guard that every stock writer calls (lib/stock-lock.ts, BR9).
 const outsidePost = (tx: Parameters<typeof assertWarehouseNotFrozen>[0], _fg: string, _delta: number) => assertWarehouseNotFrozen(tx, [ids.wh]);
@@ -81,7 +67,7 @@ describe("post (BR17)", () => {
     const row = await seed({ status: "WAITING_APPROVAL", rows: [[200, 195], [50, 50], [0, 0]] });
 
     await expect(decisionService.post(row.slug, { idempotency_key: key() }, pj(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
-    expect(await balance(ids.f1, "2026-11")).toBe(200);
+    expect(await statusOf(row.id)).toBe("WAITING_APPROVAL");
   });
 });
 
@@ -184,8 +170,7 @@ describe("cancel (BR5, BR23)", () => {
 
     expect(result).toMatchObject({ status: "CANCELLED", cancel_reason: "Salah gudang" });
     expect(result.cancelled_at).not.toBeNull();
-    expect(await balance(ids.f1, "2026-11")).toBe(200);
-    expect(await prisma.stockMovement.count({ where: { location_id: ids.wh } })).toBe(0);
+    expect(await prisma.itemStockMovement.count({ where: { warehouse_id: ids.wh } })).toBe(0);
     await expect(prisma.$transaction((tx) => outsidePost(tx, ids.f2, 5))).resolves.toBeUndefined();
   });
 

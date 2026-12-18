@@ -5,11 +5,11 @@ import { changePolicy } from "../../../modules/application/warehouse/transfer/po
 import type { ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import {
-    actorOf, cleanupTransferFixtures, newLegacyTransfer, seedFgStock, seedRmStock, seedTransferFixture, type TransferFixture,
+    actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture,
 } from "../../fixtures/transfer.js";
-import { serverPeriod } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../legacy-rows.fixture.js";
 
-// S12b: this file keeps the steps of a LEGACY document that post nothing: prepare, request-send, and the send approval.
+// S12b: the steps before the send (prepare, request-send, the send approval) run on ITEM documents of the item RM and FG.
 // The old FG/RM posting paths are gone: send and every later step answer 409 for a LEGACY document (the last describe).
 // Actors by role. The permission keys are checked by the routes; the actor rules (BR6, BR13, BR17) live here.
 const U = {
@@ -30,30 +30,30 @@ const key = () => crypto.randomUUID();
 const act = (over: { expected_version?: number; reason?: string } = {}) => ({ idempotency_key: key(), ...over });
 const versionOf = async (slug: string) => (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug } })).version;
 const statusOf = async (slug: string) => (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug } })).status;
-const period = () => serverPeriod().period;
 
-async function rmStock(rmId: string, locationId: string, condition: "GOOD" | "REJECT" = "GOOD"): Promise<number> {
-    const row = await prisma.rMStock.findFirst({ where: { rm_id: rmId, location_id: locationId, stock_condition: condition, period_month: period() } });
-    return row ? Number(row.qty) : 0;
+// The on-hand GOOD quantity of the item RM at a Warehouse (the item ledger is the only stock, BR21).
+async function rmStock(locationId: string): Promise<number> {
+    return (await itemBalance(fx.itemRm.id, locationId)).qty;
 }
 
-type Opts = { requested?: number; condition?: "GOOD" | "REJECT"; stock?: number; items?: Array<{ rm: "rm" | "rm2"; qty: number; condition?: "GOOD" | "REJECT" }> };
+// `stock` is the on-hand quantity that a call adds to the source Warehouse before it creates the draft (default 100).
+// An item draft needs stock to reserve, so a call that creates a second document adds its own stock.
+type Opts = { requested?: number; stock?: number };
+
+// A draft of an ITEM document (BR49) of the item RM, or of the item FG between the FG Warehouses.
+async function itemDraft(qty: number, stock = 100, entity: "RM" | "FG" = "RM"): Promise<ResponseStockTransferDTO> {
+    const route = entity === "FG" ? fx.fgWarehouses : { source: fx.source, destination: fx.destination };
+    const item = entity === "FG" ? fx.itemFg : fx.itemRm;
+    await seedItemStock(item, entity, route.source.id, stock);
+    return transfers.create({
+        entity_type: entity, source_warehouse_slug: route.source.slug, destination_warehouse_slug: route.destination.slug,
+        items: [{ item_id: item.id, qty }], idempotency_key: key(),
+    }, U.maker);
+}
 
 async function packing(opts: Opts = {}): Promise<ResponseStockTransferDTO> {
-    const items = opts.items ?? [{ rm: "rm" as const, qty: opts.requested ?? 40, condition: opts.condition }];
-    if (opts.stock !== undefined) await seedRmStock(fx.rm.id, fx.source.id, opts.stock, opts.condition ?? "GOOD");
-    const draft = await legacyDraft(items.map((item) => ({ item: item.rm, qty: item.qty, condition: item.condition })));
+    const draft = await itemDraft(opts.requested ?? 40, opts.stock);
     return transfers.submit(draft.slug, act({ expected_version: draft.version }), U.maker);
-}
-
-// The API creates ITEM documents only (BR49), so these suites of the old ledger write LEGACY documents through the fixture (A30).
-async function legacyDraft(lines: Array<{ item: "rm" | "rm2" | "fg"; qty: number; condition?: "GOOD" | "REJECT" }>, entity: "RM" | "FG" = "RM"): Promise<ResponseStockTransferDTO> {
-    const route = entity === "FG" ? fx.fgWarehouses : { source: fx.source, destination: fx.destination };
-    const created = await newLegacyTransfer({
-        entity_type: entity, source: route.source, destination: route.destination, actor: U.maker,
-        lines: lines.map((line) => ({ item_id: fx[line.item].id, stock_condition: line.condition, qty: line.qty })),
-    });
-    return transfers.detail(created.slug, U.maker);
 }
 const lineIds = (detail: ResponseStockTransferDTO) => (detail.items ?? []).map((item) => item.id);
 
@@ -79,7 +79,7 @@ describe("prepare (BR9, AC12)", () => {
     test("AC12: a quantity above the packing list, a negative one, a foreign line, or a fraction on FG is refused", async () => {
         const t = await packing();
         const line = lineIds(t)[0]!;
-        await expect(transfers.prepare(t.slug, { items: [{ line_id: line, prepared_qty: 41 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
+        await expect(transfers.prepare(t.slug, { items: [{ line_id: line, prepared_qty: 41 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 422, code: "STOCK_TRANSFER_PREPARED_ABOVE_RESERVED" });
         await expect(transfers.prepare(t.slug, { items: [{ line_id: crypto.randomUUID(), prepared_qty: 1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
         await expect(transfers.prepare(t.slug, { items: [{ line_id: line, prepared_qty: -1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
         await expect(transfers.prepare(t.slug, { items: [{ line_id: line, prepared_qty: 1 }, { line_id: line, prepared_qty: 2 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400 });
@@ -88,14 +88,13 @@ describe("prepare (BR9, AC12)", () => {
     });
 
     test("an FG line takes whole numbers only", async () => {
-        await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
-        const draft = await legacyDraft([{ item: "fg", qty: 10 }], "FG");
+        const draft = await itemDraft(10, 50, "FG");
         const t = await transfers.submit(draft.slug, act(), U.maker);
         await expect(transfers.prepare(t.slug, { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 2.5 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
     });
 
     test("AB8: prepare before the packing list, or after the send approval, is refused", async () => {
-        const draft = await legacyDraft([{ item: "rm", qty: 5 }]);
+        const draft = await itemDraft(5);
         await expect(transfers.prepare(draft.slug, { items: [{ line_id: lineIds(draft)[0]!, prepared_qty: 1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         const ready = await readyToSend();
         await expect(transfers.prepare(ready.slug, { items: [{ line_id: lineIds(ready)[0]!, prepared_qty: 1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
@@ -112,11 +111,11 @@ describe("request-send and the send approval (BR6–BR8, AC8–AC11, AC14, AC38)
         const t = await prepared();
         const pending = await transfers.requestSend(t.slug, act({ expected_version: t.version }), U.preparer);
         expect(pending).toMatchObject({ status: "PENDING_SEND_APPROVAL", send_approval_required: true });
-        expect(await rmStock(fx.rm.id, fx.source.id)).toBe(100);
+        expect(await rmStock(fx.source.id)).toBe(100);
 
         const approved = await transfers.approveSend(pending.slug, act({ expected_version: pending.version }), U.approver);
         expect(approved.status).toBe("READY_TO_SEND");
-        expect(await rmStock(fx.rm.id, fx.source.id)).toBe(100);
+        expect(await rmStock(fx.source.id)).toBe(100);
     });
 
     test("AC10: with the switch off, request-send is ready to send at once, and the switch is taken once", async () => {
@@ -205,7 +204,7 @@ describe("request-send and the send approval (BR6–BR8, AC8–AC11, AC14, AC38)
         const policy = await changePolicy({ send_approval_enabled: false, receive_approval_enabled: true, reason: "Lewati", expected_revision: 1, idempotency_key: key() }, U.preparer);
         expect(policy.history[0]).toMatchObject({ actor: { email: U.preparer.email }, reason: "Lewati" });
         await expect(transfers.send(pending.slug, act(), U.preparer)).rejects.toMatchObject({ statusCode: 409 });
-        expect(await rmStock(fx.rm.id, fx.source.id)).toBe(100);
+        expect(await rmStock(fx.source.id)).toBe(100);
     });
 
     test("AB8: approve, reject, or send before request-send is refused", async () => {
@@ -213,7 +212,7 @@ describe("request-send and the send approval (BR6–BR8, AC8–AC11, AC14, AC38)
         await expect(transfers.approveSend(t.slug, act(), U.approver)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         await expect(transfers.rejectSend(t.slug, act({ reason: "x" }), U.approver)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         await expect(transfers.send(t.slug, act(), U.sender)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
-        expect(await rmStock(fx.rm.id, fx.source.id)).toBe(100);
+        expect(await rmStock(fx.source.id)).toBe(100);
     });
 });
 
@@ -221,12 +220,23 @@ describe("request-send and the send approval (BR6–BR8, AC8–AC11, AC14, AC38)
 // changes no balance, and moves no status. (S12a leaves no open LEGACY document; this guards a document that was missed.)
 describe("a LEGACY document has no send path (S12b)", () => {
     test("send of a READY_TO_SEND LEGACY document answers 409 STOCK_TRANSFER_STATE_INVALID and writes nothing", async () => {
-        const ready = await readyToSend();
-        await expect(transfers.send(ready.slug, act({ expected_version: ready.version }), U.sender))
-            .rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
-        expect(await statusOf(ready.slug)).toBe("READY_TO_SEND");
-        expect(await versionOf(ready.slug)).toBe(ready.version);
-        expect(await rmStock(fx.rm.id, fx.source.id)).toBe(100);
-        expect(await prisma.stockMovement.count({ where: { location_id: fx.source.id } })).toBe(0);
+        // The guard covers a LEGACY document that S12a missed, so the test needs one frozen RM row (BR14 helper).
+        const catalog = await seedLegacyCatalog(Date.now().toString(36));
+        try {
+            const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, actor: U.maker, lines: [{ item_id: catalog.rm.id, qty: 5 }] });
+            await prisma.stockTransfer.update({ where: { id: legacy.id }, data: { status: "READY_TO_SEND" } });
+            const version = await versionOf(legacy.slug);
+            await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
+
+            await expect(transfers.send(legacy.slug, act({ expected_version: version }), U.sender))
+                .rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
+
+            expect(await statusOf(legacy.slug)).toBe("READY_TO_SEND");
+            expect(await versionOf(legacy.slug)).toBe(version);
+            expect(await rmStock(fx.source.id)).toBe(100);
+            expect(await prisma.itemStockMovement.count({ where: { stock_transfer_id: legacy.id } })).toBe(0);
+        } finally {
+            await cleanupLegacyTransferCatalog();
+        }
     });
 });

@@ -8,7 +8,8 @@ import { forbidActAs } from "../../../middleware/act-as.js";
 import { ResponseStockTransferListSchema, ResponseStockTransferPrintDataSchema, ResponseStockTransferSchema, ResponseStockTransferWarehouseOptionSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { transfers } from "../../fixtures/transfer-api.js";
-import { TRF_PREFIX, actorOf, cleanupTransferFixtures, itemBalance, newLegacyTransfer, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { TRF_PREFIX, actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../legacy-rows.fixture.js";
 import { PERM, cleanupOpnames, cleanupRbacFixtures, createPerson, postItemOpname, type Person } from "../stock-opname/fixtures.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 
@@ -228,19 +229,24 @@ describe("reads (AC35, D10)", () => {
     });
 
     test("AC100: the list and the detail show a LEGACY document and its lines unchanged (BR49, A30)", async () => {
-        const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, lines: [{ item_id: fx.rm.id, qty: 7 }], actor: actorOf("bbbbbbbb-0000-0000-0000-0000000100c1", "ac100-maker@test.local") });
-        const token = await tokenWith([P.transferRead]);
+        // Q23: the history reader of a LEGACY document joins the frozen RM row, so the test needs one (BR14 helper).
+        const catalog = await seedLegacyCatalog(Date.now().toString(36));
+        try {
+            const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, lines: [{ item_id: catalog.rm.id, qty: 7 }], actor: actorOf("bbbbbbbb-0000-0000-0000-0000000100c1", "ac100-maker@test.local") });
+            const token = await tokenWith([P.transferRead]);
 
-        const detail = await call("GET", `/${legacy.slug}`, token);
-        expect(detail.status).toBe(200);
-        const shown = await json(detail);
-        expect(ResponseStockTransferSchema.safeParse(shown.data).success).toBe(true);
-        expect(shown.data).toMatchObject({ stock_domain: "LEGACY", entity_type: "RM", status: "DRAFT", version: 1 });
-        expect(shown.data.items).toEqual([expect.objectContaining({ requested_qty: 7, reserved_qty: 0, stock_condition: "GOOD" })]);
+            const detail = await call("GET", `/${legacy.slug}`, token);
+            expect(detail.status).toBe(200);
+            const shown = await json(detail);
+            expect(ResponseStockTransferSchema.safeParse(shown.data).success).toBe(true);
+            expect(shown.data).toMatchObject({ stock_domain: "LEGACY", entity_type: "RM", status: "DRAFT", version: 1 });
+            expect(shown.data.items).toEqual([expect.objectContaining({ requested_qty: 7, reserved_qty: 0, stock_condition: "GOOD" })]);
 
-        const listed = await json(await call("GET", `?source_warehouse=${fx.source.slug}`, token));
-        expect((listed.data as unknown as { items: Array<{ slug: string }> }).items.map((row) => row.slug)).toContain(legacy.slug);
-        expect(await prisma.stockTransferItem.count({ where: { transfer_id: legacy.id, stock_domain: "LEGACY", rm_id: fx.rm.id } })).toBe(1);
+            const listed = await json(await call("GET", `?source_warehouse=${fx.source.slug}`, token));
+            expect((listed.data as unknown as { items: Array<{ slug: string }> }).items.map((row) => row.slug)).toContain(legacy.slug);
+        } finally {
+            await cleanupLegacyTransferCatalog();
+        }
     });
 
     test("the transfer route does not hide the Warehouse /:slug route", async () => {
@@ -664,12 +670,18 @@ describe("POST /:slug/reservation-reductions (BR54, AC108, AC109, S01, S02, S05,
     });
 
     test("409 STOCK_TRANSFER_DOMAIN_INVALID for a LEGACY document", async () => {
-        const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, lines: [{ item_id: fx.rm.id, qty: 5 }], actor: maker });
-        const line = await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer_id: legacy.id } });
-        const version = (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: legacy.slug } })).version;
-        const res = await call("POST", PATH(legacy.slug), await tokenWith([P.transferWrite]), { lines: [{ line_id: line.id, reserved_qty: 0 }], reason: "Uji", expected_version: version, idempotency_key: key() });
-        expect(res.status).toBe(409);
-        expect((await json(res)).code).toBe("STOCK_TRANSFER_DOMAIN_INVALID");
+        // The reduce guard of a LEGACY header (A30) is still in the service, so the test needs one frozen RM row (BR14 helper).
+        const catalog = await seedLegacyCatalog(Date.now().toString(36));
+        try {
+            const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, lines: [{ item_id: catalog.rm.id, qty: 5 }], actor: maker });
+            const line = await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer_id: legacy.id } });
+            const version = (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: legacy.slug } })).version;
+            const res = await call("POST", PATH(legacy.slug), await tokenWith([P.transferWrite]), { lines: [{ line_id: line.id, reserved_qty: 0 }], reason: "Uji", expected_version: version, idempotency_key: key() });
+            expect(res.status).toBe(409);
+            expect((await json(res)).code).toBe("STOCK_TRANSFER_DOMAIN_INVALID");
+        } finally {
+            await cleanupLegacyTransferCatalog();
+        }
     });
 
     test("a line id of another document answers 400 and lowers nothing there (IDOR on line_id)", async () => {

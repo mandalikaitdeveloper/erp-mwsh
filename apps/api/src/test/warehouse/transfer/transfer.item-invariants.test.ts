@@ -48,10 +48,10 @@ const LATER = () => new Date(Date.now() + 400 * 86_400_000);
 const ITEM_STOCK_REPEATABLE: Record<string, RepeatableRun> = {
     bootstrapItemRetention: () => processItemRetentionJob({ id: "wb12-retention", data: {} }, LATER()),
 };
-// Jobs that touch none of them (checked 2026-12-04): exchange rate, activity log, sheet failure rows, FG reject attachments, refresh tokens, SSO sessions.
+// Jobs that touch none of them (checked 2026-12-18, after S12b removed the FG reject attachment purge): exchange rate, activity log, sheet failure rows, refresh tokens, SSO sessions.
 const UNRELATED_REPEATABLE = [
     "bootstrapExchangeRate", "bootstrapActivityLogCleanup", "bootstrapSheetFailureCleanup",
-    "bootstrapStockAttachmentPurge", "bootstrapRefreshTokenCleanup", "bootstrapSsoSessionCleanup", "bootstrapSsoSessionReconcile",
+    "bootstrapRefreshTokenCleanup", "bootstrapSsoSessionCleanup", "bootstrapSsoSessionReconcile",
 ];
 const registeredRepeatable = async (): Promise<string[]> => {
     const source = await Bun.file(new URL("../../../worker.ts", import.meta.url)).text();

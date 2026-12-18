@@ -5,7 +5,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { lockItemStockItems } from "../../../lib/item-stock-ledger.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { ACTOR, cleanupItemStock, newItem, newWarehouse, post, tokenWith, trashItem } from "./stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, post, tokenWith, trashItem } from "./stock.fixture.js";
 
 // The adjust routes of the item stock module (api.md → Endpoints: POST /{T}/adjust; Adjust body; Error cases).
 // Real Postgres and route tests through app.request(). The rate limiter skips NODE_ENV=test (L190), so the 429 case
@@ -50,8 +50,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: P } } });
     await cleanupItemStock(P);
 });
 
@@ -277,20 +275,15 @@ for (const route of ROUTES) {
             }
         });
 
-        test("AB15: an id of the old stock or of the other item type answers 404 STOCK_ITEM_NOT_FOUND and posts nothing", async () => {
+        // S12b: an id that names no item (the shape of an old stock id) answers the same as the other item type or a trashed item.
+        test("AB15: an unknown id, an id of the other item type, or a trashed item answers 404 STOCK_ITEM_NOT_FOUND and posts nothing", async () => {
             const token = await tokenWith([route.own]);
             const other = await freshItem(route.type === "FG" ? "RM" : "FG");
             const trashed = await freshItem(route.type);
             await trashItem(trashed);
-            const oldFg = await prisma.finishGood.create({
-                data: { code: `${P}old-fg-${randomUUID().slice(0, 6)}`, slug: `${P}old-fg-${randomUUID().slice(0, 6)}`, name: "ISC FG lama", updated_by: ACTOR },
-            });
-            const oldRm = await prisma.rawMaterial.create({
-                data: { slug: `${P}old-rm-${randomUUID().slice(0, 6)}`, name: "ISC RM lama", updated_by: ACTOR },
-            });
             const before = await movementCount();
 
-            for (const id of [oldFg.id, oldRm.id, other, trashed]) {
+            for (const id of [randomUUID(), other, trashed]) {
                 const res = await post(route.path, body(id, route.slug), token);
                 expect(res.status).toBe(404);
                 expect((await res.json()).code).toBe("STOCK_ITEM_NOT_FOUND");

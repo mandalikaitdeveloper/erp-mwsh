@@ -5,7 +5,8 @@ import { transfers, rawTransfers } from "../../fixtures/transfer-api.js";
 import { goodReservationOf } from "../../../modules/application/warehouse/stock/stock-read.shared.js";
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, itemBalance, newLegacyTransfer, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../legacy-rows.fixture.js";
 
 // S7c1 reservation reduction (docs/modules/warehouse/transfer/api.md → S7c1: POST /:slug/reservation-reductions;
 // item-stock README BR54, AC108, AC109). It lowers `reserved_qty` of ITEM lines before Send, with a reason.
@@ -279,17 +280,20 @@ describe("status, domain, version, and line guards", () => {
     });
 
     test("a LEGACY document: 409 STOCK_TRANSFER_DOMAIN_INVALID (A30)", async () => {
-        const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, lines: [{ item_id: fx.rm.id, qty: 5 }], actor: U.maker });
-        const line = await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer_id: legacy.id } });
-        const version = await versionOf(legacy.slug);
+        // The reduce guard of a LEGACY header (A30) is still in the service, so the test needs one frozen RM row (BR14 helper).
+        const catalog = await seedLegacyCatalog(Date.now().toString(36));
         const spy = spyOn(ledger, "changeItemStockReservations");
         spy.mockClear();
         try {
+            const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, lines: [{ item_id: catalog.rm.id, qty: 5 }], actor: U.maker });
+            const line = await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer_id: legacy.id } });
+            const version = await versionOf(legacy.slug);
             await expect(rawTransfers.reduceReservation(legacy.slug, { lines: [{ line_id: line.id, reserved_qty: 0 }], reason: "Uji", expected_version: version, idempotency_key: key() }, U.maker))
                 .rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_DOMAIN_INVALID" });
             expect(spy).not.toHaveBeenCalled();
         } finally {
             spy.mockRestore();
+            await cleanupLegacyTransferCatalog();
         }
     });
 

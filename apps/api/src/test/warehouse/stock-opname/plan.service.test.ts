@@ -4,6 +4,7 @@ import * as planServiceModule from "../../../modules/application/warehouse/stock
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameListItemSchema, ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { cleanupLegacyFgRows, seedLegacyFgRows } from "../legacy-rows.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, systemActor, trackResultRows, type Person } from "./fixtures.js";
 
 // These tests check the rows, the summary, and the detail fields. The system actor only adds `next_steps` to them;
@@ -28,7 +29,7 @@ async function clean() {
 
 beforeAll(async () => {
     await cleanupRbacFixtures(PREFIX);
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "SOPL-" } } });
+    await cleanupLegacyFgRows("SOPL-");
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.gfg = (await prisma.warehouse.create({ data: { slug: `${WH}gfg`, name: "SOPL GFG", type: ["FINISH_GOODS"] } })).id;
     ids.gfg2 = (await prisma.warehouse.create({ data: { slug: `${WH}gfg2`, name: "SOPL GFG2", type: ["FINISH_GOODS"] } })).id;
@@ -36,9 +37,10 @@ beforeAll(async () => {
     const qcRow = await ensureQcWarehouse();
     ids.qc = qcRow.id;
     ids.qcSlug = qcRow.slug;
-    ids.fg1 = (await prisma.finishGood.create({ data: { code: "SOPL-A", slug: "sopl-a", name: "Alpha" } })).id;
-    ids.fg2 = (await prisma.finishGood.create({ data: { code: "SOPL-B", slug: "sopl-b", name: "Beta" } })).id;
-    ids.fg3 = (await prisma.finishGood.create({ data: { code: "SOPL-C", slug: "sopl-c", name: "Gamma" } })).id;
+    // Q23: the list reader of a LEGACY opname joins the frozen FG row for the code and the name of a line (BR14 helper).
+    [ids.fg1, ids.fg2, ids.fg3] = await seedLegacyFgRows([
+        { code: "SOPL-A", name: "Alpha" }, { code: "SOPL-B", name: "Beta" }, { code: "SOPL-C", name: "Gamma" },
+    ]) as [string, string, string];
     people.planner = await createPerson(PREFIX, "planner", ["warehouse:read", PERM.read, PERM.write]);
     people.pj = await createPerson(PREFIX, "pj", ["warehouse:read", PERM.read, PERM.write]);
     people.otherPj = await createPerson(PREFIX, "other", [`warehouse:read:${WH}gfg`, PERM.write]);
@@ -50,7 +52,7 @@ afterEach(clean);
 
 afterAll(async () => {
     await clean();
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "SOPL-" } } });
+    await cleanupLegacyFgRows("SOPL-");
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     await cleanupRbacFixtures(PREFIX);
 });
@@ -452,15 +454,15 @@ describe("plan items: outside_only and difference_pct in SQL (B4-F1, LEGACY)", (
     const codes = (page: { items: Array<{ code?: string }> }) => page.items.map((item) => item.code);
 
     afterEach(async () => {
-        await prisma.finishGood.deleteMany({ where: { code: { in: MIXED.map(([code]) => code) } } });
+        await cleanupLegacyFgRows("SOPL-E");
     });
 
     async function seedMixed(tolerance: number) {
         const row = await createPlanRow({ warehouseId: ids.gfg, pjId: people.pj.id, status: "COUNTED", countRound: 1, tolerance });
         await prisma.stockOpname.update({ where: { id: row.id }, data: { finished_at: new Date() } });
-        const fgs = await Promise.all(MIXED.map(([code]) => prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `Epsilon ${code.slice(-2)}` } })));
+        const fgIds = await seedLegacyFgRows(MIXED.map(([code]) => ({ code, name: `Epsilon ${code.slice(-2)}` })));
         await prisma.stockOpnameItem.createMany({
-            data: MIXED.map(([, system, counted], index) => ({ stock_opname_id: row.id, entity_type: "FG" as const, entity_id: fgs[index]!.id, system_qty: system, counted_qty: counted })),
+            data: MIXED.map(([, system, counted], index) => ({ stock_opname_id: row.id, entity_type: "FG" as const, entity_id: fgIds[index]!, system_qty: system, counted_qty: counted })),
         });
         return row;
     }

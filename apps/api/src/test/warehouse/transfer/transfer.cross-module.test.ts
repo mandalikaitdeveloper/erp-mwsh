@@ -9,12 +9,11 @@ import { transfers } from "../../fixtures/transfer-api.js";
 import { serverPeriod } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import prisma from "../../../config/prisma.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedFgStock, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 
 // T14 (N6): a read-only use of the existing inventory and forecast modules. No inventory or forecast file changes.
 // ADR 0009: the stock in transit sits in the system Warehouse, so the readers count it with no change (BR24, BR25, BR19).
-// The forecast readers (S12b) read the item ledger, so their cases send ITEM documents. The Stok RM and Stok FG list cases
-// below still read the old ledger through LEGACY documents written by the fixture (A30, BR49).
+// The forecast readers (S12b) read the item ledger, so their cases send ITEM documents.
 const maker = actorOf("dddddddd-0000-0000-0000-000000000001", "x1-maker@test.local");
 const preparer = actorOf("dddddddd-0000-0000-0000-000000000002", "x2-prep@test.local");
 const approver = actorOf("dddddddd-0000-0000-0000-000000000003", "x3-approver@test.local");
@@ -26,20 +25,6 @@ afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPoli
 
 const key = () => crypto.randomUUID();
 const act = (expected_version: number) => ({ expected_version, idempotency_key: key() });
-const { period } = serverPeriod();
-const month = period.getUTCMonth() + 1;
-const year = period.getUTCFullYear();
-
-async function sendTransfer(entity: "RM" | "FG", qty: number, sent: number) {
-    const rm = entity === "RM";
-    const route = rm ? { source: fx.source, destination: fx.destination } : fx.fgWarehouses;
-    const draft = await newLegacyTransfer({ entity_type: entity, source: route.source, destination: route.destination, actor: maker, lines: [{ item_id: rm ? fx.rm.id : fx.fg.id, qty }] });
-    const packing = await transfers.submit(draft.slug, act(1), maker);
-    const prepared = await transfers.prepare(packing.slug, { items: [{ line_id: packing.items![0]!.id, prepared_qty: sent }], idempotency_key: key() }, preparer);
-    const pending = await transfers.requestSend(packing.slug, act(prepared.version), preparer);
-    const ready = await transfers.approveSend(packing.slug, act(pending.version), approver);
-    return transfers.send(packing.slug, act(ready.version), approver);
-}
 
 /** Sends an ITEM document (S7c1): the prepared quantity moves from the source to Dalam Perjalanan in the item ledger. */
 async function sendItemTransfer(entity: "RM" | "FG", qty: number, sent: number) {
