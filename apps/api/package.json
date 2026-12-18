@@ -18,7 +18,6 @@
     "db:seed:charge-categories": "bun prisma/seed-charge-categories.ts",
     "db:seed:rbac": "bun prisma/seed-rbac.ts",
     "db:reset-purchase-v15": "NODE_ENV=test ALLOW_PURCHASE_V15_RESET=1 bun scripts/reset-purchase-v15.ts",
-        "backfill:paired-rm": "bun scripts/backfill-paired-rm.ts",
         "item:migrate": "bun scripts/item-migration/index.ts",
         "item:gate": "bun scripts/item-gate/index.ts",
         "worker": "bun src/worker.ts",
@@ -39,8 +38,7 @@
         "gen:feature": "bun scripts/gen-feature.ts",
         "integration:openapi": "bun scripts/integration-openapi.ts",
         "integration:seed-client": "bun scripts/seed-integration-client.ts",
-        "integration:smoke": "bun scripts/integration-smoke.ts",
-        "bench:large": "NODE_ENV=test bun scripts/benchmark/index.ts"
+        "integration:smoke": "bun scripts/integration-smoke.ts"
     },
     "dependencies": {
         "@erp/shared": "workspace:*",

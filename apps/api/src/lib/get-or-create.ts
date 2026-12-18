@@ -7,18 +7,6 @@ export const getOrCreateSize = async (
 ): Promise<{ id: number }> =>
     tx.finishGoodSize.upsert({ where: { size }, create: { size }, update: {} });
 
-export const getOrCreateCategory = async (
-    tx: Prisma.TransactionClient,
-    name: string,
-): Promise<{ id: number }> => {
-    const slug = normalizeSlug(name);
-    return tx.finishGoodCategory.upsert({
-        where: { slug },
-        create: { slug, name },
-        update: {},
-    });
-};
-
 export const getOrCreateUnit = async (
     tx: Prisma.TransactionClient,
     name: string,
@@ -26,18 +14,6 @@ export const getOrCreateUnit = async (
     const slug = normalizeSlug(name);
     return tx.unit.upsert({
         where: { slug },
-        create: { slug, name },
-        update: {},
-    });
-};
-
-export const getOrCreateRMCategory = async (
-    tx: Prisma.TransactionClient,
-    name: string,
-): Promise<{ id: number }> => {
-    const slug = normalizeSlug(name);
-    return tx.rawMatCategories.upsert({
-        where:  { slug },
         create: { slug, name },
         update: {},
     });
@@ -72,12 +48,6 @@ const resolveIdsBySlug = async (names: Iterable<string>, table: SlugTable): Prom
     }
     return Object.fromEntries([...slugOfName].map(([name, slug]) => [name, idBySlug.get(slug) as number]));
 };
-
-export const getOrCreateRMCategories = (tx: Prisma.TransactionClient, names: Iterable<string>): Promise<Record<string, number>> =>
-    resolveIdsBySlug(names, {
-        find: (slugs) => tx.rawMatCategories.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } }),
-        create: (data) => tx.rawMatCategories.createMany({ data, skipDuplicates: true }),
-    });
 
 export const getOrCreateUnits = (tx: Prisma.TransactionClient, names: Iterable<string>): Promise<Record<string, number>> =>
     resolveIdsBySlug(names, {

@@ -53,7 +53,7 @@ describe("forecast seed data totals per role", () => {
     );
 
     const roleOf = (code: string): "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE" | null =>
-        plans.flatMap((p) => p.members).find((m) => m.fg_code === code)?.role ?? null;
+        plans.flatMap((p) => p.members).find((m) => m.sku === code)?.role ?? null;
 
     test("eligible Main Bottle and Vial EDAR each total 100% per group", () => {
         const codeBySlug = new Map(seed.map((i) => [i.slug, i.code]));
@@ -63,14 +63,14 @@ describe("forecast seed data totals per role", () => {
                 const members = plan.members.filter((m) => m.role === role);
                 if (members.length === 0) continue;
                 const eligible = members.filter((m) => {
-                    const status = statusByCode.get(m.fg_code);
+                    const status = statusByCode.get(m.sku);
                     return status === "ACTIVE" || status === "FAVOURITE";
                 });
                 if (eligible.length === 0) continue;
                 const total = eligible.reduce(
                     (sum, m) => sum + Math.round(resolveSeedEdar(
-                        seed.find((s) => s.code === m.fg_code)!.forecast_param.distribution_percentage,
-                        statusByCode.get(m.fg_code)!,
+                        seed.find((s) => s.code === m.sku)!.forecast_param.distribution_percentage,
+                        statusByCode.get(m.sku)!,
                     ) * 100),
                     0,
                 );
