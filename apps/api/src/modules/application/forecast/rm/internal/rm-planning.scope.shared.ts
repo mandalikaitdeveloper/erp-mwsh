@@ -10,9 +10,6 @@ import { GENERAL_WORK_ORDER_WHERE } from "./rm-work-order-source.shared.js";
 import { loadBufferedItemNeedProduce, type RmForecastBufferContext } from "../buffer/buffer.read.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
-// S3b-1 T14: the buffered need SQL reads `rm_stocks` of the old RM key. It lives in the legacy file until S3b-2 (BR22) moves the buffer to item stock.
-export { bufferedNeedProduceSql } from "./rm-planning.buffer.legacy.shared.js";
-
 type ForecastStatusFilter = "DRAFT" | "FINALIZED" | "ADJUSTED";
 
 /** rm-category-filter BR4: the slugs of `category_slugs`; undefined keeps the filter off (BR1). */

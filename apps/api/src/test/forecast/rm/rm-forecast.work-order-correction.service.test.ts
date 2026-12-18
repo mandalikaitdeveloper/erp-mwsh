@@ -156,17 +156,16 @@ describe("RM recommendation correction and Work Order history", () => {
     expect((await listHistory(ITEM_ID, { month: 10, year: 2026, page: 1, take: 25 })).total).toBe(1);
   });
 
-  test("BR3: an old RM owner and an item owner never see each other's correction or history", async () => {
+  test("BR3, BR14: an old RM owner is refused with 404 and never touches the correction or history of the item", async () => {
     await prisma.rawMaterial.create({ data: { id: OLD_RM_ID, slug: OLD_RM_ID, barcode: "RM-WC-OLD", name: "RM WC Old", is_others: false, updated_by: ACTOR } });
     await saveCorrection({ month: 10, year: 2026, quantity: 140, expected_version: 0 });
     const oldOwner = { id: OLD_RM_ID };
 
-    // The old owner starts at version 0 even though the item has version 1 for the same period.
-    const old = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, oldOwner, { month: 10, year: 2026, quantity: 9, expected_version: 0 }, ACTOR, null));
+    await expect(prisma.$transaction((tx) => saveCorrectionWithClient(tx, oldOwner, { month: 10, year: 2026, quantity: 9, expected_version: 0 }, ACTOR, null)))
+      .rejects.toMatchObject({ statusCode: 404 });
 
-    expect(old).toMatchObject({ quantity: 9, version: 1 });
     expect(await prisma.rMRecommendationCorrection.count({ where: { item_id: ITEM_ID } })).toBe(1);
-    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: OLD_RM_ID } })).toBe(1);
+    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: OLD_RM_ID } })).toBe(0);
     const history = await listHistory(ITEM_ID, { month: 10, year: 2026, page: 1, take: 25 });
     expect(history.total).toBe(1);
     expect(history.items[0]).toMatchObject({ after: { quantity: 140 } });

@@ -89,19 +89,6 @@ export const assertWorkOrderUnits = async (
 /** Units that a writer locked before its row locks, with the refs they were computed from. */
 export type LockedWorkOrderUnits = { refs: WorkOrderRef[]; units: Array<SignOffUnit | null> };
 
-/** The General WO unit of an RM and month (a Work Order need not exist): used by RM save, reset, and the corrections. */
-export const lockUnitsOfRmPeriod = async (
-    tx: Prisma.TransactionClient,
-    rmSlug: string,
-    month: number,
-    year: number,
-): Promise<LockedWorkOrderUnits | null> => {
-    const rm = await tx.rawMaterial.findFirst({ where: { slug: rmSlug, deleted_at: null }, select: { id: true } });
-    if (!rm) return null;
-    const refs: WorkOrderRef[] = [{ rm_id: rm.id, month, year, source: "GENERAL", prodev_projection_id: null }];
-    return { refs, units: await lockWorkOrderUnits(tx, refs) };
-};
-
 /** The General WO unit of an item and month (BR13, BR14); an item Work Order is never ungated. Null when the item is not live. */
 export const lockUnitsOfItemPeriod = async (
     tx: Prisma.TransactionClient,

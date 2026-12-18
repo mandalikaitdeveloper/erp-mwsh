@@ -223,11 +223,13 @@ describe("RM-owner paths kept for Discontinue (S3b-2 / S9): correction (old RM r
       data: { rm_id: rmId, ...PERIOD, quantity, status, source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
     });
 
-  test("a correction is not blocked by an APPROVED Discontinue Work Order of the period", async () => {
-    const rm = await createRm("wod");
-    await createDiscontinue(rm.id, "APPROVED");
+  test("a correction of an item is not blocked by an APPROVED Discontinue Work Order of the period", async () => {
+    const item = await fixture.createRm({ sku: "RMWOS-CORR-DISC" });
+    await prisma.rMWorkOrder.create({
+      data: { item_id: item.id, item_type: "RM", ...PERIOD, quantity: 50, status: "APPROVED", source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
+    });
 
-    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, rm, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER, null));
+    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, ownerOf(item), { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER, null));
 
     expect(correction?.quantity).toBe(12);
   });

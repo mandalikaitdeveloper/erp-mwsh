@@ -49,9 +49,9 @@ describe("batched unit content and stage", () => {
   });
 
   test("computeUnitStages equals computeUnitStage for DRAFT, DIAJUKAN, and DIRILIS units", async () => {
-    const ffo = await createRm("BAT4", "FFO");
-    const local = await createRm("BAT5", "FP_LOCAL");
-    const imported = await createRm("BAT6", "FP_IMPORT");
+    const ffo = await createItemRm("BAT4", "FFO");
+    const local = await createItemRm("BAT5", "FP_LOCAL");
+    const imported = await createItemRm("BAT6", "FP_IMPORT");
     const wos = [await createWorkOrder(ffo.id, 10), await createWorkOrder(local.id, 20), await createWorkOrder(imported.id, 30)];
     await submitUnitsOf([wos[0]!.id]);
     await releaseUnitsOf([wos[1]!.id]);

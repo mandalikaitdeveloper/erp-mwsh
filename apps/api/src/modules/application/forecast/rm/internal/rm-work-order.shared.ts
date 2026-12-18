@@ -3,7 +3,6 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from ".
 import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
-import { assertRmIdWritable } from "./rm-write-eligibility.shared.js";
 import { findApproverSnapshot } from "../../internal/sign-off/sign-off.shared.js";
 import { APPROVE_GATE, CORRECTION_GATE, assertWorkOrderUnits, type LockedWorkOrderUnits } from "../../internal/sign-off/recommendation-gate.shared.js";
 
@@ -35,9 +34,14 @@ const correctionKeyOf = (owner: WorkOrderOwner, period: { month: number; year: n
 /** The item lock of a Work Order writer. PO candidates reach it through this file, the ADR 0030 edge E3 (no new S1 edge). */
 export { lockWritableItem } from "./rm-write-eligibility.shared.js";
 
-/** An item owner was locked and checked by `lockWritableItem` in the caller's transaction; an RM owner is checked here. */
-const assertOwnerWritable = async (tx: Prisma.TransactionClient, owner: WorkOrderOwner): Promise<void> => {
-    if (!owner.itemType) await assertRmIdWritable(tx, owner.id);
+const OLD_RM_REFUSED = "RM lama tidak didukung lagi: pakai item RM (SKU)";
+
+/**
+ * An item owner was locked and checked by `lockWritableItem` in the caller's transaction. An old RM owner is refused:
+ * after the S12a script every old row has an item (Q22, BR14), so a writer never serves an `rm_id` any more.
+ */
+const assertOwnerWritable = (owner: WorkOrderOwner): void => {
+    if (!owner.itemType) throw new NotFoundError(OLD_RM_REFUSED);
 };
 
 export const mapWorkOrder = (row: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: { toNumber(): number }; approved_by: string | null; approved_at: Date | null }): ResponseForecastRmWorkOrderDTO => ({
@@ -132,7 +136,7 @@ export const approveWorkOrderWithClient = async (
     locked: LockedWorkOrderUnits | null,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     {
-        await assertOwnerWritable(tx, rm);
+        assertOwnerWritable(rm);
         await assertWorkOrderPeriodOpen(tx, rm, body.month, body.year);
         // Lock by id and RM: General and Prodev Work Orders share an RM and period (BR10). The period stays in the
         // key, so the finalized check above reads the period of the row that changes.
@@ -230,7 +234,7 @@ export const saveCorrectionWithClient = async (
   actorEmail: string,
   locked: LockedWorkOrderUnits | null,
 ): Promise<ResponseRmWorkOrderDTO["correction"]> => {
-  await assertOwnerWritable(tx, rm);
+  assertOwnerWritable(rm);
   // BR29, A7: a correction is a proposal while DIAJUKAN; DRAFT is 422, DIRILIS is 409.
   if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, CORRECTION_GATE);
   await lockCorrectableWorkOrder(tx, rm, body);
@@ -285,7 +289,7 @@ export const deleteCorrectionWithClient = async (
   actorEmail: string,
   locked: LockedWorkOrderUnits | null,
 ): Promise<void> => {
-  await assertOwnerWritable(tx, rm);
+  assertOwnerWritable(rm);
   if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, CORRECTION_GATE);
   await lockCorrectableWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
