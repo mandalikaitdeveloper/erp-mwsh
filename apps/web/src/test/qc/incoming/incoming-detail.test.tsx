@@ -328,12 +328,12 @@ describe("IncomingDetailPage correction dialogs", () => {
 });
 
 describe("IncomingDetailPage SJ before the receive (AC5)", () => {
-    it("AC5: shows - for the SJ number and the SJ date, with the receive hint", () => {
+    it("AC5: shows - for the SJ number and the SJ date, without a receive hint", () => {
         incoming = { ...arrival(), sj_number: null, sj_date: null };
         renderDetail();
 
         expect(screen.getByText("- · -")).toBeTruthy();
-        expect(screen.getByText("Diisi gudang saat Terima Fisik")).toBeTruthy();
+        expect(screen.queryByText("Diisi gudang saat Terima Fisik")).toBeNull();
     });
 });
 

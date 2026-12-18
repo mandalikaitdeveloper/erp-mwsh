@@ -141,7 +141,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
             <div key={id} className="flex flex-col gap-2">
               <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={item.sj_qty} />
               <div className="flex items-start gap-2">
-                <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier (opsional)" maxLength={100} />
+                <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier" maxLength={100} />
                 {rows.length > 1 && (
                   <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus batch ${batch + 1} ${name}`} onClick={() => onRemoveBatch(index)}>
                     <Trash2 className="size-4" aria-hidden />

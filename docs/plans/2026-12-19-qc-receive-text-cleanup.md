@@ -29,11 +29,11 @@ Modules: [qc/arrival-document](../modules/qc/arrival-document/README.md), [qc/fi
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-19 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
+- Main executor: claude:opus-5.5 (this session)
 - Code reviewer: none
 - Review cap: n/a
 - Finish: stop before push
@@ -44,6 +44,7 @@ Modules: [qc/arrival-document](../modules/qc/arrival-document/README.md), [qc/fi
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5.5 | 98f78c6ca → this commit | `bunx vitest run --config vitest.ui.config.ts --maxWorkers=2 src/test/qc/incoming/` | RED 1 fail (AC5), then GREEN 0 | 26 files, 544 tests pass; `typecheck` deferred by the user on 2026-12-19, not run |
 
 ## Record
 
