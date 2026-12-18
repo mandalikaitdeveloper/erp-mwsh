@@ -2,7 +2,7 @@ import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../config/queue.js";
 import { redisClient } from "../config/redis.js";
 
-// BR9, ADR 0012 rules 4 and 5: one queue for the three sheet failure tables. Each job name maps to the
+// BR9, ADR 0012 rules 4 and 5: one queue for the sheet failure tables. Each job name maps to the
 // service of the module that owns its table (J06), so no service of this file touches Prisma.
 export const SHEET_FAILURE_CLEANUP_QUEUE = QUEUES.SHEET_FAILURE_CLEANUP;
 export const SHEET_FAILURE_LOCK_TTL_SECONDS = 600;
@@ -10,13 +10,15 @@ export const SHEET_FAILURE_LOCK_TTL_SECONDS = 600;
 export const SHEET_FAILURE_CLEANUP_PATTERN = "30 3 * * *";
 export const SHEET_FAILURE_CLEANUP_TZ = "Asia/Jakarta";
 
-export const SHEET_FAILURE_JOB_NAMES = ["fg", "rm", "supplier"] as const;
+export const SHEET_FAILURE_JOB_NAMES = ["supplier"] as const;
+/** S12b BR14: the FG and RM tables are legacy. Their stored repeatable jobs are removed at bootstrap. */
+export const REMOVED_SHEET_FAILURE_JOB_NAMES = ["fg", "rm"] as const;
 export type SheetFailureJobName = (typeof SHEET_FAILURE_JOB_NAMES)[number];
 
 export const isSheetFailureJobName = (name: string): name is SheetFailureJobName =>
   (SHEET_FAILURE_JOB_NAMES as readonly string[]).includes(name);
 
-/** One lock per table, so the fg run never blocks the rm or supplier run. */
+/** One lock per table, so a run of one table never blocks the run of another. */
 export const sheetFailureLockKey = (name: SheetFailureJobName): string => `sheet-failure-cleanup:${name}:lock`;
 /** A fixed job id per table keeps one schedule across worker restarts (J09). */
 export const sheetFailureCronJobId = (name: SheetFailureJobName): string => `sheet-failure-cleanup-cron-${name}`;

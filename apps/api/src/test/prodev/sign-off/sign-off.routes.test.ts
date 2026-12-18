@@ -9,6 +9,7 @@ import {
 } from "../../forecast/sign-off/sign-off.route-helpers.js";
 import { ACTOR, PRDV, cleanupProdev, createRmItem } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 
@@ -90,7 +91,7 @@ describe("AC28: an old Projection", () => {
   test("returns 404 on view, sign, revoke, and the approver sign and revoke, and stores no sign-off", async () => {
     const group = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old So`, name_key: `${PRDV} OLD SO`, created_by: ACTOR } });
     const reference = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old So Ref`, name_key: `${PRDV} OLD SO REF`, created_by: ACTOR } });
-    const fg = await prisma.finishGood.create({ data: { code: `OLDSO-${PRDV}`, slug: `oldso-${PRDV}`.toLowerCase(), name: `${PRDV} old so`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+    const fg = await createLegacyFg("OLDSO", { status: "NEW_LAUNCHING" });
     const old = await prisma.prodevProjection.create({
       data: {
         forecast_group_id: group.id, reference_group_id: reference.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3, created_by: ACTOR,

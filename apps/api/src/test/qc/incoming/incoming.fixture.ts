@@ -11,7 +11,7 @@ import { seedShipment } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupReceiptFixtures, RECEIPT_PREFIX, seedOrderedPo, type OrderedPoFixture } from "../../purchase/receipt/receipt.fixtures.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { legacyRm, legacyRmStock, legacyStockMovement } from "../../fixtures/legacy-rows.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 
 // QC Incoming test support: a receivable PO (receipt fixtures) plus QC_INCOMING warehouses.
@@ -60,32 +60,6 @@ export const seedQcContext = async (input: {
     return { po, qcWarehouse, destination: { id: po.warehouse_id, slug: po.warehouse_slug } };
 };
 
-export const KT_FG_PREFIX = "QCKT-FG-";
-
-/**
- * A Kertas Tester context: the receivable PO goes to an FG-only warehouse and every PO RM has a
- * paired FG (README handover-to-fg BR1, BR2). Returns the paired FG id per RM.
- */
-export const seedKtContext = async (input: { ordered?: number[] } = {}): Promise<QcContext & { fgIds: string[] }> => {
-    const ctx = await seedQcContext({ ordered: input.ordered ?? [100] });
-    const tag = crypto.randomUUID().slice(0, 8);
-    const fgWarehouse = await prisma.warehouse.create({
-        data: { slug: `${QC_WAREHOUSE_PREFIX}fg-${tag}`, name: `FG ${tag}`, type: ["FINISH_GOODS"], updated_by: "qc-fixture@test.local" },
-        select: { id: true, slug: true },
-    });
-    const fgIds: string[] = [];
-    for (const [index, rmId] of ctx.po.rm_ids.entries()) {
-        const fg = await prisma.finishGood.create({
-            data: { code: `${KT_FG_PREFIX}${tag}-${index}`, slug: `${KT_FG_PREFIX}${tag}-${index}`.toLowerCase(), name: `KT FG ${index}`, status: "ACTIVE", updated_by: "qc-fixture@test.local" },
-            select: { id: true },
-        });
-        await prisma.rawMaterial.update({ where: { id: rmId }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
-        fgIds.push(fg.id);
-    }
-    await prisma.purchaseOrder.update({ where: { id: ctx.po.po_id }, data: { destination_warehouse_id: fgWarehouse.id } });
-    return { ...ctx, destination: fgWarehouse, fgIds };
-};
-
 /** Removes QC rows, the stock rows of the fixture RMs, the receipt fixtures, and the QC warehouses. */
 export const cleanupQcIncoming = async (): Promise<void> => {
     await cleanupQcRows();
@@ -96,19 +70,13 @@ export const cleanupQcIncoming = async (): Promise<void> => {
     await prisma.purchaseTrackingShipment.deleteMany({ where: poFilter });
     // Receipt items link the stock movements of the receive (HOLD, and GOOD or FG of a DIRECT receive); delete them first.
     await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } } } });
-    const ktFgs = await prisma.finishGood.findMany({ where: { code: { startsWith: KT_FG_PREFIX } }, select: { id: true } });
-    const ktFgIds = ktFgs.map(({ id }) => id);
-    await prisma.stockMovement.deleteMany({ where: { entity_type: "FG", entity_id: { in: ktFgIds } } });
-    await prisma.fGStock.deleteMany({ where: { fg_id: { in: ktFgIds } } });
-    await prisma.rawMaterial.updateMany({ where: { paired_fg_id: { in: ktFgIds } }, data: { paired_fg_id: null } });
-    const rms = await prisma.rawMaterial.findMany({ where: { barcode: { startsWith: RECEIPT_PREFIX } }, select: { id: true } });
+    const rms = await legacyRm.findMany({ where: { barcode: { startsWith: RECEIPT_PREFIX } }, select: { id: true } });
     const rmIds = rms.map(({ id }) => id);
-    await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds }, correction_of_id: { not: null } } });
-    await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds } } });
-    await prisma.rMStock.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await legacyStockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds }, correction_of_id: { not: null } } });
+    await legacyStockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds } } });
+    await legacyRmStock.deleteMany({ where: { rm_id: { in: rmIds } } });
     await cleanupReceiptFixtures();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { id: { in: ktFgIds } } });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: ["qc-system@test.local", "qc-staff@test.local", "superadmin@test.local", "staff@test.local"] } } });
 };
 
@@ -252,15 +220,6 @@ export const createInput = (ctx: CreateInputContext, overrides: Partial<{
 export const jakartaDate = (offsetDays = 0): string => {
     const now = new Date(Date.now() + offsetDays * 86_400_000);
     return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-};
-
-/** Current condition balance of one RM at one location and period (null when no row exists). */
-export const balanceOf = async (rmId: string, locationId: string, condition: "GOOD" | "HOLD" | "REJECT", period: Date): Promise<number | null> => {
-    const row = await prisma.rMStock.findUnique({
-        where: { rm_stock_period_unique: { rm_id: rmId, location_id: locationId, stock_condition: condition, period_month: period } },
-        select: { qty: true },
-    });
-    return row ? Number(row.qty) : null;
 };
 
 export const jakartaPeriod = (value = jakartaDate()): Date => new Date(`${value.slice(0, 7)}-01T00:00:00.000Z`);

@@ -1,4 +1,5 @@
 import prisma from "../../../../config/prisma.js";
+import { cleanupLegacyWorkOrders } from "../../../fixtures/legacy-rows.js";
 import { ACTOR, cleanupProdev, createRmItem } from "../../../prodev/prodev.fixtures.js";
 import { cleanupUnitFixtures, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
@@ -9,6 +10,7 @@ export const SUPPLIER_PREFIX = "prdv-t15-";
 export { ACTOR, LAUNCH };
 
 export async function cleanupPurchaseProdev(): Promise<void> {
+  await cleanupLegacyWorkOrders();
   await cleanupUnitFixtures();
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });

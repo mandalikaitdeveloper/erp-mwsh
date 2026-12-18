@@ -34,14 +34,6 @@ export const R013_EXEMPT: readonly R013Exempt[] = [
     { file: "suppliers/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
     // suppliers/fragrance/sheet/sheet.service.ts:190 rounds a job progress percent.
     { file: "suppliers/fragrance/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
-    // inventory/fg/sheet/sheet.service.ts:143 rounds a job progress percent.
-    { file: "inventory/fg/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
-    // inventory/rm/sheet/sheet.service.ts:100 rounds a job progress percent.
-    { file: "inventory/rm/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
-    // inventory/fg/import/queue/import.worker.ts:207 floors a job progress percent.
-    { file: "inventory/fg/import/queue/import.worker.ts", member: "floor", reason: "job progress percent" },
-    // inventory/rm/import/queue/rm-import.worker.ts:135 floors a job progress percent.
-    { file: "inventory/rm/import/queue/rm-import.worker.ts", member: "floor", reason: "job progress percent" },
     // suppliers/import/queue/supplier-import.worker.ts:130 floors a job progress percent.
     { file: "suppliers/import/queue/supplier-import.worker.ts", member: "floor", reason: "job progress percent" },
     // suppliers/fragrance/import/queue/supplier-fragrance-import.worker.ts:125 floors a job progress percent.
@@ -50,10 +42,6 @@ export const R013_EXEMPT: readonly R013Exempt[] = [
         member: "floor",
         reason: "job progress percent",
     },
-    // inventory/issuance/fg/import/import.service.ts:208 truncates a job progress percent.
-    { file: "inventory/issuance/fg/import/import.service.ts", member: "trunc", reason: "job progress percent" },
-    // inventory/issuance/rm/import/import.service.ts:157 truncates a job progress percent.
-    { file: "inventory/issuance/rm/import/import.service.ts", member: "trunc", reason: "job progress percent" },
     // me/act-as/act-as.service.ts:68 floors a token time to live in whole seconds.
     {
         file: "me/act-as/act-as.service.ts",

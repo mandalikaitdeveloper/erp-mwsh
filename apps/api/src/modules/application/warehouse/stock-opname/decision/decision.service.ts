@@ -1,13 +1,12 @@
-import type { MovementEntityType, StockDomain } from "@prisma/client";
-import { randomUUID } from "node:crypto";
+import type { StockDomain } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, ForbiddenError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockOpname, type ItemStockOpnameEntry } from "../../../../../lib/item-stock-ledger.js";
-import { lockStockWarehouse, openStockPeriods, postStockEntries, stockRequestHash, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
+import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
-    OPNAME_APPROVE_KEY, OPNAME_WRITE_KEY, assertPj, hasKey, idempotencyConflict, isActiveStatus, legacyLines, legacyPeriod, loadDetail, lockOpname,
+    OPNAME_APPROVE_KEY, OPNAME_WRITE_KEY, assertPj, hasKey, idempotencyConflict, isActiveStatus, loadDetail, lockOpname,
     statusConflict,
     type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
@@ -77,38 +76,10 @@ async function postItemDifferences(tx: OpnameClient, opname: LockedOpname, actor
 }
 
 // BR20, BR21 (flow.md → Posting). Runs inside the transaction of post and approve, after the opname row lock.
-async function postDifferences(tx: OpnameClient, opname: LockedOpname, actor: OpnameActor, postingGroupId: string): Promise<void> {
-    if (opname.stock_domain === "ITEM") return postItemDifferences(tx, opname, actor);
-    if (!opname.count_month) throw statusConflict("Stock opname belum dimulai");
-    // Lock order level 2: the Warehouse share lock, like every other stock writer.
-    await lockStockWarehouse(tx, opname.warehouse_id);
-    const items = legacyLines(await tx.stockOpnameItem.findMany({
-        where: { stock_opname_id: opname.id },
-        select: { entity_type: true, entity_id: true, system_qty: true, counted_qty: true },
-    }));
-    const entries: StockPostingEntry[] = [];
-    for (const item of items) {
-        if (item.counted_qty === null) throw statusConflict("Ada item yang belum dihitung");
-        const delta = item.counted_qty.minus(item.system_qty);
-        if (delta.isZero()) continue;
-        entries.push({
-            entity_type: item.entity_type, entity_id: item.entity_id, location_id: opname.warehouse_id,
-            stock_condition: "GOOD", period_month: opname.count_month, delta,
-        });
-    }
-    // A difference of 0 writes no movement; the ledger refuses an empty list, so skip it (BR20).
-    if (entries.length > 0) {
-        await postStockEntries(tx, entries, {
-            posting_group_id: postingGroupId, actor: actor.email, reason: `Stock Opname ${opname.document_number}`, stock_opname_id: opname.id,
-        });
-    }
-    // BR21: the count month and the period month of every item get a row at the ledger balance.
-    if (items.length > 0) {
-        const months = [...new Map([opname.count_month, legacyPeriod(opname.stock_period)].map((month) => [month.getTime(), month])).values()];
-        const locations = items.map((item): { entity_type: MovementEntityType; entity_id: string; location_id: string } =>
-            ({ entity_type: item.entity_type, entity_id: item.entity_id, location_id: opname.warehouse_id }));
-        await openStockPeriods(tx, locations, months, actor.email);
-    }
+async function postDifferences(tx: OpnameClient, opname: LockedOpname, actor: OpnameActor): Promise<void> {
+    // S12b: the old FG/RM ledger no longer takes a posting. A LEGACY opname stays readable as history (Q23) and cannot post.
+    if (opname.stock_domain !== "ITEM") throw statusConflict("Stock opname lama tidak dapat diposting lagi");
+    return postItemDifferences(tx, opname, actor);
 }
 
 // Post (PJ, status COUNTED) and approve (approver, status WAITING_APPROVAL) share one posting and one S11 key pair.
@@ -142,8 +113,8 @@ async function postOpname(
             if (taken) throw idempotencyConflict();
 
             // An ITEM post uses the opname id as the posting group, so the movements and the header name the same group (the ledger).
-            const postingGroupId = opname.stock_domain === "ITEM" ? opname.id : randomUUID();
-            await postDifferences(tx, opname, actor, postingGroupId);
+            const postingGroupId = opname.id;
+            await postDifferences(tx, opname, actor);
             if (kind === "approve") {
                 await tx.stockOpnameDecision.create({ data: { stock_opname_id: opname.id, type: "APPROVE", round: opname.count_round, decided_by_id: actor.id } });
             }

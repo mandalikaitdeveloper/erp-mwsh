@@ -4,10 +4,11 @@ import * as s3Lib from "../../../../lib/s3.js";
 import { ResponseApproversSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { signOff } from "../../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
-import { cleanupProdev, createRm as createProdevRm, createRmItem } from "../../../prodev/prodev.fixtures.js";
-import { createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
+import { cleanupProdev, createRmItem } from "../../../prodev/prodev.fixtures.js";
+import { seedProjection } from "../../../prodev/prodev.seed.js";
+import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
 import {
-  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, deleteSignature, releaseUnitsOf, cleanupUnitFixtures, setQuantity, type PreferredKind, type SignerFixture,
+  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, deleteSignature, releaseUnitsOf, cleanupUnitFixtures, setQuantity, type PreferredKind, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupActivity, codeOf, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 
@@ -29,8 +30,8 @@ let approverD: SignerFixture;
 async function cleanup() {
   await cleanupActivity();
   await cleanupUnitFixtures();
-  // A Prodev RM of this test links to a WOSG supplier: unlink it before the supplier cleanup.
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "prdv-" } } } });
+  // An old RM of this test links to a WOSG supplier: the helper unlinks it before the supplier cleanup.
+  await cleanupLegacyWorkOrders();
   await cleanupSignOff();
   await cleanupProdev();
 }
@@ -157,8 +158,10 @@ describe("approver rule (BR15)", () => {
   });
 
   test("BR4: a Discontinue WO of an old RM is not in the list, so it gives no approver", async () => {
-    const rm = await createRm("APDSC", "FP_LOCAL");
-    const wo = await createWorkOrder(rm.id, 10, { source: "DISCONTINUE" });
+    // OLD-ROW guard (legacy-rows.ts, BR4): the old RM has a LOCAL supplier, so only its `rm_id` key keeps it out.
+    const local = await createItemRm("APDSC", "FP_LOCAL");
+    const supplierId = (await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: local.id }, select: { supplier_id: true } })).supplier_id;
+    const { workOrder: wo } = await seedLegacyWorkOrder({ tag: "apdsc", source: "DISCONTINUE", quantity: 10, ...PERIOD, supplierId });
     await approve(wo.id, approverD);
 
     const data = ResponseApproversSchema.parse(await dataOf(await call(LOCAL)));
@@ -227,12 +230,11 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
     await signUnit("FP_LOCAL", signer);
     const before = await signOffOf(LOCAL);
 
-    const dsc = await createRm("SGDSC", "FP_LOCAL");
-    await createWorkOrder(dsc.id, 10, { source: "DISCONTINUE" });
-    const prodevRm = await createProdevRm("sgapp");
-    await prisma.supplierMaterial.create({ data: { supplier_id: (await prisma.supplier.findFirstOrThrow({ where: { code: { startsWith: "WOSG-" } } })).id, currency: "IDR", raw_material_id: prodevRm.id, unit_price: 1, is_preferred: true } });
+    // OLD-ROW guard (legacy-rows.ts, BR4): old `rm_id` Discontinue and Prodev Work Orders leave the box unchanged.
+    const supplierId = (await prisma.supplier.findFirstOrThrow({ where: { code: { startsWith: "WOSG-" } } })).id;
+    await seedLegacyWorkOrder({ tag: "sgdsc", source: "DISCONTINUE", quantity: 10, ...PERIOD, supplierId });
     const { projection } = await seedProjection("SgApp", [{ key: "SGAPP", bom: [{ component: await createRmItem("sgapp"), quantity: 1 }] }]);
-    await createProdevWorkOrder({ rmId: prodevRm.id, projectionId: projection.id, quantity: 7, month: PERIOD.month, year: PERIOD.year });
+    await seedLegacyWorkOrder({ tag: "sgapp", source: "PRODEV", projectionId: projection.id, quantity: 7, ...PERIOD, supplierId });
 
     expect(await signOffOf(LOCAL)).toEqual(before);
     expect(before.status).toBe("VALID");

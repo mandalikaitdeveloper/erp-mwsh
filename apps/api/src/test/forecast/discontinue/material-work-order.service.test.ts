@@ -6,9 +6,10 @@ import { ResponseDiscontinueWorkOrderSaveSchema } from "@erp/shared/forecast/dis
 import { saveAnchor } from "../../../modules/application/forecast/discontinue/discontinue.service.js";
 import { saveWorkOrders } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import {
-  PERIOD, cleanupDiscontinue, createFg, createItemDiscontinueOrder, createItemFg, createItemOpenPo, createItemRm, createItemWorkOrder, createRm, createSupplier,
-  lockWaiters, setAnchor, setItemAnchor, setItemForecastStatus, setItemRecipe, setRecipe, waitUntil,
+  PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemOpenPo, createItemRm, createItemWorkOrder, createSupplier,
+  lockWaiters, setItemAnchor, setItemForecastStatus, setItemRecipe, waitUntil,
 } from "./discontinue.fixtures.js";
+import { createLegacyFg, createLegacyRecipe, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);
@@ -156,12 +157,13 @@ describe("BR9 save Discontinue item Work Orders", () => {
     expect(Number((await orderOf(s.id))?.quantity)).toBe(20);
   });
 
-  test("AB3: an old rm_id Discontinue Work Order and an old anchor are neither locked, changed, nor counted", async () => {
+  // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old rm_id Work Order and an old anchor are untouched.
+  test("AB3: an old rm_id Discontinue Work Order, an old anchor, and a General item Work Order are neither locked, changed, nor counted", async () => {
     const { a, s } = await seed();
-    const oldFg = await createFg("OLDW");
-    const oldRm = await createRm("old-w");
-    await setRecipe(oldFg.id, [{ rm_id: oldRm.id, quantity: 1 }]);
-    await setAnchor(oldFg.id, oldRm.id, 50);
+    const oldFg = await createLegacyFg("OLDW");
+    const oldRm = await createLegacyRm("old-w");
+    await createLegacyRecipe(oldFg.id, [oldRm.id]);
+    await prisma.discontinueAnchor.create({ data: { fg_id: oldFg.id, anchor_rm_id: oldRm.id, quantity: 50, ...PERIOD, created_by: SAVER.email, updated_by: SAVER.email } });
     const oldOrder = await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, ...PERIOD, quantity: 6, source: "DISCONTINUE", created_by: SAVER.email } });
     const { order: generalOrder } = await createItemWorkOrder("save", 9);
 

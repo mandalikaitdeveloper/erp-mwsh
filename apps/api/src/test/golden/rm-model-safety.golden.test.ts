@@ -1,11 +1,13 @@
 // Golden fixtures for the BOM projection of a Model FG (rm-model-safety, ADR 0019, rule T13).
 // The expected values live in rm-model-safety.json and were computed by hand from README BR2–BR5.
-// This file seeds each case and calls loadBomProjection; it never computes an expected value.
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+// This file seeds each case as items and calls the item readers (loadItemBomNeeds, resolveModelSafety); it never computes an expected value.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import fixture from "./rm-model-safety.json" with { type: "json" };
 import prisma from "../../config/prisma.js";
-import { loadBomProjection } from "../../modules/application/forecast/recipe/recipe-bom.shared.js";
+import { loadItemBomNeeds } from "../../modules/application/forecast/recipe/recipe-bom.item.shared.js";
+import { resolveModelSafety } from "../../modules/application/forecast/recipe/recipe-bom.shared.js";
+import { itemPlanningFixture } from "../forecast/rm/fixtures/item-planning.fixture.js";
 
 type Expected = { value: number | boolean; precision?: number };
 type GoldenInputs = {
@@ -23,8 +25,9 @@ type GoldenCase = {
 };
 
 const FG_PREFIX = "GOLD-RMS-";
-const ACTOR = "golden.rm-model-safety@test.local";
 const DEFAULT_PRECISION = 6;
+
+const items = itemPlanningFixture(FG_PREFIX);
 
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 const shift = (start: { start_month: number; start_year: number }, offset: number) => {
@@ -32,37 +35,30 @@ const shift = (start: { start_month: number; start_year: number }, offset: numbe
     return { month: (index % 12) + 1, year: Math.floor(index / 12) };
 };
 
-async function cleanup() {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-}
-
-let previousActive: boolean | null = null;
-beforeAll(async () => {
-    const setting = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { fg_forecast_active: true } });
-    previousActive = setting?.fg_forecast_active ?? null;
-    // Every case is FG Forecast active (BR1).
-    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: true }, update: { fg_forecast_active: true } });
+// The fixture pins FG Forecast active (BR1) and restores the settings row after each case.
+beforeAll(() => items.cleanup());
+beforeEach(() => items.pinSetting());
+afterEach(async () => {
+    await items.cleanup();
+    await items.restoreSetting();
 });
-afterEach(cleanup);
-afterAll(async () => {
-    await cleanup();
-    if (previousActive === null) await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
-    else await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: previousActive } });
-});
+afterAll(() => items.cleanup());
 
-/** Seeds one FG from the case inputs and returns the projection fields that the case expects. */
+/**
+ * Seeds one FG item with a one-line recipe to an RM item (line 1 × 1, no size). The RM need is the FG net forecast after
+ * the stock allocation and the FG safety line; the unrounded M1 read comes from `resolveModelSafety` on the stored rows.
+ */
 async function runCase(golden: GoldenCase): Promise<Record<string, number>> {
     const { period, m1, later_finals: laterFinals, safety, opening_stock: openingStock } = golden.inputs;
-    const code = `${FG_PREFIX}${golden.id}`;
-    const fg = await prisma.finishGood.create({
-        data: { code, slug: code.toLowerCase(), name: `Golden ${golden.id}`, status: "ACTIVE", updated_by: ACTOR },
-    });
+    const fg = await items.createFg({ sku: `${FG_PREFIX}${golden.id}` });
+    const rm = await items.createRm({ sku: `${FG_PREFIX}${golden.id}-RM` });
+    await items.setRecipe(fg.id, [{ componentId: rm.id, quantity: 1 }]);
     const rows = [m1, ...laterFinals.map((final) => ({ model_used: m1.model_used, is_actionable: false, base: final, final }))];
     await prisma.forecast.createMany({
         data: rows.map((row, offset) => {
             const { month, year } = shift(period, offset);
             return {
-                fg_id: fg.id, month, year,
+                item_id: fg.id, item_type: "FG" as const, month, year,
                 base_forecast: new Prisma.Decimal(row.base),
                 final_forecast: new Prisma.Decimal(row.final),
                 model_used: row.model_used,
@@ -75,7 +71,7 @@ async function runCase(golden: GoldenCase): Promise<Record<string, number>> {
     if (safety) {
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: period.start_month, year: period.start_year,
+                item_id: fg.id, item_type: "FG", month: period.start_month, year: period.start_year,
                 mean_absolute_error: new Prisma.Decimal(0),
                 safety_stock_quantity: new Prisma.Decimal(safety.safety_stock_quantity),
                 safety_stock_ratio: new Prisma.Decimal(safety.safety_stock_ratio),
@@ -84,19 +80,16 @@ async function runCase(golden: GoldenCase): Promise<Record<string, number>> {
             },
         });
     }
-    if (openingStock > 0) {
-        await prisma.fGStock.create({
-            data: { fg_id: fg.id, location_id: "GOLD-RMS-LOC", period_month: monthDate(period.start_month, period.start_year), qty: openingStock },
-        });
-    }
+    if (openingStock > 0) await items.setStock(fg.id, "FG", openingStock);
 
-    // The PS1 set returns the unrounded M1 read before the stock allocation (plan note N2).
-    const entry = (await loadBomProjection(prisma, [fg.id], period, new Map(), undefined, new Set([fg.id]))).get(fg.id);
-    if (!entry) throw new Error(`${golden.id}: the FG has no projection`);
-    const fields: Record<string, number> = { safety_line: entry.projection.safety_stock.value ?? Number.NaN };
-    fields.m1_read = entry.grossForecast?.[0]?.amount.value ?? Number.NaN;
-    entry.projection.forecast.forEach((month, index) => {
-        fields[`net.${index}`] = month.amount.value ?? Number.NaN;
+    const need = (await loadItemBomNeeds(prisma, period)).get(rm.id);
+    if (!need) throw new Error(`${golden.id}: the RM item has no need`);
+    // The unrounded M1 read before the stock allocation (plan note N2): the item reader rounds it inside the allocation.
+    const m1Row = await prisma.forecast.findFirstOrThrow({ where: { item_id: fg.id, month: period.start_month, year: period.start_year } });
+    const safetyRow = await prisma.fGSafetyStock.findFirst({ where: { item_id: fg.id, month: period.start_month, year: period.start_year } });
+    const fields: Record<string, number> = { safety_line: need.safety, m1_read: resolveModelSafety(m1Row, safetyRow ?? undefined).m1Read };
+    need.monthly.forEach((month, index) => {
+        fields[`net.${index}`] = month.value;
     });
     return fields;
 }

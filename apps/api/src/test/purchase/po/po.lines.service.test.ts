@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { legacyRm } from "../../fixtures/legacy-rows.js";
 import { listLines } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
@@ -26,7 +27,7 @@ async function cleanup() {
     await prisma.purchaseReceipt.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await legacyRm.deleteMany({ where: { id: { startsWith: PREFIX } } });
     await prisma.itemSupplier.deleteMany({ where: { supplier: { slug: { startsWith: PREFIX } } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
@@ -250,7 +251,8 @@ describe("listLines", () => {
             currency: "IDR", exchange_rate: 1, po_date: new Date("2026-09-10T00:00:00.000Z"),
             total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: ACTOR, updated_by: ACTOR,
         } });
-        const rm = await prisma.rawMaterial.create({ data: { id: `${PREFIX}old-rm`, slug: `${PREFIX}old-rm`, barcode: "PLS-OLD", name: "Old RM", is_others: false, updated_by: ACTOR } });
+        // OLD-ROW guard (legacy-rows.ts, BR3): the line list hides an old-row PO.
+        const rm = await legacyRm.create({ data: { id: `${PREFIX}old-rm`, slug: `${PREFIX}old-rm`, barcode: "PLS-OLD", name: "Old RM", is_others: false, updated_by: ACTOR } });
         await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}old-0`, po_id: oldPo.id, rm_id: rm.id, rm_code_snapshot: rm.barcode, rm_name_snapshot: rm.name, ordered_qty: 7, manual_qty: 0, unit_price: 1 } });
 
         const result = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, page: 1, take: 25 }, systemActor);
@@ -259,7 +261,7 @@ describe("listLines", () => {
         expect(result.items.some((row) => row.po.po_number === "PO-LINES-OLD")).toBe(false);
         await prisma.purchaseOrderItem.deleteMany({ where: { po_id: oldPo.id } });
         await prisma.purchaseOrder.delete({ where: { id: oldPo.id } });
-        await prisma.rawMaterial.delete({ where: { id: rm.id } });
+        await legacyRm.delete({ where: { id: rm.id } });
     });
 
     // AC19 (BR18, N8): the line list row carries the item fields of the line and no RM field.

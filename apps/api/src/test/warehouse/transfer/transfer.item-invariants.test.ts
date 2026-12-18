@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { processItemRetentionJob } from "../../../modules/application/item/retention/item-retention.worker.js";
-import { processTransferCarryJob } from "../../../modules/application/warehouse/transfer/carry/queue/carry.worker.js";
 import type { ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
@@ -48,12 +47,11 @@ const LATER = () => new Date(Date.now() + 400 * 86_400_000);
 // so even a job with an age cut-off would find the draft old enough.
 const ITEM_STOCK_REPEATABLE: Record<string, RepeatableRun> = {
     bootstrapItemRetention: () => processItemRetentionJob({ id: "wb12-retention", data: {} }, LATER()),
-    bootstrapTransferCarry: () => processTransferCarryJob({ id: "wb12-carry", data: {} }),
 };
-// Jobs that touch none of them (checked 2026-12-04): exchange rate, activity log, sheet failure rows, FG reject attachments, refresh tokens, SSO sessions.
+// Jobs that touch none of them (checked 2026-12-18, after S12b removed the FG reject attachment purge): exchange rate, activity log, sheet failure rows, refresh tokens, SSO sessions.
 const UNRELATED_REPEATABLE = [
     "bootstrapExchangeRate", "bootstrapActivityLogCleanup", "bootstrapSheetFailureCleanup",
-    "bootstrapStockAttachmentPurge", "bootstrapRefreshTokenCleanup", "bootstrapSsoSessionCleanup", "bootstrapSsoSessionReconcile",
+    "bootstrapRefreshTokenCleanup", "bootstrapSsoSessionCleanup", "bootstrapSsoSessionReconcile",
 ];
 const registeredRepeatable = async (): Promise<string[]> => {
     const source = await Bun.file(new URL("../../../worker.ts", import.meta.url)).text();

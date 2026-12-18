@@ -28,26 +28,16 @@ const READERS = [
     "src/modules/application/item/item-trash.service.ts",
 ];
 
-// Legacy hosts (flow.md → Legacy helpers): these files declare a legacy export beside its item version. A host may declare its
-// own names and read its own tables. It never imports a legacy name from another file.
-const LEGACY_HOSTS: Readonly<Record<string, string>> = {
-    "src/modules/application/forecast/internal/forecast.stock.shared.ts": "declares loadOperationalRmStock and loadQcRmStock, which read rm_stocks",
-};
+// S12b T15 removed the legacy hosts (`forecast.stock.shared.ts` no longer declares `loadOperationalRmStock` or `loadQcRmStock`)
+// and the allowed legacy import of `recommendation-stage.shared.ts`. No reader may use a legacy helper name now.
+// The frozen-table arch test (`frozen-legacy-tables.arch.test.ts`) owns every legacy table name and delegate.
+const LEGACY_HOSTS: Readonly<Record<string, string>> = {};
 
 // A reader that keeps one legacy import for old rows, with the reason. The scan allows only the named export.
-const ALLOWED_LEGACY: Readonly<Record<string, { names: readonly string[]; reason: string }>> = {
-    "src/modules/application/forecast/internal/sign-off/recommendation-stage.shared.ts": {
-        names: ["fetchPlanningGroupMap"],
-        reason: "an old GENERAL Work Order keeps rm_id and no item_id (BR2, AC18), so its sign-off unit comes from the RM group of the old key",
-    },
-};
+const ALLOWED_LEGACY: Readonly<Record<string, { names: readonly string[]; reason: string }>> = {};
 
 const LEGACY_NAMES = ["loadBomProjection", "fetchPlanningGroupMap", "EXCLUDED_FORECAST_RM_BARCODES", "loadOperationalRmStock", "loadQcRmStock"] as const;
 const LEGACY_NAME = new RegExp(`\\b(?:${LEGACY_NAMES.join("|")})\\b`, "g");
-// Table names in raw SQL, with optional schema and quotes.
-const LEGACY_TABLE = /(?:"?public"?\s*\.\s*)?"?\b(?:rm_stocks|fg_recipe_items|supplier_materials)\b/;
-// Prisma delegates and relation fields of the three models.
-const LEGACY_DELEGATE = /\b(?:rMStock|fGRecipeItem|supplierMaterial|rm_stocks|fg_recipe_items|supplier_materials)\s*[.:]/;
 
 /** Remove block and line comments, so a doc comment that names an old helper is not a use. */
 const stripComments = (source: string): string =>
@@ -65,7 +55,6 @@ const findViolations = (path: string, source: string): string[] => {
         return found;
     }
     for (const name of named) if (!allowed.includes(name)) found.push(`${path}: uses the legacy helper ${name}`);
-    if (LEGACY_TABLE.test(code) || LEGACY_DELEGATE.test(code)) found.push(`${path}: reads rm_stocks, fg_recipe_items, or supplier_materials`);
     return found;
 };
 
@@ -93,35 +82,14 @@ test("AB1: the scanner catches a legacy helper import in a reader", () => {
     }
 });
 
-test("AB1: the scanner catches a read of rm_stocks, fg_recipe_items, or supplier_materials", () => {
-    const path = "src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts";
-    expect(findViolations(path, "await db.$queryRaw`SELECT 1 FROM rm_stocks`")).toHaveLength(1);
-    expect(findViolations(path, 'await db.$queryRaw`SELECT 1 FROM "public"."fg_recipe_items" AS r`')).toHaveLength(1);
-    expect(findViolations(path, "await db.supplierMaterial.findMany({ where })")).toHaveLength(1);
-    expect(findViolations(path, "await db.rMStock.findMany({ where })")).toHaveLength(1);
-    expect(findViolations(path, "select: { fg_recipe_items: { select: { quantity: true } } }")).toHaveLength(1);
-});
-
-test("AB1: item tables and comments are not a legacy read", () => {
+test("AB1: item tables and comments are not a legacy helper use", () => {
     const path = "src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts";
     expect(findViolations(path, "await db.$queryRaw`SELECT 1 FROM item_stock_balances JOIN item_suppliers ON true`")).toEqual([]);
-    expect(findViolations(path, "// the old rm_stocks table and loadBomProjection are never read\nconst a = 1;")).toEqual([]);
+    expect(findViolations(path, "// the old loadBomProjection is never read\nconst a = 1;")).toEqual([]);
     expect(findViolations(path, "/** Not fetchPlanningGroupMap. */\nconst b = 2;")).toEqual([]);
 });
 
-test("AB1: a legacy host may declare its helper but never imports one", () => {
-    const host = "src/modules/application/forecast/internal/forecast.stock.shared.ts";
-    expect(findViolations(host, "export const loadQcRmStock = async () => db.$queryRaw`SELECT 1 FROM rm_stocks`")).toEqual([]);
-    expect(findViolations(host, 'import { loadBomProjection } from "../recipe/recipe-bom.shared.js";')).toHaveLength(1);
-});
-
-test("AB1: an allowed file keeps only its named legacy import", () => {
-    const path = "src/modules/application/forecast/internal/sign-off/recommendation-stage.shared.ts";
-    expect(findViolations(path, 'import { fetchPlanningGroupMap } from "../../rm/internal/rm-planning.legacy.shared.js";')).toEqual([]);
-    expect(findViolations(path, 'import { EXCLUDED_FORECAST_RM_BARCODES } from "../../rm/internal/rm-planning.legacy.shared.js";')).toHaveLength(1);
-});
-
-test("AB1: no S3b reader imports a legacy helper or reads rm_stocks, fg_recipe_items, or supplier_materials", async () => {
+test("AB1: no S3b reader imports a legacy helper", async () => {
     const files = await listReaders();
     expect(files.length).toBeGreaterThan(25);
     const violations: string[] = [];

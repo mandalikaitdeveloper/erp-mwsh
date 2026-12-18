@@ -3,14 +3,13 @@ import prisma from "../../../config/prisma.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { transfers, rawTransfers } from "../../fixtures/transfer-api.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { serverPeriod, type TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
+import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import type { TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import type { ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 
 // Warehouse scope per side of each transfer action (docs/modules/warehouse/transfer, BR28-BR31, BR32):
 // AC41-AC48, AB11-AB13, AB16. A is the source, B the destination of T1; T2 goes from A to C; D has no route.
-// T1 and T2 are LEGACY documents (the API creates ITEM documents only, BR49), so the scope matrix runs on the old ledger (A30).
-// The create, item options, and edit cases use ITEM documents.
+// T1 and T2 are ITEM documents of the item RM (S12b removed the old ledger documents), so the scope matrix runs on the item ledger.
 const P = PERMISSIONS.warehouse;
 const TRANSFER_KEYS = [P.transferRead, P.transferWrite, P.transferPrepare, P.transferApproveSend, P.transferSend, P.transferReceive, P.transferApproveReceive, P.transferApproveLoss];
 const FORBIDDEN = { statusCode: 403, code: "STOCK_TRANSFER_SCOPE_FORBIDDEN" };
@@ -49,10 +48,8 @@ afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPoli
 
 const key = () => crypto.randomUUID();
 const act = (over: { expected_version?: number; reason?: string } = {}) => ({ idempotency_key: key(), ...over });
-const period = () => serverPeriod().period;
 async function rmStock(locationId: string): Promise<number> {
-    const row = await prisma.rMStock.findFirst({ where: { rm_id: fx.rm.id, location_id: locationId, stock_condition: "GOOD", period_month: period() } });
-    return row ? Number(row.qty) : 0;
+    return (await itemBalance(fx.itemRm.id, locationId)).qty;
 }
 const rowOf = (slug: string) => prisma.stockTransfer.findUniqueOrThrow({ where: { slug }, select: { status: true, version: true, _count: { select: { events: true } } } });
 // A create request of an ITEM document (BR49).
@@ -61,16 +58,15 @@ const draftBody = (destination: string, over: { qty?: number } = {}) => ({
     items: [{ item_id: fx.itemRm.id, qty: over.qty ?? 40 }], idempotency_key: key(),
 });
 
-/** A LEGACY draft of the RM, written by the fixture, read through the detail. */
-async function legacyDraft(destination: { id: string }, qty: number): Promise<ResponseStockTransferDTO> {
-    const created = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination, actor: all(10), lines: [{ item_id: fx.rm.id, qty }] });
-    return transfers.detail(created.slug, all(10));
+/** An ITEM draft of the RM from A, created by an all-Warehouse maker. */
+async function itemDraft(destination: { slug: string }, qty: number): Promise<ResponseStockTransferDTO> {
+    return transfers.create(draftBody(destination.slug, { qty }), all(10));
 }
 
 /** T1: A to B, 40 requested. A holds 100. Created by an all-Warehouse maker. */
 async function draftT1(): Promise<ResponseStockTransferDTO> {
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
-    return legacyDraft(fx.destination, 40);
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
+    return itemDraft(fx.destination, 40);
 }
 async function packingT1(): Promise<ResponseStockTransferDTO> {
     const t = await draftT1();
@@ -120,15 +116,15 @@ describe("create and item options: the source in scope (BR29, A17)", () => {
 });
 
 describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
-    test("AC42: RB cannot send T1, RA can", async () => {
+    test("AC42: RB cannot send T1 (the scope check comes first); RA sends it and A drops by the prepared 35", async () => {
         const ready = await readyT1();
 
         await expect(transfers.send(ready.slug, act({ expected_version: ready.version }), rb)).rejects.toMatchObject(FORBIDDEN);
         expect(await rmStock(fx.source.id)).toBe(100);
+        const sent = await transfers.send(ready.slug, act({ expected_version: ready.version }), ra);
 
-        await transfers.send(ready.slug, act({ expected_version: ready.version }), ra);
+        expect(sent.status).toBe("IN_TRANSIT");
         expect(await rmStock(fx.source.id)).toBe(65);
-        expect(await rmStock(transit.id)).toBe(35);
     });
 
     test("AC43: RB cannot approve, reject, or cancel T1 while it waits for the send approval", async () => {
@@ -140,46 +136,6 @@ describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
         await expect(transfers.cancel(pending.slug, act({ expected_version: pending.version, reason: "salah" }), rb)).rejects.toMatchObject(FORBIDDEN);
 
         expect(await rowOf(pending.slug)).toEqual(before);
-    });
-
-    test("AC44: RA cannot save a receipt check of T1, RB can", async () => {
-        const sent = await sentT1();
-        const receipt = { items: [{ line_id: lineIds(sent)[0]!, qty: 30 }], expected_version: sent.version, idempotency_key: key() };
-
-        await expect(transfers.saveReceipt(sent.slug, receipt, ra)).rejects.toMatchObject(FORBIDDEN);
-        expect(await rmStock(fx.destination.id)).toBe(0);
-
-        await transfers.saveReceipt(sent.slug, receipt, rb);
-        expect(await rmStock(fx.destination.id)).toBe(30);
-        expect(await rmStock(transit.id)).toBe(5);
-    });
-
-    test("AC45: RA cannot approve a loss recorded by RB, another RB actor can", async () => {
-        const sent = await sentT1();
-        const received = await transfers.saveReceipt(sent.slug, { items: [{ line_id: lineIds(sent)[0]!, qty: 30 }], expected_version: sent.version, idempotency_key: key() }, rb);
-        const recorded = await transfers.recordResolution(received.slug, { line_id: lineIds(sent)[0]!, kind: "LOSS", qty: 1, reason: "rusak", expected_version: received.version, idempotency_key: key() }, rb);
-        const loss = recorded.resolutions?.[0]?.id ?? "";
-
-        await expect(transfers.approveLoss(recorded.slug, loss, act({ expected_version: recorded.version }), ra)).rejects.toMatchObject(FORBIDDEN);
-        expect(await rmStock(transit.id)).toBe(5);
-
-        await transfers.approveLoss(recorded.slug, loss, act({ expected_version: recorded.version }), rb2);
-        expect(await rmStock(transit.id)).toBe(4);
-    });
-
-    test("AC46: RA cannot record a return and RB cannot confirm it; RB records and RA confirms", async () => {
-        const sent = await sentT1();
-        const received = await transfers.saveReceipt(sent.slug, { items: [{ line_id: lineIds(sent)[0]!, qty: 30 }], expected_version: sent.version, idempotency_key: key() }, rb);
-        const record = (actor: TransferActor) => transfers.recordResolution(received.slug, { line_id: lineIds(sent)[0]!, kind: "RETURN", qty: 2, reason: "salah kirim", expected_version: received.version, idempotency_key: key() }, actor);
-
-        await expect(record(ra)).rejects.toMatchObject(FORBIDDEN);
-        const recorded = await record(rb);
-        const ret = recorded.resolutions?.[0]?.id ?? "";
-
-        await expect(transfers.confirmReturn(recorded.slug, ret, act({ expected_version: recorded.version }), rb)).rejects.toMatchObject(FORBIDDEN);
-        await transfers.confirmReturn(recorded.slug, ret, act({ expected_version: recorded.version }), ra);
-        expect(await rmStock(fx.source.id)).toBe(67);
-        expect(await rmStock(transit.id)).toBe(3);
     });
 
     test("AB12: every write answers 403 on the other side and 404 when neither side is readable, with no change", async () => {
@@ -248,7 +204,7 @@ describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
 describe("reads: list, counts, detail, print (BR31; AC47, AB11, AB13)", () => {
     async function twoTransfers(): Promise<{ t1: ResponseStockTransferDTO; t2: ResponseStockTransferDTO }> {
         const t1 = await draftT1();
-        const t2 = await legacyDraft(c, 5);
+        const t2 = await itemDraft(c, 5);
         return { t1, t2 };
     }
     const query = (over: Record<string, unknown> = {}) => ({ page: 1, take: 20, sortBy: "created_at" as const, sortOrder: "desc" as const, ...over });
@@ -310,7 +266,7 @@ describe("reads: list, counts, detail, print (BR31; AC47, AB11, AB13)", () => {
 });
 
 describe("replay after scope loss (AB16)", () => {
-    test("the scope check runs before the replay check", async () => {
+    test("the scope check runs before the replay check, and the actor with scope still replays", async () => {
         const ready = await readyT1();
         const input = act({ expected_version: ready.version });
         await transfers.send(ready.slug, input, ra);
@@ -322,5 +278,7 @@ describe("replay after scope loss (AB16)", () => {
         await expect(rawTransfers.send(ready.slug, input, lostAll)).rejects.toMatchObject(NOT_FOUND);
         const replayed = await rawTransfers.send(ready.slug, input, ra);
         expect(replayed.replayed).toBe(true);
+        expect((await rowOf(ready.slug)).status).toBe("IN_TRANSIT");
+        expect(await rmStock(fx.source.id)).toBe(65);
     });
 });

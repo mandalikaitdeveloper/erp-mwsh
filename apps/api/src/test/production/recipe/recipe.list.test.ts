@@ -3,6 +3,7 @@ import pg from "pg";
 import { ResponseProductionRecipeListSchema } from "@erp/shared/production/recipe/recipe.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 import {
     PREFIX,
     RECIPE_URL,
@@ -14,7 +15,6 @@ import {
     seedFg,
     seedConvertedRm,
     seedIssuance,
-    seedLegacyFg,
     seedRecipe,
     seedRm,
     seedUnitConversion,
@@ -221,10 +221,11 @@ describe("AC52, AC53: the list reads no old forecast table and shows FG items ou
         const gor = await seedFg(`${PREFIX}GOR-30`);
         const fo = await seedRm(`${PREFIX}FO-AAA`);
         await seedRecipe(gor.id, [{ component_item_id: fo.id, quantity: 1 }]);
-        const legacyId = await seedLegacyFg("GOR-30");
+        // Guards the old-row rule that stays until S12d: an old forecast row (fg_id) never reaches the item list.
+        const legacyFg = await createLegacyFg("GOR-30");
         await prisma.forecast.create({
             data: {
-                fg_id: legacyId, month: 10, year: 2026, base_forecast: 100, final_forecast: 100,
+                fg_id: legacyFg.id, month: 10, year: 2026, base_forecast: 100, final_forecast: 100,
                 forecast_for: new Date(Date.UTC(2026, 9, 1)), generated_in: new Date(Date.UTC(2026, 9, 1)),
             },
         });

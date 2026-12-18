@@ -31,6 +31,7 @@ import { encryptAccess } from "../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../setup.js";
 import { ACTOR, PRDV, cleanupProdev, createFgItem, createGroup, createRmItem, itemSku, pinSalesHistoryMonths, setItemRecipe } from "./prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "./prodev.seed.js";
+import { createLegacyFg } from "../fixtures/legacy-rows.js";
 
 const BASE = "/api/app/prodev";
 const EMAILS = { read: "prodev.read@test.local", manage: "prodev.manage@test.local", finish: "prodev.finish@test.local", none: "prodev.none@test.local" };
@@ -100,7 +101,7 @@ async function seed() {
 async function seedOldProjection() {
   const group = await createGroup(`${PRDV} Rt Old`);
   const reference = await createGroup(`${PRDV} Rt Old Ref`);
-  const fg = await prisma.finishGood.create({ data: { code: `RTOLD-${PRDV}`, slug: `rtold-${PRDV}`.toLowerCase(), name: `${PRDV} rt old`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+  const fg = await createLegacyFg("RTOLD", { status: "NEW_LAUNCHING" });
   return prisma.prodevProjection.create({
     data: {
       forecast_group_id: group.id, reference_group_id: reference.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3, created_by: ACTOR,

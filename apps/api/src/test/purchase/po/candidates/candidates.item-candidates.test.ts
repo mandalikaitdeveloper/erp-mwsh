@@ -7,7 +7,8 @@ import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { replaceDraft, detail } from "../../../../modules/application/purchase/po/po.service.js";
 import { approveWorkOrdersBulk, listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { PO_ITEM_ACTOR, poItemFixture } from "../po-item.fixture.js";
-import { cleanupSignOff, cleanupUnitFixtures, createRm, createWorkOrder, releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupSignOff, cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 // S4-1 plan T12 (BR4, BR5, BR10, BR18; AC5, AC6, AC10, AB3): Kandidat WO reads item Work Orders and names the item
@@ -38,6 +39,7 @@ const rowsOf = async (token = superToken) => (await (await getAs(token, `/genera
 async function cleanup() {
   await cleanupUnitFixtures();
   await cleanupSignOff();
+  await cleanupLegacyWorkOrders();
   await fixture.cleanup();
 }
 
@@ -62,9 +64,9 @@ afterEach(() => setSystemTime(NOW));
 describe("AC5, BR4: Kandidat WO lists item Work Orders only", () => {
   test("an APPROVED item Work Order of a DIRILIS unit shows; an open old RM Work Order of the same bucket does not", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1234);
-    const oldRm = await createRm("OLDX", "FP_LOCAL");
-    const oldWo = await createWorkOrder(oldRm.id, 50, { period: { month: 1, year: 2027 }, status: "APPROVED" });
-    const oldDiscontinue = await createWorkOrder(oldRm.id, 20, { period: { month: 1, year: 2027 }, status: "APPROVED", source: "DISCONTINUE" });
+    // OLD-ROW guard (legacy-rows.ts, BR4): an old `rm_id` Work Order is never a candidate.
+    const { workOrder: oldWo } = await seedLegacyWorkOrder({ tag: "oldx", quantity: 50, month: 1, year: 2027, status: "APPROVED" });
+    const { workOrder: oldDiscontinue } = await seedLegacyWorkOrder({ tag: "oldx-dsc", quantity: 20, month: 1, year: 2027, status: "APPROVED", source: "DISCONTINUE" });
     await releaseUnitsOf([oldWo.id, oldDiscontinue.id]);
 
     const ids = (await rowsOf()).map((row) => row.work_order_id);
@@ -314,8 +316,8 @@ describe("bulk approve takes item Work Orders only", () => {
   test("an item Work Order of a DIAJUKAN unit is approved; an old RM Work Order id fails as NOT_FOUND", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 100);
     await prisma.rMWorkOrder.update({ where: { id: itemWo.id }, data: { status: "DRAFT", approved_by: null, approved_at: null } });
-    const oldRm = await createRm("OLDB", "FP_LOCAL");
-    const oldWo = await createWorkOrder(oldRm.id, 5, { period: { month: 1, year: 2027 } });
+    // OLD-ROW guard (legacy-rows.ts, BR4): bulk approve answers NOT_FOUND for an old `rm_id` Work Order.
+    const { workOrder: oldWo } = await seedLegacyWorkOrder({ tag: "oldb", quantity: 5, month: 1, year: 2027 });
     await submitUnitsOf([itemWo.id]);
     const current = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemWo.id } });
 

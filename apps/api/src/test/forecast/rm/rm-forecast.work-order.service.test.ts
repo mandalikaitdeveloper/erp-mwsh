@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 import {
     listWorkOrders,
     resetWorkOrder,
@@ -17,12 +18,13 @@ const ACTOR = "rm-work-order-race@test.local";
 const WO_ACTOR = "rm-work-order-coverage@test.local";
 const WO_PREFIX = "PO-WO-";
 // The Purchase item of the coverage test still names an old RM (purchase_order_items.rm_id), kept for its FK until S4.
-const OLD_RM_ID = "rm-work-order-coverage-old";
+// The old RM row of the old-row tests below (fixtures/legacy-rows.ts); the tests set it before they use it.
+let OLD_RM_ID = "";
 
 let ITEM_ID = "";
 
 async function cleanup() {
-    await prisma.rawMaterial.deleteMany({ where: { id: OLD_RM_ID } });
+    await cleanupLegacyRows();
     await fixture.cleanup();
 }
 
@@ -184,9 +186,9 @@ describe("Work Order on a finalized period", () => {
     });
 
     test("a finalized period of an old RM row does not block the item (BR3)", async () => {
-        const oldRm = await prisma.rawMaterial.create({
-            data: { id: OLD_RM_ID, slug: OLD_RM_ID, barcode: "RM-WO-OLD", name: "RM WO Old", is_others: false, updated_by: ACTOR },
-        });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const oldRm = await createLegacyRm("wo-old");
+        OLD_RM_ID = oldRm.id;
         await prisma.rMForecast.create({
             data: {
                 rm_id: oldRm.id, month: 5, year: 2027, status: "FINALIZED", base_forecast: 0, final_forecast: 0,
@@ -220,9 +222,7 @@ describe("Work Order Purchase coverage and reset guard", () => {
         await seedPurchaseFixtures();
         await prisma.itemSupplier.deleteMany({ where: { supplier: { slug: "po-wo-supplier" } } });
         await prisma.supplier.deleteMany({ where: { slug: "po-wo-supplier" } });
-        await prisma.rawMaterial.create({
-            data: { id: OLD_RM_ID, slug: OLD_RM_ID, barcode: "RM-WO-COV", name: "RM WO Coverage", is_others: false, updated_by: WO_ACTOR },
-        });
+        OLD_RM_ID = (await createLegacyRm("wo-cov")).id;
         const supplier = await prisma.supplier.create({
             data: { code: "PO-WO-SUP", slug: "po-wo-supplier", name: "PO WO Supplier", source: "LOCAL", currency: "IDR", updated_by: WO_ACTOR },
         });

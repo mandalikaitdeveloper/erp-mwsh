@@ -4,7 +4,8 @@ import * as ledger from "../../../lib/item-stock-ledger.js";
 import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
 import { transfers as transferService } from "../../fixtures/transfer-api.js";
 import { RequestStockTransferSchema, ResponseStockTransferItemOptionSchema, ResponseStockTransferSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
-import { MAKER, OTHER, actorOf, cleanupTransferFixtures, itemBalance, newTransferItem, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { MAKER, OTHER, actorOf, cleanupTransferFixtures, itemBalance, newTransferItem, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S7c1 item transfer drafts (docs/modules/warehouse/transfer/flow.md → S7c1: item transfer delta; item-stock README
 // BR12, BR50, BR56). A draft holds item lines and reserves its GOOD quantity at the source (Dipesan, BR50).
@@ -206,25 +207,22 @@ describe("edit guards (BR5, hand-off (a) and (f))", () => {
         expect(await rmBalance()).toEqual({ qty: 10, reserved: 0 });
         expect(await itemBalance(fx.itemFg.id, fx.source.id)).toEqual({ qty: 10, reserved: 5 });
 
-        const legacy = await prisma.stockTransfer.create({
-            data: {
-                slug: "trf-t-legacy-1", document_number: "TRF-200001-90001", entity_type: "RM", status: "DRAFT", created_by_id: MAKER.id, created_by: MAKER.email,
-                source_warehouse_id: fx.source.id, destination_warehouse_id: fx.destination.id,
-                items: { create: [{ rm_id: fx.rm.id, stock_condition: "GOOD", requested_qty: 5 }] },
-            },
-        });
-        await expect(transferService.edit(legacy.slug, itemEdit(1), MAKER)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_DOMAIN_INVALID" });
-        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 0 });
+        // The edit guard of a LEGACY header (A30) is still in the service, so the test needs one frozen RM row (BR14 helper).
+        const catalog = await seedLegacyCatalog(Date.now().toString(36));
+        try {
+            const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, actor: MAKER, lines: [{ item_id: catalog.rm.id, qty: 5 }] });
+            await expect(transferService.edit(legacy.slug, itemEdit(1), MAKER)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_DOMAIN_INVALID" });
+            expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 0 });
+        } finally {
+            await cleanupLegacyTransferCatalog();
+        }
     });
 });
 
 describe("AC111: the picker reads item stock (BR56)", () => {
-    test("shows GOOD Tersedia 2 and offers no REJECT, not the old 100", async () => {
+    test("shows GOOD Tersedia 2 and offers no REJECT", async () => {
         await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
         await seedItemStock(fx.itemRm, "RM", fx.source.id, 3, "REJECT");
-        // The old record has the same SKU and 100 in rm_stocks. The picker never reads it.
-        await prisma.rawMaterial.update({ where: { id: fx.rm.id }, data: { barcode: fx.itemRm.sku } });
-        await seedRmStock(fx.rm.id, fx.source.id, 100);
         await transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 8 }] }), MAKER);
 
         const options = await transferService.itemOptions({ source_warehouse_slug: fx.source.slug, entity_type: "RM", take: 25 }, MAKER);
@@ -287,9 +285,7 @@ describe("AC111: the picker reads item stock (BR56)", () => {
 });
 
 describe("AC122: the line holds the item and no link to the old record", () => {
-    test("create and edit store item_id and item_type, leave rm_id and fg_id null, and never touch the old record", async () => {
-        await prisma.rawMaterial.update({ where: { id: fx.rm.id }, data: { barcode: fx.itemRm.sku } });
-        await seedRmStock(fx.rm.id, fx.source.id, 100);
+    test("create and edit store item_id and item_type and leave rm_id and fg_id null", async () => {
         await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
         const draft = await transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 4 }] }), MAKER);
         await transferService.edit(draft.slug, itemEdit(1, { items: [{ item_id: fx.itemRm.id, qty: 5 }] }), MAKER);
@@ -299,10 +295,6 @@ describe("AC122: the line holds the item and no link to the old record", () => {
         expect(lines[0]).toMatchObject({ item_id: fx.itemRm.id, item_type: "RM", rm_id: null, fg_id: null, stock_domain: "ITEM", stock_condition: "GOOD" });
         expect(Number(lines[0]?.requested_qty)).toBe(5);
         expect(Number(lines[0]?.reserved_qty)).toBe(5);
-        const old = await prisma.rMStock.findFirstOrThrow({ where: { rm_id: fx.rm.id, location_id: fx.source.id } });
-        expect(Number(old.qty)).toBe(100);
-        expect(await prisma.rMStock.count({ where: { rm_id: fx.rm.id } })).toBe(1);
-        expect(await prisma.stockMovement.count({ where: { entity_id: fx.rm.id } })).toBe(0);
         expect(await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: draft.slug } })).toMatchObject({ stock_domain: "ITEM" });
     });
 });

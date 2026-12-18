@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Client } from "pg";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { legacyRm } from "../../../fixtures/legacy-rows.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { SUPPLIER_CATEGORY, takeDomainLock, takeSharedDomainLock } from "../../../../lib/locks.js";
 import * as SupplierService from "../../../../modules/application/suppliers/supplier.service.js";
@@ -50,7 +51,7 @@ async function cleanup(): Promise<void> {
     await prisma.unit.deleteMany({ where: { name: { startsWith: ITEM_SKU_PREFIX } } });
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await legacyRm.deleteMany({ where: { id: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
 }
@@ -162,7 +163,8 @@ describe("BR2: set-based bulk approval", () => {
 describe("BR4: an old RM Work Order of the same month", () => {
   test("is not listed, not approved, and not changed; the item Work Order lists and approves", async () => {
     const itemOrder = await workOrderFor("itm");
-    const rm = await prisma.rawMaterial.create({ data: { id: `${PREFIX}old`, slug: `${PREFIX}old`, barcode: `${PREFIX}old`, name: "Old RM", is_others: false } });
+    // OLD-ROW guard (legacy-rows.ts, BR4): bulk approve answers NOT_FOUND for an old `rm_id` Work Order.
+    const rm = await legacyRm.create({ data: { id: `${PREFIX}old`, slug: `${PREFIX}old`, barcode: `${PREFIX}old`, name: "Old RM", is_others: false } });
     const old = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: MONTH, year: YEAR, quantity: 70, created_by: ACTOR } });
 
     const listed = JSON.stringify(await listCandidates("LOCAL", { month: MONTH, year: YEAR }, system));

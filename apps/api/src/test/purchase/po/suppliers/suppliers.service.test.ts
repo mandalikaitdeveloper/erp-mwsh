@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { legacyRm } from "../../../fixtures/legacy-rows.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { findMergeDrafts, listSuppliersForItemWithClient } from "../../../../modules/application/purchase/po/suppliers/suppliers.service.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
@@ -22,7 +23,7 @@ const itemLine = (slug: string, poId: string, ref: PoItemRef) => ({
 const cleanup = async (): Promise<void> => {
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: SLUG_PREFIX } } } });
   await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: SLUG_PREFIX } } });
+  await legacyRm.deleteMany({ where: { id: { startsWith: SLUG_PREFIX } } });
   await prisma.itemSupplier.deleteMany({ where: { supplier: { slug: { startsWith: SLUG_PREFIX } } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
   await fixture.cleanup();
@@ -166,14 +167,15 @@ describe("suppliers.service", () => {
       po_date: new Date(), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
       created_by: ACTOR, updated_by: ACTOR,
     } });
-    const oldRm = await prisma.rawMaterial.create({ data: { id: `${SLUG_PREFIX}old-rm`, slug: `${SLUG_PREFIX}old-rm`, barcode: `${SLUG_PREFIX}old`, name: "Old RM", is_others: false, updated_by: ACTOR } });
+    // OLD-ROW guard (legacy-rows.ts, BR3): a draft with an old `rm_id` line is never a merge target.
+    const oldRm = await legacyRm.create({ data: { id: `${SLUG_PREFIX}old-rm`, slug: `${SLUG_PREFIX}old-rm`, barcode: `${SLUG_PREFIX}old`, name: "Old RM", is_others: false, updated_by: ACTOR } });
     await prisma.purchaseOrderItem.create({ data: { slug: `${SLUG_PREFIX}poi-old`, po_id: oldDraft.id, rm_id: oldRm.id, rm_name_snapshot: "RM", ordered_qty: 1, unit_price: 1 } });
 
     const picked = await findMergeDrafts(prisma, item.id, [{ supplier_slug: supplierA.slug, currency: "IDR" }]);
 
     expect(picked.get(supplierA.slug)?.slug).toBe(itemDraft.slug);
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: oldDraft.id } });
-    await prisma.rawMaterial.delete({ where: { id: oldRm.id } });
+    await legacyRm.delete({ where: { id: oldRm.id } });
   });
 
   test("merge draft lookup returns at most one row per supplier however many drafts exist (Codex r1 A-F2)", async () => {

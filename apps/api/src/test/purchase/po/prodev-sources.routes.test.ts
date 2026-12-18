@@ -5,10 +5,9 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { ResponsePurchaseOrderProdevSourceSchema } from "@erp/shared/purchase/po/po-prodev-source.schema";
 import { z } from "zod";
-import { createProdevWorkOrder } from "../../prodev/prodev.seed.js";
-import { createRm } from "../../prodev/prodev.fixtures.js";
+import { seedLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 import {
-  ACTOR, cleanupPurchaseProdev, createCandidateItem, createGeneralWorkOrder, createOpenProjection, createPoLine, createProdevWo, createSupplier,
+  ACTOR, LAUNCH, cleanupPurchaseProdev, createCandidateItem, createGeneralWorkOrder, createOpenProjection, createPoLine, createProdevWo, createSupplier,
 } from "./candidates/prodev-source.fixture.js";
 
 // T15 and S9a T14: GET /api/app/purchase/po/prodev-sources (BR11, BR12, S01, S22). The lines and Work Orders are item rows;
@@ -87,9 +86,9 @@ describe("GET /purchase/po/prodev-sources", () => {
   // is not named, even when it still holds quantity.
   test("does not name the Projection of an allocation to an old rm_id Prodev Work Order", async () => {
     const { rm } = await seedLine("old", "LOCAL", { prodev: false });
-    const oldRm = await createRm("t15-old-rm");
     const seeded = await createOpenProjection("oldwo", rm);
-    const oldWo = await createProdevWorkOrder({ rmId: oldRm.id, projectionId: seeded.projectionId, quantity: 5, status: "APPROVED" });
+    // OLD-ROW guard (legacy-rows.ts, AC26, BR1).
+    const { workOrder: oldWo } = await seedLegacyWorkOrder({ tag: "t15-old-rm", source: "PRODEV", projectionId: seeded.projectionId, quantity: 5, status: "APPROVED", month: LAUNCH.month, year: LAUNCH.year });
     const line = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { slug: lineSlug("old") } });
     await prisma.pOWorkOrderAllocation.create({ data: { work_order_id: oldWo.id, po_item_id: line.id, allocated_qty: 5, created_by: ACTOR } });
 

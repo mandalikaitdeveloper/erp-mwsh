@@ -4,8 +4,9 @@ import { QueryForecastRmSchema } from "@erp/shared/forecast/rm/rm-forecast.schem
 import prisma from "../../../config/prisma.js";
 import { getForecastRm, getForecastRmDetail } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { fetchProdevSupplyMap, prodevSupplySql } from "../../../modules/application/forecast/rm/internal/rm-open-po.shared.js";
-import { ACTOR, cleanupProdev, createFg, createGroup, createRm, createRmItem } from "../../prodev/prodev.fixtures.js";
+import { ACTOR, cleanupProdev, createGroup, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
+import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 
 // S9a BR13 (replaces rm-items BR9, 0 until S9): the General supply of an item = stock + Open PO − the Prodev reservation of
@@ -147,20 +148,21 @@ describe("BR13: the finished supply of a FINISHED Projection", () => {
 });
 
 describe("BR1: an old Prodev row never counts", () => {
+  // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old Projection member (fg_id) and an old rm_id Work Order.
   test("AC1: an old Projection (member with fg_id) and its old RM Work Order give no reservation and no finished supply", async () => {
     const { r1, rollUnitId } = await seedPlannedItem();
     const referenceGroup = await createGroup("PRDV Old Supply Ref");
     const group = await createGroup("PRDV Old Supply");
-    const oldReference = await createFg({ code: "OLDSUPREF-PRDV", name: "PRDV OLD SUP REF", status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
-    const old = await createFg({ code: "OLDSUP-PRDV", name: "PRDV OLD SUP", group_id: group.id, role: "SINGLE" });
+    const oldReference = await createLegacyFg("OLDSUPREF");
+    const old = await createLegacyFg("OLDSUP");
     const projection = await prisma.prodevProjection.create({
       data: {
         forecast_group_id: group.id, reference_group_id: referenceGroup.id, launch_month: ANCHOR.month, launch_year: ANCHOR.year, horizon: 3,
         status: "FINISHED", created_by: ACTOR, members: { create: [{ fg_id: old.id, reference_fg_id: oldReference.id, fg_created: true }] },
       },
     });
-    const oldRm = await createRm("oldsup", { barcode: "PRDV-OLDSUP" });
-    const oldOrder = await createProdevWorkOrder({ rmId: oldRm.id, projectionId: projection.id, quantity: 100, status: "APPROVED", ...ANCHOR });
+    const oldRm = await createLegacyRm("oldsup");
+    const oldOrder = await createLegacyWorkOrder(oldRm.id, 100, { ...ANCHOR, source: "PRODEV", projectionId: projection.id, status: "APPROVED" });
     const line = await createPoLine(r1.id, { unitId: rollUnitId, ratio: 100, ordered: 1, status: "ORDERED" });
     await allocate(oldOrder.id, line.id, 100);
 

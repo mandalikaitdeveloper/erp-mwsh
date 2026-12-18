@@ -18,7 +18,7 @@ import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
 import { lockItemStockOutlets } from "../../../../../lib/item-stock-ledger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
-import { assertWarehouseNotFrozen, lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
+import { assertWarehouseNotFrozen, lockStockWarehouse } from "../../../../../lib/stock-lock.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
 // Shared helpers of the warehouse transfer services. Helpers take the caller's transaction client;
@@ -824,24 +824,6 @@ export async function systemWarehouseId(tx: TransferClient): Promise<string> {
 }
 
 export type StockMove = { line: LineRow; qty: Prisma.Decimal; from: string | null; to: string | null };
-
-/** One posting group for the moves of one step: `from` loses the quantity, `to` gains it (BR10, BR14, BR16, BR17). */
-export async function postMoves(tx: TransferClient, entity: MovementEntityType, moves: readonly StockMove[], context: { actor: string; reason: string }): Promise<string> {
-    const { period } = serverPeriod();
-    const entries: StockPostingEntry[] = moves.filter((move) => move.qty.greaterThan(0)).flatMap((move) => {
-        const entityId = entity === "RM" ? move.line.rm_id : move.line.fg_id;
-        if (!entityId) throw transferInvalid("Baris tidak punya item");
-        const base = { entity_type: entity, entity_id: entityId, stock_condition: move.line.stock_condition, period_month: period } as const;
-        return [
-            ...(move.from ? [{ ...base, location_id: move.from, delta: move.qty.negated() }] : []),
-            ...(move.to ? [{ ...base, location_id: move.to, delta: move.qty }] : []),
-        ];
-    });
-    if (entries.length === 0) throw quantityInvalid("Tidak ada kuantitas untuk diposting");
-    const postingGroupId = crypto.randomUUID();
-    await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: context.actor, reason: context.reason.slice(0, 255) });
-    return postingGroupId;
-}
 
 /** The accounts that prepared or requested the send of this transfer, at any time (BR6, A15). */
 export async function preparerIds(tx: TransferClient, transferId: string): Promise<Set<string>> {

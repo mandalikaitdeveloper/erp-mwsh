@@ -20,7 +20,6 @@ describe("Purchase database hardening migration", () => {
     const migration = await Bun.file(migrationPath).text();
 
     expect(migration).toContain('"purchase_orders_po_number_trgm_idx"');
-    expect(migration).toContain('"raw_materials_name_trgm_idx"');
     expect(migration).toContain('"purchase_order_items_rm_id_idx"');
     expect(migration).toContain('DROP INDEX');
   });

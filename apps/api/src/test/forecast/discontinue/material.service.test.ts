@@ -3,9 +3,10 @@ import prisma from "../../../config/prisma.js";
 import { ResponseDiscontinueMaterialSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { listMaterials } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import {
-  ACTOR, PERIOD, cleanupDiscontinue, createFg, createItemDiscontinueOrder, createItemFg, createItemOpenPo, createItemRm, createPrismaCallCounter,
-  createRm, createSupplier, setAnchor, setItemAnchor, setItemRecipe, setItemStock, setRecipe,
+  ACTOR, PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemOpenPo, createItemRm, createPrismaCallCounter,
+  createSupplier, setItemAnchor, setItemRecipe, setItemStock,
 } from "./discontinue.fixtures.js";
+import { createLegacyFg, createLegacyRecipe, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);
@@ -117,13 +118,14 @@ describe("BR8 material view on items", () => {
     expect(row).toMatchObject({ sku: orphan.sku, total_need: 0, recommendation: 0, breakdown: [], work_order: { quantity: 4, status: "DRAFT" } });
   });
 
+  // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old anchor (fg_id) and an old Work Order (rm_id) never show.
   test("AB3: an old anchor (fg_id) and an old Work Order (rm_id) never show and are not counted", async () => {
     const { s } = await seedShared();
-    const oldFg = await createFg("OLD1");
-    const oldAnchor = await createRm("old-a");
-    const oldOther = await createRm("old-b");
-    await setRecipe(oldFg.id, [{ rm_id: oldAnchor.id, quantity: 1 }, { rm_id: oldOther.id, quantity: 1 }]);
-    await setAnchor(oldFg.id, oldAnchor.id, 99);
+    const oldFg = await createLegacyFg("OLD1");
+    const oldAnchor = await createLegacyRm("old-a");
+    const oldOther = await createLegacyRm("old-b");
+    await createLegacyRecipe(oldFg.id, [oldAnchor.id, oldOther.id]);
+    await prisma.discontinueAnchor.create({ data: { fg_id: oldFg.id, anchor_rm_id: oldAnchor.id, quantity: 99, ...PERIOD, created_by: ACTOR, updated_by: ACTOR } });
     await prisma.rMWorkOrder.create({ data: { rm_id: oldOther.id, ...PERIOD, quantity: 4, source: "DISCONTINUE", created_by: ACTOR } });
 
     const result = await listMaterials(query());

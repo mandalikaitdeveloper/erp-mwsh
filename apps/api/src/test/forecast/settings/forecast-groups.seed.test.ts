@@ -9,31 +9,42 @@ import {
 
 const TEST_CODE_PREFIX = "FG-SEED-GROUP-";
 const TEST_NAME_KEY_PREFIX = "SEED-GROUP-";
+const TEST_LOOKUP_SLUG = "seed-group-lookup";
+const TEST_SIZE = 7771;
 const SEED_ACTOR = "seed-group@test.local";
 
 async function cleanup(): Promise<void> {
-    await prisma.finishGood.deleteMany({
-        where: { code: { startsWith: TEST_CODE_PREFIX } },
+    // The forecast param goes with its item (onDelete: Cascade); the item goes before its lookups (Restrict).
+    await prisma.item.deleteMany({
+        where: { sku: { startsWith: TEST_CODE_PREFIX } },
     });
     await prisma.forecastGroup.deleteMany({
         where: { name_key: { startsWith: TEST_NAME_KEY_PREFIX } },
     });
+    await prisma.itemCategory.deleteMany({ where: { slug: TEST_LOOKUP_SLUG } });
+    await prisma.unit.deleteMany({ where: { slug: TEST_LOOKUP_SLUG } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: TEST_SIZE } });
 }
 
-async function createFinishGood(codeSuffix: string): Promise<string> {
-    const code = `${TEST_CODE_PREFIX}${codeSuffix}`;
-    const row = await prisma.finishGood.create({
+/** Creates an FG item with its forecast param and returns the item id. */
+async function createFinishGoodItem(skuSuffix: string): Promise<string> {
+    const sku = `${TEST_CODE_PREFIX}${skuSuffix}`;
+    const [category, unit, size] = await Promise.all([
+        prisma.itemCategory.upsert({ where: { slug: TEST_LOOKUP_SLUG }, create: { slug: TEST_LOOKUP_SLUG, name: "Seed group" }, update: {} }),
+        prisma.unit.upsert({ where: { slug: TEST_LOOKUP_SLUG }, create: { slug: TEST_LOOKUP_SLUG, name: "Seed group" }, update: {} }),
+        prisma.finishGoodSize.upsert({ where: { size: TEST_SIZE }, create: { size: TEST_SIZE }, update: {} }),
+    ]);
+    const item = await prisma.item.create({
         data: {
-            code,
-            slug: code.toLowerCase(),
-            name: code,
-            gender: "UNISEX",
-            status: "ACTIVE",
-            forecast_param: { create: {} },
+            sku, type: "FG", name: sku, gender: "UNISEX", status: "ACTIVE",
+            category_id: category.id, unit_id: unit.id, size_id: size.id,
         },
     });
-    return row.id;
+    await prisma.finishGoodForecastParam.create({ data: { item_id: item.id, item_type: "FG" } });
+    return item.id;
 }
+
+const paramOf = (itemId: string) => prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: itemId } });
 
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -67,15 +78,15 @@ describe("buildForecastGroupSeedPlans", () => {
         expect(plans.map((plan) => plan.name_key)).toEqual(["ROSE"]);
         expect(plans[0]?.members).toEqual([
             {
-                fg_code: "FG-ROSE-002",
+                sku: "FG-ROSE-002",
                 role: "VIAL",
             },
             {
-                fg_code: "FG-ROSE-100",
+                sku: "FG-ROSE-100",
                 role: "MAIN_BOTTLE",
             },
             {
-                fg_code: "FG-ROSE-110",
+                sku: "FG-ROSE-110",
                 role: "VIAL",
             },
         ]);
@@ -101,31 +112,31 @@ describe("buildForecastGroupSeedPlans", () => {
 
 describe("applyForecastGroupSeedPlans", () => {
     test("a repeated apply preserves parameter and group timestamps", async () => {
-        const id = await createFinishGood("NOOP");
+        const id = await createFinishGoodItem("NOOP");
         const plans: ForecastGroupSeedPlan[] = [{
             name: "Noop", name_key: `${TEST_NAME_KEY_PREFIX}NOOP`,
-            members: [{ fg_code: `${TEST_CODE_PREFIX}NOOP`, role: "SINGLE" }],
+            members: [{ sku: `${TEST_CODE_PREFIX}NOOP`, role: "SINGLE" }],
         }];
         await prisma.$transaction((tx) => applyForecastGroupSeedPlans(tx, plans, [`${TEST_CODE_PREFIX}NOOP`], SEED_ACTOR));
-        const before = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: id } });
+        const before = await paramOf(id);
         const groupBefore = await prisma.forecastGroup.findUniqueOrThrow({ where: { name_key: plans[0]!.name_key } });
         await prisma.$transaction((tx) => applyForecastGroupSeedPlans(tx, plans, [`${TEST_CODE_PREFIX}NOOP`], SEED_ACTOR));
-        const after = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: id } });
+        const after = await paramOf(id);
         const groupAfter = await prisma.forecastGroup.findUniqueOrThrow({ where: { name_key: plans[0]!.name_key } });
         expect(after.updated_at).toEqual(before.updated_at);
         expect(groupAfter.updated_at).toEqual(groupBefore.updated_at);
     });
     test("is idempotent and clears only stale seed-owned memberships", async () => {
-        const anchorId = await createFinishGood("ANCHOR");
-        const vialId = await createFinishGood("VIAL");
-        const staleId = await createFinishGood("STALE");
+        const anchorId = await createFinishGoodItem("ANCHOR");
+        const vialId = await createFinishGoodItem("VIAL");
+        const staleId = await createFinishGoodItem("STALE");
         const nameKey = `${TEST_NAME_KEY_PREFIX}ROSE`;
         const plans: ForecastGroupSeedPlan[] = [{
             name: "Seed Group Rose",
             name_key: nameKey,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}ANCHOR`, role: "MAIN_BOTTLE" },
-                { fg_code: `${TEST_CODE_PREFIX}VIAL`, role: "VIAL" },
+                { sku: `${TEST_CODE_PREFIX}ANCHOR`, role: "MAIN_BOTTLE" },
+                { sku: `${TEST_CODE_PREFIX}VIAL`, role: "VIAL" },
             ],
         }];
         const managedCodes = [
@@ -141,7 +152,7 @@ describe("applyForecastGroupSeedPlans", () => {
             where: { name_key: nameKey },
         });
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: staleId },
+            where: { item_id: staleId },
             data: { forecast_group_id: seedGroup.id, forecast_role: "SINGLE" },
         });
 
@@ -151,26 +162,26 @@ describe("applyForecastGroupSeedPlans", () => {
 
         expect(await prisma.forecastGroup.count({ where: { name_key: nameKey } })).toBe(1);
         const params = await prisma.finishGoodForecastParam.findMany({
-            where: { fg_id: { in: [anchorId, vialId, staleId] } },
-            orderBy: { fg_id: "asc" },
+            where: { item_id: { in: [anchorId, vialId, staleId] } },
+            orderBy: { item_id: "asc" },
         });
-        expect(params.find((row) => row.fg_id === anchorId)).toMatchObject({
+        expect(params.find((row) => row.item_id === anchorId)).toMatchObject({
             forecast_group_id: seedGroup.id,
             forecast_role: "MAIN_BOTTLE",
         });
-        expect(params.find((row) => row.fg_id === vialId)).toMatchObject({
+        expect(params.find((row) => row.item_id === vialId)).toMatchObject({
             forecast_group_id: seedGroup.id,
             forecast_role: "VIAL",
         });
-        expect(params.find((row) => row.fg_id === staleId)).toMatchObject({
+        expect(params.find((row) => row.item_id === staleId)).toMatchObject({
             forecast_group_id: null,
             forecast_role: null,
         });
     });
 
     test("does not replace a membership owned by a user-managed group", async () => {
-        const protectedId = await createFinishGood("PROTECTED");
-        await createFinishGood("NEW");
+        const protectedId = await createFinishGoodItem("PROTECTED");
+        await createFinishGoodItem("NEW");
         const userGroup = await prisma.forecastGroup.create({
             data: {
                 name: "User Group",
@@ -180,7 +191,7 @@ describe("applyForecastGroupSeedPlans", () => {
             },
         });
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: protectedId },
+            where: { item_id: protectedId },
             data: { forecast_group_id: userGroup.id, forecast_role: "SINGLE" },
         });
 
@@ -188,8 +199,8 @@ describe("applyForecastGroupSeedPlans", () => {
             name: "Seed Group Protected",
             name_key: `${TEST_NAME_KEY_PREFIX}PROTECTED`,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}PROTECTED`, role: "MAIN_BOTTLE" },
-                { fg_code: `${TEST_CODE_PREFIX}NEW`, role: "VIAL" },
+                { sku: `${TEST_CODE_PREFIX}PROTECTED`, role: "MAIN_BOTTLE" },
+                { sku: `${TEST_CODE_PREFIX}NEW`, role: "VIAL" },
             ],
         }];
 
@@ -203,7 +214,7 @@ describe("applyForecastGroupSeedPlans", () => {
         );
 
         expect(await prisma.finishGoodForecastParam.findUniqueOrThrow({
-            where: { fg_id: protectedId },
+            where: { item_id: protectedId },
         })).toMatchObject({
             forecast_group_id: userGroup.id,
             forecast_role: "SINGLE",
@@ -216,8 +227,8 @@ describe("applyForecastGroupSeedPlans", () => {
             name: "Seed Group Missing",
             name_key: nameKey,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}MISSING-A`, role: "MAIN_BOTTLE" },
-                { fg_code: `${TEST_CODE_PREFIX}MISSING-B`, role: "VIAL" },
+                { sku: `${TEST_CODE_PREFIX}MISSING-A`, role: "MAIN_BOTTLE" },
+                { sku: `${TEST_CODE_PREFIX}MISSING-B`, role: "VIAL" },
             ],
         }];
 

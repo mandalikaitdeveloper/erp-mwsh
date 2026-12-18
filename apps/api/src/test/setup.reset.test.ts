@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
 import { createItem } from "../modules/application/item/item.service.js";
 import { resetDatabase } from "./setup.js";
+import { legacyRm, legacyRmAnchorGroupItem } from "./fixtures/legacy-rows.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt } from "./purchase/po/po-item-qc.fixture.js";
 
 type ItemPo = Awaited<ReturnType<typeof seedItemOrderedPo>>;
@@ -104,10 +105,10 @@ describe("resetDatabase", () => {
     });
 
     test("removes anchor groups and their items before the raw materials they restrict", async () => {
-        const anchor = await prisma.rawMaterial.create({
+        const anchor = await legacyRm.create({
             data: { barcode: "RESET-ANCHOR", slug: "reset-anchor", name: "Reset anchor", is_others: false },
         });
-        const member = await prisma.rawMaterial.create({
+        const member = await legacyRm.create({
             data: { barcode: "RESET-MEMBER", slug: "reset-member", name: "Reset member", is_others: false },
         });
         await prisma.rmAnchorGroup.create({
@@ -127,9 +128,9 @@ describe("resetDatabase", () => {
 
         await resetDatabase();
 
-        expect(await prisma.rmAnchorGroupItem.count()).toBe(0);
+        expect(await legacyRmAnchorGroupItem.count()).toBe(0);
         expect(await prisma.rmAnchorGroup.count()).toBe(0);
-        expect(await prisma.rawMaterial.count({ where: { barcode: { startsWith: "RESET-" } } })).toBe(0);
+        expect(await legacyRm.count({ where: { barcode: { startsWith: "RESET-" } } })).toBe(0);
     });
 
     test("removes payment term documents before the purchase orders they restrict", async () => {
@@ -243,7 +244,7 @@ describe("resetDatabase", () => {
     test("removes transfer rows before the Warehouses and items they restrict", async () => {
         const source = await prisma.warehouse.create({ data: { slug: "reset-src", name: "Reset src", type: ["RAW_MATERIAL"] } });
         const destination = await prisma.warehouse.create({ data: { slug: "reset-dst", name: "Reset dst", type: ["RAW_MATERIAL"] } });
-        const rm = await prisma.rawMaterial.create({
+        const rm = await legacyRm.create({
             data: { barcode: "RESET-TRF-RM", slug: "reset-trf-rm", name: "Reset transfer RM", is_others: false },
         });
         const transfer = await prisma.stockTransfer.create({
@@ -288,7 +289,7 @@ describe("resetDatabase", () => {
         expect(await prisma.stockTransferReceipt.count()).toBe(0);
         expect(await prisma.stockTransferItem.count()).toBe(0);
         expect(await prisma.stockTransfer.count()).toBe(0);
-        expect(await prisma.rawMaterial.count({ where: { barcode: "RESET-TRF-RM" } })).toBe(0);
+        expect(await legacyRm.count({ where: { barcode: "RESET-TRF-RM" } })).toBe(0);
     });
 
     test("puts the singleton forecast settings back to the schema defaults", async () => {

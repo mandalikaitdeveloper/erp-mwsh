@@ -16,7 +16,7 @@ import {
   saveCorrectionWithClient,
 } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import * as prodevWorkOrderService from "../../../modules/application/prodev/work-order/work-order.service.js";
-import { ACTOR, cleanupProdev, createRm, createRmItem, pinSalesHistoryMonths } from "../../prodev/prodev.fixtures.js";
+import { ACTOR, cleanupProdev, createRmItem, pinSalesHistoryMonths } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 
 const APPROVER = "work-order-source.approver@test.local";
@@ -39,7 +39,6 @@ afterAll(async () => {
 const fixture = itemPlanningFixture("RMWOS-");
 
 async function cleanup() {
-  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
   // The correction of an RM item restricts the item (L290); the PRDV fixture items of this file own such rows.
   await prisma.rMRecommendationCorrection.deleteMany({ where: { item: { sku: { contains: "PRDV" } } } });
   // S9: a Prodev item Work Order restricts its Projection (L290), so the item Work Orders of this file go first.
@@ -65,31 +64,24 @@ async function seedBoth(prodevStatus: "DRAFT" | "APPROVED" = "DRAFT") {
 /** The owner of an item Work Order writer (S3b-1 BR13). */
 const ownerOf = (item: { id: string }) => ({ id: item.id, itemType: "RM" } as const);
 
-/** A BOM component for the Projection that parents an old `rm_id` Work Order (the old row needs a parent Projection). */
-const oldRowParent = async (key: string) => {
-  const component = await createRmItem(`${key}-parent`);
-  return seedProjection("Wos", [{ key: "WOS1", bom: [{ component, quantity: 1 }] }]);
-};
-
 const fresh = (id: number) => prisma.rMWorkOrder.findUniqueOrThrow({ where: { id } });
 
-describe("BR3: item General paths never read or change an old RM Prodev or Discontinue row (S3b-1)", () => {
+describe("BR3: item General paths never read or change a Prodev or Discontinue row of the same item (S3b-1)", () => {
   const FG_PERIOD = { month: PERIOD.month, year: PERIOD.year };
 
-  /** An item R1 with a General Work Order, and an old RM X with a Prodev and a Discontinue row of the same period. */
+  /** An RM item R1 with a Prodev and a Discontinue row of the same period, and no General row. */
   async function seedItemAndOld() {
-    const old = await createRm("wos", { barcode: "PRDV-WOS" });
-    const { projection } = await oldRowParent("old");
-    const prodev = await createProdevWorkOrder({ rmId: old.id, projectionId: projection.id, quantity: 100 });
-    const discontinue = await prisma.rMWorkOrder.create({
-      data: { rm_id: old.id, ...PERIOD, quantity: 50, status: "DRAFT", source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
-    });
     const item = await fixture.createRm({ sku: "RMWOS-R1" });
-    return { old, prodev, discontinue, item };
+    const { projection } = await seedProjection("Wos", [{ key: "WOS1", bom: [{ component: item, quantity: 1 }] }]);
+    const prodev = await createProdevWorkOrder({ itemId: item.id, projectionId: projection.id, quantity: 100 });
+    const discontinue = await prisma.rMWorkOrder.create({
+      data: { item_id: item.id, item_type: "RM", ...PERIOD, quantity: 50, status: "DRAFT", source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
+    });
+    return { prodev, discontinue, item };
   }
 
-  test("AC17b-save: an item save creates its own General row and leaves the old rows untouched; an old id as expected id is stale", async () => {
-    const { old, prodev, discontinue, item } = await seedItemAndOld();
+  test("AC17b-save: an item save creates its own General row and leaves the other source rows untouched; a Prodev id as expected id is stale", async () => {
+    const { prodev, discontinue, item } = await seedItemAndOld();
 
     await expect(saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 5, expected_work_order_id: prodev.id, expected_version: prodev.version }, OTHER))
       .rejects.toMatchObject({ statusCode: 409, code: "STALE_RM_WORK_ORDER" });
@@ -99,8 +91,8 @@ describe("BR3: item General paths never read or change an old RM Prodev or Disco
     expect(Number((await fresh(prodev.id)).quantity)).toBe(100);
     expect((await fresh(prodev.id)).version).toBe(prodev.version);
     expect(await fresh(discontinue.id)).toMatchObject({ version: discontinue.version, source: "DISCONTINUE" });
-    expect(await prisma.rMWorkOrder.count({ where: { rm_id: old.id } })).toBe(2);
-    expect(await prisma.rMWorkOrder.count({ where: { item_id: item.id } })).toBe(1);
+    expect(await prisma.rMWorkOrder.count({ where: { item_id: item.id, source: { not: "GENERAL" } } })).toBe(2);
+    expect(await prisma.rMWorkOrder.count({ where: { item_id: item.id, source: "GENERAL" } })).toBe(1);
   });
 
   test("an item save edits its own row with its own id and version", async () => {
@@ -113,7 +105,7 @@ describe("BR3: item General paths never read or change an old RM Prodev or Disco
     expect(Number((await fresh(prodev.id)).quantity)).toBe(100);
   });
 
-  test("an item reset deletes its own row only; an old Work Order id returns 404 and keeps the old row", async () => {
+  test("an item reset deletes its own General row only; a Prodev or Discontinue id returns 404 and keeps that row", async () => {
     const { prodev, discontinue, item } = await seedItemAndOld();
     const general = await saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 7, expected_work_order_id: null, expected_version: 0 }, OTHER);
 
@@ -138,9 +130,9 @@ describe("BR3: item General paths never read or change an old RM Prodev or Disco
     expect(result.items.some((row) => row.approved_qty === 100 || row.approved_qty === 50)).toBe(false);
   });
 
-  test("the list row, the detail, and the review filter read the item General row (old Prodev APPROVED)", async () => {
+  test("the list row, the detail, and the review filter read the item General row (Prodev APPROVED)", async () => {
     const { item } = await seedItemAndOld();
-    await prisma.rMWorkOrder.updateMany({ where: { source: "PRODEV", rm: { slug: { startsWith: "prdv-" } } }, data: { status: "APPROVED" } });
+    await prisma.rMWorkOrder.updateMany({ where: { source: "PRODEV", item_id: item.id }, data: { status: "APPROVED" } });
     await fixture.pinSetting();
     const fg = await fixture.createFg({ sku: "RMWOS-FG1" });
     await fixture.setRecipe(fg.id, [{ componentId: item.id, quantity: 1 }]);
@@ -159,7 +151,7 @@ describe("BR3: item General paths never read or change an old RM Prodev or Disco
     expect(approved.items).toEqual([]);
   });
 
-  test("an item without its own Work Order shows none although an old RM has one, and counts as EMPTY", async () => {
+  test("an item without its own General Work Order shows none although its Prodev row exists, and counts as EMPTY", async () => {
     const { item } = await seedItemAndOld();
     await fixture.pinSetting();
     const fg = await fixture.createFg({ sku: "RMWOS-FG2" });
@@ -175,7 +167,7 @@ describe("BR3: item General paths never read or change an old RM Prodev or Disco
   });
 });
 
-describe("RM-owner paths kept for Purchase and S3b-2: correction (old RM rows), forecast reset (items, S3b-2 T11)", () => {
+describe("RM-owner paths kept for Purchase and S3b-2: correction and forecast reset (items, S3b-2 T11)", () => {
   test("a correction is not blocked by an APPROVED Prodev Work Order of the period", async () => {
     const { rm } = await seedBoth("APPROVED");
 
@@ -184,14 +176,13 @@ describe("RM-owner paths kept for Purchase and S3b-2: correction (old RM rows), 
     expect(correction?.quantity).toBe(12);
   });
 
-  // L234: the case reset an old RM beside its own Prodev row. The reset now takes an item id (BR3). The rule that stays: the
+  // L234: the case reset an RM beside its own Prodev row. The reset takes an item id (BR3). The rule that stays: the
   // item reset guard reads item General rows only (the S9 migration dropped rm_work_orders_item_source_check, so an item
-  // may hold PRODEV and DISCONTINUE rows too), so it never waits for the lock of an old RM Prodev row of the same period.
+  // may hold PRODEV and DISCONTINUE rows too), so it never waits for the lock of a Prodev row of the same period.
   test("the General forecast reset does not wait for a Prodev Work Order row lock", async () => {
-    const old = await createRm("wos", { barcode: "PRDV-WOS" });
-    const { projection } = await oldRowParent("reset");
     const item = await fixture.createRm({ sku: "RMWOS-RESET-PRODEV" });
-    const prodev = await createProdevWorkOrder({ rmId: old.id, projectionId: projection.id, quantity: 100 });
+    const { projection } = await seedProjection("Wos", [{ key: "WOS1", bom: [{ component: item, quantity: 1 }] }]);
+    const prodev = await createProdevWorkOrder({ itemId: item.id, projectionId: projection.id, quantity: 100 });
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let taken!: () => void;
@@ -217,26 +208,27 @@ describe("RM-owner paths kept for Purchase and S3b-2: correction (old RM rows), 
 });
 
 
-describe("RM-owner paths kept for Discontinue (S3b-2 / S9): correction (old RM rows) and forecast reset (items, T11)", () => {
-  const createDiscontinue = (rmId: string, status: "DRAFT" | "APPROVED", quantity = 50) =>
+describe("RM-owner paths kept for Discontinue (S3b-2 / S9): correction and forecast reset (items, T11)", () => {
+  const createDiscontinue = (itemId: string, status: "DRAFT" | "APPROVED", quantity = 50) =>
     prisma.rMWorkOrder.create({
-      data: { rm_id: rmId, ...PERIOD, quantity, status, source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
+      data: { item_id: itemId, item_type: "RM", ...PERIOD, quantity, status, source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
     });
 
-  test("a correction is not blocked by an APPROVED Discontinue Work Order of the period", async () => {
-    const rm = await createRm("wod");
-    await createDiscontinue(rm.id, "APPROVED");
+  test("a correction of an item is not blocked by an APPROVED Discontinue Work Order of the period", async () => {
+    const item = await fixture.createRm({ sku: "RMWOS-CORR-DISC" });
+    await prisma.rMWorkOrder.create({
+      data: { item_id: item.id, item_type: "RM", ...PERIOD, quantity: 50, status: "APPROVED", source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
+    });
 
-    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, rm, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER, null));
+    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, ownerOf(item), { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER, null));
 
     expect(correction?.quantity).toBe(12);
   });
 
-  // L234: the same rule as the Prodev case above, with an old RM Discontinue row (reset takes an item id, BR3).
+  // L234: the same rule as the Prodev case above, with a Discontinue row of the same item (reset takes an item id, BR3).
   test("the General forecast reset does not wait for a Discontinue Work Order row lock and leaves the row", async () => {
-    const rm = await createRm("wod");
     const item = await fixture.createRm({ sku: "RMWOS-RESET-DISC" });
-    const discontinue = await createDiscontinue(rm.id, "DRAFT");
+    const discontinue = await createDiscontinue(item.id, "DRAFT");
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let taken!: () => void;

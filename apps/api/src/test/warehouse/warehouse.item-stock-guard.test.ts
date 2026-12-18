@@ -4,12 +4,13 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { monthDate, monthKey, newItem, newWarehouse, postStock, cleanupItemStock } from "./stock/stock.fixture.js";
+import { newItem, newWarehouse, postStock, cleanupItemStock } from "./stock/stock.fixture.js";
 import * as scopedWarehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { demoteQcWarehouse } from "../fixtures/qc-warehouse.js";
+import { cleanupLegacyFgStock, createLegacyStockMovement, removeLegacyStockMovements, seedLegacyFgStock } from "../fixtures/legacy-rows.js";
 
 // BR18 and BR48 (warehouse.item-stock-guard): the role lock of a Warehouse with item stock, and the Clean Trash
 // that keeps a Warehouse with item stock history (flow.md → Clean Trash of Warehouses). Real Postgres, route and service.
@@ -18,7 +19,6 @@ const ACTOR = "wh.item-stock-guard@test.local";
 const PREFIX = "grd-";
 const ALL: WarehouseScope = { all: true };
 // The old FG stock keeps its month model (item-stock-live BR14): this month feeds the old stock row of AC82 only.
-const CURRENT = () => monthDate(monthKey(0));
 
 const warehouseService = {
     update: (slug: string, data: Parameters<typeof scopedWarehouseService.update>[1], actor: string) =>
@@ -62,8 +62,7 @@ afterEach(async () => {
     await prisma.itemStockDisposal.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.outlet.deleteMany({ where: { name: { startsWith: "GRD " } } });
     await cleanupItemStock(PREFIX);
-    await prisma.fGStock.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await cleanupLegacyFgStock(PREFIX);
 });
 
 describe("AC20 (BR18): the role of a Warehouse with item stock is locked", () => {
@@ -72,6 +71,19 @@ describe("AC20 (BR18): the role of a Warehouse with item stock is locked", () =>
 
         await expect(warehouseService.update(`${PREFIX}role`, { stock_role: "QC_INCOMING" }, ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
+    });
+
+    test("a role change of a Warehouse with only a legacy stock movement answers 400 WAREHOUSE_STOCK_ROLE_LOCKED", async () => {
+        // OLD-ROW: the frozen `stock_movements` history still locks the role until S12d decides.
+        const warehouseId = await newWarehouse({ slug: `${PREFIX}role-legacy`, name: "GRD role legacy", types: ["RAW_MATERIAL"] });
+        const entityId = randomUUID();
+        await createLegacyStockMovement({ entityId, locationId: warehouseId, createdBy: ACTOR, idempotencyScope: `${PREFIX}scope`, idempotencyKey: randomUUID() });
+        try {
+            await expect(warehouseService.update(`${PREFIX}role-legacy`, { stock_role: "QC_INCOMING" }, ACTOR))
+                .rejects.toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
+        } finally {
+            await removeLegacyStockMovements(entityId);
+        }
     });
 
     test("a role change of a Warehouse without item stock still succeeds (the refusal comes from item stock)", async () => {
@@ -190,17 +202,14 @@ describe("AC81 (BR48): a delete that reaches the foreign key answers WAREHOUSE_H
 });
 
 describe("AC82 (BR48, BR30): the old stock has no guard and the outlet, QC, and transfer answers stay", () => {
-    test("old FG stock rows only: the Warehouse is deleted as before and the old rows stay", async () => {
+    test("old FG stock rows only: the Warehouse is deleted as before", async () => {
         const warehouseId = await newWarehouse({ slug: `${PREFIX}old`, name: "GRD old", types: ["FINISH_GOODS"] });
-        const fg = await prisma.finishGood.create({
-            data: { code: "GRD-FG-OLD", slug: `${PREFIX}fg-old`, name: "GRD FG old", updated_by: ACTOR },
-        });
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: warehouseId, period_month: CURRENT(), qty: 3 } });
+        // Guards the old-row filter of the clean guard (item stock only): a frozen fg_stocks row must not stop the clean (BR14 helper).
+        await seedLegacyFgStock(warehouseId, "GRD-FG-OLD", `${PREFIX}fg-old`);
         await warehouseService.softDelete(`${PREFIX}old`, ACTOR);
 
         expect(await warehouseService.clean(ACTOR)).toEqual({ deleted: 1, skipped: 0 });
         expect(await prisma.warehouse.count({ where: { id: warehouseId } })).toBe(0);
-        expect(await prisma.fGStock.count({ where: { location_id: warehouseId } })).toBe(1);
     });
 
     test("a trashed outlet-named Warehouse still answers 409 when a protected Warehouse shares the batch", async () => {

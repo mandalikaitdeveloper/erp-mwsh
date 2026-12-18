@@ -7,6 +7,7 @@ import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../sign-off/sign-off.route-helpers.js";
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 
 // Item Work Order routes (S3b-1 T11, docs/modules/forecast/rm-items api.md): AC17, AC24, AC25, AC17b, AB2, AB3.
 // The success path of approve and the 409 cases of approve and correction need a DIAJUKAN unit; they belong to T12, which
@@ -212,8 +213,9 @@ describe("POST /workorder/:item_id/approve (AC17b)", () => {
     });
 
     test("an item of the same SKU as an old RM approves only its own row; the old RM Work Order never changes (BR3)", async () => {
-        const old = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}OLD`, slug: `${PREFIX}old`.toLowerCase(), name: "RM old" } });
-        const oldOrder = await prisma.rMWorkOrder.create({ data: { rm_id: old.id, ...PERIOD, quantity: 9, created_by: EMAIL, updated_by: EMAIL } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const old = await createLegacyRm("wo-old", { barcode: `${PREFIX}R1` });
+        const oldOrder = await createLegacyWorkOrder(old.id, 9, PERIOD);
         try {
             const order = await seedOrder();
             const res = await call("POST", `/workorder/${itemId}/approve`, tokens.localApprove, { ...PERIOD, work_order_id: oldOrder.id, expected_version: oldOrder.version });
@@ -222,8 +224,7 @@ describe("POST /workorder/:item_id/approve (AC17b)", () => {
             expect(order.status).toBe("DRAFT");
             expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: oldOrder.id } })).toMatchObject({ status: "DRAFT", version: oldOrder.version });
         } finally {
-            await prisma.rMWorkOrder.deleteMany({ where: { rm_id: old.id } });
-            await prisma.rawMaterial.delete({ where: { id: old.id } });
+            await cleanupLegacyRows();
         }
     });
 });

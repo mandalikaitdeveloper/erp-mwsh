@@ -15,6 +15,7 @@ import {
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
 // BE-SEC-04, BR11: while FG Forecast is active, an Others RM outside every BOM-eligible recipe is not in Forecast RM.
@@ -31,13 +32,7 @@ const fixture = itemPlanningFixture("RMRWEI-");
 const SYSTEM_USER: RequestUser = { id: "rm-reset-wo", role: "system", perms: [], email: "rm-reset-wo-eligibility@test.local", is_system: true };
 
 async function cleanup(): Promise<void> {
-    const rmIds = (await prisma.rawMaterial.findMany({ where: { barcode: { startsWith: PREFIX } }, select: { id: true } })).map((row) => row.id);
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rMForecast.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await cleanupLegacyRows();
 }
 
 // The settings singleton outlives this file. Save it before the tests and restore it after them.
@@ -55,11 +50,8 @@ const setFgForecastActive = (active: boolean) => prisma.forecastSetting.upsert({
     update: { fg_forecast_active: active },
 });
 
-async function createRm(suffix: string, isOthers: boolean) {
-    return prisma.rawMaterial.create({
-        data: { barcode: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: `RM ${suffix}`, is_others: isOthers },
-    });
-}
+// Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old RM row is the BR3 case below.
+const createRm = (suffix: string) => createLegacyRm(`rwei-${suffix}`);
 
 async function seedForecast(rmId: string): Promise<void> {
     await prisma.rMForecast.create({
@@ -175,7 +167,7 @@ describe("RM forecast reset skips an Others item outside every recipe while FG F
     test("deleteForecastRmByPeriod: an old RM row of the same period stays; item rows change; Work Order Changes stay (BR3)", async () => {
         await setFgForecastActive(true);
         const regular = await createItem("PERIOD-OLD-REG", false);
-        const oldRm = await createRm("PERIOD-OLD", false);
+        const oldRm = await createRm("PERIOD-OLD");
         await seedItemForecast(regular.id);
         await seedForecast(oldRm.id);
         const changeBase = { month: PERIOD.month, year: PERIOD.year, type: "CREATED" as const, after: { quantity: 20 }, created_by: ACTOR_EMAIL };

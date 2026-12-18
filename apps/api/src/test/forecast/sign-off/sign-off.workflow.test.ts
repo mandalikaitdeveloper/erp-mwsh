@@ -12,7 +12,7 @@ import { addToDraft } from "../../../modules/application/purchase/po/candidates/
 import type { RequestUser } from "../../../types/index.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
+import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 
@@ -283,7 +283,7 @@ describe("unit of a Work Order", () => {
   test("a General WO resolves to the RM group of its RM, a Discontinue WO to the month", async () => {
     const approver = await createSigner("ApproverC");
     const [wo] = await seedUnit(approver, 0);
-    const discontinue = await createWorkOrder((await createRm("DISC", "FFO")).id, 5, { source: "DISCONTINUE" });
+    const discontinue = await createWorkOrder((await createItemRm("DISC", "FFO")).id, 5, { source: "DISCONTINUE" });
 
     const units = await resolveWorkOrderUnits(prisma, [wo!, discontinue]);
 

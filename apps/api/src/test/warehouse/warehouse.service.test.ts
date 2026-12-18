@@ -15,6 +15,7 @@ import { cleanupReceiptFixtures } from "../purchase/receipt/receipt.fixtures.js"
 import { cleanupTracking } from "../purchase/tracking/tracking.fixture.js";
 import { cleanupShipping } from "../purchase/tracking/tracking.shipping.fixture.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
+import { cleanupLegacyRmStock, seedLegacyRmStock } from "../fixtures/legacy-rows.js";
 
 const ACTOR = "wh.test@test.local";
 
@@ -176,10 +177,7 @@ describe("warehouse supply guard + detail outlets", () => {
 
 describe("warehouse stock_role (S05)", () => {
     const RM_PREFIX = "WH-ROLE-";
-    async function cleanupRole() {
-        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-    }
+    const cleanupRole = () => cleanupLegacyRmStock(RM_PREFIX);
     afterEach(cleanupRole);
     // These tests give the QC_INCOMING role to a new or changed row, so an earlier file's QC Warehouse gives it up (BR35).
     // A second QC_INCOMING row is refused with 409 WAREHOUSE_QC_INCOMING_EXISTS: that service rule is T9 and is tested there.
@@ -208,14 +206,15 @@ describe("warehouse stock_role (S05)", () => {
         expect(updated.stock_role).toBe("QC_INCOMING");
     });
 
-    test("the role is locked after stock history exists", async () => {
+    // S12b: the role guard reads item stock only. The item lock has its own test (warehouse.item-stock-guard.test.ts, AC20).
+    // The old FG/RM ledger rows are history and no longer lock the role.
+    test("a row of the old RM ledger no longer locks the role", async () => {
         const wh = await warehouseService.create({ name: "WH-TEST-Role Hist", type: ["RAW_MATERIAL"] }, ACTOR);
         const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: wh.slug } });
-        const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}1`, slug: "wh-role-rm-1", name: "WH Role RM" } });
-        await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: row.id, period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 0 } });
-        await expect(warehouseService.update(wh.slug, { stock_role: "QC_INCOMING" }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-        const unchanged = await warehouseService.update(wh.slug, { name: "WH-TEST-Role Hist 2", stock_role: "STANDARD" }, ACTOR);
-        expect(unchanged.stock_role).toBe("STANDARD");
+        // Guards the old-row filter of the role guard (item stock only), so the test needs one frozen rm_stocks row (BR14 helper).
+        await seedLegacyRmStock(row.id, `${RM_PREFIX}1`, "wh-role-rm-1");
+        const changed = await warehouseService.update(wh.slug, { stock_role: "QC_INCOMING" }, ACTOR);
+        expect(changed.stock_role).toBe("QC_INCOMING");
     });
 
     test("the role is locked after a PO references the warehouse", async () => {

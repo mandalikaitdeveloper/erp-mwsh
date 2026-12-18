@@ -8,13 +8,12 @@ import { approvePurchaseOrderData as approvePurchaseOrder, completeDraftForGate,
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
-// T6 rest: held-lock races of submit and approve (AC15 submit and approve rows, AC44), the
+// T6 rest: held-lock races of submit and approve (AC15 submit and approve rows), the
 // closed-month rule at approve (AC38), and the FG destination check at approve (AC42).
 
 const RUN = Date.now().toString(36).slice(-6);
 const fixture = poItemFixture(`PRA${RUN}-`);
 let rm: PoItemRef;
-const FG_SLUG = `fg-pra-${RUN}`;
 const ACTOR = "publish-races@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
 // CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
@@ -25,7 +24,6 @@ const PREVIOUS_MONTH_DATE = new Date(`${addPeriodMonths(BUSINESS_PERIOD, -1)}-15
 const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
 const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 let workOrderId = 0;
-let fgId = "";
 
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: `PRA${RUN}` } }, select: { id: true } });
@@ -38,7 +36,6 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await fixture.cleanup();
-    await prisma.finishGood.deleteMany({ where: { slug: FG_SLUG } });
     await prisma.supplier.deleteMany({ where: { code: `PRA${RUN}` } });
     await prisma.warehouse.deleteMany({ where: { slug: { in: [`pra-rm-${RUN}`, `pra-fg-${RUN}`] } } });
     // po-number-format BR3: the boundary test starts at the first POL value of 2026-12-01.
@@ -52,9 +49,7 @@ afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: `PRA${RUN}`, slug: `pra-${RUN}`, name: `PRA ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    const fg = await prisma.finishGood.create({ data: { code: FG_SLUG.toUpperCase(), slug: FG_SLUG, name: `PRA FG ${RUN}`, status: "ACTIVE", updated_by: ACTOR } });
-    fgId = fg.id;
-    // An item has no paired FG (BR18 of the item flow); the FG row stays for the FG soft-delete tests (AC42, AC44).
+    // An item has no paired FG (BR18 of the item flow).
     rm = await fixture.createItem(`PRA${RUN}-RM`);
     await fixture.linkSupplier(rm.id, supplier.id, 1000);
     workOrderId = (await fixture.createWorkOrder(rm.id, BUSINESS_MONTH, BUSINESS_YEAR, 100)).id;
@@ -264,29 +259,5 @@ describe("AC42 (BR7): approve no longer checks an FG destination", () => {
 
         expect(approved.status).toBe("ORDERED");
         expect(approved.destination_warehouse).toBeNull();
-    });
-});
-
-describe("AC44 (BR7): FG soft delete against submit and approve", () => {
-    const fgDeleted = async (): Promise<boolean> => (await prisma.finishGood.findUniqueOrThrow({ where: { id: fgId } })).deleted_at !== null;
-    const completeFgDraft = async (): Promise<string> => {
-        const slug = await gateReadyDraft(100, "fg");
-        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug } }, data: { manual_reason: "FG" } });
-        return slug;
-    };
-
-    // Submit and approve no longer lock the paired FG row (BR7), so an FG soft delete never waits for them
-    // and they never answer PO_FG_DESTINATION_ITEM.
-    test("an FG soft delete before submit does not block submit or approve", async () => {
-        const slug = await completeFgDraft();
-        // Only the FG row: the service delete also trashes the paired RM, which the gate lists as items[].rm.
-        await prisma.finishGood.update({ where: { id: fgId }, data: { deleted_at: new Date() } });
-
-        const pending = await submit(slug, 1);
-        const ordered = await approve(slug, pending.version);
-
-        expect(await fgDeleted()).toBe(true);
-        expect(pending.status).toBe("PENDING_APPROVAL");
-        expect(ordered.status).toBe("ORDERED");
     });
 });

@@ -9,6 +9,7 @@ import {
 } from "./stock-document.fixture.js";
 import { RequestIntegrationStockDocumentSchema } from "../../../modules/integration/stock-document/stock-document.schema.js";
 import { holdLock, waitForLockWaiters, waitUntil, lockWaiters } from "../../fixtures/race.js";
+import { createLegacyStockMovement, removeLegacyStockMovements } from "../../fixtures/legacy-rows.js";
 
 // POST /stock-documents on the item stock ledger (S11 BR10–BR15). Every test starts from GOOD 20 of FG1–FG4 at both outlets (seedStock).
 // The cases of BR13 (sign per kind, occurred_at window, outlet check) stay from plan 2; the cases that depended on the old month ledger
@@ -381,14 +382,10 @@ describe("postStockDocument — refusals (BR4, BR14, AB5, AB6)", () => {
 
     test("AC20: a movement_id used by a document applied before S11 (old ledger) answers 422", async () => {
         const reused = crypto.randomUUID();
-        const oldFg = await prisma.finishGood.create({ data: { code: "ISD-OLDFG", slug: "isd-oldfg", name: "ISD old FG" } });
-        const group = crypto.randomUUID();
-        await prisma.stockMovement.create({
-            data: {
-                entity_type: "FG", entity_id: oldFg.id, location_id: fx.outletId, stock_condition: "GOOD", period_month: new Date("2026-11-01T00:00:00.000Z"),
-                type: "OUT", qty: 1, qty_before: 1, qty_after: 0, reason: "sale", created_by: `integration:${fx.client.code}`, posting_group_id: group,
-                idempotency_scope: `integration:${fx.client.id}`, idempotency_key: reused,
-            },
+        const oldEntityId = crypto.randomUUID();
+        await createLegacyStockMovement({
+            entityId: oldEntityId, locationId: fx.outletId, createdBy: `integration:${fx.client.code}`,
+            idempotencyScope: `integration:${fx.client.id}`, idempotencyKey: reused,
         });
         const body = stockDocument({ lines: [stockLine(FG1, -1, reused)] });
         try {
@@ -397,9 +394,7 @@ describe("postStockDocument — refusals (BR4, BR14, AB5, AB6)", () => {
             expect(await headersOf(body.document_id)).toBe(0);
             expect(await good(FG1)).toBe(SEED_QTY);
         } finally {
-            await prisma.stockMovement.deleteMany({ where: { entity_id: oldFg.id } });
-            await prisma.fGStock.deleteMany({ where: { fg_id: oldFg.id } });
-            await prisma.finishGood.delete({ where: { id: oldFg.id } });
+            await removeLegacyStockMovements(oldEntityId);
         }
     });
 

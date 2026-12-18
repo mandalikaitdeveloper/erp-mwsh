@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
+import { legacyRm } from "../../../fixtures/legacy-rows.js";
 import { approveWorkOrdersBulk, listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { lockWorkOrders } from "../../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { createItem } from "../../../../modules/application/item/item.service.js";
@@ -65,7 +66,8 @@ describe("an item Work Order of an item without a preferred supplier (BR5)", () 
 
   test("an old Work Order locks as before beside an item Work Order of the same month; the pair is refused", async () => {
     const order = await itemWorkOrder();
-    const rm = await prisma.rawMaterial.create({ data: { id: `${PREFIX}OLD`, slug: `${PREFIX}old`.toLowerCase(), barcode: `${PREFIX}OLD`, name: "Old RM" } });
+    // OLD-ROW guard (legacy-rows.ts, BR4): an old `rm_id` Work Order still locks; the mixed pair is refused.
+    const rm = await legacyRm.create({ data: { id: `${PREFIX}OLD`, slug: `${PREFIX}old`.toLowerCase(), barcode: `${PREFIX}OLD`, name: "Old RM" } });
     const old = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: MONTH, year: YEAR, quantity: 5, created_by: ACTOR } });
     try {
       const locked = await prisma.$transaction((tx) => lockWorkOrders(tx, [old.id]));
@@ -73,7 +75,7 @@ describe("an item Work Order of an item without a preferred supplier (BR5)", () 
       await expect(prisma.$transaction((tx) => lockWorkOrders(tx, [old.id, order.id]))).rejects.toThrow("Work Order tidak ditemukan");
     } finally {
       await prisma.rMWorkOrder.deleteMany({ where: { rm_id: rm.id } });
-      await prisma.rawMaterial.delete({ where: { id: rm.id } });
+      await legacyRm.delete({ where: { id: rm.id } });
     }
   });
 });

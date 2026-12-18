@@ -10,9 +10,10 @@ import {
 } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
+import { createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createExcludedItem, createItemRm, createRm, deleteRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,
+  ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createExcludedItem, createItemRm, deleteRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,
 } from "./sign-off.fixtures.js";
 
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
@@ -94,7 +95,7 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
   test("ignores Discontinue WOs of the same month", async () => {
     const ffo = await createItemRm("FFO2", "FFO");
     const general = await createWorkOrder(ffo.id, 10);
-    await createWorkOrder((await createRm("FFO2D", "FFO")).id, 99, { source: "DISCONTINUE" });
+    await createWorkOrder((await createItemRm("FFO2D", "FFO")).id, 99, { source: "DISCONTINUE" });
 
     expect((await loadUnitContent(prisma, FFO)).workOrderIds).toEqual([general.id]);
   });
@@ -244,13 +245,14 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
 });
 
 describe("RM_GROUP content covers item Work Orders only (BR3, BR14)", () => {
+  // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old rm_id Work Order does not move the fingerprint.
   test("AC5: the fingerprint covers the item Work Order only, an old RM Work Order of the same month does not move it", async () => {
     const item = await createItemRm("AC5I", "FP_LOCAL");
-    const old = await createRm("AC5O", "FP_LOCAL");
+    const old = await createLegacyRm("AC5O");
     const itemWo = await createWorkOrder(item.id, 10);
     const before = await fingerprint(LOCAL);
 
-    const oldWo = await createWorkOrder(old.id, 99);
+    const oldWo = await createLegacyWorkOrder(old.id, 99, PERIOD);
     await setQuantity(oldWo.id, 120);
 
     const content = await loadUnitContent(prisma, LOCAL);

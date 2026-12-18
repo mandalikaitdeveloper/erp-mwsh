@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { legacyRm } from "../../fixtures/legacy-rows.js";
 import { NotFoundError } from "../../../lib/errors.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -29,9 +30,9 @@ const draftOf = (items: unknown[], poDate = new Date()) =>
     createDraft({ supplier_slug: supplierS.slug, po_date: poDate, items } as unknown as Parameters<typeof createDraft>[0], system, undefined, creatorEmail);
 const unitName = async (id: number): Promise<string> => (await prisma.unit.findUniqueOrThrow({ where: { id } })).name;
 
-/** An old PO as production holds it: a line with an `rm_id` and no item key. Written directly (BR2, BR3). */
+/** An old PO as production holds it: a line with an `rm_id` and no item key. Written directly (BR2, BR3). OLD-ROW guard (legacy-rows.ts). */
 async function seedOldPo(): Promise<{ id: string; slug: string }> {
-    const rm = await prisma.rawMaterial.create({ data: { id: `${PREFIX}old-rm`, slug: `${PREFIX}old-rm`.toLowerCase(), barcode: `${PREFIX}OLD`, name: "Old RM", is_others: false, updated_by: PO_ITEM_ACTOR } });
+    const rm = await legacyRm.create({ data: { id: `${PREFIX}old-rm`, slug: `${PREFIX}old-rm`.toLowerCase(), barcode: `${PREFIX}OLD`, name: "Old RM", is_others: false, updated_by: PO_ITEM_ACTOR } });
     const po = await prisma.purchaseOrder.create({ data: {
         slug: `${PREFIX}old-po`.toLowerCase(), po_number: `${PREFIX}OLD-0001`, supplier_id: supplierS.id, source: "MANUAL", status: "ORDERED",
         currency: "IDR", exchange_rate: 1, po_date: new Date(), total_amount: 10, total_amount_idr: 10, supplier_payable_amount: 10, supplier_payable_amount_idr: 10,
@@ -61,7 +62,7 @@ afterEach(async () => {
     await fixture.cleanup();
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: `${PREFIX}old`.toLowerCase() } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: `${PREFIX}old`.toLowerCase() } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await legacyRm.deleteMany({ where: { id: { startsWith: PREFIX } } });
 });
 
 describe("PO list and detail hide old rows (BR3, AC4)", () => {

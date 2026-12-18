@@ -4,6 +4,7 @@ import * as noteService from "../../../../modules/application/forecast/rm/note/n
 import { readItemNotes } from "../../../../modules/application/forecast/rm/internal/rm-note.read.shared.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { itemPlanningFixture } from "../fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../../fixtures/legacy-rows.js";
 import {
     ResponseRmNoteHistoryListSchema,
     ResponseRmNoteSaveSchema,
@@ -311,7 +312,8 @@ describe("RM note on items: scope (BR1, BR3, AB2)", () => {
 
     test("BR3: an old RM note of the same month never shows in the item history and never blocks the item save", async () => {
         const rm = await seedRm();
-        const old = await prisma.rawMaterial.create({ data: { id: `${PREFIX.toLowerCase()}old`, slug: `${PREFIX.toLowerCase()}old`, name: "RM old note" } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const old = await createLegacyRm("note-old");
         await prisma.rmPlanningNote.create({ data: { rm_id: old.id, month: 11, year: 2026, note: "Lama", version: 4, created_by: ACTOR, updated_by: ACTOR } });
         try {
             const created = await save(rm.slug, "Baru", 0);
@@ -320,8 +322,7 @@ describe("RM note on items: scope (BR1, BR3, AB2)", () => {
             expect((await noteService.history(rm.slug, {})).total).toBe(1);
             expect(await prisma.rmPlanningNote.findFirstOrThrow({ where: { rm_id: old.id } })).toMatchObject({ note: "Lama", version: 4 });
         } finally {
-            await prisma.rmPlanningNote.deleteMany({ where: { rm_id: old.id } });
-            await prisma.rawMaterial.delete({ where: { id: old.id } });
+            await cleanupLegacyRows();
         }
     });
 });

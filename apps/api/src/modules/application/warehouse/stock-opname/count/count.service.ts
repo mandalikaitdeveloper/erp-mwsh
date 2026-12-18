@@ -2,22 +2,22 @@ import { Prisma, type ItemType, type StockOpnameStatus, type WarehouseType } fro
 import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
-import { stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
-    ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertItemDomain, assertPj, idempotencyConflict, identityKey, isActiveStatus,
-    isFractionalFgCount, isOpnameWarehouseRole, isResultHidden, itemLineRowOf, jakartaToday, legacyLines, legacyPeriod, likeEscape, loadDetail, loadItemIdentities, lockOpname,
-    monthText, opnameNotFound, periodFits, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
+    ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertItemDomain, assertPj, idempotencyConflict, isActiveStatus,
+    isFractionalFgCount, isOpnameWarehouseRole, isResultHidden, itemLineRowOf, jakartaToday, likeEscape, loadDetail, lockOpname,
+    opnameNotFound, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
     toItemLineResponse, warehouseInvalid, type ItemLineRow, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
 import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../stock/stock-read.shared.js";
-import { COUNT_CSV_MAX_BYTES, buildCountTemplate, parseCountCsv, parseCountedQty, parseItemCountCsv, type ParsedCountRow } from "./count-csv.utils.js";
+import { COUNT_CSV_MAX_BYTES, buildCountTemplate, parseCountCsv, parseCountedQty, type ParsedCountRow } from "./count-csv.utils.js";
 import type {
     QueryStockOpnameCorrectionDTO, QueryStockOpnameItemOptionDTO, RequestAddStockOpnameItemDTO, RequestSaveStockOpnameCountsDTO,
     RequestSaveStockOpnameItemCountsDTO, RequestStockOpnameCorrectionsDTO, ResponseAddStockOpnameItemDTO,
     ResponseStockOpnameCorrectionListDTO, ResponseStockOpnameCorrectionsDTO, ResponseStockOpnameCountsPreviewDTO, ResponseStockOpnameDTO,
-    ResponseStockOpnameItemOptionDTO, StockOpnameLegacyCountRowDTO,
+    ResponseStockOpnameItemOptionDTO,
 } from "./count.schema.js";
 
 export type CountTemplateFile = { csv: Buffer; filename: string };
@@ -72,8 +72,8 @@ async function snapshotItemLines(tx: Prisma.TransactionClient, opnameId: string,
 // "Mulai hitung" (BR6-BR9). Lock order (flow.md): opname row FOR UPDATE, Warehouse FOR NO KEY UPDATE, then the items.
 // The Warehouse lock waits for every posting that holds the share lock and blocks new ones until it commits:
 // a writer either committed before the snapshot (and is in it) or sees the active row at its freeze guard (AB3).
-// A LEGACY opname takes the monthly snapshot of the old stock. An ITEM opname takes the item snapshot at the cutoff
-// `started_at`, with no month and no period check (flow.md → Cutoff and snapshot).
+// An ITEM opname takes the item snapshot at the cutoff `started_at`, with no month and no period check
+// (flow.md → Cutoff and snapshot). A LEGACY opname cannot start (S12b).
 // The cutoff is read after the Warehouse lock (BR58). A writer that committed before the lock is in the snapshot, and its
 // movement `created_at` is earlier than the cutoff. `now` is a test clock: it replaces the cutoff and the calendar day.
 export const start = async (slug: string, actor: OpnameActor, scope: WarehouseScope, now?: Date): Promise<ResponseStockOpnameDTO> => {
@@ -86,11 +86,8 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
             if (calendar.today < opname.scheduled_on.toISOString().slice(0, 10)) {
                 throw new ConflictError("Mulai hitung belum boleh sebelum tanggal jadwal", "STOCK_OPNAME_NOT_SCHEDULED");
             }
-            const isItem = opname.stock_domain === "ITEM";
-            // BR3 is a LEGACY rule: an ITEM opname has no period and no month key (ADR 0023).
-            if (!isItem && !periodFits(monthText(calendar.month), monthText(legacyPeriod(opname.stock_period)))) {
-                throw new ConflictError("Periode stok tidak lagi sesuai bulan hitung. Ubah rencana dulu.", "STOCK_OPNAME_PERIOD_INVALID");
-            }
+            // S12b: the old FG/RM snapshot is gone. A LEGACY plan stays readable as history and cannot start.
+            if (opname.stock_domain !== "ITEM") throw statusConflict("Stock opname lama tidak dapat dimulai lagi");
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${opname.warehouse_id} FOR NO KEY UPDATE`;
             const cutoff = now ?? new Date();
             // Read after the lock: a Warehouse change that held it has committed.
@@ -102,50 +99,12 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
             });
             if (active) throw activeExists();
 
-            if (isItem) {
-                // BR49, BR36: the type list of the QC Warehouse adds no item, so only an item with a balance there is a line.
-                await snapshotItemLines(tx, opname.id, opname.warehouse_id, warehouse.stock_role === "QC_INCOMING" ? [] : warehouse.type);
-                await tx.stockOpname.update({
-                    where: { id: opname.id },
-                    data: { status: "COUNTING", count_round: 1, started_by_id: actor.id, started_at: cutoff },
-                });
-                return opname.id;
-            }
-
-            // BR8: the GOOD balance the ledger uses for the count month: its row, else the latest earlier row, else 0.
-            // One statement per item type, no loop (D09).
-            if (warehouse.type.includes("FINISH_GOODS")) {
-                await tx.$executeRaw`
-                    INSERT INTO stock_opname_items (id, stock_opname_id, entity_type, entity_id, system_qty, created_at, updated_at)
-                    SELECT gen_random_uuid(), ${opname.id}::uuid, 'FG'::"MovementEntityType", fg.id,
-                        COALESCE((
-                            SELECT s.qty FROM fg_stocks s
-                            WHERE s.fg_id = fg.id AND s.location_id = ${opname.warehouse_id} AND s.stock_condition = 'GOOD'::"StockCondition"
-                              AND s.period_month <= ${calendar.month}::date
-                            ORDER BY s.period_month DESC LIMIT 1
-                        ), 0),
-                        NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
-                    FROM finish_goods fg WHERE fg.deleted_at IS NULL
-                `;
-            }
-            if (warehouse.type.includes("RAW_MATERIAL")) {
-                await tx.$executeRaw`
-                    INSERT INTO stock_opname_items (id, stock_opname_id, entity_type, entity_id, system_qty, created_at, updated_at)
-                    SELECT gen_random_uuid(), ${opname.id}::uuid, 'RM'::"MovementEntityType", rm.id,
-                        COALESCE((
-                            SELECT s.qty FROM rm_stocks s
-                            WHERE s.rm_id = rm.id AND s.location_id = ${opname.warehouse_id} AND s.stock_condition = 'GOOD'::"StockCondition"
-                              AND s.period_month <= ${calendar.month}::date
-                            ORDER BY s.period_month DESC LIMIT 1
-                        ), 0),
-                        NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
-                    FROM raw_materials rm WHERE rm.deleted_at IS NULL
-                `;
-            }
+            // BR49, BR36: the type list of the QC Warehouse adds no item, so only an item with a balance there is a line.
             // The partial unique index (BR6) is the backstop of the check above.
+            await snapshotItemLines(tx, opname.id, opname.warehouse_id, warehouse.stock_role === "QC_INCOMING" ? [] : warehouse.type);
             await tx.stockOpname.update({
                 where: { id: opname.id },
-                data: { status: "COUNTING", count_month: calendar.month, count_round: 1, started_by_id: actor.id, started_at: cutoff },
+                data: { status: "COUNTING", count_round: 1, started_by_id: actor.id, started_at: cutoff },
             });
             return opname.id;
         }, { maxWait: 10_000, timeout: 30_000 });
@@ -156,17 +115,12 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
     }
 };
 
-// The body is one union of a LEGACY and an ITEM branch since S7c2 (ARC decisions 3, 5). A LEGACY opname takes the LEGACY rows
-// and no `reason` or `idempotency_key`; an ITEM opname takes the ITEM rows. Anything else is a 422.
+// The body is one union of a LEGACY and an ITEM branch (the contract keeps both until C3). Only an ITEM opname counts (S12b):
+// a LEGACY opname cannot start, so none is in a counting state, and a LEGACY row in the body is a 422.
 const countBodyMismatch = () =>
     new ValidationError("Body hitungan tidak sesuai dengan stock opname ini", [{ path: ["items"], message: "Body hitungan tidak sesuai" }]);
 
-function legacyCountRows(data: RequestSaveStockOpnameCountsDTO): StockOpnameLegacyCountRowDTO[] {
-    const rows = data.items.filter((row): row is StockOpnameLegacyCountRowDTO => "item_id" in row);
-    const extra = ("reason" in data && data.reason !== undefined) || ("idempotency_key" in data && data.idempotency_key !== undefined);
-    if (rows.length !== data.items.length || extra) throw countBodyMismatch();
-    return rows;
-}
+const legacyOpnameRefused = () => statusConflict("Stock opname lama tidak dapat dihitung lagi");
 
 const isItemCounts = (data: RequestSaveStockOpnameCountsDTO): data is RequestSaveStockOpnameItemCountsDTO => data.items.every((row) => "line_id" in row);
 
@@ -301,24 +255,7 @@ export const saveCountsWithReplay = async (slug: string, data: RequestSaveStockO
         if (opname.stock_domain === "ITEM") {
             return { id: opname.id, replayed: await saveItemCounts(tx, opname, data, actor) };
         }
-        if (opname.status !== "COUNTING") throw statusConflict("Hitungan hanya dapat disimpan saat status Sedang dihitung");
-        const rows = legacyCountRows(data);
-        const known = await tx.stockOpnameItem.findMany({
-            where: { stock_opname_id: opname.id, id: { in: rows.map((row) => row.item_id) } },
-            select: { id: true, entity_type: true },
-        });
-        const typeById = new Map(known.map((item) => [item.id, item.entity_type]));
-        const unknown = rows.filter((row) => typeById.get(row.item_id) !== row.entity_type);
-        if (unknown.length > 0) {
-            throw new ValidationError("Ada item yang bukan bagian dari stock opname ini", unknown.map((row) => ({ path: ["items", row.item_id], message: "Item tidak dikenal" })), 422, "STOCK_OPNAME_ITEM_UNKNOWN");
-        }
-        await tx.$executeRaw`
-            UPDATE stock_opname_items AS item
-            SET counted_qty = counted.qty, counted_by_id = ${actor.id}, counted_at = NOW() AT TIME ZONE 'UTC', updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM (VALUES ${Prisma.join(rows.map((row) => Prisma.sql`(${row.item_id}::uuid, ${new Prisma.Decimal(row.counted_qty).toFixed(2)}::numeric)`))}) AS counted(id, qty)
-            WHERE item.id = counted.id AND item.stock_opname_id = ${opname.id}::uuid
-        `;
-        return { id: opname.id, replayed: false };
+        throw legacyOpnameRefused();
     });
     return { result: await loadDetail(prisma, saved.id), replayed: saved.replayed };
 };
@@ -332,25 +269,17 @@ export const countTemplate = async (slug: string, scope: WarehouseScope): Promis
     const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, document_number: true, stock_domain: true } });
     if (!opname) throw opnameNotFound();
     if (opname.status !== "COUNTING") throw statusConflict("Template hitungan hanya tersedia saat status Sedang dihitung");
-    if (opname.stock_domain === "ITEM") {
-        // BR64: the rows follow the group order of the item table. One statement reads them (D09).
-        const skus = await prisma.$queryRaw<Array<{ sku: string }>>`
-            SELECT i.sku
-            FROM stock_opname_items AS line
-            JOIN items AS i ON i.id = line.item_id
-            ${ITEM_STOCK_GROUP_JOINS}
-            WHERE line.stock_opname_id = ${opname.id}::uuid
-            ORDER BY ${itemStockGroupOrder("asc")}
-        `;
-        return { csv: buildCountTemplate(skus), filename: `${opname.document_number}-template-hitungan.csv` };
-    }
-    const items = legacyLines(await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } }));
-    const identities = await loadItemIdentities(prisma, items);
-    const rows = items
-        .map((item) => ({ sku: identities.get(identityKey(item))?.code.trim() ?? "" }))
-        .filter((row) => row.sku !== "")
-        .sort((left, right) => left.sku.localeCompare(right.sku));
-    return { csv: buildCountTemplate(rows), filename: `${opname.document_number}-template-hitungan.csv` };
+    if (opname.stock_domain !== "ITEM") throw legacyOpnameRefused();
+    // BR64: the rows follow the group order of the item table. One statement reads them (D09).
+    const skus = await prisma.$queryRaw<Array<{ sku: string }>>`
+        SELECT i.sku
+        FROM stock_opname_items AS line
+        JOIN items AS i ON i.id = line.item_id
+        ${ITEM_STOCK_GROUP_JOINS}
+        WHERE line.stock_opname_id = ${opname.id}::uuid
+        ORDER BY ${itemStockGroupOrder("asc")}
+    `;
+    return { csv: buildCountTemplate(skus), filename: `${opname.document_number}-template-hitungan.csv` };
 };
 
 /**
@@ -402,84 +331,8 @@ export const previewCounts = async (slug: string, file: Buffer, actor: OpnameAct
     if (!opname) throw opnameNotFound();
     assertPj(actor, opname);
     if (opname.status !== "COUNTING") throw statusConflict("Unggah hitungan hanya saat status Sedang dihitung");
-    if (opname.stock_domain === "ITEM") return previewItemCounts(opname.id, parseItemCountCsv(file));
-    const parsed = parseCountCsv(file);
-    const items = legacyLines(await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } }));
-    const identities = await loadItemIdentities(prisma, items);
-    const byId = new Map(items.map((item) => [item.id, item]));
-    // Legacy codes use type plus exact value. New SKUs trim both sides and must remain unambiguous.
-    const byCode = new Map<string, (typeof items)[number] | null>();
-    const bySku = new Map<string, (typeof items)[number] | null>();
-    for (const item of items) {
-        const code = identities.get(identityKey(item))?.code ?? "";
-        if (code !== "") {
-            const key = `${item.entity_type}|${code}`;
-            byCode.set(key, byCode.has(key) ? null : item);
-        }
-        const sku = code.trim();
-        if (sku !== "") bySku.set(sku, bySku.has(sku) ? null : item);
-    }
-
-    const rejected: ResponseStockOpnameCountsPreviewDTO["rejected"] = [];
-    const lastByItem = new Map<string, { line: number; code: string; item: (typeof items)[number]; qty: number }>();
-    for (const row of parsed) {
-        // An empty count cell means "not counted yet": neither valid nor rejected.
-        if (row.counted_qty === "") continue;
-        let item: (typeof items)[number] | null | undefined;
-        if (row.format === "sku") {
-            if (row.sku === "") {
-                rejected.push({ line: row.line, code: row.code, reason: "SKU kosong. Isi SKU dari template." });
-                continue;
-            }
-            item = bySku.get(row.sku.trim());
-            if (item === null) {
-                rejected.push({ line: row.line, code: row.code, reason: "SKU tidak unik setelah spasi dihapus. Periksa SKU pada template." });
-                continue;
-            }
-            if (!item) {
-                rejected.push({ line: row.line, code: row.code, reason: "SKU tidak ditemukan di Stock Opname ini. Cocokkan dengan template dan simpan sebagai teks di Excel." });
-                continue;
-            }
-        } else if (row.entity_type !== "FG" && row.entity_type !== "RM") {
-            rejected.push({ line: row.line, code: row.code, reason: "entity_type harus FG atau RM" });
-            continue;
-        } else {
-            if (row.item_id !== "") {
-                item = byId.get(row.item_id);
-                if (!item || item.entity_type !== row.entity_type) {
-                    rejected.push({ line: row.line, code: row.code, reason: "item_id tidak ada di stock opname ini" });
-                    continue;
-                }
-            } else if (row.code === "") {
-                rejected.push({ line: row.line, code: row.code, reason: "Kode kosong. Isi kolom item_id" });
-                continue;
-            } else {
-                item = byCode.get(`${row.entity_type}|${row.code}`);
-                if (item === null) {
-                    rejected.push({ line: row.line, code: row.code, reason: "Kode tidak unik. Isi kolom item_id" });
-                    continue;
-                }
-                if (!item) {
-                    rejected.push({ line: row.line, code: row.code, reason: "Kode tidak ada di stock opname ini" });
-                    continue;
-                }
-            }
-        }
-        const qty = parseCountedQty(item.entity_type, row.counted_qty);
-        if ("reason" in qty) {
-            rejected.push({ line: row.line, code: row.code, reason: qty.reason });
-            continue;
-        }
-        // The last valid row for an item wins; invalid quantities do not replace a valid count (legacy behavior).
-        const earlier = lastByItem.get(item.id);
-        if (earlier) rejected.push({ line: earlier.line, code: earlier.code, reason: "duplikat" });
-        lastByItem.set(item.id, { line: row.line, code: row.format === "sku" ? identities.get(identityKey(item))?.code ?? row.code : row.code, item, qty: qty.qty });
-    }
-    const valid = [...lastByItem.values()]
-        .sort((left, right) => left.line - right.line)
-        .map(({ item, code, qty }) => ({ item_id: item.id, entity_type: item.entity_type, code, counted_qty: qty }));
-    rejected.sort((left, right) => left.line - right.line);
-    return { valid, valid_count: valid.length, rejected };
+    if (opname.stock_domain !== "ITEM") throw legacyOpnameRefused();
+    return previewItemCounts(opname.id, parseCountCsv(file));
 };
 
 // "Selesai hitung" of an ITEM opname (BR59): every line is counted, the initial count is fixed where it is still null, and the
@@ -513,27 +366,8 @@ export const finish = async (slug: string, actor: OpnameActor, scope: WarehouseS
         const opname = await lockOpname(tx, slug, scope);
         assertPj(actor, opname);
         if (opname.status !== "COUNTING") throw statusConflict("Selesai hitung hanya saat status Sedang dihitung");
-        if (opname.stock_domain === "ITEM") {
-            await finishItemLines(tx, opname, now);
-            return opname.id;
-        }
-        const items = legacyLines(await tx.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { entity_type: true, entity_id: true, system_qty: true, counted_qty: true } }));
-        const uncounted = items.filter((item) => item.counted_qty === null);
-        if (uncounted.length > 0) {
-            const identities = await loadItemIdentities(tx, uncounted);
-            const names = uncounted.map((item) => ({ code: identities.get(identityKey(item))?.code ?? "", name: identities.get(identityKey(item))?.name ?? "" }));
-            throw new ValidationError(
-                `${uncounted.length} item belum dihitung`,
-                names.slice(0, UNCOUNTED_DETAIL_MAX).map((item) => ({ path: ["items", item.code], message: `${item.code} ${item.name} belum dihitung` })),
-                422,
-                "STOCK_OPNAME_UNCOUNTED",
-            );
-        }
-        const summary = summarizeItems(items, opname.tolerance_pct);
-        await tx.stockOpname.update({
-            where: { id: opname.id },
-            data: { status: summary.outside_count > 0 ? "WAITING_APPROVAL" : "COUNTED", finished_at: now },
-        });
+        if (opname.stock_domain !== "ITEM") throw legacyOpnameRefused();
+        await finishItemLines(tx, opname, now);
         return opname.id;
     });
     return loadDetail(prisma, id);

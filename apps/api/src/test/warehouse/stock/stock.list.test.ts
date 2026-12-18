@@ -8,7 +8,7 @@ import type { ItemStockSnapshotClient } from "../../../modules/application/wareh
 import { countingTx } from "../../fixtures/counting-tx.js";
 import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
 import {
-    ACTOR, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
+    cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
     restoreItem, setReserved, tokenWith, trashItem, type StockLine,
 } from "./stock.fixture.js";
 
@@ -35,7 +35,6 @@ describe("GET /api/app/warehouse/stock/fg (Daftar, base data)", () => {
 
     beforeAll(async () => {
         await cleanupItemStock(P);
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
         sbyId = await newWarehouse({ slug: SBY, name: "ISL Sidoarjo", types: ["FINISH_GOODS"] });
         const cbbId = await newWarehouse({ slug: CBB, name: "ISL Cibubur", types: ["FINISH_GOODS"] });
         const gor = await newItem("FG", SKU.gor, `${P}Gor 30`);
@@ -56,7 +55,6 @@ describe("GET /api/app/warehouse/stock/fg (Daftar, base data)", () => {
 
     afterAll(async () => {
         await cleanupItemStock(P);
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
     });
 
     const list = async (params: Record<string, string>): Promise<ResponseItemStockDTO> => {
@@ -334,28 +332,17 @@ describe("GET /api/app/warehouse/stock/fg (Daftar, live row per key, trashed War
 describe("GET /api/app/warehouse/stock/fg (Daftar, legacy stock rows, AC59)", () => {
     const G = "iag-";
     const SKU_NEW = `${G}NEW-01`;
-    const LEGACY_CODE = `${G}LEG-01`;
     let token = "";
-    let legacyId = "";
 
     beforeAll(async () => {
         await cleanupItemStock(G);
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: G } } });
         await newWarehouse({ slug: `${G}gfg-sby`, name: "IAG Sidoarjo", types: ["FINISH_GOODS"] });
         await newItem("FG", SKU_NEW, `${G}New 01`);
-        const legacy = await prisma.finishGood.create({
-            data: { code: LEGACY_CODE, slug: LEGACY_CODE.toLowerCase(), name: `${G}Leg 01`, updated_by: ACTOR },
-        });
-        legacyId = legacy.id;
-        await prisma.fGStock.create({
-            data: { fg_id: legacy.id, location_id: `${G}gfg-sby`, period_month: new Date("2026-11-01T00:00:00.000Z"), qty: 9, qty_before: 4, updated_by: ACTOR },
-        });
         token = await tokenWith([FG_READ]);
     });
 
     afterAll(async () => {
         await cleanupItemStock(G);
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: G } } });
     });
 
     // Item stock rows of this prefix: balances and movements. The screen must not add any.
@@ -379,19 +366,6 @@ describe("GET /api/app/warehouse/stock/fg (Daftar, legacy stock rows, AC59)", ()
         expect(await itemStockRows()).toBe(0);
     });
 
-    test("AC59: the old FG stock row stays unchanged after the screen opens", async () => {
-        const before = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: legacyId } });
-
-        const res = await get(`${PATH}?${query({ search: G })}`, token);
-        expect(res.status).toBe(200);
-        ResponseItemStockSchema.parse((await res.json()).data);
-
-        const after = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: legacyId } });
-        expect(await prisma.fGStock.count({ where: { fg_id: legacyId } })).toBe(1);
-        expect(after.qty).toBe(9);
-        expect(after.qty_before).toBe(4);
-        expect(after.updated_at.getTime()).toBe(before.updated_at.getTime());
-    });
 });
 
 // S7c1 (BR51, BR55, AC104, AC110): Dipesan, Tersedia, and Kurang of GOOD stock on the Daftar. Reservations are stored values

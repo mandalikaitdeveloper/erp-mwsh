@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { loadUnitContent } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { unitsOfWorkOrders } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { itemPlanningFixture } from "../rm/fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows } from "../../fixtures/legacy-rows.js";
 
 // Fixtures of the WO signature tests. Every row carries the "WOSG-" barcode prefix or the "@wosg.test" email
 // suffix, so cleanup stays scoped. The period is far from the periods of other test files, because a
@@ -11,26 +12,21 @@ export const PERIOD = { month: 7, year: 2037 };
 export const OTHER_MONTH = { month: 8, year: 2037 };
 export const WOSG = "WOSG-";
 const EMAIL_SUFFIX = "@wosg.test";
-// The Recommendation list hides this barcode (EXCLUDED_FORECAST_RM_BARCODES); the slug keeps cleanup scoped.
-const EXCLUDED_RM_SLUG = "wosg-excluded";
-const EXCLUDED_BARCODE = "FO-ALK";
-
-// RM_GROUP units hold item Work Orders only (S3b-1, BR3, BR14). `createItemRm` and the item branch of `createWorkOrder`,
-// `setPreferred`, `setCorrection`, and `deleteRm` build item rows; the same helpers with an old RM id build old RM rows
-// (Purchase, Prodev, and Discontinue readers keep rm_id until their slice, BR21).
+// RM_GROUP units hold item Work Orders only (S3b-1, BR3, BR14). `createItemRm`, `createWorkOrder`, `setPreferred`,
+// `setCorrection`, and `deleteRm` build item rows (S12b: no old RM rows exist in the API any more).
 const itemFixture = itemPlanningFixture(WOSG);
 const EXCLUDED_ITEM_SKU = "FO-ALK";
 const EXCLUDED_ITEM_NAME = "WOSG excluded item";
 
-const isItem = async (subjectId: string): Promise<{ type: "FG" | "RM" } | null> => prisma.item.findUnique({ where: { id: subjectId }, select: { type: true } });
+const itemOf = async (itemId: string): Promise<{ type: "FG" | "RM" }> => prisma.item.findUniqueOrThrow({ where: { id: itemId }, select: { type: true } });
 
 export type SignerFixture = Awaited<ReturnType<typeof createSigner>>;
 
 /** Deletes sign-offs first: they restrict the signature rows and the Projections. */
 export async function cleanupSignOff(): Promise<void> {
+  await cleanupLegacyRows();
   const itemsOfMine = { item: { OR: [{ sku: { startsWith: WOSG } }, { name: EXCLUDED_ITEM_NAME }] } };
   await prisma.recommendationSignOff.deleteMany({ where: { signer_email: { endsWith: EMAIL_SUFFIX } } });
-  const mine = { OR: [{ barcode: { startsWith: WOSG } }, { slug: EXCLUDED_RM_SLUG }] };
   // A PO draft made through the candidates path restricts the WO, the RM, and the supplier.
   const mySupplier = { supplier: { code: { startsWith: WOSG } } };
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: mySupplier } } });
@@ -40,11 +36,6 @@ export async function cleanupSignOff(): Promise<void> {
   await prisma.rMWorkOrder.deleteMany({ where: itemsOfMine });
   await prisma.rMRecommendationCorrection.deleteMany({ where: itemsOfMine });
   await prisma.item.deleteMany({ where: { name: EXCLUDED_ITEM_NAME } });
-  await prisma.rMWorkOrderChange.deleteMany({ where: { rm: mine } });
-  await prisma.rMWorkOrder.deleteMany({ where: { rm: mine } });
-  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: mine } });
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: mine } });
-  await prisma.rawMaterial.deleteMany({ where: { OR: [{ barcode: { startsWith: WOSG } }, { slug: EXCLUDED_RM_SLUG }] } });
   await prisma.itemSupplier.deleteMany({ where: itemsOfMine });
   await prisma.supplier.deleteMany({ where: { code: { startsWith: WOSG } } });
   // Items, their suppliers, and the unit and category rows of the item fixture.
@@ -91,28 +82,10 @@ const SUPPLIER_SHAPE: Record<Exclude<PreferredKind, "NONE">, { is_fragrance: boo
   FP_IMPORT: { is_fragrance: false, source: "IMPORT" },
 };
 
-let supplierCounter = 0;
-async function attachPreferred(rmId: string, shape: { is_fragrance: boolean; source: "LOCAL" | "IMPORT" }) {
-  supplierCounter += 1;
-  const code = `${WOSG}S${rmId.slice(0, 6)}${supplierCounter}`.slice(0, 15);
-  const supplier = await prisma.supplier.create({
-    data: { code, slug: code.toLowerCase(), name: code, ...shape, currency: "IDR", updated_by: "wosg@wosg.test" },
-  });
-  await prisma.supplierMaterial.create({
-    data: { supplier_id: supplier.id, currency: "IDR", raw_material_id: rmId, unit_price: new Prisma.Decimal(1000), is_preferred: true },
-  });
-}
-
-/** Points the preferred supplier of an RM at a kind. NONE removes every supplier: the category fallback decides (FP_IMPORT here). */
-export async function setPreferred(rmId: string, kind: PreferredKind): Promise<void> {
-  if (await isItem(rmId)) {
-    await prisma.itemSupplier.deleteMany({ where: { item_id: rmId } });
-    if (kind !== "NONE") await attachItemPreferred(rmId, kind);
-    return;
-  }
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: rmId } });
-  if (kind === "NONE") return;
-  await attachPreferred(rmId, SUPPLIER_SHAPE[kind]);
+/** Points the preferred supplier of an RM item at a kind. NONE removes every supplier: the category fallback decides (FP_IMPORT here). */
+export async function setPreferred(itemId: string, kind: PreferredKind): Promise<void> {
+  await prisma.itemSupplier.deleteMany({ where: { item_id: itemId } });
+  if (kind !== "NONE") await attachItemPreferred(itemId, kind);
 }
 
 let itemSupplierCounter = 0;
@@ -129,27 +102,13 @@ export async function createItemRm(suffix: string, kind: PreferredKind) {
   return item;
 }
 
-export async function createRm(suffix: string, kind: PreferredKind) {
-  const barcode = `${WOSG}${suffix}`;
-  const rm = await prisma.rawMaterial.create({ data: { barcode, slug: barcode.toLowerCase(), name: `RM ${suffix}`, is_others: false } });
-  await setPreferred(rm.id, kind);
-  return rm;
-}
-
-/** An RM with the excluded barcode of the Recommendation list. It has no supplier: the category fallback puts it in FP_IMPORT. */
+/** An RM item with the excluded SKU of the Recommendation list. It has no supplier: the category fallback puts it in FP_IMPORT. */
 export async function createExcludedItem() {
   const sample = await itemFixture.createRm({ sku: `${WOSG}EXCL-SAMPLE` });
   return prisma.item.update({ where: { id: sample.id }, data: { sku: EXCLUDED_ITEM_SKU, name: EXCLUDED_ITEM_NAME }, select: { id: true, sku: true } });
 }
 
-export function createExcludedRm() {
-  return prisma.rawMaterial.create({ data: { barcode: EXCLUDED_BARCODE, slug: EXCLUDED_RM_SLUG, name: "RM excluded", is_others: false } });
-}
-
-export const deleteRm = async (rmId: string) =>
-  (await isItem(rmId))
-    ? prisma.item.update({ where: { id: rmId }, data: { deleted_at: new Date() } })
-    : prisma.rawMaterial.update({ where: { id: rmId }, data: { deleted_at: new Date() } });
+export const deleteRm = (itemId: string) => prisma.item.update({ where: { id: itemId }, data: { deleted_at: new Date() } });
 
 export const ACTOR = "wosg.writer@wosg.test";
 
@@ -159,9 +118,9 @@ export async function createWorkOrder(
   options: { period?: { month: number; year: number }; status?: "DRAFT" | "APPROVED"; source?: "GENERAL" | "DISCONTINUE" } = {},
 ) {
   const period = options.period ?? PERIOD;
-  const item = await isItem(rmId);
+  const item = await itemOf(rmId);
   return prisma.rMWorkOrder.create({
-    data: { ...(item ? { item_id: rmId, item_type: item.type } : { rm_id: rmId }), ...period, quantity: new Prisma.Decimal(quantity), status: options.status ?? "DRAFT", source: options.source ?? "GENERAL", created_by: ACTOR, updated_by: ACTOR },
+    data: { item_id: rmId, item_type: item.type, ...period, quantity: new Prisma.Decimal(quantity), status: options.status ?? "DRAFT", source: options.source ?? "GENERAL", created_by: ACTOR, updated_by: ACTOR },
   });
 }
 
@@ -180,23 +139,16 @@ export async function approve(workOrderId: number, approver: SignerFixture) {
 }
 
 export async function setCorrection(rmId: string, quantity: number | null, reason: string | null, period = PERIOD) {
-  const item = await isItem(rmId);
-  if (item) {
-    return prisma.rMRecommendationCorrection.upsert({
-      where: { item_id_month_year: { item_id: rmId, ...period } },
-      create: { item_id: rmId, item_type: item.type, ...period, quantity: quantity === null ? null : new Prisma.Decimal(quantity), reason, created_by: ACTOR },
-      update: { quantity: quantity === null ? null : new Prisma.Decimal(quantity), reason },
-    });
-  }
+  const item = await itemOf(rmId);
   return prisma.rMRecommendationCorrection.upsert({
-    where: { rm_id_month_year: { rm_id: rmId, ...period } },
-    create: { rm_id: rmId, ...period, quantity: quantity === null ? null : new Prisma.Decimal(quantity), reason, created_by: ACTOR },
+    where: { item_id_month_year: { item_id: rmId, ...period } },
+    create: { item_id: rmId, item_type: item.type, ...period, quantity: quantity === null ? null : new Prisma.Decimal(quantity), reason, created_by: ACTOR },
     update: { quantity: quantity === null ? null : new Prisma.Decimal(quantity), reason },
   });
 }
 
-export async function clearCorrection(rmId: string, period = PERIOD) {
-  return prisma.rMRecommendationCorrection.deleteMany({ where: { ...((await isItem(rmId)) ? { item_id: rmId } : { rm_id: rmId }), ...period } });
+export function clearCorrection(rmId: string, period = PERIOD) {
+  return prisma.rMRecommendationCorrection.deleteMany({ where: { item_id: rmId, ...period } });
 }
 
 // --- Unit stages for other test files (workflow change) ---

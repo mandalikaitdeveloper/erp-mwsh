@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
+import { seedLegacyReceiptLedger, legacyRm, legacyRmStock, legacyStockMovement, legacySupplierMaterial } from "../../fixtures/legacy-rows.js";
 import { nextPurchaseReceiptNumber } from "../../../lib/purchase-coverage/coverage.js";
 import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { hashRequest } from "../../../lib/idempotency.js";
@@ -49,10 +50,10 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
   await prisma.purchaseReceipt.deleteMany({
     where: { id: { in: receiptIds } },
   });
-  await prisma.stockMovement.deleteMany({
+  await legacyStockMovement.deleteMany({
     where: { id: { in: movementIds } },
   });
-  await prisma.rMStock.deleteMany({
+  await legacyRmStock.deleteMany({
     where: { location_id: { in: warehouseIds } },
   });
   await prisma.purchaseOrderChange.deleteMany({
@@ -67,10 +68,10 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
   await prisma.purchaseOrder.deleteMany({
     where: { slug: { startsWith: poPrefix } },
   });
-  await prisma.supplierMaterial.deleteMany({
+  await legacySupplierMaterial.deleteMany({
     where: { raw_material: { barcode: { startsWith: RECEIPT_PREFIX } } },
   });
-  await prisma.rawMaterial.deleteMany({
+  await legacyRm.deleteMany({
     where: { barcode: { startsWith: RECEIPT_PREFIX } },
   });
   await prisma.supplier.deleteMany({
@@ -129,7 +130,7 @@ export const seedOrderedPo = async (input: {
   // (deterministic once resetDatabase clears `unit`/categories each run).
   const rms: Array<{ id: string; barcode: string | null; slug: string; name: string }> = [];
   for (const [index] of input.ordered_quantities.entries()) {
-    const rm = await prisma.rawMaterial.create({
+    const rm = await legacyRm.create({
       data: {
         barcode: `${RECEIPT_PREFIX}${tag}-${index + 1}`,
         slug: `${RECEIPT_PREFIX}${tag}-${index + 1}`.toLowerCase(),
@@ -154,7 +155,7 @@ export const seedOrderedPo = async (input: {
     rms.push(rm);
   }
 
-  await prisma.supplierMaterial.createMany({
+  await legacySupplierMaterial.createMany({
     data: rms.map((rm) => ({
       supplier_id: supplier.id,
       currency: supplier.currency,
@@ -366,25 +367,9 @@ export const seedLegacyReceipt = async (
       const rmId = po.rm_ids[line.item_index]!;
       let movementId: number | null = null;
       if (line.qty > 0) {
-        const where = { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD" as const };
-        const exact = await tx.rMStock.findUnique({ where: { rm_stock_period_unique: { ...where, period_month: period } } });
-        const prior = exact ?? await tx.rMStock.findFirst({ where: { ...where, period_month: { lt: period } }, orderBy: { period_month: "desc" } });
-        const before = prior?.qty ?? new Prisma.Decimal(0);
-        const after = before.plus(line.qty);
-        await tx.rMStock.upsert({
-          where: { rm_stock_period_unique: { ...where, period_month: period } },
-          create: { ...where, period_month: period, qty: after, qty_before: before, updated_by: actor },
-          update: { qty: after, qty_before: before, updated_by: actor },
+        movementId = await seedLegacyReceiptLedger(tx, {
+          rmId, locationId: po.warehouse_id, period, qty: line.qty, actor, reason: `Purchase receipt ${receipt.receipt_number}`,
         });
-        await tx.rMStock.updateMany({ where: { ...where, period_month: { gt: period } }, data: { qty: { increment: line.qty }, updated_by: actor } });
-        const movement = await tx.stockMovement.create({
-          data: {
-            entity_type: "RM", entity_id: rmId, location_id: po.warehouse_id, period_month: period, type: "IN",
-            stock_condition: "GOOD", qty: line.qty, qty_before: before, qty_after: after,
-            reason: `Purchase receipt ${receipt.receipt_number}`, created_by: actor,
-          },
-        });
-        movementId = movement.id;
       }
       const item = await tx.purchaseReceiptItem.create({
         data: {
@@ -429,7 +414,7 @@ export const seedReceivedPo = async (): Promise<ReceivedPoFixture> => {
 export const seedBackdatedReceivedPoWithLaterSnapshots = async (): Promise<ReceivedPoFixture> => {
   const po = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
   const target = periodMonthsBack(2);
-  await prisma.rMStock.createMany({ data: [
+  await legacyRmStock.createMany({ data: [
     { rm_id: po.rm_ids[0]!, location_id: po.warehouse_id, period_month: target, qty: 10, qty_before: 0, updated_by: FIXTURE_ACTOR },
     { rm_id: po.rm_ids[0]!, location_id: po.warehouse_id, period_month: periodMonthsBack(1), qty: 15, qty_before: 10, updated_by: FIXTURE_ACTOR },
     { rm_id: po.rm_ids[0]!, location_id: po.warehouse_id, period_month: currentTestPeriod(), qty: 12, qty_before: 15, updated_by: FIXTURE_ACTOR },
