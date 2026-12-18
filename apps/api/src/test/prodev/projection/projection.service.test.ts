@@ -12,10 +12,11 @@ import {
   type RequestProdevProjectionDTO,
 } from "../../../modules/application/prodev/projection/projection.schema.js";
 import {
-  ACTOR, PRDV, addItemIssuance, bulkFgItems, cleanupProdev, createChannel, createFg, createFgItem, createGroup, createItemUnitConversion, createRmItem,
-  createRm, fgCode, itemSku, pinSalesHistoryMonths, setItemRecipe,
+  ACTOR, PRDV, addItemIssuance, bulkFgItems, cleanupProdev, createChannel, createFgItem, createGroup, createItemUnitConversion, createRmItem,
+  itemSku, pinSalesHistoryMonths, setItemRecipe,
 } from "../prodev.fixtures.js";
-import { createProdevWorkOrder } from "../prodev.seed.js";
+import { LAUNCH as SEED_LAUNCH, createProdevWorkOrder } from "../prodev.seed.js";
+import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -802,8 +803,15 @@ describe("old Projections (BR1, AC1, AC28, AB5)", () => {
   async function seedOldProjection() {
     const referenceGroup = await createGroup("PRDV Old Ref");
     const group = await createGroup("PRDV Old Group");
-    const oldReference = await createFg({ code: fgCode("OLDREF"), name: "PRDV OLD REF", status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
-    const old = await createFg({ code: fgCode("OLD"), name: "PRDV OLD", group_id: group.id, role: "SINGLE" });
+    // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): every test of this block seeds one old Projection.
+    const oldReference = await createLegacyFg("OLDREF", { status: "ACTIVE" });
+    const old = await createLegacyFg("OLD", { status: "NEW_LAUNCHING" });
+    await prisma.finishGoodForecastParam.createMany({
+      data: [
+        { fg_id: oldReference.id, forecast_group_id: referenceGroup.id, forecast_role: "SINGLE" },
+        { fg_id: old.id, forecast_group_id: group.id, forecast_role: "SINGLE" },
+      ],
+    });
     const projection = await prisma.prodevProjection.create({
       data: {
         forecast_group_id: group.id, reference_group_id: referenceGroup.id, launch_month: 6, launch_year: 2031, horizon: 3, created_by: ACTOR,
@@ -846,8 +854,8 @@ describe("old Projections (BR1, AC1, AC28, AB5)", () => {
   test("an old member row beside the item members is not shown nor counted", async () => {
     const world = await seedWorld();
     const created = await projectionService.create(request(world), ACTOR);
-    const stray = await createFg({ code: fgCode("STRAY"), name: "PRDV STRAY" });
-    const strayReference = await createFg({ code: fgCode("STRAYREF"), name: "PRDV STRAY REF", status: "ACTIVE" });
+    const stray = await createLegacyFg("STRAY", { status: "NEW_LAUNCHING" });
+    const strayReference = await createLegacyFg("STRAYREF", { status: "ACTIVE" });
     await prisma.prodevProjectionMember.create({ data: { projection_id: created.id, fg_id: stray.id, reference_fg_id: strayReference.id } });
 
     const detail = await projectionService.detail(created.id);
@@ -910,8 +918,8 @@ describe("list and detail", () => {
   test("BR1: an old rm_id Work Order of the Projection is not counted, an item Work Order is", async () => {
     const world = await seedWorld();
     const created = await projectionService.create(request(world), ACTOR);
-    const oldRm = await createRm("oldwo");
-    await createProdevWorkOrder({ rmId: oldRm.id, projectionId: created.id, quantity: 5 });
+    const oldRm = await createLegacyRm("oldwo");
+    await createLegacyWorkOrder(oldRm.id, 5, { month: SEED_LAUNCH.month, year: SEED_LAUNCH.year, source: "PRODEV", projectionId: created.id });
     await createProdevWorkOrder({ itemId: world.rm1.id, projectionId: created.id, quantity: 7 });
 
     const detail = await projectionService.detail(created.id);

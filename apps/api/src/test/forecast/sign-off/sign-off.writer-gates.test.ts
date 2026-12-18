@@ -11,7 +11,7 @@ import { setCorrections } from "../../../modules/application/prodev/recommendati
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
+import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
 
 // Every WO writer refuses a DIAJUKAN or DIRILIS unit with 409 RECOMMENDATION_LOCKED and changes nothing (BR22, AC40, AB8).
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };

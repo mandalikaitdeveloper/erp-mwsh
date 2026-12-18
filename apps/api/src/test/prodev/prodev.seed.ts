@@ -69,23 +69,18 @@ export async function setForecast(projectionId: string, itemId: string, finals: 
   });
 }
 
-/**
- * A Prodev Work Order. With `itemId` it is an item row (S9a BR11): `item_id` is set and `rm_id` is NULL. With `rmId` it is an
- * old row, which Prodev and its readers must never show, count, or allocate (BR1, AB5); it stays for those tests.
- */
-export async function createProdevWorkOrder(options: ({ itemId: string; itemType?: "RM" | "FG" } | { rmId: string }) & {
+/** A Prodev Work Order of an item (S9a BR11): `item_id` is set and `rm_id` is NULL. */
+export async function createProdevWorkOrder(options: { itemId: string; itemType?: "RM" | "FG" } & {
   projectionId: string;
   quantity: number;
   status?: "DRAFT" | "APPROVED";
   month?: number;
   year?: number;
 }) {
-  const owner = "rmId" in options
-    ? { rm_id: options.rmId }
-    : { item_id: options.itemId, item_type: options.itemType ?? "RM" };
   return prisma.rMWorkOrder.create({
     data: {
-      ...owner,
+      item_id: options.itemId,
+      item_type: options.itemType ?? "RM",
       source: "PRODEV",
       prodev_projection_id: options.projectionId,
       month: options.month ?? LAUNCH.month,

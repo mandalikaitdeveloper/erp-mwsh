@@ -9,6 +9,7 @@ import {
 } from "../../../modules/application/prodev/work-order/work-order.schema.js";
 import { ACTOR, PRDV, cleanupProdev, createFgItem, createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
+import { createLegacyFg, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -172,7 +173,7 @@ describe("upsert", () => {
     const { itemA } = await seed();
     const group = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old Wo`, name_key: `${PRDV} OLD WO`, created_by: ACTOR } });
     const reference = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old Wo Ref`, name_key: `${PRDV} OLD WO REF`, created_by: ACTOR } });
-    const fg = await prisma.finishGood.create({ data: { code: `OLDWO-${PRDV}`, slug: `oldwo-${PRDV}`.toLowerCase(), name: `${PRDV} old wo`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+    const fg = await createLegacyFg("OLDWO", { status: "NEW_LAUNCHING" });
     const old = await prisma.prodevProjection.create({
       data: {
         forecast_group_id: group.id, reference_group_id: reference.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3, created_by: ACTOR,
@@ -359,8 +360,9 @@ describe("item outside the Projection (Fix B)", () => {
 
   test("an old rm_id Work Order of the Projection does not open or hide an item, and an FG component that is not bought is refused", async () => {
     const { itemA, projection } = await seed();
-    const oldRm = await prisma.rawMaterial.create({ data: { name: `${PRDV} old rm`, slug: "prdv-old-wo", is_others: false } });
-    await createProdevWorkOrder({ rmId: oldRm.id, projectionId: projection.id, quantity: 9 });
+    // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+    const oldRm = await createLegacyRm("old-wo");
+    await createLegacyWorkOrder(oldRm.id, 9, { month: LAUNCH.month, year: LAUNCH.year, source: "PRODEV", projectionId: projection.id });
     const notBought = await createFgItem({ sku: `NOTBUY-${PRDV}`, name: `${PRDV} not bought`, plan_purchase: false });
 
     await expect(upsert(projection.id, upsertBody([{ item_id: notBought.id, quantity: 1 }]), actor())).rejects.toMatchObject({ statusCode: 404 });
@@ -416,8 +418,8 @@ describe("discard", () => {
     });
     const other = await seedProjection("Wo-other2", [{ key: "WO8", bom: [{ component: itemA, quantity: 1 }] }]);
     const foreign = await createProdevWorkOrder({ itemId: itemA.id, projectionId: other.projection.id, quantity: 3 });
-    const oldRm = await prisma.rawMaterial.create({ data: { name: `${PRDV} old rm`, slug: "prdv-old-wo2", is_others: false } });
-    const old = await createProdevWorkOrder({ rmId: oldRm.id, projectionId: projection.id, quantity: 4 });
+    const oldRm = await createLegacyRm("old-wo2");
+    const old = await createLegacyWorkOrder(oldRm.id, 4, { month: LAUNCH.month, year: LAUNCH.year, source: "PRODEV", projectionId: projection.id });
 
     for (const id of [general.id, foreign.id, old.id, 987654321]) {
       await expect(workOrderService.discard(projection.id, { rows: [{ work_order_id: id, expected_version: 1 }] }, ACTOR))

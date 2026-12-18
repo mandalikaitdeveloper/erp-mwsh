@@ -1,4 +1,5 @@
 import app from "../../../app.js";
+import { cleanupLegacyRows } from "../legacy-rows.fixture.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createItem } from "../../../modules/application/item/item.service.js";
@@ -243,27 +244,9 @@ export async function seedPreferredSupplier(
     });
 }
 
-// Legacy tables (fg_recipes, finish_goods, forecast) are the current data that the new module must not touch (BR23).
-export async function seedLegacyFg(code: string): Promise<string> {
-    const fg = await prisma.finishGood.create({
-        data: { code: `${PREFIX}${code}`, slug: `${PREFIX}${code}`.toLowerCase(), name: `${code} lama`, updated_by: SEED_EMAIL },
-    });
-    return fg.id;
-}
-
-export async function seedLegacyRecipe(legacyFgId: string, legacyRmSlug: string): Promise<void> {
-    const rm = await prisma.rawMaterial.create({ data: { name: `${PREFIX} lama`, slug: `prd-leg-${legacyRmSlug}` } });
-    await prisma.fGRecipe.create({
-        data: {
-            fg_id: legacyFgId,
-            description: "Lama",
-            updated_by: SEED_EMAIL,
-            items: { create: [{ rm_id: rm.id, quantity: 0.5, use_size_calc: true }] },
-        },
-    });
-}
-
 export async function cleanup(): Promise<void> {
+    // Old rows of legacy-rows.fixture.ts (the forecast rows of an old FG restrict it).
+    await cleanupLegacyRows();
     // Issuance rows and the supplier rows go before the items they point to (Restrict FKs).
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: PREFIX } } });
@@ -276,14 +259,6 @@ export async function cleanup(): Promise<void> {
     await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
     // Conversions go after their items (Restrict) and before their units; the levels die with the conversion.
     await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
-    // Legacy rows: the recipe items go before their raw materials (Restrict), forecasts before finish goods.
-    const legacyFg = await prisma.finishGood.findMany({ where: { code: { startsWith: PREFIX } }, select: { id: true } });
-    const legacyIds = legacyFg.map((row) => row.id);
-    await prisma.fGRecipeItem.deleteMany({ where: { fg_id: { in: legacyIds } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg_id: { in: legacyIds } } });
-    await prisma.forecast.deleteMany({ where: { fg_id: { in: legacyIds } } });
-    await prisma.finishGood.deleteMany({ where: { id: { in: legacyIds } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "prd-leg-" } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
     await prisma.unit.deleteMany({ where: { OR: [{ name: { startsWith: PREFIX } }, { name: { startsWith: FORMULA_UNIT_PREFIX } }] } });

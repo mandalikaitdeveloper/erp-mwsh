@@ -9,7 +9,7 @@ import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { holdLock } from "../../fixtures/race.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createExcludedRm, createItemRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
+  PERIOD, approve, cleanupSignOff, createExcludedItem, createItemRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
 } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -124,7 +124,7 @@ describe("sign (BR1, BR4)", () => {
 
   test("F2: a unit whose only WO is of an excluded or deleted RM returns 422 and stores nothing", async () => {
     const a = await createSigner("PlannerA");
-    const excluded = await createExcludedRm();
+    const excluded = await createExcludedItem();
     await createWorkOrder(excluded.id, 10);
     const gone = await createItemRm("GONE2", "FP_LOCAL");
     await createWorkOrder(gone.id, 10);

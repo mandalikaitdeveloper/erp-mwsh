@@ -3,6 +3,7 @@ import { QueryForecastRmSchema, type QueryForecastRmDTO } from "@erp/shared/fore
 import prisma from "../../../config/prisma.js";
 import { getForecastRm } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
 
 // The item scope of the Recommendation list (S3b-1 T10, BR1, BR3, BR10, BR11, BR16). Real Postgres.
 // Removed with the RM key (L234): `fetchRmPlanningScope` (SQL base CTE, demand order, anchor TESTER order), `fetchPlanningGroupMap`
@@ -110,13 +111,13 @@ describe("Status WO filter and visibility (BR13, BR16)", () => {
 
     test("an old RM Work Order never counts for an item with the same SKU (BR3)", async () => {
         await seedItems();
-        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}R1`, slug: "rmsc-r1", name: "old", updated_by: ACTOR } });
-        await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, month: 1, year: 2027, quantity: 5, status: "APPROVED", created_by: ACTOR } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const oldRm = await createLegacyRm("rmsc-r1");
+        await createLegacyWorkOrder(oldRm.id, 5, { month: 1, year: 2027, status: "APPROVED" });
         try {
             expect(await skus({ work_order_review: "APPROVED" })).toEqual([]);
         } finally {
-            await prisma.rMWorkOrder.deleteMany({ where: { rm_id: oldRm.id } });
-            await prisma.rawMaterial.deleteMany({ where: { id: oldRm.id } });
+            await cleanupLegacyRows();
         }
     });
 });

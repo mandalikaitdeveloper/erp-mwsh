@@ -14,6 +14,7 @@ import {
     upsertSafetyPercentageRm,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
 import { ConflictError, NotFoundError } from "../../../lib/errors.js";
 
 // S3b-2 T11 (BR3, BR22, BR25): the manual update, the safety ratio, the safety percentage, the reset by item, and the bulk
@@ -32,9 +33,7 @@ const fixture = itemPlanningFixture("RMMS-");
 const anchor = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
 async function cleanup() {
-    await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: "rmms-old" } } });
-    await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { startsWith: "rmms-old" } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: "rmms-old" } } });
+    await cleanupLegacyRows();
     await prisma.rmForecastBuffer.deleteMany({ where: { name: { startsWith: "RMMS" } } });
     await fixture.cleanup();
 }
@@ -64,7 +63,8 @@ const itemRow = (itemId: string, month = FORECAST_MONTH.month, year = FORECAST_M
     prisma.rMForecast.findUniqueOrThrow({ where: { item_id_month_year: { item_id: itemId, month, year } } });
 
 async function seedOldRmRow(status: "DRAFT" | "FINALIZED" = "DRAFT") {
-    const oldRm = await prisma.rawMaterial.create({ data: { id: "rmms-old", slug: "rmms-old", name: "RM old" } });
+    // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+    const oldRm = await createLegacyRm("rmms-old");
     await prisma.rMForecast.create({
         data: {
             rm_id: oldRm.id, ...FORECAST_MONTH, status, base_forecast: 10, final_forecast: 10,
@@ -377,7 +377,7 @@ describe("finalize, unfinalize, and period delete with an old RM row and an item
         await cleanup();
         await fixture.pinSetting();
         itemId = (await fixture.createRm({ sku: "RMMS-R1" })).id;
-        oldRmId = (await prisma.rawMaterial.create({ data: { id: "rmms-old", slug: "rmms-old", name: "RM old" } })).id;
+        oldRmId = (await createLegacyRm("rmms-old2")).id;
         await prisma.rMForecast.create({ data: { ...common, item_id: itemId, item_type: "RM", status: "DRAFT" } });
         await prisma.rMForecast.create({ data: { ...common, rm_id: oldRmId, status: "DRAFT" } });
         await prisma.rMSafetyStock.create({ data: { ...PERIOD, item_id: itemId, item_type: "RM", mean_absolute_error: 1, safety_stock_quantity: 3, safety_stock_ratio: 5, z_value_used: 1.65 } });

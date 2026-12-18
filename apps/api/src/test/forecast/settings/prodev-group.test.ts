@@ -2,8 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import prisma from "../../../config/prisma.js";
 import * as settingsService from "../../../modules/application/forecast/settings/settings.service.js";
 import * as finishService from "../../../modules/application/prodev/projection/finish.service.js";
-import { ACTOR, PRDV, cleanupProdev, createFg, createFgItem, createGroup, createRmItem, itemSku, pinSalesHistoryMonths } from "../../prodev/prodev.fixtures.js";
+import { ACTOR, PRDV, cleanupProdev, createFgItem, createGroup, createRmItem, itemSku, pinSalesHistoryMonths } from "../../prodev/prodev.fixtures.js";
 import { seedProjection } from "../../prodev/prodev.seed.js";
+import { createLegacyFg } from "../../production/legacy-rows.fixture.js";
 
 // S9a T12, BR14, AC28: the Forecast Settings guard reads the item members of an OPEN Projection, and the delete of a
 // group that any Projection uses stays refused, an old Projection (members with `fg_id` only) included.
@@ -142,11 +143,12 @@ describe("AC28: the delete of a group that any Projection uses stays refused", (
     expect(await prisma.forecastGroup.count({ where: { id: groupId } })).toBe(1);
   });
 
+  // Guards the Restrict FK from a Projection to its group: an old Projection (members with `fg_id` only) keeps its group.
   test("an old Projection (members with fg_id only) keeps its group, OPEN or FINISHED", async () => {
     const oldGroup = await createGroup(`${PRDV} OldGrp`);
     const oldReference = await createGroup(`${PRDV} OldGrp Ref`);
-    const oldFg = await createFg({ code: `OLDG-${PRDV}`, name: `${PRDV} Old FG` });
-    const oldFgReference = await createFg({ code: `OLDGREF-${PRDV}`, name: `${PRDV} Old FG Ref`, status: "ACTIVE" });
+    const oldFg = await createLegacyFg("OLDG");
+    const oldFgReference = await createLegacyFg("OLDGREF");
     const projection = await prisma.prodevProjection.create({
       data: {
         forecast_group_id: oldGroup.id, reference_group_id: oldReference.id, launch_month: 6, launch_year: 2031, horizon: 3, created_by: ACTOR,

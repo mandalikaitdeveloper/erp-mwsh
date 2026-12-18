@@ -5,7 +5,7 @@ import { loadUnitContent, loadUnitContents, unitKeyOf, type SignOffUnit } from "
 import { computeUnitStage, computeUnitStages } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { ACTOR, OTHER_MONTH, PERIOD, cleanupSignOff, createItemRm, createRm, createWorkOrder, releaseUnitsOf, setCorrection, submitUnitsOf } from "./sign-off.fixtures.js";
+import { ACTOR, OTHER_MONTH, PERIOD, cleanupSignOff, createItemRm, createWorkOrder, releaseUnitsOf, setCorrection, submitUnitsOf } from "./sign-off.fixtures.js";
 
 // BR9, BR27: the batch readers give the same content, fingerprint, and stage as a read of each unit alone.
 async function cleanup() {
@@ -17,8 +17,8 @@ afterAll(cleanup);
 
 describe("batched unit content and stage", () => {
   test("loadUnitContents equals loadUnitContent for each unit, across the three scopes and two periods", async () => {
-    const ffo = await createRm("BAT1", "FFO");
-    const local = await createRm("BAT2", "FP_LOCAL");
+    const ffo = await createItemRm("BAT1", "FFO");
+    const local = await createItemRm("BAT2", "FP_LOCAL");
     await createWorkOrder(ffo.id, 10);
     await createWorkOrder(ffo.id, 11, { period: OTHER_MONTH });
     await createWorkOrder(local.id, 20);

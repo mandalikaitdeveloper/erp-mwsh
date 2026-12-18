@@ -10,6 +10,7 @@ import {
 } from "@erp/shared/forecast/rm/rm-model-history.schema";
 import type { Prisma } from "@prisma/client";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
 
 // GET /forecast/rm/:item_id/model-history on items (S3b-1 T11, BR3, BR19; model-switch-margin BR10, D-3; AC16, AC23 data; AB3, AB4).
 
@@ -180,7 +181,8 @@ describe("GET /api/app/forecast/rm/:item_id/model-history", () => {
 
     test("BR3: an old RM decision of the same period never shows", async () => {
         const item = await seedRm("OLD");
-        const old = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}OLD-RM`, slug: "fc-rm-mh-old-rm", name: "RM old" } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const old = await createLegacyRm("mh-old-rm");
         await prisma.rmForecastModelDecision.create({ data: { ...AC16_NOVEMBER, rm_id: old.id } });
         try {
             await seedDecisions(item.id, [{ ...AC16_NOVEMBER, year: 2026, month: 10 }]);
@@ -191,7 +193,7 @@ describe("GET /api/app/forecast/rm/:item_id/model-history", () => {
             expect(body.data.items.map((entry) => [entry.year, entry.month])).toEqual([[2026, 10]]);
         } finally {
             await prisma.rmForecastModelDecision.deleteMany({ where: { rm_id: old.id } });
-            await prisma.rawMaterial.delete({ where: { id: old.id } });
+            await cleanupLegacyRows();
         }
     });
 
