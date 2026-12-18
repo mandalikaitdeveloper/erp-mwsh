@@ -95,6 +95,11 @@ Notes:
   (`apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts`, which holds the name list; its positive control feeds a
   fixture text, not a repo file). The test bans the delegates of the frozen
   tables (data.md §5) and the relation `anchor_rm` of `purchase_approval_corrections`.
+- N8 (ARC, 2026-12-18, during T16b): a test that guards a rule still in force after S12b (old-row filters until S12d;
+  Restrict FKs from frozen tables) may seed one legacy row only through a seed-and-clean helper:
+  `apps/api/src/test/fixtures/legacy-rows.ts` or a per-folder `legacy-rows.fixture.ts` that a worker reports. T17
+  allowlists these exact paths with the comment "remove with the old-row filters in S12d; FK guards stay until the frozen
+  tables are dropped". The S12d plan deletes them with the filters.
 - N7: BR14 outside `apps/api/src/`: the web app, `@erp/shared`, and `apps/api/scripts/` (minus the S12a exempt folders)
   hold no legacy table name or delegate after T22 and T26; the T17 arch test scans them with the full data.md §5 list
   and a positive control. T17 runs again in T26's Verification through the API gate.
@@ -162,3 +167,4 @@ Notes:
 | review-CODE fe | r2 | codex:gpt-6-luna high | `67f034117` | delta | APPROVED, 0 open | `docs/reviews/2026-12-18-item-s12b-code-fe-r2.md` |
 | task | T11 | claude:sonnet (Orca) | `050868a7b` → `c350ae63e` | warehouse and lib tests; `typecheck:heap`; arch; conventions | 0 | `lib/stock-lock.ts` (8 importers), carry job removed, LEGACY send/post/count refused (409), Q23 history readers kept with tests; orchestrator rerun 2798 pass, tc 0. To T13: delete `lib/stock-ledger.ts` with its last users, the unreachable LEGACY count code, and a bootstrap that removes stale repeatable jobs (carry, attachment purge, FG/RM sheet sync, fg/rm sheet-failure cleanup) plus a Rollout note |
 | task | T12 | claude:sonnet (Orca) | `26bb0ece4` → `6af764407` | purchase and integration tests; `typecheck:heap` | 0 | PO publish locks items only; RM-only helpers removed (item guards already exist); Q24 reversal of a legacy-ledger receipt → 409 `PURCHASE_RECEIPT_LEGACY_REVERSAL_REFUSED` (RED 2/4 → GREEN); `receipt.service.test.ts` deleted (legacy reversal only); integration id check kept; orchestrator rerun 2163 pass, 0 fail. For review: receipt still filters `po_item.rm_id` (old-row filter until S12d) |
+| decision | N8 | orchestrator (ARC) | – | worker question during T16b | – | legacy-rows helper approved with conditions; all parallel test workers told |
