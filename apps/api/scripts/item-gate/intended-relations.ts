@@ -21,8 +21,6 @@ export const RELATIONS = [
 ] as const;
 export type Relation = (typeof RELATIONS)[number];
 
-/** Months of safety stock that the recommendation adds to the horizon (the default safety window of Forecast Settings). */
-export const SAFETY_WINDOW_MONTHS = 4;
 /** A result value has two decimals: the allocation relations accept a difference below one hundredth plus float noise. */
 const TOLERANCE = 0.011;
 

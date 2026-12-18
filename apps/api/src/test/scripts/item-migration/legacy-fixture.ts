@@ -289,7 +289,35 @@ export async function createItemForecast(itemId: string) {
     return row;
 }
 
+/**
+ * The fixture owns the legacy world of the migration tests: the script reads every legacy table below, and a test needs a known
+ * world. A file that ran earlier in the same process (the CI `test:serial` job, L573) can leave rows; this removes them, children first.
+ */
+export async function wipeLegacyWorld(): Promise<void> {
+    await prisma.stockOpnameItem.deleteMany({});
+    await prisma.stockOpname.deleteMany({});
+    await prisma.stockTransferItem.deleteMany({});
+    await prisma.stockTransfer.deleteMany({});
+    await prisma.stockConditionDocument.deleteMany({});
+    await prisma.fGRecipeItem.deleteMany({});
+    await prisma.fGRecipe.deleteMany({});
+    await prisma.rmAnchorGroupItem.deleteMany({});
+    await prisma.rmAnchorGroup.deleteMany({});
+    await prisma.supplierMaterial.deleteMany({});
+    await prisma.fGIssuance.deleteMany({});
+    await prisma.rMIssuance.deleteMany({});
+    await prisma.fGStock.deleteMany({});
+    await prisma.rMStock.deleteMany({});
+    await prisma.rawMaterial.deleteMany({});
+    await prisma.finishGood.deleteMany({});
+    // Sizes of the fixture range (900_000 and above) that an aborted run left behind; a size that an item still uses stays.
+    await prisma.$executeRaw`
+        DELETE FROM finish_good_sizes WHERE size >= 900000 AND size < 910000
+        AND id NOT IN (SELECT size_id FROM items WHERE size_id IS NOT NULL)`;
+}
+
 export async function cleanupLegacyFixtures(): Promise<void> {
+    await wipeLegacyWorld();
     await prisma.forecast.deleteMany({ where: { id: { in: created.forecast } } });
     await prisma.itemStockMovement.deleteMany({ where: { item_id: { in: created.item } } });
     await prisma.itemStockBalance.deleteMany({ where: { item_id: { in: created.item } } });
