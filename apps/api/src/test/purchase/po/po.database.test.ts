@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { fileURLToPath } from "node:url";
+import { poItemFixture } from "./po-item.fixture.js";
 
 const PREFIX = "PO-DB-";
+const fixture = poItemFixture(PREFIX);
 let supplierId = 0;
 
 async function cleanup(): Promise<void> {
@@ -13,8 +15,7 @@ async function cleanup(): Promise<void> {
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
   await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PREFIX } } });
   await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "po-db-" } } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "po-db-" } } });
+  await fixture.cleanup();
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
   if (supplierId) {
     supplierId = 0;
@@ -109,77 +110,8 @@ describe("Purchase persistence", () => {
     ).rejects.toThrow();
   });
 
-  test("allows each raw material only once per PO", async () => {
-    const constraint = await prisma.$queryRaw<Array<{ indexname: string }>>`
-      SELECT indexname
-      FROM pg_indexes
-      WHERE tablename = 'purchase_order_items'
-        AND indexname = 'purchase_order_items_po_id_rm_id_key'
-    `;
-    expect(constraint).toEqual([
-      { indexname: "purchase_order_items_po_id_rm_id_key" },
-    ]);
-
-    const rm = await prisma.rawMaterial.create({
-      data: {
-        id: "po-db-unique-rm", slug: "po-db-unique-rm",
-        name: "PO DB unique RM", is_others: false, updated_by: "po-db@test.local",
-      },
-    });
-    const po = await prisma.purchaseOrder.create({ data: {
-      slug: `${PREFIX}unique-rm`, supplier_id: supplierId, source: "MANUAL",
-      currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
-      total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: "po-db@test.local", updated_by: "po-db@test.local",
-    } });
-    const itemData = {
-      po_id: po.id, rm_id: rm.id, rm_name_snapshot: rm.name,
-      ordered_qty: 1, manual_qty: 1, unit_price: 1,
-    };
-
-    await prisma.purchaseOrderItem.create({
-      data: { ...itemData, slug: `${PREFIX}unique-rm-a` },
-    });
-    await expect((async () => {
-      await prisma.purchaseOrderItem.create({
-        data: { ...itemData, slug: `${PREFIX}unique-rm-b` },
-      });
-    })()).rejects.toThrow();
-
-    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
-    await prisma.purchaseOrder.delete({ where: { id: po.id } });
-    await prisma.rawMaterial.delete({ where: { id: rm.id } });
-  });
-
-  test("enforces one preferred supplier per raw material with the applied partial unique index", async () => {
-    const indexes = await prisma.$queryRaw<Array<{ indexname: string; indexdef: string }>>`
-      SELECT indexname, indexdef FROM pg_indexes
-      WHERE schemaname = current_schema()
-        AND tablename = 'supplier_materials'
-        AND indexname = 'supplier_materials_one_preferred_per_rm'
-    `;
-    expect(indexes).toEqual([{
-      indexname: "supplier_materials_one_preferred_per_rm",
-      indexdef: expect.stringContaining("UNIQUE INDEX supplier_materials_one_preferred_per_rm"),
-    }]);
-    expect(indexes[0]?.indexdef).toContain("WHERE (is_preferred = true)");
-
-    const rm = await prisma.rawMaterial.create({
-      data: { id: "po-db-preferred-rm", slug: "po-db-preferred-rm", name: "PO DB preferred RM", is_others: false, updated_by: "po-db@test.local" },
-    });
-    const secondSupplier = await prisma.supplier.create({
-      data: { code: "PO-DB-SUP-2", name: "Purchase DB second supplier", slug: `${PREFIX.toLowerCase()}supplier-second`, source: "LOCAL", currency: "IDR", is_fragrance: false, updated_by: "po-db@test.local" },
-    });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).currency, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
-    await expect((async () => {
-      await prisma.supplierMaterial.create({
-        data: { supplier_id: secondSupplier.id, currency: secondSupplier.currency, raw_material_id: rm.id, unit_price: 1, is_preferred: true },
-      });
-    })()).rejects.toMatchObject({ code: "P2002" });
-
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: rm.id } });
-    await prisma.rawMaterial.delete({ where: { id: rm.id } });
-    await prisma.supplier.delete({ where: { id: secondSupplier.id } });
-  });
+  // Removed (S12b): "each raw material once per PO" and "one preferred supplier per raw material" guarded
+  // unique indexes of the frozen legacy tables. No new row reaches them; the item equivalents have their own tests.
 
   test("creates retry columns and keeps the stock movement relation internal", async () => {
     const columns = await prisma.$queryRaw<Array<{ column_name: string; is_nullable: string }>>`
@@ -269,24 +201,18 @@ describe("Purchase persistence", () => {
   });
 
   test("permits a zero-priced free-sample PO item", async () => {
-    const rm = await prisma.rawMaterial.create({
-      data: {
-        id: "po-db-free-sample-rm", slug: "po-db-free-sample-rm",
-        name: "PO DB free sample RM", is_others: false, updated_by: "po-db@test.local",
-      },
-    });
+    const item = await fixture.createItem(`${PREFIX}FREE-SAMPLE`);
     const po = await prisma.purchaseOrder.create({ data: {
       slug: `${PREFIX}free-sample`, supplier_id: supplierId, source: "MANUAL",
       currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
       total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: "po-db@test.local", updated_by: "po-db@test.local",
     } });
 
-    const item = await prisma.purchaseOrderItem.create({ data: {
-      slug: `${PREFIX}free-sample-item`, po_id: po.id, rm_id: rm.id,
-      rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 0,
+    const line = await prisma.purchaseOrderItem.create({ data: {
+      slug: `${PREFIX}free-sample-item`, po_id: po.id, item_id: item.id, item_type: "RM", unit_id: item.unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+      rm_name_snapshot: item.sku, ordered_qty: 1, manual_qty: 1, unit_price: 0,
     } });
-    expect(item.unit_price.toNumber()).toBe(0);
-    await prisma.purchaseOrderItem.delete({ where: { id: item.id } });
-    await prisma.rawMaterial.delete({ where: { id: rm.id } });
+    expect(line.unit_price.toNumber()).toBe(0);
+    await prisma.purchaseOrderItem.delete({ where: { id: line.id } });
   });
 });

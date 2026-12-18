@@ -31,7 +31,6 @@ const REF = "upv-ref";
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { slug: REF } });
     await prisma.unit.deleteMany({ where: { slug: REF } });
     await prisma.finishGoodSize.deleteMany({ where: { size: 9941 } });
@@ -62,8 +61,6 @@ beforeAll(async () => {
         data: { code: OUT_DEL, slug: "upv-out-del", name: "Upload Outlet Deleted", deleted_at: new Date() },
     });
     await seedItems();
-    // A legacy finish_goods row without an item must not count as a product.
-    await prisma.finishGood.create({ data: { code: FG_LEGACY, slug: "upv-fg-legacy", name: "Upload FG Legacy" } });
 });
 
 afterAll(cleanup);
@@ -154,7 +151,8 @@ describe("prepareUpload structural validation", () => {
         expect(prepared.invalid).toHaveLength(0);
     });
 
-    test("AC2: a finish_goods row without an item is invalid", async () => {
+    // FG_LEGACY is the code of an old FG that has no item. The test seeds no row for it: the product check reads items only.
+    test("AC2: a product code without an item is invalid", async () => {
         const prepared = await prepareUpload("BARDAT", fileOf([
             validRow({ product_code: FG_A }),
             validRow({ product_code: FG_LEGACY, date: "2026-04-02" }),

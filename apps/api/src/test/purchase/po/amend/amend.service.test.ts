@@ -37,10 +37,9 @@ async function cleanup() {
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
-        const receipts = await prisma.purchaseReceipt.findMany({ where: { po: { supplier_id: supplierId } }, select: { id: true, items: { select: { stock_movement_id: true } } } });
+        const receipts = await prisma.purchaseReceipt.findMany({ where: { po: { supplier_id: supplierId } }, select: { id: true } });
         await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receipts.map((row) => row.id) } } });
         await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receipts.map((row) => row.id) } } });
-        await prisma.stockMovement.deleteMany({ where: { id: { in: receipts.flatMap((row) => row.items.flatMap((item) => item.stock_movement_id === null ? [] : [item.stock_movement_id])) } } });
         await cleanupItemShipments(supplierId);
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });

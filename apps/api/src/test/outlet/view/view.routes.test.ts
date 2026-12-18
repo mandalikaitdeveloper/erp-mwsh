@@ -55,14 +55,13 @@ beforeAll(async () => {
     await writeFile(join(root, "sales/2026-04.json"), JSON.stringify(rows));
     await writeFile(join(root, "bardat/2026-04.json"), JSON.stringify(rows));
     await prisma.outlet.create({ data: { code: `${prefix}A`, slug: "oview-a", name: "Historical Outlet", deleted_at: new Date() } });
-    // S10 BR3: the name comes from the FG item with this SKU, also in Trash. `${prefix}FG-B` has only a legacy finish_goods row, so it shows no name.
+    // S10 BR3: the name comes from the FG item with this SKU, also in Trash. `${prefix}FG-B` has no item, so it shows no name.
     const [category, unit, size] = await Promise.all([
         prisma.itemCategory.upsert({ where: { slug: "oview-ref" }, update: {}, create: { slug: "oview-ref", name: "OVIEW REF" } }),
         prisma.unit.upsert({ where: { slug: "oview-ref" }, update: {}, create: { slug: "oview-ref", name: "OVIEW REF UNIT" } }),
         prisma.finishGoodSize.upsert({ where: { size: 9944 }, update: {}, create: { size: 9944 } }),
     ]);
     await prisma.item.create({ data: { sku: `${prefix}FG-A`, type: "FG", name: "Historical FG", status: "DISCONTINUE", deleted_at: new Date(), category_id: category.id, unit_id: unit.id, size_id: size.id, gender: "WOMEN", updated_by: prefix } });
-    await prisma.finishGood.create({ data: { code: `${prefix}FG-B`, slug: "oview-fgb", name: "Legacy FG B" } });
     sales = await token(["outlet:sales:read"]);
     bardat = await token(["outlet:bardat:read"]);
     upload = await token(["outlet:sales:upload", "outlet:bardat:upload"]);
@@ -71,7 +70,6 @@ afterAll(async () => {
     if (previousRoot === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
     else process.env.OUTLET_JSON_STORAGE_DIR = previousRoot;
     await prisma.outlet.deleteMany({ where: { code: { startsWith: prefix } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: prefix } } });
     await prisma.itemCategory.deleteMany({ where: { slug: "oview-ref" } });
     await prisma.unit.deleteMany({ where: { slug: "oview-ref" } });

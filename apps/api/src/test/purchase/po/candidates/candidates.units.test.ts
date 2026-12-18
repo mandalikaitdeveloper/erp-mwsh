@@ -3,8 +3,9 @@ import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponseApproversSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { cleanupProdev, createRm as createProdevRm, createRmItem } from "../../../prodev/prodev.fixtures.js";
-import { createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
+import { cleanupProdev, createRmItem } from "../../../prodev/prodev.fixtures.js";
+import { seedProjection } from "../../../prodev/prodev.seed.js";
+import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
 import {
   PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
@@ -25,7 +26,7 @@ let legacyApprover: SignerFixture;
 let leakApprover: SignerFixture;
 async function cleanup() {
   await cleanupActivity();
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "prdv-" } } } });
+  await cleanupLegacyWorkOrders();
   await cleanupUnitFixtures();
   await cleanupSignOff();
   await cleanupProdev();
@@ -135,14 +136,13 @@ describe("units[] per stage", () => {
   });
 
   test("BR4: Discontinue and Prodev Work Orders of old RM make no unit and no row in Kandidat WO", async () => {
-    const rm = await createRm("UND", "FFO");
-    const discontinue = await approve((await createWorkOrder(rm.id, 20, { source: "DISCONTINUE" })).id, legacyApprover);
-    const prodevRm = await createProdevRm("un-p1");
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: prodevRm.id } });
-    const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: rm.id, is_preferred: true } });
-    await prisma.supplierMaterial.create({ data: { raw_material_id: prodevRm.id, supplier_id: link.supplier_id, currency: "IDR", unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
+    // OLD-ROW guard (legacy-rows.ts, BR4): the old RMs have an FFO supplier, so only their `rm_id` key keeps them out.
+    const ffo = await createItemRm("UND", "FFO");
+    const supplierId = (await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: ffo.id }, select: { supplier_id: true } })).supplier_id;
+    const { workOrder: oldDiscontinue } = await seedLegacyWorkOrder({ tag: "und", source: "DISCONTINUE", quantity: 20, ...PERIOD, supplierId });
+    const discontinue = await approve(oldDiscontinue.id, legacyApprover);
     const { projection } = await seedProjection("UNP", [{ key: "UNP", bom: [{ component: await createRmItem("un-p-bom"), quantity: 1 }] }]);
-    const prodevWo = await createProdevWorkOrder({ rmId: prodevRm.id, projectionId: projection.id, quantity: 10, month: PERIOD.month, year: PERIOD.year });
+    const { workOrder: prodevWo } = await seedLegacyWorkOrder({ tag: "un-p1", source: "PRODEV", projectionId: projection.id, quantity: 10, ...PERIOD, supplierId });
     await submitUnitsOf([discontinue.id, prodevWo.id]);
 
     const data = await parsedApprovers();

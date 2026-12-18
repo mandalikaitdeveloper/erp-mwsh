@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
+import { legacyRmStock } from "../fixtures/legacy-rows.js";
 import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../fixtures/qc-warehouse.js";
 
 // BR3 (arrival-document): a receive needs one active Surat Jalan file. A legacy fixture incoming has none, so each
@@ -213,6 +214,6 @@ export const seedCountCorrectionReversal = async (seeded: SeededCountCorrection,
 /** Removes the one QC warehouse that ensureQcWarehouse created for seedCountCorrection. Call it after cleanupQcRows. */
 export const cleanupQcCoverageWarehouses = async (): Promise<void> => {
     const warehouses = await prisma.warehouse.findMany({ where: { slug: QC_WAREHOUSE_SLUG }, select: { id: true } });
-    await prisma.rMStock.deleteMany({ where: { location_id: { in: warehouses.map(({ id }) => id) } } });
+    await legacyRmStock.deleteMany({ where: { location_id: { in: warehouses.map(({ id }) => id) } } });
     await prisma.warehouse.deleteMany({ where: { slug: QC_WAREHOUSE_SLUG } });
 };
