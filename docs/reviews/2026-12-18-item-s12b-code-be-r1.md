@@ -1,6 +1,6 @@
 # Item S12b — CODE review be r1
 
-Reviewed SHA: d3503e370 (track feature/item-s12b-removal-be) · codex gpt-6-luna high · diff 24b23a7ad..d3503e370 -- apps/api in 11 slices (s0–s3 source, t0–t6 tests) · Verdict: REVISE
+Reviewed SHA: d3503e370 (track feature/item-s12b-removal-be) · codex gpt-6-luna high · diff 24b23a7ad..d3503e370 -- apps/api in 11 slices · Verdict: REVISE
 
 ## Slice s0
 
@@ -179,6 +179,7 @@ Limitations: Tes tidak dijalankan sesuai instruksi. Catatan N8 tidak ditemukan d
 
 ## Dispositions
 
-- s0-F1 (medium, seed pairs by barcode = FG code): deferred to the grouped item follow-ups by the user instruction of 2026-12-18 ("follow-up kelompokan dan tunda dulu"); dev seed only, no production data path.
-- s2-F1, s3-F1 (role-change guard not in BR14): accepted; BR14, data.md §5, and plan N5 list the guard (`7bc550f48`).
-- t0-F1, t5-F3, t1-F1, t5-F1, t5-F2, t6-F1: accepted; fix dispatch on the be track.
+- s0-F1 (medium, seed pairs by barcode = FG code): deferred by the user (follow-up group "seed pair detection", 2026-12-18 instruction to group and defer follow-ups); development seed only, no production data path.
+- s2-F1, s3-F1 (role-change guard reader not in BR14): accepted as a docs fix at 7bc550f48 (BR14, data.md §5, plan N5 list the guard and the legacy-rows helper); the reader keeps the pre-S12b rule (T18 finding 4).
+- t0-F1, t5-F3 (legacy-rows helper scope): accepted; fix dispatch.
+- t1-F1, t5-F1, t5-F2, t6-F1: accepted; fix dispatch.
