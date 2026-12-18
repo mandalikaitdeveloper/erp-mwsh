@@ -178,3 +178,5 @@ Notes:
 | task | fix r1 | claude:sonnet (Orca) | `1597035e1`, `266e702a6`, `37957b256`, `259b33332` | API gate; full suite | 0 | helper limited to seed and cleanup; same-SKU legacy RM restored; 413 CSV test; opname replay 403 after key removal; AB16 replay half; each guard proven by a temporary mutation; full suite 11976 pass |
 | review-CODE be | r2 | codex:gpt-6-luna high | `259b33332` | delta | APPROVED | `docs/reviews/2026-12-18-item-s12b-code-be-r2.md` |
 | hand-off | T19 | orchestrator | merge | – | – | be merged into the feature branch; next ARC (T26) |
+| task | T26 | claude:sonnet (Orca) | `5e161c903` → `6df4d2ea7` | shared gate 2995; parity 0; API gate (128 arch); web gate 6238; test:ui 5321; rbac API 169; turbo typecheck (heap) | 0 | shared legacy contract, folders, and 29 keys removed; channel key kept |
+| review-CODE contract | r1 | agy:gemini high | `6df4d2ea7` | 2 slices | REVISE, all accepted | `docs/reviews/2026-12-18-item-s12b-code-contract-r1.md` |
