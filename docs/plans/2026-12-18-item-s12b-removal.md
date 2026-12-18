@@ -106,22 +106,22 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | `PENDING` (ARC executor) | `feature/item-s12b-removal` | `packages/shared/src/`, `apps/api/prisma/migrations/` | `apps/api/src/`, `apps/web/` |
-| be | `PENDING` (BE executor) | `feature/item-s12b-removal-be` | `apps/api/src/`, `apps/api/prisma/seed.ts`, `apps/api/prisma/seed-data/`, `apps/api/scripts/` (not `item-migration/`, `item-gate/`), `apps/api/package.json`, `apps/api/.env.example`, `docs/reviews/2026-12-18-item-s12b-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/` |
-| fe | `PENDING` (FE executor) | `feature/item-s12b-removal-fe` | `apps/web/`, `docs/reviews/2026-12-18-item-s12b-fe-security.md` | `apps/api/`, `packages/` |
+| contract | claude:sonnet (Orca) | `feature/item-s12b-removal` | `packages/shared/src/`, `apps/api/prisma/migrations/` | `apps/api/src/`, `apps/web/` |
+| be | claude:sonnet (Orca) | `feature/item-s12b-removal-be` | `apps/api/src/`, `apps/api/prisma/seed.ts`, `apps/api/prisma/seed-data/`, `apps/api/scripts/` (not `item-migration/`, `item-gate/`), `apps/api/package.json`, `apps/api/.env.example`, `docs/reviews/2026-12-18-item-s12b-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/` |
+| fe | claude:sonnet (Orca) | `feature/item-s12b-removal-fe` | `apps/web/`, `docs/reviews/2026-12-18-item-s12b-fe-security.md` | `apps/api/`, `packages/` |
 | docs | ARC (orchestrator) | `feature/item-s12b-removal` | `docs/modules/`, `docs/product-context.md`, `docs/testing/fg-paired-rm-fe-uit.md`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
 | qa | QA (Mikael) | `feature/item-s12b-removal` | `docs/qa/2026-12-18-item-s12b.md`, its review records, the ledger | `apps/`, `packages/`, `docs/modules/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (user start bundle 2026-12-18, one bundle with S12c-1)
 - Transport: `orca`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna`, `codex exec -s read-only`, parallel slices
-- Main executor (contract): `PENDING`
-- Parallel executors: `be = PENDING; fe = PENDING`
-- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = PENDING; be run shape = PENDING; fe run shape = PENDING; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
+- Main executor (contract): `claude:sonnet (Orca worker)`
+- Parallel executors: `be = claude:sonnet (Orca worker); fe = claude:sonnet (Orca worker)`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = claude:sonnet (Orca); be run shape = one task per launch (L215); fe run shape = one task per launch; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
 - Code reviewer: `codex:gpt-6-luna`, effort high, slices of at most 10 files, chunks of at most 140 lines; a pure deletion is reviewed as a file list plus the grep evidence, not line by line
 - Review cap: 5 (Full)
 - Finish: push + draft PR to `staging` + CI check
@@ -136,8 +136,8 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #86
+- Issues: contract #1005, be #1006, fe #1007, QA #1008
 - Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
 
 ## Ledger
