@@ -364,7 +364,7 @@ test("Forecast Outlet SS reads the weekly Sales of M−1 (year rollover) and fol
         date: `2026-12-${String(3 + index * 7).padStart(2, "0")}`, quantity,
     }));
     await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(rows));
-    const { loadForecastSafetyContext } = await import("../../../modules/application/forecast/internal/forecast.safety-scope.shared.js");
+    const { loadForecastItemSafetyContext } = await import("../../../modules/application/forecast/internal/forecast.safety-scope.shared.js");
     const previousLevel = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.outlet_service_level ?? null;
     try {
         // Start Jan 2027 → Des 2026. Week 0 (30 Nov–6 Des) = Nov 30 (4, from the Nov file) + Dec 3 (1) = 5,
@@ -376,7 +376,7 @@ test("Forecast Outlet SS reads the weekly Sales of M−1 (year rollover) and fol
         expect((await loadForecastOutletSafetyStock(prisma, 2027, 1, 95)).get(`${prefix}FG-1`)).toBe(2);
         // The safety context reads forecast_settings.outlet_service_level once and passes it on.
         await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, outlet_service_level: 95 }, update: { outlet_service_level: 95 } });
-        const context = await loadForecastSafetyContext(prisma, { year: 2027, month: 1 });
+        const context = await loadForecastItemSafetyContext(prisma, { year: 2027, month: 1 }, [`${prefix}FG-1`]);
         expect(context.outletServiceLevel).toBe(95);
         expect(context.outletSafetyStock.get(`${prefix}FG-1`)).toBe(2);
     } finally {

@@ -5,18 +5,19 @@ import * as fgReject from "../../../modules/application/inventory/fg/stock/rejec
 import * as opnamePlan from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import * as opnameTolerance from "../../../modules/application/warehouse/stock-opname/tolerance/tolerance.service.js";
 import { systemActor } from "../stock-opname/fixtures.js";
-import { loadOpeningFgStock, loadOperationalRmStock } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
-import { bufferedNeedProduceSql } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
+import { loadLiveItemStock, loadLiveStockOfItems } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
+import { bufferedItemNeedProduceSql } from "../../../modules/application/forecast/rm/buffer/buffer.read.shared.js";
 import { Prisma } from "@prisma/client";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { serverPeriod } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import prisma from "../../../config/prisma.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedFgStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedFgStock, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 
 // T14 (N6): a read-only use of the existing inventory and forecast modules. No inventory or forecast file changes.
 // ADR 0009: the stock in transit sits in the system Warehouse, so the readers count it with no change (BR24, BR25, BR19).
-// The transfers are LEGACY documents written by the fixture: the old inventory readers see the old ledger only (A30, BR49).
+// The forecast readers (S12b) read the item ledger, so their cases send ITEM documents. The Stok RM and Stok FG list cases
+// below still read the old ledger through LEGACY documents written by the fixture (A30, BR49).
 const maker = actorOf("dddddddd-0000-0000-0000-000000000001", "x1-maker@test.local");
 const preparer = actorOf("dddddddd-0000-0000-0000-000000000002", "x2-prep@test.local");
 const approver = actorOf("dddddddd-0000-0000-0000-000000000003", "x3-approver@test.local");
@@ -43,29 +44,45 @@ async function sendTransfer(entity: "RM" | "FG", qty: number, sent: number) {
     return transfers.send(packing.slug, act(ready.version), approver);
 }
 
+/** Sends an ITEM document (S7c1): the prepared quantity moves from the source to Dalam Perjalanan in the item ledger. */
+async function sendItemTransfer(entity: "RM" | "FG", qty: number, sent: number) {
+    const rm = entity === "RM";
+    const route = rm ? { source: fx.source, destination: fx.destination } : fx.fgWarehouses;
+    const item = rm ? fx.itemRm : fx.itemFg;
+    const draft = await transfers.create({
+        entity_type: entity, source_warehouse_slug: route.source.slug, destination_warehouse_slug: route.destination.slug,
+        items: [{ item_id: item.id, qty }], idempotency_key: key(),
+    }, maker);
+    const packing = await transfers.submit(draft.slug, act(1), maker);
+    const prepared = await transfers.prepare(packing.slug, { items: [{ line_id: packing.items![0]!.id, prepared_qty: sent }], expected_version: packing.version, idempotency_key: key() }, preparer);
+    const pending = await transfers.requestSend(packing.slug, act(prepared.version), preparer);
+    const ready = await transfers.approveSend(packing.slug, act(pending.version), approver);
+    return transfers.send(packing.slug, act(ready.version), approver);
+}
+
 describe("readers that count the stock in transit (AC32, AC33, AC40, BR19, BR24, BR25)", () => {
   test("AC32: the RM Recommendation stock reader still reads 100 after a send of 35 (65 at A + 35 in transit)", async () => {
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
-    const before = await loadOperationalRmStock(prisma, [fx.rm.id], month, year);
-    expect(before.get(fx.rm.id)).toBe(100);
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
+    const before = await loadLiveStockOfItems(prisma, [fx.itemRm.id]);
+    expect(before.get(fx.itemRm.id)).toBe(100);
 
-    await sendTransfer("RM", 40, 35);
+    await sendItemTransfer("RM", 40, 35);
 
-    const after = await loadOperationalRmStock(prisma, [fx.rm.id], month, year);
-    expect(after.get(fx.rm.id)).toBe(100);
+    const after = await loadLiveStockOfItems(prisma, [fx.itemRm.id]);
+    expect(after.get(fx.itemRm.id)).toBe(100);
   });
 
   test("F6, AC32: the stock SQL of the RM Recommendation scope (buffered need) counts the stock in transit", async () => {
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
-    // Same query the scope runs for its need_produce sort: GREATEST(0, ROUND(final + base × pct ÷ 100) − operational stock).
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
+    // Same query the scope runs for its need_produce sort: GREATEST(0, ROUND(final + base × pct ÷ 100) − live stock).
     const need = async () => {
-      const { join, expr } = bufferedNeedProduceSql({
-        forecast: Prisma.sql`f`, rmId: Prisma.sql`rm.id`, anchor: { month, year },
+      const { join, expr } = bufferedItemNeedProduceSql({
+        forecast: Prisma.sql`f`, itemId: Prisma.sql`i.id`,
         buffer: { enabled: true, active: { name: "Uji", percentage: 10 } }, stored: Prisma.sql`0`,
       });
       const [row] = await prisma.$queryRaw<Array<{ need: number }>>`
         SELECT ${expr}::float8 AS need
-        FROM (SELECT ${fx.rm.id}::text AS id) rm
+        FROM (SELECT ${fx.itemRm.id}::text AS id) i
         CROSS JOIN (SELECT true AS is_actionable, 1000::numeric AS base_forecast, 1000::numeric AS final_forecast,
                            'DRAFT' AS status, NULL::numeric AS buffer_percentage_snapshot) f
         ${join}`;
@@ -73,16 +90,16 @@ describe("readers that count the stock in transit (AC32, AC33, AC40, BR19, BR24,
     };
     expect(await need()).toBe(1000); // 1100 − 100
 
-    await sendTransfer("RM", 40, 35);
+    await sendItemTransfer("RM", 40, 35);
 
     expect(await need()).toBe(1000); // 1100 − (65 + 35 in transit), unchanged by the send
   });
 
-  test("the FG opening stock reader counts the FG in transit too", async () => {
-    await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
-    await sendTransfer("FG", 20, 12);
-    const opening = await loadOpeningFgStock(prisma, [fx.fg.id], month, year);
-    expect(opening.get(fx.fg.id)).toBe(50);
+  test("the FG live stock reader counts the FG in transit too", async () => {
+    await seedItemStock(fx.itemFg, "FG", fx.fgWarehouses.source.id, 50);
+    await sendItemTransfer("FG", 20, 12);
+    const live = await loadLiveItemStock(prisma, [fx.itemFg.id]);
+    expect(live.get(fx.itemFg.id)).toBe(50);
   });
 
   test("AC33 and AC40: Stok RM shows A 65 and Dalam Perjalanan 35, and the item total is 100 available and 100 physical", async () => {
