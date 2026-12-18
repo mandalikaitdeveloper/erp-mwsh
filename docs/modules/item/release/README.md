@@ -262,6 +262,16 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - Q22 (S12a build, T12 report): 22 CHECKs `*_owner_check` hold `num_nonnulls(<old key>, item_id) = 1`, so a row
   cannot keep its old key next to `item_id`. → A: Swap the keys in the same row; the report JSON keeps the map of old
   ids to items; the frozen legacy tables keep the SKU link (user). Applied: BR11, AC18.
+- Q26 (S12c-1 T7, X2): A paired RM's stock counts in its FG item stock, so the FG Forecast of a gift set drops
+  (GS15-P 156 → 0 with 3,320 in stock)? → A: Accept; one good, one stock (user). Applied: data.md §8 ID7.
+- Q27 (S12c-1 T7, X5): The anchor conversion of Kertas Absorb is not migrated, so the KA need is 4.09 times too high? → A:
+  The script creates the KA unit conversion and sets the KT recipe line unit from the frozen anchor group rows (user).
+  Applied: plan S12c-1 T8b.
+- Q28 (S12c-1 T7, Y2): 72 of 77 paired items are Others (FG flag) and the RM run skips them? → A: Fix the RM run: it plans
+  an FG item with "Rencanakan Pembelian" even when Others; its FG Forecast stays by hand (user). Applied: rm-items BR26,
+  plan S12c-1 T8c.
+- Q29 (S12c-1 T7, X1, Y3): Whole-unit floor of recipe lines on `main`, and KA need 0 in RM Issuance mode without anchor
+  groups? → A: Intended (user). Applied: rm-items ID6, ID1.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
