@@ -160,3 +160,5 @@ second branch to merge resolves the folder by keeping both changes.
 | review-CODE be | r3 | codex:gpt-6-luna high | `1a3601d8b` | delta | REVISE, 1 medium (ratio key) + scan record | `docs/reviews/2026-12-18-item-s12c1-code-be-r3.md`; gate rerun 8: 0/0 |
 | review-CODE be | r4 | codex:gpt-6-luna high | `16d13221e` | delta | APPROVED | `docs/reviews/2026-12-18-item-s12c1-code-be-r4.md`; r3 fix `a1b95571e`, gate rerun 9: 0/0 |
 | hand-off | T11 | orchestrator | `a46f7d413` | merge be into the feature branch | 0 | CODE track review APPROVED (r4); next ARC records |
+| task | T12 | claude:sonnet (Orca) | `9506ede15` | links; check:workflow; lessons check | 0 | gap-analysis.md and runbook.md new; README, data.md, flow.md, slices-todo updated; PRD row left to the branch that merges last (the S12b branch edits the same row); orchestrator checked the runbook 409 `RM_RUN_FG_FORECAST_ACTIVE` against `rm-forecast.run.shared.ts:61` |
+| hand-off | T13 | orchestrator | `9506ede15` | – | – | records committed; next QA |
