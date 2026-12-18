@@ -20,11 +20,8 @@ type Client = PrismaClient | Prisma.TransactionClient;
 
 export const legacyRm = prisma.rawMaterial;
 export const legacyFg = prisma.finishGood;
-export const legacyFgCategory = prisma.finishGoodCategory;
-export const legacyRmCategory = prisma.rawMatCategories;
 export const legacySupplierMaterial = prisma.supplierMaterial;
 export const legacyFgIssuance = prisma.fGIssuance;
-export const legacyRmIssuance = prisma.rMIssuance;
 export const legacyRmStock = prisma.rMStock;
 export const legacyStockMovement = prisma.stockMovement;
 export const legacyRmAnchorGroupItem = prisma.rmAnchorGroupItem;
