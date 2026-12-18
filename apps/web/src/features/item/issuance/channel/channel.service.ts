@@ -4,9 +4,9 @@ import type {
     QueryIssuanceChannelDTO,
     RequestIssuanceChannelDTO,
     ResponseIssuanceChannelDTO,
-} from "@erp/shared/inventory/issuance/channel/channel.schema";
+} from "@erp/shared/item/issuance/channel/channel.schema";
 
-const BASE = "/inventory/issuance/channels";
+const BASE = "/item/issuance/channels";
 
 type ListParams = { is_active?: boolean; page?: number; take?: number };
 

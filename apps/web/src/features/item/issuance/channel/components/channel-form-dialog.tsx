@@ -21,9 +21,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
     RequestIssuanceChannelSchema,
     type RequestIssuanceChannelDTO,
-} from "@erp/shared/inventory/issuance/channel/channel.schema";
+} from "@erp/shared/item/issuance/channel/channel.schema";
 import { useFormIssuanceChannel } from "../use.channel";
-import type { ResponseIssuanceChannelDTO } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import type { ResponseIssuanceChannelDTO } from "@erp/shared/item/issuance/channel/channel.schema";
 
 interface Props {
     channel: ResponseIssuanceChannelDTO | null;

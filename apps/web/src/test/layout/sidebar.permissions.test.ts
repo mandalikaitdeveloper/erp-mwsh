@@ -248,18 +248,18 @@ describe("sidebar permission filtering", () => {
             PERMISSIONS.inventory.issuanceChannelManage,
         ]);
         // N7 (BR16): the two item issuance menus come first; the current menus stay as "(Lama)" until the last slice.
-        expect(issuance?.items?.map((item) => item.title)).toEqual(["Finish Goods", "Raw Material", "Finished Good (Lama)", "Raw Material (Lama)", "Channel"]);
+        expect(issuance?.items?.map((item) => item.title)).toEqual(["Finish Goods", "Raw Material", "Channel", "Finished Good (Lama)", "Raw Material (Lama)"]);
         expect(issuance?.items?.slice(0, 2)).toEqual([
             expect.objectContaining({ url: "/item/issuance/fg", perm: PERMISSIONS.item.fgIssuanceRead }),
             expect.objectContaining({ url: "/item/issuance/rm", perm: PERMISSIONS.item.rmIssuanceRead }),
         ]);
-        expect(issuance?.items?.slice(2, 4)).toEqual([
+        expect(issuance?.items?.[2]).toEqual(
+            expect.objectContaining({ url: "/item/issuance/channels", perm: PERMISSIONS.inventory.issuanceChannelManage }),
+        );
+        expect(issuance?.items?.slice(3, 5)).toEqual([
             expect.objectContaining({ url: "/inventory/issuance/fg", perm: PERMISSIONS.inventory.fgIssuanceRead }),
             expect.objectContaining({ url: "/inventory/issuance/rm", perm: PERMISSIONS.inventory.rmIssuanceRead }),
         ]);
-        expect(issuance?.items?.[4]).toEqual(
-            expect.objectContaining({ url: "/inventory/issuance/channels", perm: PERMISSIONS.inventory.issuanceChannelManage }),
-        );
     });
 
     it("keeps Inventory and PPIC headings permission-scoped and hides empty groups", () => {
@@ -660,7 +660,7 @@ describe("sidebar permission filtering", () => {
         const childUrls = issuanceItems[0]!.items!.map((i) => i.url);
         expect(childUrls).toContain("/inventory/issuance/fg");
         expect(childUrls).not.toContain("/inventory/issuance/rm");
-        expect(childUrls).not.toContain("/inventory/issuance/channels");
+        expect(childUrls).not.toContain("/item/issuance/channels");
     });
 
     it("shows Raw Material Issuance child for an RM reader while the RM Issuance flag is true (AC11)", () => {
@@ -671,7 +671,7 @@ describe("sidebar permission filtering", () => {
         const childUrls = issuanceItems[0]!.items!.map((i) => i.url);
         expect(childUrls).toContain("/inventory/issuance/rm");
         expect(childUrls).not.toContain("/inventory/issuance/fg");
-        expect(childUrls).not.toContain("/inventory/issuance/channels");
+        expect(childUrls).not.toContain("/item/issuance/channels");
     });
 
     describe("RM Issuance flag false (AC11, BR4)", () => {
@@ -719,7 +719,7 @@ describe("sidebar permission filtering", () => {
         expect(issuanceItems).toHaveLength(1);
 
         const childUrls = issuanceItems[0]!.items!.map((i) => i.url);
-        expect(childUrls).toContain("/inventory/issuance/channels");
+        expect(childUrls).toContain("/item/issuance/channels");
         expect(childUrls).not.toContain("/inventory/issuance/fg");
         expect(childUrls).not.toContain("/inventory/issuance/rm");
     });

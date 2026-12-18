@@ -4,7 +4,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
-import { ResponseIssuanceChannelSchema } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import { ResponseIssuanceChannelSchema } from "@erp/shared/item/issuance/channel/channel.schema";
 import { ApiClientError } from "@/lib/api";
 import * as authService from "@/features/auth/auth.service";
 import { applyMeAnswerAtom, clearSessionAtom, rmIssuanceEnabledAtom, setSessionAtom, startMeRequestAtom } from "@/features/auth/auth.store";

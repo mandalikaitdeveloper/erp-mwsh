@@ -1,16 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { parseListSearch } from "@/lib/list-search";
 import { AlertTriangle } from "lucide-react";
-import { channelQueries } from "@/features/inventory/issuance/channel/channel.queries";
-import { QueryIssuanceChannelSchema } from "@erp/shared/inventory/issuance/channel/channel.schema";
-import { ChannelManager } from "@/features/inventory/issuance/channel/components";
-import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
-import { guardIssuanceChannelsRoute } from "@/features/inventory/issuance/issuance-route-guards";
+import { channelQueries } from "@/features/item/issuance/channel/channel.queries";
+import { QueryIssuanceChannelSchema } from "@erp/shared/item/issuance/channel/channel.schema";
+import { ChannelManager } from "@/features/item/issuance/channel/components";
+import { IssuanceShell } from "@/features/item/issuance/channel/issuance-shell";
+import { guardIssuanceChannelsRoute } from "@/features/item/issuance/channel/channel-route-guards";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
 import { startQuery } from "@/lib/loader-prefetch";
 
-export const Route = createFileRoute("/(application)/inventory/issuance/channels/")({
+export const Route = createFileRoute("/(application)/item/issuance/channels/")({
     validateSearch: (search) => parseListSearch(QueryIssuanceChannelSchema, search),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => guardIssuanceChannelsRoute(context.store),

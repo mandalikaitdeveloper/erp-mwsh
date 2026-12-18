@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import type { ResponseIssuanceChannelDTO } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import type { ResponseIssuanceChannelDTO } from "@erp/shared/item/issuance/channel/channel.schema";
 
 interface Props {
     onEdit?: (channel: ResponseIssuanceChannelDTO) => void;

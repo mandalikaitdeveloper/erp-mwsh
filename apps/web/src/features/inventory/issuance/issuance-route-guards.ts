@@ -42,10 +42,6 @@ export function guardRMIssuanceImportRoute(store: Store): void {
     requirePermission(store, PERMISSIONS.inventory.rmIssuanceImport);
 }
 
-export function guardIssuanceChannelsRoute(store: Store): void {
-    requirePermission(store, PERMISSIONS.inventory.issuanceChannelManage);
-}
-
 /** Starts the list only while RM Issuance is enabled and never waits for it; the info page needs no query (BR4, AC12). */
 export function loadRMIssuanceList(context: { store: Store; queryClient: QueryClient }, search: QueryRMIssuanceDTO): void {
     if (!context.store.get(rmIssuanceEnabledAtom)) return;

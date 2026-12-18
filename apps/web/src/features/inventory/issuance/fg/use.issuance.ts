@@ -9,7 +9,7 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { issuanceQueries, ISSUANCE_QUERY_ROOT } from "./issuance.queries";
-import { channelQueries } from "../channel/channel.queries";
+import { channelQueries } from "@/features/item/issuance/channel/channel.queries";
 import * as issuanceService from "./issuance.service";
 import type {
     QueryFGIssuanceDTO,

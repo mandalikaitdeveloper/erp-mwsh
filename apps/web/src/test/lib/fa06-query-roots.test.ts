@@ -16,7 +16,7 @@ import { INVENTORY_FG_SHEET_KEY, fgSheetQueries } from "@/features/inventory/fg/
 import { INVENTORY_RM_SHEET_KEY, rmSheetQueries } from "@/features/inventory/rm/sheet/sheet.queries";
 import { SUPPLIER_SHEET_KEY, supplierSheetQueries } from "@/features/suppliers/sheet/sheet.queries";
 import { FRAGRANCE_SUPPLIER_SHEET_KEY, fragranceSheetQueries } from "@/features/suppliers/fragrance/sheet/sheet.queries";
-import { INVENTORY_FG_ISSUANCE_CHANNEL_KEY, channelQueries } from "@/features/inventory/issuance/channel/channel.queries";
+import { INVENTORY_FG_ISSUANCE_CHANNEL_KEY, channelQueries } from "@/features/item/issuance/channel/channel.queries";
 import { INVENTORY_FG_STOCK_REJECT_KEY, rejectQueries } from "@/features/inventory/fg/stock/reject/reject.queries";
 import { INVENTORY_RM_KEY, inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import { FORECAST_RECIPES_KEY, FORECAST_RECIPE_BOM_KEY } from "@/features/forecast/recipe-bom-cache";

@@ -11,12 +11,12 @@ class ResizeObserverMock {
 
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
-vi.mock("@/features/inventory/issuance/channel/use.channel", () => ({
+vi.mock("@/features/item/issuance/channel/use.channel", () => ({
     useFormIssuanceChannel: vi.fn(),
 }));
 
-import { ChannelFormDialog } from "@/features/inventory/issuance/channel/components/channel-form-dialog";
-import * as channelHooks from "@/features/inventory/issuance/channel/use.channel";
+import { ChannelFormDialog } from "@/features/item/issuance/channel/components/channel-form-dialog";
+import * as channelHooks from "@/features/item/issuance/channel/use.channel";
 
 describe("ChannelFormDialog", () => {
     const createMutateAsync = vi.fn();

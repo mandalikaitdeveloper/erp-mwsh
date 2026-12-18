@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/features/inventory/issuance/channel/channel.service", () => ({ list: vi.fn() }));
+vi.mock("@/features/item/issuance/channel/channel.service", () => ({ list: vi.fn() }));
 
-import { channelQueries } from "@/features/inventory/issuance/channel/channel.queries";
+import { channelQueries } from "@/features/item/issuance/channel/channel.queries";
 
 const last = (page: number, take: number, total: number) => ({ items: [], total, page, take, query: {} }) as never;
 

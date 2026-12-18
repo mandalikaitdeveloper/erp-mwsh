@@ -34,10 +34,10 @@ const rmHooks = vi.hoisted(() => ({
     buildIssuanceRekapReportRequest: vi.fn(),
 }));
 
-vi.mock("@/features/inventory/issuance/channel/use.channel", () => channelHooks);
+vi.mock("@/features/item/issuance/channel/use.channel", () => channelHooks);
 vi.mock("@/features/inventory/issuance/fg/use.issuance", () => fgHooks);
 vi.mock("@/features/inventory/issuance/rm/use.issuance", () => rmHooks);
-vi.mock("@/features/inventory/issuance/channel/components/channel-form-dialog", () => ({ ChannelFormDialog: () => null }));
+vi.mock("@/features/item/issuance/channel/components/channel-form-dialog", () => ({ ChannelFormDialog: () => null }));
 vi.mock("@/features/inventory/issuance/fg/components/form/bulk-save-dialog", () => ({ BulkSaveDialog: () => null }));
 vi.mock("@/features/inventory/issuance/fg/components/form/lock-dialog", () => ({ LockDialog: () => null }));
 vi.mock("@/features/inventory/issuance/rm/components/form/bulk-save-dialog", () => ({ BulkSaveDialog: () => null }));
@@ -53,7 +53,7 @@ vi.mock("@tanstack/react-router", () => ({
     ),
 }));
 
-import { ChannelManager } from "@/features/inventory/issuance/channel/components";
+import { ChannelManager } from "@/features/item/issuance/channel/components";
 import { IssuanceList } from "@/features/inventory/issuance/fg/components";
 import { IssuanceRekap } from "@/features/inventory/issuance/fg/components/rekap";
 import { RMIssuanceList } from "@/features/inventory/issuance/rm/components";

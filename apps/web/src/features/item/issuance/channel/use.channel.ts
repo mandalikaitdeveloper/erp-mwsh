@@ -6,15 +6,15 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { channelQueries } from "./channel.queries";
 import * as channelService from "./channel.service";
-import type { QueryIssuanceChannelDTO } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import type { QueryIssuanceChannelDTO } from "@erp/shared/item/issuance/channel/channel.schema";
 import type {
     RequestIssuanceChannelDTO,
     ResponseIssuanceChannelDTO,
-} from "@erp/shared/inventory/issuance/channel/channel.schema";
+} from "@erp/shared/item/issuance/channel/channel.schema";
 import { INVENTORY_FG_ISSUANCE_CHANNEL_KEY } from "./channel.queries";
 
-const ROUTE_ID = "/(application)/inventory/issuance/channels/";
-const ROUTE_PATH = "/inventory/issuance/channels/";
+const ROUTE_ID = "/(application)/item/issuance/channels/";
+const ROUTE_PATH = "/item/issuance/channels/";
 
 export function useIssuanceChannelList(params: QueryIssuanceChannelDTO = {}) {
     return useQuery(channelQueries.list(params));

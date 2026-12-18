@@ -11,7 +11,7 @@ import type { ApiClientError } from "@/lib/api";
 import type { RefreshSession } from "@/features/auth/auth.refresh-lock";
 import { useRmIssuanceDisabled } from "@/features/auth/use.rm-issuance-disabled";
 import { rmIssuanceQueries, RM_ISSUANCE_QUERY_ROOT } from "./issuance.queries";
-import { channelQueries } from "../channel/channel.queries";
+import { channelQueries } from "@/features/item/issuance/channel/channel.queries";
 import * as issuanceService from "./issuance.service";
 import type {
     QueryRMIssuanceDTO,

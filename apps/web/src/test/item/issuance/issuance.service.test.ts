@@ -163,7 +163,7 @@ describe("issuanceService channel lookup", () => {
         await issuanceService.channels({ is_active: true, page: 2, take: 100 });
 
         expect(apiFetchMock.mock.calls).toEqual([
-            ["/inventory/issuance/channels", { searchParams: { is_active: true, page: 2, take: 100 } }],
+            ["/item/issuance/channels", { searchParams: { is_active: true, page: 2, take: 100 } }],
         ]);
     });
 });

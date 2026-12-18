@@ -558,6 +558,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             requiresRmIssuance: true,
           },
           {
+            title: "Channel",
+            url: "/item/issuance/channels",
+            icon: RadioTower as LucideIcon,
+            perm: PERMISSIONS.inventory.issuanceChannelManage,
+          },
+          {
             title: "Finished Good (Lama)",
             keywords: ["barang jadi", "finished goods", "fg"],
             url: "/inventory/issuance/fg",
@@ -571,12 +577,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: Recycle,
             perm: PERMISSIONS.inventory.rmIssuanceRead,
             requiresRmIssuance: true,
-          },
-          {
-            title: "Channel",
-            url: "/inventory/issuance/channels",
-            icon: RadioTower as LucideIcon,
-            perm: PERMISSIONS.inventory.issuanceChannelManage,
           },
         ],
       },

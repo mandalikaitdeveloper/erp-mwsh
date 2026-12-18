@@ -1,7 +1,7 @@
 import { nextListPage } from "@erp/shared/lib/boundary";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import * as channelService from "./channel.service";
-import type { QueryIssuanceChannelDTO } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import type { QueryIssuanceChannelDTO } from "@erp/shared/item/issuance/channel/channel.schema";
 
 export const INVENTORY_FG_ISSUANCE_CHANNEL_KEY = "inventory.fg.issuance.channel";
 

@@ -15,7 +15,6 @@ import * as rmIssuanceService from "@/features/inventory/issuance/rm/issuance.se
 import { rmIssuanceQueries } from "@/features/inventory/issuance/rm/issuance.queries";
 import {
   guardFGIssuanceRoute,
-  guardIssuanceChannelsRoute,
   guardRMIssuanceImportRoute,
   guardRMIssuanceRekapRoute,
   guardRMIssuanceRoute,
@@ -28,7 +27,6 @@ import { Route as FGIssuanceRoute } from "@/app/(application)/inventory/issuance
 import { Route as RMIssuanceRoute } from "@/app/(application)/inventory/issuance/rm";
 import { Route as RMIssuanceRekapRoute } from "@/app/(application)/inventory/issuance/rm/rekap";
 import { Route as RMIssuanceImportRoute } from "@/app/(application)/inventory/issuance/rm/import";
-import { Route as IssuanceChannelsRoute } from "@/app/(application)/inventory/issuance/channels";
 
 function makeUser(permissions: PermissionKey[]): AuthUser {
   return {
@@ -89,7 +87,6 @@ describe("issuance route files keep their permission guard (FA01, AB10)", () => 
     ["rm", RMIssuanceRoute, PERMISSIONS.inventory.rmIssuanceRead],
     ["rm/rekap", RMIssuanceRekapRoute, PERMISSIONS.inventory.rmIssuanceRead],
     ["rm/import", RMIssuanceImportRoute, PERMISSIONS.inventory.rmIssuanceImport],
-    ["channels", IssuanceChannelsRoute, PERMISSIONS.inventory.issuanceChannelManage],
   ])("the %s route redirects a user without its key and passes a user with it", (_name, route, key) => {
     expect(() => runGuard(route, [])).toThrow();
     expect(() => runGuard(route, [key])).not.toThrow();
@@ -114,10 +111,6 @@ describe("issuance direct route guards", () => {
     expect(() => guardRMIssuanceRoute(storeWith([PERMISSIONS.inventory.rmIssuanceRead]))).not.toThrow();
   });
 
-  it("requires neutral channel manage on the Channel route", () => {
-    expect(() => guardIssuanceChannelsRoute(storeWith([PERMISSIONS.inventory.fgIssuanceRead]))).toThrow();
-    expect(() => guardIssuanceChannelsRoute(storeWith([PERMISSIONS.inventory.issuanceChannelManage]))).not.toThrow();
-  });
 });
 
 describe("RM issuance routes while FG Forecast is active (BR4, AC12)", () => {

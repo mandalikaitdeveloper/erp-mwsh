@@ -12,9 +12,10 @@ import {
     useIssuanceChannelTableState,
     useActionIssuanceChannel,
 } from "../use.channel";
+import { ISSUANCE_LIST_SEARCH } from "@/features/item/issuance/components/issuance-labels";
 import { ChannelColumns } from "./table/columns";
 import { ChannelFormDialog } from "./channel-form-dialog";
-import type { ResponseIssuanceChannelDTO } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import type { ResponseIssuanceChannelDTO } from "@erp/shared/item/issuance/channel/channel.schema";
 
 export function ChannelManager() {
     usePageTitle("Channel Pengeluaran FG");
@@ -57,12 +58,7 @@ export function ChannelManager() {
                         asChild
                         className="font-bold text-muted-foreground hover:bg-muted rounded-md"
                     >
-                        <Link
-                            to="/inventory/issuance/fg"
-                            search={{ page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" }}
-                        >
-                            Kembali
-                        </Link>
+                        <Link to="/item/issuance/fg" search={ISSUANCE_LIST_SEARCH}>Kembali</Link>
                     </Button>
                     <Button
                         size="sm"

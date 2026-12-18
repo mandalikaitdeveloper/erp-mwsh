@@ -47,7 +47,7 @@ const issuanceService = vi.hoisted(() => ({
 vi.mock("@/features/inventory/issuance/rm/issuance.service", () => issuanceService);
 
 const channelService = vi.hoisted(() => ({ list: vi.fn() }));
-vi.mock("@/features/inventory/issuance/channel/channel.service", () => channelService);
+vi.mock("@/features/item/issuance/channel/channel.service", () => channelService);
 
 import * as authService from "@/features/auth/auth.service";
 import { RMIssuanceList } from "@/features/inventory/issuance/rm/components";
