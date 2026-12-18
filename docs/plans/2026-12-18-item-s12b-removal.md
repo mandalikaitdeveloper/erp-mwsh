@@ -1,0 +1,141 @@
+# Plan: Item S12b — removal of the FG and RM code
+
+Date: 2026-12-18 · Branch: `feature/item-s12b-removal` (flow §2.0) · Tier: Full
+Modules: [item release](../modules/item/release/README.md) ([data](../modules/item/release/data.md) §5, §6; [flow](../modules/item/release/flow.md) §5), [ADR 0031](../architecture/0031-item-release-migration.md)
+
+## Change brief
+
+S12b removes every reader and writer of the legacy FG and RM tables from the API, the web app, `@erp/shared`, queues,
+scripts, seeds, and tests (README BR14), removes the legacy permission keys (BR15), converts the development seed to items
+(BR16), marks the pair docs as history (BR18), and removes the old-master terms (BR19). The legacy tables and their
+Prisma models stay, frozen; an arch test refuses new references (BR14). S12a scripts `apps/api/scripts/item-migration/`
+and `apps/api/scripts/item-gate/` stay exempt readers.
+
+Inventory (read-only agent on `ada7210c5`, 2026-12-18): about 118 API files (~11.6k lines), 43 shared files (~4.6k),
+189 web files (~18.6k), 190 legacy test files (~33k), 149 other test files and 14 fixtures that seed legacy rows, seeds
+and scripts. Decisions: Q23 (legacy document history keeps names, three allowlisted readers), Q24 (a pre-cutover receipt
+reversal is refused), Q25 (benchmark and repair scripts deleted), data.md §5 correction (`forecast_config_histories` and
+`purchase_approval_corrections` stay live). Kept on purpose: `MOVEMENT_ENTITY_TYPE` (item transfers and opnames use it),
+`finish_good_sizes`, `issuance_channels` with key `inventory:issuance-channel:manage`, the supplier sheet sync, the
+integration stock document id check against the old ledger (no reuse of a pre-cutover id), the old-row filters
+`item_id IS NOT NULL` (they go in S12d). Fixed on the way: the Forecast RM category filter loads legacy RM categories
+while the API filters by item category slugs (`apps/web/src/features/forecast/rm/components/rm-category-filter.tsx:6`,
+`apps/api/src/modules/application/forecast/rm/internal/rm-planning.scope.shared.ts:78-80`).
+
+Breaking (H06, Rollout note): every `/api/app/inventory/*` route and `/master/fg-category`, `/master/rm-category` go;
+the web menus "Daftar Produk", "Daftar RM", FG/RM stock, and FG/RM issuance go; the issuance channel page moves to
+`/item/issuance/channels`. Non-goals: S12c (gate), S12d (contract migration), dropping frozen tables, an item benchmark.
+
+## Per position
+
+Hand-off order: SA → ARC (contract) → BE / FE → ARC (records) → QA.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready 2026-12-17 (`3e89b3eeb`); Q23–Q25 recorded (`b8ef9b5ff`) | ARC (Mikael) |
+| ARC | Mikael | T4–T8, T26–T28 | Start bundle approved; contract SHA (T6, T7); final shared removal (T26); records | BE, FE (Mikael); after T27: QA |
+| BE | Mikael | T9–T19 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged | ARC (Mikael) |
+| FE | Mikael | T20–T25 | `fe` tasks in the ledger, web gate green, security self-review, track merged | ARC (Mikael) |
+| QA | Mikael | T29–T32 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/item/release/README.md` | `feature-discovery` | – | Ready 2026-12-17; Q23–Q25 in Clarifications | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Next ARC | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist, plan-checks greps (N1) | T3 |
+| T5 | docs | ARC | hand-off | `docs/plans/2026-12-18-item-s12b-removal.md`, `docs/prd/README.md` | none (hand-off) | – | Approval commit `docs(plan): item S12b approved` | T4 |
+| T6 | contract | ARC | shared contract | `packages/shared/src/warehouse/stock/` (stock-condition and document-attachment schemas), `packages/shared/src/item/issuance/channel/`, `packages/shared/src/forecast/rm/` (`DEFAULT_RM_Z_VALUE`), the item issuance quantity schema, the prodev FG code field, the integration catalog FG fields; old paths become re-exports; shared importers re-pointed (N2) | `backend-module`, `frontend-api-client` | H01, H06 | `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`; no behavior change | T5 |
+| T7 | contract | ARC | migration | `apps/api/prisma/migrations/<ts>_remove_legacy_permission_keys/migration.sql` (data only, hand-made folder), `apps/api/src/test/migration/remove-legacy-permission-keys.migration.test.ts` | `backend-database`, `backend-auth` | S01, D13 | Test fails first: AC25, AC26, AB4 (every ADR 0031 Key map legacy key removed except `inventory:issuance-channel:manage`; no key added; a pre-check lists roles that would lose access without their item key); `bun run --cwd apps/api test:migration` on the track test DB | T5 |
+| T8 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded (T6 + T7); next BE and FE | T6, T7 |
+| T9 | be | BE | issuance channel | `apps/api/src/modules/application/inventory/issuance/channel/` → `apps/api/src/modules/application/item/issuance/channel/`, mount in `item/issuance/issuance.route.ts`; drop the `inventory:fg/rm-issuance:read` read keys; test moved | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01 | Moved route tests pass at the new path (401, 403, 200); old path gone; `typecheck:heap` | T8 |
+| T10 | be | BE | forecast, prodev | dead legacy readers of N3 (forecast stock, safety scope, recipe BOM, RM BOM, RM issuance, RM usage, buffer legacy, sign-off gate lock), `rm-write-eligibility` and `rm-planning.legacy` old-row paths | `backend-dev-flow`, `backend-testing` | D09 | Forecast, RM, prodev, discontinue test folders green; a Work Order or sign-off ref with an old `rm_id` gets a clear refusal or no unit (test); `typecheck:heap` | T8 |
+| T11 | be | BE | warehouse | `apps/api/src/lib/stock-ledger.ts` → `apps/api/src/lib/stock-lock.ts` (locks, frozen check, request hash) and its 8 re-pointed importers; delete LEGACY posting paths (transfer send, opname decision, opname count SQL), the transfer carry job (worker, queue), the legacy reads of the Warehouse role guard; keep the Q23 history readers | `backend-database`, `backend-jobs`, `backend-testing` | D09, D14, J01 | Warehouse, transfer, stock-opname, stock folders green; Q23: a legacy opname detail still shows names (test); `typecheck:heap` | T8 |
+| T12 | be | BE | purchase, integration | `purchase/po/po.service.ts` (rm locks and supplier reads → item only), `purchase/po/receipt/receipt.service.ts` (Q24 refusal of a pre-cutover reversal), integration stock document id check kept (allowlist) | `backend-endpoint`, `backend-testing` | D12, D14, S11 | Test fails first: Q24 reversal of a receipt with a legacy movement → 409 with the message; PO paths item-only; purchase and integration folders green; `typecheck:heap` | T8 |
+| T13 | be | BE | delete API legacy | `apps/api/src/modules/application/inventory/` (minus the moved channel), `master/fg-category/`, `master/rm-category/`, mounts, `queues/fg-sheet.queue.ts`, FG/RM queues in `config/queue.ts`, `worker.ts`, `config/env.ts`, `.env.example`, `STOCK_ATTACHMENT_PURGE`, fg/rm part of sheet-failure cleanup (bootstrap removes stale repeatable jobs), `lib/fg-slug.ts`, FG/RM functions of `lib/get-or-create.ts`, `src/test/inventory/`, `test/lib/fg-slug.test.ts` | `backend-dev-flow`, `backend-jobs` | A08, J01 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; the API suite minus the tests T14–T16 convert | T9–T12 |
+| T14 | be | BE | seed, scripts | `apps/api/prisma/seed.ts`, `prisma/seed-data/forecast-groups.ts`, legacy JSON files (deleted after the item seed reads the same data), `prisma/seed-data/extract-production.ts`, delete `scripts/backfill-paired-rm.ts`, `scripts/repair-forecast-percentage-data.ts`, `scripts/benchmark/` and their tests and `package.json` lines | `backend-database`, `backend-testing` | – | AC27: seed on an empty database fills items, item stock, item issuance, recipes, item suppliers; `finish_goods` empty (test or seed check); seed tests green | T13 |
+| T15 | be | BE | tests: forecast, prodev | fixtures and tests of N4 group A (forecast 31, prodev 8, production recipe, integration forecast group) | `backend-testing` | T06 | Folders green; no test seeds a legacy table except the exempt ones | T13 |
+| T16 | be | BE | tests: warehouse, purchase, other | fixtures and tests of N4 group B (warehouse 22, purchase 19, qc, reports, outlet, suppliers, master, lib, golden, lists) | `backend-testing` | T06 | Folders green | T13 |
+| T17 | be | BE | arch test | `apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts`; retire `forecast-item-readers.arch.test.ts` and `rm-item-readers.arch.test.ts` legacy hosts | `backend-testing` | – | AC24: a source file that references a frozen delegate or table fails with its path; allowlist exactly N5; `bun run --cwd apps/api gate` | T14–T16 |
+| T18 | be | BE | self-review | – | `backend-security-review` | – | Full API suite green; `typecheck:heap`; security evidence `docs/reviews/2026-12-18-item-s12b-be-security.md`; ledger row `self-review BE` | T17 |
+| T19 | be | BE | hand-off | – | none (hand-off) | – | Track merged; CODE track review `APPROVED`; next ARC | T18 |
+| T20 | fe | FE | issuance channel | `apps/web/src/features/inventory/issuance/channel/` and its shell and guard → `apps/web/src/features/item/issuance/channel/`; route `apps/web/src/app/(application)/item/issuance/channels/`; sidebar entry; tests | `frontend-route`, `frontend-api-client`, `frontend-testing` | F001 | Route test at the new path; `bun run --cwd apps/web test:logic src/test/item` | T8, T9 |
+| T21 | fe | FE | rewire | dashboard, forecast settings, qc incoming and issue, warehouse stock-opname and transfer hooks (N6); RM category filter on item categories (bug); drop `isPairUnitLocked` | `frontend-api-client`, `frontend-testing` | – | Test fails first for the RM category filter (item category slugs sent); touched folders green | T8 |
+| T22 | fe | FE | delete web legacy | `apps/web/src/features/inventory/`, `features/master/fg-category/`, `features/master/rm-category/`, `app/(application)/inventory/`, sidebar entries, permission scopes, `use.permission.ts` legacy keys, `src/test/inventory/`, `test/layout/sidebar.permissions.test.ts` cases; regenerate `routeTree.gen.ts` | `frontend-dev-flow`, `frontend-route` | F001 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run --cwd apps/web build` | T20, T21 |
+| T23 | fe | FE | UI check | – | `frontend-testing` | – | visual: sidebar without legacy menus; `/item/issuance/channels` works for a role with the channel key; `/inventory/fg` gives the not-found page | T22 |
+| T24 | fe | FE | self-review | – | `frontend-security-review` | – | Web gate green; security evidence `docs/reviews/2026-12-18-item-s12b-fe-security.md`; ledger row `self-review FE` | T23 |
+| T25 | fe | FE | hand-off | – | none (hand-off) | – | Track merged; CODE track review `APPROVED`; next ARC | T24 |
+| T26 | contract | ARC | shared removal | delete `packages/shared/src/inventory/`, `master/fg-category/`, `master/rm-category/`, the re-exports of T6, legacy keys in `rbac/permissions.ts` (keep `inventory:issuance-channel:manage`), `permission-levels.ts`, `permission-dependencies.ts`, `purchase-capabilities.ts` | `backend-auth`, `frontend-auth` | S01, H06 | `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`; `bun scripts/check-parity.ts --strict` | T19, T25 |
+| T27 | docs | ARC | docs | BR18 pair docs history (`docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, `docs/testing/fg-paired-rm-fe-uit.md`), BR19 `docs/product-context.md` and module docs (old-master terms), `docs/modules/inventory/` marked history, Rollout note (H06), `docs/modules/item/release/` statuses, `slices-todo.md`, `docs/prd/README.md` row `qa` | `module-documentation` | – | AC32, AC33 checks pass (`rg -i -e "daftar produk" -e "barcode rm" -e "paired rm" docs/product-context.md` hits only inside history notes, with a positive control); links resolve | T26 |
+| T28 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T27 |
+| T29 | qa | QA | black box | `docs/qa/2026-12-18-item-s12b.md` → Black box | `frontend-testing`, `backend-testing` | – | AC24–AC27, AC32, AC33, AB4; Q23 history names; Q24 refusal; old routes 404; channel page by role; sidebar per role; dev seed result | T28 |
+| T30 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR14–BR16, BR18, BR19; security evidence PASS; CODE branch review `APPROVED` | T28 |
+| T31 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review `APPROVED` | T29, T30 |
+| T32 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish` (push + draft PR to `staging`); end stop | T31 |
+
+Notes:
+- N1: The removal map (agent, 2026-12-18) is saved at `/tmp/item-s12b/removal-map.md`; every task quotes its section.
+  `references/plan-checks.md` greps: permission keys (T7, T26 own `permission-levels.ts` and `permission-dependencies.ts`;
+  T22 owns `permission-scopes.ts`), shared removals after both tracks merge (L246: T26), parity allowlist untouched.
+- N2: T6 keeps every old import path working through re-exports, so tracks build while they delete. T26 removes them.
+- N3: Dead forecast and prodev readers (no outside caller on `ada7210c5`): `forecast/internal/forecast.stock.shared.ts`
+  legacy loaders, `forecast.safety-scope.shared.ts:42-130`, `forecast/recipe/recipe-bom.shared.ts:94-264` (keep
+  `resolveModelSafety`, `BomPeriod`, `FcSafetyRow`), `rm/internal/rm-forecast.bom.shared.ts`, `rm-forecast.issuance.shared.ts`,
+  `rm-usage.shared.ts`, `rm-planning.buffer.legacy.shared.ts`, `sign-off/recommendation-gate.shared.ts:93-104`.
+- N4: Test files outside `src/test/inventory/` that seed or read legacy rows: 149 (group A forecast, prodev, production,
+  integration; group B warehouse, purchase, qc, reports, outlet, suppliers, master, lib, golden, lists). Migration tests
+  and `src/test/scripts/item-*` stay as they are (exempt).
+- N5: Frozen-table arch allowlist: `apps/api/prisma/`, `apps/api/scripts/item-migration/`, `apps/api/scripts/item-gate/`,
+  `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/`, `apps/api/src/test/scripts/item-*`, the three Q23 history
+  readers, `integration/stock-document/stock-document.service.ts` (id check). The test bans the delegates of the frozen
+  tables (data.md §5) and the relation `anchor_rm` of `purchase_approval_corrections`.
+- N6: Web item-world files that import legacy features: `features/dashboard/components/dashboard-page.tsx`,
+  `forecast/rm/components/rm-category-filter.tsx`, `forecast/settings/use.settings.ts`, `qc/incoming/use.incoming.ts`,
+  `qc/issue/use.issue.ts`, `warehouse/stock-opname/use.stock-opname.ts`, `warehouse/transfer/use.transfer.ts`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | `PENDING` (ARC executor) | `feature/item-s12b-removal` | `packages/shared/src/`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/remove-legacy-permission-keys.migration.test.ts` | `apps/api/src/modules/`, `apps/web/` |
+| be | `PENDING` (BE executor) | `feature/item-s12b-removal-be` | `apps/api/src/`, `apps/api/prisma/seed.ts`, `apps/api/prisma/seed-data/`, `apps/api/scripts/` (not `item-migration/`, `item-gate/`), `apps/api/package.json`, `apps/api/.env.example`, `docs/reviews/2026-12-18-item-s12b-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/` |
+| fe | `PENDING` (FE executor) | `feature/item-s12b-removal-fe` | `apps/web/`, `docs/reviews/2026-12-18-item-s12b-fe-security.md` | `apps/api/`, `packages/` |
+| docs | ARC (orchestrator) | `feature/item-s12b-removal` | `docs/modules/`, `docs/product-context.md`, `docs/testing/fg-paired-rm-fe-uit.md`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
+| qa | QA (Mikael) | `feature/item-s12b-removal` | `docs/qa/2026-12-18-item-s12b.md`, its review records, the ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, `codex exec -s read-only`, parallel slices
+- Main executor (contract): `PENDING`
+- Parallel executors: `be = PENDING; fe = PENDING`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = PENDING; be run shape = PENDING; fe run shape = PENDING; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
+- Code reviewer: `codex:gpt-6-luna`, effort high, slices of at most 10 files, chunks of at most 140 lines; a pure deletion is reviewed as a file list plus the grep evidence, not line by line
+- Review cap: 5 (Full)
+- Finish: push + draft PR to `staging` + CI check
+- GitHub tracking: yes
+- Team mode: team
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
+- QA report: `docs/qa/2026-12-18-item-s12b.md` (black box AC24–AC27, AC32, AC33, AB4, Q23, Q24; white box BR14–BR16, BR18, BR19)
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (planned: be `flamboyan_s12b` / `flamboyan_s12b_test`; contract test DB `flamboyan_s12b_contract_test`; Redis 6382 indexes 4, 5)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `3e89b3eeb`, `b8ef9b5ff` | S12 SA hand-off note; Q23–Q25 | pass | README → SA hand-off note, Clarifications |
+| self-review ARC | T4 | claude:claude-opus-5-5 | plan commit | plan checklist; plan-checks greps | pass | BR14–BR16, BR18, BR19, AC24–AC27, AC32, AC33, AB4, Q23, Q24 map to T7, T12–T17, T27, T29, T30 |
