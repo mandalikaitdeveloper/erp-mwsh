@@ -130,3 +130,4 @@ must not change `apps/api/scripts/item-gate/` or `apps/api/scripts/item-migratio
 | self-review ARC | T4 | claude:claude-opus-5-5 | plan commit | plan checklist; GAP groups of `docs/qa/2026-12-17-item-s12a.md` map to T6 | pass | every BR20, BR21 clause maps to T6, T8, T9, T14, T15 |
 | review-PLAN | r1 | codex:gpt-6-luna high | `e7adc1bd4` | 1 slice | REVISE, 3 medium (all accepted) | `docs/reviews/2026-12-18-item-s12c1-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna high | `2751d50dc` | delta | REVISE, 1 medium (order of slice doc rows) → fixed | `docs/reviews/2026-12-18-item-s12c1-plan-r2.md` |
+| review-PLAN | r3 | codex:gpt-6-luna high | `88f2117c6` | delta | APPROVED, 0 open | `docs/reviews/2026-12-18-item-s12c1-plan-r3.md` |
