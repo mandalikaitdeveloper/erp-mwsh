@@ -5,8 +5,6 @@ import * as fragrance from "../../modules/application/suppliers/fragrance/fragra
 const PREFIX = "wave-a-svc-";
 async function cleanup() {
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-  await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);

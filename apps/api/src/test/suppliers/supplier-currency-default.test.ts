@@ -1,12 +1,13 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import prisma from "../../config/prisma.js";
+import { cleanupSupplierRmItems, createSupplierRmItem } from "./supplier-item.fixture.js";
 import * as supplierService from "../../modules/application/suppliers/supplier.service.js";
 import { bulkUpsertSuppliers, type BulkSupplierRow } from "../../modules/application/suppliers/import/bulk/bulk.upsert.js";
 
 const PREFIX = "SCD-";
 
 async function cleanup() {
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: PREFIX } } });
+    await cleanupSupplierRmItems(PREFIX);
     await prisma.supplier.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
@@ -17,12 +18,12 @@ async function idrSupplierWithIdrLink() {
     const supplier = await prisma.supplier.create({
         data: { code: "SCD-SUP", slug: "scd-sup", name: `${PREFIX}Supplier`, country: "ID", source: "LOCAL", currency: "IDR" },
     });
-    const rm = await prisma.rawMaterial.create({ data: { slug: "scd-rm", name: `${PREFIX}RM` } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 185000, currency: "IDR" } });
+    const item = await createSupplierRmItem(`${PREFIX}RM`);
+    await prisma.itemSupplier.create({ data: { supplier_id: supplier.id, item_id: item.id, unit_price: 185000, currency: "IDR", is_preferred: true } });
     return supplier;
 }
 
-const linkOf = (supplierId: number) => prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId } });
+const linkOf = (supplierId: number) => prisma.itemSupplier.findFirstOrThrow({ where: { supplier_id: supplierId } });
 
 describe("BR4: a supplier currency change changes no link", () => {
     test("AC5, AB3: the supplier form sets USD and the IDR link keeps its currency and price", async () => {

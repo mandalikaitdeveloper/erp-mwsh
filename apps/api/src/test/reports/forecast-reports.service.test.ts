@@ -16,7 +16,7 @@ const period = { start_month: 1, start_year: 2026, horizon: 4 };
 const fixture = itemForecastFixture({ prefix: PREFIX });
 let warehouseId: string | undefined;
 
-// An FG item (S8): the old tests wrote a finish_goods row.
+// An FG item (S8): the old tests wrote a legacy FG row.
 async function createFgItem(sku: string, options: { name?: string; isOthers?: boolean } = {}) {
     const base = await fixture.createFgItem({ suffix: sku, sku, isOthers: options.isOthers, withParam: false });
     return prisma.item.update({ where: { id: base.id }, data: { name: options.name ?? sku } });
@@ -37,15 +37,8 @@ async function cleanup() {
     await rmFixture.cleanup();
     await fixture.cleanup();
     await prisma.itemCategory.deleteMany({ where: { slug: PREFIX } });
-    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { slug: { startsWith: PREFIX } } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
     await prisma.forecast.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: "report-c@test.local" } });
     await prisma.forecastGroup.deleteMany({ where: { name: { startsWith: PREFIX } } });

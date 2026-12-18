@@ -55,10 +55,9 @@ beforeAll(async () => {
         fg("FG-2", "FG Dua", { status: "DISCONTINUE", category_id: otherCategory.id }),
         fg("FG-3", "FG Tiga", { is_others: true, deleted_at: new Date() }),
         fg("FG-4", "FG Empat", { status: "NEW_LAUNCHING", is_others: true, category_id: otherCategory.id }),
-        // An RM item and a legacy finish_goods row never match a sales code (BR4).
+        // An RM item never matches a sales code (BR4). The code `FG-LEGACY` of an old FG has no item and no row.
         { sku: `${prefix}RM-1`, type: "RM" as const, name: "RM Satu", category_id: itemCategory.id, unit_id: itemUnit.id, updated_by: prefix },
     ] });
-    await prisma.finishGood.create({ data: { code: `${prefix}FG-LEGACY`, slug: "oss-fg-legacy", name: "FG Legacy" } });
     const item = await prisma.item.findUniqueOrThrow({ where: { sku: `${prefix}FG-1` } });
     await prisma.finishGoodForecastParam.create({ data: { item_id: item.id, item_type: "FG" } });
 });
@@ -74,7 +73,6 @@ afterAll(async () => {
     await prisma.itemCategory.deleteMany({ where: { slug: itemRefSlug } });
     await prisma.unit.deleteMany({ where: { slug: itemRefSlug } });
     await prisma.finishGoodSize.deleteMany({ where: { size: ITEM_SIZE } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
     await prisma.itemCategory.deleteMany({ where: { slug: otherCategorySlug } });
     await rm(root, { recursive: true, force: true });
 });
@@ -144,7 +142,7 @@ test("unknown and soft-deleted FG codes are excluded and counted", async () => {
     }
 });
 
-test("AC6: an RM item SKU and a finish_goods row without an item are excluded and counted", async () => {
+test("AC6: an RM item SKU and a code without an item are excluded and counted", async () => {
     const extra = [...novRows,
         { outlet_code: `${prefix}A`, product_code: `${prefix}RM-1`, date: "2026-11-06", quantity: 1 },
         { outlet_code: `${prefix}A`, product_code: `${prefix}FG-LEGACY`, date: "2026-11-06", quantity: 1 },

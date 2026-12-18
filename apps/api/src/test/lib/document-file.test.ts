@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
     DOCUMENT_ATTACHMENT_MAX_BYTES,
     DOCUMENT_ATTACHMENT_MIME_TYPES,
-} from "@erp/shared/inventory/document-attachment/document-attachment.schema";
+} from "@erp/shared/warehouse/stock/document-attachment.schema";
 import { assertDocumentFile, detectDocumentFile, DOCUMENT_FILE_MAX_BYTES } from "../../lib/document-file.js";
 
 const bytes = (...values: number[]) => Buffer.from(values);

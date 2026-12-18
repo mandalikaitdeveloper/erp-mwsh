@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
+import { legacyFg, legacyFgIssuance } from "../../../fixtures/legacy-rows.js";
+import { cleanupChannelItems, createChannelItem } from "./channel-item.fixture.js";
 import * as channelService from "../../../../modules/application/item/issuance/channel/channel.service.js";
 
 const ACTOR = "channel.service@test.local";
 
 async function cleanup() {
-    await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: "svc-ch-" } } } });
-    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "svc-ch-" } } } });
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: "svc-ch-" } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "svc-ch-" } } });
+    await legacyFgIssuance.deleteMany({ where: { fg: { slug: { startsWith: "svc-ch-" } } } });
+    await legacyFg.deleteMany({ where: { slug: { startsWith: "svc-ch-" } } });
+    await cleanupChannelItems("SVC-CH-");
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "SVC_CH_" } } });
 }
 
@@ -81,29 +82,36 @@ describe("channel.service", () => {
             .rejects.toMatchObject({ statusCode: 404 });
     });
 
-    test("delete with issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
+    test("delete with FG item issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
         const channel = await channelService.create({ code: "SVC_CH_HAS_ISS", name: "Has Issuance" }, ACTOR);
-        const fg = await prisma.finishGood.create({
-            data: { code: "SVC-CH-FG", slug: "svc-ch-fg", name: "SVC CH FG", updated_by: ACTOR },
-        });
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },
+        const fg = await createChannelItem("SVC-CH-FG", "FG");
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: fg.type, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },
         });
         await expect(channelService.deleteChannel(channel.id))
             .rejects.toMatchObject({ statusCode: 409, code: "CHANNEL_HAS_ISSUANCES" });
     });
 
-    test("delete with RM issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
+    test("delete with RM item issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
         const channel = await channelService.create({ code: "SVC_CH_HAS_RM_ISS", name: "Has RM Issuance" }, ACTOR);
-        const rm = await prisma.rawMaterial.create({
-            data: { barcode: "SVC-CH-RM", slug: "svc-ch-rm", name: "SVC CH RM", is_others: true, updated_by: ACTOR },
-        });
-        await prisma.rMIssuance.create({
-            data: { rm_id: rm.id, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },
+        const rm = await createChannelItem("SVC-CH-RM", "RM");
+        await prisma.itemIssuance.create({
+            data: { item_id: rm.id, item_type: rm.type, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },
         });
         await expect(channelService.deleteChannel(channel.id))
             .rejects.toMatchObject({ statusCode: 409, code: "CHANNEL_HAS_ISSUANCES" });
-        await prisma.rMIssuance.deleteMany({ where: { rm_id: rm.id } });
-        await prisma.rawMaterial.delete({ where: { id: rm.id } });
+    });
+
+    // FK-GUARD (legacy-rows.ts): the Restrict FK of the frozen legacy FG issuance table keeps its channel. It may outlive S12d.
+    test("delete with a frozen legacy FG issuance → 409 CHANNEL_HAS_ISSUANCES", async () => {
+        const channel = await channelService.create({ code: "SVC_CH_HAS_OLD_ISS", name: "Has Old Issuance" }, ACTOR);
+        const fg = await legacyFg.create({
+            data: { code: "SVC-CH-OLD-FG", slug: "svc-ch-old-fg", name: "SVC CH OLD FG", updated_by: ACTOR },
+        });
+        await legacyFgIssuance.create({
+            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },
+        });
+        await expect(channelService.deleteChannel(channel.id))
+            .rejects.toMatchObject({ statusCode: 409, code: "CHANNEL_HAS_ISSUANCES" });
     });
 });

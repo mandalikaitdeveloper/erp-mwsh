@@ -6,7 +6,7 @@ import { encryptAccess } from "../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 
 // D05, BR29, AC45: a list accepts only the sort keys of its shared enum. A key outside the enum answers VALIDATION_ERROR
-// with the status that the list answered before (422; the four issuance lists answer 400; BR30 keeps every status code); a key of the enum answers 200. The services keep no local list of keys.
+// with 422 (the validator default; BR30 keeps every status code); a key of the enum answers 200. The services keep no local list of keys.
 const PREFIX = "SORTKEY-";
 let token = "";
 
@@ -29,15 +29,17 @@ const LISTS: Array<{ name: string; path: string; validKey: string; invalidStatus
     { name: "supplier fragrance", path: "/api/app/suppliers/fragrance", validKey: "country" },
     { name: "outlet", path: "/api/app/outlet", validKey: "type" },
     { name: "warehouse", path: "/api/app/warehouse", validKey: "name" },
-    { name: "FG", path: "/api/app/inventory/fg", validKey: "code" },
-    { name: "FG stock", path: "/api/app/inventory/fg/stock", validKey: "code" },
-    { name: "FG stock summary", path: "/api/app/inventory/fg/stock/summary", validKey: "name" },
-    { name: "RM stock", path: "/api/app/inventory/rm/stock", validKey: "barcode" },
-    { name: "RM stock summary", path: "/api/app/inventory/rm/stock/summary", validKey: "name" },
-    { name: "FG issuance", path: "/api/app/inventory/issuance/fg", validKey: "fg_code", invalidStatus: 400 },
-    { name: "FG issuance rekap", path: "/api/app/inventory/issuance/fg/rekap", validKey: "fg_name", invalidStatus: 400, base: "year=2026&month=10" },
-    { name: "RM issuance", path: "/api/app/inventory/issuance/rm", validKey: "rm_barcode", invalidStatus: 400 },
-    { name: "RM issuance rekap", path: "/api/app/inventory/issuance/rm/rekap", validKey: "rm_name", invalidStatus: 400, base: "year=2026&month=10" },
+    // The legacy inventory lists are gone (S12b). The item lists carry the same rule with the item sort keys of `@erp/shared`.
+    { name: "FG item", path: "/api/app/item/fg", validKey: "sku" },
+    { name: "RM item", path: "/api/app/item/rm", validKey: "sku" },
+    { name: "FG item stock", path: "/api/app/warehouse/stock/fg", validKey: "sku" },
+    { name: "FG item stock summary", path: "/api/app/warehouse/stock/fg/summary", validKey: "sku" },
+    { name: "RM item stock", path: "/api/app/warehouse/stock/rm", validKey: "sku" },
+    { name: "RM item stock summary", path: "/api/app/warehouse/stock/rm/summary", validKey: "sku" },
+    { name: "FG item issuance", path: "/api/app/item/issuance/fg", validKey: "sku" },
+    { name: "FG item issuance rekap", path: "/api/app/item/issuance/fg/rekap", validKey: "sku", base: "year=2026&month=10" },
+    { name: "RM item issuance", path: "/api/app/item/issuance/rm", validKey: "sku" },
+    { name: "RM item issuance rekap", path: "/api/app/item/issuance/rm/rekap", validKey: "sku", base: "year=2026&month=10" },
 ];
 
 describe("list sort keys come from the shared enum (D05, AC45)", () => {
