@@ -183,3 +183,5 @@ Notes:
 | task | T26 fix r1 | claude:sonnet (Orca) | `207377954` | shared gate 2996; web gate 6239; test:ui 5321; security script test 33 | 0 | all r1 findings fixed; heredoc append against the Edit rule noted |
 | review-CODE contract | r2 | agy:gemini high | `207377954` | delta | APPROVED | `docs/reviews/2026-12-18-item-s12b-code-contract-r2.md` |
 | hand-off | T28 | orchestrator | – | – | – | records (T27) and contract (T26) done; next QA |
+| task | T29, T30 | claude:sonnet (Orca) | `25c178c6d` → `793c697d7` | API black box BB1–BB12; docs checks; arch and migration tests | 0 | BB1–BB12 PASS; WB1–WB9 PASS; Q1 low (forecast README row) fixed `a253ca504` |
+| task | T23 (browser) | claude:haiku subagent (Orca browser, split pane) | `a253ca504` | BB13–BB15 live on ports 3201/3202, dev DB `flamboyan_s12b_contract` | 0 | 10/10 PASS; orchestrator checked screenshots; servers were killed by the dispatch release once and restarted with nohup; servers stopped after the run |
