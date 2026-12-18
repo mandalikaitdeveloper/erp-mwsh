@@ -1,6 +1,6 @@
 # Item S12 — data
 
-Status: S12a implemented (QA pending; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12b–S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented (QA PASS; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12c-1 implemented ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): §2 gained the anchor conversion stage (Q27, Q30) and §8 the rules of the gate. S12b–S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 S12 adds no table and no endpoint. It moves rows from the legacy tables to the item tables (S12a), freezes the legacy
 tables (S12b), and drops the old keys (S12d).
@@ -57,6 +57,7 @@ the item module. Category rows that no FG or RM uses are copied too, so a later 
 | `fg_issuances`, `rm_issuances` | `item_issuances` | `(item_id, channel_id, year, month)` | `qty`, `locked_at`, `locked_by`, `created_by`, `updated_by` copied. A collision on the target key (an FG and its paired RM in one channel and month) is a blocker that the user fixes in the old system (BR3, Q20); the mapping file has no row kind for it |
 | 24 ADR 0029 tables | same table | `item_id`, `item_type` | One `UPDATE … SET item_id, item_type, <old key> = NULL` per table from the temporary map (BR11, Q22; CHECK `*_owner_check` allows one owner per row). The report JSON keeps the map of each old FG or RM id to its item id. A collision on a mirror unique key is a blocker (BR3) |
 | `purchase_order_items` (extra columns) | same table | `unit_id`, `item_unit_ratio_n`, `item_unit_ratio_d` | CHECK `purchase_order_items_item_unit_check` needs them on an item line. Old lines hold quantities in the RM unit, so `unit_id` = the item unit and the ratio is 1/1 (S12a T8; a paired RM has the unit of its FG) |
+| `rm_anchor_groups`, `rm_anchor_group_items` (frozen anchor groups of Kertas Absorb, "KA") | `unit_conversions` of the KA item, and the unit of each KT recipe line | one conversion per anchor group | Stage `anchor-conversion` (S12c-1 T8b, T8d; Q27, Q30). Base unit = the KA item unit. Level 1 = the sheet (`stock_per_anchor_unit`). One piece unit per distinct member unit and `yield_per_anchor_unit` (1 sheet = yield pieces). The KT recipe line of each member (`production_recipe_lines`) gets the piece unit and quantity 1, so the KA need of a KT item equals the need of `main` (KA-0.4MM 2027-01: 161.23 on both sides in dev). A KA without an anchor group gets no conversion. A member without a unit is a dry-run blocker. The dry run lists the planned conversions |
 | `stock_opname_items`, `stock_transfer_items` (LEGACY domain) | – | – | Not touched (Q21): CHECK `*_identity_check` allows `item_id` only on `stock_domain` ITEM. The lines stay frozen history with their old keys |
 
 The 24 tables of ADR 0029 are listed in [README → Codebase findings](README.md#schema-apps-apiprismaschemaprisma-migrations).
@@ -177,4 +178,17 @@ The legacy tables themselves stay (section 5). `@erp/shared` and the readers dro
 | ID7 | FG Forecast of a paired FG | Allocates the gross forecast against the FG stock only | Allocates against the FG item stock, which holds the paired RM stock too (D4); for example GS15-P final 156 on `main`, 0 on items with 3,320 in stock | User 2026-12-18 (S12c-1 T7, X2) |
 | ID6 | Recipe of a paired FG | Holds its paired RM × 1 | The self line is dropped; the BOM of a paired FG no longer asks for the paired RM; the FG item is planned through "Rencanakan Pembelian" | User Q19, Q17 |
 
-The gate tool also reads the intended differences of every earlier slice from its module docs (BR20).
+The gate tool also reads the intended differences of every earlier slice from its module docs (BR20). Since S12c-1 it loads
+`apps/api/scripts/item-gate/intended-slices.json` for them: one entry per ID row of every slice doc, a value relation (plan note
+N2) or `no_gap` with a reason. A test reads the ID tables of the slice docs and of this section, so an ID row added here
+needs an entry in that file. The classes, the decisions, and the run history are in [gap-analysis.md](gap-analysis.md).
+
+Rules of this section that the gate applies (the report names them `item/release#ID7-*`):
+
+| Rule | Effect removed | Decision |
+|---|---|---|
+| `ID7-X2` | FG Forecast of a paired FG allocates against the stock that holds the paired RM stock | Q26 |
+| `ID7-X4` | A component of paired FGs follows that allocation | Q26 |
+| `ID7-X2-ANCHOR-NEED`, `ID7-X2-ANCHOR-RECOMMENDATION` | KA need and recommendation from the stock and open PO of the KT members | Q26, Q31 |
+
+The corrected KT lines of Q30 are intended under `forecast/rm-items` ID6 (rule `ID6-Z1`). The report lists each one with both values ("Corrected lines (Q30)").

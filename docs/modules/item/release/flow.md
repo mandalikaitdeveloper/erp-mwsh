@@ -1,6 +1,6 @@
 # Item S12 — flows
 
-Status: S12a implemented (QA pending; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12b–S12d designed. Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented (QA PASS; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12c-1 implemented ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): gate rules for the earlier slices, [gap analysis](gap-analysis.md), and the [runbook](runbook.md). S12b–S12d designed. Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 ## 1. Release timeline
 
@@ -77,13 +77,14 @@ Rollout notes for the user (ASSUMPTION A4); the design does not choose the mecha
 3. Deploy the `staging` build; `prisma migrate deploy` applies every pending migration.
 4. Run the script as a dry run, then with `--apply` and the mapping file of the rehearsal.
 5. Start the API and the worker. Reload the web app.
-6. Run one FG Forecast run and one RM forecast run; check the screens.
-7. The Rollout notes of the earlier slices apply too (brief → Rollout notes): S8, S7e/f/g, S3b-2, S4, S9, S10, S11.
+6. Run one FG Forecast run; check the screens. When FG Forecast is not active, run one RM forecast run too. When it is active, the RM run answers 409 `RM_RUN_FG_FORECAST_ACTIVE` (rm-items BR22), which is expected.
+7. The Rollout notes of the earlier slices apply too (brief → Rollout notes): S8, S7e/f/g, S3b-2, S4, S9, S10, S11. [runbook.md](runbook.md) §7 holds them all.
 
-Rollback (S12c-1 review): production is never reset. The script commits fully or writes nothing. Going back to the
-`main` build before step 5 is possible only when every new migration is `main-compatible` (S12c-1 T6b); otherwise the
-runbook says forward-fix only. A backup restore is the user's disaster-recovery step, never a routine rollback. After
-step 5, new item rows exist and a return to `main` would hide them.
+Rollback (S12c-1 T6b result): release 1 is forward-fix only. Production is never reset. The script commits fully or
+writes nothing. Three data migrations are `main-incompatible` (role keys, integration scopes), so no return to the
+`main` build is offered after `migrate deploy`. A backup restore is the user's disaster-recovery step, never a routine
+rollback. After step 5, new item rows exist and a return to `main` would hide them. The full steps and the reasons are in
+[runbook.md §8](runbook.md#8-rollback) and [gap-analysis.md §4](gap-analysis.md#4-migration-compatibility-t6b).
 
 ## 4. Release gate (S12c, BR20, BR21)
 
