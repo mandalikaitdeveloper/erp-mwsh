@@ -115,11 +115,12 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
     }
     const linesB = new Map<string, { recipe: string; quantity: number; useSize: boolean }[]>();
     // The API applies the line unit ratio to the item unit (lineRatio, itemBomProduct); a line with no listed ratio has ratio 1 (d1-F2).
-    const ratioB = new Map((b.recipe_line_ratios ?? []).map((row) => [`${row.sku}\u0000${row.component_sku}`, Number(row.n) / Number(row.d)]));
+    // One recipe and component pair can hold several lines with different units, so the ratio is matched by the recipe line id.
+    const ratioB = new Map((b.recipe_line_ratios ?? []).map((row) => [row.line_id, Number(row.n) / Number(row.d)]));
     for (const row of b.data.recipe_lines) {
         const recipe = text(row, "sku");
         const component = text(row, "component_sku");
-        pushTo(linesB, component, { recipe, quantity: Number(row.quantity) * (ratioB.get(`${recipe}\u0000${component}`) ?? 1), useSize: row.use_size_calc === true });
+        pushTo(linesB, component, { recipe, quantity: Number(row.quantity) * (ratioB.get(text(row, "line_id")) ?? 1), useSize: row.use_size_calc === true });
     }
     const sizes = (rows: readonly DataRow[], rename: (row: DataRow) => string): Map<string, number | null> =>
         new Map(rows.filter((row) => row.type === "FG").map((row) => [rename(row), row.size === null || row.size === undefined ? null : Number(row.size)]));

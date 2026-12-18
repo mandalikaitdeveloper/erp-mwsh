@@ -227,7 +227,8 @@ describe("X1 with the line unit ratio (rm-items ID6, d1-F2)", () => {
     // The raw line quantity differs between the sides (a recipe_lines GAP of its own): this group looks at the need and recommendation GAPs only.
     const needGaps = async (left: GateExport, right: GateExport) => (await remaining(left, right)).filter((gap) => gap.group !== "recipe_lines");
     const dataA = { master: [FG_ACTIVE("FG-1")], recipe_lines: [LINE("FG-1", "FO-1", "0.4")] };
-    const dataB = (quantity: string) => ({ master: [FG_ACTIVE("FG-1")], recipe_lines: [LINE("FG-1", "FO-1", quantity)] });
+    // Side B names each recipe line by its id (`line_id`); the ratio export carries the same id.
+    const dataB = (quantity: string) => ({ master: [FG_ACTIVE("FG-1")], recipe_lines: [LINE("FG-1", "FO-1", quantity, { line_id: "line-1" })] });
     const a = () => makeExport("A", { data: dataA, fg: forecast(), rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [5635, 5635, 5634, 5634], total: 22538, recommendation: 26438, safety: 4000, stock: 100 })] });
     const b = (quantity: string, ratios: RecipeLineRatio[], extra: Partial<RmInput> = {}) => makeExport("B", {
         data: twin(dataB(quantity)), fg: forecast(), ratios,
@@ -235,11 +236,40 @@ describe("X1 with the line unit ratio (rm-items ID6, d1-F2)", () => {
     });
 
     test("applies the ratio of a converted unit: quantity 0.05 with ratio 8 is 0.4 of the item unit", async () => {
-        expect(await needGaps(a(), b("0.05", [{ sku: "FG-1", component_sku: "FO-1", n: "8", d: "1" }]))).toEqual([]);
+        expect(await needGaps(a(), b("0.05", [{ line_id: "line-1", sku: "FG-1", component_sku: "FO-1", n: "8", d: "1" }]))).toEqual([]);
     });
 
     test("applies a fractional ratio: quantity 1 with ratio 2/5 is 0.4 of the item unit", async () => {
-        expect(await needGaps(a(), b("1", [{ sku: "FG-1", component_sku: "FO-1", n: "2", d: "5" }]))).toEqual([]);
+        expect(await needGaps(a(), b("1", [{ line_id: "line-1", sku: "FG-1", component_sku: "FO-1", n: "2", d: "5" }]))).toEqual([]);
+    });
+
+    describe("two lines of one recipe and component pair with different units", () => {
+        // Side A holds two lines of 0.4 each. Side B: line-1 is 0.05 in a unit of ratio 8; line-2 is 1 in a unit of ratio 2/5. Each line is 0.4 of the item unit.
+        const dataTwoA = { master: [FG_ACTIVE("FG-1")], recipe_lines: [LINE("FG-1", "FO-1", "0.4"), LINE("FG-1", "FO-1", "0.4")] };
+        const lineRows = [LINE("FG-1", "FO-1", "0.05", { line_id: "line-1" }), LINE("FG-1", "FO-1", "1", { line_id: "line-2" })];
+        const ratioRows: RecipeLineRatio[] = [
+            { line_id: "line-1", sku: "FG-1", component_sku: "FO-1", n: "8", d: "1" },
+            { line_id: "line-2", sku: "FG-1", component_sku: "FO-1", n: "2", d: "5" },
+        ];
+        const aTwo = () => makeExport("A", {
+            data: dataTwoA, fg: forecast(),
+            rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [11270, 11270, 11268, 11268], total: 45076, recommendation: 48976, safety: 4000, stock: 100 })],
+        });
+        const bTwo = (ratios: RecipeLineRatio[], lines: DataRow[] = lineRows) => makeExport("B", {
+            data: twin({ master: [FG_ACTIVE("FG-1")], recipe_lines: lines }), fg: forecast(), ratios,
+            rm: [rmRow({ sku: "FO-1", need: [11270.4, 11270.4, 11269.6, 11269.6], total: 45080, recommendation: 48980, safety: 4000, stock: 100 })],
+        });
+
+        test("matches each ratio to its own line, whatever the order of the ratio rows", async () => {
+            expect(await needGaps(aTwo(), bTwo(ratioRows))).toEqual([]);
+            expect(await needGaps(aTwo(), bTwo([...ratioRows].reverse()))).toEqual([]);
+            expect(await needGaps(aTwo(), bTwo(ratioRows, [...lineRows].reverse()))).toEqual([]);
+        });
+
+        test("a line with no listed ratio keeps ratio 1 while its twin line has a ratio", async () => {
+            const lines = [LINE("FG-1", "FO-1", "0.05", { line_id: "line-1" }), LINE("FG-1", "FO-1", "0.4", { line_id: "line-2" })];
+            expect(await needGaps(aTwo(), bTwo([ratioRows[0]!], lines))).toEqual([]);
+        });
     });
 
     test("without the exported ratio the raw quantity is used, so the converted line stays a GAP", async () => {
@@ -248,7 +278,7 @@ describe("X1 with the line unit ratio (rm-items ID6, d1-F2)", () => {
     });
 
     test("a wrong B value stays a GAP even with a ratio", async () => {
-        const gaps = await needGaps(a(), b("0.05", [{ sku: "FG-1", component_sku: "FO-1", n: "8", d: "1" }], { need: [5635.9, 5635.2, 5634.8, 5634.8], total: 22540.7, recommendation: 26440.7 }));
+        const gaps = await needGaps(a(), b("0.05", [{ line_id: "line-1", sku: "FG-1", component_sku: "FO-1", n: "8", d: "1" }], { need: [5635.9, 5635.2, 5634.8, 5634.8], total: 22540.7, recommendation: 26440.7 }));
         expect(view(gaps)).toContain("bom_need|FO-1|2026-12|effective_need|5635->5635.9");
     });
 });

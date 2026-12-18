@@ -21,8 +21,11 @@ export type DataExport = {
     open_po_outstanding: OpenPoOutstanding[];
     recipe_line_ratios: RecipeLineRatio[];
 };
-/** Side B only (d1-F2): the line unit to item unit ratio `n / d` of a recipe line with a converted unit. A line with no unit has ratio 1 and is not listed. */
-export type RecipeLineRatio = { sku: string; component_sku: string; n: string; d: string };
+/**
+ * Side B only (d1-F2): the line unit to item unit ratio `n / d` of a recipe line with a converted unit. A line with no unit has ratio 1 and is not listed.
+ * `line_id` is the id of the recipe line, the same text as the `line_id` of its `recipe_lines` row: one recipe and component pair can hold several lines.
+ */
+export type RecipeLineRatio = { line_id: string; sku: string; component_sku: string; n: string; d: string };
 /**
  * Outstanding open PO of a SKU in the item unit (T8h, Q31), as the forecast of that side counts it: side A the anchor group members, side B the FG items
  * flagged for purchase. Exact decimal text. An export made before T8h has none.
@@ -159,7 +162,7 @@ const sideB: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
         SELECT i.sku, ic.code AS channel, n.year::int AS year, n.month::int AS month, n.qty::numeric(18,2)::text AS qty
         FROM item_issuances n JOIN items i ON i.id = n.item_id JOIN issuance_channels ic ON ic.id = n.channel_id`,
     recipe_lines: (db) => db.$queryRaw<DataRow[]>`
-        SELECT r.sku, c.sku AS component_sku, l.quantity::numeric(18,6)::text AS quantity, l.use_size_calc
+        SELECT r.sku, c.sku AS component_sku, l.quantity::numeric(18,6)::text AS quantity, l.use_size_calc, l.id::text AS line_id
         FROM production_recipe_lines l
         JOIN items r ON r.id = l.recipe_item_id
         JOIN items c ON c.id = l.component_item_id`,
@@ -202,8 +205,8 @@ export async function exportData(db: Prisma.TransactionClient, side: GateSide): 
  * lines have no unit. Same READ ONLY transaction as the data groups.
  */
 async function readRecipeLineRatios(db: Reader): Promise<RecipeLineRatio[]> {
-    const lines = await db.$queryRaw<(RatioLine & { sku: string; component_sku: string })[]>`
-        SELECT r.sku, c.sku AS component_sku, l.unit_id, c.unit_id AS component_unit_id, c.unit_conversion_id AS component_conversion_id
+    const lines = await db.$queryRaw<(RatioLine & { line_id: string; sku: string; component_sku: string })[]>`
+        SELECT l.id::text AS line_id, r.sku, c.sku AS component_sku, l.unit_id, c.unit_id AS component_unit_id, c.unit_conversion_id AS component_conversion_id
         FROM production_recipe_lines l
         JOIN items r ON r.id = l.recipe_item_id
         JOIN items c ON c.id = l.component_item_id
@@ -212,8 +215,8 @@ async function readRecipeLineRatios(db: Reader): Promise<RecipeLineRatio[]> {
     const conversionIds = [...new Set(lines.flatMap((line) => (line.component_conversion_id === null ? [] : [line.component_conversion_id])))];
     const ratios = conversionRatios(lines, conversionIds.length > 0 ? await readLevels(db, conversionIds) : []);
     return lines
-        .map((line) => ({ sku: line.sku, component_sku: line.component_sku, ...lineRatio(line, ratios) }))
-        .sort((left, right) => byCodeUnit(left.sku, right.sku) || byCodeUnit(left.component_sku, right.component_sku));
+        .map((line) => ({ line_id: line.line_id, sku: line.sku, component_sku: line.component_sku, ...lineRatio(line, ratios) }))
+        .sort((left, right) => byCodeUnit(left.sku, right.sku) || byCodeUnit(left.component_sku, right.component_sku) || byCodeUnit(left.line_id, right.line_id));
 }
 
 /** Every MEMBER of a frozen anchor group that holds a yield, with its anchor SKU and the KG per sheet of the group, in code-unit order of the member SKU. */

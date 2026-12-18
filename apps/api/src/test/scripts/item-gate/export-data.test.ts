@@ -182,17 +182,21 @@ describe("exportData: recipe line unit ratios of side B (d1-F2)", () => {
             const converted = await prisma.item.create({ data: { sku: `${PREFIX}RCV-${suffix}`, type: "RM", name: "rm", category_id: category.id, unit_id: base.id, unit_conversion_id: conversion.id, status: "ACTIVE" } });
             const plain = await prisma.item.create({ data: { sku: `${PREFIX}RPL-${suffix}`, type: "RM", name: "rm", category_id: category.id, unit_id: base.id, status: "ACTIVE" } });
             made.items.push(fg.id, converted.id, plain.id);
-            await prisma.productionRecipe.create({
+            const recipe = await prisma.productionRecipe.create({
                 data: {
                     item_id: fg.id, item_type: "FG", created_by: "gate-test",
                     lines: { create: [{ component_item_id: converted.id, quantity: 1, unit_id: pack.id }, { component_item_id: plain.id, quantity: 3 }] },
                 },
+                include: { lines: true },
             });
+            const convertedLine = recipe.lines.find((line) => line.component_item_id === converted.id)!;
 
             const b = await withExportTransaction(prisma, (tx) => exportData(tx, "B"));
             const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
 
-            expect(b.recipe_line_ratios.filter((row) => row.sku === fg.sku)).toEqual([{ sku: fg.sku, component_sku: converted.sku, n: "12", d: "1" }]);
+            expect(b.recipe_line_ratios.filter((row) => row.sku === fg.sku)).toEqual([{ line_id: String(convertedLine.id), sku: fg.sku, component_sku: converted.sku, n: "12", d: "1" }]);
+            // The recipe_lines row of the same line carries the same id, so the ratio matches its own line.
+            expect(b.groups.recipe_lines.filter((row) => row.sku === fg.sku && row.component_sku === converted.sku).map((row) => row.line_id)).toEqual([String(convertedLine.id)]);
             expect(a.recipe_line_ratios).toEqual([]);
         } finally {
             await prisma.productionRecipe.deleteMany({ where: { item_id: { in: made.items } } });
@@ -224,7 +228,8 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
 
         for (const group of DATA_GROUPS) {
-            expect({ group, rows: withoutSource(gateRows(a, group)) }).toEqual({ group, rows: gateRows(b, group) });
+            // `line_id` is a side B only column (the recipe line id for the X1 ratio), so it is not part of the parity.
+            expect({ group, rows: withoutSource(gateRows(a, group)) }).toEqual({ group, rows: gateRows(b, group).map(({ line_id: _lineId, ...row }) => row) });
         }
     });
 
