@@ -6,7 +6,7 @@ vi.mock("@/lib/api", () => ({
     apiFetchBlob: vi.fn(),
 }));
 
-import { ResponseIssuanceChannelSchema } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import { ResponseIssuanceChannelSchema } from "@erp/shared/item/issuance/channel/channel.schema";
 import { apiFetch } from "@/lib/api";
 import { ITEM_ISSUANCE_KEY, itemIssuanceQueries } from "@/features/item/issuance/issuance.queries";
 
@@ -72,7 +72,7 @@ describe("item issuance channel lookup query", () => {
         const page = await options.queryFn({ pageParam: 1 } as never);
 
         expect(apiFetchMock.mock.calls).toEqual([
-            ["/inventory/issuance/channels", { searchParams: { is_active: true, page: 1, take: 100 } }],
+            ["/item/issuance/channels", { searchParams: { is_active: true, page: 1, take: 100 } }],
         ]);
         expect(options.initialPageParam).toBe(1);
         expect(options.getNextPageParam(page, [page], 1, [1])).toBe(2);

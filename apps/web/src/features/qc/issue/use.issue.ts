@@ -1,6 +1,6 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { QueryQCIssueDTO, RequestQCIssueReleaseDTO, RequestQCIssueReleaseReverseDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
@@ -34,7 +34,7 @@ export function useIssueCreate() {
   return useQCMutation<ResponseQCIssueDTO, Vars<Parameters<typeof issueService.create>[0]>>({
     mutationFn: (body, idempotency_key) => issueService.create({ ...body, idempotency_key }),
     invalidates: () => [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all],
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: invalidateItemStockCaches,
     // The lot versions come from the Incoming detail.
     reloads: () => [qcIncomingKeys.all],
   });
@@ -44,7 +44,7 @@ export function useIssueReturn(slug: string) {
   return useQCMutation<ResponseQCIssueDTO, Vars<Parameters<typeof issueService.recordReturn>[1]>>({
     mutationFn: (body, idempotency_key) => issueService.recordReturn(slug, { ...body, idempotency_key }),
     invalidates: () => moved(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: invalidateItemStockCaches,
     reloads: () => reloadOwn(slug),
   });
 }
@@ -62,7 +62,7 @@ export function useIssueReverse(slug: string) {
   return useQCMutation<ResponseQCIssueDTO, ReverseVars>({
     mutationFn: (body, idempotency_key) => issueService.reverse(slug, { ...body, idempotency_key }),
     invalidates: () => moved(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: invalidateItemStockCaches,
     reloads: () => reloadOwn(slug),
   });
 }
@@ -71,7 +71,7 @@ export function useIssueReverseReturn(slug: string) {
   return useQCMutation<ResponseQCIssueDTO, ReverseVars & { event_slug: string }>({
     mutationFn: ({ event_slug, ...body }, idempotency_key) => issueService.reverseReturn(slug, event_slug, { ...body, idempotency_key }),
     invalidates: () => moved(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: invalidateItemStockCaches,
     reloads: () => reloadOwn(slug),
   });
 }

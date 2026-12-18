@@ -4,8 +4,8 @@ import { join } from "node:path";
 
 // FN1 — sub-module files use leaf-prefix naming: a single leaf segment
 // before `.schema/.service/.queries.ts`, never a dotted compound that
-// repeats an ancestor folder name (e.g. `inventory.fg.schema.ts` inside
-// `features/inventory/fg/` — the exact anti-pattern frontend-dev-flow
+// repeats an ancestor folder name (e.g. `item.fg.schema.ts` inside
+// `features/item/fg/` — the exact anti-pattern frontend-dev-flow
 // names). This deliberately does NOT require the leaf to equal its
 // immediate parent directory name: legitimate exceptions exist —
 // `features/suppliers/supplier.schema.ts` (plural folder, singular file,

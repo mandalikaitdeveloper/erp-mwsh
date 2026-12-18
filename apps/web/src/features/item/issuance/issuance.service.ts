@@ -35,7 +35,7 @@ import {
   type ResponseItemIssuanceReportRmDTO,
 } from "@erp/shared/item/issuance/issuance.report.schema";
 import type { PaginatedResponse } from "@erp/shared";
-import type { ResponseIssuanceChannelDTO } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import type { ResponseIssuanceChannelDTO } from "@erp/shared/item/issuance/channel/channel.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 
 // URL segment of the item type: `/api/app/item/issuance/{type}/...` (docs/modules/item/issuance/api.md).
@@ -67,7 +67,7 @@ type ChannelLookupParams = { is_active?: boolean; page?: number; take?: number }
 export const channels = (
   params: ChannelLookupParams = {},
 ): Promise<PaginatedResponse<ResponseIssuanceChannelDTO, ChannelLookupParams>> =>
-  apiFetch<PaginatedResponse<ResponseIssuanceChannelDTO, ChannelLookupParams>>("/inventory/issuance/channels", { searchParams: params });
+  apiFetch<PaginatedResponse<ResponseIssuanceChannelDTO, ChannelLookupParams>>("/item/issuance/channels", { searchParams: params });
 
 // ─── WRITE ─────────────────────────────────────────────────────────
 // Absolute values: a repeat gives the same result (BR1). A lost answer becomes ApiOutcomeUnknownError.

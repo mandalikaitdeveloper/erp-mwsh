@@ -10,10 +10,6 @@ vi.mock("@/features/item/fg/fg.service", () => ({ create: vi.fn() }));
 vi.mock("@/features/item/rm/rm.service", () => ({ create: vi.fn() }));
 vi.mock("@/features/master/unit/unit.service", () => ({ list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), deleteUnit: vi.fn(), bulkDelete: vi.fn() }));
 vi.mock("@/features/master/size/size.service", () => ({ list: vi.fn() }));
-vi.mock("@/features/master/fg-category/fg-category.service", () => ({ list: vi.fn() }));
-vi.mock("@/features/master/rm-category/rm-category.service", () => ({ list: vi.fn() }));
-vi.mock("@/features/inventory/fg/sheet/sheet.service", () => ({ resyncOne: vi.fn(), resyncFailed: vi.fn(), resyncAll: vi.fn(), getResyncAllStatus: vi.fn() }));
-vi.mock("@/features/inventory/rm/sheet/sheet.service", () => ({ resyncOne: vi.fn(), resyncFailed: vi.fn(), resyncAll: vi.fn(), getResyncAllStatus: vi.fn() }));
 vi.mock("@/features/suppliers/sheet/sheet.service", () => ({ resyncOne: vi.fn(), resyncFailed: vi.fn(), resyncAll: vi.fn(), getResyncAllStatus: vi.fn() }));
 vi.mock("@/features/suppliers/fragrance/sheet/sheet.service", () => ({ resyncOne: vi.fn(), resyncFailed: vi.fn(), resyncAll: vi.fn(), getResyncAllStatus: vi.fn() }));
 
@@ -21,18 +17,10 @@ import * as itemFgService from "@/features/item/fg/fg.service";
 import * as itemRmService from "@/features/item/rm/rm.service";
 import * as unitService from "@/features/master/unit/unit.service";
 import * as sizeService from "@/features/master/size/size.service";
-import * as fgCategoryService from "@/features/master/fg-category/fg-category.service";
-import * as rmCategoryService from "@/features/master/rm-category/rm-category.service";
-import * as fgSheetService from "@/features/inventory/fg/sheet/sheet.service";
-import * as rmSheetService from "@/features/inventory/rm/sheet/sheet.service";
 import * as supplierSheetService from "@/features/suppliers/sheet/sheet.service";
 import * as fragranceSheetService from "@/features/suppliers/fragrance/sheet/sheet.service";
 import { INVENTORY_UNIT_KEY, UNIT_PICKER_KEY } from "@/features/master/unit/unit.queries";
 import { SIZE_PICKER_KEY } from "@/features/master/size/size.queries";
-import { FG_CATEGORY_PICKER_KEY } from "@/features/master/fg-category/fg-category.queries";
-import { RM_CATEGORY_PICKER_KEY } from "@/features/master/rm-category/rm-category.queries";
-import { INVENTORY_FG_SHEET_KEY } from "@/features/inventory/fg/sheet/sheet.queries";
-import { INVENTORY_RM_SHEET_KEY } from "@/features/inventory/rm/sheet/sheet.queries";
 import { SUPPLIER_SHEET_KEY } from "@/features/suppliers/sheet/sheet.queries";
 import { FRAGRANCE_SUPPLIER_SHEET_KEY } from "@/features/suppliers/fragrance/sheet/sheet.queries";
 import { useFormFgItem } from "@/features/item/fg/use.fg";
@@ -40,10 +28,6 @@ import { useFormRmItem } from "@/features/item/rm/use.rm";
 import { useInventoryUnit } from "@/features/master/unit/use.unit";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
-import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
-import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
-import { useFGResyncAll } from "@/features/inventory/fg/sheet/use.sheet";
-import { useRMResyncAll } from "@/features/inventory/rm/sheet/use.sheet";
 import { useSupplierResyncAll } from "@/features/suppliers/sheet/use.sheet";
 import { useFragranceResyncAll } from "@/features/suppliers/fragrance/sheet/use.sheet";
 
@@ -67,8 +51,6 @@ describe("hooks use the key and the function of their factory", () => {
     it.each([
         ["unit picker", UNIT_PICKER_KEY, () => vi.mocked(unitService.list), () => useUnitSelector()],
         ["size picker", SIZE_PICKER_KEY, () => vi.mocked(sizeService.list), () => useSizeSelector()],
-        ["fg category picker", FG_CATEGORY_PICKER_KEY, () => vi.mocked(fgCategoryService.list), () => useFGCategorySelector()],
-        ["rm category picker", RM_CATEGORY_PICKER_KEY, () => vi.mocked(rmCategoryService.list), () => useRMCategorySelector()],
     ] as const)("%s", async (_name, root, service, hook) => {
         service().mockResolvedValue(page as never);
         const { qc, wrapper } = makeWrapper();
@@ -78,8 +60,6 @@ describe("hooks use the key and the function of their factory", () => {
     });
 
     it.each([
-        ["fg sheet", INVENTORY_FG_SHEET_KEY, () => vi.mocked(fgSheetService.getResyncAllStatus), () => useFGResyncAll(true)],
-        ["rm sheet", INVENTORY_RM_SHEET_KEY, () => vi.mocked(rmSheetService.getResyncAllStatus), () => useRMResyncAll(true)],
         ["supplier sheet", SUPPLIER_SHEET_KEY, () => vi.mocked(supplierSheetService.getResyncAllStatus), () => useSupplierResyncAll(true)],
         ["fragrance sheet", FRAGRANCE_SUPPLIER_SHEET_KEY, () => vi.mocked(fragranceSheetService.getResyncAllStatus), () => useFragranceResyncAll(true)],
     ] as const)("%s status", async (_name, root, service, hook) => {
@@ -129,7 +109,6 @@ describe("write hooks refresh the mounted pickers after success", () => {
 
         await waitFor(() => expect(unitService.list).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(sizeService.list).toHaveBeenCalledTimes(2));
-        expect(rmCategoryService.list).not.toHaveBeenCalled();
     });
 
     it("an RM item save refetches the unit picker only", async () => {

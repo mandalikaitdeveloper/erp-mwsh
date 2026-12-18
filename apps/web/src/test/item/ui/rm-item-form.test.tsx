@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
-import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
+import { seedRmIssuance } from "../issuance/rm-issuance-flag";
 import { itemRow } from "../fixtures";
 
 const state = vi.hoisted(() => ({

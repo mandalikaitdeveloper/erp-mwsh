@@ -32,7 +32,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 }));
 vi.mock("@/features/suppliers/supplier.service", () => ({ list: (...args: unknown[]) => listSuppliersMock(...args) }));
 vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({ list: (...args: unknown[]) => listFragranceSuppliersMock(...args) }));
-vi.mock("@/features/inventory/rm/rm.service", () => ({ list: (...args: unknown[]) => listRmMock(...args) }));
+vi.mock("@/features/item/rm/rm.service", () => ({ list: (...args: unknown[]) => listRmMock(...args) }));
 vi.mock("@/features/warehouse/warehouse.service", () => ({ list: (...args: unknown[]) => listWarehousesMock(...args) }));
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({ getRates: (...args: unknown[]) => getRatesMock(...args) }));
 vi.mock("@tanstack/react-router", () => ({

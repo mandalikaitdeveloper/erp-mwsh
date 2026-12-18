@@ -12,7 +12,7 @@ import { validateItemListSearch } from "@/features/item/item-search";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
-import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
+import { seedRmIssuance } from "../issuance/rm-issuance-flag";
 import {
   BTL_ID, CATEGORIES, GOR_ID, GOR_NAME, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub, supplierLink,
 } from "../fixtures";

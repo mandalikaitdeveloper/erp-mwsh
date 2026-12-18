@@ -9,14 +9,7 @@ export type PermissionGroup = {
 };
 
 const INVENTORY_SUB = [
-    ["inventory:fg-stock:", "Inventory — FG Stock"],
-    ["inventory:rm-stock:", "Inventory — RM Stock"],
-    ["inventory:fg-forecast:", "Inventory — FG Forecast"],
-    ["inventory:fg-issuance:", "Inventory — FG Issuance"],
-    ["inventory:rm-issuance:", "Inventory — RM Issuance"],
     ["inventory:issuance-channel:", "Inventory — Issuance Channel"],
-    ["inventory:fg:", "Inventory — FG"],
-    ["inventory:rm:", "Inventory — RM"],
 ] as const;
 
 function moduleLabel(perm: ResponsePermissionItemDTO): string {

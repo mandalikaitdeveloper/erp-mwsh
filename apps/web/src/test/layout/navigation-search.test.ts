@@ -32,9 +32,9 @@ describe("navigation catalog", () => {
     });
 
     it("builds only from permission-filtered inputs", () => {
-        const can = (keys: string | string[]) => (Array.isArray(keys) ? keys : [keys]).includes(PERMISSIONS.inventory.fgStockRead);
+        const can = (keys: string | string[]) => (Array.isArray(keys) ? keys : [keys]).includes(PERMISSIONS.item.fgRead);
         const entries = buildNavigationCatalog(filterSidebarGroups(SIDEBAR_GROUPS, can), filterSidebarItems(ACCOUNT_MENU_ITEMS, can));
-        expect(searchNavigation(entries, "stok fg").map(entry => entry.title)).toContain("Stok FG");
+        expect(searchNavigation(entries, "finish goods").map(entry => entry.item.url)).toContain("/item/fg");
         expect(searchNavigation(entries, "supplier")).toEqual([]);
         expect(entries.some(entry => entry.item.url === "/settings")).toBe(false);
     });
@@ -42,8 +42,8 @@ describe("navigation catalog", () => {
 
 describe("local navigation matching", () => {
     it("normalizes case, whitespace, punctuation, and word prefixes across parents", () => {
-        const results = searchNavigation(catalog(), "  INVenTORY--prod   stOK  ");
-        expect(results.map(entry => entry.title)).toEqual(["Stok FG", "Summary Stok FG"]);
+        const results = searchNavigation(catalog(), "  DATA--mas   stOK  finish ");
+        expect(results.map(entry => entry.item.url)).toEqual(["/warehouse/stock/fg"]);
     });
 
     it("treats blank input as the full catalog and rejects unmatched or URL input", () => {
@@ -58,8 +58,8 @@ describe("local navigation matching", () => {
 
     it.each([
         // "Stok Raw Material" (Data master › Gudang, item stock) has both the English and the Indonesian keyword.
-        ["raw material", ["Stok Raw Material", "Stok RM", "Summary Stok RM"]],
-        ["bahan baku", ["Stok Raw Material", "Stok RM", "Summary Stok RM"]],
+        ["raw material", ["Stok Raw Material"]],
+        ["bahan baku", ["Stok Raw Material"]],
     ])("finds RM stock with %s", (query, titles) => {
         expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(titles);
     });
@@ -71,9 +71,9 @@ describe("local navigation matching", () => {
     });
 
     it.each([
-        // "finished goods" is not a keyword of "Stok Finish Goods": only the legacy FG entries carry it.
-        ["finished goods", ["Stok FG", "Summary Stok FG"]],
-        ["barang jadi", ["Stok Finish Goods", "Stok FG", "Summary Stok FG"]],
+        // "finished goods" is not a keyword of "Stok Finish Goods": only the removed legacy FG entries carried it.
+        ["finished goods", []],
+        ["barang jadi", ["Stok Finish Goods"]],
     ])("finds FG stock with %s", (query, titles) => {
         expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(titles);
     });

@@ -17,7 +17,7 @@ import {
 } from "@/features/item/issuance/import/use.import";
 import { useIssuanceImportSearch } from "@/features/item/issuance/import/use.import-search";
 import { PERMISSIONS } from "@/shared/permissions";
-import { seedRmIssuance } from "../../../inventory/issuance/rm/rm-issuance-flag";
+import { seedRmIssuance } from "../rm-issuance-flag";
 import { mutationStub, queryStub } from "../../fixtures";
 import { IMPORT_ID, previewOf, statusOf } from "../import/fixtures";
 import { env, mutation, periodResult, periodRow, rekapResult, rekapRow } from "./issuance-fixtures";
