@@ -197,6 +197,15 @@ describe("X1: whole-unit floor of recipe lines (rm-items ID6)", () => {
         expect(noLines).toHaveLength(1);
     });
 
+    test("the recommendation nets the open PO of an RM with no FG (side A names it by RM id); a wrong netted value stays a GAP", async () => {
+        const open = (recommendationA: number, recommendationB: number) => [
+            makeExport("A", { data, fg: forecast(), openPo: [{ sku: "FO-1", quantity: "300", src_type: "RM", src_id: "id-FO-1" }], rm: a({ recommendation: recommendationA }).results.rm }),
+            makeExport("B", { data: twin(data), fg: forecast(), openPo: [{ sku: "FO-1", quantity: "300" }], rm: b({ recommendation: recommendationB }).results.rm }),
+        ] as const;
+        expect(await remaining(...open(26140, 26142.9))).toEqual([]);
+        expect(view(await remaining(...open(26140, 26143)))).toEqual(["rm_recommendation|FO-1|-|recommendation_quantity|26140->26143"]);
+    });
+
     test("an unrelated difference of the same SKU stays a GAP", async () => {
         const gaps = await remaining(
             makeExport("A", { data: { ...data, suppliers: [{ sku: "FO-1", supplier_code: "S1", unit_price: "100", src_type: "RM", src_id: "id-FO-1" }] }, fg: forecast(), rm: a().results.rm }),

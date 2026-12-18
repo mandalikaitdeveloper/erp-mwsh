@@ -133,10 +133,12 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
         if (memberYield > 0 && kg > 0) anchorMembers.set(renameFg(member.sku), { anchor: renameSku(skuMapping, member.anchor_sku, "RM", member.anchor_src_id ?? null), yield: memberYield, kg });
     }
     const openPoSkus = new Set(a.data.open_po_lines.map((row) => renameRow(row)));
-    const outstanding = (rows: GateExport["open_po_outstanding"], rename: (sku: string) => string): Map<string, number> | undefined =>
-        rows === undefined ? undefined : new Map(rows.map((row) => [rename(row.sku), Number(row.quantity)]));
+    // Side A names an RM with no FG by its RM id (the mapping key, as the result rows do); a row without a source type (an older export) is a paired FG.
+    const outstanding = (rows: GateExport["open_po_outstanding"], rename: (row: { sku: string; src_type?: "FG" | "RM"; src_id?: string | null }) => string): Map<string, number> | undefined =>
+        rows === undefined ? undefined : new Map(rows.map((row) => [rename(row), Number(row.quantity)]));
     return {
-        openPoA: outstanding(a.open_po_outstanding, renameFg), openPoB: outstanding(b.open_po_outstanding, (sku) => sku),
+        openPoA: outstanding(a.open_po_outstanding, (row) => (row.src_type === "RM" ? renameSku(skuMapping, row.sku, "RM", row.src_id ?? null) : renameFg(row.sku))),
+        openPoB: outstanding(b.open_po_outstanding, (row) => row.sku),
         pairedFg: pairedFgSkus,
         fgA: fgFacts([...a.results.fg, ...(a.results.fg_others ?? [])], renameFg),
         fgB: fgFacts([...b.results.fg, ...(b.results.fg_others ?? [])], (sku) => sku),

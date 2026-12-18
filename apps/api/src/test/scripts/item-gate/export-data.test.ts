@@ -315,7 +315,7 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         expect(b.anchor_members).toEqual([]);
     });
 
-    test("T8h: lists the outstanding open PO per anchor member on side A and per flagged FG item on side B, in one transaction; a closed PO and an unflagged item are not listed", async () => {
+    test("T8h: lists the outstanding open PO of every RM on side A and of every item on side B, in one transaction; a closed PO is not listed", async () => {
         const unitId = await fixtureUnit();
         const fgCategory = await createFgCategory("GATE Cat FG open");
         const rmCategory = await createRmCategory("GATE Cat RM open");
@@ -323,6 +323,7 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         const fg = await createFg({ code: `${PREFIX}KTO`, category_id: fgCategory, unit_id: unitId });
         const member = await createRm({ barcode: `${PREFIX}KTO`, paired_fg_id: fg.id, category_id: rmCategory, unit_id: unitId });
         const anchor = await createRm({ barcode: `${PREFIX}KAO`, category_id: rmCategory, unit_id: unitId });
+        const loose = await createRm({ barcode: `${PREFIX}LOOSE`, category_id: rmCategory, unit_id: unitId });
         await prisma.rmAnchorGroup.create({
             data: {
                 name: `${PREFIX}GROUP-O`, anchor_unit_label: "lembar", units_per_pack: 100, stock_per_anchor_unit: "0.25",
@@ -359,13 +360,21 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
                 { slug: `${PREFIX}lo2`, po_id: closed.id, rm_id: member.id, rm_name_snapshot: "snap", ordered_qty: 99, unit_price: 10 },
                 itemLine(open.id, flagged.id, `${PREFIX}lo3`, 40),
                 itemLine(open.id, unflagged.id, `${PREFIX}lo4`, 7),
+                { slug: `${PREFIX}lo5`, po_id: open.id, rm_id: loose.id, rm_name_snapshot: "snap", ordered_qty: 25, unit_price: 10 },
             ],
         });
 
         const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
 
-        expect(a.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([{ sku: `${PREFIX}KTO`, quantity: "40" }]);
-        expect(b.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([{ sku: `${PREFIX}KTO`, quantity: "40" }]);
+        // Side A names the source like the data groups: a paired RM by its FG SKU, an RM with no FG by its barcode and RM id (the mapping key).
+        expect(a.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([
+            { sku: `${PREFIX}KTO`, quantity: "40", src_type: "FG", src_id: null },
+            { sku: `${PREFIX}LOOSE`, quantity: "25", src_type: "RM", src_id: loose.id },
+        ]);
+        expect(b.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([
+            { sku: `${PREFIX}KTO`, quantity: "40" },
+            { sku: `${PREFIX}KTU`, quantity: "7" },
+        ]);
     });
 
     test("security finding 4: an item or RM in Trash with an open PO line adds nothing to the outstanding open PO of either side", async () => {

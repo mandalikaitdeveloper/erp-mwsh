@@ -23,7 +23,8 @@ export type DataExport = {
  * Outstanding open PO of a SKU in the item unit (T8h, Q31), as the forecast of that side counts it: side A the anchor group members, side B the FG items
  * flagged for purchase. Exact decimal text. An export made before T8h has none.
  */
-export type OpenPoOutstanding = { sku: string; quantity: string };
+/** `src_type` and `src_id` name the side A source as the data groups do (the mapping key); side B rows carry neither. */
+export type OpenPoOutstanding = { sku: string; quantity: string; src_type?: "FG" | "RM"; src_id?: string | null };
 /**
  * A member of a frozen anchor group (side A only; Q30, S12c-1 T8g): the member SKU, its yield in pieces per sheet, and the anchor (KA) SKU with
  * its KG per sheet. The value relations of the KT recipe line and of the KA need read them. `anchor_src_id` is the id of the anchor RM (the mapping key).
@@ -207,26 +208,26 @@ async function readAnchorMembers(db: Reader): Promise<AnchorMember[]> {
 }
 
 /**
- * The outstanding open PO per SKU, as the forecast of each build counts it (T8h, Q31): the real `fetchOpenPoQuantityMap` (side A, the anchor group
- * members) and `fetchItemOpenPoQuantityMap` (side B, the FG items flagged for purchase, the only items whose open PO nets the BOM need), so the gate
- * does not restate the coverage rules. A SKU with nothing outstanding is not listed. Same READ ONLY transaction as the data groups.
+ * The outstanding open PO per SKU, as the forecast of each build counts it (T8h, Q31): the real `fetchOpenPoQuantityMap` (side A, every RM) and
+ * `fetchItemOpenPoQuantityMap` (side B, every item), so the gate does not restate the coverage rules. A SKU with nothing outstanding is not listed. Same READ ONLY transaction as the data groups.
  */
 async function readOpenPoOutstanding(db: Prisma.TransactionClient, side: GateSide): Promise<OpenPoOutstanding[]> {
     const rows: OpenPoOutstanding[] = [];
     if (side === "A") {
-        const members = await db.$queryRaw<{ id: string; sku: string }[]>`
-            SELECT mrm.id::text AS id, COALESCE(mfg.code, mrm.barcode, '') AS sku
-            FROM rm_anchor_group_items mi
-            JOIN raw_materials mrm ON mrm.id = mi.rm_id
-            LEFT JOIN finish_goods mfg ON mfg.id = mrm.paired_fg_id
-            WHERE mi.role::text = 'MEMBER' AND mi.yield_per_anchor_unit IS NOT NULL AND mrm.deleted_at IS NULL`;
-        const outstanding = await fetchOpenPoQuantityMap(db, members.map((member) => member.id));
-        for (const member of members) {
-            const quantity = outstanding.get(member.id) ?? 0;
-            if (quantity > 0) rows.push({ sku: member.sku, quantity: String(quantity) });
+        // Every live RM (the X1 recommendation nets the open PO of any RM). A paired RM is named by its FG, an RM with no FG by its id, as the data groups do.
+        const rms = await db.$queryRaw<{ id: string; sku: string; paired: boolean }[]>`
+            SELECT rm.id::text AS id, COALESCE(fg.code, rm.barcode, '') AS sku, (fg.id IS NOT NULL) AS paired
+            FROM raw_materials rm
+            LEFT JOIN finish_goods fg ON fg.id = rm.paired_fg_id
+            WHERE rm.deleted_at IS NULL`;
+        const outstanding = await fetchOpenPoQuantityMap(db, rms.map((rm) => rm.id));
+        for (const rm of rms) {
+            const quantity = outstanding.get(rm.id) ?? 0;
+            if (quantity > 0) rows.push({ sku: rm.sku, quantity: String(quantity), src_type: rm.paired ? "FG" : "RM", src_id: rm.paired ? null : rm.id });
         }
     } else {
-        const items = await db.$queryRaw<{ id: string; sku: string }[]>`SELECT id::text AS id, sku FROM items WHERE plan_purchase AND deleted_at IS NULL`;
+        // Every live item: the item forecast nets the open PO of any item that a recipe line or a recommendation reads.
+        const items = await db.$queryRaw<{ id: string; sku: string }[]>`SELECT id::text AS id, sku FROM items WHERE deleted_at IS NULL`;
         const outstanding = await fetchItemOpenPoQuantityMap(db, items.map((item) => item.id));
         for (const item of items) {
             const quantity = outstanding.get(item.id) ?? 0;
