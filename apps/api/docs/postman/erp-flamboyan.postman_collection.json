@@ -24935,6 +24935,197 @@
           ]
         },
         {
+          "name": "Issuance Channel",
+          "description": "Issuance channel master (moved from /inventory in item S12b). Every request needs inventory:issuance-channel:manage.",
+          "item": [
+            {
+              "name": "List channels",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/issuance/channels?page=1&take=20&is_active=true",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "issuance",
+                    "channels"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    },
+                    {
+                      "key": "is_active",
+                      "value": "true"
+                    }
+                  ]
+                },
+                "description": "List issuance channels. Permission: inventory:issuance-channel:manage."
+              },
+              "response": []
+            },
+            {
+              "name": "Create channel",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/issuance/channels",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "issuance",
+                    "channels"
+                  ]
+                },
+                "description": "Create a channel; code is unique. Permission: inventory:issuance-channel:manage.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"B2B\",\n  \"name\": \"Business to business\",\n  \"is_active\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Channel detail",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/issuance/channels/{{issuance_channel_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "issuance",
+                    "channels",
+                    "{{issuance_channel_id}}"
+                  ]
+                },
+                "description": "Read one channel by id. Permission: inventory:issuance-channel:manage."
+              },
+              "response": []
+            },
+            {
+              "name": "Update channel",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/issuance/channels/{{issuance_channel_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "issuance",
+                    "channels",
+                    "{{issuance_channel_id}}"
+                  ]
+                },
+                "description": "Partial update. Permission: inventory:issuance-channel:manage.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Business to business\",\n  \"is_active\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Delete channel",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/issuance/channels/{{issuance_channel_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "issuance",
+                    "channels",
+                    "{{issuance_channel_id}}"
+                  ]
+                },
+                "description": "Delete a channel. Permission: inventory:issuance-channel:manage."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
           "name": "Issuance FG",
           "item": [
             {
