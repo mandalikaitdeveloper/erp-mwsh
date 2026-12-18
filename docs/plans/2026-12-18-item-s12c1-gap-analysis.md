@@ -47,7 +47,7 @@ Hand-off order: SA → ARC → BE → ARC (records) → QA. `FE` is `n/a`.
 | T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` (copied from the S12 SA hand-off note) | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off `3e89b3eeb`, next ARC | T2 |
 | T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist; every GAP group of the S12a QA run maps to T6 | T3 |
-| T5 | docs | ARC | hand-off | `docs/plans/2026-12-18-item-s12c1-gap-analysis.md`, `docs/prd/README.md` | none (hand-off) | – | Approval commit `docs(plan): item S12c-1 approved` is the hand-off SHA; next BE | T4 |
+| T5 | docs | ARC | hand-off | `docs/plans/2026-12-18-item-s12c1-gap-analysis.md` (the PRD row is written on the S12b branch only, to avoid a conflict) | none (hand-off) | – | Approval commit `docs(plan): item S12c-1 approved` is the hand-off SHA; next BE | T4 |
 | T6 | be | BE | investigation | `/tmp/item-s12c/gap-analysis.md` (not committed; the orchestrator commits its content in T12), harness under `.design-board/qa/item-s12c/` | `bug-fix`, `backend-database` | D09 | Gate end to end on fresh development clones (N1) in production mode and RM Issuance mode; every GAP row is in exactly one class with its root cause (`path:line` on `origin/main` and on this branch) and one label: `intended <slice> ID<n>`, `defect`, or `unexplained`; the class counts add up to the GAP total of each mode | T5 |
 | T6b | be | BE | migration compatibility | `/tmp/item-s12c/migration-compat.md` (not committed; T12 commits its content) | `backend-database` | – | Every `staging` migration that `main` lacks is listed with one label: `main-compatible` (the `main` build runs on the migrated schema) or `main-incompatible` (with the object it drops or changes); verified by starting the `main` build on clone B after `migrate deploy` and before the script, and by reading each migration SQL | T5 |
 | T7 | docs | ARC | decision stop | `docs/modules/item/release/README.md` (Clarifications), the slice docs of N4 that gain an intended difference row | none (decision stop) | – | User decision per class labeled `defect` or `unexplained`: fix (new task or branch, Plan stop), or add to the intended differences of its slice (the user names the rule). The ARC session writes each new row into its source slice doc in the T7 commit, before T8. Skipped when T6 finds none | T6, T6b |
@@ -87,7 +87,7 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | `PENDING` (BE executor) | `feature/item-s12c-gap-be` (worktree from the Fork SHA) | `apps/api/scripts/item-gate/`, `/tmp/item-s12c/`, `apps/api/src/test/scripts/item-gate/`, `.design-board/qa/item-s12c/`, `/tmp/item-s12c/`, `docs/reviews/2026-12-18-item-s12c1-be-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `apps/api/scripts/item-migration/`, `packages/`, `apps/web/`, `docs/modules/` |
+| be | claude:sonnet (Orca) | `feature/item-s12c-gap-be` (worktree from the Fork SHA) | `apps/api/scripts/item-gate/`, `/tmp/item-s12c/`, `apps/api/src/test/scripts/item-gate/`, `.design-board/qa/item-s12c/`, `/tmp/item-s12c/`, `docs/reviews/2026-12-18-item-s12c1-be-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `apps/api/scripts/item-migration/`, `packages/`, `apps/web/`, `docs/modules/` |
 | docs | ARC (orchestrator session) | `feature/item-s12c-gap` | `docs/modules/item/`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
 | qa | QA (Mikael) | `feature/item-s12c-gap`, after the records commit | `docs/qa/2026-12-18-item-s12c1.md`, its review records, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -96,14 +96,14 @@ must not change `apps/api/scripts/item-gate/` or `apps/api/scripts/item-migratio
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (user start bundle 2026-12-18, one bundle with S12b)
 - Transport: `orca`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna`, `codex exec -s read-only`, parallel slices
 - Main executor: `n/a` (no contract track)
-- Parallel executors: `be = PENDING`
-- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = n/a; be run shape = PENDING; fe run shape = n/a; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
+- Parallel executors: `be = claude:sonnet (Orca worker)`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = n/a; be run shape = one task per launch (L215); fe run shape = n/a; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
 - Code reviewer: `codex:gpt-6-luna`, effort high, slices of at most 140 diff lines
 - Review cap: 5 (Full)
 - Finish: push + draft PR to `staging` + CI check
@@ -118,8 +118,8 @@ must not change `apps/api/scripts/item-gate/` or `apps/api/scripts/item-migratio
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #87
+- Issues: be #1009, QA #1010
 - Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
 
 ## Ledger
