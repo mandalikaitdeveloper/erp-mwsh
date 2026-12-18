@@ -3,10 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
+import { useItemCategories } from "@/features/item/category/use-item-categories";
 
-/** The endpoint maximum of the RM category lookup (rm-category-filter AC6). */
-const CATEGORY_LOOKUP_TAKE = 500;
+/** The endpoint maximum of the item category lookup (rm-category-filter AC6). `useItemCategories` asks for it. */
+const CATEGORY_LOOKUP_TAKE = 100;
 
 type RmCategoryFilterProps = {
     /** Selected RM category slugs, from the URL (`category_slugs`). */
@@ -18,8 +18,11 @@ type RmCategoryFilterProps = {
 
 /** "Kategori RM" multi-select of the Forecast RM filter row (rm-category-filter ui.md). A change applies at once. */
 export function RmCategoryFilter({ value, onToggle, onClear }: RmCategoryFilterProps) {
-    const lookup = useRMCategorySelector({ take: CATEGORY_LOOKUP_TAKE });
-    const options = [...lookup.options].sort((left, right) => left.label.localeCompare(right.label, "id"));
+    const lookup = useItemCategories();
+    // The Forecast RM API filters by item category slug, so the option value is the slug.
+    const options = (lookup.data ?? [])
+        .map((category) => ({ value: category.slug, label: category.name }))
+        .sort((left, right) => left.label.localeCompare(right.label, "id"));
     const selected = new Set(value);
     const triggerLabel = lookup.isLoading ? "Memuat kategori…" : value.length === 0 ? "Semua kategori" : `${value.length} kategori`;
 
@@ -51,7 +54,7 @@ export function RmCategoryFilter({ value, onToggle, onClear }: RmCategoryFilterP
                         </CommandList>
                     </Command>
                 )}
-                {(lookup.data?.total ?? 0) > CATEGORY_LOOKUP_TAKE && (
+                {options.length >= CATEGORY_LOOKUP_TAKE && (
                     <p className="border-t border-border px-3 py-2 text-[10px] text-muted-foreground">Hanya {CATEGORY_LOOKUP_TAKE} kategori pertama yang tampil</p>
                 )}
                 {value.length > 0 && (

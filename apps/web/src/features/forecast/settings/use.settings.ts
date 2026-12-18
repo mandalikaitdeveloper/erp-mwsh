@@ -39,7 +39,7 @@ import {
 import { settingsQueries, settingsKeys } from "./settings.queries";
 import * as settingsService from "./settings.service";
 import { refreshMeFeatures } from "@/features/auth/auth.shell";
-import { RM_ISSUANCE_QUERY_ROOT } from "@/features/inventory/issuance/rm/issuance.queries";
+import { ITEM_ISSUANCE_KEY } from "@/features/item/issuance/issuance.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
@@ -232,7 +232,7 @@ export function useFormSettingsGlobal() {
             invalidateForecastData(qc);
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
             // The RM Issuance list and rekap of the other mode must not show again from the cache.
-            qc.invalidateQueries({ queryKey: [...RM_ISSUANCE_QUERY_ROOT], type: "all" });
+            qc.invalidateQueries({ queryKey: [ITEM_ISSUANCE_KEY, "rm"], type: "all" });
             void reloadMenu();
         },
         onError: (err) => setError({ message: err.message || "Gagal menyimpan pengaturan global" }),

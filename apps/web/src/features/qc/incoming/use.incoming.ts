@@ -10,7 +10,7 @@ import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/i
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
@@ -124,7 +124,7 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
       void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
       void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
       for (const queryKey of PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
-      void invalidateAllRMStockCaches(client);
+      void invalidateItemStockCaches(client);
     },
     onRefreshResult: (fresh) => {
       if (store.get(qcSessionAtom) === session) onRefreshResult?.(fresh);
@@ -143,7 +143,7 @@ export function useIncomingCount(slug: string, sessionId: string) {
     mutationFn: (body, idempotency_key) => incomingService.count(slug, { ...body, idempotency_key }),
     fingerprint: (body) => ({ sessionId, body }),
     invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: invalidateItemStockCaches,
     reloads: () => own(slug),
   });
 }
@@ -169,7 +169,7 @@ export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolea
       onCommit?.();
       void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
       void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
-      void invalidateAllRMStockCaches(client);
+      void invalidateItemStockCaches(client);
     },
     onRefreshResult: fresh => {
       if (store.get(qcSessionAtom) === session) onRefreshResult?.(fresh);
@@ -208,7 +208,7 @@ export function useIncomingCorrect(slug: string, sessionId?: string) {
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
     fingerprint: sessionId === undefined ? undefined : (body) => ({ sessionId, body }),
     invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: invalidateItemStockCaches,
     reloads: () => own(slug),
   });
 }

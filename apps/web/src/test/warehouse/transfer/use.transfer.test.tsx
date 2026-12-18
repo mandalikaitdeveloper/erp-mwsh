@@ -1,6 +1,4 @@
 /** @vitest-environment jsdom */
-import { INVENTORY_FG_STOCK_KEY, INVENTORY_FG_STOCK_SUMMARY_KEY } from "@/features/inventory/fg/stock/stock.queries";
-import { INVENTORY_RM_STOCK_KEY, INVENTORY_RM_STOCK_SUMMARY_KEY } from "@/features/inventory/rm/stock/stock.queries";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -237,17 +235,15 @@ describe("stock posting invalidation", () => {
       { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
     ]);
   });
-  it("invalidates matching FG stock and forecast caches after send", async () => {
-    vi.spyOn(transferService, "send").mockResolvedValue({ slug: "transfer-1", entity_type: "FG" } as never);
+  it("invalidates item stock and forecast caches after send, and no legacy FG stock cache", async () => {
+    vi.spyOn(transferService, "send").mockResolvedValue({ slug: "transfer-1", entity_type: "FG", stock_domain: "ITEM" } as never);
     const { queryClient, wrapper } = makeWrapper();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const { result } = renderHook(() => useActionTransferSend("transfer-1"), { wrapper });
     await act(async () => { await result.current.mutateAsync({ expected_version: 2 }); });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_FG_STOCK_KEY], type: "all" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_FG_STOCK_SUMMARY_KEY], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast-rm"], type: "all" });
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: [INVENTORY_RM_STOCK_KEY], type: "all" });
-    for (const queryKey of [["inventory", "fg", "stock", "summary"], ["inventory-fg-stock"]]) {
+    for (const queryKey of [["inventory.fg.stock"], ["inventory.fg.stock.summary"], ["inventory.rm.stock"], ["inventory.rm.stock.summary"]]) {
       expect(invalidate).not.toHaveBeenCalledWith({ queryKey, type: "all" });
     }
   });
@@ -257,17 +253,16 @@ describe("stock posting invalidation", () => {
     ["approveReceipt", () => transferHooks.useActionTransferApproveReceipt("trf-a", "receipt-a")],
     ["confirmReturn", () => transferHooks.useActionTransferConfirmReturn("trf-a", "resolution-a")],
     ["approveLoss", () => transferHooks.useActionTransferApproveLoss("trf-a", "resolution-a")],
-  ] as const)("invalidates RM and forecast caches after %s", async (_name, hook) => {
-    for (const service of Object.values(serviceMock)) service.mockResolvedValue({ slug: "trf-a", entity_type: "RM" });
+  ] as const)("invalidates item stock and forecast caches after %s, and no legacy RM stock cache", async (_name, hook) => {
+    for (const service of Object.values(serviceMock)) service.mockResolvedValue({ slug: "trf-a", entity_type: "RM", stock_domain: "ITEM" });
     const { queryClient, wrapper } = makeWrapper();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const useHook: () => unknown = hook;
     const { result } = renderHook(() => useHook(), { wrapper });
     await act(async () => { await (result.current as unknown as MutationHandle).mutateAsync({ expected_version: 2, items: [], reason: "Alasan" }); });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_RM_STOCK_KEY], type: "all" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_RM_STOCK_SUMMARY_KEY], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast-rm"], type: "all" });
-    for (const queryKey of [["inventory", "rm", "stock", "summary"], ["inventory-rm-stock"]]) {
+    for (const queryKey of [["inventory.rm.stock"], ["inventory.rm.stock.summary"], ["inventory.fg.stock"], ["inventory.fg.stock.summary"]]) {
       expect(invalidate).not.toHaveBeenCalledWith({ queryKey, type: "all" });
     }
   });
