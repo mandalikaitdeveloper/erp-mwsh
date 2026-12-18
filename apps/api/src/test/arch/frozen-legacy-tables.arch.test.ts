@@ -50,6 +50,8 @@ const ALLOWLIST: readonly string[] = [
     "apps/api/src/modules/application/warehouse/stock-opname/stock-opname.shared.ts",
     "apps/api/src/modules/application/warehouse/stock-opname/plan/plan.service.ts",
     "apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts",
+    // role-change guard keeps legacy history; S12d decides
+    "apps/api/src/modules/application/warehouse/warehouse.service.ts",
     // Integration stock document id check: no reuse of a pre-cutover movement id.
     "apps/api/src/modules/integration/stock-document/stock-document.service.ts",
     // This file holds the name list.

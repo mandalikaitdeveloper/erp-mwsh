@@ -104,15 +104,17 @@ const assertNoOtherQcIncoming = async (tx: Prisma.TransactionClient, exceptId?: 
 // The role is fixed once stock history, a PO reference, or a QC document reference exists (contract §3).
 // BR18: item stock history (any balance row or movement) counts too, read under the Warehouse lock of the caller.
 const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
-    const [itemBalance, itemMovement, po, receipt, qcIncoming, qcIssue] = await Promise.all([
+    // `stock_movements` is a frozen legacy table. One read keeps its history as a lock, as before S12b (S12d decides).
+    const [itemBalance, itemMovement, legacyMovement, po, receipt, qcIncoming, qcIssue] = await Promise.all([
         tx.itemStockBalance.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.itemStockMovement.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
+        tx.stockMovement.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.purchaseOrder.findFirst({ where: { destination_warehouse_id: warehouseId }, select: { id: true } }),
         tx.purchaseReceipt.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.qCIncoming.findFirst({ where: { OR: [{ qc_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
         tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId }, select: { id: true } }),
     ]);
-    if (itemBalance || itemMovement || po || receipt || qcIncoming || qcIssue) {
+    if (itemBalance || itemMovement || legacyMovement || po || receipt || qcIncoming || qcIssue) {
         throw new BadRequestError(
             "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO",
             "WAREHOUSE_STOCK_ROLE_LOCKED",
