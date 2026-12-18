@@ -102,29 +102,6 @@ describe("readers that count the stock in transit (AC32, AC33, AC40, BR19, BR24,
     expect(live.get(fx.itemFg.id)).toBe(50);
   });
 
-  test("AC33 and AC40: Stok RM shows A 65 and Dalam Perjalanan 35, and the item total is 100 available and 100 physical", async () => {
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
-    await sendTransfer("RM", 40, 35);
-
-    const result = await rmStock.list({ search: "TRF-T RM a", page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" });
-    const item = result.items.find((row) => row.slug === fx.rm.slug);
-    expect(item).toBeDefined();
-    const byName = new Map(item!.locations.map((location) => [location.location_name, location]));
-    expect(byName.get("Dalam Perjalanan")).toMatchObject({ qty: 35, good_qty: 35 });
-    expect(byName.get(`TRF-T src ${fx.source.slug.split("-").pop()}`)).toMatchObject({ qty: 65, good_qty: 65 });
-    expect(byName.get(`TRF-T dst ${fx.destination.slug.split("-").pop()}`)).toBeUndefined();
-    expect(item).toMatchObject({ total: 100, good_qty: 100, available_qty: 100, physical_qty: 100 });
-  });
-
-  test("Stok FG shows the location Dalam Perjalanan with the FG in transit", async () => {
-    await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
-    await sendTransfer("FG", 20, 12);
-    const result = await fgStock.list({ search: "TRF-T FG", page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" });
-    const item = result.items.find((row) => row.slug === fx.fg.slug);
-    expect(item).toBeDefined();
-    expect(item!.locations.find((location) => location.location_name === "Dalam Perjalanan")).toMatchObject({ qty: 12 });
-    expect(item).toMatchObject({ total: 50 });
-  });
 });
 
 describe("writers that cannot name the system Warehouse (flow.md → Affected readers and writers)", () => {

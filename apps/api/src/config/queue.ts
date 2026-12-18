@@ -36,7 +36,6 @@ export const QUEUES = {
   SSO_SESSION_RECONCILE:         `${prefix}sso-session-reconcile`,
   REFRESH_TOKEN_CLEANUP:         `${prefix}refresh-token-cleanup`,
   SHEET_FAILURE_CLEANUP:         `${prefix}sheet-failure-cleanup`,
-  WAREHOUSE_TRANSFER_CARRY:      `${prefix}warehouse-transfer-carry`,
   ITEM_STOCK_IMPORT:             `${prefix}item-stock-import`,
   ITEM_STOCK_SALES_IMPORT:       `${prefix}item-stock-sales-import`,
 } as const;

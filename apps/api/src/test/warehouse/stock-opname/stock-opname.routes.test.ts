@@ -248,100 +248,16 @@ describe("plan routes", () => {
 });
 
 describe("count, decision, and tolerance routes (end to end)", () => {
-    const itemIds = async (slug: string, token: string) => {
-        const res = await json(await call("GET", `${base}/${slug}/items?take=100`, token));
-        return res.data.items as Array<{ id: string; entity_type: "FG" | "RM"; code: string }>;
-    };
-    const countAll = (slug: string, token: string, items: Array<{ id: string; entity_type: "FG" | "RM" }>, qty: number) =>
-        call("PUT", `${base}/${slug}/counts`, token, { items: items.map((item) => ({ item_id: item.id, entity_type: item.entity_type, counted_qty: qty })) });
-
-    test("runs a plan through start, blind count, finish, approval, and posting with one activity log row per write", async () => {
+    // S12b: the LEGACY start, count, and post flows are gone (the ITEM flow has its own describe below).
+    test("start of a LEGACY plan answers 409 and writes no activity log row", async () => {
         const { body } = await legacyPlan();
         const slug = body.data.slug as string;
         const number = body.data.document_number as string;
 
         const started = await call("POST", `${base}/${slug}/start`, tokens.pj, {});
-        expect(started.status).toBe(200);
-        expect((await json(started)).data).toMatchObject({ status: "COUNTING", count_round: 1 });
-        expect(await logCount(people.pj, `${number}: mulai hitung`)).toBe(1);
 
-        // Blind count (AC14, AB6): no system quantity, difference, percent, or result in any response.
-        const detailBody = await json(await call("GET", `${base}/${slug}`, tokens.pj));
-        const itemsBody = await json(await call("GET", `${base}/${slug}/items`, tokens.pj));
-        expect(detailBody.data.summary).toMatchObject({ outside_count: null, accuracy_pct: null });
-        for (const item of itemsBody.data.items) {
-            expect(ResponseStockOpnameItemSchema.safeParse(item).success).toBe(true);
-            expect([item.system_qty, item.difference, item.difference_pct, item.within_tolerance]).toEqual([null, null, null, null]);
-        }
-        const template = await call("GET", `${base}/${slug}/count-template`, tokens.pj);
-        expect(template.status).toBe(200);
-        expect(template.headers.get("content-type")).toContain("text/csv");
-        expect(template.headers.get("cache-control")).toBe("no-store");
-        const templateText = await template.text();
-        expect(templateText).toContain("sku,counted_qty");
-        expect(templateText).toContain("SORR-F1,");
-
-        // Another Account with the write key is not the PJ (AC10, AB7).
-        const items = await itemIds(slug, tokens.pj);
-        expect((await countAll(slug, tokens.planner, items, 5)).status).toBe(403);
-        const form = new FormData();
-        form.set("file", new File(["sku,counted_qty\r\nSORR-F1,5"], "c.csv", { type: "text/csv" }));
-        const forbidden = await app.request(`${base}/${slug}/counts/preview`, { method: "POST", headers: { Authorization: `Bearer ${tokens.planner}` }, body: form });
-        expect(forbidden.status).toBe(403);
-
-        const previewForm = new FormData();
-        previewForm.set("file", new File(["sku,counted_qty\r\nSORR-F1,5\r\nNOPE,1"], "c.csv", { type: "text/csv" }));
-        const preview = await app.request(`${base}/${slug}/counts/preview`, { method: "POST", headers: { Authorization: `Bearer ${tokens.pj}` }, body: previewForm });
-        const previewBody = await json(preview);
-        expect(preview.status).toBe(200);
-        expect(ResponseStockOpnameCountsPreviewSchema.safeParse(previewBody.data).success).toBe(true);
-        expect(previewBody.data).toMatchObject({ valid_count: 1, rejected: [{ code: "NOPE" }] });
-        expect(await logCount(people.pj, `${number}: simpan hitungan`)).toBe(0);
-
-        expect((await countAll(slug, tokens.pj, items, 5)).status).toBe(200);
-        expect(await logCount(people.pj, `${number}: simpan hitungan`)).toBe(1);
-
-        const finished = await json(await call("POST", `${base}/${slug}/finish`, tokens.pj, {}));
-        expect(finished.data.status).toBe("WAITING_APPROVAL");
-        expect(await logCount(people.pj, `${number}: selesai hitung`)).toBe(1);
-
-        // The PJ posts nothing while it waits (AC25), and never approves its own opname (AC26, AB5).
-        expect((await call("POST", `${base}/${slug}/post`, tokens.pj, { idempotency_key: key() })).status).toBe(409);
-        expect((await call("POST", `${base}/${slug}/approve`, tokens.pj, { idempotency_key: key() })).status).toBe(403);
-
-        const approveKey = key();
-        const approved = await call("POST", `${base}/${slug}/approve`, tokens.approver, { idempotency_key: approveKey });
-        const approvedBody = await json(approved);
-        expect(approved.status).toBe(200);
-        expect(ResponsePostStockOpnameSchema.safeParse(approvedBody.data).success).toBe(true);
-        expect(approvedBody.data).toMatchObject({ status: "POSTED", replayed: false });
-        expect(approvedBody.data.decisions).toMatchObject([{ type: "APPROVE" }]);
-
-        const replay = await json(await call("POST", `${base}/${slug}/approve`, tokens.approver, { idempotency_key: approveKey }));
-        expect(replay.data.replayed).toBe(true);
-        expect(await logCount(people.approver, `${number}: disetujui dan diposting`)).toBe(1);
-        const row = await prisma.stockOpname.findUniqueOrThrow({ where: { slug } });
-        expect(await prisma.stockMovement.count({ where: { posting_group_id: row.posting_group_id ?? "none" } })).toBe(items.length);
-    });
-
-    test("the PJ posts a COUNTED opname, a replay writes no second log, and a new key answers 409 (AC24, AC37)", async () => {
-        const { body } = await legacyPlan();
-        const slug = body.data.slug as string;
-        await call("POST", `${base}/${slug}/start`, tokens.pj, {});
-        const items = await itemIds(slug, tokens.pj);
-        await countAll(slug, tokens.pj, items, 0);
-        const finished = await json(await call("POST", `${base}/${slug}/finish`, tokens.pj, {}));
-        expect(finished.data.status).toBe("COUNTED");
-        const postKey = key();
-
-        const posted = await call("POST", `${base}/${slug}/post`, tokens.pj, { idempotency_key: postKey });
-        const replay = await json(await call("POST", `${base}/${slug}/post`, tokens.pj, { idempotency_key: postKey }));
-        const another = await call("POST", `${base}/${slug}/post`, tokens.pj, { idempotency_key: key() });
-
-        expect(posted.status).toBe(200);
-        expect(replay.data.replayed).toBe(true);
-        expect(another.status).toBe(409);
-        expect(await logCount(people.pj, `${body.data.document_number}: diposting`)).toBe(1);
+        expect(started.status).toBe(409);
+        expect(await logCount(people.pj, `${number}: mulai hitung`)).toBe(0);
     });
 
     test("return and cancel write one log row each", async () => {
@@ -358,27 +274,6 @@ describe("count, decision, and tolerance routes (end to end)", () => {
         expect(cancelled.data).toMatchObject({ status: "CANCELLED", cancel_reason: "Salah rencana" });
         expect(await logCount(people.approver, `${number}: dikembalikan`)).toBe(1);
         expect(await logCount(people.pj, `${number}: dibatalkan`)).toBe(1);
-    });
-
-    test("an opname cancelled before its first finish keeps system quantity, difference, percent, and accuracy hidden (AC40)", async () => {
-        const { body } = await legacyPlan();
-        const slug = body.data.slug as string;
-        await call("POST", `${base}/${slug}/start`, tokens.pj, {});
-        const items = await itemIds(slug, tokens.pj);
-        expect((await countAll(slug, tokens.pj, items, 7)).status).toBe(200);
-
-        const cancelled = await call("POST", `${base}/${slug}/cancel`, tokens.pj, { reason: "Salah hitung" });
-        const detail = await json(await call("GET", `${base}/${slug}`, tokens.pj));
-        const list = await json(await call("GET", `${base}/${slug}/items`, tokens.pj));
-
-        expect(cancelled.status).toBe(200);
-        expect(detail.data).toMatchObject({ status: "CANCELLED", summary: { outside_count: null, accuracy_pct: null } });
-        expect(list.data.items.length).toBeGreaterThan(0);
-        for (const item of list.data.items) {
-            expect(item.counted_qty).toBe(7);
-            expect([item.system_qty, item.difference, item.difference_pct, item.within_tolerance]).toEqual([null, null, null, null]);
-        }
-        expect(JSON.stringify(detail.data)).not.toContain("system_qty");
     });
 
     test("an unknown field in a count body, a strict start body, and a missing idempotency key answer 422 (AB1)", async () => {
@@ -407,20 +302,6 @@ describe("count, decision, and tolerance routes (end to end)", () => {
         expect(await logCount(people.tolerance, `Warehouse #${WH}a: toleransi opname 5%`)).toBe(1);
     });
 
-    test("a CSV upload over 1 MB answers 413 before the parser runs, and an in-limit upload passes (S06)", async () => {
-        const { body } = await legacyPlan();
-        const slug = body.data.slug as string;
-        await call("POST", `${base}/${slug}/start`, tokens.pj, {});
-        const send = (size: number) => {
-          const form = new FormData();
-          form.set("file", new File(["code,name,entity_type,counted_qty\r\n", size === 0 ? "SORR-F1,x,FG,1" : "a".repeat(size)], "big.csv", { type: "text/csv" }));
-          return app.request(`${base}/${slug}/counts/preview`, { method: "POST", headers: { Authorization: `Bearer ${tokens.pj}` }, body: form });
-        };
-
-        expect((await send(1_300_000)).status).toBe(413);
-        expect((await send(1_048_576)).status).toBe(413);
-        expect((await send(0)).status).toBe(200);
-    });
 });
 
 describe("ITEM count, add item, and correction routes (S7c2)", () => {

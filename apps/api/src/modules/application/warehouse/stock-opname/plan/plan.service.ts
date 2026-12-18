@@ -2,7 +2,7 @@ import { Prisma, type MovementEntityType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
-import { stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../stock/stock-read.shared.js";

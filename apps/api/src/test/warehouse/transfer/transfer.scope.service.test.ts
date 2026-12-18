@@ -120,15 +120,14 @@ describe("create and item options: the source in scope (BR29, A17)", () => {
 });
 
 describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
-    test("AC42: RB cannot send T1, RA can", async () => {
+    // S12b: a LEGACY document no longer sends, receives, or posts a loss or return (the old ledger takes no posting),
+    // so the scope cases of AC42 and AC44-AC46 are gone. The ITEM side matrix lives in the item transfer tests.
+    test("AC42: RB cannot send T1 (the scope check comes first); RA gets 409 because a LEGACY document no longer posts", async () => {
         const ready = await readyT1();
 
         await expect(transfers.send(ready.slug, act({ expected_version: ready.version }), rb)).rejects.toMatchObject(FORBIDDEN);
+        await expect(transfers.send(ready.slug, act({ expected_version: ready.version }), ra)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         expect(await rmStock(fx.source.id)).toBe(100);
-
-        await transfers.send(ready.slug, act({ expected_version: ready.version }), ra);
-        expect(await rmStock(fx.source.id)).toBe(65);
-        expect(await rmStock(transit.id)).toBe(35);
     });
 
     test("AC43: RB cannot approve, reject, or cancel T1 while it waits for the send approval", async () => {
@@ -140,46 +139,6 @@ describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
         await expect(transfers.cancel(pending.slug, act({ expected_version: pending.version, reason: "salah" }), rb)).rejects.toMatchObject(FORBIDDEN);
 
         expect(await rowOf(pending.slug)).toEqual(before);
-    });
-
-    test("AC44: RA cannot save a receipt check of T1, RB can", async () => {
-        const sent = await sentT1();
-        const receipt = { items: [{ line_id: lineIds(sent)[0]!, qty: 30 }], expected_version: sent.version, idempotency_key: key() };
-
-        await expect(transfers.saveReceipt(sent.slug, receipt, ra)).rejects.toMatchObject(FORBIDDEN);
-        expect(await rmStock(fx.destination.id)).toBe(0);
-
-        await transfers.saveReceipt(sent.slug, receipt, rb);
-        expect(await rmStock(fx.destination.id)).toBe(30);
-        expect(await rmStock(transit.id)).toBe(5);
-    });
-
-    test("AC45: RA cannot approve a loss recorded by RB, another RB actor can", async () => {
-        const sent = await sentT1();
-        const received = await transfers.saveReceipt(sent.slug, { items: [{ line_id: lineIds(sent)[0]!, qty: 30 }], expected_version: sent.version, idempotency_key: key() }, rb);
-        const recorded = await transfers.recordResolution(received.slug, { line_id: lineIds(sent)[0]!, kind: "LOSS", qty: 1, reason: "rusak", expected_version: received.version, idempotency_key: key() }, rb);
-        const loss = recorded.resolutions?.[0]?.id ?? "";
-
-        await expect(transfers.approveLoss(recorded.slug, loss, act({ expected_version: recorded.version }), ra)).rejects.toMatchObject(FORBIDDEN);
-        expect(await rmStock(transit.id)).toBe(5);
-
-        await transfers.approveLoss(recorded.slug, loss, act({ expected_version: recorded.version }), rb2);
-        expect(await rmStock(transit.id)).toBe(4);
-    });
-
-    test("AC46: RA cannot record a return and RB cannot confirm it; RB records and RA confirms", async () => {
-        const sent = await sentT1();
-        const received = await transfers.saveReceipt(sent.slug, { items: [{ line_id: lineIds(sent)[0]!, qty: 30 }], expected_version: sent.version, idempotency_key: key() }, rb);
-        const record = (actor: TransferActor) => transfers.recordResolution(received.slug, { line_id: lineIds(sent)[0]!, kind: "RETURN", qty: 2, reason: "salah kirim", expected_version: received.version, idempotency_key: key() }, actor);
-
-        await expect(record(ra)).rejects.toMatchObject(FORBIDDEN);
-        const recorded = await record(rb);
-        const ret = recorded.resolutions?.[0]?.id ?? "";
-
-        await expect(transfers.confirmReturn(recorded.slug, ret, act({ expected_version: recorded.version }), rb)).rejects.toMatchObject(FORBIDDEN);
-        await transfers.confirmReturn(recorded.slug, ret, act({ expected_version: recorded.version }), ra);
-        expect(await rmStock(fx.source.id)).toBe(67);
-        expect(await rmStock(transit.id)).toBe(3);
     });
 
     test("AB12: every write answers 403 on the other side and 404 when neither side is readable, with no change", async () => {
@@ -309,18 +268,16 @@ describe("reads: list, counts, detail, print (BR31; AC47, AB11, AB13)", () => {
     });
 });
 
-describe("replay after scope loss (AB16)", () => {
-    test("the scope check runs before the replay check", async () => {
+describe("scope loss (AB16)", () => {
+    // S12b: the replay half of this case needs a posted send on the old ledger. Only the scope half stays.
+    test("the scope check runs before the state check of a write", async () => {
         const ready = await readyT1();
         const input = act({ expected_version: ready.version });
-        await transfers.send(ready.slug, input, ra);
 
         const lostSource: TransferActor = { ...ra, perms: [...TRANSFER_KEYS, `warehouse:read:${fx.destination.slug}`] };
         const lostAll: TransferActor = { ...ra, perms: TRANSFER_KEYS };
 
         await expect(rawTransfers.send(ready.slug, input, lostSource)).rejects.toMatchObject(FORBIDDEN);
         await expect(rawTransfers.send(ready.slug, input, lostAll)).rejects.toMatchObject(NOT_FOUND);
-        const replayed = await rawTransfers.send(ready.slug, input, ra);
-        expect(replayed.replayed).toBe(true);
     });
 });

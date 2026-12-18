@@ -2,13 +2,13 @@ import { Prisma, type ItemType, type StockOpnameStatus, type WarehouseType } fro
 import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
-import { stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
     ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertItemDomain, assertPj, idempotencyConflict, identityKey, isActiveStatus,
-    isFractionalFgCount, isOpnameWarehouseRole, isResultHidden, itemLineRowOf, jakartaToday, legacyLines, legacyPeriod, likeEscape, loadDetail, loadItemIdentities, lockOpname,
-    monthText, opnameNotFound, periodFits, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
+    isFractionalFgCount, isOpnameWarehouseRole, isResultHidden, itemLineRowOf, jakartaToday, legacyLines, likeEscape, loadDetail, loadItemIdentities, lockOpname,
+    opnameNotFound, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
     toItemLineResponse, warehouseInvalid, type ItemLineRow, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
 import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../stock/stock-read.shared.js";
@@ -72,8 +72,8 @@ async function snapshotItemLines(tx: Prisma.TransactionClient, opnameId: string,
 // "Mulai hitung" (BR6-BR9). Lock order (flow.md): opname row FOR UPDATE, Warehouse FOR NO KEY UPDATE, then the items.
 // The Warehouse lock waits for every posting that holds the share lock and blocks new ones until it commits:
 // a writer either committed before the snapshot (and is in it) or sees the active row at its freeze guard (AB3).
-// A LEGACY opname takes the monthly snapshot of the old stock. An ITEM opname takes the item snapshot at the cutoff
-// `started_at`, with no month and no period check (flow.md → Cutoff and snapshot).
+// An ITEM opname takes the item snapshot at the cutoff `started_at`, with no month and no period check
+// (flow.md → Cutoff and snapshot). A LEGACY opname cannot start (S12b).
 // The cutoff is read after the Warehouse lock (BR58). A writer that committed before the lock is in the snapshot, and its
 // movement `created_at` is earlier than the cutoff. `now` is a test clock: it replaces the cutoff and the calendar day.
 export const start = async (slug: string, actor: OpnameActor, scope: WarehouseScope, now?: Date): Promise<ResponseStockOpnameDTO> => {
@@ -86,11 +86,8 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
             if (calendar.today < opname.scheduled_on.toISOString().slice(0, 10)) {
                 throw new ConflictError("Mulai hitung belum boleh sebelum tanggal jadwal", "STOCK_OPNAME_NOT_SCHEDULED");
             }
-            const isItem = opname.stock_domain === "ITEM";
-            // BR3 is a LEGACY rule: an ITEM opname has no period and no month key (ADR 0023).
-            if (!isItem && !periodFits(monthText(calendar.month), monthText(legacyPeriod(opname.stock_period)))) {
-                throw new ConflictError("Periode stok tidak lagi sesuai bulan hitung. Ubah rencana dulu.", "STOCK_OPNAME_PERIOD_INVALID");
-            }
+            // S12b: the old FG/RM snapshot is gone. A LEGACY plan stays readable as history and cannot start.
+            if (opname.stock_domain !== "ITEM") throw statusConflict("Stock opname lama tidak dapat dimulai lagi");
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${opname.warehouse_id} FOR NO KEY UPDATE`;
             const cutoff = now ?? new Date();
             // Read after the lock: a Warehouse change that held it has committed.
@@ -102,50 +99,12 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
             });
             if (active) throw activeExists();
 
-            if (isItem) {
-                // BR49, BR36: the type list of the QC Warehouse adds no item, so only an item with a balance there is a line.
-                await snapshotItemLines(tx, opname.id, opname.warehouse_id, warehouse.stock_role === "QC_INCOMING" ? [] : warehouse.type);
-                await tx.stockOpname.update({
-                    where: { id: opname.id },
-                    data: { status: "COUNTING", count_round: 1, started_by_id: actor.id, started_at: cutoff },
-                });
-                return opname.id;
-            }
-
-            // BR8: the GOOD balance the ledger uses for the count month: its row, else the latest earlier row, else 0.
-            // One statement per item type, no loop (D09).
-            if (warehouse.type.includes("FINISH_GOODS")) {
-                await tx.$executeRaw`
-                    INSERT INTO stock_opname_items (id, stock_opname_id, entity_type, entity_id, system_qty, created_at, updated_at)
-                    SELECT gen_random_uuid(), ${opname.id}::uuid, 'FG'::"MovementEntityType", fg.id,
-                        COALESCE((
-                            SELECT s.qty FROM fg_stocks s
-                            WHERE s.fg_id = fg.id AND s.location_id = ${opname.warehouse_id} AND s.stock_condition = 'GOOD'::"StockCondition"
-                              AND s.period_month <= ${calendar.month}::date
-                            ORDER BY s.period_month DESC LIMIT 1
-                        ), 0),
-                        NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
-                    FROM finish_goods fg WHERE fg.deleted_at IS NULL
-                `;
-            }
-            if (warehouse.type.includes("RAW_MATERIAL")) {
-                await tx.$executeRaw`
-                    INSERT INTO stock_opname_items (id, stock_opname_id, entity_type, entity_id, system_qty, created_at, updated_at)
-                    SELECT gen_random_uuid(), ${opname.id}::uuid, 'RM'::"MovementEntityType", rm.id,
-                        COALESCE((
-                            SELECT s.qty FROM rm_stocks s
-                            WHERE s.rm_id = rm.id AND s.location_id = ${opname.warehouse_id} AND s.stock_condition = 'GOOD'::"StockCondition"
-                              AND s.period_month <= ${calendar.month}::date
-                            ORDER BY s.period_month DESC LIMIT 1
-                        ), 0),
-                        NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
-                    FROM raw_materials rm WHERE rm.deleted_at IS NULL
-                `;
-            }
+            // BR49, BR36: the type list of the QC Warehouse adds no item, so only an item with a balance there is a line.
             // The partial unique index (BR6) is the backstop of the check above.
+            await snapshotItemLines(tx, opname.id, opname.warehouse_id, warehouse.stock_role === "QC_INCOMING" ? [] : warehouse.type);
             await tx.stockOpname.update({
                 where: { id: opname.id },
-                data: { status: "COUNTING", count_month: calendar.month, count_round: 1, started_by_id: actor.id, started_at: cutoff },
+                data: { status: "COUNTING", count_round: 1, started_by_id: actor.id, started_at: cutoff },
             });
             return opname.id;
         }, { maxWait: 10_000, timeout: 30_000 });

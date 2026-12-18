@@ -4,7 +4,7 @@ import prisma from "../../../../../config/prisma.js";
 import { CsvRecordLimitError, DecodeCsv, DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { logger } from "../../../../../lib/logger.js";
-import { assertWarehouseNotFrozen } from "../../../../../lib/stock-ledger.js";
+import { assertWarehouseNotFrozen } from "../../../../../lib/stock-lock.js";
 import { escapeCell } from "../../../../../lib/table-report.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import {

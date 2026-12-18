@@ -104,18 +104,15 @@ const assertNoOtherQcIncoming = async (tx: Prisma.TransactionClient, exceptId?: 
 // The role is fixed once stock history, a PO reference, or a QC document reference exists (contract §3).
 // BR18: item stock history (any balance row or movement) counts too, read under the Warehouse lock of the caller.
 const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
-    const [itemBalance, itemMovement, rmStock, fgStock, movement, po, receipt, qcIncoming, qcIssue] = await Promise.all([
+    const [itemBalance, itemMovement, po, receipt, qcIncoming, qcIssue] = await Promise.all([
         tx.itemStockBalance.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.itemStockMovement.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
-        tx.rMStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
-        tx.fGStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
-        tx.stockMovement.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.purchaseOrder.findFirst({ where: { destination_warehouse_id: warehouseId }, select: { id: true } }),
         tx.purchaseReceipt.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.qCIncoming.findFirst({ where: { OR: [{ qc_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
         tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId }, select: { id: true } }),
     ]);
-    if (itemBalance || itemMovement || rmStock || fgStock || movement || po || receipt || qcIncoming || qcIssue) {
+    if (itemBalance || itemMovement || po || receipt || qcIncoming || qcIssue) {
         throw new BadRequestError(
             "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO",
             "WAREHOUSE_STOCK_ROLE_LOCKED",
@@ -550,7 +547,7 @@ export const updateWithSupplyChange = async (
         let change: SupplyChange = {};
         for (let attempt = 1; ; attempt += 1) {
             try {
-                // Lock order in lib/stock-ledger.ts: stock writers hold FOR SHARE on the row, so a PO destination or
+                // Lock order in lib/stock-lock.ts: stock writers hold FOR SHARE on the row, so a PO destination or
                 // stock posting cannot attach between the history check and the role write.
                 change = await prisma.$transaction(
                     (tx) => applyWarehouseUpdate(tx, { existing, data, actorEmail }, attempt > 1 ? "all-partners" : "changed-sides"),
