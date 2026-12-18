@@ -13,6 +13,7 @@ import { hashPassword } from "../src/lib/password.js";
 import { assertSeedTarget } from "../src/lib/seed-guard.js";
 import { Prisma, type WarehouseType } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { buildIdentityMap } from "../scripts/item-migration/identity-map.js";
 import { seedPurchaseChargeCategories } from "./seed-data/purchase-charge-categories.js";
 import { seedQcSamplingStandard } from "./seed-data/qc-sampling-standard.js";
 import { seedRbac } from "./seed-data/rbac.js";
@@ -73,10 +74,23 @@ const FG_ISSUANCES = fixtures["fg-issuances.json"];
 const FORECAST_GROWTH = fixtures["forecast-growth.json"];
 const OUTLET_WAREHOUSES = fixtures["outlet-warehouses.json"];
 
-// The SKU of an RM item is its barcode. A SKU is unique across FG and RM items (item BR2), and 8 fixture RM
-// barcodes equal an FG code (tester paper, atomizer). The RM keeps its barcode plus the suffix "-RM".
-const FG_SKUS = new Set(FINISH_GOODS.map((fg) => fg.code.toLowerCase()));
-const RM_SKU_BY_SLUG = new Map(RAW_MATERIALS.map((rm) => [rm.slug, FG_SKUS.has(rm.barcode.toLowerCase()) ? `${rm.barcode}-RM` : rm.barcode]));
+// The SKU of an RM item is its barcode, and a SKU is unique across FG and RM items (item BR2). 8 fixture RM
+// barcodes equal an FG code (tester paper, atomizer): as in production (D4), those RM are paired with the FG
+// of that code. The identity map of the S12a migration script builds the items the same way it does on
+// production: a paired RM gets no item and every row of it lands on the item of its FG (release BR1, BR2).
+const FG_CODE_BY_LOWER = new Map(FINISH_GOODS.map((fg) => [fg.code.toLowerCase(), fg.code]));
+const IDENTITY = buildIdentityMap(
+    {
+        fgs: FINISH_GOODS.map((fg) => ({ id: fg.code, code: fg.code, name: fg.name, status: fg.status, deleted_at: null })),
+        rms: RAW_MATERIALS.map((rm) => ({
+            id: rm.slug, barcode: rm.barcode, name: rm.name, paired_fg_id: FG_CODE_BY_LOWER.get(rm.barcode.toLowerCase()) ?? null, deleted_at: null,
+        })),
+    },
+    { sku: new Map(), status: new Map() },
+);
+const PAIRED_FG_CODES = new Set(RAW_MATERIALS.flatMap((rm) => FG_CODE_BY_LOWER.get(rm.barcode.toLowerCase()) ?? []));
+// The item of an RM fixture row: its own item, or the item of its FG when it is paired.
+const itemOfRmSlug = (slug: string) => IDENTITY.itemOfRm(slug);
 
 // ItemCategory has a unique slug and no unique name. A FG and an RM category with the same name share one row (item BR5).
 const getOrCreateItemCategory = async (tx: Prisma.TransactionClient, name: string): Promise<{ id: number }> => {
@@ -219,11 +233,13 @@ async function main() {
     }
 
     // ─── Items: Raw Materials (SKU = barcode) and Finish Goods (SKU = code) ───
-    console.log("Seeding Items (%d RM, %d FG)...", RAW_MATERIALS.length, FINISH_GOODS.length);
+    const rmBySlug = new Map(RAW_MATERIALS.map((rm) => [rm.slug, rm]));
+    console.log("Seeding Items (%d RM, %d FG)...", IDENTITY.items.filter((item) => item.type === "RM").length, FINISH_GOODS.length);
     const itemIdBySku = new Map<string, string>();
     await prisma.$transaction(async (tx) => {
-        for (const rm of RAW_MATERIALS) {
-            const sku = RM_SKU_BY_SLUG.get(rm.slug)!;
+        for (const planned of IDENTITY.items.filter((item) => item.type === "RM")) {
+            const rm = rmBySlug.get(planned.source_id)!;
+            const sku = planned.sku!;
             const category = rm.category ? await getOrCreateItemCategory(tx, rm.category) : null;
             const unit = rm.unit ? await getOrCreateUnit(tx, rm.unit) : null;
             if (!category || !unit) throw new Error(`RM ${rm.barcode}: an item needs a category and a unit`);
@@ -246,9 +262,13 @@ async function main() {
             const category = await getOrCreateItemCategory(tx, fg.category);
             const unit = fg.unit ? await getOrCreateUnit(tx, fg.unit) : null;
             if (!unit) throw new Error(`FG ${fg.code}: an item needs a unit`);
+            const status = IDENTITY.itemOfFg(fg.code).status;
+            if (!status) throw new Error(`FG ${fg.code}: an item needs a status`);
             const data = {
-                name: fg.name, gender: fg.gender, status: fg.status, size_id: size.id, category_id: category.id,
+                name: fg.name, gender: fg.gender, status, size_id: size.id, category_id: category.id,
                 unit_id: unit.id, description: fg.description, updated_by: SYSTEM_ACTOR,
+                // BR6: an FG with a paired RM plans purchase (the paired RM stock and supplier rows live on this item).
+                plan_purchase: PAIRED_FG_CODES.has(fg.code),
             };
             const item = await tx.item.upsert({
                 where: { sku: fg.code },
@@ -274,7 +294,7 @@ async function main() {
             });
         }
     }, { timeout: 120_000 });
-    const rmItemIdBySlug = new Map(RAW_MATERIALS.map((rm) => [rm.slug, itemIdBySku.get(RM_SKU_BY_SLUG.get(rm.slug)!)!]));
+    const rmItemIdBySlug = new Map(RAW_MATERIALS.map((rm) => [rm.slug, itemIdBySku.get(itemOfRmSlug(rm.slug).sku!)!]));
 
     // ─── Item suppliers (item → supplier purchase data) ───
     console.log("Seeding Item Suppliers (%d)...", SUPPLIER_MATERIALS.length);
@@ -312,8 +332,8 @@ async function main() {
             });
         }
     }, { timeout: 120_000 });
-    for (const rm of RAW_MATERIALS) {
-        if (!linksByItem.has(rmItemIdBySlug.get(rm.slug)!)) console.warn("  [skip] RM %s has no supplier link", rm.barcode);
+    for (const planned of IDENTITY.items.filter((item) => item.type === "RM")) {
+        if (!linksByItem.has(itemIdBySku.get(planned.sku!)!)) console.warn("  [skip] RM %s has no supplier link", planned.sku);
     }
 
     const forecastGroupPlans = buildForecastGroupSeedPlans(
@@ -357,11 +377,14 @@ async function main() {
         for (const recipe of FG_RECIPES) {
             const item_id = itemIdBySku.get(recipe.fg_code);
             if (!item_id) throw new Error(`Missing recipe FG: ${recipe.fg_code}`);
-            const lines = recipe.items.map((line) => {
+            // BR8, Q19: a line whose component is the paired RM of the recipe's own FG maps to the recipe's own
+            // item (CHECK production_recipe_lines_not_self_check). It is dropped; an empty recipe is not created.
+            const lines = recipe.items.flatMap((line) => {
                 const component_item_id = rmItemIdBySlug.get(line.rm_slug);
                 if (!component_item_id) throw new Error(`Missing recipe RM: ${recipe.fg_code}/${line.rm_slug}`);
-                return { component_item_id, quantity: line.quantity, use_size_calc: line.use_size_calc };
+                return component_item_id === item_id ? [] : [{ component_item_id, quantity: line.quantity, use_size_calc: line.use_size_calc }];
             });
+            if (lines.length === 0) continue;
             await tx.productionRecipe.create({
                 data: {
                     item_id, item_type: "FG", description: recipe.description,
@@ -394,15 +417,23 @@ async function main() {
     // The fixture holds monthly snapshots; the latest one is the opening quantity. A key that already has a
     // balance row keeps it, so a second run posts nothing (and refreshes no quantity). A zero quantity posts nothing.
     console.log("Seeding Item Stock (%d FG rows, %d RM rows)...", FG_STOCKS.length, RM_STOCKS.length);
-    const openingRows = [
+    // BR2, D4: the stock of a paired RM lands on the item of its FG, next to the FG stock of the same Warehouse.
+    const latestRows = [
         ...latestStockRows(FG_STOCKS, (row) => `${row.fg_code}|${row.warehouse_slug}`)
             .map((row) => ({ item_type: "FG" as const, sku: row.fg_code, warehouse_slug: row.warehouse_slug, qty: new Prisma.Decimal(row.qty) })),
         ...latestStockRows(RM_STOCKS, (row) => `${row.rm_slug}|${row.warehouse_slug}`)
             .map((row) => ({
-                item_type: "RM" as const, sku: RM_SKU_BY_SLUG.get(row.rm_slug)!,
+                item_type: itemOfRmSlug(row.rm_slug).type, sku: itemOfRmSlug(row.rm_slug).sku!,
                 warehouse_slug: row.warehouse_slug, qty: new Prisma.Decimal(row.qty).toDecimalPlaces(2),
             })),
-    ].filter((row) => row.qty.gt(0));
+    ];
+    const openingByKey = new Map<string, (typeof latestRows)[number]>();
+    for (const row of latestRows) {
+        const key = `${row.sku}|${row.warehouse_slug}`;
+        const held = openingByKey.get(key);
+        openingByKey.set(key, held ? { ...held, qty: held.qty.plus(row.qty) } : row);
+    }
+    const openingRows = [...openingByKey.values()].filter((row) => row.qty.gt(0));
     const openingEntries: ItemStockEntry[] = openingRows.map((row) => {
         const item_id = itemIdBySku.get(row.sku);
         const warehouse_id = warehouseIdBySlug.get(row.warehouse_slug);

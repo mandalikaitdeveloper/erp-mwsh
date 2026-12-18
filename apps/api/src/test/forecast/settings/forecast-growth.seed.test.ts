@@ -45,10 +45,12 @@ describe("monthly Growth seed", () => {
         const snapshot = await seedDataSnapshot();
         expect(snapshot.fg).toHaveLength(24);
         expect(snapshot.fg.every((row) => /-(GOR|HOL)$/.test(row.sku))).toBe(true);
-        expect(snapshot.rm).toHaveLength(57);
+        // 8 of the 57 fixture RM are paired with an FG (barcode = FG code): they get no item of their own (BR2, D4).
+        expect(snapshot.rm).toHaveLength(49);
         expect(snapshot.supplierLinks.length).toBeGreaterThan(0);
         expect(snapshot.supplierLinks.every((link) => link.currency === link.supplier_currency)).toBe(true);
-        expect(snapshot.recipes).toHaveLength(136);
+        // 136 fixture lines minus 8 lines whose component is the recipe's own paired RM (BR8, Q19).
+        expect(snapshot.recipes).toHaveLength(128);
         expect(snapshot.issuances).toHaveLength(1034);
         expect(snapshot.groups).toEqual([{ name: "GORGEOUS TUBEROSE", members: 9 }, { name: "HOLY SWEET", members: 9 }]);
         expect(snapshot.junctions).toEqual([...outletWarehouses].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
