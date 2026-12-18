@@ -186,3 +186,5 @@ Notes:
 | hand-off | T28 | orchestrator | – | – | – | records (T27) and contract (T26) done; next QA |
 | task | T29, T30 | claude:sonnet (Orca) | `25c178c6d` → `793c697d7` | API black box BB1–BB12; docs checks; arch and migration tests | 0 | BB1–BB12 PASS; WB1–WB10 PASS; Q1 low (forecast README row) fixed `a253ca504` |
 | task | T23 (browser) | claude:haiku subagent (Orca browser, split pane) | `a253ca504` | BB13–BB15 live on ports 3201/3202, dev DB `flamboyan_s12b_contract` | 0 | 10/10 PASS; orchestrator checked screenshots; servers were killed by the dispatch release once and restarted with nohup; servers stopped after the run |
+| verify | final | orchestrator | `6e9d00a09` | check:bun; API gate; shared gate; web gate; test:ui; web build; test:migration; full API suite | 0 | all exit 0; API suite 11975 pass 0 fail |
+| review-CODE branch | r1 | codex:gpt-6-luna high | `6e9d00a09` | integration | APPROVED | `docs/reviews/2026-12-18-item-s12b-code-branch-r1.md` |
