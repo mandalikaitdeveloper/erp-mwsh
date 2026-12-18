@@ -109,10 +109,12 @@ const fgRow = ({ sku, gross, final }: FgInput): FgResultRow => ({
 type RmInput = {
     sku: string; need: number[]; total: number; recommendation: number; src?: string; safety?: number; stock?: number; anchor_base?: number; anchor_yield?: number;
     anchor_stock?: number;
+    /** The months the row holds (the item's own horizon); the FG forecast keeps all 4. Default 4. */
+    months?: number;
 };
 const rmRow = (input: RmInput): RmResultRow => ({
     sku: input.sku, total_need: input.total, recommendation_quantity: input.recommendation,
-    monthly: PERIODS.map(([year, month], index) => ({ year, month, effective_need: input.need[index]! })),
+    monthly: PERIODS.slice(0, input.months ?? PERIODS.length).map(([year, month], index) => ({ year, month, effective_need: input.need[index]! })),
     ...(input.src ? { src_type: "RM" as const, src_id: input.src } : {}),
     ...(input.safety !== undefined ? { safety_stock: input.safety } : {}),
     ...(input.stock !== undefined ? { stock: input.stock } : {}),
@@ -222,6 +224,21 @@ describe("X1 with the FG size: a use_size_calc line (rm-items ID6, rung 6 of the
         expect(view(await remaining(a(), b(dataFor(), { need: [5635.9, 5635.4, 5636.1, 5635.8] })))).toEqual(["bom_need|FO-1|2026-12|effective_need|5635->5635.9"]);
         expect(view(await remaining(a(), b(dataFor(), { total: 22543 })))).toEqual(["bom_need|FO-1|-|total_need|22540->22543", "rm_recommendation|FO-1|-|recommendation_quantity|26440->26442.9"]);
         expect(view(await remaining(a(), b(dataFor(), { recommendation: 26443 })))).toEqual(["rm_recommendation|FO-1|-|recommendation_quantity|26440->26443"]);
+    });
+
+    test("sums the real month count of the item row, not the 4 months of the forecast (3-month row)", async () => {
+        // The row of the component holds 3 months while the FG forecast holds 4: need and total follow the first 3 months, the recommendation the 3-month total.
+        const three = { months: 3 };
+        const ok = await remaining(
+            a(dataFor(), { ...three, need: [5635, 5635, 5635, 0], total: 16905, recommendation: 20805 }),
+            b(dataFor(), { ...three, need: [5635.2, 5635.4, 5636.1, 0], total: 16906.7, recommendation: 20807.1 }),
+        );
+        expect(ok).toEqual([]);
+        const wrong = await remaining(
+            a(dataFor(), { ...three, need: [5635, 5635, 5635, 0], total: 16905, recommendation: 20805 }),
+            b(dataFor(), { ...three, need: [5635.2, 5635.4, 5636.1, 0], total: 16907, recommendation: 20807.1 }),
+        );
+        expect(view(wrong)).toEqual(["bom_need|FO-1|-|total_need|16905->16907", "rm_recommendation|FO-1|-|recommendation_quantity|20805->20807.1"]);
     });
 
     test("keeps the GAPs when the size of a line FG is missing or the side A value ignores the size", async () => {

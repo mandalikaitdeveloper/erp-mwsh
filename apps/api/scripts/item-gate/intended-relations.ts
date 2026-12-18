@@ -164,7 +164,7 @@ function slotOf(gap: Gap): Slot | null {
  * the lines; side B keeps the decimals (round(final B) x quantity). A `use_size_calc` line multiplies by the size of its FG first (side A: before the
  * floor, recipe-bom.utils.ts convertBomAmount; side B: exact, itemBomProduct). Null when a line has no forecast, a final is null, or a size line has no size.
  */
-function wholeUnitNeeds(sku: string, facts: RelationFacts): { periods: string[]; a: number[]; b: number[] } | null {
+function wholeUnitNeeds(sku: string, facts: RelationFacts, months: number): { periods: string[]; a: number[]; b: number[] } | null {
     const linesA = facts.linesA.get(sku);
     const linesB = facts.linesB.get(sku);
     if (linesA === undefined || linesA.length === 0 || linesB === undefined) return null;
@@ -172,8 +172,9 @@ function wholeUnitNeeds(sku: string, facts: RelationFacts): { periods: string[];
         if (!useSize) return 1;
         return size === null || size === undefined || !Number.isFinite(size) || size <= 0 ? null : size;
     };
-    const periods = [...(facts.fgA.get(linesA[0]!.fg)?.keys() ?? [])];
-    if (periods.length === 0) return null;
+    // The item row holds its own month count (its horizon); the forecast of a line FG can hold more. Need and total follow the first `months` periods.
+    const periods = [...(facts.fgA.get(linesA[0]!.fg)?.keys() ?? [])].slice(0, months);
+    if (periods.length === 0 || periods.length !== months) return null;
     const a = periods.map(() => 0);
     const b = periods.map(() => 0);
     for (const line of linesA) {
@@ -209,10 +210,11 @@ function wholeUnitNeeds(sku: string, facts: RelationFacts): { periods: string[];
  */
 function wholeUnitFloor(gap: Gap, facts: RelationFacts): boolean {
     const slot = slotOf(gap);
-    const needs = wholeUnitNeeds(gap.sku, facts);
     const rowA = facts.rmA.get(gap.sku);
     const rowB = facts.rmB.get(gap.sku);
-    if (slot === null || needs === null || rowA === undefined || rowB === undefined || needs.periods.length !== rowA.months) return false;
+    if (slot === null || rowA === undefined || rowB === undefined || rowA.months !== rowB.months) return false;
+    const needs = wholeUnitNeeds(gap.sku, facts, rowA.months);
+    if (needs === null) return false;
     const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
     if (slot.kind === "month") {
         const index = needs.periods.indexOf(slot.period);
