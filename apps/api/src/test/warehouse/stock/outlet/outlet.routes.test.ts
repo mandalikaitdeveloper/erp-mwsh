@@ -41,9 +41,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    const outlets = await prisma.outlet.findMany({ where: { slug: { startsWith: P } }, select: { id: true } });
-    await prisma.fGStock.deleteMany({ where: { location_id: { in: outlets.map((row) => row.id) } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
     await cleanupOutletStock(P);
 });
 
@@ -178,23 +175,15 @@ describe("POST /outlet/adjust", () => {
     });
 });
 
-describe("AC144: the old fg_stocks rows stay unchanged (the old screen is removed in S10, BR9)", () => {
-    test("an outlet with old stock rows shows no item stock row, and the old rows stay after an adjust at the outlet", async () => {
+// S12b: the old fg_stocks rows are frozen and no code reads or writes them, so the old half of AC144 is gone.
+describe("AC144: an outlet with no item stock row shows an empty list and takes a first adjust (BR9)", () => {
+    test("the list of an outlet without item stock is empty, and an adjust at the outlet answers 201", async () => {
         const outlet = await newOutlet(P, "old");
-        const fg = await prisma.finishGood.create({ data: { code: `${P}OLD`, slug: `${P}old-fg`, name: "IORR OLD FG" } });
-        await prisma.fGStock.create({
-            data: { fg_id: fg.id, location_id: outlet.id, stock_condition: "GOOD", period_month: new Date("2026-10-01T00:00:00.000Z"), qty: 12 },
-        });
-        const oldRows = () => prisma.fGStock.findMany({ where: { location_id: outlet.id }, select: { fg_id: true, stock_condition: true, qty: true } });
-        const before = await oldRows();
 
         const listed = await get(`${BASE}?${query({ outlet: outlet.slug })}`, await tokenWith([READ]));
         const adjusted = await post(`${BASE}/adjust`, adjustBody({ outlet_slug: outlet.slug, qty: 3, reason: "Koreksi AC144" }), await tokenWith([WRITE]));
-        const after = await oldRows();
 
         expect((await listed.json()).data.items).toEqual([]);
         expect(adjusted.status).toBe(201);
-        expect(after).toEqual(before);
-        expect(await prisma.fGStock.count({ where: { location_id: outlet.id } })).toBe(1);
     });
 });

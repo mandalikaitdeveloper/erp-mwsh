@@ -15,9 +15,9 @@ async function newTransfer(): Promise<{ id: string; lineId: string }> {
     counter += 1;
     const transfer = await prisma.stockTransfer.create({
         data: {
-            slug: `trf-t-chk-${Date.now()}-${counter}`, document_number: `TRF-209901-${String(Date.now()).slice(-6)}${counter}-CK`.slice(0, 30), entity_type: "RM", status: "DRAFT",
+            slug: `trf-t-chk-${Date.now()}-${counter}`, document_number: `TRF-209901-${String(Date.now()).slice(-6)}${counter}-CK`.slice(0, 30), entity_type: "RM", stock_domain: "ITEM", status: "DRAFT",
             source_warehouse_id: fx.source.id, destination_warehouse_id: fx.destination.id, created_by_id: "u1", created_by: "u1@test.local",
-            items: { create: { rm_id: fx.rm.id, stock_condition: "GOOD", requested_qty: 10 } },
+            items: { create: { item_id: fx.itemRm.id, item_type: "RM", stock_condition: "GOOD", requested_qty: 10 } },
         },
         include: { items: true },
     });

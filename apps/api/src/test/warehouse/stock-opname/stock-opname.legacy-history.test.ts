@@ -4,6 +4,7 @@ import * as countService from "../../../modules/application/warehouse/stock-opna
 import * as decisionService from "../../../modules/application/warehouse/stock-opname/decision/decision.service.js";
 import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
+import { cleanupLegacyOpnameCatalog, seedLegacyOpnameCatalog } from "../legacy-rows.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, type Person } from "./fixtures.js";
 
 // S12b, Q23: a LEGACY opname stays readable as history. Its lines keep the item names of the old FG and RM master rows.
@@ -25,12 +26,12 @@ async function clean() {
 beforeAll(async () => {
     await cleanupRbacFixtures(PREFIX);
     await clean();
-    await prisma.finishGood.deleteMany({ where: { code: "SOHL-F1" } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: "SOHL-R1" } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.wh = (await prisma.warehouse.create({ data: { slug: `${WH}a`, name: "SOHL A", type: ["FINISH_GOODS", "RAW_MATERIAL"] } })).id;
-    ids.fg = (await prisma.finishGood.create({ data: { code: "SOHL-F1", slug: "sohl-f1", name: "Parfum Lama Satu" } })).id;
-    ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "SOHL-R1", slug: "sohl-r1", name: "Bahan Lama Satu" } })).id;
+    // Q23: the history reader of a LEGACY opname joins the frozen FG and RM rows, so the test needs one of each.
+    const legacy = await seedLegacyOpnameCatalog();
+    ids.fg = legacy.fgId;
+    ids.rm = legacy.rmId;
     pj = await createPerson(PREFIX, "pj", ["warehouse:read", PERM.read, PERM.write, PERM.approve]);
 });
 
@@ -38,8 +39,7 @@ afterEach(clean);
 
 afterAll(async () => {
     await clean();
-    await prisma.finishGood.deleteMany({ where: { code: "SOHL-F1" } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: "SOHL-R1" } });
+    await cleanupLegacyOpnameCatalog();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     await cleanupRbacFixtures(PREFIX);
 });
@@ -76,13 +76,13 @@ describe("a LEGACY opname is history (S12b, Q23)", () => {
         expect(await prisma.stockOpnameItem.count({ where: { stock_opname_id: row.id } })).toBe(0);
     });
 
-    test("a COUNTED LEGACY opname cannot post: 409, the status stays COUNTED, and no old movement is written", async () => {
+    test("a COUNTED LEGACY opname cannot post: 409, the status stays COUNTED, and no item movement is written", async () => {
         const row = await legacyCounted();
 
         await expect(decisionService.post(row.slug, { idempotency_key: crypto.randomUUID() }, actorOf(pj), all))
             .rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
 
         expect((await prisma.stockOpname.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("COUNTED");
-        expect(await prisma.stockMovement.count({ where: { location_id: ids.wh } })).toBe(0);
+        expect(await prisma.itemStockMovement.count({ where: { warehouse_id: ids.wh } })).toBe(0);
     });
 });

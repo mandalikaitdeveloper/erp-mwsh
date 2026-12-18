@@ -67,11 +67,9 @@ async function itemStockOfOutlet() {
     return { balances: balances.map((row) => ({ ...row, qty: Number(row.qty), reserved_qty: Number(row.reserved_qty) })), movements };
 }
 
-const oldRows = (locationId: string) => prisma.fGStock.count({ where: { location_id: locationId } });
-const oldMovements = (locationId: string) => prisma.stockMovement.count({ where: { location_id: locationId } });
-
-describe("S11 (BR18, AC163): an integration stock document changes the item ledger row and no old row", () => {
-    test("a sale of 1 posts GOOD 5 → 4 in the item ledger, leaves RETURN 2, and writes no old fg_stocks or stock_movements row", async () => {
+// S12b: the old fg_stocks and stock_movements tables are frozen and no code writes them, so the "no old row" assertions are gone.
+describe("S11 (BR18, AC163): an integration stock document changes the item ledger row", () => {
+    test("a sale of 1 posts GOOD 5 → 4 in the item ledger and leaves RETURN 2", async () => {
         const before = await itemStockOfOutlet();
         expect(before.balances).toEqual([
             { item_id: itemId, stock_condition: "GOOD", qty: 5, reserved_qty: 0 },
@@ -91,8 +89,6 @@ describe("S11 (BR18, AC163): an integration stock document changes the item ledg
         const movement = await prisma.itemStockMovement.findFirstOrThrow({ where: { idempotency_key: line.movement_id.toLowerCase() } });
         expect(movement).toMatchObject({ item_id: itemId, outlet_id: fx.outletId, stock_condition: "GOOD", movement_type: "OUT", actor: `integration:${fx.client.code}` });
         expect(Number(movement.qty_before)).toBe(5);
-        expect(await oldRows(fx.outletId)).toBe(0);
-        expect(await oldMovements(fx.outletId)).toBe(0);
     });
 
     test("a refund line posts RETURN 2 → 3 and a document with a zero line changes no other item row at any outlet", async () => {
@@ -106,18 +102,15 @@ describe("S11 (BR18, AC163): an integration stock document changes the item ledg
         expect(await total()).toBe(countBefore);
         const after = await itemStockOfOutlet();
         expect(after.balances.map((row) => [row.stock_condition, row.qty])).toEqual([["GOOD", 5], ["RETURN", 3]]);
-        expect(await oldRows(fx.outletId)).toBe(0);
     });
 });
 
-describe("BR21, BR87: an outlet adjust leaves the old outlet stock alone", () => {
+describe("BR21, BR87: an outlet adjust at a free outlet posts to the item ledger", () => {
     // S11 (BR16): the fixture outlet is set on a client, so the ERP adjust is refused there. The adjust runs at a free outlet that has
     // the same item stock.
-    test("an item stock adjust at a free outlet writes no old fg_stocks row and no old stock movement", async () => {
+    test("an item stock adjust at a free outlet posts an OUT movement of 2", async () => {
         const free = await prisma.outlet.create({ data: { slug: "isd-outlet-free", code: "ISD-OUT-F", name: "ISD Outlet Free" } });
         await postOutletStock(free.id, [{ itemId, delta: 5 }]);
-        const rowsBefore = await oldRows(free.id);
-        const movementsBefore = await oldMovements(free.id);
 
         const { data } = await adjust(
             { item_id: itemId, outlet_slug: "isd-outlet-free", qty: -2, reason: "Penjualan uji", idempotency_key: randomUUID() },
@@ -125,8 +118,6 @@ describe("BR21, BR87: an outlet adjust leaves the old outlet stock alone", () =>
         );
 
         expect(data.movement).toMatchObject({ qty: 2, movement_type: "OUT" });
-        expect(await oldRows(free.id)).toBe(rowsBefore);
-        expect(await oldMovements(free.id)).toBe(movementsBefore);
     });
 
     test("S11 BR16: the same adjust at the outlet of the client answers 409", async () => {

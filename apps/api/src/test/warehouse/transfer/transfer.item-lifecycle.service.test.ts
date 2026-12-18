@@ -6,6 +6,7 @@ import { goodReservationOf } from "../../../modules/application/warehouse/stock/
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { cleanupLegacyTransferCatalog, seedLegacyCatalog } from "../legacy-rows.fixture.js";
 
 // S7c1 item transfer lifecycle (docs/modules/warehouse/transfer/flow.md → S7c1: Reservation lifecycle; item-stock README
 // BR11, BR52, BR54). Submit, cancel, prepare, request-send, send, receipt, return, and loss of an ITEM document.
@@ -339,7 +340,8 @@ describe("A30: a LEGACY document keeps its path", () => {
                 source_warehouse_id: fx.source.id, destination_warehouse_id: fx.destination.id, created_by_id: U.maker.id, created_by: U.maker.email,
             },
         });
-        await prisma.stockTransferItem.create({ data: { transfer_id: legacy.id, stock_domain: "LEGACY", rm_id: fx.rm.id, stock_condition: "GOOD", requested_qty: 5 } });
+        const oldCatalog = await seedLegacyCatalog(`${Date.now().toString(36)}`);
+        await prisma.stockTransferItem.create({ data: { transfer_id: legacy.id, stock_domain: "LEGACY", rm_id: oldCatalog.rm.id, stock_condition: "GOOD", requested_qty: 5 } });
         const spy = spyOn(ledger, "changeItemStockReservations");
         spy.mockClear();
         try {
@@ -350,6 +352,7 @@ describe("A30: a LEGACY document keeps its path", () => {
             expect(spy).not.toHaveBeenCalled();
         } finally {
             spy.mockRestore();
+            await cleanupLegacyTransferCatalog();
         }
     });
 });

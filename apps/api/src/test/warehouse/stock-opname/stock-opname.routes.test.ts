@@ -45,8 +45,6 @@ async function cleanItems() {
 async function clean() {
     await cleanupOpnames(WH);
     await cleanItems();
-    await prisma.stockMovement.deleteMany({ where: { location_id: { in: [ids.wh, ids.wh2] } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: "SORR-" } } } });
     await prisma.stockDocumentSequence.deleteMany();
     await prisma.warehouse.updateMany({ where: { slug: { startsWith: WH } }, data: { opname_tolerance_pct: 0 } });
 }
@@ -54,15 +52,12 @@ async function clean() {
 beforeAll(async () => {
     await cleanupRbacFixtures(PREFIX);
     await clean();
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "SORR-" } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.wh = (await prisma.warehouse.create({ data: { slug: `${WH}a`, name: "SORR A", type: ["FINISH_GOODS"] } })).id;
     ids.wh2 = (await prisma.warehouse.create({ data: { slug: `${WH}b`, name: "SORR B", type: ["FINISH_GOODS"] } })).id;
     const qcRow = await ensureQcWarehouse();
     ids.qc = qcRow.id;
     ids.qcSlug = qcRow.slug;
-    await prisma.finishGood.create({ data: { code: "SORR-F1", slug: "sorr-f1", name: "Route Satu" } });
-    await prisma.finishGood.create({ data: { code: "SORR-F2", slug: "sorr-f2", name: "Route Dua" } });
     people.planner = await createPerson(PREFIX, "planner", ["warehouse:read", PERM.read, PERM.write]);
     people.pj = await createPerson(PREFIX, "pj", ["warehouse:read", PERM.read, PERM.write, PERM.approve]);
     people.approver = await createPerson(PREFIX, "approver", ["warehouse:read", PERM.read, PERM.approve]);
@@ -78,7 +73,6 @@ afterEach(clean);
 afterAll(async () => {
     await clean();
     await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "SORR-" } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     await cleanupRbacFixtures(PREFIX);
 });

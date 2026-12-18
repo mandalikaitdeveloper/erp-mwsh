@@ -3,14 +3,13 @@ import prisma from "../../../config/prisma.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { transfers, rawTransfers } from "../../fixtures/transfer-api.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { serverPeriod, type TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
+import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import type { TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import type { ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 
 // Warehouse scope per side of each transfer action (docs/modules/warehouse/transfer, BR28-BR31, BR32):
 // AC41-AC48, AB11-AB13, AB16. A is the source, B the destination of T1; T2 goes from A to C; D has no route.
-// T1 and T2 are LEGACY documents (the API creates ITEM documents only, BR49), so the scope matrix runs on the old ledger (A30).
-// The create, item options, and edit cases use ITEM documents.
+// T1 and T2 are ITEM documents of the item RM (S12b removed the old ledger documents), so the scope matrix runs on the item ledger.
 const P = PERMISSIONS.warehouse;
 const TRANSFER_KEYS = [P.transferRead, P.transferWrite, P.transferPrepare, P.transferApproveSend, P.transferSend, P.transferReceive, P.transferApproveReceive, P.transferApproveLoss];
 const FORBIDDEN = { statusCode: 403, code: "STOCK_TRANSFER_SCOPE_FORBIDDEN" };
@@ -49,10 +48,8 @@ afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPoli
 
 const key = () => crypto.randomUUID();
 const act = (over: { expected_version?: number; reason?: string } = {}) => ({ idempotency_key: key(), ...over });
-const period = () => serverPeriod().period;
 async function rmStock(locationId: string): Promise<number> {
-    const row = await prisma.rMStock.findFirst({ where: { rm_id: fx.rm.id, location_id: locationId, stock_condition: "GOOD", period_month: period() } });
-    return row ? Number(row.qty) : 0;
+    return (await itemBalance(fx.itemRm.id, locationId)).qty;
 }
 const rowOf = (slug: string) => prisma.stockTransfer.findUniqueOrThrow({ where: { slug }, select: { status: true, version: true, _count: { select: { events: true } } } });
 // A create request of an ITEM document (BR49).
@@ -61,16 +58,15 @@ const draftBody = (destination: string, over: { qty?: number } = {}) => ({
     items: [{ item_id: fx.itemRm.id, qty: over.qty ?? 40 }], idempotency_key: key(),
 });
 
-/** A LEGACY draft of the RM, written by the fixture, read through the detail. */
-async function legacyDraft(destination: { id: string }, qty: number): Promise<ResponseStockTransferDTO> {
-    const created = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination, actor: all(10), lines: [{ item_id: fx.rm.id, qty }] });
-    return transfers.detail(created.slug, all(10));
+/** An ITEM draft of the RM from A, created by an all-Warehouse maker. */
+async function itemDraft(destination: { slug: string }, qty: number): Promise<ResponseStockTransferDTO> {
+    return transfers.create(draftBody(destination.slug, { qty }), all(10));
 }
 
 /** T1: A to B, 40 requested. A holds 100. Created by an all-Warehouse maker. */
 async function draftT1(): Promise<ResponseStockTransferDTO> {
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
-    return legacyDraft(fx.destination, 40);
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
+    return itemDraft(fx.destination, 40);
 }
 async function packingT1(): Promise<ResponseStockTransferDTO> {
     const t = await draftT1();
@@ -120,14 +116,15 @@ describe("create and item options: the source in scope (BR29, A17)", () => {
 });
 
 describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
-    // S12b: a LEGACY document no longer sends, receives, or posts a loss or return (the old ledger takes no posting),
-    // so the scope cases of AC42 and AC44-AC46 are gone. The ITEM side matrix lives in the item transfer tests.
-    test("AC42: RB cannot send T1 (the scope check comes first); RA gets 409 because a LEGACY document no longer posts", async () => {
+    test("AC42: RB cannot send T1 (the scope check comes first); RA sends it and A drops by the prepared 35", async () => {
         const ready = await readyT1();
 
         await expect(transfers.send(ready.slug, act({ expected_version: ready.version }), rb)).rejects.toMatchObject(FORBIDDEN);
-        await expect(transfers.send(ready.slug, act({ expected_version: ready.version }), ra)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         expect(await rmStock(fx.source.id)).toBe(100);
+        const sent = await transfers.send(ready.slug, act({ expected_version: ready.version }), ra);
+
+        expect(sent.status).toBe("IN_TRANSIT");
+        expect(await rmStock(fx.source.id)).toBe(65);
     });
 
     test("AC43: RB cannot approve, reject, or cancel T1 while it waits for the send approval", async () => {
@@ -207,7 +204,7 @@ describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
 describe("reads: list, counts, detail, print (BR31; AC47, AB11, AB13)", () => {
     async function twoTransfers(): Promise<{ t1: ResponseStockTransferDTO; t2: ResponseStockTransferDTO }> {
         const t1 = await draftT1();
-        const t2 = await legacyDraft(c, 5);
+        const t2 = await itemDraft(c, 5);
         return { t1, t2 };
     }
     const query = (over: Record<string, unknown> = {}) => ({ page: 1, take: 20, sortBy: "created_at" as const, sortOrder: "desc" as const, ...over });
