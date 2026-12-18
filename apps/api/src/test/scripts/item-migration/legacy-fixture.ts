@@ -29,6 +29,9 @@ const next = (): number => {
     counter += 1;
     return counter;
 };
+// A size value is unique. A random base per process avoids a clash with a row that an aborted run left, without a range delete.
+const SIZE_BASE = 1_000_000 + Math.floor(Math.random() * 1_000_000_000);
+const nextSizeValue = (): number => SIZE_BASE + next();
 const uid = (prefix: string): string => `${prefix}-${next()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export async function createUnit(): Promise<number> {
@@ -58,7 +61,7 @@ export async function createRmCategory(name: string): Promise<number> {
 
 /** A legacy FG size row (used by an FG fixture; the apply stage needs a size for every FG, CHECK items_type_fields_check). */
 export async function createFgSize(): Promise<number> {
-    const size = await prisma.finishGoodSize.create({ data: { size: 900_000 + next() } });
+    const size = await prisma.finishGoodSize.create({ data: { size: nextSizeValue() } });
     created.size.push(size.id);
     return size.id;
 }
@@ -241,7 +244,7 @@ export async function createItemRow(input: { sku: string; type?: ItemType; statu
     const type = input.type ?? "RM";
     let size_id: number | null = null;
     if (type === "FG") {
-        const size = await prisma.finishGoodSize.create({ data: { size: 900_000 + next() } });
+        const size = await prisma.finishGoodSize.create({ data: { size: nextSizeValue() } });
         created.size.push(size.id);
         size_id = size.id;
     }
@@ -294,10 +297,11 @@ export async function createItemForecast(itemId: string) {
  * world. A file that ran earlier in the same process (the CI `test:serial` job, L573) can leave rows; this removes them, children first.
  */
 export async function wipeLegacyWorld(): Promise<void> {
-    await prisma.stockOpnameItem.deleteMany({});
-    await prisma.stockOpname.deleteMany({});
-    await prisma.stockTransferItem.deleteMany({});
-    await prisma.stockTransfer.deleteMany({});
+    // Only LEGACY documents: an ITEM document belongs to another test file of the shared database.
+    await prisma.stockOpnameItem.deleteMany({ where: { stock_domain: "LEGACY" } });
+    await prisma.stockOpname.deleteMany({ where: { stock_domain: "LEGACY" } });
+    await prisma.stockTransferItem.deleteMany({ where: { stock_domain: "LEGACY" } });
+    await prisma.stockTransfer.deleteMany({ where: { stock_domain: "LEGACY" } });
     await prisma.stockConditionDocument.deleteMany({});
     await prisma.fGRecipeItem.deleteMany({});
     await prisma.fGRecipe.deleteMany({});
@@ -310,10 +314,7 @@ export async function wipeLegacyWorld(): Promise<void> {
     await prisma.rMStock.deleteMany({});
     await prisma.rawMaterial.deleteMany({});
     await prisma.finishGood.deleteMany({});
-    // Sizes of the fixture range (900_000 and above) that an aborted run left behind; a size that an item still uses stays.
-    await prisma.$executeRaw`
-        DELETE FROM finish_good_sizes WHERE size >= 900000 AND size < 910000
-        AND id NOT IN (SELECT size_id FROM items WHERE size_id IS NOT NULL)`;
+    // finish_good_sizes is a shared master (items.size_id): this wipe never deletes it; the cleanup removes only `created.size`.
 }
 
 export async function cleanupLegacyFixtures(): Promise<void> {
