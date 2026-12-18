@@ -1,6 +1,7 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../../config/queue.js";
+import { logger } from "../../lib/logger.js";
 import { LEGACY_QUEUE_NAMES, removeLegacyRepeatableJobs } from "../../queues/legacy-repeatable-jobs.cleanup.js";
 import { flushRedis } from "../setup.js";
 
@@ -41,6 +42,31 @@ describe("removeLegacyRepeatableJobs (BR14)", () => {
 
         expect(removed).toBe(EXPECTED.length);
         for (const name of EXPECTED) expect(await queueOf(name).getRepeatableJobs()).toEqual([]);
+    });
+
+    test("one queue that throws is logged by name and does not stop the other queues (J01)", async () => {
+        for (const name of EXPECTED) await queueOf(name).add("legacy", {}, { repeat: { pattern: "30 2 * * *", tz: "Asia/Jakarta" }, jobId: `${name}-cron` });
+        const failing = EXPECTED[0];
+        const original = Queue.prototype.getRepeatableJobs;
+        const read = spyOn(Queue.prototype, "getRepeatableJobs").mockImplementation(function (this: Queue, ...args: Parameters<Queue["getRepeatableJobs"]>) {
+            if (this.name === failing) return Promise.reject(new Error("redis down"));
+            return original.apply(this, args);
+        });
+        const logged = spyOn(logger, "error").mockImplementation(() => logger);
+        logged.mockClear();
+        try {
+            const removed = await removeLegacyRepeatableJobs();
+
+            expect(removed).toBe(EXPECTED.length - 1);
+            const call = logged.mock.calls.find(([, meta]) => (meta as { queue?: string } | undefined)?.queue === failing);
+            expect(call).toBeDefined();
+            expect(JSON.stringify(call)).toContain("redis down");
+        } finally {
+            read.mockRestore();
+            logged.mockRestore();
+        }
+        for (const name of EXPECTED.slice(1)) expect(await queueOf(name).getRepeatableJobs()).toEqual([]);
+        expect((await queueOf(failing).getRepeatableJobs()).length).toBe(1);
     });
 
     test("leaves a repeatable job of a live queue alone and answers 0 when nothing is stored", async () => {
