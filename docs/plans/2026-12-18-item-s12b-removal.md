@@ -91,7 +91,7 @@ Notes:
   and `src/test/scripts/item-*` stay as they are (exempt).
 - N5: Frozen-table arch allowlist: `apps/api/prisma/`, `apps/api/scripts/item-migration/`, `apps/api/scripts/item-gate/`,
   `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/`, `apps/api/src/test/scripts/item-*`, the three Q23 history
-  readers, `integration/stock-document/stock-document.service.ts` (id check), and the arch test file itself
+  readers, `integration/stock-document/stock-document.service.ts` (id check), `warehouse/warehouse.service.ts` (role-change guard keeps legacy history, T18 finding 4), `src/test/fixtures/legacy-rows.ts` (N8), the two ARC-approved exact paths of T17 (`settings.migration.test.ts`, `warehouse.schema.test.ts`), and the arch test file itself
   (`apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts`, which holds the name list; its positive control feeds a
   fixture text, not a repo file). The test bans the delegates of the frozen
   tables (data.md §5) and the relation `anchor_rm` of `purchase_approval_corrections`.
