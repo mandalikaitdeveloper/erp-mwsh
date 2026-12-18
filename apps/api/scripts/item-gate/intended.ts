@@ -46,6 +46,8 @@ const RuleSchema = z.strictObject({
      * A rule that changes a number names its relation, so another difference of the same SKU stays a GAP.
      */
     relation: z.enum(RELATIONS).optional(),
+    /** The report lists each GAP that this rule removes, with both values (T8h: the corrected KT lines of Q30). */
+    list_values: z.boolean().optional(),
 });
 
 /**
@@ -64,7 +66,9 @@ const FileSchema = z.strictObject({ notes: z.string().optional(), differences: z
 export type IntendedRule = z.infer<typeof RuleSchema>;
 export type IntendedDifference = { id: string; area: string; rule: IntendedRule; source: string };
 export type IntendedEntry = z.infer<typeof DifferenceSchema>;
-export type AppliedDifference = { id: string; area: string; count: number };
+/** `removed` lists the GAPs of a rule with `list_values`, with both side values. */
+export type RemovedValue = { sku: string; key: string; field: string; a: string | null; b: string | null };
+export type AppliedDifference = { id: string; area: string; count: number; removed?: RemovedValue[] };
 
 /** Intended differences of S12 (data.md §8 ID1–ID6); the tool applies this file on every run. */
 export const DEFAULT_INTENDED_PATH = new URL("./intended-s12.json", import.meta.url);
@@ -233,11 +237,17 @@ export function applyIntended(
     gaps: readonly Gap[], intended: readonly IntendedDifference[], context: IntendedContext = {},
 ): { gaps: Gap[]; applied: AppliedDifference[] } {
     const counts = new Map<IntendedDifference, number>(intended.map((row) => [row, 0]));
+    const removed = new Map<IntendedDifference, RemovedValue[]>();
     const remaining: Gap[] = [];
     for (const gap of gaps) {
         const row = intended.find((candidate) => matches(candidate.rule, gap, context));
-        if (row) counts.set(row, (counts.get(row) ?? 0) + 1);
-        else remaining.push(gap);
+        if (row) {
+            counts.set(row, (counts.get(row) ?? 0) + 1);
+            if (row.rule.list_values === true) removed.set(row, [...(removed.get(row) ?? []), { sku: gap.sku, key: gap.key, field: gap.field, a: gap.a, b: gap.b }]);
+        } else remaining.push(gap);
     }
-    return { gaps: remaining, applied: intended.map((row) => ({ id: row.id, area: row.area, count: counts.get(row) ?? 0 })) };
+    return {
+        gaps: remaining,
+        applied: intended.map((row) => ({ id: row.id, area: row.area, count: counts.get(row) ?? 0, ...(removed.has(row) ? { removed: removed.get(row)! } : {}) })),
+    };
 }

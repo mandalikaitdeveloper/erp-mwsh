@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { Pool } from "pg";
+import { fetchItemOpenPoQuantityMap, fetchOpenPoQuantityMap } from "../../src/modules/application/forecast/rm/internal/rm-open-po.shared.js";
 import { assertAllowedDatabase } from "./allow-list.js";
 import type { GateSide } from "./args.js";
 
@@ -16,7 +17,13 @@ export type DataRow = Record<string, string | number | boolean | null>;
 /** `paired_fg_skus`: FG SKUs of the live paired RM rows (side A only; side B has no pair). The intended differences ID1 and ID6 use them. */
 export type DataExport = {
     side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[]; paired_rms: PairedRm[]; anchor_members: AnchorMember[];
+    open_po_outstanding: OpenPoOutstanding[];
 };
+/**
+ * Outstanding open PO of a SKU in the item unit (T8h, Q31), as the forecast of that side counts it: side A the anchor group members, side B the FG items
+ * flagged for purchase. Exact decimal text. An export made before T8h has none.
+ */
+export type OpenPoOutstanding = { sku: string; quantity: string };
 /**
  * A member of a frozen anchor group (side A only; Q30, S12c-1 T8g): the member SKU, its yield in pieces per sheet, and the anchor (KA) SKU with
  * its KG per sheet. The value relations of the KT recipe line and of the KA need read them. `anchor_src_id` is the id of the anchor RM (the mapping key).
@@ -169,7 +176,7 @@ const sideB: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
 };
 
 /** Reads all seven data groups of BR20 for one side. Writes nothing; call it inside `withExportTransaction`. */
-export async function exportData(db: Reader, side: GateSide): Promise<DataExport> {
+export async function exportData(db: Prisma.TransactionClient, side: GateSide): Promise<DataExport> {
     const readers = side === "A" ? sideA : sideB;
     const groups = {} as Record<DataGroup, DataRow[]>;
     for (const group of DATA_GROUPS) groups[group] = sortRows(await readers[group](db));
@@ -179,6 +186,7 @@ export async function exportData(db: Reader, side: GateSide): Promise<DataExport
         count_fg_stock_skus: side === "A" ? await readCountFgStockSkus(db) : [],
         paired_rms: side === "A" ? await readPairedRms(db) : [],
         anchor_members: side === "A" ? await readAnchorMembers(db) : [],
+        open_po_outstanding: await readOpenPoOutstanding(db, side),
     };
 }
 
@@ -196,6 +204,36 @@ async function readAnchorMembers(db: Reader): Promise<AnchorMember[]> {
         LEFT JOIN finish_goods afg ON afg.id = arm.paired_fg_id
         WHERE mi.role::text = 'MEMBER' AND mi.yield_per_anchor_unit IS NOT NULL`;
     return rows.map((row) => ({ sku: row.sku, anchor_sku: row.anchor_sku, anchor_src_id: row.anchor_src_id, yield: row.yield, kg_per_sheet: row.kg_per_sheet })).sort((left, right) => byCodeUnit(left.sku, right.sku));
+}
+
+/**
+ * The outstanding open PO per SKU, as the forecast of each build counts it (T8h, Q31): the real `fetchOpenPoQuantityMap` (side A, the anchor group
+ * members) and `fetchItemOpenPoQuantityMap` (side B, the FG items flagged for purchase, the only items whose open PO nets the BOM need), so the gate
+ * does not restate the coverage rules. A SKU with nothing outstanding is not listed. Same READ ONLY transaction as the data groups.
+ */
+async function readOpenPoOutstanding(db: Prisma.TransactionClient, side: GateSide): Promise<OpenPoOutstanding[]> {
+    const rows: OpenPoOutstanding[] = [];
+    if (side === "A") {
+        const members = await db.$queryRaw<{ id: string; sku: string }[]>`
+            SELECT mrm.id::text AS id, COALESCE(mfg.code, mrm.barcode, '') AS sku
+            FROM rm_anchor_group_items mi
+            JOIN raw_materials mrm ON mrm.id = mi.rm_id
+            LEFT JOIN finish_goods mfg ON mfg.id = mrm.paired_fg_id
+            WHERE mi.role::text = 'MEMBER' AND mi.yield_per_anchor_unit IS NOT NULL`;
+        const outstanding = await fetchOpenPoQuantityMap(db, members.map((member) => member.id));
+        for (const member of members) {
+            const quantity = outstanding.get(member.id) ?? 0;
+            if (quantity > 0) rows.push({ sku: member.sku, quantity: String(quantity) });
+        }
+    } else {
+        const items = await db.$queryRaw<{ id: string; sku: string }[]>`SELECT id::text AS id, sku FROM items WHERE plan_purchase`;
+        const outstanding = await fetchItemOpenPoQuantityMap(db, items.map((item) => item.id));
+        for (const item of items) {
+            const quantity = outstanding.get(item.id) ?? 0;
+            if (quantity > 0) rows.push({ sku: item.sku, quantity: String(quantity) });
+        }
+    }
+    return rows.sort((left, right) => byCodeUnit(left.sku, right.sku));
 }
 
 /** Every RM that points to an FG (`raw_materials.paired_fg_id`), by id, in id order. */

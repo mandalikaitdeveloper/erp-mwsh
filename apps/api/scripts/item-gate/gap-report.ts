@@ -36,5 +36,13 @@ export function renderGapReport(input: { gaps: readonly Gap[]; applied: readonly
         for (const row of input.applied) lines.push(`| ${cell(row.id)} | ${cell(row.area)} | ${row.count} |`);
     }
     lines.push("");
+
+    // T8h (Q30): a rule with `list_values` lists each GAP it removed with both values, so a corrected value stays visible to a reader.
+    const listed = input.applied.flatMap((row) => (row.removed ?? []).map((value) => ({ id: row.id, ...value })));
+    if (listed.length > 0) {
+        lines.push("## Corrected lines (Q30)", "", "| ID | SKU | Key | Field | Side A | Side B |", "|---|---|---|---|---|---|");
+        for (const value of listed) lines.push(`| ${cell(value.id)} | ${cell(value.sku)} | ${cell(value.key === "" ? null : value.key)} | ${cell(value.field)} | ${cell(value.a)} | ${cell(value.b)} |`);
+        lines.push("");
+    }
     return lines.join("\n");
 }

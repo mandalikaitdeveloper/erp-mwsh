@@ -315,6 +315,59 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         expect(b.anchor_members).toEqual([]);
     });
 
+    test("T8h: lists the outstanding open PO per anchor member on side A and per flagged FG item on side B, in one transaction; a closed PO and an unflagged item are not listed", async () => {
+        const unitId = await fixtureUnit();
+        const fgCategory = await createFgCategory("GATE Cat FG open");
+        const rmCategory = await createRmCategory("GATE Cat RM open");
+        const supplierId = await createSupplier(`${PREFIX}S1`);
+        const fg = await createFg({ code: `${PREFIX}KTO`, category_id: fgCategory, unit_id: unitId });
+        const member = await createRm({ barcode: `${PREFIX}KTO`, paired_fg_id: fg.id, category_id: rmCategory, unit_id: unitId });
+        const anchor = await createRm({ barcode: `${PREFIX}KAO`, category_id: rmCategory, unit_id: unitId });
+        await prisma.rmAnchorGroup.create({
+            data: {
+                name: `${PREFIX}GROUP-O`, anchor_unit_label: "lembar", units_per_pack: 100, stock_per_anchor_unit: "0.25",
+                items: { create: [{ rm_id: anchor.id, role: "ANCHOR" }, { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: "100" }] },
+            },
+        });
+        const itemCategory = await prisma.itemCategory.create({ data: { slug: `${PREFIX}ic-open`, name: "GATE Cat open" } });
+        made.categories.push(itemCategory.id);
+        const size = await prisma.finishGoodSize.create({ data: { size: 910_002 } });
+        made.sizes.push(size.id);
+        const fgFields = { type: "FG" as const, category_id: itemCategory.id, unit_id: unitId, size_id: size.id, gender: "UNISEX" as const, status: "ACTIVE" as const };
+        const flagged = await prisma.item.create({ data: { ...fgFields, sku: `${PREFIX}KTO`, name: "flagged", plan_purchase: true } });
+        const unflagged = await prisma.item.create({ data: { ...fgFields, sku: `${PREFIX}KTU`, name: "unflagged" } });
+        made.items.push(flagged.id, unflagged.id);
+        const newPo = async (slug: string, status: "ORDERED" | "RECEIVED") => {
+            const po = await prisma.purchaseOrder.create({
+                data: {
+                    slug: `${PREFIX}${slug}`, po_number: `${PREFIX}${slug.toUpperCase()}`, supplier_id: supplierId, source: "MANUAL", status, currency: "IDR", exchange_rate: 1,
+                    po_date: new Date("2026-12-01"), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+                    created_by: "gate-test", updated_by: "gate-test",
+                },
+            });
+            made.pos.push(po.id);
+            return po;
+        };
+        const open = await newPo("poo1", "ORDERED");
+        const closed = await newPo("poo2", "RECEIVED");
+        const itemLine = (poId: string, itemId: string, slug: string, qty: number) => ({
+            slug, po_id: poId, item_id: itemId, item_type: "FG" as const, unit_id: unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1, rm_name_snapshot: "snap", ordered_qty: qty, unit_price: 10,
+        });
+        await prisma.purchaseOrderItem.createMany({
+            data: [
+                { slug: `${PREFIX}lo1`, po_id: open.id, rm_id: member.id, rm_name_snapshot: "snap", ordered_qty: 40, unit_price: 10 },
+                { slug: `${PREFIX}lo2`, po_id: closed.id, rm_id: member.id, rm_name_snapshot: "snap", ordered_qty: 99, unit_price: 10 },
+                itemLine(open.id, flagged.id, `${PREFIX}lo3`, 40),
+                itemLine(open.id, unflagged.id, `${PREFIX}lo4`, 7),
+            ],
+        });
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(a.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([{ sku: `${PREFIX}KTO`, quantity: "40" }]);
+        expect(b.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([{ sku: `${PREFIX}KTO`, quantity: "40" }]);
+    });
+
     test("q2-F1: readRmIdsBySlug maps a slug to the RM id in a READ ONLY transaction; an unknown slug has no entry", async () => {
         const { rm } = await buildFixture();
         const row = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } });

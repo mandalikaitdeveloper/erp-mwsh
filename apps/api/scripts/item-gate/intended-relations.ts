@@ -57,6 +57,12 @@ export type RelationFacts = {
      * member with an open PO has no exact cover, and the KA relations refuse it.
      */
     openPoSkus: ReadonlySet<string>;
+    /**
+     * T8h: the outstanding open PO per member SKU on each side (the export field `open_po_outstanding`). Absent for an export made before T8h; then a
+     * member with an open PO line has no exact cover and the KA relations refuse it.
+     */
+    openPoA?: ReadonlyMap<string, number>;
+    openPoB?: ReadonlyMap<string, number>;
 };
 
 const periodOf = (year: number, month: number): string => `${year}-${String(month).padStart(2, "0")}`;
@@ -120,7 +126,10 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
         if (memberYield > 0 && kg > 0) anchorMembers.set(renameFg(member.sku), { anchor: renameSku(skuMapping, member.anchor_sku, "RM", member.anchor_src_id ?? null), yield: memberYield, kg });
     }
     const openPoSkus = new Set(a.data.open_po_lines.map((row) => renameRow(row)));
+    const outstanding = (rows: GateExport["open_po_outstanding"], rename: (sku: string) => string): Map<string, number> | undefined =>
+        rows === undefined ? undefined : new Map(rows.map((row) => [rename(row.sku), Number(row.quantity)]));
     return {
+        openPoA: outstanding(a.open_po_outstanding, renameFg), openPoB: outstanding(b.open_po_outstanding, (sku) => sku),
         pairedFg: pairedFgSkus,
         fgA: fgFacts([...a.results.fg, ...(a.results.fg_others ?? [])], renameFg),
         fgB: fgFacts([...b.results.fg, ...(b.results.fg_others ?? [])], (sku) => sku),
@@ -277,21 +286,18 @@ function anchorMemberOwnIssuance(gap: Gap, facts: RelationFacts): boolean {
     return Math.abs(own) < 0.005;
 }
 
-/** The legacy KT recipe line stores 1 / yield rounded to at most 5 decimals (0.00391 for 256, 0.00431 for 232). */
-const LEGACY_LINE_ROUNDING = 0.5e-5 + 1e-9;
-
 /**
- * Z1 (Q30): the recipe line of an anchor member to its KA. Side A stores 1 / yield sheets (rounded by the legacy screen); side B stores 1 piece.
- * The yield is the one of the group (`anchor_members`; the yield of an RM result row for an export made before T8g). No SKU list: a line whose
- * side A quantity is not 1 / yield (the KTP-PEL data error, 0.001724 with yield 240) does not obey, and stays a GAP.
+ * Z1 (Q30, T8h): the recipe line of an anchor member to its KA. Side B stores 1 piece in the KA piece unit, whatever side A holds (1 / yield sheets,
+ * rounded by the legacy screen, or a data error such as KTP-PEL 0.001724 with yield 240). No SKU list: the line must go to the anchor of the member
+ * (`anchor_members`; for an export made before T8g, the SKU needs a yield on its RM result row). The rule lists each removed line with both values.
  */
 function anchorMemberLineUnit(gap: Gap, facts: RelationFacts): boolean {
     if (gap.group !== "recipe_lines" || gap.field !== "quantity" || gap.kind !== "changed" || gap.b !== "1" || !gap.key.startsWith("component_sku=")) return false;
     const component = gap.key.slice("component_sku=".length);
     const member = facts.anchorMembers.get(gap.sku);
     if (member !== undefined && member.anchor !== component) return false;
-    const memberYield = member?.yield ?? facts.rmA.get(gap.sku)?.yield;
-    return memberYield !== undefined && memberYield > 0 && Math.abs(num(gap.a) - 1 / memberYield) <= LEGACY_LINE_ROUNDING;
+    // T8h (Q30): side B quantity 1 in the piece unit is intended whatever side A holds (KTP-PEL 0.001724); the report lists each corrected line.
+    return member !== undefined || (facts.rmA.get(gap.sku)?.yield ?? 0) > 0;
 }
 
 /** One cover step of BR8 (A): stock plus open PO cover the months before the horizon, then the safety, then the later months. Returns the uncovered need per month. */
@@ -330,9 +336,11 @@ function anchorNeeds(anchor: string, facts: RelationFacts): { a: number[]; b: nu
         const rowA = facts.rmA.get(sku);
         const rowB = facts.rmB.get(sku);
         if (rowA?.stock === undefined || rowA.safety === undefined || rowB?.stock === undefined) return null;
-        if (facts.openPoSkus.has(sku)) return null;
-        const uncoveredA = coverMemberNeed(gross, rowA.safety, rowA.stock, MEMBER_COVER_HORIZON);
-        const netB = allocateStock(gross, rowB.stock, []).final;
+        const exact = facts.openPoA !== undefined && facts.openPoB !== undefined;
+        if (!exact && facts.openPoSkus.has(sku)) return null;
+        // T8h: the open PO of the member is supply on both sides (Q31): A covers with stock + open PO, B allocates against the live stock + open PO.
+        const uncoveredA = coverMemberNeed(gross, rowA.safety, rowA.stock + (facts.openPoA?.get(sku) ?? 0), MEMBER_COVER_HORIZON);
+        const netB = allocateStock(gross, rowB.stock + (facts.openPoB?.get(sku) ?? 0), []).final;
         periods.forEach((_, index) => {
             a[index] = a[index]! + (uncoveredA[index]! / member.yield) * member.kg;
             b[index] = b[index]! + (netB[index]! / member.yield) * member.kg;
@@ -359,7 +367,9 @@ function anchorNeedFromMemberStock(gap: Gap, facts: RelationFacts): boolean {
     };
     const expectedA = pick(needs.a);
     const expectedB = pick(needs.b);
-    return expectedA !== null && expectedB !== null && close(expectedA, num(gap.a)) && close(expectedB, num(gap.b));
+    // ID6: side A rounds each month to 2 decimals, so its total sums rounded months; B is not rounded.
+    const toleranceA = slot.kind === "total" ? TOLERANCE + 0.005 * needs.a.length : TOLERANCE;
+    return expectedA !== null && expectedB !== null && Math.abs(expectedA - num(gap.a)) <= toleranceA && close(expectedB, num(gap.b));
 }
 
 /** Position of a period in the forecast months of the first member of the anchor. */
@@ -385,8 +395,9 @@ function anchorRecommendationFromMemberStock(gap: Gap, facts: RelationFacts): bo
     if (a.total === null || b.total === null || a.safety === undefined || b.safety === undefined || a.anchorStock === undefined || b.anchorStock === undefined) return false;
     const totalA = needs.a.reduce((sum, value) => sum + value, 0);
     const totalB = needs.b.reduce((sum, value) => sum + value, 0);
-    if (!close(totalA, a.total) || !close(totalB, b.total)) return false;
-    return close(Math.max(0, a.total + a.safety - a.anchorStock), num(gap.a)) && close(Math.max(0, b.total + b.safety - b.anchorStock), num(gap.b));
+    const toleranceA = TOLERANCE + 0.005 * needs.a.length; // ID6: the side A total sums months rounded to 2 decimals
+    if (Math.abs(totalA - a.total) > toleranceA || !close(totalB, b.total)) return false;
+    return Math.abs(Math.max(0, a.total + a.safety - a.anchorStock) - num(gap.a)) <= toleranceA && close(Math.max(0, b.total + b.safety - b.anchorStock), num(gap.b));
 }
 
 const CHECKS: Record<Relation, (gap: Gap, facts: RelationFacts) => boolean> = {

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
-import { DATA_GROUPS, type AnchorMember, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
+import { DATA_GROUPS, type AnchorMember, type DataGroup, type DataRow, type OpenPoOutstanding } from "../../../../scripts/item-gate/export-data.js";
+import { renderGapReport } from "../../../../scripts/item-gate/gap-report.js";
 import type { GateExport } from "../../../../scripts/item-gate/index.js";
 import type { FgResultRow, RmResultRow } from "../../../../scripts/item-gate/export-results.js";
 import {
@@ -121,9 +122,10 @@ const rmRow = (input: RmInput): RmResultRow => ({
 });
 
 const emptyGroups = (): Record<DataGroup, DataRow[]> => Object.fromEntries(DATA_GROUPS.map((group) => [group, []])) as unknown as Record<DataGroup, DataRow[]>;
-type Parts = { data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[]; anchors?: AnchorMember[] };
+type Parts = { data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[]; anchors?: AnchorMember[]; openPo?: OpenPoOutstanding[] };
 const makeExport = (side: "A" | "B", parts: Parts = {}): GateExport => ({
     side, data: { ...emptyGroups(), ...parts.data },
+    ...(parts.openPo ? { open_po_outstanding: parts.openPo } : {}),
     ...(side === "A" ? { paired_fg_skus: parts.paired ?? [] } : {}),
     ...(side === "A" && parts.anchors ? { anchor_members: parts.anchors } : {}),
     results: { fg: parts.fg ?? [], rm: parts.rm ?? [], ...(parts.fgOthers ? { fg_others: parts.fgOthers } : {}) },
@@ -371,9 +373,24 @@ describe("Z1: KT recipe line of an anchor member (Q30, rm-items ID6)", () => {
         expect(await remaining(rounded, b("1.000000"))).toEqual([]);
     });
 
-    test("keeps the data error: a side A quantity that does not equal 1 / yield (KTP-PEL 0.001724 with yield 240), no SKU list", async () => {
+    test("T8h: removes a corrected line whatever side A holds (KTP-PEL 0.001724 with yield 240) and lists it with both values in the report", async () => {
         const pel = makeExport("A", { anchors: [{ sku: "KTM-1", anchor_sku: "KA-1", yield: "240", kg_per_sheet: "0.25" }], data: { recipe_lines: [LINE("KTM-1", "KA-1", "0.001724")] } });
-        expect(view(await remaining(pel, b("1.000000")))).toEqual(["recipe_lines|KTM-1|-|quantity|0.001724->1"]);
+
+        const { gaps, applied } = applyIntended(compareExports(pel, b("1.000000")), await rows(), buildIntendedContext(pel, b("1.000000")));
+
+        expect(gaps).toEqual([]);
+        const row = applied.find((entry) => entry.id === "forecast/rm-items#ID6-Z1")!;
+        expect(row.count).toBe(1);
+        expect(row.removed).toEqual([{ sku: "KTM-1", key: "component_sku=KA-1", field: "quantity", a: "0.001724", b: "1" }]);
+        const report = renderGapReport({ gaps, applied });
+        expect(report).toContain("## Corrected lines (Q30)");
+        expect(report).toContain("| KTM-1 | component_sku=KA-1 | quantity | 0.001724 | 1 |");
+    });
+
+    test("T8h: keeps a line to another component than the anchor of the member, even with side B quantity 1", async () => {
+        const other = makeExport("A", { anchors, data: { recipe_lines: [LINE("KTM-1", "BOX-1", "0.5")] } });
+        const otherB = makeExport("B", { data: { recipe_lines: [{ sku: "KTM-1", component_sku: "BOX-1", quantity: "1.000000", use_size_calc: false }] } });
+        expect(view(await remaining(other, otherB))).toEqual(["recipe_lines|KTM-1|-|quantity|0.5->1"]);
     });
 
     test("keeps a side B quantity other than 1, a SKU that is not an anchor member, and an unrelated field of the line", async () => {
@@ -426,7 +443,27 @@ describe("KA need from member stock (item/release data.md ID7, rm-items ID3)", (
         ].sort());
     });
 
-    test("keeps the KA need of a group with a member that has an open PO (the outstanding quantity is not in the export)", async () => {
+    // T8h: M1 has an open PO of 500 on both sides. Supply A = 300 + 500 = 800, supply B = 700 + 500 = 1,200.
+    //   A: M1 uncovered 200, 1000, 1000, 1000 -> 2, 10, 10, 10 sheets (the safety 100 finds no supply left); with M2 12, 20, 20, 20 -> KA 3, 5, 5, 5 (total 18).
+    //   B: allocation of 1,200: 0, 800, 1000, 1000 -> 0, 8, 10, 10 sheets; with M2 10, 18, 20, 20 -> KA 2.5, 4.5, 5, 5 (total 17).
+    //   Recommendation A = 18 + 2 - 5 = 15; B = 17 + 0 - 5 = 12.
+    const withPoA = (quantity = "500") => makeExport("A", { anchors, fgOthers, openPo: [{ sku: "M1", quantity }], rm: [...memberRows("A"), rmRow({ sku: "KA-1", src: "id-KA-1", need: [3, 5, 5, 5], total: 18, recommendation: 15, safety: 2, anchor_stock: 5 })] });
+    const withPoB = (quantity = "500", need = [2.5, 4.5, 5, 5]) => makeExport("B", {
+        fgOthers, openPo: [{ sku: "M1", quantity }],
+        rm: [...memberRows("B"), rmRow({ sku: "KA-1", need, total: need.reduce((sum, value) => sum + value, 0), recommendation: 12, safety: 0, anchor_stock: 5 })],
+    });
+
+    test("T8h: removes the KA need and recommendation of a group whose member has an open PO, matched by value on both sides", async () => {
+        expect(await remaining(withPoA(), withPoB())).toEqual([]);
+    });
+
+    test("T8h: keeps the KA rows when the open PO of the export does not give the side values (a side B PO of 400 instead of 500), or a side B need that it does not give", async () => {
+        const wrongPo = (await remaining(withPoA(), withPoB("400"))).filter((gap) => gap.sku === "KA-1");
+        expect(wrongPo.length).toBeGreaterThan(0);
+        expect(view(await remaining(withPoA(), withPoB("500", [2.6, 4.5, 5, 5])))).toContain("bom_need|KA-1|2026-12|effective_need|3->2.6");
+    });
+
+    test("keeps the KA need of a group with a member that has an open PO when the export holds no outstanding quantity (an export made before T8h)", async () => {
         const withPo = makeExport("A", { ...{ anchors, fgOthers }, rm: a().results.rm, data: { open_po_lines: [{ sku: "M1", po_number: "PO-1", ordered_qty: "500.00", cancelled_qty: "0.00", unit_price: "1", src_type: "FG", src_id: null }] } });
         const gaps = (await remaining(withPo, b())).filter((gap) => gap.sku === "KA-1");
         expect(gaps).toHaveLength(3);
