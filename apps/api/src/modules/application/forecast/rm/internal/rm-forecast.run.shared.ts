@@ -40,7 +40,7 @@ import {
 import { EXCLUDED_FORECAST_SKUS } from "@erp/shared/forecast/rm/planning-constants";
 
 // The RM engine plans items (S3b-2, docs/modules/forecast/rm-items BR22): RM items and FG items with "Rencanakan Pembelian",
-// not Others (BR26). It runs with FG Forecast inactive only; with FG Forecast active the run is refused (BR22, AC33).
+// except an Others RM item (BR26, S12c-1 T8c). It runs with FG Forecast inactive only; with FG Forecast active the run is refused (BR22, AC33).
 export type RunForecastRmRequest = Pick<RequestForecastRmDTO, "horizon" | "model_used" | "item_id"> &
     Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>;
 
@@ -348,14 +348,18 @@ export type EligibleItemsForRun = {
 };
 
 /**
- * Items the RM engine plans (BR22): the planned-item scope without Others items (BR26). A targeted run reads one item.
+ * Items the RM engine plans (BR22): the planned-item scope without Others RM items (BR26); an Others FG item with the flag stays. A targeted run reads one item.
  * A corrupt text value fails the global read; then the ids are read in halving batches and the corrupt item is skipped.
  */
 export const findEligibleItemsForRun = async (
     db: RmRunLookupDb,
     itemId: string | undefined,
 ): Promise<EligibleItemsForRun> => {
-    const activeWhere = { ...PLANNED_ITEM_WHERE, is_others: false };
+    // BR26 (S12c-1 T8c): an Others RM item is forecast by hand and skipped; an Others FG item with the flag is planned.
+    const activeWhere = {
+        ...PLANNED_ITEM_WHERE,
+        OR: [{ type: "RM", is_others: false }, { type: "FG", plan_purchase: true }],
+    } satisfies Prisma.ItemWhereInput;
     if (itemId) {
         return {
             items: await db.item.findMany({ where: { ...activeWhere, id: itemId }, select: PLANNED_ITEM_SELECT }),
@@ -379,9 +383,9 @@ export const findEligibleItemsForRun = async (
     const ids = await db.$queryRaw<Array<{ id: string }>>`
         SELECT id
         FROM "items"
-        WHERE deleted_at IS NULL AND is_others = false
+        WHERE deleted_at IS NULL
           AND sku NOT IN (${Prisma.join([...EXCLUDED_FORECAST_SKUS])})
-          AND (type = 'RM' OR (type = 'FG' AND plan_purchase = true))
+          AND ((type = 'RM' AND is_others = false) OR (type = 'FG' AND plan_purchase = true))
         ORDER BY id ASC
     `;
     // D09: the ids are read in one batch. A batch that fails on a corrupt value is halved until the corrupt item stands
@@ -626,7 +630,7 @@ export const processRmRunChunk = async ({
     `;
     // Recheck deletion, Others status, and the plan scope under the row lock before reading model history.
     const activeItems = lockedItems.filter(
-        (item) => item.deleted_at === null && !item.is_others && (item.type === "RM" || item.plan_purchase),
+        (item) => item.deleted_at === null && (item.type === "RM" ? !item.is_others : item.plan_purchase),
     );
     const typeByItem = new Map(activeItems.map((item) => [item.id, item.type]));
     // D14, AB5: read the previous models again under the item lock. A run of M−1 or of M that

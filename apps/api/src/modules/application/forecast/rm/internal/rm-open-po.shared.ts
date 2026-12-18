@@ -59,7 +59,7 @@ type ItemOpenPoAggregateRow = {
  * through the line factor frozen at save (BR8). An old RM line has no `item_id` and never matches.
  */
 export const fetchItemOpenPoQuantityMap = async (
-    db: ForecastRmReadDb,
+    db: Pick<ForecastRmReadDb, "$queryRaw">,
     itemIds: string[],
 ): Promise<Map<string, number>> => {
     if (itemIds.length === 0) return new Map();

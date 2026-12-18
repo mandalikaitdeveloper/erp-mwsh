@@ -54,9 +54,16 @@ export const suppliersRecipesStage: Stage = {
     async totals({ tx, applied }) {
         // The source side reads the legacy tables with its own SQL (not the rows that stage 2 wrote from).
         // A recipe line of a paired FG whose RM is the FG's own pair is the self line of BR8.
+        // Q30: the anchor-conversion stage rewrites the line of an anchor member (a member with a yield and a unit, line to the
+        // anchor of its own group) to quantity 1 in a piece unit. The totals run after every stage, so the source side counts that line as 1.
         const [recipeSource] = await tx.$queryRaw<Array<{ recipes: number; lines: number; quantity_sum: string }>>`
             SELECT count(DISTINCT i.fg_id)::int AS recipes, count(*)::int AS lines,
-                   COALESCE(sum(i.quantity), 0)::numeric(30, 6)::text AS quantity_sum
+                   COALESCE(sum(CASE WHEN EXISTS (
+                       SELECT 1 FROM rm_anchor_group_items anchor
+                       JOIN rm_anchor_group_items member ON member.group_id = anchor.group_id AND member.role = 'MEMBER' AND member.yield_per_anchor_unit IS NOT NULL
+                       JOIN raw_materials member_rm ON member_rm.id = member.rm_id AND member_rm.unit_id IS NOT NULL
+                       WHERE anchor.rm_id = i.rm_id AND anchor.role = 'ANCHOR' AND member_rm.paired_fg_id = i.fg_id
+                   ) THEN 1 ELSE i.quantity END), 0)::numeric(30, 6)::text AS quantity_sum
             FROM fg_recipe_items i
             JOIN raw_materials rm ON rm.id = i.rm_id
             WHERE rm.paired_fg_id IS DISTINCT FROM i.fg_id`;
