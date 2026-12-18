@@ -8,13 +8,11 @@ import type {
 
 const BASE = "/item/issuance/channels";
 
-type ListParams = { is_active?: boolean; page?: number; take?: number };
-
 export const list = (
     params: QueryIssuanceChannelDTO = {},
-): Promise<PaginatedResponse<ResponseIssuanceChannelDTO, ListParams>> =>
-    apiFetch<PaginatedResponse<ResponseIssuanceChannelDTO, ListParams>>(BASE, {
-        searchParams: params as unknown as ListParams,
+): Promise<PaginatedResponse<ResponseIssuanceChannelDTO, QueryIssuanceChannelDTO>> =>
+    apiFetch<PaginatedResponse<ResponseIssuanceChannelDTO, QueryIssuanceChannelDTO>>(BASE, {
+        searchParams: params,
     });
 
 export const create = (body: RequestIssuanceChannelDTO): Promise<ResponseIssuanceChannelDTO> =>
