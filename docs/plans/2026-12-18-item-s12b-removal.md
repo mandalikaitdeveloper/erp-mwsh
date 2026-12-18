@@ -175,3 +175,6 @@ Notes:
 | self-review BE | T18 | claude:sonnet (Orca) | `2cdd0def6`, fixes `9f1097ec3`, `8a80d0981`, `05a853a91`, `18fa97961`, `4d4580c01`; PASS `d3503e370` | backend-security-review; gate; full API suite 11974 pass | pass | 4 low: 1, 2, 4 fixed; 3 Rollout note (T27); evidence status set to exact PASS by the orchestrator; check:security PASS (311 files) |
 | review-CODE be | r1 | codex:gpt-6-luna high | `d3503e370` | 11 slices | REVISE, 1 high + 6 medium accepted, 1 medium deferred (user follow-up group) | `docs/reviews/2026-12-18-item-s12b-code-be-r1.md` |
 | review-CODE be | r1 | codex:gpt-6-luna high | `d3503e370` | 11 slices | REVISE: 1 high + 6 medium accepted, 1 medium deferred (user) | `docs/reviews/2026-12-18-item-s12b-code-be-r1.md` |
+| task | fix r1 | claude:sonnet (Orca) | `1597035e1`, `266e702a6`, `37957b256`, `259b33332` | API gate; full suite | 0 | helper limited to seed and cleanup; same-SKU legacy RM restored; 413 CSV test; opname replay 403 after key removal; AB16 replay half; each guard proven by a temporary mutation; full suite 11976 pass |
+| review-CODE be | r2 | codex:gpt-6-luna high | `259b33332` | delta | APPROVED | `docs/reviews/2026-12-18-item-s12b-code-be-r2.md` |
+| hand-off | T19 | orchestrator | merge | – | – | be merged into the feature branch; next ARC (T26) |
