@@ -56,10 +56,6 @@ async function setStock(itemId: string, qty: number) {
 
 async function cleanup() {
     warehouseId = undefined;
-    // The legacy FG of the BOM projection test (an old FG row, S3b) and its rows.
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await fixture.cleanup();
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: GROUP_PREFIX } } });

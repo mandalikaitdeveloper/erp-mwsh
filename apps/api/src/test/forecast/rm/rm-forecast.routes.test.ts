@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
 
 // RM Recommendation routes on items (S3b-1 T10, docs/modules/forecast/rm-items api.md). The read routes, the report routes, the
 // permission matrix of every route, and the 404 cases run here. The write behavior (Work Order, note, override, visibility,
@@ -86,7 +87,7 @@ async function cleanupAll() {
     await prisma.rMWorkOrder.deleteMany({ where: { OR: [{ item: { sku: { startsWith: PREFIX } } }, { rm: { barcode: { startsWith: PREFIX } } }] } });
     await prisma.rmPlanningNoteRevision.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.rmPlanningNote.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await cleanupLegacyRows();
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
     await fixture.cleanup();
 }
@@ -278,7 +279,8 @@ describe("GET /api/app/forecast/rm/:item_id/open-po (BR9)", () => {
 describe("GET /api/app/forecast/rm/workorders (AC4)", () => {
     test("AC4: only the item Work Order shows; an old RM Work Order of the same month does not", async () => {
         const { r1 } = await seedItems();
-        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}X`, slug: "fcrt-x", name: "FCRT X", updated_by: ACTOR } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const oldRm = await createLegacyRm("fcrt-x");
         await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, month: 1, year: 2027, quantity: 9, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
         await prisma.rMWorkOrder.create({ data: { item_id: r1.id, item_type: "RM", month: 1, year: 2027, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
 

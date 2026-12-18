@@ -8,6 +8,7 @@ import {
     getForecastRmOpenPo,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyFg, createLegacyRecipe, createLegacyRm, createLegacyWorkOrder } from "../../production/legacy-rows.fixture.js";
 
 // Item reads of RM Recommendation (S3b-1 T10, docs/modules/forecast/rm-items BR1, BR3, BR4–BR9, BR17, BR18, BR19).
 // Real Postgres; the reader is called without the app. The legacy RM-keyed reads (Open PO batches, PO gaps, anchor
@@ -34,10 +35,8 @@ async function cleanupAll(): Promise<void> {
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: "rmrd-po-" } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: "rmrd-po-" } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: "RMRDS" } } });
-    // The legacy recipe cascades from its old FG; the old stock rows go with the old RM; the old FG goes before the old RM (Restrict).
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
-    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "rmrd-legacy-wh" } } });
+    // The old rows (legacy-rows.fixture.ts) go after the PO that points at them.
+    await cleanupLegacyRows();
     await fixture.cleanup();
 }
 
@@ -79,13 +78,12 @@ describe("getForecastRm on items (BR1, BR3, BR19)", () => {
         const a = await fixture.createFg({ sku: `${PREFIX}A` });
         await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 1 }]);
         await fixture.setForecast(a.id, 1, 2027, { base: 10 });
-        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}X`, slug: "rmrd-x", name: "RMRD X", updated_by: ACTOR } });
-        await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, month: 1, year: 2027, quantity: 5, created_by: ACTOR } });
-        // The old RM also has its own legacy recipe line (old FG) and a legacy stock row; neither shows or changes the item result.
-        const oldFg = await prisma.finishGood.create({ data: { code: `${PREFIX}OLDFG`, slug: "rmrd-oldfg", name: "RMRD OLD FG", status: "ACTIVE" } });
-        await prisma.fGRecipe.create({ data: { fg_id: oldFg.id, items: { create: [{ rm_id: oldRm.id, quantity: 3 }] } } });
-        const legacyWarehouse = await prisma.warehouse.create({ data: { slug: "rmrd-legacy-wh", name: "RMRD LEGACY WH", type: ["RAW_MATERIAL"] } });
-        await prisma.rMStock.create({ data: { rm_id: oldRm.id, location_id: legacyWarehouse.id, stock_condition: "GOOD", period_month: new Date("2027-01-01T00:00:00.000Z"), qty: 77 } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const oldRm = await createLegacyRm("rmrd-x");
+        await createLegacyWorkOrder(oldRm.id, 5, { month: 1, year: 2027 });
+        // The old RM also has its own legacy recipe line (old FG); it neither shows nor changes the item result.
+        const oldFg = await createLegacyFg("rmrd-oldfg");
+        await createLegacyRecipe(oldFg.id, [oldRm.id]);
 
         const result = await list();
 
@@ -94,7 +92,7 @@ describe("getForecastRm on items (BR1, BR3, BR19)", () => {
         // The search keeps other suites' rows out of the count; the old RM would make it 2.
         expect((await list({ search: PREFIX })).total).toBe(1);
         // The old RM matches a search on its own barcode, but it is not listed and not counted.
-        const searched = await getForecastRm(prisma, listQuery({ search: `${PREFIX}X` }));
+        const searched = await getForecastRm(prisma, listQuery({ search: oldRm.barcode! }));
         expect(searched.total).toBe(0);
         expect(searched.items).toEqual([]);
     });
@@ -136,7 +134,7 @@ describe("getForecastRm on items (BR1, BR3, BR19)", () => {
         const a = await fixture.createFg({ sku: `${PREFIX}A` });
         await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 1 }]);
         await fixture.setForecast(a.id, 1, 2027, { base: 10 });
-        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}R1-OLD`, slug: "rmrd-r1-old", name: "RMRD R1 OLD", updated_by: ACTOR } });
+        const oldRm = await createLegacyRm("rmrd-r1-old");
         const supplier = await prisma.supplier.create({ data: { code: "RMRDS1", name: "RMRD S1", slug: "rmrds1", source: "LOCAL" } });
         await prisma.purchaseOrder.create({
             data: {
@@ -312,7 +310,7 @@ describe("RM_ENGINE read: FG Forecast inactive (BR3, BR22–BR24, issuance-mode 
 
     test("AC32: an old RM X row and an item R1 row for 2027-01: only R1 shows, and the total counts only R1", async () => {
         const { r1 } = await seedEngineItem();
-        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}X`, slug: "rmrd-x", name: `${PREFIX}X`, updated_by: ACTOR } });
+        const oldRm = await createLegacyRm("rmrd-x2");
         await prisma.rMForecast.create({
             data: {
                 rm_id: oldRm.id, month: 1, year: 2027, base_forecast: 999, final_forecast: 999,

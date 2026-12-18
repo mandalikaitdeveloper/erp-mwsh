@@ -22,6 +22,7 @@ import {
     type ConcreteForecastModel,
 } from "../../../lib/planning/forecast.engine.js";
 import { ITEM_PLANNING_ACTOR, itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../production/legacy-rows.fixture.js";
 
 // RM engine on items (S3b-2, docs/modules/forecast/rm-items BR22–BR27, AC27–AC31). Every row of the suite carries one prefix.
 const PREFIX = "S3B2E-";
@@ -660,7 +661,7 @@ const setRunSettings = (data: { fg_forecast_active?: boolean; auto_switch_margin
 
 async function setupSuite(): Promise<void> {
     await fixture.cleanup();
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await cleanupLegacyRows();
     const channel = await prisma.issuanceChannel.upsert({
         where: { code: CHANNEL_CODE },
         create: { code: CHANNEL_CODE, name: "S3B2E channel", created_by: ITEM_PLANNING_ACTOR },
@@ -673,8 +674,7 @@ async function setupSuite(): Promise<void> {
 
 async function teardownSuite(): Promise<void> {
     await fixture.cleanup();
-    await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await cleanupLegacyRows();
 }
 
 const issue = (itemId: string, itemType: "FG" | "RM", period: Period, qty: number) =>
@@ -805,9 +805,8 @@ describe("runRmForecast on items (BR22–BR27)", () => {
             await issue(planned.id, "RM", period, 30);
         }
         await prisma.item.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
-        const oldRm = await prisma.rawMaterial.create({
-            data: { id: `${PREFIX}old-rm`, barcode: `${PREFIX}OLD`, slug: `${PREFIX}old-rm`, name: "Old RM", updated_by: ACTOR },
-        });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const oldRm = await createLegacyRm("run-old");
         const oldRow = await prisma.rMForecast.create({
             data: {
                 rm_id: oldRm.id, month: 12, year: 2026, base_forecast: 77, final_forecast: 77,

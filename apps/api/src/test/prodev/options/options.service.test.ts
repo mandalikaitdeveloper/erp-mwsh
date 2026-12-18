@@ -16,6 +16,7 @@ import {
   ACTOR, PRDV, addItemIssuance, bulkFgItems, cleanupProdev, createChannel, createFgItem, createGroup, createRmItem, currentPeriod,
   itemSku, pinSalesHistoryMonths, setItemRecipe, shiftPeriod,
 } from "../prodev.fixtures.js";
+import { createLegacyFg } from "../../production/legacy-rows.fixture.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -66,9 +67,8 @@ describe("listReferenceGroups (BR2, AC2)", () => {
 
   test("does not count a member that is an old FG (BR1)", async () => {
     const group = await createGroup("PRDV Old Only");
-    const old = await prisma.finishGood.create({
-      data: { code: `OLD1-${PRDV}`, slug: `old1-${PRDV}`.toLowerCase(), name: "PRDV Old FG", status: "ACTIVE", updated_by: ACTOR },
-    });
+    // Guards the old-row rule that stays until S12d: an old FG parameter row is not an item member.
+    const old = await createLegacyFg("OLD1");
     await prisma.finishGoodForecastParam.create({ data: { fg_id: old.id, forecast_group_id: group.id, forecast_role: "SINGLE" } });
 
     const result = await optionsService.listReferenceGroups({ ...page, search: "PRDV Old Only" });
@@ -372,9 +372,7 @@ describe("listFgOptions, an adopted group (BR1, BR5)", () => {
     const others = await buildNewLaunchingGroup("PRDV Has Others", [itemSku("HO1")]);
     await createFgItem({ sku: itemSku("HO2"), name: "PRDV Has Others", status: "NEW_LAUNCHING", is_others: true, group_id: others.group.id, role: "SINGLE" });
     const old = await buildNewLaunchingGroup("PRDV Has Old", [itemSku("HF1")]);
-    const oldFg = await prisma.finishGood.create({
-      data: { code: `HF2-${PRDV}`, slug: `hf2-${PRDV}`.toLowerCase(), name: "PRDV Has Old", status: "NEW_LAUNCHING", updated_by: ACTOR },
-    });
+    const oldFg = await createLegacyFg("HF2", { status: "NEW_LAUNCHING" });
     await prisma.finishGoodForecastParam.create({ data: { fg_id: oldFg.id, forecast_group_id: old.group.id, forecast_role: "SINGLE" } });
 
     for (const group of [active.group, trash.group, others.group, old.group]) {
@@ -454,9 +452,7 @@ describe("listAdoptableGroups (BR5, AC8)", () => {
     const others = await buildNewLaunchingGroup("PRDV X Others", [itemSku("XO1")]);
     await createFgItem({ sku: itemSku("XO2"), name: "PRDV X Others", status: "NEW_LAUNCHING", is_others: true, group_id: others.group.id, role: "SINGLE" });
     const old = await buildNewLaunchingGroup("PRDV X Old", [itemSku("XF1")]);
-    const oldFg = await prisma.finishGood.create({
-      data: { code: `XF2-${PRDV}`, slug: `xf2-${PRDV}`.toLowerCase(), name: "PRDV X Old", status: "NEW_LAUNCHING", updated_by: ACTOR },
-    });
+    const oldFg = await createLegacyFg("XF2", { status: "NEW_LAUNCHING" });
     await prisma.finishGoodForecastParam.create({ data: { fg_id: oldFg.id, forecast_group_id: old.group.id, forecast_role: "SINGLE" } });
     await createGroup("PRDV X Empty");
     const fine = await buildNewLaunchingGroup("PRDV X Fine", [itemSku("XR1")]);

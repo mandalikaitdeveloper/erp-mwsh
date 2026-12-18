@@ -12,6 +12,7 @@ import * as workOrderService from "../../../modules/application/prodev/work-orde
 import { ResponseProdevFinishSchema } from "../../../modules/application/prodev/projection/finish.schema.js";
 import { ACTOR, PRDV, cleanupProdev, createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
+import { createLegacyFg, legacyFgStatus } from "../../production/legacy-rows.fixture.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -96,7 +97,8 @@ describe("finish (BR15)", () => {
   test("AC28: an old Projection (members with fg_id only) returns 404 and keeps its status", async () => {
     const group = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old Fin`, name_key: `${PRDV} OLD FIN`, created_by: ACTOR } });
     const reference = await prisma.forecastGroup.create({ data: { name: `${PRDV} Old Fin Ref`, name_key: `${PRDV} OLD FIN REF`, created_by: ACTOR } });
-    const fg = await prisma.finishGood.create({ data: { code: `OLDFIN-${PRDV}`, slug: `oldfin-${PRDV}`.toLowerCase(), name: `${PRDV} old fin`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+    // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+    const fg = await createLegacyFg("OLDFIN", { status: "NEW_LAUNCHING" });
     const projection = await prisma.prodevProjection.create({
       data: {
         forecast_group_id: group.id, reference_group_id: reference.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3, created_by: ACTOR,
@@ -107,7 +109,7 @@ describe("finish (BR15)", () => {
     await expect(finishService.finish(projection.id, LEAD)).rejects.toMatchObject({ statusCode: 404 });
 
     expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: projection.id } })).status).toBe("OPEN");
-    expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).status).toBe("NEW_LAUNCHING");
+    expect(await legacyFgStatus(fg.id)).toBe("NEW_LAUNCHING");
   });
 
   test("AB2: two parallel finishes give one success and one 409, and the members change once", async () => {

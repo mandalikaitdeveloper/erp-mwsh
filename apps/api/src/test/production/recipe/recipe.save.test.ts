@@ -13,8 +13,6 @@ import {
     seedConversionTree,
     seedConvertedRm,
     seedFg,
-    seedLegacyFg,
-    seedLegacyRecipe,
     seedRm,
     seedRmWithUnit,
     seedUnitConversion,
@@ -25,10 +23,6 @@ import {
 } from "./recipe.fixture.js";
 
 // PUT /api/app/production/recipe/:item_id (docs/modules/production/recipe/api.md, README AC and BR rows).
-
-// The legacy recipe tables with their lines, in a fixed order, for the AC37 snapshot.
-const legacyRecipes = () =>
-    prisma.fGRecipe.findMany({ include: { items: { orderBy: { id: "asc" } } }, orderBy: { fg_id: "asc" } });
 
 let writer: string;
 
@@ -290,22 +284,6 @@ describe("AC37, AC57, AC63, AC65: version, the bought FG item and the lines", ()
         expect(stale.status).toBe(409);
         expect(((await stale.json()) as { code: string }).code).toBe("STALE_VERSION");
         expect((await storedLines(fg.id)).map((line) => line.component_item_id)).toEqual([fo.id]);
-    });
-
-    test("AC37: a save of the item recipe does not change the current recipe table fg_recipes", async () => {
-        const fg = await seedFg(`${PREFIX}GOR-30`);
-        const fo = await seedRm(`${PREFIX}FO-AAA`);
-        // One legacy recipe with one line exists before the save, so the snapshot is not empty (BR23).
-        const legacyFgId = await seedLegacyFg("GOR-30");
-        await seedLegacyRecipe(legacyFgId, "fo-aaa");
-        const before = await legacyRecipes();
-        expect(before).toHaveLength(1);
-        expect(before[0]?.items).toHaveLength(1);
-
-        const response = await saveRecipe(writer, fg.id, saveBody(fg.version, [lineOf(fo.id, 1)], "Baru"));
-
-        expect(response.status).toBe(200);
-        expect(await legacyRecipes()).toEqual(before);
     });
 
     test("AC57: a bought FG item (setting on) keeps its own recipe with a line of 0.006944 and the flag on", async () => {

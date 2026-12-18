@@ -16,6 +16,7 @@ import {
 } from "../../../modules/application/forecast/settings/settings.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { itemForecastFixture } from "../fixtures/item-forecast.fixture.js";
+import { cleanupLegacyRows, createLegacyFg } from "../../production/legacy-rows.fixture.js";
 import {
     QueryForecastItemOptionSchema,
     ResponseForecastItemOptionSchema,
@@ -30,7 +31,6 @@ import { ResponseForecastHistorySchema } from "@erp/shared/forecast/settings/his
 // only (AC10), live FG items only (AC9), item options, history snapshots, and the bootstrap Others rule (AC15).
 const PREFIX = "FSETITM-";
 const GROUP_PREFIX = "FSETITM-G";
-const OLD_FG_PREFIX = "FSETITM-OLD-";
 const ACTOR = "forecast-settings-items@test.local";
 const BASE = "/api/app/forecast/settings";
 const ALL = { canManageStructure: true, canManageAcuan: true, canManageEdar: true };
@@ -54,12 +54,12 @@ async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
     await prisma.finishGoodForecastParam.updateMany({
-        where: { OR: [{ item: { sku: { startsWith: PREFIX } } }, { fg: { code: { startsWith: OLD_FG_PREFIX } } }] },
+        where: { item: { sku: { startsWith: PREFIX } } },
         data: { forecast_group_id: null, forecast_role: null },
     });
+    // The old FG rows (legacy-rows.fixture.ts) hold their param row in the group: they go before the group.
+    await cleanupLegacyRows();
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: OLD_FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: OLD_FG_PREFIX } } });
     await fixture.cleanup();
 }
 
@@ -80,18 +80,11 @@ async function createRmItem(suffix: string): Promise<{ id: string }> {
     });
 }
 
-async function createOldFgMember(suffix: string, groupId: string): Promise<void> {
-    const code = `${OLD_FG_PREFIX}${suffix}`;
-    await prisma.finishGood.create({
-        data: {
-            code,
-            slug: code.toLowerCase(),
-            name: code,
-            gender: "UNISEX",
-            status: "ACTIVE",
-            forecast_param: { create: { forecast_group_id: groupId, forecast_role: "MAIN_BOTTLE", distribution_percentage: 50 } },
-        },
-    });
+// Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old FG parameter row never counts as a member.
+async function createOldFgMember(suffix: string, groupId: string): Promise<string> {
+    const fg = await createLegacyFg(`set-${suffix}`);
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: groupId, forecast_role: "MAIN_BOTTLE", distribution_percentage: 50 } });
+    return fg.id;
 }
 
 beforeAll(async () => {
@@ -203,11 +196,11 @@ describe("AC10: old FG members never count", () => {
     test("a save of the group keeps the old FG rows in the group", async () => {
         const item = await fixture.createFgItem({ suffix: "NEW2" });
         const group = await createGroup({ name: `${GROUP_PREFIX}10B`, members: [member(item.id)] }, ALL, ACTOR);
-        await createOldFgMember("3", group.id);
+        const oldFgId = await createOldFgMember("3", group.id);
 
         await updateGroup(group.id, { name: group.name, version: group.version, members: [] }, ALL, ACTOR);
 
-        const old = await prisma.finishGoodForecastParam.findFirst({ where: { fg: { code: `${OLD_FG_PREFIX}3` } } });
+        const old = await prisma.finishGoodForecastParam.findFirst({ where: { fg_id: oldFgId } });
         expect(old?.forecast_group_id).toBe(group.id);
     });
 });
