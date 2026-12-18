@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import * as rmCategoryService from "@/features/master/rm-category/rm-category.service";
+import * as itemCategoryService from "@/features/item/category/category.service";
 import { RmCategoryFilter } from "@/features/forecast/rm/components/rm-category-filter";
 
 // rm-category-filter AC4, AC6: the "Kategori RM" multi-select of the Forecast RM filter row.
-vi.mock("@/features/master/rm-category/rm-category.service");
+// The API filters by item category slugs (S12b finding 5), so the options come from the item category lookup.
+vi.mock("@/features/item/category/category.service");
 // jsdom has no ResizeObserver or scrollIntoView; the command list uses both (same stub as global-settings-panel.test.tsx).
 class ResizeObserverMock {
     observe() {}
@@ -16,8 +17,8 @@ class ResizeObserverMock {
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 Element.prototype.scrollIntoView = vi.fn();
-const listMock = vi.mocked(rmCategoryService.list);
-const category = (slug: string, name: string) => ({ slug, name, created_at: new Date(), updated_at: new Date() });
+const listMock = vi.mocked(itemCategoryService.list);
+const category = (id: number, slug: string, name: string) => ({ id, slug, name });
 
 function wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
@@ -30,12 +31,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("RmCategoryFilter", () => {
-    test("loads up to 500 categories, sorts them by name, and toggles a slug", async () => {
-        listMock.mockResolvedValue({ items: [category("label", "Label"), category("botol", "Botol")], total: 2, page: 1, take: 500 });
+    test("loads the item categories, sorts them by name, and toggles an item category slug", async () => {
+        listMock.mockResolvedValue([category(1, "label", "Label"), category(2, "botol", "Botol")]);
         const onToggle = vi.fn();
         render(<RmCategoryFilter value={["label"]} onToggle={onToggle} onClear={vi.fn()} />, { wrapper });
         const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
-        expect(listMock).toHaveBeenCalledWith({ take: 500 });
+        expect(listMock).toHaveBeenCalledWith({ take: 100, search: undefined });
         await vi.waitFor(() => expect(trigger.textContent).toContain("1 kategori"));
         fireEvent.click(trigger);
         const options = await screen.findAllByRole("option");
@@ -47,7 +48,7 @@ describe("RmCategoryFilter", () => {
     });
 
     test("shows Semua kategori without a choice, and Hapus pilihan clears a choice", async () => {
-        listMock.mockResolvedValue({ items: [category("botol", "Botol")], total: 1, page: 1, take: 500 });
+        listMock.mockResolvedValue([category(1, "botol", "Botol")]);
         const onClear = vi.fn();
         const { rerender } = render(<RmCategoryFilter value={[]} onToggle={vi.fn()} onClear={onClear} />, { wrapper });
         const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
@@ -76,12 +77,12 @@ describe("RmCategoryFilter", () => {
         expect(await screen.findByText("Kategori gagal dimuat")).toBeDefined();
     });
 
-    test("notes that only the first 500 show when the master has more (AC6)", async () => {
-        listMock.mockResolvedValue({ items: [category("botol", "Botol")], total: 501, page: 1, take: 500 });
+    test("notes that only the first 100 show when the lookup reaches its cap (AC6)", async () => {
+        listMock.mockResolvedValue(Array.from({ length: 100 }, (_, index) => category(index + 1, `kategori-${index + 1}`, `Kategori ${index + 1}`)));
         render(<RmCategoryFilter value={[]} onToggle={vi.fn()} onClear={vi.fn()} />, { wrapper });
         const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
         await vi.waitFor(() => expect(trigger).toHaveProperty("disabled", false));
         fireEvent.click(trigger);
-        expect(await screen.findByText("Hanya 500 kategori pertama yang tampil")).toBeDefined();
+        expect(await screen.findByText("Hanya 100 kategori pertama yang tampil")).toBeDefined();
     });
 });

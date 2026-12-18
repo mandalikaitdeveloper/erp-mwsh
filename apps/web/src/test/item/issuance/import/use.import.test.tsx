@@ -10,7 +10,7 @@ import * as authService from "@/features/auth/auth.service";
 import { authQueries } from "@/features/auth/auth.queries";
 import { applyMeAnswerAtom, clearSessionAtom, rmIssuanceEnabledAtom, setSessionAtom, startMeRequestAtom } from "@/features/auth/auth.store";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { makeIssuanceUser, seedRmIssuance } from "../../../inventory/issuance/rm/rm-issuance-flag";
+import { makeIssuanceUser, seedRmIssuance } from "../rm-issuance-flag";
 import { useActionItemIssuanceImport, useItemIssuanceImportStatus } from "@/features/item/issuance/import/use.import";
 import * as importService from "@/features/item/issuance/import/import.service";
 import { ITEM_ISSUANCE_KEY } from "@/features/item/issuance/issuance.queries";

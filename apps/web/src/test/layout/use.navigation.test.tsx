@@ -95,7 +95,7 @@ describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
 });
 
 describe("RM Issuance menu follows the /me flag (AC11, AC27, BR4)", () => {
-    const rmReader = [PERMISSIONS.inventory.rmIssuanceRead];
+    const rmReader = [PERMISSIONS.item.rmIssuanceRead];
     const urls = (result: ReturnType<typeof setup>["result"]) =>
         result.current.sidebarGroups.flatMap(group => leaves(group.items)).map(item => item.url);
     const issuanceGroupShown = (result: ReturnType<typeof setup>["result"]) =>
@@ -103,34 +103,34 @@ describe("RM Issuance menu follows the /me flag (AC11, AC27, BR4)", () => {
 
     it("AC11 shows Issuance → Raw Material when the flag is true", () => {
         const { result } = setup(user(rmReader, { features: { rm_issuance_enabled: true } }));
-        expect(urls(result)).toContain("/inventory/issuance/rm");
+        expect(urls(result)).toContain("/item/issuance/rm");
     });
 
     it("AC11 hides Raw Material and the empty Issuance group when the flag is false", () => {
         const { result } = setup(user(rmReader, { features: { rm_issuance_enabled: false } }));
-        expect(urls(result)).not.toContain("/inventory/issuance/rm");
+        expect(urls(result)).not.toContain("/item/issuance/rm");
         expect(issuanceGroupShown(result)).toBe(false);
     });
 
     it("AC11 hides Raw Material while /me has not answered (no features)", () => {
         const { result } = setup(user(rmReader));
-        expect(urls(result)).not.toContain("/inventory/issuance/rm");
+        expect(urls(result)).not.toContain("/item/issuance/rm");
         expect(issuanceGroupShown(result)).toBe(false);
     });
 
     it("AC11 keeps Finished Good in the Issuance group when the flag is false", () => {
-        const { result } = setup(user([...rmReader, PERMISSIONS.inventory.fgIssuanceRead], { features: { rm_issuance_enabled: false } }));
-        expect(urls(result)).toContain("/inventory/issuance/fg");
-        expect(urls(result)).not.toContain("/inventory/issuance/rm");
+        const { result } = setup(user([...rmReader, PERMISSIONS.item.fgIssuanceRead], { features: { rm_issuance_enabled: false } }));
+        expect(urls(result)).toContain("/item/issuance/fg");
+        expect(urls(result)).not.toContain("/item/issuance/rm");
     });
 
     it("AC27 follows the flag without a new login: false removes the item, true brings it back", () => {
         const { result, store } = setup(user(rmReader, { features: { rm_issuance_enabled: true } }));
-        expect(urls(result)).toContain("/inventory/issuance/rm");
+        expect(urls(result)).toContain("/item/issuance/rm");
         act(() => store.set(currentUserAtom, user(rmReader, { features: { rm_issuance_enabled: false } })));
-        expect(urls(result)).not.toContain("/inventory/issuance/rm");
+        expect(urls(result)).not.toContain("/item/issuance/rm");
         act(() => store.set(currentUserAtom, user(rmReader, { features: { rm_issuance_enabled: true } })));
-        expect(urls(result)).toContain("/inventory/issuance/rm");
+        expect(urls(result)).toContain("/item/issuance/rm");
     });
 });
 

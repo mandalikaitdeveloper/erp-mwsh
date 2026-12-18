@@ -6,9 +6,7 @@ import type { ReactNode } from "react";
 
 // Each service keeps its real exports; only list/detail are replaced.
 vi.mock("@/features/item/fg/fg.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
-vi.mock("@/features/inventory/fg/stock/reject/reject.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
-vi.mock("@/features/inventory/fg/fg.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
-vi.mock("@/features/inventory/rm/rm.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
+vi.mock("@/features/item/rm/rm.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/master/charge-category/charge-category.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/master/unit/unit.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/outlet/outlet.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
@@ -17,9 +15,7 @@ vi.mock("@/features/suppliers/supplier.service", async (importOriginal) => ({ ..
 vi.mock("@/features/warehouse/warehouse.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 
 import * as itemFgService from "@/features/item/fg/fg.service";
-import * as rejectService from "@/features/inventory/fg/stock/reject/reject.service";
-import * as fgService from "@/features/inventory/fg/fg.service";
-import * as rmService from "@/features/inventory/rm/rm.service";
+import * as itemRmService from "@/features/item/rm/rm.service";
 import * as chargeCategoryService from "@/features/master/charge-category/charge-category.service";
 import * as unitService from "@/features/master/unit/unit.service";
 import * as outletService from "@/features/outlet/outlet.service";
@@ -27,9 +23,7 @@ import * as fragranceService from "@/features/suppliers/fragrance/fragrance.serv
 import * as supplierService from "@/features/suppliers/supplier.service";
 import * as warehouseService from "@/features/warehouse/warehouse.service";
 import { useFgItems } from "@/features/item/fg/use.fg";
-import { useRejectFG } from "@/features/inventory/fg/stock/reject/use.reject";
-import { useInventoryFG } from "@/features/inventory/fg/use.fg";
-import { useInventoryRM } from "@/features/inventory/rm/use.rm";
+import { useRmItems } from "@/features/item/rm/use.rm";
 import { useChargeCategory } from "@/features/master/charge-category/use.charge-category";
 import { useInventoryUnit } from "@/features/master/unit/use.unit";
 import { useOutlet } from "@/features/outlet/use.outlet";
@@ -56,9 +50,7 @@ function errorQueries(qc: QueryClient) {
 
 const cases: Array<[string, Service, () => HookResult]> = [
     ["useFgItems", itemFgService, () => useFgItems({ page: 1, take: 25 })],
-    ["useRejectFG", rejectService, () => useRejectFG({ page: 1, take: 25 } as never)],
-    ["useInventoryFG", fgService, () => useInventoryFG({ page: 1, take: 25 } as never)],
-    ["useInventoryRM", rmService, () => useInventoryRM({ page: 1, take: 25 } as never)],
+    ["useRmItems", itemRmService, () => useRmItems({ page: 1, take: 25 } as never)],
     ["useChargeCategory", chargeCategoryService, () => useChargeCategory({ page: 1, take: 25 } as never)],
     ["useInventoryUnit", unitService, () => useInventoryUnit({ take: 25 })],
     ["useOutlet", outletService, () => useOutlet({ page: 1, take: 25 } as never)],
@@ -87,27 +79,6 @@ describe("refetch touches only the active query", () => {
 
         expect(list).toHaveBeenCalledTimes(2);
         expect(detail).not.toHaveBeenCalled();
-        expect(result.current.isError).toBe(false);
-        expect(errorQueries(qc)).toEqual([]);
-    });
-
-    it("useInventoryFG in detail mode refetches only the detail and returns it", async () => {
-        const list = vi.mocked(fgService.list);
-        const detail = vi.mocked(fgService.detail);
-        const fg = { slug: "fg-a", name: "FG A" };
-        detail.mockResolvedValue(fg as never);
-        const { qc, wrapper } = setup();
-        const { result } = renderHook(() => useInventoryFG(undefined, "fg-a"), { wrapper });
-        await waitFor(() => expect(result.current.fg).toEqual(fg));
-
-        let returned: unknown;
-        await act(async () => {
-            returned = await result.current.refetch();
-        });
-
-        expect(returned).toEqual(fg);
-        expect(detail).toHaveBeenCalledTimes(2);
-        expect(list).not.toHaveBeenCalled();
         expect(result.current.isError).toBe(false);
         expect(errorQueries(qc)).toEqual([]);
     });

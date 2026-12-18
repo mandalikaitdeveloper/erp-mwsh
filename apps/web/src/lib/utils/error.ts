@@ -1,8 +1,7 @@
 import type { SetStateAction, Dispatch } from "react";
 import type { ErrorState } from "@/shared/store";
 import { ApiError } from "./api.error";
-import { ApiClientError, apiErrorCode } from "../api";
-import { PAIR_UNIT_LOCKED } from "@erp/shared/inventory/fg/fg.schema";
+import { ApiClientError } from "../api";
 import type { UseFormSetError, FieldValues, Path } from "react-hook-form";
 
 export type ResponseError = {
@@ -65,11 +64,6 @@ export function FetchError(
  * Maps backend validation errors (400) to react-hook-form fields.
  * Expects ApiClientError with body.details containing Zod-like issues.
  */
-/** FG paired RM link P12: the server refuses a unit or Others change of a paired FG or RM with 422 PAIR_UNIT_LOCKED. */
-export function isPairUnitLocked(error: unknown): error is ApiClientError {
-    return error instanceof ApiClientError && error.status === 422 && apiErrorCode(error) === PAIR_UNIT_LOCKED;
-}
-
 export function handleApiFormError<T extends FieldValues>(
     error: unknown,
     setError: UseFormSetError<T>,

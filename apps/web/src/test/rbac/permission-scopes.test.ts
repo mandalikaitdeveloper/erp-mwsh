@@ -17,17 +17,11 @@ describe("permission scope hierarchy", () => {
         expect(scopes[0]?.items).toHaveLength(8);
     });
 
-    test("identifies inventory forecast permissions as master parameters and preserves legacy assignments", () => {
-        const items = ["inventory:fg-forecast:read", "inventory:fg-forecast:write", "inventory:rm-forecast:read", "inventory:rm-forecast:write"].map(permission);
-        const scopes = getPermissionScopes(items);
-        expect(scopes.map((scope) => scope.label)).toEqual(["Master FG — Parameter Forecast", "Master RM — Parameter Forecast"]);
-        expect(scopes.flatMap((scope) => scope.items)).toEqual(items);
-        expect(searchPermissionScopes(scopes, "parameter forecast")).toHaveLength(2);
-    });
-    test("uses longest namespace so stock and forecast do not fall into the base family", () => {
-        expect(classifyPermission(permission("inventory:rm-stock:read")).id).toBe("inventory-rm-stock");
-        expect(classifyPermission(permission("inventory:rm-forecast:read")).id).toBe("inventory-rm-forecast");
-        expect(classifyPermission(permission("inventory:rm:read")).id).toBe("inventory-rm");
+    test("keeps the issuance channel key in its own scope and drops the legacy inventory scopes (S12b)", () => {
+        expect(classifyPermission(permission("inventory:issuance-channel:manage")).id).toBe("inventory-issuance-channel");
+        for (const key of ["inventory:rm-stock:read", "inventory:rm-forecast:read", "inventory:rm:read", "inventory:fg:read"]) {
+            expect(classifyPermission(permission(key)).id, key).toBe("unknown");
+        }
     });
 
     test("keeps supplier fragrance and PO categories independent", () => {
@@ -68,13 +62,13 @@ describe("permission scope hierarchy", () => {
 
     test("classifies every catalog item once and keeps unknown keys visible", () => {
         const scopes = getPermissionScopes([
-            permission("inventory:fg:read"),
-            permission("inventory:fg-stock:read"),
+            permission("item:fg:read"),
+            permission("inventory:issuance-channel:manage"),
             permission("system:position:manage"),
             permission("new:future:permission"),
         ]);
         expect(scopes.flatMap((scope) => scope.items).map((item) => item.key).sort()).toEqual([
-            "inventory:fg-stock:read", "inventory:fg:read", "new:future:permission", "system:position:manage",
+            "inventory:issuance-channel:manage", "item:fg:read", "new:future:permission", "system:position:manage",
         ]);
         expect(scopes.find((scope) => scope.items.some((item) => item.key === "new:future:permission"))?.id).toBe("unknown");
     });
@@ -209,7 +203,9 @@ describe("permission scope hierarchy", () => {
 
     test("covers the static registry without falling back to unknown", () => {
         // sso: and drp: keys come from data with an app (BR19, BR30); until T9 removes them from the registry, leave them out here.
-        const registry = getAllPermissions().filter((item) => !item.key.startsWith("sso:") && !item.key.startsWith("drp:"));
+        // The legacy inventory keys have no scope after S12b (BR15); until T26 removes them from the registry, leave them out too.
+        const legacyInventory = (key: string) => key.startsWith("inventory:") && !key.startsWith("inventory:issuance-channel:");
+        const registry = getAllPermissions().filter((item) => !item.key.startsWith("sso:") && !item.key.startsWith("drp:") && !legacyInventory(item.key));
         const scopes = getPermissionScopes(registry);
         expect(scopes.flatMap((scope) => scope.items)).toHaveLength(registry.length);
         expect(scopes.some((scope) => scope.id === "unknown")).toBe(false);

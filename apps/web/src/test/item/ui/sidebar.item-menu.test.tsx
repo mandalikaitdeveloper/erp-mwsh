@@ -5,7 +5,7 @@ import type { AnchorHTMLAttributes } from "react";
 import { getDefaultStore } from "jotai";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { PERMISSIONS } from "@/shared/permissions";
-import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
+import { seedRmIssuance } from "../issuance/rm-issuance-flag";
 
 const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[] }));
 vi.mock("@/features/purchase/po/use.po", () => ({
@@ -51,12 +51,12 @@ describe("AC18 sidebar item menus (BR13)", () => {
         expect(screen.queryByRole("link", { name: "Finish Goods" })).toBeNull();
     });
 
-    it("AC25: shows Finish Goods and the old menu as Finished Good (Lama) for item:fg-issuance:read", () => {
+    it("AC25: shows Finish Goods and no old (Lama) menu for item:fg-issuance:read, even with the legacy key", () => {
         state.permissions = [PERMISSIONS.item.fgIssuanceRead, PERMISSIONS.inventory.fgIssuanceRead];
         state.location = { pathname: "/item/issuance/fg", search: {} };
         render(<SidebarNav />);
         expect(screen.getByRole("link", { name: "Finish Goods" }).getAttribute("href")).toBe("/item/issuance/fg");
-        expect(screen.getByRole("link", { name: "Finished Good (Lama)" }).getAttribute("href")).toBe("/inventory/issuance/fg");
+        expect(screen.queryByRole("link", { name: "Finished Good (Lama)" })).toBeNull();
         expect(screen.queryByRole("link", { name: "Raw Material" })).toBeNull();
     });
 
