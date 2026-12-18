@@ -46,7 +46,7 @@ describe("removeLegacyRepeatableJobs (BR14)", () => {
 
     test("one queue that throws is logged by name and does not stop the other queues (J01)", async () => {
         for (const name of EXPECTED) await queueOf(name).add("legacy", {}, { repeat: { pattern: "30 2 * * *", tz: "Asia/Jakarta" }, jobId: `${name}-cron` });
-        const failing = EXPECTED[0];
+        const failing = `${prefix}fg-sheet-sync`;
         const original = Queue.prototype.getRepeatableJobs;
         const read = spyOn(Queue.prototype, "getRepeatableJobs").mockImplementation(function (this: Queue, ...args: Parameters<Queue["getRepeatableJobs"]>) {
             if (this.name === failing) return Promise.reject(new Error("redis down"));
@@ -58,7 +58,8 @@ describe("removeLegacyRepeatableJobs (BR14)", () => {
             const removed = await removeLegacyRepeatableJobs();
 
             expect(removed).toBe(EXPECTED.length - 1);
-            const call = logged.mock.calls.find(([, meta]) => (meta as { queue?: string } | undefined)?.queue === failing);
+            const calls: unknown[][] = logged.mock.calls;
+            const call = calls.find(([, meta]) => (meta as { queue?: string } | undefined)?.queue === failing);
             expect(call).toBeDefined();
             expect(JSON.stringify(call)).toContain("redis down");
         } finally {
