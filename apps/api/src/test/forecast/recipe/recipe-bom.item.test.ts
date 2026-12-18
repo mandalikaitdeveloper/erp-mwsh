@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { BadRequestError } from "../../../lib/errors.js";
 import { loadItemBomNeeds } from "../../../modules/application/forecast/recipe/recipe-bom.item.shared.js";
+import { cleanupItemQcPos, seedItemOrderedPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { itemPlanningFixture } from "../rm/fixtures/item-planning.fixture.js";
 
 // Item BOM projection (S3b-1 T8, docs/modules/forecast/rm-items BR4–BR7, BR18). Real Postgres; no app import.
@@ -179,5 +180,80 @@ describe("loadItemBomNeeds", () => {
 
     expect(error).toBeInstanceOf(BadRequestError);
     expect(error).toMatchObject({ statusCode: 400 });
+  });
+});
+
+// S12c-1 T8e (README Q31): the need that an FG item with "Rencanakan Pembelian" (a KT tester) passes down to its recipe
+// components is its need after its own stock and its own open PO, per month in order, never below 0.
+describe("loadItemBomNeeds: need passed down by an FG item with an open PO (Q31)", () => {
+  afterEach(cleanupItemQcPos);
+
+  /** An ORDERED item PO line of `quantity` pieces, moved to `itemId` (the PO fixture creates its own item). */
+  const orderOpenPo = async (itemId: string, quantity: number): Promise<void> => {
+    const po = await seedItemOrderedPo([quantity]);
+    await prisma.purchaseOrderItem.update({ where: { id: po.po_item_ids[0]! }, data: { item_id: itemId, item_type: "FG" } });
+  };
+
+  const setupKt = async (options: { planPurchase: boolean }) => {
+    const ka = await fixture.createRm({ sku: `${PREFIX}KA` });
+    const kt = await fixture.createFg({ sku: `${PREFIX}KT`, planPurchase: options.planPurchase });
+    await fixture.setRecipe(kt.id, [{ componentId: ka.id, quantity: 1 }]);
+    await fixture.setForecast(kt.id, 1, 2027, { base: 100 });
+    await fixture.setForecast(kt.id, 2, 2027, { base: 100 });
+    return { ka, kt };
+  };
+
+  test("the component need is the KT need after its open PO, month by month", async () => {
+    const { ka, kt } = await setupKt({ planPurchase: true });
+    await orderOpenPo(kt.id, 150);
+
+    const need = await needOf(ka.id);
+
+    expect(need?.monthly.map((month) => month.value)).toEqual([0, 50]);
+  });
+
+  test("an open PO above the KT need leaves the component need at 0, never below", async () => {
+    const { ka, kt } = await setupKt({ planPurchase: true });
+    await orderOpenPo(kt.id, 4_080_000);
+
+    const need = await needOf(ka.id);
+
+    expect(need?.monthly.map((month) => month.value)).toEqual([0, 0]);
+  });
+
+  test("the KT stock is used first, then its open PO", async () => {
+    const { ka, kt } = await setupKt({ planPurchase: true });
+    await fixture.setStock(kt.id, "FG", 120);
+    await orderOpenPo(kt.id, 30);
+
+    const need = await needOf(ka.id);
+
+    expect(need?.monthly.map((month) => month.value)).toEqual([0, 50]);
+  });
+
+  test("the KT own need as a flagged item stays gross: the open PO is netted in its recommendation", async () => {
+    const { kt } = await setupKt({ planPurchase: true });
+    await orderOpenPo(kt.id, 150);
+
+    const need = await needOf(kt.id);
+
+    expect(need?.monthly.map((month) => month.value)).toEqual([100, 100]);
+  });
+
+  test("an FG item without an open PO keeps its component need", async () => {
+    const { ka } = await setupKt({ planPurchase: true });
+
+    const need = await needOf(ka.id);
+
+    expect(need?.monthly.map((month) => month.value)).toEqual([100, 100]);
+  });
+
+  test("an FG item without the flag keeps its component need even with an open PO line", async () => {
+    const { ka, kt } = await setupKt({ planPurchase: false });
+    await orderOpenPo(kt.id, 150);
+
+    const need = await needOf(ka.id);
+
+    expect(need?.monthly.map((month) => month.value)).toEqual([100, 100]);
   });
 });
