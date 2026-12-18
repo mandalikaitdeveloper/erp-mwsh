@@ -28,6 +28,7 @@ import {
   type ForecastPeriod,
 } from "../internal/forecast.types.shared.js";
 import { allocateBomForecast, bomDecimalToNumber, itemBomProduct } from "../../../../lib/planning/recipe-bom.utils.js";
+import { fetchItemOpenPoQuantityMap } from "../rm/internal/rm-open-po.shared.js";
 import { resolveModelSafety, type BomPeriod, type FcSafetyRow } from "./recipe-bom.shared.js";
 
 // The item BOM projection (S3b-1, docs/modules/forecast/rm-items BR4–BR7, BR18). It sits beside the legacy
@@ -125,6 +126,7 @@ type Accumulator = { monthly: Prisma.Decimal[]; safety: Prisma.Decimal };
  * - A component item (RM or FG) gets Σ over ACTIVE FG items of the FG forecast after the FG stock allocation × the recipe
  *   line in the component unit (BR4, BR7), and Σ FG safety line × the same line (BR6).
  * - An FG item with "Rencanakan Pembelian" adds its own gross forecast and its own safety line (BR5, BR6).
+ * - Such an item passes down its need after its stock and its own open PO, never below 0 (Q31, S12c-1 T8e).
  *
  * The result holds every component and every flagged FG item; the caller keeps the items of its scope. The magnitude guard
  * of the BOM (400 above `Number.MAX_SAFE_INTEGER`) runs on every result number (BR7).
@@ -158,7 +160,7 @@ export const loadItemBomNeeds = async (
   const fgIds = fgItems.map((fg) => fg.id);
   const windowPeriods = months.map((month) => ({ year: month.year, month: month.month }));
 
-  const [forecasts, stockByItem, safetyRows, sales, lines] = await Promise.all([
+  const [forecasts, stockByItem, safetyRows, sales, lines, openPoByItem] = await Promise.all([
     db.forecast.findMany({ where: { item_id: { in: fgIds }, OR: windowPeriods } }),
     loadLiveItemStock(db, fgIds),
     db.fGSafetyStock.findMany({
@@ -167,6 +169,8 @@ export const loadItemBomNeeds = async (
     }),
     fetchSalesHistory(db, fgIds, period.start_year, period.start_month, issuanceMonths),
     readRecipeLines(db, fgIds),
+    // Q31: only a flagged FG item buys its own supply, so only its open PO nets the need it passes down.
+    fetchItemOpenPoQuantityMap(db, fgItems.filter((fg) => fg.plan_purchase).map((fg) => fg.id)),
   ]);
   const conversionIds = [...new Set(lines.flatMap((line) => (line.component_conversion_id === null ? [] : [line.component_conversion_id])))];
   const ratios = conversionRatios(lines, conversionIds.length > 0 ? await readLevels(db, conversionIds) : []);
@@ -232,7 +236,8 @@ export const loadItemBomNeeds = async (
     const projected = buildForecastResponse(fg, months, fgForecasts, new Map(), history, stock, safetyAddition);
     // BR3 of rm-model-safety: the M1 read replaces the gross M1 once; the allocation starts from it.
     const gross = projected.monthly_data.map((month, index) => (index === 0 && modelSafety ? modelSafety.m1Read : month.gross_forecast ?? 0));
-    const net = allocateBomForecast(gross, stock);
+    // Q31: the open PO of a flagged FG item covers its months in order, after its stock, before the need goes to its components.
+    const net = allocateBomForecast(gross, stock + (fg.plan_purchase ? openPoByItem.get(fg.id) ?? 0 : 0));
 
     // An FG Others has no safety line; a Model M1 row with a non-first month keeps its FC Safety inside M1 only when no model line exists.
     const safetyInsideM1 = !fg.is_others && m1Row !== undefined && m1Row.model_used !== "PERCENTAGE";
