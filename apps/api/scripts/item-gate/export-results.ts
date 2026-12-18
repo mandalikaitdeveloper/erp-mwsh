@@ -12,11 +12,21 @@ export type RmMonth = { month: number; year: number; effective_need: number };
 export type RmResultRow = {
     sku: string; total_need: number | null; recommendation_quantity: number | null; monthly: RmMonth[];
     rm_slug?: string; src_type?: "RM"; src_id?: string | null;
+    /**
+     * Inputs of the value relations of the slice rules (T8), read from the same API row. `safety_stock`: planning safety stock;
+     * `stock`: the paired FG stock of an anchor member (side A) or the current stock; `anchor_base` and `anchor_yield`: the
+     * member Base before the whole-sheet rounding and the pieces per sheet (side A, anchor group members only).
+     */
+    safety_stock?: number; stock?: number; anchor_base?: number; anchor_yield?: number;
 };
 /** `skipped_fg_forecast_mode`: the build refused the RM run because FG Forecast mode is active (code RM_RUN_FG_FORECAST_ACTIVE). */
 export type RunState = "completed" | "skipped_fg_forecast_mode";
 /** The run states are absent from an export made before Q1. */
-export type ResultExport = { fg: FgResultRow[]; rm: RmResultRow[]; fg_run?: RunState; rm_run?: RunState };
+export type ResultExport = {
+    fg: FgResultRow[]; rm: RmResultRow[]; fg_run?: RunState; rm_run?: RunState;
+    /** FG Forecast rows of the Others FGs (`GET /forecast?is_others=true`). The compare step never reads them; the rules of X2 to X4 do (T8). */
+    fg_others?: FgResultRow[];
+};
 
 /** The API code of the 409 that the RM run answers when FG Forecast mode is active (S3b rule). */
 export const RM_RUN_FG_FORECAST_ACTIVE = "RM_RUN_FG_FORECAST_ACTIVE";
@@ -38,9 +48,26 @@ type Page<T> = { items: T[]; total: number };
 // Side A (`main`) names a row by `fg_code` / `rm_code`; side B (`staging`) by `sku` (ADR 0031 → Gate endpoints).
 type RawFgRow = { sku?: string | null; fg_code?: string | null; monthly_data?: Array<Partial<Record<keyof FgMonth, number | null>>> };
 type RawRmRow = {
-    sku?: string | null; rm_code?: string | null; rm_slug?: string | null; total_need?: number; recommendation_quantity?: number;
-    planning?: { total_need?: number; recommendation_quantity?: number; monthly?: Array<{ month: number; year: number; effective_need: number }> };
+    sku?: string | null; rm_code?: string | null; rm_slug?: string | null; total_need?: number; recommendation_quantity?: number; current_stock?: number;
+    planning?: {
+        total_need?: number; recommendation_quantity?: number; safety_stock?: number; monthly?: Array<{ month: number; year: number; effective_need: number }>;
+        anchor?: { paired_fg_stock?: number | null; yield_per_anchor_unit?: number | null; base_recommendation_quantity?: number | null } | null;
+    };
 };
+
+const finite = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** The optional fields of an RM row that the slice rules read. A field the API row lacks is left out, never read as 0. */
+function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stock" | "anchor_base" | "anchor_yield"> {
+    const anchor = row.planning?.anchor;
+    const stock = finite(anchor?.paired_fg_stock) ? anchor.paired_fg_stock : row.current_stock;
+    return {
+        ...(finite(row.planning?.safety_stock) ? { safety_stock: row.planning.safety_stock } : {}),
+        ...(finite(stock) ? { stock } : {}),
+        ...(finite(anchor?.base_recommendation_quantity) ? { anchor_base: anchor.base_recommendation_quantity } : {}),
+        ...(finite(anchor?.yield_per_anchor_unit) ? { anchor_yield: anchor.yield_per_anchor_unit } : {}),
+    };
+}
 
 const DEFAULT_TAKE = 200;
 const DEFAULT_POLL_MS = 2_000;
@@ -62,7 +89,17 @@ async function runAndWait(client: GateApiClient, label: "FG" | "RM", runPath: st
     throw new Error(`Run ${label} tidak selesai setelah ${maxPolls} kali cek`);
 }
 
-async function readAllPages<T>(client: GateApiClient, path: string, query: Record<string, number>, take: number): Promise<T[]> {
+function toFgResult(row: RawFgRow): FgResultRow {
+    return {
+        sku: skuOf(row),
+        monthly: (row.monthly_data ?? []).map((entry) => ({
+            month: entry.month as number, year: entry.year as number,
+            base_forecast: entry.base_forecast ?? null, gross_forecast: entry.gross_forecast ?? null, final_forecast: entry.final_forecast ?? null,
+        })),
+    };
+}
+
+async function readAllPages<T>(client: GateApiClient, path: string, query: Record<string, string | number>, take: number): Promise<T[]> {
     const rows: T[] = [];
     for (let page = 1; ; page += 1) {
         const result = await client.get<Page<T>>(path, { ...query, page, take });
@@ -102,20 +139,17 @@ export async function exportResults(client: GateApiClient, options: ResultOption
     }
 
     const fgRows = await readAllPages<RawFgRow>(client, "/forecast", period, take);
+    const othersRows = await readAllPages<RawFgRow>(client, "/forecast", { ...period, is_others: "true" }, take);
     const rmRows = await readAllPages<RawRmRow>(client, "/forecast/rm", period, take);
 
     return {
         fg_run: "completed", rm_run: rmRun,
-        fg: bySku(fgRows.map((row) => ({
-            sku: skuOf(row),
-            monthly: (row.monthly_data ?? []).map((entry) => ({
-                month: entry.month as number, year: entry.year as number,
-                base_forecast: entry.base_forecast ?? null, gross_forecast: entry.gross_forecast ?? null, final_forecast: entry.final_forecast ?? null,
-            })),
-        }))),
+        fg: bySku(fgRows.map(toFgResult)),
+        fg_others: bySku(othersRows.map(toFgResult)),
         rm: bySku(rmRows.map((row) => ({
             sku: skuOf(row),
             ...(typeof row.rm_slug === "string" && row.rm_slug !== "" ? { rm_slug: row.rm_slug } : {}),
+            ...relationInputs(row),
             total_need: row.planning?.total_need ?? row.total_need ?? null,
             recommendation_quantity: row.planning?.recommendation_quantity ?? row.recommendation_quantity ?? null,
             monthly: (row.planning?.monthly ?? []).map((entry) => ({ month: entry.month, year: entry.year, effective_need: entry.effective_need })),

@@ -4,6 +4,7 @@ import { ArgsError } from "./args.js";
 import { DATA_GROUPS } from "./export-data.js";
 import { normalizeValue, RESULT_KINDS, type Gap } from "./compare.js";
 import { renameSku, supplierRowKey, type MappingValues, type SkuMapping } from "./mapping.js";
+import { RELATIONS, buildRelationFacts, obeysRelation, type RelationFacts } from "./intended-relations.js";
 import type { GateExport } from "./index.js";
 
 /**
@@ -40,20 +41,38 @@ const RuleSchema = z.strictObject({
      * supplier row missing on side B).
      */
     mapping_value: z.enum(["status", "lead_time", "preferred_supplier", "drop_supplier"]).optional(),
+    /**
+     * Only a difference whose side A and side B values obey the named value relation (T8, N2; `intended-relations.ts`).
+     * A rule that changes a number names its relation, so another difference of the same SKU stays a GAP.
+     */
+    relation: z.enum(RELATIONS).optional(),
 });
 
-const DifferenceSchema = z.strictObject({ id: z.string().min(1), area: z.string().min(1), rule: RuleSchema, note: z.string().optional() });
+/**
+ * One row of an intended file. A row of the slice file names its doc row (`slice`, `doc_id`) and holds exactly one of:
+ * a `rule`; `no_gap` with a `reason` (the doc row cannot cause a GAP, or the gate runs found none and a later GAP stays visible);
+ * `covered_by` (the row of the S12 file that removes it).
+ */
+const DifferenceSchema = z.strictObject({
+    id: z.string().min(1), area: z.string().min(1), rule: RuleSchema.optional(), note: z.string().optional(),
+    slice: z.string().min(1).optional(), doc_id: z.string().regex(/^ID\d+$/).optional(),
+    no_gap: z.boolean().optional(), reason: z.string().min(1).optional(), covered_by: z.string().min(1).optional(),
+}).refine((row) => [row.rule !== undefined, row.no_gap === true, row.covered_by !== undefined].filter(Boolean).length === 1, "a row holds exactly one of rule, no_gap, covered_by")
+    .refine((row) => row.no_gap !== true || row.reason !== undefined, "a no_gap row needs a reason");
 const FileSchema = z.strictObject({ notes: z.string().optional(), differences: z.array(DifferenceSchema) });
 
 export type IntendedRule = z.infer<typeof RuleSchema>;
 export type IntendedDifference = { id: string; area: string; rule: IntendedRule; source: string };
+export type IntendedEntry = z.infer<typeof DifferenceSchema>;
 export type AppliedDifference = { id: string; area: string; count: number };
 
 /** Intended differences of S12 (data.md §8 ID1–ID6); the tool applies this file on every run. */
 export const DEFAULT_INTENDED_PATH = new URL("./intended-s12.json", import.meta.url);
+/** Intended differences of the earlier slices (N4 docs), one entry per ID row; the tool applies this file on every run, too. */
+export const SLICE_INTENDED_PATH = new URL("./intended-slices.json", import.meta.url);
 
-/** Reads one intended differences file. Throws `ArgsError` for bad JSON, a bad row, or a repeated ID. */
-export function parseIntended(text: string, source: string): IntendedDifference[] {
+/** Reads every row of one intended differences file, rules and no-GAP rows alike. Throws `ArgsError` for bad JSON, a bad row, or a repeated ID. */
+export function parseIntendedEntries(text: string, source: string): IntendedEntry[] {
     let json: unknown;
     try {
         json = JSON.parse(text);
@@ -70,12 +89,18 @@ export function parseIntended(text: string, source: string): IntendedDifference[
         if (ids.has(row.id)) throw new ArgsError(`Berkas intended ${source} punya ID ganda: ${row.id}`);
         ids.add(row.id);
     }
-    return parsed.data.differences.map((row) => ({ id: row.id, area: row.area, rule: row.rule, source }));
+    return parsed.data.differences;
 }
 
-/** The S12 default file first, then each extra file of an earlier slice. */
+/** Reads one intended differences file; only the rows that hold a rule can remove a GAP. */
+export function parseIntended(text: string, source: string): IntendedDifference[] {
+    return parseIntendedEntries(text, source).flatMap((row) => (row.rule === undefined ? [] : [{ id: row.id, area: row.area, rule: row.rule, source }]));
+}
+
+/** The S12 file first, then the slice file, then each extra file given on the command line. */
 export async function loadIntendedFiles(extraPaths: readonly string[]): Promise<IntendedDifference[]> {
     const rows = parseIntended(await readFile(DEFAULT_INTENDED_PATH, "utf8"), "intended-s12.json");
+    rows.push(...parseIntended(await readFile(SLICE_INTENDED_PATH, "utf8"), "intended-slices.json"));
     for (const path of extraPaths) {
         try {
             rows.push(...parseIntended(await readFile(path, "utf8"), path));
@@ -98,7 +123,21 @@ export type IntendedContext = {
     pairedFgSkus?: ReadonlySet<string>; countFgStockSkus?: ReadonlySet<string>; selfLineContribution?: SelfLineContribution;
     /** The values that the mapping file sets (ID7); absent without `--mapping`. */
     mappingValues?: MappingValues;
+    /** The facts of the value relations (T8): forecasts, stock, recipe lines, and planning inputs of both exports. */
+    relations?: RelationFacts;
 };
+
+/** The context of every rule, from the two exports (and the mapping of `compare --mapping`). SKU keys are side B SKUs. */
+export function buildIntendedContext(a: GateExport, b: GateExport, skuMapping: SkuMapping = new Map(), mappingValues?: MappingValues): IntendedContext {
+    // The paired FG SKUs are side A FG codes; a GAP carries the side B SKU, so they pass the FG mapping rows too.
+    const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
+    const countFgStockSkus = new Set((a.count_fg_stock_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
+    return {
+        pairedFgSkus, countFgStockSkus, selfLineContribution: selfLineContributions(a, skuMapping),
+        relations: buildRelationFacts(a, b, skuMapping, pairedFgSkus),
+        ...(mappingValues !== undefined ? { mappingValues } : {}),
+    };
+}
 
 /** The GAP that one mapping row causes (ID7). Each kind names the exact field, kind, and value; nothing else matches. */
 function isMappingValue(kind: NonNullable<IntendedRule["mapping_value"]>, gap: Gap, context: IntendedContext): boolean {
@@ -182,6 +221,7 @@ function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolea
     if (rule.count_fg_stock === true && context.countFgStockSkus?.has(gap.sku) !== true) return false;
     if (rule.self_line_contribution === true && !isSelfLineContribution(gap, context)) return false;
     if (rule.mapping_value !== undefined && !isMappingValue(rule.mapping_value, gap, context)) return false;
+    if (rule.relation !== undefined && !obeysRelation(rule.relation, gap, context.relations)) return false;
     if (rule.a !== undefined && rule.a !== gap.a) return false;
     if (rule.b !== undefined && rule.b !== gap.b) return false;
     if (rule.self_line === true && gap.key !== `component_sku=${gap.sku}`) return false;

@@ -8,6 +8,7 @@
  * Side A binds to database _a and port 3101, side B to database _b and port 3102; any other combination is refused.
  * Any other port, host, or database is refused before the first request. A redirect from the API fails the export.
  * `compare <a.json> <b.json> [--intended <file>]... [--mapping <csv>] --out <report.md>` writes the GAP report.
+ * `compare` always applies `intended-s12.json` and `intended-slices.json` (the earlier slices, one entry per ID row of the slice docs).
  * Exit codes: 0 done (compare: no GAP), 1 refused, failed, or a GAP left, 2 bad command line.
  */
 import { readFile, writeFile } from "node:fs/promises";
@@ -16,8 +17,8 @@ import { ArgsError, parseCompareArgs, parseExportArgs } from "./args.js";
 import { createGateApiClient, type FetchLike } from "./api-client.js";
 import { compareExports } from "./compare.js";
 import { renderGapReport } from "./gap-report.js";
-import { applyIntended, loadIntendedFiles, selfLineContributions } from "./intended.js";
-import { buildMapping, renameSku, type BuiltMapping } from "./mapping.js";
+import { applyIntended, buildIntendedContext, loadIntendedFiles } from "./intended.js";
+import { buildMapping, type BuiltMapping } from "./mapping.js";
 import { parseMappingFile } from "../item-migration/mapping-file.js";
 import { runDataExport, runRmSlugLookup, type DataExport, type PairedRm } from "./export-data.js";
 import { exportResults, type ResultExport } from "./export-results.js";
@@ -64,11 +65,7 @@ async function runCompare(argv: readonly string[]): Promise<number> {
     if (a.side !== "A" || b.side !== "B") throw new ArgsError("Argumen pertama harus ekspor sisi A, argumen kedua ekspor sisi B");
     const intended = await loadIntendedFiles(args.intendedPaths);
     const { skuMapping, values: mappingValues } = await readMapping(args.mappingPath, a.paired_rms ?? []);
-    // The paired FG SKUs are side A FG codes; a GAP carries the side B SKU, so they pass the FG mapping rows too.
-    const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
-    const countFgStockSkus = new Set((a.count_fg_stock_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
-    const selfLineContribution = selfLineContributions(a, skuMapping);
-    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMapping }), intended, { pairedFgSkus, countFgStockSkus, selfLineContribution, mappingValues });
+    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMapping }), intended, buildIntendedContext(a, b, skuMapping, mappingValues));
     const runStates = { a: { fg_run: a.results.fg_run, rm_run: a.results.rm_run }, b: { fg_run: b.results.fg_run, rm_run: b.results.rm_run } };
     await writeFile(args.outPath, renderGapReport({ gaps, applied, runStates }));
     console.log(`Laporan GAP: ${gaps.length} GAP, ${args.outPath}`);

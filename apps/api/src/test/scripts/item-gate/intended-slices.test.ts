@@ -1,0 +1,316 @@
+import { describe, expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
+import { DATA_GROUPS, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
+import type { GateExport } from "../../../../scripts/item-gate/index.js";
+import type { FgResultRow, RmResultRow } from "../../../../scripts/item-gate/export-results.js";
+import {
+    SLICE_INTENDED_PATH, applyIntended, buildIntendedContext, loadIntendedFiles, parseIntendedEntries, type IntendedDifference,
+} from "../../../../scripts/item-gate/intended.js";
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Completeness (T8): one entry for every ID row of every slice doc of N4, and no entry for an ID that no doc holds.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const DOC_ROOT = new URL("../../../../../../docs/modules/", import.meta.url);
+/** The slice docs of plan note N4, by slice name. Each holds one "Intended differences" table of `| ID<n> | ...` rows. */
+const SLICE_DOCS: Record<string, string> = {
+    "forecast/fg-items": "forecast/fg-items/README.md",
+    "forecast/rm-items": "forecast/rm-items/README.md",
+    "forecast/discontinue-items": "forecast/discontinue-items/README.md",
+    "prodev/items": "prodev/items/README.md",
+    "purchase/po-qc-items": "purchase/po-qc-items/README.md",
+    "outlet/items": "outlet/items/README.md",
+    "integration/items": "integration/items/README.md",
+    "item/release": "item/release/data.md",
+};
+
+/** The ID rows of the section whose heading names the intended differences, up to the next `## ` heading. */
+function docIds(markdown: string): string[] {
+    const lines = markdown.split("\n");
+    const start = lines.findIndex((line) => /^## .*Intended differences/i.test(line));
+    if (start < 0) throw new Error("no Intended differences section");
+    const ids: string[] = [];
+    for (const line of lines.slice(start + 1)) {
+        if (line.startsWith("## ")) break;
+        const match = /^\| (ID\d+) \|/.exec(line);
+        if (match) ids.push(match[1]!);
+    }
+    return ids;
+}
+
+const readSliceFile = async () => parseIntendedEntries(await readFile(SLICE_INTENDED_PATH, "utf8"), "intended-slices.json");
+
+describe("intended-slices.json completeness", () => {
+    for (const [slice, path] of Object.entries(SLICE_DOCS)) {
+        test(`${slice}: holds one entry per ID row of the doc, and no extra ID`, async () => {
+            const ids = docIds(await readFile(new URL(path, DOC_ROOT), "utf8"));
+            expect(ids.length).toBeGreaterThan(0);
+            const entries = (await readSliceFile()).filter((entry) => entry.slice === slice);
+            const covered = new Set(entries.map((entry) => entry.doc_id ?? ""));
+            expect([...ids].filter((id) => !covered.has(id))).toEqual([]);
+            expect([...covered].filter((id) => !ids.includes(id))).toEqual([]);
+        });
+    }
+
+    test("every entry names a known slice", async () => {
+        for (const entry of await readSliceFile()) expect(Object.keys(SLICE_DOCS)).toContain(entry.slice ?? "");
+    });
+
+    test("an entry is a rule, a no_gap row with a reason, or covered by the S12 file (and that row exists there)", async () => {
+        const s12 = JSON.parse(await readFile(new URL("../../../../scripts/item-gate/intended-s12.json", import.meta.url), "utf8")) as { differences: { id: string }[] };
+        const s12Ids = new Set(s12.differences.map((row) => row.id));
+        for (const entry of await readSliceFile()) {
+            const kinds = [entry.rule !== undefined, entry.no_gap === true, entry.covered_by !== undefined].filter(Boolean);
+            expect(kinds).toHaveLength(1);
+            if (entry.no_gap === true) expect((entry.reason ?? "").length).toBeGreaterThan(10);
+            if (entry.covered_by !== undefined) expect(s12Ids.has(entry.covered_by)).toBe(true);
+        }
+    });
+
+    test("N2: every rule holds a value relation; a SKU-only or group-only rule is refused", async () => {
+        const rules = (await readSliceFile()).flatMap((entry) => (entry.rule === undefined ? [] : [entry.rule]));
+        expect(rules.length).toBe(11);
+        for (const rule of rules) expect(rule.relation).toBeDefined();
+    });
+
+    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3 (X6 and Y3 once per doc ID they name)", async () => {
+        const ids = (await readSliceFile()).filter((entry) => entry.rule !== undefined).map((entry) => entry.id).sort();
+        expect(ids).toEqual([
+            "forecast/rm-items#ID1-X6", "forecast/rm-items#ID1-Y3", "forecast/rm-items#ID1-Y3-RECOMMENDATION", "forecast/rm-items#ID2-Y3",
+            "forecast/rm-items#ID3-X6", "forecast/rm-items#ID4-X6", "forecast/rm-items#ID5-X3", "forecast/rm-items#ID6-X1",
+            "forecast/rm-items#ID6-X1-RECOMMENDATION", "item/release#ID7-X2", "item/release#ID7-X4",
+        ]);
+    });
+
+    test("the tool loads the slice file by default, next to the S12 file", async () => {
+        const ids = (await loadIntendedFiles([])).map((row) => row.id);
+        expect(ids).toContain("ID6-BOM");
+        expect(ids).toContain("forecast/rm-items#ID6-X1");
+    });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rules. Each case runs compare + the intended rules on small exports: the exact difference of its class leaves the
+// report; an unrelated difference of the same SKU stays a GAP.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const PERIODS = [[2026, 12], [2027, 1], [2027, 2], [2027, 3]] as const;
+const months = <T>(values: readonly T[], field: string) => PERIODS.map(([year, month], index) => ({ year, month, [field]: values[index] }));
+
+type FgInput = { sku: string; gross: number[]; final: number[] };
+const fgRow = ({ sku, gross, final }: FgInput): FgResultRow => ({
+    sku, monthly: PERIODS.map(([year, month], index) => ({ year, month, base_forecast: gross[index]!, gross_forecast: gross[index]!, final_forecast: final[index]! })),
+});
+
+type RmInput = {
+    sku: string; need: number[]; total: number; recommendation: number; src?: string; safety?: number; stock?: number; anchor_base?: number; anchor_yield?: number;
+};
+const rmRow = (input: RmInput): RmResultRow => ({
+    sku: input.sku, total_need: input.total, recommendation_quantity: input.recommendation,
+    monthly: PERIODS.map(([year, month], index) => ({ year, month, effective_need: input.need[index]! })),
+    ...(input.src ? { src_type: "RM" as const, src_id: input.src } : {}),
+    ...(input.safety !== undefined ? { safety_stock: input.safety } : {}),
+    ...(input.stock !== undefined ? { stock: input.stock } : {}),
+    ...(input.anchor_base !== undefined ? { anchor_base: input.anchor_base } : {}),
+    ...(input.anchor_yield !== undefined ? { anchor_yield: input.anchor_yield } : {}),
+});
+
+const emptyGroups = (): Record<DataGroup, DataRow[]> => Object.fromEntries(DATA_GROUPS.map((group) => [group, []])) as unknown as Record<DataGroup, DataRow[]>;
+type Parts = { data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[] };
+const makeExport = (side: "A" | "B", parts: Parts = {}): GateExport => ({
+    side, data: { ...emptyGroups(), ...parts.data },
+    ...(side === "A" ? { paired_fg_skus: parts.paired ?? [] } : {}),
+    results: { fg: parts.fg ?? [], rm: parts.rm ?? [], ...(parts.fgOthers ? { fg_others: parts.fgOthers } : {}) },
+});
+
+let intendedRows: IntendedDifference[];
+const rows = async () => (intendedRows ??= await loadIntendedFiles([]));
+/** The whole path of `compare`: GAPs of the two exports, then the default intended files with the context of the exports. */
+async function remaining(a: GateExport, b: GateExport): Promise<Gap[]> {
+    return applyIntended(compareExports(a, b), await rows(), buildIntendedContext(a, b)).gaps;
+}
+const view = (gaps: Gap[]) => gaps.map((gap) => `${gap.group}|${gap.sku}|${gap.period ?? "-"}|${gap.field}|${gap.a}->${gap.b}`);
+
+const FG_ACTIVE = (sku: string): DataRow => ({ sku, type: "FG", name: sku, category: "EDP", unit: "PCS", status: "ACTIVE", is_others: false, deleted: false, src_type: "FG", src_id: null });
+const LINE = (sku: string, component: string, quantity: string, extra: DataRow = {}): DataRow => ({
+    sku, component_sku: component, quantity, use_size_calc: false, src_type: "FG", src_id: null, component_src_type: "RM", component_src_id: `id-${component}`, ...extra,
+});
+
+/** The side B twin of side A rows: the same values without the source columns of side A (Q2). */
+const SOURCE_COLUMNS = ["src_type", "src_id", "component_src_type", "component_src_id"];
+const twin = (data: Partial<Record<DataGroup, DataRow[]>>): Partial<Record<DataGroup, DataRow[]>> =>
+    Object.fromEntries(Object.entries(data).map(([group, groupRows]) => [group, groupRows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !SOURCE_COLUMNS.includes(key))))]));
+
+describe("X1: whole-unit floor of recipe lines (rm-items ID6)", () => {
+    const data = { master: [FG_ACTIVE("FG-1"), FG_ACTIVE("FG-2")], recipe_lines: [LINE("FG-1", "FO-1", "0.4"), LINE("FG-2", "FO-1", "0.1")] };
+    const a = (extra: Partial<RmInput> = {}) => makeExport("A", { data, rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [5635, 5635, 5635, 5635], total: 22540, recommendation: 22545, ...extra })] });
+    const b = (extra: Partial<RmInput> = {}) => makeExport("B", { data: twin(data), rm: [rmRow({ sku: "FO-1", need: [5635.2, 5635.4, 5635.1, 5635.3], total: 22541, recommendation: 22546.5, ...extra })] });
+
+    test("removes a side B value above a whole side A value by less than the lines times the months", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+
+    test("keeps B below A, a fractional A, a difference at the bound, and an SKU with no recipe line", async () => {
+        const below = await remaining(a(), b({ need: [5634.9, 5635, 5635, 5635] }));
+        expect(view(below)).toEqual(["bom_need|FO-1|2026-12|effective_need|5635->5634.9"]);
+        const fractional = await remaining(a({ need: [5635.5, 5635, 5635, 5635] }), b({ need: [5635.9, 5635, 5635, 5635] }));
+        expect(view(fractional)).toEqual(["bom_need|FO-1|2026-12|effective_need|5635.5->5635.9"]);
+        const atBound = await remaining(a(), b({ need: [5637, 5635, 5635, 5635] })); // L = 2 lines, n = 1 month: bound 2
+        expect(view(atBound)).toEqual(["bom_need|FO-1|2026-12|effective_need|5635->5637"]);
+        const noLines = await remaining(
+            makeExport("A", { rm: [rmRow({ sku: "RM-9", src: "id-RM-9", need: [10, 10, 10, 10], total: 40, recommendation: 40 })] }),
+            makeExport("B", { rm: [rmRow({ sku: "RM-9", need: [10.2, 10, 10, 10], total: 40, recommendation: 40 })] }),
+        );
+        expect(noLines).toHaveLength(1);
+    });
+
+    test("an unrelated difference of the same SKU stays a GAP", async () => {
+        const gaps = await remaining(
+            makeExport("A", { data: { ...data, suppliers: [{ sku: "FO-1", supplier_code: "S1", unit_price: "100", src_type: "RM", src_id: "id-FO-1" }] }, rm: a().results.rm }),
+            makeExport("B", { data: { ...twin(data), suppliers: [{ sku: "FO-1", supplier_code: "S1", unit_price: "120" }] }, rm: b().results.rm }),
+        );
+        expect(view(gaps)).toEqual(["suppliers|FO-1|-|unit_price|100->120"]);
+    });
+});
+
+describe("X3: own gross forecast of a paired FG item (rm-items ID5)", () => {
+    const fgA = fgRow({ sku: "GS-1", gross: [156, 166, 213, 165], final: [99, 166, 213, 165] });
+    const a = (need = [99, 166, 213, 165], total = 643) => makeExport("A", { paired: ["GS-1"], fg: [fgA], rm: [rmRow({ sku: "GS-1", src: "id-GS-1", need, total, recommendation: 0 })] });
+    const b = (need = [156, 166, 213, 165], total = 700) => makeExport("B", { fg: [fgA], rm: [rmRow({ sku: "GS-1", need, total, recommendation: 0 })] });
+
+    test("removes need A = round(final A) and need B = round(gross A), per month and in total", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+
+    test("keeps another B value, a SKU that is not paired, and an unrelated field of the paired SKU", async () => {
+        expect(view(await remaining(a(), b([157, 166, 213, 165], 701)))).toEqual([
+            "bom_need|GS-1|-|total_need|643->701", "bom_need|GS-1|2026-12|effective_need|99->157",
+        ].sort());
+        const notPaired = makeExport("A", { fg: [fgA], rm: [rmRow({ sku: "GS-1", src: "id-GS-1", need: [99, 166, 213, 165], total: 643, recommendation: 0 })] });
+        expect(await remaining(notPaired, b())).toHaveLength(2);
+        const recommendation = makeExport("B", { fg: [fgA], rm: [rmRow({ sku: "GS-1", need: [156, 166, 213, 165], total: 700, recommendation: 9 })] });
+        expect(view(await remaining(a(), recommendation))).toEqual(["rm_recommendation|GS-1|-|recommendation_quantity|0->9"]);
+    });
+
+    test("reads the gross and final forecast of an Others FG from the Others export", async () => {
+        const others = fgRow({ sku: "KEM-CAN", gross: [22000, 22000, 22000, 22000], final: [0, 17201, 22000, 22000] });
+        const aOthers = makeExport("A", { paired: ["KEM-CAN"], fgOthers: [others], rm: [rmRow({ sku: "KEM-CAN", src: "id-KEM-CAN", need: [0, 17201, 22000, 22000], total: 61201, recommendation: 0 })] });
+        const bOthers = makeExport("B", { fgOthers: [others], rm: [rmRow({ sku: "KEM-CAN", need: [22000, 22000, 22000, 22000], total: 88000, recommendation: 0 })] });
+        expect(await remaining(aOthers, bOthers)).toEqual([]);
+        const withoutOthers = makeExport("A", { paired: ["KEM-CAN"], rm: aOthers.results.rm });
+        expect(await remaining(withoutOthers, bOthers)).toHaveLength(3);
+    });
+});
+
+describe("X2: paired RM stock in the FG item stock (item/release data.md ID7)", () => {
+    // Stock 649 (49 FG + 600 paired RM), GOOD. Gross 156, 166.08, 213.71, 165.34: the stock covers the first three months.
+    const gross = [156, 166.08, 213.71, 165.34];
+    const stock = (qty: string, condition = "GOOD"): DataRow => ({ sku: "GS-2", location_id: "wh-1", condition, qty, src_type: "FG", src_id: null });
+    const stockData = { stock: [stock("649.00"), stock("10.00", "REJECT")] };
+    const a = (finals = [107, 166.08, 213.71, 165.34]) => makeExport("A", { paired: ["GS-2"], data: stockData, fg: [fgRow({ sku: "GS-2", gross, final: finals })] });
+    const b = (finals = [0, 0, 0, 52.13], grossB = gross) => makeExport("B", { data: twin(stockData), fg: [fgRow({ sku: "GS-2", gross: grossB, final: finals })] });
+
+    test("removes a side B final forecast that equals the allocation of the gross forecast against the merged GOOD stock", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+
+    test("keeps another B value, a SKU that is not paired, and a gross forecast difference of the same SKU", async () => {
+        expect(view(await remaining(a(), b([0, 0, 0, 60])))).toEqual(["fg_forecast|GS-2|2027-03|final_forecast|165.34->60"]);
+        const notPaired = makeExport("A", { data: stockData, fg: a().results.fg });
+        expect(await remaining(notPaired, b())).toHaveLength(4);
+        const grossGap = await remaining(a(), b([0, 0, 0, 52.13], [157, 166.08, 213.71, 165.34]));
+        expect(view(grossGap)).toContain("fg_forecast|GS-2|2026-12|gross_forecast|156->157");
+    });
+});
+
+describe("X4: a component follows the paired allocation change (item/release data.md ID7)", () => {
+    const gross = [156, 166.08, 213.71, 165.34];
+    const stock: DataRow = { sku: "GS-2", location_id: "wh-1", condition: "GOOD", qty: "649.00", src_type: "FG", src_id: null };
+    const fgs = (finalPaired: number[], finalPlain = [43, 43, 43, 43]) => [fgRow({ sku: "GS-2", gross, final: finalPaired }), fgRow({ sku: "FG-9", gross: [43, 43, 43, 43], final: finalPlain })];
+    const data = { master: [FG_ACTIVE("GS-2"), FG_ACTIVE("FG-9")], stock: [stock], recipe_lines: [LINE("GS-2", "KEM-GIF", "1"), LINE("FG-9", "KEM-GIF", "1")] };
+    const a = () => makeExport("A", {
+        paired: ["GS-2"], data, fg: fgs([107, 166.08, 213.71, 165.34]),
+        rm: [rmRow({ sku: "KEM-GIF", src: "id-KEM-GIF", need: [150, 209 /* 166 + 43 */, 257 /* 214 + 43 */, 208 /* 165 + 43 */], total: 824, recommendation: 0 })],
+    });
+    const b = (need = [43, 43, 43, 95 /* round(52.13) + 43 */]) => makeExport("B", { data: twin(data), fg: fgs([0, 0, 0, 52.13]), rm: [rmRow({ sku: "KEM-GIF", need, total: need.reduce((sum, value) => sum + value, 0), recommendation: 0 })] });
+
+    test("removes need A = sum of the line FG finals of side A and need B = sum of the finals of side B", async () => {
+        const gaps = await remaining(a(), b());
+        expect(gaps.filter((gap) => gap.sku === "KEM-GIF")).toEqual([]);
+    });
+
+    test("keeps a B need that is not the sum of the side B finals", async () => {
+        const gaps = await remaining(a(), b([44, 43, 43, 95]));
+        expect(view(gaps.filter((gap) => gap.sku === "KEM-GIF"))).toContain("bom_need|KEM-GIF|2026-12|effective_need|150->44");
+    });
+
+    test("keeps the need when an FG line that is not paired changed its final", async () => {
+        const changed = makeExport("B", { data: twin(data), fg: fgs([0, 0, 0, 52.13], [40, 43, 43, 43]), rm: [rmRow({ sku: "KEM-GIF", need: [40, 43, 43, 95], total: 221, recommendation: 0 })] });
+        const gaps = await remaining(a(), changed);
+        expect(view(gaps.filter((gap) => gap.group === "bom_need"))).toContain("bom_need|KEM-GIF|2026-12|effective_need|150->40");
+    });
+});
+
+describe("X6: recommendation of a Kertas Tester member (rm-items ID1, ID3, ID4)", () => {
+    // KTB-HOL: base 74,089, yield 144 pcs per sheet: A = 515 sheets x 144 = 74,160. B = base - (safety A - safety B) - (stock B - stock A).
+    const member = (sku: string, extra: Partial<RmInput>): RmInput => ({ sku, need: [1, 1, 1, 1], total: 4, recommendation: 0, ...extra });
+    const a = (recommendation = 74160) => makeExport("A", {
+        rm: [
+            rmRow(member("KTB-HOL", { src: "id-KTB-HOL", recommendation, safety: 5938, stock: 3099, anchor_base: 74089, anchor_yield: 144 })),
+            rmRow(member("KTP-ROM", { src: "id-KTP-ROM", recommendation: 1000, safety: 500, stock: 100, anchor_base: 1000, anchor_yield: 10 })),
+        ],
+    });
+    const b = (recommendation = 58991) => makeExport("B", {
+        rm: [
+            rmRow(member("KTB-HOL", { recommendation, safety: 0, stock: 12259 })),
+            rmRow(member("KTP-ROM", { recommendation: 0, safety: 0, stock: 2100 })),
+        ],
+    });
+
+    test("removes A = whole sheets of the base and B = base less the safety and the stock differences, never below 0", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+
+    test("keeps another side B value and another side A value", async () => {
+        expect(view(await remaining(a(), b(59000)))).toEqual(["rm_recommendation|KTB-HOL|-|recommendation_quantity|74160->59000"]);
+        expect(view(await remaining(a(74100), b()))).toEqual(["rm_recommendation|KTB-HOL|-|recommendation_quantity|74100->58991"]);
+    });
+
+    test("an unrelated need difference of the same SKU stays a GAP", async () => {
+        const changed = makeExport("B", { rm: [rmRow(member("KTB-HOL", { recommendation: 58991, safety: 0, stock: 12259, need: [2, 1, 1, 1], total: 5 })), b().results.rm[1]!] });
+        expect(view(await remaining(a(), changed))).toEqual(["bom_need|KTB-HOL|-|total_need|4->5", "bom_need|KTB-HOL|2026-12|effective_need|1->2"].sort());
+    });
+});
+
+describe("Y3: Kertas Absorb need is 0 on side B (rm-items ID1, ID2)", () => {
+    const kt = (qty: string): DataRow[] => PERIODS.map(([year, month]) => ({ sku: "KT-1", channel: "ONLINE", year, month, qty }));
+    const aRows = () => [
+        rmRow({ sku: "KA-1", src: "id-KA-1", need: [140.7, 161.23, 150, 150], total: 602, recommendation: 700 }),
+        rmRow({ sku: "KA-2", src: "id-KA-2", need: [5, 5, 5, 5], total: 20, recommendation: 20 }),
+    ];
+    const bRows = (nonZero = false) => [
+        rmRow({ sku: "KA-1", need: nonZero ? [1, 1, 1, 1] : [0, 0, 0, 0], total: nonZero ? 4 : 0, recommendation: 0 }),
+        rmRow({ sku: "KA-2", need: [0, 0, 0, 0], total: 0, recommendation: 0 }),
+    ];
+    const b = (issuance: string, nonZero = false) => makeExport("B", {
+        data: { recipe_lines: [{ sku: "KT-1", component_sku: "KA-1", quantity: "0.006944", use_size_calc: false }], issuance: kt(issuance) }, rm: bRows(nonZero),
+    });
+
+    test("removes need and recommendation of 0 on side B when the issuance of the recipe items makes the need 0", async () => {
+        const gaps = await remaining(makeExport("A", { rm: aRows() }), b("0.00"));
+        expect(gaps.filter((gap) => gap.sku === "KA-1")).toEqual([]);
+    });
+
+    test("keeps a SKU with no recipe line, and a 0 that the issuance does not explain", async () => {
+        const gaps = await remaining(makeExport("A", { rm: aRows() }), b("0.00"));
+        expect(gaps.filter((gap) => gap.sku === "KA-2")).toHaveLength(6);
+        const unexplained = await remaining(makeExport("A", { rm: aRows() }), b("500.00"));
+        expect(unexplained.filter((gap) => gap.sku === "KA-1")).toHaveLength(6);
+    });
+
+    test("keeps a non-zero side B value of the same SKU", async () => {
+        const gaps = await remaining(makeExport("A", { rm: aRows() }), b("0.00", true));
+        expect(gaps.filter((gap) => gap.sku === "KA-1").length).toBeGreaterThan(0);
+    });
+});
