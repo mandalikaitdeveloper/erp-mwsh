@@ -62,8 +62,8 @@ export function normalizeValue(value: string | number | boolean | null | undefin
 const periodOf = (year: unknown, month: unknown): string | null =>
     year === undefined || year === null || month === undefined || month === null ? null : `${year}-${String(month).padStart(2, "0")}`;
 
-/** Source columns of a side A row (Q2): they pick the mapping row, and they are never compared. */
-const SOURCE_COLUMNS: readonly string[] = ["src_type", "src_id", "component_src_type", "component_src_id"];
+/** Source columns of a side A row (Q2): they pick the mapping row, and they are never compared. `line_id` is the side B recipe line id for the X1 ratio; it is never compared. */
+const SOURCE_COLUMNS: readonly string[] = ["src_type", "src_id", "component_src_type", "component_src_id", "line_id"];
 
 /** Renames a SKU by the type and id of its source. Side B passes the identity. */
 type Rename = (sku: string, type: unknown, id: unknown) => string;

@@ -66,6 +66,22 @@ const client = (fetchFake: FetchLike) => createGateApiClient({ baseUrl: "http://
 const noSleep = async () => {};
 
 describe("exportResults (N5, fake fetch)", () => {
+    test("security finding 5: a list whose total never ends stops at the page cap with a readable error", async () => {
+        let reads = 0;
+        const fetchFake: FetchLike = async (input, init) => {
+            const url = new URL(String(input));
+            const path = url.pathname.replace(/^\/api\/app/, "");
+            if ((init?.method ?? "GET") === "POST") return ok({ jobId: "job", state: "queued" }, 202);
+            if (/^\/forecast\/(rm\/)?run\//.test(path)) return ok({ jobId: "job", state: "completed", progress: {}, result: {} });
+            // Test guard: without a page cap the loop would never end.
+            reads += 1;
+            if (reads > 20) throw new Error("runaway page loop");
+            return ok({ items: [fgRow("sku", "AAA")], total: 1_000_000_000, page: Number(url.searchParams.get("page")), take: 1 });
+        };
+
+        await expect(exportResults(client(fetchFake), { ...RUN, sleep: noSleep, maxPages: 3 })).rejects.toThrow(/halaman/);
+    });
+
     test("starts both runs, polls them, and reads every page of both lists", async () => {
         const { fetchFake, calls } = fakeApi();
 

@@ -346,7 +346,7 @@ describe("findEligibleItemsForRun", () => {
         )).rejects.toThrow(FORECAST_PERIOD_RANGE_ERROR);
     });
 
-    test("BR22, BR26: reads only planned items that are not Others, in the targeted, global, and per-row fallback reads", async () => {
+    test("BR22, BR26 (S12c-1 T8c): reads an Others FG item with the flag but no Others RM item, in the targeted, global, and per-row fallback reads", async () => {
         const wheres: Array<Record<string, unknown>> = [];
         const db: RmRunLookupDb = {
             item: {
@@ -370,11 +370,14 @@ describe("findEligibleItemsForRun", () => {
         for (const where of prismaWheres) {
             expect(where).toMatchObject({
                 deleted_at: null,
-                is_others: false,
-                OR: [{ type: "RM" }, { type: "FG", plan_purchase: true }],
+                OR: [{ type: "RM", is_others: false }, { type: "FG", plan_purchase: true }],
             });
+            expect(where).not.toHaveProperty("is_others");
         }
-        expect(String(wheres.find((where) => "raw" in where)?.raw)).toContain("is_others = false");
+        const raw = String(wheres.find((where) => "raw" in where)?.raw);
+        expect(raw).toContain("type = 'RM' AND is_others = false");
+        expect(raw).toContain("type = 'FG' AND plan_purchase = true");
+        expect(raw).not.toMatch(/deleted_at IS NULL AND is_others = false/);
     });
 
     test("targeted run does not swallow SELECT decoding failures", async () => {
@@ -426,6 +429,20 @@ describe("processRmRunChunk", () => {
         expect(await prisma.$transaction((tx) => processRmRunChunk(chunkArgs(tx, item.id, false))))
             .toEqual({ recordCount: 0, itemCount: 0, skippedItemIds: [item.id] });
         expect(await prisma.rMForecast.count({ where: { item_id: item.id } })).toBe(0);
+    });
+
+    test("an Others FG item with the flag stays in a global and a targeted chunk; one that lost the flag is skipped (BR26, S12c-1 T8c)", async () => {
+        const flagged = await fixture.createFg({ sku: `${PREFIX}OFG`, planPurchase: true, isOthers: true });
+        const unflagged = await fixture.createFg({ sku: `${PREFIX}OFN`, planPurchase: false, isOthers: true });
+
+        // The chunk has no computed rows, so itemCount stays 0; only the skip list shows the scope recheck.
+        expect((await prisma.$transaction((tx) => processRmRunChunk(chunkArgs(tx, flagged.id, false)))).skippedItemIds)
+            .toEqual([]);
+        await expect(prisma.$transaction((tx) => processRmRunChunk(chunkArgs(tx, flagged.id, true)))).resolves.toMatchObject({ skippedItemIds: [] });
+        await expect(prisma.$transaction((tx) => processRmRunChunk(chunkArgs(tx, unflagged.id, true))))
+            .rejects.toThrow("Item tidak ditemukan / tidak eligible forecast");
+        expect((await prisma.$transaction((tx) => processRmRunChunk(chunkArgs(tx, unflagged.id, false)))).skippedItemIds)
+            .toEqual([unflagged.id]);
     });
 
     test("persists forecast MAPE and safety stock values keyed by item with its item type", async () => {
@@ -766,6 +783,41 @@ describe("runRmForecast on items (BR22–BR27)", () => {
         expect(await prisma.rMSafetyStock.count({ where: { item_id: o1.id } })).toBe(0);
         expect(await prisma.rMForecast.count({ where: { item_id: regular.id, year: 2026, month: 12 } })).toBe(1);
         await expect(runItem(o1.id, 2026, 12)).rejects.toMatchObject({ statusCode: 404, message: "Item tidak ditemukan / tidak aktif" });
+    });
+
+    test("BR26 (S12c-1 T8c): the run plans an Others FG item with the flag from its need; its FG Forecast stays by hand; an Others RM item is still skipped", async () => {
+        const fgO = await fixture.createFg({ sku: `${PREFIX}OFP`, planPurchase: true, isOthers: true });
+        const rmO = await fixture.createRm({ sku: `${PREFIX}ORM` });
+        await prisma.item.update({ where: { id: rmO.id }, data: { is_others: true } });
+        for (const period of monthSeries(2026, 8, 4)) {
+            await issue(fgO.id, "FG", period, 15);
+            await issue(rmO.id, "RM", period, 40);
+        }
+
+        // t1-F1: an FG Forecast row of the Others FG item that the user keeps by hand. Neither run may change it.
+        const handRow = await prisma.forecast.create({
+            data: {
+                item_id: fgO.id, item_type: "FG", month: 12, year: 2026, base_forecast: 321, final_forecast: 123,
+                forecast_for: new Date(Date.UTC(2026, 11, 1)), generated_in: new Date(Date.UTC(2026, 11, 1)), updated_by: ACTOR,
+            },
+        });
+        const handValues = () => prisma.forecast.findUniqueOrThrow({ where: { id: handRow.id } })
+            .then((row) => ({ base: Number(row.base_forecast), final: Number(row.final_forecast), status: row.status, updated_at: row.updated_at.getTime() }));
+        const before = await handValues();
+
+        const result = await runItem(undefined, 2026, 12, "SIMPLE_MOVING_AVERAGE");
+
+        expect(result.skipped_items).not.toContain(rmO.sku);
+        const row = await forecastOf(fgO.id, 2026, 12);
+        expect(Number(row?.base_forecast)).toBe(15);
+        expect(row?.item_type).toBe("FG");
+        expect(await prisma.rMForecast.count({ where: { item_id: rmO.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: fgO.id } })).toBe(1);
+        expect(await handValues()).toEqual(before);
+        const targeted = await runItem(fgO.id, 2026, 12, "SIMPLE_MOVING_AVERAGE");
+        expect(targeted.processed_record_count).toBe(1);
+        expect(await handValues()).toEqual(before);
+        await expect(runItem(rmO.id, 2026, 12)).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("AC31, BR27: a FINALIZED item row keeps its values when the run runs again", async () => {

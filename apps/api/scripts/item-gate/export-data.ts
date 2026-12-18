@@ -1,6 +1,8 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { Pool } from "pg";
+import { fetchItemOpenPoQuantityMap, fetchOpenPoQuantityMap } from "../../src/modules/application/forecast/rm/internal/rm-open-po.shared.js";
+import { conversionRatios, lineRatio, readLevels, type RatioLine } from "../../src/modules/application/forecast/recipe/recipe-bom.item.shared.js";
 import { assertAllowedDatabase } from "./allow-list.js";
 import type { GateSide } from "./args.js";
 
@@ -14,7 +16,28 @@ export const DATA_GROUPS = ["master", "stock", "issuance", "recipe_lines", "supp
 export type DataGroup = (typeof DATA_GROUPS)[number];
 export type DataRow = Record<string, string | number | boolean | null>;
 /** `paired_fg_skus`: FG SKUs of the live paired RM rows (side A only; side B has no pair). The intended differences ID1 and ID6 use them. */
-export type DataExport = { side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[]; paired_rms: PairedRm[] };
+export type DataExport = {
+    side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[]; paired_rms: PairedRm[]; anchor_members: AnchorMember[];
+    open_po_outstanding: OpenPoOutstanding[];
+    recipe_line_ratios: RecipeLineRatio[];
+};
+/**
+ * Side B only (d1-F2): the line unit to item unit ratio `n / d` of a recipe line with a converted unit. A line with no unit has ratio 1 and is not listed.
+ * `line_id` is the id of the recipe line, the same text as the `line_id` of its `recipe_lines` row: one recipe and component pair can hold several lines.
+ */
+export type RecipeLineRatio = { line_id: string; sku: string; component_sku: string; n: string; d: string };
+/**
+ * Outstanding open PO of a SKU in the item unit (T8h, Q31), as the forecast of that side counts it: side A the anchor group members, side B the FG items
+ * flagged for purchase. Exact decimal text. An export made before T8h has none.
+ */
+/** `src_type` and `src_id` name the side A source as the data groups do (the mapping key); side B rows carry neither. */
+export type OpenPoOutstanding = { sku: string; quantity: string; src_type?: "FG" | "RM"; src_id?: string | null };
+/**
+ * A member of a frozen anchor group (side A only; Q30, S12c-1 T8g): the member SKU, its yield in pieces per sheet, and the anchor (KA) SKU with
+ * its KG per sheet. The value relations of the KT recipe line and of the KA need read them. `anchor_src_id` is the id of the anchor RM (the mapping key).
+ * Numbers are exact decimal text.
+ */
+export type AnchorMember = { sku: string; anchor_sku: string; anchor_src_id?: string | null; yield: string; kg_per_sheet: string };
 /**
  * A paired RM by its source identity (side A only): the compare step resolves a mapping row of the RM (by barcode or by
  * `id:<uuid>`) to its FG item, because side A reports the rows of a paired RM as rows of the FG SKU (ID7).
@@ -139,7 +162,7 @@ const sideB: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
         SELECT i.sku, ic.code AS channel, n.year::int AS year, n.month::int AS month, n.qty::numeric(18,2)::text AS qty
         FROM item_issuances n JOIN items i ON i.id = n.item_id JOIN issuance_channels ic ON ic.id = n.channel_id`,
     recipe_lines: (db) => db.$queryRaw<DataRow[]>`
-        SELECT r.sku, c.sku AS component_sku, l.quantity::numeric(18,6)::text AS quantity, l.use_size_calc
+        SELECT r.sku, c.sku AS component_sku, l.quantity::numeric(18,6)::text AS quantity, l.use_size_calc, l.id::text AS line_id
         FROM production_recipe_lines l
         JOIN items r ON r.id = l.recipe_item_id
         JOIN items c ON c.id = l.component_item_id`,
@@ -161,7 +184,7 @@ const sideB: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
 };
 
 /** Reads all seven data groups of BR20 for one side. Writes nothing; call it inside `withExportTransaction`. */
-export async function exportData(db: Reader, side: GateSide): Promise<DataExport> {
+export async function exportData(db: Prisma.TransactionClient, side: GateSide): Promise<DataExport> {
     const readers = side === "A" ? sideA : sideB;
     const groups = {} as Record<DataGroup, DataRow[]>;
     for (const group of DATA_GROUPS) groups[group] = sortRows(await readers[group](db));
@@ -170,7 +193,76 @@ export async function exportData(db: Reader, side: GateSide): Promise<DataExport
         paired_fg_skus: side === "A" ? await readPairedFgSkus(db) : [],
         count_fg_stock_skus: side === "A" ? await readCountFgStockSkus(db) : [],
         paired_rms: side === "A" ? await readPairedRms(db) : [],
+        anchor_members: side === "A" ? await readAnchorMembers(db) : [],
+        open_po_outstanding: await readOpenPoOutstanding(db, side),
+        recipe_line_ratios: side === "B" ? await readRecipeLineRatios(db) : [],
     };
+}
+
+/**
+ * The line unit ratio to the item unit of each side B recipe line that holds a unit other than the item unit of its component (d1-F2). It is the real
+ * `conversionRatios` and `lineRatio` of the item BOM, so the gate does not restate them. A line with no unit has ratio 1 and is not listed; side A
+ * lines have no unit. Same READ ONLY transaction as the data groups.
+ */
+async function readRecipeLineRatios(db: Reader): Promise<RecipeLineRatio[]> {
+    const lines = await db.$queryRaw<(RatioLine & { line_id: string; sku: string; component_sku: string })[]>`
+        SELECT l.id::text AS line_id, r.sku, c.sku AS component_sku, l.unit_id, c.unit_id AS component_unit_id, c.unit_conversion_id AS component_conversion_id
+        FROM production_recipe_lines l
+        JOIN items r ON r.id = l.recipe_item_id
+        JOIN items c ON c.id = l.component_item_id
+        WHERE l.unit_id IS NOT NULL AND l.unit_id <> c.unit_id`;
+    if (lines.length === 0) return [];
+    const conversionIds = [...new Set(lines.flatMap((line) => (line.component_conversion_id === null ? [] : [line.component_conversion_id])))];
+    const ratios = conversionRatios(lines, conversionIds.length > 0 ? await readLevels(db, conversionIds) : []);
+    return lines
+        .map((line) => ({ line_id: line.line_id, sku: line.sku, component_sku: line.component_sku, ...lineRatio(line, ratios) }))
+        .sort((left, right) => byCodeUnit(left.sku, right.sku) || byCodeUnit(left.component_sku, right.component_sku) || byCodeUnit(left.line_id, right.line_id));
+}
+
+/** Every MEMBER of a frozen anchor group that holds a yield, with its anchor SKU and the KG per sheet of the group, in code-unit order of the member SKU. */
+async function readAnchorMembers(db: Reader): Promise<AnchorMember[]> {
+    const rows = await db.$queryRaw<{ sku: string; anchor_sku: string; anchor_src_id: string; yield: string; kg_per_sheet: string }[]>`
+        SELECT COALESCE(mfg.code, mrm.barcode, '') AS sku, COALESCE(afg.code, arm.barcode, '') AS anchor_sku, arm.id::text AS anchor_src_id,
+               mi.yield_per_anchor_unit::text AS yield, g.stock_per_anchor_unit::text AS kg_per_sheet
+        FROM rm_anchor_group_items mi
+        JOIN rm_anchor_groups g ON g.id = mi.group_id
+        JOIN rm_anchor_group_items ai ON ai.group_id = g.id AND ai.role::text = 'ANCHOR'
+        JOIN raw_materials mrm ON mrm.id = mi.rm_id
+        LEFT JOIN finish_goods mfg ON mfg.id = mrm.paired_fg_id
+        JOIN raw_materials arm ON arm.id = ai.rm_id
+        LEFT JOIN finish_goods afg ON afg.id = arm.paired_fg_id
+        WHERE mi.role::text = 'MEMBER' AND mi.yield_per_anchor_unit IS NOT NULL`;
+    return rows.map((row) => ({ sku: row.sku, anchor_sku: row.anchor_sku, anchor_src_id: row.anchor_src_id, yield: row.yield, kg_per_sheet: row.kg_per_sheet })).sort((left, right) => byCodeUnit(left.sku, right.sku));
+}
+
+/**
+ * The outstanding open PO per SKU, as the forecast of each build counts it (T8h, Q31): the real `fetchOpenPoQuantityMap` (side A, every RM) and
+ * `fetchItemOpenPoQuantityMap` (side B, every item), so the gate does not restate the coverage rules. A SKU with nothing outstanding is not listed. Same READ ONLY transaction as the data groups.
+ */
+async function readOpenPoOutstanding(db: Prisma.TransactionClient, side: GateSide): Promise<OpenPoOutstanding[]> {
+    const rows: OpenPoOutstanding[] = [];
+    if (side === "A") {
+        // Every live RM (the X1 recommendation nets the open PO of any RM). A paired RM is named by its FG, an RM with no FG by its id, as the data groups do.
+        const rms = await db.$queryRaw<{ id: string; sku: string; paired: boolean }[]>`
+            SELECT rm.id::text AS id, COALESCE(fg.code, rm.barcode, '') AS sku, (fg.id IS NOT NULL) AS paired
+            FROM raw_materials rm
+            LEFT JOIN finish_goods fg ON fg.id = rm.paired_fg_id
+            WHERE rm.deleted_at IS NULL`;
+        const outstanding = await fetchOpenPoQuantityMap(db, rms.map((rm) => rm.id));
+        for (const rm of rms) {
+            const quantity = outstanding.get(rm.id) ?? 0;
+            if (quantity > 0) rows.push({ sku: rm.sku, quantity: String(quantity), src_type: rm.paired ? "FG" : "RM", src_id: rm.paired ? null : rm.id });
+        }
+    } else {
+        // Every live item: the item forecast nets the open PO of any item that a recipe line or a recommendation reads.
+        const items = await db.$queryRaw<{ id: string; sku: string }[]>`SELECT id::text AS id, sku FROM items WHERE deleted_at IS NULL`;
+        const outstanding = await fetchItemOpenPoQuantityMap(db, items.map((item) => item.id));
+        for (const item of items) {
+            const quantity = outstanding.get(item.id) ?? 0;
+            if (quantity > 0) rows.push({ sku: item.sku, quantity: String(quantity) });
+        }
+    }
+    return rows.sort((left, right) => byCodeUnit(left.sku, right.sku));
 }
 
 /** Every RM that points to an FG (`raw_materials.paired_fg_id`), by id, in id order. */

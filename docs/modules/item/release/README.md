@@ -2,7 +2,7 @@
 
 # Item S12 — migration, FG and RM removal, release
 
-Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c and S12d designed.
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12c1.md); [plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md), PR #1012): the gate reads the intended differences of every earlier slice, 0 GAP on development clones in both modes ([gap analysis](gap-analysis.md)), and the [runbook](runbook.md) is written. S12c-2 (production clone rehearsal and final gate run) is planned. S12d designed.
 Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
 Base path: none (no new endpoint expected)
 Plans: [S12a](../../../plans/2026-12-17-item-s12a-migration-script.md) (approved 2026-12-17); S12b–S12d plans follow after S12a merges. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
@@ -101,7 +101,7 @@ Sub-slices, one PR each into `staging` (user 2026-12-17, Q7). Release 1 ships S1
 |---|---|---|---|
 | S12a | Migration script with dry run and mapping file, pair removal step 1, release gate tool | BR1–BR13 | 1 |
 | S12b | Removal of the FG and RM code (API, web, `@erp/shared`, queues, category endpoints and pickers, sheet sync), frozen-table arch test, permission key copy, item seeds, pair code (step 2 code part), docs and terms | BR14–BR16, BR18, BR19 | 1 |
-| S12c | Runbook, rehearsal on a fresh production clone, release gate run and GAP report | BR13, BR21 | 1 |
+| S12c | Runbook, rehearsal on a fresh production clone, release gate run and GAP report. S12c-1 (implemented): gate rules of the earlier slices, GAP analysis on development clones, [runbook](runbook.md). S12c-2 (planned): production clone rehearsal and final gate run | BR13, BR20, BR21 | 1 |
 | S12d | Contract migration: drop old keys, the CHECKs that name them, the pair column, triggers, function, and `count_fg_stock_in_rm_planning` | BR17 | 2 |
 
 Out of scope:
@@ -272,6 +272,25 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   clear message; corrections use an item stock adjustment (user).
 - Q25 (S12b plan): `apps/api/scripts/benchmark/` and `scripts/repair-forecast-percentage-data.ts`? → A: Delete both; a
   benchmark on items is a deferred follow-up (user).
+- Q26 (S12c-1 T7, X2): A paired RM's stock counts in its FG item stock, so the FG Forecast of a gift set drops
+  (GS15-P 156 → 0 with 3,320 in stock)? → A: Accept; one good, one stock (user). Applied: data.md §8 ID7.
+- Q27 (S12c-1 T7, X5): The anchor conversion of Kertas Absorb is not migrated, so the KA need is 4.09 times too high? → A:
+  The script creates the KA unit conversion and sets the KT recipe line unit from the frozen anchor group rows (user).
+  Applied: plan S12c-1 T8b.
+- Q28 (S12c-1 T7, Y2): 72 of 77 paired items are Others (FG flag) and the RM run skips them? → A: Fix the RM run: it plans
+  an FG item with "Rencanakan Pembelian" even when Others; its FG Forecast stays by hand (user). Applied: rm-items BR26,
+  plan S12c-1 T8c.
+- Q29 (S12c-1 T7, X1, Y3): Whole-unit floor of recipe lines on `main`, and KA need 0 in RM Issuance mode without anchor
+  groups? → A: Intended (user). Applied: rm-items ID6, ID1.
+- Q30 (S12c-1 T9b): The legacy KT recipe line of an anchor member stores a rounded KG quantity (KTP-PEL 0.001724 while
+  its anchor yield is 240 pieces per sheet, 1/240 = 0.004167)? → A: The script sets the KT line to the piece unit of the
+  KA conversion with quantity 1, derived from the anchor yield, for every anchor member (user). Applied: plan T8d. The release gate treats each such corrected line as intended and lists it with the old and the new value in a "Corrected lines (Q30)" table of the GAP report (dev: KTP-PEL 0.001724 → 1 piece = 1/240 sheet), so a wrong legacy value stays visible to the reviewer (S12c-1 T8h).
+- Q31 (S12c-1 T9b): `main` subtracts the open PO of KT anchor members before it derives the KA need; items do not
+  (KA-0.6MM +1,382 KG)? → A: Defect; the item BOM need nets the open PO of a KT item before it derives the KA need
+  (user). Applied: plan T8e.
+- Q32 (S12c-1 T9): In RM Issuance mode a KT anchor member has need 0 on items (own issuance 0), while `main` forced the
+  BOM path? → A: Intended (production runs the FG Forecast mode); the runbook notes that a switch to RM Issuance mode
+  gives KT need 0 until KT issuance exists (user). Applied: rm-items ID1, plan T8f, runbook.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to

@@ -6,6 +6,7 @@ import { parseMappingFile } from "./mapping-file.js";
 import { readPlan } from "./plan.js";
 import { checkPreconditions } from "./preconditions.js";
 import { formatBlockers, formatCounts, formatMappingRefusals, formatPreconditionRefusals, type RunReport } from "./report.js";
+import { anchorConversionStage } from "./stage-anchor-conversion.js";
 import { issuanceStage } from "./stage-issuance.js";
 import { itemKeysStage } from "./stage-item-keys.js";
 import { itemsStage } from "./stage-items.js";
@@ -16,7 +17,7 @@ import { MigrationRefusal, SCRIPT_ACTOR, type Stage, type StageContext } from ".
 /**
  * The stages of the write transaction, in order (flow.md §2). Stages 4 and 5 read the map that stage 3 leaves in `itemMap`.
  */
-export const STAGES: readonly Stage[] = [itemsStage, suppliersRecipesStage, itemKeysStage, issuanceStage, stockStage];
+export const STAGES: readonly Stage[] = [itemsStage, suppliersRecipesStage, anchorConversionStage, itemKeysStage, issuanceStage, stockStage];
 
 /** Key of the transaction-scoped advisory lock: two runs of the script never write at the same time (D14). */
 const LOCK_KEY = "item-migration";
@@ -30,7 +31,7 @@ export const LEGACY_SOURCE_TABLES = [
     "finish_goods", "raw_materials", "finish_good_categories", "raw_mat_categories", "supplier_materials",
     "fg_recipes", "fg_recipe_items", "fg_issuances", "rm_issuances", "issuance_channels",
     "fg_stocks", "rm_stocks", "warehouses", "outlets",
-    "stock_transfers", "stock_opnames",
+    "stock_transfers", "stock_opnames", "rm_anchor_groups", "rm_anchor_group_items",
     ...ITEM_KEY_TABLES,
 ] as const;
 
@@ -41,6 +42,7 @@ export const LEGACY_SOURCE_TABLES = [
  */
 export const ITEM_TARGET_TABLES = [
     "suppliers", "item_categories", "items", "item_suppliers", "production_recipes", "production_recipe_lines", "item_issuances",
+    "units", "unit_conversions", "unit_conversion_levels",
 ] as const;
 
 const LOCKED_TABLES = [...LEGACY_SOURCE_TABLES, ...ITEM_TARGET_TABLES] as const;
