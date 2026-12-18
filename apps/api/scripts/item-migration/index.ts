@@ -8,6 +8,7 @@ import { open, readFile, stat, type FileHandle } from "node:fs/promises";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import prisma from "../../src/config/prisma.js";
 import { ArgsError, assertConfirmDb, describeDatabase, parseArgs } from "./args.js";
+import { formatAnchorPlan, planAnchorConversions } from "./anchor-conversion.js";
 import { runApply } from "./apply.js";
 import type { Blocker } from "./blockers.js";
 import { MAX_MAPPING_BYTES, parseMappingFile, sanitizeEcho, type MappingRefusal } from "./mapping-file.js";
@@ -47,16 +48,19 @@ export async function runDryRun(db: TransactionRunner, options: { mapping: Buffe
             };
         }
 
-        const { month, refusals, blockers, planned } = await readPlan(tx, parsed);
+        const { month, refusals, blockers, planned, identity } = await readPlan(tx, parsed);
+        // Q27: the KA unit conversions the apply run would create (read only; a problem refuses the apply run too).
+        const anchorPlan = await planAnchorConversions(tx, identity);
 
         const lines: string[] = [];
         if (refusals.length > 0) lines.push(...formatMappingRefusals(refusals));
         if (blockers.length > 0) lines.push(...formatBlockers(blockers));
-        if (refusals.length === 0 && blockers.length === 0) lines.push("DRY RUN: tidak ada blocker. Tidak ada baris yang ditulis.");
-        lines.push(...formatCounts(planned));
+        const clean = refusals.length === 0 && blockers.length === 0 && anchorPlan.problems.length === 0;
+        if (clean) lines.push("DRY RUN: tidak ada blocker. Tidak ada baris yang ditulis.");
+        lines.push(...formatCounts(planned), ...formatAnchorPlan(anchorPlan));
 
         return {
-            exitCode: refusals.length === 0 && blockers.length === 0 ? (0 as const) : (1 as const),
+            exitCode: clean ? (0 as const) : (1 as const),
             lines, refusals, blockers, preconditionRefusals: [],
             report: { mode: "DRY_RUN" as const, cutover_month: month, counts: planned, refusals: [], mapping_refusals: refusals, blockers },
         };
