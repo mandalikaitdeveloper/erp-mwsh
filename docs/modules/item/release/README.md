@@ -1,6 +1,8 @@
+> History note (S12b, 2026-12-18): this file names the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) because it designs their removal. Read each hit of these terms as history.
+
 # Item S12 — migration, FG and RM removal, release
 
-Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b–S12d designed, not planned.
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA pending ([plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c and S12d designed.
 Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
 Base path: none (no new endpoint expected)
 Plans: [S12a](../../../plans/2026-12-17-item-s12a-migration-script.md) (approved 2026-12-17); S12b–S12d plans follow after S12a merges. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
@@ -125,12 +127,12 @@ Out of scope:
 | BR11 | On every table of ADR 0029, the script sets `item_id` and `item_type` from the old key by the map of BR1 and BR2 and clears the old key in the same row (CHECK `*_owner_check`: one owner per row, ADR 0029 item 3). The report file keeps the map of every old id to its item. Exception: lines of legacy transfer and opname documents (`stock_domain` = LEGACY) stay as they are, frozen history with their old keys. | User Q2, Q21, Q22; ADR 0029 items 3, 7 | script | draft |
 | BR12 | The script refuses to start when any item-world table holds a row, or when a legacy transfer, opname, or condition document is not closed. | User Q9, Q10 | script | draft |
 | BR13 | The script runs in one database transaction: a failure writes nothing. It prints record counts and control totals (quantity sums) per stage for the source and the target. | User Q10; ERPNext validate the migration | script | draft |
-| BR14 | S12b removes every reader and writer of the legacy tables from the API, web, `@erp/shared`, queues, scripts, and tests. An arch test refuses any new reference to a legacy table or delegate. The legacy tables stay in the database, frozen. Allowed readers: the S12a scripts, test setup and migration tests, the three history readers of Q23, and the integration stock document id check (no reuse of a pre-cutover movement id). | User Q3; brief S12 items 3, 7, 8, 9 | arch test | draft |
-| BR15 | Each role that holds a legacy key holds the matching item key of the ADR 0031 Key map after release 1; then the legacy keys are removed. No key outside the map is added. | User Q12; ADR 0031 | migrations | draft |
-| BR16 | The development seed loads the same seed data into items, item stock, item issuance, production recipes, and item suppliers, not into the legacy tables. | User Q14 | seed | draft |
+| BR14 | S12b removes every reader and writer of the legacy tables from the API, web, `@erp/shared`, queues, scripts, and tests. An arch test refuses any new reference to a legacy table or delegate. The legacy tables stay in the database, frozen. Allowed readers: the S12a scripts, test setup and migration tests, the three history readers of Q23, and the integration stock document id check (no reuse of a pre-cutover movement id). | User Q3; brief S12 items 3, 7, 8, 9 | arch test | implemented (S12b, [plan](../../../plans/2026-12-18-item-s12b-removal.md)) |
+| BR15 | Each role that holds a legacy key holds the matching item key of the ADR 0031 Key map after release 1; then the legacy keys are removed. No key outside the map is added. | User Q12; ADR 0031 | migrations | implemented (S12b) |
+| BR16 | The development seed loads the same seed data into items, item stock, item issuance, production recipes, and item suppliers, not into the legacy tables. | User Q14 | seed | implemented (S12b) |
 | BR17 | S12d drops the old key columns (except on `stock_transfer_items` and `stock_opname_items`, whose LEGACY lines keep them, Q21), the CHECKs that name them, `raw_materials.paired_fg_id`, the pair triggers and function, and `finish_goods.count_fg_stock_in_rm_planning`. It runs only after release 1 is stable and the user signs off in writing. The migration aborts when any ADR 0029 row still has `item_id` NULL. | User Q6, Q15; brief S12 items 3, 5 | migration | draft |
-| BR18 | The pair docs (`docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, `docs/testing/fg-paired-rm-fe-uit.md`) are marked history. | Brief S12 item 4 | docs | draft |
-| BR19 | "FG item" and "RM item" stay as item types. The terms of the old masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) are removed or marked history in `docs/product-context.md` and the module docs. | User Q16 | docs | draft |
+| BR18 | The pair docs (`docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, `docs/testing/fg-paired-rm-fe-uit.md`) are marked history. | Brief S12 item 4 | docs | implemented (S12b) |
+| BR19 | "FG item" and "RM item" stay as item types. The terms of the old masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) are removed or marked history in `docs/product-context.md` and the module docs. | User Q16 | docs | implemented (S12b) |
 | BR20 | The release gate tool reads data in a read-only transaction and writes nothing except the forecast runs it starts on the clone builds. It exports, per SKU, the master, stock per Warehouse and condition, issuance per month, recipe lines, suppliers, open PO lines, and Work Orders, and per SKU and month the FG Forecast, BOM need, and RM Recommendation, from side A (`main` build) and side B (`staging` build after the script) on one clone. Each difference not on the intended differences list is a GAP. | User Q13; slices-todo §6 item 8 | tool | draft |
 | BR21 | A GAP blocks release 1 until it is fixed or the user adds it to the intended differences list. | slices-todo §6 item 8 | runbook | draft |
 
@@ -295,6 +297,16 @@ Ready: 2026-12-17, user (Mikael) — the Definition of Ready holds (`feature-dis
   (5) where the moved shared pieces go (issuance channel, stock-condition schemas, `lib/stock-ledger.ts`,
   `MOVEMENT_ENTITY_TYPE`, `DEFAULT_RM_Z_VALUE`, `PAIR_UNIT_LOCKED`).
 - Next: ARC (Mikael).
+
+## Rollout notes (S12b)
+
+Constraints for the user, who owns the deploy. They add to the cutover steps in [flow.md §3](flow.md#3-cutover-release-1). `runbook.md` comes with S12c.
+
+1. **API paths (H06).** Every `/inventory/*` legacy API is removed and answers 404. The issuance channel API moved to `/item/issuance/channels`, with the same permission `inventory:issuance-channel:manage`. Move every client of the old paths before the deploy.
+2. **Attachments (S3).** A job no longer purges the attachments of deleted legacy documents. Their objects stay in the bucket. No data is lost; the cost is storage only.
+3. **Redis.** The worker removes the repeatable jobs of the removed legacy queues at start (`apps/api/src/queues/legacy-repeatable-jobs.cleanup.ts`). It does not remove other jobs left in a removed queue. Drain or delete them before the deploy. Removed queues (`config/queue.ts`, base `24b23a7ad`): `fg-sheet-sync`, `fg-import`, `rm-import`, `fg-issuance-import`, `rm-sheet-sync`, `rm-issuance-import`, `stock-attachment-purge`, `warehouse-transfer-carry`. The test environment adds the prefix `test-`.
+4. **Frozen-table readers kept by design.** Three readers of legacy history (Q23), the integration stock document id check, and the warehouse role-change guard (`warehouse.service.ts`) still read frozen legacy tables. S12d decides the last one.
+5. **Benchmark scripts removed (Q25).** `bench:large` and the benchmark scripts are gone. `docs/testing/large-data-benchmark.md` is history.
 
 ## Open questions
 

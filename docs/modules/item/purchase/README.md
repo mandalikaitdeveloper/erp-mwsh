@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Item purchase data
 
 Status: implemented on `feature/item-fg-purchase` ([plan](../../../plans/2026-11-29-item-purchase-data.md)); QA next, slice S2 of the item master, branch `feature/item-fg-purchase` (from `origin/staging` cbafcb160)

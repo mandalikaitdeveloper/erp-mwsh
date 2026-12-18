@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Items (FG + RM) — module impact and TODO order
 
 Status: draft 2026-11-27, rev 2 (full sweep), for discussion. Not approved. It is not a `feature-plan` plan.
@@ -513,7 +515,7 @@ integration client owns. Branch `feature/item-s11-integration`. Status 2026-12-1
 
 ### S12 — Contract and release
 
-Status 2026-12-17: designed ([item release](release/README.md), ADR 0031), split into S12a–S12d (two releases). S12a (migration script `item:migrate` and release gate tool `item:gate`) implemented on branch `feature/item-s12-release`, QA pending; the development rehearsal moved 374 FG and 465 RM (77 paired) into 762 items with every control total equal. S12b–S12d follow after S12a merges. Item stock Follow-ups 4–7, 9, and 10 wait until S12 is done (part C).
+Status 2026-12-17: designed ([item release](release/README.md), ADR 0031), split into S12a–S12d (two releases). S12a (migration script `item:migrate` and release gate tool `item:gate`) implemented on branch `feature/item-s12-release`, QA pending; the development rehearsal moved 374 FG and 465 RM (77 paired) into 762 items with every control total equal. S12a is merged into `staging` (PR #1004). S12b (removal of the FG and RM code, records) is implemented on branch `feature/item-s12b-removal`, QA pending ([plan](../../plans/2026-12-18-item-s12b-removal.md)); S12c and S12d follow. Item stock Follow-ups 4–7, 9, and 10 wait until S12 is done (part C).
 
 - [ ] Drop every old `fg_id` / `rm_id` / `raw_material_id` / `anchor_rm_id` / `reference_fg_id` key that a slice replaced.
 - [ ] Decide the end shape of `finish_goods` / `raw_materials`: detail tables of `items`, or merged into it.

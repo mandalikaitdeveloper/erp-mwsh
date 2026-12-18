@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Item — UI
 
 Two screens with the flow of "Daftar Produk" and "Daftar RM" (BR12). Both read the same `items` table, split by type. FG items are created and edited only through the FG Builder, a wizard in a side panel on the FG list; RM items through a side-panel form (BR19, DS-F04 as changed by the user on 2026-11-28). Mass edit (Ubah Status, Ubah Others) also opens a side panel. A `Dialog` is used only for confirmations. The branch has two plans: plan 1 (foundation) and plan 1a (FG Builder and the screen-pattern fixes of N10), both on `feature/items-fg-rm`.

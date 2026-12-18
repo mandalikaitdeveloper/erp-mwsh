@@ -1,3 +1,5 @@
+> History: the pair (FG with a paired RM) is removed in S12. This folder describes the old behavior (status `removed`). Items replace it: [`docs/modules/item/release/`](../../item/release/README.md).
+
 # Forecast — Paired FG stock in RM planning
 
 > 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
