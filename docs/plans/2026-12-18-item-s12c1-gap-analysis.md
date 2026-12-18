@@ -162,3 +162,6 @@ second branch to merge resolves the folder by keeping both changes.
 | hand-off | T11 | orchestrator | `a46f7d413` | merge be into the feature branch | 0 | CODE track review APPROVED (r4); next ARC records |
 | task | T12 | claude:sonnet (Orca) | `9506ede15` | links; check:workflow; lessons check | 0 | gap-analysis.md and runbook.md new; README, data.md, flow.md, slices-todo updated; PRD row left to the branch that merges last (the S12b branch edits the same row); orchestrator checked the runbook 409 `RM_RUN_FG_FORECAST_ACTIVE` against `rm-forecast.run.shared.ts:61` |
 | hand-off | T13 | orchestrator | `9506ede15` | – | – | records committed; next QA |
+| task | T14, T15 | claude:sonnet (Orca) | `714c65dbd`, rerun `7b1b01e8e` | gate end to end both modes; rule cases; injected difference; runbook read | 0 | first run PENDING (Q1 medium, Q2–Q7 low); runbook fixes `3138e33db`; BB26, BB28, BB29 rerun PASS |
+| review-QA | final r1–r3 | codex:gpt-6-luna high | `cd1128ad6` | – | APPROVED (r3) | r1: F1 rejected (gate allowlist DB names), F2 fixed; r2: sign-off severity fixed; records `docs/reviews/2026-12-18-item-s12c1-qa-final-r{1,2,3}.md` |
+| self-review QA | T16 | orchestrator | `cd1128ad6` | docs/qa/README.md checklist | – | every AC30, AC31, BR20, BR21 row with evidence; no open high or medium; Result PASS; sign-off at the end stop |
