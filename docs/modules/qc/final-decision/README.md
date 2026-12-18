@@ -1,6 +1,6 @@
 # QC checks with an outcome, and the final decision (S4)
 
-Status: implemented ([plan](../../../plans/2026-12-17-qc-final-decision.md))
+Status: implemented ([plan](../../../plans/2026-12-17-qc-final-decision.md)); change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): ready
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
 Plans: [2026-12-17-qc-final-decision](../../../plans/2026-12-17-qc-final-decision.md)
@@ -26,6 +26,18 @@ rules stay, except the rows of "Rules that this change replaces".
 - Success signal: AC1–AC50 pass.
 - Non-goals: a claim to the supplier for a sample, an approval by the receiver, and a draft that moves to another device.
 - Affected data: counts, decisions, attachments, Goods Issues, `Penyerahan`, and stock of Gudang QC and the destination.
+
+Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
+
+- Problem: the warehouse often does not know the supplier batch at `Terima Fisik`. After the receipt, no screen and no endpoint can
+  add it. The final decision then releases a lot without a batch, so a claim or a recall cannot name the batch.
+- Who: the warehouse that receives, Kepala QC who saves the final decision, and Purchasing for a supplier claim.
+- Outcome: the batch stays optional at `Terima Fisik`. "Ubah Terima Fisik" shows the receipt and lets the warehouse change only the
+  batch. The final decision needs a batch, or the statement that the supplier gave none.
+- Success signal: AC51–AC59 pass.
+- Non-goals: a change of a quantity, a box line, an item, or the Surat Jalan after the receipt; a split of a lot, also a lot with two
+  batches; a batch flag in the RM master; a batch on a box line.
+- Affected data: the supplier batch of `qc_lots`, the lot history, and the final decision guard. No stock moves.
 
 ## Codebase findings
 
@@ -54,6 +66,46 @@ Weak points (told to the user):
 - W5: an arrival without a Surat Jalan has no supplier delivery number for a claim. BR24 now requires the Surat Jalan.
 - W6: without the SPK, QC needs a device at the goods. No paper sheet remains for a network failure (BR25).
 
+Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
+
+- Exists: one lot is one item of one shipment and one supplier batch. "Tambah batch" adds a lot, and the box lines sit in the lot
+  (`docs/modules/qc/lot-inspection/README.md:60,568`; `apps/web/src/features/qc/incoming/components/receive-item.tsx:144`).
+- Exists: the request refuses two lots of one item with the same batch (`packages/shared/src/qc/incoming/incoming.schema.ts:277`).
+  The table has no unique key on the item and the batch (`apps/api/prisma/schema.prisma`, model `QCLot`). A later batch change
+  must check it again under a lock.
+- Exists: the lot has a `version` for an optimistic lock, and `supplier_batch` is `VARCHAR(100)`, nullable.
+- Gap: no endpoint and no screen changes the batch after `Terima Fisik`. A rule that needs the batch at the final decision has no
+  way to fill it without this change (L260).
+- Gap: the receipt correction reverses a whole lot, and the Incoming cannot be received again
+  (`apps/api/src/modules/application/qc/incoming/internal/incoming-receive-correction.shared.ts:16`;
+  `apps/api/src/modules/application/qc/incoming/incoming.receive.service.ts:161`). It is not an edit.
+- Exists: the final decision checks only the count and the quality Release
+  (`apps/api/src/modules/application/qc/incoming/incoming.final-decision.service.ts:95-97`).
+- Data: in a copy of the production data on 2026-12-19, 25 of 25 lots have no supplier batch. The RM master has no batch flag.
+- Practice: SAP, Oracle EBS, Dynamics 365, and Odoo require an internal lot at the receipt. The supplier batch is an optional
+  attribute of that lot, and it can change after the receipt. Sources: learning.sap.com (procurement of batch material); SAP KBA
+  3336822 (vendor batch in the batch master, MSC2N); docs.oracle.com e48820 ("Optionally, enter the supplier lot number");
+  learn.microsoft.com AX 2012 "Reset vendor batch details".
+- Practice: no source shows a release that waits for the supplier batch. That gate is a rule of this ERP (research 2026-12-19).
+- Practice: one inspection lot holds units "of a single type, grade, class, size, and composition, manufactured under essentially
+  the same conditions, and at essentially the same time" (ASTM E2234, the wording of MIL-STD-105E; ISO 2859-1 §6.1 has the same
+  clause, text not read). Two supplier batches in one lot go against it.
+- Practice: an ERP changes descriptive receipt data in place, with an audit trail. A quantity or a lot split needs a reversal, and
+  QC postings block it (SAP KBA 3325752; community.dynamics.com KA-23914; docs.oracle.com receipt corrections).
+- Practice: SAP Business One "On Release Only": "the user must assign a serial or batch number only on release transaction. For other
+  transactions, assigning a serial or batch number is optional" (help.sap.com SDK 10.0, `BoManageMethod`). The release documents
+  include goods returns and A/P credit memos to the vendor (help.sap.com B1 9.1/9.2, batch management). B1 has no QC release step.
+- Practice: SAP Business One Batch Details edits only "non unique information". "Batch" and "Qty" are read-only after the posting
+  (help.sap.com B1 9.1). A posted batch split cannot change; users cancel the Goods Receipt PO and receive again (SAP KBA 3779589).
+
+Weak points of this change (told to the user):
+
+- W7: a batch for every lot makes users type a false batch for goods without one. "Supplier tidak memberi batch" with a reason
+  answers it (BR42).
+- W8: a batch found late can show two batches in one lot. Only the batch can change, so the lot cannot split. The user put it out of
+  scope (Clarifications 2026-12-19).
+- W9: the existing correction is not an edit. A wrong quantity still needs that correction, and the goods cannot be received again.
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
@@ -64,6 +116,7 @@ Weak points (told to the user):
 | Kepala QC | Add samples to the final decision | also `qc:issue:write` | as above | implemented |
 | Warehouse staff | See the `Penyerahan` of their own warehouse, and receive it (BR37–BR39) | `qc:penyerahan:receive`, which needs `qc:penyerahan:read`, and access to the destination warehouse. No PO category key | their warehouses | implemented |
 | QC reader | Print the reports and the BA | `qc:incoming:read` + PO category `read` key | as above | implemented |
+| Warehouse staff | "Ubah Terima Fisik": see the receipt and change the supplier batch of a lot (BR41–BR46) | `qc:incoming:receive` + PO category `receive` key, as `Terima Fisik`. No new key | PO categories of the role | planned |
 
 Two new keys, `qc:incoming:release` and `qc:penyerahan:receive`. No role gets them by itself: an administrator gives the first to Kepala QC and the
 second to the warehouse staff before the release, else only a system account can do that step. The final decision sends the goods without `qc:penyerahan:submit`, because the transfer is part of the decision.
@@ -112,6 +165,13 @@ second to the warehouse staff before the release, else only a system account can
 | BR38 | The warehouse types what arrived of each lot, from 0 to the sent quantity, and presses "Terima". Only then the received quantity moves. A difference needs a reason, and it is free GOOD in Gudang QC again. When nothing arrived, the document is "Ditolak gudang" and no stock moves | user 2026-12-17 | service, form | implemented |
 | BR39 | Only a holder of `qc:penyerahan:receive` with access to the destination warehouse receives. The person who sent the goods or released one of the lots cannot, also with a system account | user 2026-12-17; warehouse transfer, the checker of a receipt | route, service | implemented |
 | BR40 | "Batalkan Penyerahan" also works before the receipt. It then only frees the goods. After the receipt it takes back the received quantity | user 2026-12-17; S3 BR19 | service | implemented |
+| BR41 | "Ubah Terima Fisik" shows the receipt of the Incoming in the layout of `Terima Fisik`, as text. Only the supplier batch of each lot can change. The quantities, box lines, items, and the Surat Jalan stay as received | user 2026-12-19 ("hanya data batch aja yang bisa diedit selain itu buat hanya view only") | route, service, form | planned |
+| BR42 | The supplier batch stays optional at `Terima Fisik`. A lot has one batch value, or "Supplier tidak memberi batch" with a typed reason | user 2026-12-19 ("diawal gaapa opsional"; round 1: every lot, with a choice for no batch) | contract, service, form | planned |
+| BR43 | The final decision and "Tolak seluruh lot" need the supplier batch of the lot, or "Supplier tidak memberi batch". Without it the save is refused. The message names the lot and points to "Ubah Terima Fisik". These dialogs do not edit the batch | user 2026-12-19 ("ketika keputusan akhir batch supplier ini jadi wajib"; round 2: only in Ubah Terima Fisik; round 3: both decisions); SAP Business One "On Release Only" | service, form | planned |
+| BR44 | The batch can change until the final decision or "Tolak seluruh lot". After it, the batch is fixed, so the `Penyerahan` and the documents keep the batch of the decision | user 2026-12-19 (round 3) | service, form | planned |
+| BR45 | A batch change needs no reason. The lot history shows the old and the new value, the account, and the time | user 2026-12-19 (round 2); SAP batch master change log, AX 2012 "Reset vendor batch details" | service, page | planned |
+| BR46 | Only a holder of `qc:incoming:receive` and the PO category `receive` key changes the batch, as for `Terima Fisik` | user 2026-12-19 (round 1); arrival-document BR4 | route, service | planned |
+| BR47 | The batch stays on the lot, not on a box line. Two supplier batches of one item are two lots | user 2026-12-19 ("Tetap per lot"); ISO 2859-1 §6.1, ASTM E2234 | contract, form | planned |
 
 Example for BR38: QC sends 997 and 970 arrive. The warehouse gets 970, and 27 wait in "Siap Diserahkan" again.
 
@@ -189,8 +249,17 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC48 | BR38 | Given 10 sent, when the warehouse types 0 with a reason, then the document is "Ditolak gudang", no stock moves, and QC can send 10 again | Penyerahan | API test, FE UI test |
 | AC49 | BR40 | Given a document that waits, when Kepala QC reverses it, then it is "Dibatalkan", the goods are free, and the warehouse cannot receive it | Penyerahan | API test, FE UI test |
 | AC50 | BR37 | Given a document that waits, when QC corrects the decision of its lot, then it is refused with the number of the document | Incoming | API test |
+| AC51 | BR41, BR46 | Given BOX PARFUM received with its Surat Jalan, 40 boxes of 25, and no batch, when the warehouse opens "Ubah Terima Fisik", then the Surat Jalan, the files, the boxes, and 1.000 Pcs show as text, and only "Batch supplier" is a field. An account without `qc:incoming:receive` sees no "Ubah Terima Fisik", and a direct call gets 403 | Incoming | FE UI test, API test |
+| AC52 | BR42 | Given the lot without a batch, when the warehouse chooses "Supplier tidak memberi batch" without a reason, then it is refused at the reason field. With a reason it is saved | Incoming | FE UI test, API test |
+| AC53 | BR43 | Given the lot released by both checks and without a batch, when Kepala QC saves the final decision, then it is refused with the lot code and "Ubah Terima Fisik", and no stock moves. After the warehouse enters "B-2412", the same save passes | Keputusan Akhir | API test, FE UI test |
+| AC54 | BR42, BR43 | Given the lot with "Supplier tidak memberi batch" and its reason, when Kepala QC saves the final decision, then it passes, and the lot shows the reason | Keputusan Akhir | API test |
+| AC55 | BR45 | Given the batch "B-2411", when the warehouse changes it to "B-2412", then no reason is asked, and the lot history shows "B-2411 → B-2412" with the account and the time | Incoming | API test, FE UI test |
+| AC56 | BR44 | Given a lot with a saved final decision, or a lot rejected whole, then "Ubah Terima Fisik" shows its batch as text, and a direct change is refused. Nothing changes | Incoming | API test, FE UI test |
+| AC57 | BR47 | Given BOX PARFUM in two lots, "B-2411" and no batch, when the warehouse sets the second lot to "B-2411", then it is refused with "Item PO dan batch supplier tidak boleh duplikat" | Incoming | API test |
+| AC58 | BR42, BR45 | Given the lot with "Supplier tidak memberi batch", when the warehouse enters "B-2412", then the statement and its reason go away, and the history shows both values | Incoming | API test |
+| AC59 | BR43 | Given a held lot without a batch, when Kepala QC chooses "Tolak seluruh lot", then it is refused with the lot code and "Ubah Terima Fisik", and no stock moves. With the batch "B-2412" it is saved | Tindak Lanjut Hold | API test, FE UI test |
 
-QA scope: report needed: black box AC1–AC50, white box BR1–BR40.
+QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 
 ## Abuse cases
 
@@ -211,6 +280,11 @@ QA scope: report needed: black box AC1–AC50, white box BR1–BR40.
 | AB13 | Own goods | The person who released the lot or sent the document receives it | 409 `QC_RECEIVER_INVALID`; no stock moves | S14, BR39 | API test | implemented |
 | AB14 | Another warehouse | Staff of another warehouse open, list, or receive the document | 403 on the detail, not listed, 404 on the receipt | S05, BR39 | API test | implemented |
 | AB15 | Double receipt | Two receipts, or a receipt and a reversal, at the same time; the same request twice | One posting; the other is refused or replays | S11, D14 | API test | implemented |
+| AB16 | Hidden fields | A direct request of "Ubah Terima Fisik" sends a quantity, a box line, an item, or a Surat Jalan field | 422; nothing changes | S10, BR41 | API test | planned |
+| AB17 | Change after the decision | A batch change after the final decision of the lot | 409; nothing changes | BR44 | API test | planned |
+| AB18 | Lost update | Two changes of one lot, or two lots of one item set to the same batch, at the same time | One is saved; the other gets 409 | D12–D14, BR47 | API test | planned |
+| AB19 | Cross-scope | An account without the PO category `receive` key changes a batch | 403 | S05, BR46 | API test | planned |
+| AB20 | Gate bypass | A direct final decision or "Tolak seluruh lot" of a lot without a batch and without the statement | 422; no stock moves | BR43 | API test | planned |
 
 ## SOP decisions
 
@@ -243,6 +317,24 @@ QA scope: report needed: black box AC1–AC50, white box BR1–BR40.
 | C12 | Terminology | Clear | S2 and S3 terms |
 | C13 | Completion signal | Clear | AC1–AC50 |
 
+Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user 2026-12-19 |
+| C2 | Actors, permissions, scope | Clear | BR46; round 1 |
+| C3 | Scope and non-goals | Clear | user 2026-12-19 (only the batch changes) |
+| C4 | Rules and examples | Clear | BR41–BR47, AC51–AC59 |
+| C5 | Data, lifecycle, delete strategy | Clear | the batch is overwritten, the history keeps the old value; nothing is deleted |
+| C6 | States and transitions | Clear | the batch changes until the final decision or "Tolak seluruh lot" (BR44) |
+| C7 | UX flow and list mode | Clear | one dialog from the Incoming detail; no new list |
+| C8 | Edge, failure, and abuse cases | Clear | AB16–AB20 |
+| C9 | Integrations and background work | N/A | none |
+| C10 | Non-functional, privacy, compliance | Clear | traceability per batch (ISO 2859-1 §6.1) |
+| C11 | Impact on modules and the contract | Clear | Codebase findings; Penyerahan and the prints read the batch |
+| C12 | Terminology | Clear | "Batch supplier", "Ubah Terima Fisik", "Supplier tidak memberi batch" |
+| C13 | Completion signal | Clear | AC51–AC59 |
+
 ## Clarifications
 
 ### Session 2026-12-17
@@ -270,10 +362,28 @@ QA scope: report needed: black box AC1–AC50, white box BR1–BR40.
 - ASSUMPTION: an item with two supplier batches has two lots, and each lot has its own number of boxes to open (agent).
 - ASSUMPTION: an item without boxes is not skipped silently; it needs "Item ini tidak datang" (agent, told to the user).
 
+### Session 2026-12-19
+
+- Q: Where does the supplier batch sit: on the lot or on each box line? → A: on the lot, as today (user; ISO 2859-1 §6.1 and the
+  batch master of SAP, Oracle, and D365 as sources)
+- Q: What can "Ubah Terima Fisik" change? → A: first "Bertahap" (batch and documents until the final decision; boxes and quantity
+  before the checks). Then: "hanya data batch aja yang bisa diedit selain itu buat hanya view only" (user). The last answer applies (BR41)
+- Q: Is the batch required for every lot? → A: yes, with a choice "Supplier tidak memberi batch" and a reason (user)
+- Q: Who changes the batch? → A: the holder of the `Terima Fisik` key, without a new key (user)
+- Q: Where does Kepala QC fill a missing batch? → A: only in "Ubah Terima Fisik" (user)
+- Q: Does a batch change need a reason? → A: no; the history records it (user)
+- Q: What happens to a lot with two supplier batches? → A: the user asked for the SAP Business One rule (cancel the receipt and
+  receive again). Then: out of scope now. One batch per lot; QC holds or Kepala QC rejects such a lot. "Receive again after a
+  correction" is follow-up work (user)
+- Q: Does "Tolak seluruh lot" also need the batch? → A: yes, as the final decision; B1 needs a batch on a goods return (user)
+- Q: Until when can the batch change? → A: until the final decision or "Tolak seluruh lot"; then it is fixed (user)
+
 ## Ready
 
 Ready: 2026-12-17, Kujangga (SA). The user waived the Ready stop and the start bundle in the message above.
 
+Change 2026-12-19: Ready: 2026-12-19, Kujangga (SA). The user answered the Ready stop with "Ya, Ready".
+
 ## Open questions
 
-None.
+Change 2026-12-19: none. Follow-up work outside this change: receive a lot again after a receipt correction, to split it by batch.
