@@ -192,3 +192,4 @@ Notes:
 | qa | T29–T31 | orchestrator | – | – | PASS | `docs/qa/2026-12-18-item-s12b.md` Result PASS |
 | hand-off | T32 | orchestrator | – | end stop | – | user black box sign-off "Ya, sign-off" 2026-12-18; push + draft PR to staging |
 | review-QA | final r1–r5 | agy:gemini (r1), codex:gpt-6-luna high (r2–r5) | `08057b6e8` | – | APPROVED (r5) | records `docs/reviews/2026-12-18-item-s12b-qa-final-r{1..5}.md`; r2–r4 administrative fixes; one leftover bare `:8` in WB1 written as a full path after r5 |
+| task | Postman | orchestrator | `414a2afde` | postman:validate | 0 | 88 requests of removed routes dropped; Issuance Channel folder (5 requests) added; review r1 REVISE (missing channel), r2 APPROVED (`docs/reviews/2026-12-18-item-s12b-postman.md`) |
