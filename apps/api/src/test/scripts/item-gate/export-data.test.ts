@@ -15,6 +15,8 @@ const made = {
 };
 
 async function cleanupGate(): Promise<void> {
+    await prisma.rmAnchorGroupItem.deleteMany({ where: { group: { name: { startsWith: PREFIX } } } });
+    await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
     await prisma.rMWorkOrder.deleteMany({ where: { id: { in: made.workOrders } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: made.pos } } });
@@ -286,6 +288,31 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
 
         expect(a.paired_rms.filter((row) => row.fg_sku.startsWith(PREFIX))).toEqual([{ rm_id: pairedRm.id, barcode: `${PREFIX}FG1`, fg_sku: `${PREFIX}FG1` }]);
         expect(b.paired_rms).toEqual([]);
+    });
+
+    test("T8g: side A lists each member of a frozen anchor group with its yield, anchor SKU, and KG per sheet; the anchor row is not listed; side B lists none", async () => {
+        const unitId = await fixtureUnit();
+        const fgCategory = await createFgCategory("GATE Cat FG anchor");
+        const rmCategory = await createRmCategory("GATE Cat RM anchor");
+        const fg = await createFg({ code: `${PREFIX}KTM`, category_id: fgCategory, unit_id: unitId });
+        const member = await createRm({ barcode: `${PREFIX}KTM`, paired_fg_id: fg.id, category_id: rmCategory, unit_id: unitId });
+        const anchor = await createRm({ barcode: `${PREFIX}KA`, category_id: rmCategory, unit_id: unitId });
+        await prisma.rmAnchorGroup.create({
+            data: {
+                name: `${PREFIX}GROUP`, anchor_unit_label: "lembar", units_per_pack: 100, stock_per_anchor_unit: "0.244389231",
+                items: { create: [
+                    { rm_id: anchor.id, role: "ANCHOR" },
+                    { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: "144" },
+                ] },
+            },
+        });
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(a.anchor_members.filter((row) => row.sku.startsWith(PREFIX))).toEqual([
+            { sku: `${PREFIX}KTM`, anchor_sku: `${PREFIX}KA`, anchor_src_id: anchor.id, yield: "144.000000", kg_per_sheet: "0.244389231" },
+        ]);
+        expect(b.anchor_members).toEqual([]);
     });
 
     test("q2-F1: readRmIdsBySlug maps a slug to the RM id in a READ ONLY transaction; an unknown slug has no entry", async () => {

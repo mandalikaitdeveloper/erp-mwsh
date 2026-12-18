@@ -13,10 +13,11 @@ import { renameSku, type SkuMapping } from "./mapping.js";
  * Classes (docs/modules/item/release gap analysis, T6): X1 whole-unit floor, X3 own gross forecast of a paired FG item,
  * X2 and X4 paired RM stock in the FG item stock, X6 Kertas Tester member recommendation, Y3 Kertas Absorb need of 0.
  * X5 and Y2 are fixed in code (T8b, T8c) and need no relation. Q32: a KT anchor member in RM Issuance mode has need 0 (own issuance 0).
+ * T8g: Z1 (Q30) the KT recipe line of an anchor member, and the Kertas Absorb need and recommendation derived from the member stock (X2, X6).
  */
 export const RELATIONS = [
     "whole_unit_floor", "own_gross_paired_fg", "allocation_with_paired_stock", "follows_paired_allocation", "anchor_member_recommendation", "need_from_issuance",
-    "anchor_member_own_issuance",
+    "anchor_member_own_issuance", "anchor_member_line_unit", "anchor_need_from_member_stock", "anchor_recommendation_from_member_stock",
 ] as const;
 export type Relation = (typeof RELATIONS)[number];
 
@@ -27,7 +28,11 @@ const TOLERANCE = 0.011;
 
 type FgMonthFacts = { gross: number | null; final: number | null };
 type FgFacts = ReadonlyMap<string, FgMonthFacts>;
-type RmFacts = { months: number; safety?: number; stock?: number; base?: number; yield?: number };
+type RmFacts = { months: number; total: number | null; safety?: number; stock?: number; anchorStock?: number; base?: number; yield?: number };
+/** A member of an anchor group by its side B SKU (T8g): its anchor SKU, its pieces per sheet, and the KG per sheet of the group. */
+type AnchorFact = { anchor: string; yield: number; kg: number };
+/** BR8: the member stock and open PO cover the months before this horizon first, then the member safety, then the later months (A; the group horizon of the dev clones). */
+const MEMBER_COVER_HORIZON = 3;
 type RecipeLine = { fg: string; quantity: number; useSize: boolean };
 
 export type RelationFacts = {
@@ -45,6 +50,13 @@ export type RelationFacts = {
     linesB: ReadonlyMap<string, readonly { recipe: string; quantity: number }[]>;
     /** Side B issuance per SKU and period (all channels). */
     issuanceB: ReadonlyMap<string, ReadonlyMap<string, number>>;
+    /** Side A anchor group members per member SKU (T8g). Empty for an export made before T8g. */
+    anchorMembers: ReadonlyMap<string, AnchorFact>;
+    /**
+     * SKUs with an open PO line (side A). The outstanding quantity is not in the export (it comes from the purchase coverage and the receipts), so a
+     * member with an open PO has no exact cover, and the KA relations refuse it.
+     */
+    openPoSkus: ReadonlySet<string>;
 };
 
 const periodOf = (year: number, month: number): string => `${year}-${String(month).padStart(2, "0")}`;
@@ -56,8 +68,10 @@ function fgFacts(rows: readonly FgResultRow[], rename: (sku: string) => string):
 function rmFacts(rows: readonly RmResultRow[], rename: (row: RmResultRow) => string): Map<string, RmFacts> {
     return new Map(rows.map((row) => [rename(row), {
         months: row.monthly.length,
+        total: row.total_need,
         ...(row.safety_stock !== undefined ? { safety: row.safety_stock } : {}),
         ...(row.stock !== undefined ? { stock: row.stock } : {}),
+        ...(row.anchor_stock !== undefined ? { anchorStock: row.anchor_stock } : {}),
         ...(row.anchor_base !== undefined ? { base: row.anchor_base } : {}),
         ...(row.anchor_yield !== undefined ? { yield: row.anchor_yield } : {}),
     }]));
@@ -99,11 +113,18 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
         months.set(period, (months.get(period) ?? 0) + Number(row.qty));
         issuanceB.set(text(row, "sku"), months);
     }
+    const anchorMembers = new Map<string, AnchorFact>();
+    for (const member of a.anchor_members ?? []) {
+        const memberYield = Number(member.yield);
+        const kg = Number(member.kg_per_sheet);
+        if (memberYield > 0 && kg > 0) anchorMembers.set(renameFg(member.sku), { anchor: renameSku(skuMapping, member.anchor_sku, "RM", member.anchor_src_id ?? null), yield: memberYield, kg });
+    }
+    const openPoSkus = new Set(a.data.open_po_lines.map((row) => renameRow(row)));
     return {
         pairedFg: pairedFgSkus,
         fgA: fgFacts([...a.results.fg, ...(a.results.fg_others ?? [])], renameFg),
         fgB: fgFacts([...b.results.fg, ...(b.results.fg_others ?? [])], (sku) => sku),
-        stockA, linesA, linesB, issuanceB,
+        stockA, linesA, linesB, issuanceB, anchorMembers, openPoSkus,
         rmA: rmFacts(a.results.rm, (row) => renameSku(skuMapping, row.sku, "RM", row.src_id)),
         rmB: rmFacts(b.results.rm, (row) => row.sku),
     };
@@ -256,7 +277,122 @@ function anchorMemberOwnIssuance(gap: Gap, facts: RelationFacts): boolean {
     return Math.abs(own) < 0.005;
 }
 
+/** The legacy KT recipe line stores 1 / yield rounded to at most 5 decimals (0.00391 for 256, 0.00431 for 232). */
+const LEGACY_LINE_ROUNDING = 0.5e-5 + 1e-9;
+
+/**
+ * Z1 (Q30): the recipe line of an anchor member to its KA. Side A stores 1 / yield sheets (rounded by the legacy screen); side B stores 1 piece.
+ * The yield is the one of the group (`anchor_members`; the yield of an RM result row for an export made before T8g). No SKU list: a line whose
+ * side A quantity is not 1 / yield (the KTP-PEL data error, 0.001724 with yield 240) does not obey, and stays a GAP.
+ */
+function anchorMemberLineUnit(gap: Gap, facts: RelationFacts): boolean {
+    if (gap.group !== "recipe_lines" || gap.field !== "quantity" || gap.kind !== "changed" || gap.b !== "1" || !gap.key.startsWith("component_sku=")) return false;
+    const component = gap.key.slice("component_sku=".length);
+    const member = facts.anchorMembers.get(gap.sku);
+    if (member !== undefined && member.anchor !== component) return false;
+    const memberYield = member?.yield ?? facts.rmA.get(gap.sku)?.yield;
+    return memberYield !== undefined && memberYield > 0 && Math.abs(num(gap.a) - 1 / memberYield) <= LEGACY_LINE_ROUNDING;
+}
+
+/** One cover step of BR8 (A): stock plus open PO cover the months before the horizon, then the safety, then the later months. Returns the uncovered need per month. */
+function coverMemberNeed(need: readonly number[], safety: number, available: number, horizon: number): number[] {
+    let remaining = Math.max(0, available);
+    const take = (value: number): number => {
+        const covered = Math.min(remaining, Math.max(0, value));
+        remaining -= covered;
+        return Math.max(0, value) - covered;
+    };
+    const uncovered = need.map(() => 0);
+    need.forEach((value, index) => { if (index < horizon) uncovered[index] = take(value); });
+    take(safety);
+    need.forEach((value, index) => { if (index >= horizon) uncovered[index] = take(value); });
+    return uncovered;
+}
+
+/** KG of the anchor per month on each side, rebuilt from the member facts; null when a fact is missing. */
+function anchorNeeds(anchor: string, facts: RelationFacts): { a: number[]; b: number[] } | null {
+    const members = [...facts.anchorMembers].filter(([, member]) => member.anchor === anchor);
+    if (members.length === 0) return null;
+    let periods: string[] | null = null;
+    let a: number[] = [];
+    let b: number[] = [];
+    for (const [sku, member] of members) {
+        const forecast = facts.fgA.get(sku);
+        if (forecast === undefined) continue; // no forecast row: no need, no sheets
+        periods ??= [...forecast.keys()];
+        if (a.length === 0) { a = periods.map(() => 0); b = periods.map(() => 0); }
+        const gross: number[] = [];
+        for (const period of periods) {
+            const value = forecast.get(period)?.gross;
+            if (value === null || value === undefined) return null;
+            gross.push(Math.max(0, value));
+        }
+        const rowA = facts.rmA.get(sku);
+        const rowB = facts.rmB.get(sku);
+        if (rowA?.stock === undefined || rowA.safety === undefined || rowB?.stock === undefined) return null;
+        if (facts.openPoSkus.has(sku)) return null;
+        const uncoveredA = coverMemberNeed(gross, rowA.safety, rowA.stock, MEMBER_COVER_HORIZON);
+        const netB = allocateStock(gross, rowB.stock, []).final;
+        periods.forEach((_, index) => {
+            a[index] = a[index]! + (uncoveredA[index]! / member.yield) * member.kg;
+            b[index] = b[index]! + (netB[index]! / member.yield) * member.kg;
+        });
+    }
+    return periods === null ? null : { a, b };
+}
+
+/**
+ * KA need under X2 and X6 (data.md ID7, rm-items ID3): A is the cover order of the member stock (FG stock only), the member safety, and the later
+ * months; B is the allocation of the gross forecast against the merged GOOD stock, no member safety. Each month, and the total, is the sheets
+ * (uncovered ÷ yield) times the KG per sheet. Both values of the GAP must equal the rebuilt values, so a member fact that is missing, a member with an
+ * open PO (its outstanding quantity is not in the export), or a difference that the stock and safety do not give, leaves the GAP in the report.
+ */
+function anchorNeedFromMemberStock(gap: Gap, facts: RelationFacts): boolean {
+    const slot = slotOf(gap);
+    if (slot === null || slot.kind === "recommendation") return false;
+    const needs = anchorNeeds(gap.sku, facts);
+    if (needs === null) return false;
+    const pick = (values: number[]): number | null => {
+        if (slot.kind === "total") return values.reduce((sum, value) => sum + value, 0);
+        const index = periodIndex(gap.sku, slot.period, facts);
+        return index < 0 ? null : (values[index] ?? null);
+    };
+    const expectedA = pick(needs.a);
+    const expectedB = pick(needs.b);
+    return expectedA !== null && expectedB !== null && close(expectedA, num(gap.a)) && close(expectedB, num(gap.b));
+}
+
+/** Position of a period in the forecast months of the first member of the anchor. */
+function periodIndex(anchor: string, period: string, facts: RelationFacts): number {
+    for (const [sku, member] of facts.anchorMembers) {
+        if (member.anchor !== anchor) continue;
+        const forecast = facts.fgA.get(sku);
+        if (forecast !== undefined) return [...forecast.keys()].indexOf(period);
+    }
+    return -1;
+}
+
+/**
+ * KA recommendation: need total + safety - anchor stock, never below 0, on each side (safety A is the group safety, safety B is 0: ID3). It holds only when
+ * the totals of both sides follow from the member stock, so a total that no relation explains keeps its recommendation GAP, too.
+ */
+function anchorRecommendationFromMemberStock(gap: Gap, facts: RelationFacts): boolean {
+    if (gap.group !== "rm_recommendation" || gap.field !== "recommendation_quantity" || gap.kind !== "changed") return false;
+    const a = facts.rmA.get(gap.sku);
+    const b = facts.rmB.get(gap.sku);
+    const needs = anchorNeeds(gap.sku, facts);
+    if (a === undefined || b === undefined || needs === null) return false;
+    if (a.total === null || b.total === null || a.safety === undefined || b.safety === undefined || a.anchorStock === undefined || b.anchorStock === undefined) return false;
+    const totalA = needs.a.reduce((sum, value) => sum + value, 0);
+    const totalB = needs.b.reduce((sum, value) => sum + value, 0);
+    if (!close(totalA, a.total) || !close(totalB, b.total)) return false;
+    return close(Math.max(0, a.total + a.safety - a.anchorStock), num(gap.a)) && close(Math.max(0, b.total + b.safety - b.anchorStock), num(gap.b));
+}
+
 const CHECKS: Record<Relation, (gap: Gap, facts: RelationFacts) => boolean> = {
+    anchor_member_line_unit: anchorMemberLineUnit,
+    anchor_need_from_member_stock: anchorNeedFromMemberStock,
+    anchor_recommendation_from_member_stock: anchorRecommendationFromMemberStock,
     whole_unit_floor: wholeUnitFloor,
     own_gross_paired_fg: ownGrossPairedFg,
     allocation_with_paired_stock: allocationWithPairedStock,

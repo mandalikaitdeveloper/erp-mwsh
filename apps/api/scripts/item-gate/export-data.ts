@@ -14,7 +14,15 @@ export const DATA_GROUPS = ["master", "stock", "issuance", "recipe_lines", "supp
 export type DataGroup = (typeof DATA_GROUPS)[number];
 export type DataRow = Record<string, string | number | boolean | null>;
 /** `paired_fg_skus`: FG SKUs of the live paired RM rows (side A only; side B has no pair). The intended differences ID1 and ID6 use them. */
-export type DataExport = { side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[]; paired_rms: PairedRm[] };
+export type DataExport = {
+    side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[]; paired_rms: PairedRm[]; anchor_members: AnchorMember[];
+};
+/**
+ * A member of a frozen anchor group (side A only; Q30, S12c-1 T8g): the member SKU, its yield in pieces per sheet, and the anchor (KA) SKU with
+ * its KG per sheet. The value relations of the KT recipe line and of the KA need read them. `anchor_src_id` is the id of the anchor RM (the mapping key).
+ * Numbers are exact decimal text.
+ */
+export type AnchorMember = { sku: string; anchor_sku: string; anchor_src_id?: string | null; yield: string; kg_per_sheet: string };
 /**
  * A paired RM by its source identity (side A only): the compare step resolves a mapping row of the RM (by barcode or by
  * `id:<uuid>`) to its FG item, because side A reports the rows of a paired RM as rows of the FG SKU (ID7).
@@ -170,7 +178,24 @@ export async function exportData(db: Reader, side: GateSide): Promise<DataExport
         paired_fg_skus: side === "A" ? await readPairedFgSkus(db) : [],
         count_fg_stock_skus: side === "A" ? await readCountFgStockSkus(db) : [],
         paired_rms: side === "A" ? await readPairedRms(db) : [],
+        anchor_members: side === "A" ? await readAnchorMembers(db) : [],
     };
+}
+
+/** Every MEMBER of a frozen anchor group that holds a yield, with its anchor SKU and the KG per sheet of the group, in code-unit order of the member SKU. */
+async function readAnchorMembers(db: Reader): Promise<AnchorMember[]> {
+    const rows = await db.$queryRaw<{ sku: string; anchor_sku: string; anchor_src_id: string; yield: string; kg_per_sheet: string }[]>`
+        SELECT COALESCE(mfg.code, mrm.barcode, '') AS sku, COALESCE(afg.code, arm.barcode, '') AS anchor_sku, arm.id::text AS anchor_src_id,
+               mi.yield_per_anchor_unit::text AS yield, g.stock_per_anchor_unit::text AS kg_per_sheet
+        FROM rm_anchor_group_items mi
+        JOIN rm_anchor_groups g ON g.id = mi.group_id
+        JOIN rm_anchor_group_items ai ON ai.group_id = g.id AND ai.role::text = 'ANCHOR'
+        JOIN raw_materials mrm ON mrm.id = mi.rm_id
+        LEFT JOIN finish_goods mfg ON mfg.id = mrm.paired_fg_id
+        JOIN raw_materials arm ON arm.id = ai.rm_id
+        LEFT JOIN finish_goods afg ON afg.id = arm.paired_fg_id
+        WHERE mi.role::text = 'MEMBER' AND mi.yield_per_anchor_unit IS NOT NULL`;
+    return rows.map((row) => ({ sku: row.sku, anchor_sku: row.anchor_sku, anchor_src_id: row.anchor_src_id, yield: row.yield, kg_per_sheet: row.kg_per_sheet })).sort((left, right) => byCodeUnit(left.sku, right.sku));
 }
 
 /** Every RM that points to an FG (`raw_materials.paired_fg_id`), by id, in id order. */

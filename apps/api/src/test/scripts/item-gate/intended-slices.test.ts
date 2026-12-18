@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
-import { DATA_GROUPS, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
+import { DATA_GROUPS, type AnchorMember, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
 import type { GateExport } from "../../../../scripts/item-gate/index.js";
 import type { FgResultRow, RmResultRow } from "../../../../scripts/item-gate/export-results.js";
 import {
@@ -70,17 +70,18 @@ describe("intended-slices.json completeness", () => {
 
     test("N2: every rule holds a value relation; a SKU-only or group-only rule is refused", async () => {
         const rules = (await readSliceFile()).flatMap((entry) => (entry.rule === undefined ? [] : [entry.rule]));
-        expect(rules.length).toBe(13);
+        expect(rules.length).toBe(16);
         for (const rule of rules) expect(rule.relation).toBeDefined();
     });
 
-    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3, Q32 (X6 and Y3 once per doc ID they name)", async () => {
+    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3, Q32, Z1, KA need (X6 and Y3 once per doc ID they name)", async () => {
         const ids = (await readSliceFile()).filter((entry) => entry.rule !== undefined).map((entry) => entry.id).sort();
         expect(ids).toEqual([
             "forecast/rm-items#ID1-Q32", "forecast/rm-items#ID1-Q32-RECOMMENDATION",
             "forecast/rm-items#ID1-X6", "forecast/rm-items#ID1-Y3", "forecast/rm-items#ID1-Y3-RECOMMENDATION", "forecast/rm-items#ID2-Y3",
             "forecast/rm-items#ID3-X6", "forecast/rm-items#ID4-X6", "forecast/rm-items#ID5-X3", "forecast/rm-items#ID6-X1",
-            "forecast/rm-items#ID6-X1-RECOMMENDATION", "item/release#ID7-X2", "item/release#ID7-X4",
+            "forecast/rm-items#ID6-X1-RECOMMENDATION", "forecast/rm-items#ID6-Z1", "item/release#ID7-X2", "item/release#ID7-X2-ANCHOR-NEED",
+            "item/release#ID7-X2-ANCHOR-RECOMMENDATION", "item/release#ID7-X4",
         ]);
     });
 
@@ -106,6 +107,7 @@ const fgRow = ({ sku, gross, final }: FgInput): FgResultRow => ({
 
 type RmInput = {
     sku: string; need: number[]; total: number; recommendation: number; src?: string; safety?: number; stock?: number; anchor_base?: number; anchor_yield?: number;
+    anchor_stock?: number;
 };
 const rmRow = (input: RmInput): RmResultRow => ({
     sku: input.sku, total_need: input.total, recommendation_quantity: input.recommendation,
@@ -115,13 +117,15 @@ const rmRow = (input: RmInput): RmResultRow => ({
     ...(input.stock !== undefined ? { stock: input.stock } : {}),
     ...(input.anchor_base !== undefined ? { anchor_base: input.anchor_base } : {}),
     ...(input.anchor_yield !== undefined ? { anchor_yield: input.anchor_yield } : {}),
+    ...(input.anchor_stock !== undefined ? { anchor_stock: input.anchor_stock } : {}),
 });
 
 const emptyGroups = (): Record<DataGroup, DataRow[]> => Object.fromEntries(DATA_GROUPS.map((group) => [group, []])) as unknown as Record<DataGroup, DataRow[]>;
-type Parts = { data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[] };
+type Parts = { data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[]; anchors?: AnchorMember[] };
 const makeExport = (side: "A" | "B", parts: Parts = {}): GateExport => ({
     side, data: { ...emptyGroups(), ...parts.data },
     ...(side === "A" ? { paired_fg_skus: parts.paired ?? [] } : {}),
+    ...(side === "A" && parts.anchors ? { anchor_members: parts.anchors } : {}),
     results: { fg: parts.fg ?? [], rm: parts.rm ?? [], ...(parts.fgOthers ? { fg_others: parts.fgOthers } : {}) },
 });
 
@@ -351,5 +355,89 @@ describe("Q32: KT anchor member in RM Issuance mode has need 0 on side B (rm-ite
         expect(planning(gaps, "BTL-1")).toHaveLength(6);
         const nonZero = await remaining(a(), b("0.00", 1));
         expect(planning(nonZero, "KTB-HOL").length).toBeGreaterThan(0);
+    });
+});
+
+describe("Z1: KT recipe line of an anchor member (Q30, rm-items ID6)", () => {
+    // Member KTM-1 yields 100 pieces per sheet: the legacy line is 1/100 sheet (0.01); the item line is 1 piece.
+    const anchors: AnchorMember[] = [{ sku: "KTM-1", anchor_sku: "KA-1", yield: "100", kg_per_sheet: "0.25" }];
+    const a = (quantity: string, sku = "KTM-1") => makeExport("A", { anchors, data: { recipe_lines: [LINE(sku, "KA-1", quantity)] } });
+    const b = (quantity: string, sku = "KTM-1") => makeExport("B", { data: { recipe_lines: [{ sku, component_sku: "KA-1", quantity, use_size_calc: false }] } });
+
+    test("removes a line whose side A quantity times the yield is 1 (within the legacy rounding) and whose side B quantity is 1", async () => {
+        expect(await remaining(a("0.010000"), b("1.000000"))).toEqual([]);
+        // A legacy line rounded to 5 decimals: 1/256 = 0.00390625 stored as 0.00391.
+        const rounded = makeExport("A", { anchors: [{ ...anchors[0]!, yield: "256" }], data: { recipe_lines: [LINE("KTM-1", "KA-1", "0.003910")] } });
+        expect(await remaining(rounded, b("1.000000"))).toEqual([]);
+    });
+
+    test("keeps the data error: a side A quantity that does not equal 1 / yield (KTP-PEL 0.001724 with yield 240), no SKU list", async () => {
+        const pel = makeExport("A", { anchors: [{ sku: "KTM-1", anchor_sku: "KA-1", yield: "240", kg_per_sheet: "0.25" }], data: { recipe_lines: [LINE("KTM-1", "KA-1", "0.001724")] } });
+        expect(view(await remaining(pel, b("1.000000")))).toEqual(["recipe_lines|KTM-1|-|quantity|0.001724->1"]);
+    });
+
+    test("keeps a side B quantity other than 1, a SKU that is not an anchor member, and an unrelated field of the line", async () => {
+        expect(view(await remaining(a("0.010000"), b("2.000000")))).toEqual(["recipe_lines|KTM-1|-|quantity|0.01->2"]);
+        expect(view(await remaining(a("0.010000", "FG-9"), b("1.000000", "FG-9")))).toEqual(["recipe_lines|FG-9|-|quantity|0.01->1"]);
+        const sizeCalc = makeExport("B", { data: { recipe_lines: [{ sku: "KTM-1", component_sku: "KA-1", quantity: "1.000000", use_size_calc: true }] } });
+        expect(view(await remaining(a("0.010000"), sizeCalc))).toEqual(["recipe_lines|KTM-1|-|use_size_calc|false->true"]);
+    });
+});
+
+describe("KA need from member stock (item/release data.md ID7, rm-items ID3)", () => {
+    // Anchor KA-1: 0.25 KG per sheet. Member M1 yields 100 pcs per sheet, M2 yields 200. Cover horizon 3 months, then the member safety (A only), then the rest.
+    // M1: gross 1,000 a month, stock A 300, stock B 700 (400 paired RM stock), safety A 100.
+    //   A uncovered: 700, 1000, 1000, 1000 -> 7, 10, 10, 10 sheets. B (no safety): allocation of 700: 300, 1000, 1000, 1000 -> 3, 10, 10, 10 sheets.
+    // M2: gross 2,000 a month, no stock, no safety: 10 sheets a month on both sides.
+    // KA need A = 0.25 x (7 + 10, 20, 20, 20) = 4.25, 5, 5, 5 (total 19.25). KA need B = 3.25, 5, 5, 5 (total 18.25).
+    const anchors: AnchorMember[] = [
+        { sku: "M1", anchor_sku: "KA-1", yield: "100", kg_per_sheet: "0.25" },
+        { sku: "M2", anchor_sku: "KA-1", yield: "200", kg_per_sheet: "0.25" },
+    ];
+    const gross = (value: number) => [value, value, value, value];
+    const fgOthers = [fgRow({ sku: "M1", gross: gross(1000), final: gross(1000) }), fgRow({ sku: "M2", gross: gross(2000), final: gross(2000) })];
+    const memberRows = (side: "A" | "B") => [
+        rmRow({ sku: "M1", need: gross(1000), total: 4000, recommendation: 0, ...(side === "A" ? { src: "id-M1", safety: 100, stock: 300, anchor_yield: 100 } : { safety: 0, stock: 700 }) }),
+        rmRow({ sku: "M2", need: gross(2000), total: 8000, recommendation: 0, ...(side === "A" ? { src: "id-M2", safety: 0, stock: 0, anchor_yield: 200 } : { safety: 0, stock: 0 }) }),
+    ];
+    const a = (extra: Partial<RmInput> = {}) => makeExport("A", {
+        anchors, fgOthers, rm: [...memberRows("A"), rmRow({ sku: "KA-1", src: "id-KA-1", need: [4.25, 5, 5, 5], total: 19.25, recommendation: 16.25, safety: 2, anchor_stock: 5, ...extra })],
+    });
+    const b = (extra: Partial<RmInput> = {}, memberB = memberRows("B")) => makeExport("B", {
+        fgOthers, rm: [...memberB, rmRow({ sku: "KA-1", need: [3.25, 5, 5, 5], total: 18.25, recommendation: 13.25, safety: 0, anchor_stock: 5, ...extra })],
+    });
+
+    test("removes the KA need of the month, the total, and the recommendation when each follows from the member stock", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+
+    test("keeps a side B need that the member stock does not give, and a side A need that the cover order does not give", async () => {
+        expect(view(await remaining(a(), b({ need: [3.3, 5, 5, 5] })))).toEqual(["bom_need|KA-1|2026-12|effective_need|4.25->3.3"]);
+        expect(view(await remaining(a({ need: [4.5, 5, 5, 5], total: 19.5 }), b()))).toEqual(
+            ["bom_need|KA-1|-|total_need|19.5->18.25", "bom_need|KA-1|2026-12|effective_need|4.5->3.25", "rm_recommendation|KA-1|-|recommendation_quantity|16.25->13.25"].sort(),
+        );
+    });
+
+    test("keeps a need difference when the member stock difference is missing (the same stock on both sides gives no difference)", async () => {
+        const sameStock = memberRows("B");
+        sameStock[0] = rmRow({ sku: "M1", need: gross(1000), total: 4000, recommendation: 0, safety: 0, stock: 300 });
+        expect(view(await remaining(a(), b({}, sameStock)))).toEqual([
+            "bom_need|KA-1|-|total_need|19.25->18.25", "bom_need|KA-1|2026-12|effective_need|4.25->3.25", "rm_recommendation|KA-1|-|recommendation_quantity|16.25->13.25",
+        ].sort());
+    });
+
+    test("keeps the KA need of a group with a member that has an open PO (the outstanding quantity is not in the export)", async () => {
+        const withPo = makeExport("A", { ...{ anchors, fgOthers }, rm: a().results.rm, data: { open_po_lines: [{ sku: "M1", po_number: "PO-1", ordered_qty: "500.00", cancelled_qty: "0.00", unit_price: "1", src_type: "FG", src_id: null }] } });
+        const gaps = (await remaining(withPo, b())).filter((gap) => gap.sku === "KA-1");
+        expect(gaps).toHaveLength(3);
+    });
+
+    test("keeps a KA that has no anchor group facts, and the recommendation when its total is not explained", async () => {
+        const noGroup = makeExport("A", { fgOthers, rm: a().results.rm });
+        expect((await remaining(noGroup, b())).length).toBe(3);
+        const wrongTotal = b({ total: 19, recommendation: 13.25 });
+        expect(view(await remaining(a(), wrongTotal))).toContain("bom_need|KA-1|-|total_need|19.25->19");
+        const recommendation = b({ recommendation: 13 });
+        expect(view(await remaining(a(), recommendation))).toEqual(["rm_recommendation|KA-1|-|recommendation_quantity|16.25->13"]);
     });
 });
