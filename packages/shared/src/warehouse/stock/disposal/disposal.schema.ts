@@ -10,7 +10,7 @@ import {
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../../inventory/stock-condition/stock-condition.schema.js";
+} from "../stock-condition.schema.js";
 import { ITEM_STOCK_DOCUMENT_MAX_LINES, ItemStockLineSchema, ItemStockLinesSchema, refuseDuplicateItemLines } from "../item-line.schema.js";
 import { ResponseItemStockDisposalAttachmentSchema } from "./disposal-attachment.schema.js";
 

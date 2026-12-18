@@ -5,7 +5,8 @@ import { startsWithSpreadsheetFormula } from "../../lib/spreadsheet-formula.js";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
 import { RequestSupplierLinkSchema, type RequestSupplierLinkDTO } from "../../suppliers/supplier-link.schema.js";
 
-export const DEFAULT_RM_Z_VALUE = 1.65;
+// Moved to forecast/rm/planning-constants.ts (S12b T6); this re-export keeps old import paths working until T26.
+export { DEFAULT_RM_Z_VALUE } from "../../forecast/rm/planning-constants.js";
 
 const queryBool = z.preprocess((value) => {
   if (value === "true") return true;

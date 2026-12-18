@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { RequestSupplierMaterialSchema, SupplierRefSchema as RmSupplierRefSchema } from "../inventory/rm/rm.schema.ts";
 import { RequestSupplierLinkSchema, SupplierRefSchema } from "./supplier-link.schema.ts";
 
 const row = { supplier_slug: "pt-kaca-jaya", unit_price: 12.5, currency: "IDR" };
@@ -78,15 +77,8 @@ describe("supplier link bounds (security F2, F3)", () => {
     expect(SupplierRefSchema.safeParse({ ...ref, addresses: "a".repeat(501) }).success).toBe(false);
     expect(SupplierRefSchema.safeParse({ ...ref, addresses: null }).success).toBe(true);
   });
-  test("the RM contract holds the same bounds through the re-export", () => {
-    expect(RequestSupplierMaterialSchema.safeParse({ ...row, lead_time: 36_501 }).success).toBe(false);
-    expect(RequestSupplierMaterialSchema.safeParse({ ...row, min_buy: 1_000_000_001 }).success).toBe(false);
-  });
-});
-
-describe("RM contract re-export (N2)", () => {
-  test("the RM names are the same schema objects as the supplier module", () => {
-    expect(RmSupplierRefSchema).toBe(SupplierRefSchema);
-    expect(RequestSupplierMaterialSchema).toBe(RequestSupplierLinkSchema);
+  test("the link row holds the lead time and minimum buy bounds", () => {
+    expect(RequestSupplierLinkSchema.safeParse({ ...row, lead_time: 36_501 }).success).toBe(false);
+    expect(RequestSupplierLinkSchema.safeParse({ ...row, min_buy: 1_000_000_001 }).success).toBe(false);
   });
 });

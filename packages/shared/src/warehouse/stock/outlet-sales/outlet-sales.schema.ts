@@ -11,7 +11,7 @@ import {
   StockBusinessDateSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../../inventory/stock-condition/stock-condition.schema.js";
+} from "../stock-condition.schema.js";
 import {
   ITEM_STOCK_IMPORT_MAX_BYTES,
   ITEM_STOCK_IMPORT_MAX_LINE_NUMBER,

@@ -1,14 +1,20 @@
 import { z } from "zod";
-import { zQueryNumber, withListWindow } from "../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { GENDER, ITEM_STATUS } from "../../../enums.js";
-import { ResponseFGSchema } from "../../../inventory/fg/fg.schema.js";
 
 // Public subset of the FG row (S11 BR1): the item SKU is `code`; no `slug`, id, updated_by, or forecast_*.
 // `status` is the item status; `code` has the width of items.sku.
-export const ResponseIntegrationFGSchema = ResponseFGSchema.pick({
-  name: true, gender: true, size: true, category: true, unit: true,
-  description: true, is_others: true, created_at: true, updated_at: true, deleted_at: true,
-}).extend({
+export const ResponseIntegrationFGSchema = z.object({
+  name: z.string(),
+  gender: z.enum(GENDER),
+  size: z.number().nullable(),
+  category: z.string().nullable(),
+  unit: z.string().nullable(),
+  description: z.string().nullable(),
+  is_others: z.boolean(),
+  created_at: zDate,
+  updated_at: zDate,
+  deleted_at: zDate.nullable(),
   code: z.string().min(1).max(100),
   status: z.enum(ITEM_STATUS),
 }).strict();

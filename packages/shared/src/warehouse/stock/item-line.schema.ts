@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FGStockQuantitySchema } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { FGStockQuantitySchema } from "./stock-condition.schema.js";
 
 // The lines of an item document with several items: outlet return and disposal (ADR 0027).
 // A document has 1 to 100 lines and one line per item.

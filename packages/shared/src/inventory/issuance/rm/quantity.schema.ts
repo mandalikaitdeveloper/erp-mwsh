@@ -1,15 +1,2 @@
-import { z } from "zod";
-
-const hasAtMostTwoDecimalPlaces = (value: number): boolean => {
-  const [coefficient = "", exponentText = "0"] = value.toString().toLowerCase().split("e");
-  const decimalIndex = coefficient.indexOf(".");
-  const fractionDigits = decimalIndex === -1 ? 0 : coefficient.length - decimalIndex - 1;
-  const exponent = Number(exponentText);
-  return Math.max(0, fractionDigits - exponent) <= 2;
-};
-
-export const RMIssuanceQtySchema = z.number().finite().min(0, "QTY harus >= 0").refine(
-  hasAtMostTwoDecimalPlaces,
-  "QTY maksimal dua angka desimal",
-);
-export type RMIssuanceQtyDTO = z.input<typeof RMIssuanceQtySchema>;
+// Moved to item/issuance/ (S12b T6). This re-export keeps old import paths working until T26.
+export * from "../../../item/issuance/quantity.schema.js";
