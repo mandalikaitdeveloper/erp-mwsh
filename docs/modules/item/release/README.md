@@ -274,7 +274,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   groups? → A: Intended (user). Applied: rm-items ID6, ID1.
 - Q30 (S12c-1 T9b): The legacy KT recipe line of an anchor member stores a rounded KG quantity (KTP-PEL 0.001724 while
   its anchor yield is 240 pieces per sheet, 1/240 = 0.004167)? → A: The script sets the KT line to the piece unit of the
-  KA conversion with quantity 1, derived from the anchor yield, for every anchor member (user). Applied: plan T8d.
+  KA conversion with quantity 1, derived from the anchor yield, for every anchor member (user). Applied: plan T8d. The release gate treats each such corrected line as intended and lists it with the old and the new value in a "Corrected lines (Q30)" table of the GAP report (dev: KTP-PEL 0.001724 → 1 piece = 1/240 sheet), so a wrong legacy value stays visible to the reviewer (S12c-1 T8h).
 - Q31 (S12c-1 T9b): `main` subtracts the open PO of KT anchor members before it derives the KA need; items do not
   (KA-0.6MM +1,382 KG)? → A: Defect; the item BOM need nets the open PO of a KT item before it derives the KA need
   (user). Applied: plan T8e.
