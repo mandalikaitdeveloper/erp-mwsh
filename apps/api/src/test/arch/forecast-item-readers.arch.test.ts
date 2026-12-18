@@ -17,11 +17,12 @@ const READERS = [
 ];
 
 // Legacy hosts (plan N3): S12b T14 removed the table reads of `forecast.stock.shared.ts` and `forecast.safety-scope.shared.ts`,
-// so both left this list. One host remains: `forecast.types.shared.ts` still declares the FG-only type helpers for the legacy
-// `recipe-bom.shared.ts`. A host may declare its own names. No other reader may use them.
+// so both left this list. The cleanup after T10 removed `FG_SELECT`, `SelectedFG`, and `BOM_ELIGIBLE_FG_STATUSES`. One host
+// remains: `forecast.types.shared.ts` still declares `FORECAST_ELIGIBLE_FG_STATUSES`, which the seed
+// (`prisma/seed-data/forecast-percentages.ts`) reads. A host may declare its own names. No other reader may use them.
 // The frozen-table arch test (`frozen-legacy-tables.arch.test.ts`) owns every legacy table name and delegate.
 const LEGACY_HOSTS: Readonly<Record<string, string>> = {
-    "src/modules/application/forecast/internal/forecast.types.shared.ts": "declares FG_SELECT and FORECAST_ELIGIBLE_FG_STATUSES",
+    "src/modules/application/forecast/internal/forecast.types.shared.ts": "declares FORECAST_ELIGIBLE_FG_STATUSES",
 };
 // The host is a reader as well, so it is scanned for the import rule.
 const HOST_FILES = Object.keys(LEGACY_HOSTS);

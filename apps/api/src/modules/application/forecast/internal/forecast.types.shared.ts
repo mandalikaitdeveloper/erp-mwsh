@@ -5,31 +5,6 @@ export const FORECAST_ELIGIBLE_FG_STATUSES = ["ACTIVE", "FAVOURITE"] as const;
 /** The one status of a live FG item in the forecast (S8 BR1). */
 export const FORECAST_ELIGIBLE_ITEM_STATUS = "ACTIVE" as const;
 
-export const FG_SELECT = {
-    id: true,
-    slug: true,
-    code: true,
-    name: true,
-    category: { select: { name: true } },
-    size: { select: { size: true } },
-    unit: { select: { name: true } },
-    forecast_param: {
-        select: {
-            z_value: true,
-            lead_time: true,
-            safety_percentage: true,
-            distribution_percentage: true,
-            reference_distribution_percentage: true,
-            forecast_role: true,
-            forecast_group: { select: { id: true, name: true } },
-        },
-    },
-} as const;
-
-export type SelectedFG = Prisma.FinishGoodGetPayload<{
-    select: typeof FG_SELECT;
-}>;
-
 const ITEM_FORECAST_PARAM_SELECT = {
     z_value: true,
     lead_time: true,
