@@ -4,7 +4,7 @@ Scope: apps/web/src/features/auth/components/login-page.tsx, apps/web/src/types/
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: All 13 login component tests passed. The frontend checks found no added violations.
+Re-review: All 13 login component tests passed. `security-quality: PASS (6 changed files, 1 security scope(s))`
 Status: PASS
 
 The public login route passes the original destination to LoginForm. The display choice grants no access.

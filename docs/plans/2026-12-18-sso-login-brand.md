@@ -48,6 +48,7 @@ Coverage: Test the heading, description, footer, hidden tagline, fallback cases,
 | RED | T1 | codex:gpt-6 | 84fb4c9bd | `bun run --cwd apps/web test:ui src/test/auth/login` | 1 | The heading displayed ERP for Ticketing. The other 12 checks passed. |
 | self-review FE | T1 | codex:gpt-6 | 84fb4c9bd → 37b300426 | Repeat the login tests | 0 | All 13 passed, including the unchanged destination and fallback cases. |
 | Security | T2 | codex:gpt-6 | 37b300426 | `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` | 0 | No hits. See the [security review](../reviews/2026-12-18-sso-login-brand-fe-security.md). |
+| self-review QA | T2 | codex:gpt-6 | 37b300426 → 5d9d405cb | `bun run check:security` against the merge base and HEAD | 0 | PASS for six files and one security scope. Verification details follow. |
 
 ## Record
 
