@@ -119,8 +119,9 @@ resolves only the supplier lead time (`LEAD_TIME`); the user fixes the others in
 
 ## 5. Frozen legacy tables (S12b, BR14, ASSUMPTION A3)
 
-These tables keep their rows and their Prisma models after S12b. No source file outside `apps/api/prisma/`, the
-S12a script, and the gate tool names them. The frozen-table arch test holds the list.
+These tables keep their rows and their Prisma models after S12b. No source file names them outside the allowlist of README BR14: `apps/api/prisma/`, the S12a script and gate
+tool, the test setup and migration tests, the three history readers of Q23, and the integration stock document id
+check. The frozen-table arch test holds the list.
 
 `finish_goods`, `raw_materials`, `finish_good_categories`, `raw_mat_categories`, `fg_stocks`, `rm_stocks`,
 `stock_movements`, `stock_condition_documents`, `stock_document_attachments` (legacy attachments; items use
