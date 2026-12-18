@@ -272,6 +272,15 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   plan S12c-1 T8c.
 - Q29 (S12c-1 T7, X1, Y3): Whole-unit floor of recipe lines on `main`, and KA need 0 in RM Issuance mode without anchor
   groups? → A: Intended (user). Applied: rm-items ID6, ID1.
+- Q30 (S12c-1 T9b): The legacy KT recipe line of an anchor member stores a rounded KG quantity (KTP-PEL 0.001724 while
+  its anchor yield is 240 pieces per sheet, 1/240 = 0.004167)? → A: The script sets the KT line to the piece unit of the
+  KA conversion with quantity 1, derived from the anchor yield, for every anchor member (user). Applied: plan T8d.
+- Q31 (S12c-1 T9b): `main` subtracts the open PO of KT anchor members before it derives the KA need; items do not
+  (KA-0.6MM +1,382 KG)? → A: Defect; the item BOM need nets the open PO of a KT item before it derives the KA need
+  (user). Applied: plan T8e.
+- Q32 (S12c-1 T9): In RM Issuance mode a KT anchor member has need 0 on items (own issuance 0), while `main` forced the
+  BOM path? → A: Intended (production runs the FG Forecast mode); the runbook notes that a switch to RM Issuance mode
+  gives KT need 0 until KT issuance exists (user). Applied: rm-items ID1, plan T8f, runbook.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
