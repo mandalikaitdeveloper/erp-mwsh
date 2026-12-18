@@ -120,11 +120,12 @@ describe("runApply: KA unit conversion from the frozen anchor group (Q27)", () =
 
         expect(result.exitCode).toBe(0);
         const conversion = (await readConversion(GROUP))!;
-        const sheetUnit = conversion.levels[0]!.child_unit_id;
         const ka = (await itemBySku("KA-IMIG"))!;
         const kaLines = await prisma.productionRecipeLine.findMany({ where: { component_item_id: ka.id } });
         expect(kaLines).toHaveLength(2);
-        expect(kaLines.every((line) => line.unit_id === sheetUnit)).toBe(true);
+        // Q30: a member line takes the piece unit of its yield branch (level 2), not the sheet.
+        const pieceUnit = conversion.levels[1]!.child_unit_id;
+        expect(kaLines.every((line) => line.unit_id === pieceUnit)).toBe(true);
         const bottle = (await itemBySku("BTL-IMIG"))!;
         const bottleLines = await prisma.productionRecipeLine.findMany({ where: { component_item_id: bottle.id } });
         expect(bottleLines.length).toBeGreaterThan(0);
@@ -150,10 +151,36 @@ describe("runApply: KA unit conversion from the frozen anchor group (Q27)", () =
 
         // 23,750 pieces of the KT item per month (gap analysis X5, KTB-GOR).
         const need = itemBomProduct(23_750, line.quantity.toFixed(), ratio, false, null);
-        const mainNeed = new Prisma.Decimal(23_750).mul(line.quantity).mul(SPA);
+        // Q30: main derives the anchor need from the yield: pieces ÷ 144 × stock per anchor unit (no rounded line quantity).
+        const mainNeed = new Prisma.Decimal(23_750).div(144).mul(SPA);
+        expect(line.quantity.toFixed()).toBe("1");
         expect(need.toFixed(6)).toBe(mainNeed.toFixed(6));
-        // 23,750 × 0.006944 = 164.92 sheets; × 0.244389231 = 40.3042 KG. Read as KG directly (the defect) it would be 164.92.
-        expect(need.toFixed(2)).toBe("40.30");
+        // 23,750 ÷ 144 = 164.93 sheets; × 0.244389231 = 40.3081 KG. Read as KG directly (the defect) it would be 164.93.
+        expect(need.toFixed(2)).toBe("40.31");
+    });
+
+    test("Q30: each member line takes quantity 1 and the piece unit of its own yield; a line of a non-member FG keeps the sheet unit and its quantity", async () => {
+        const { memberRows, ka } = await seedAnchorGroup([{ code: "KTP-PEL", yield: 240 }, { code: "KTP-OTH", yield: 232 }]);
+        const nonMember = await seedPair("FG-IMIG-OTHER");
+        await createFgRecipe(nonMember.fg.id, [{ rm_id: ka.id, quantity: 0.5 }]);
+
+        const result = await runApply(prisma, { mapping: null });
+
+        expect(result.exitCode).toBe(0);
+        const conversion = (await readConversion(GROUP))!;
+        const sheetUnit = conversion.levels[0]!.child_unit_id;
+        const pieceUnitOf = (pieceYield: string) => conversion.levels.find((level) => level.parent_unit_id === sheetUnit && level.child_quantity.toFixed() === pieceYield)!.child_unit_id;
+        const kaItem = (await itemBySku("KA-IMIG"))!;
+        for (const [index, pieceYield] of [[0, "240"], [1, "232"]] as const) {
+            const memberItem = (await itemBySku(memberRows[index]!.fg.code))!;
+            const line = await prisma.productionRecipeLine.findFirstOrThrow({ where: { recipe_item_id: memberItem.id, component_item_id: kaItem.id } });
+            expect(line.quantity.toFixed()).toBe("1");
+            expect(line.unit_id).toBe(pieceUnitOf(pieceYield));
+        }
+        const otherItem = (await itemBySku(nonMember.fg.code))!;
+        const otherLine = await prisma.productionRecipeLine.findFirstOrThrow({ where: { recipe_item_id: otherItem.id, component_item_id: kaItem.id } });
+        expect(otherLine.unit_id).toBe(sheetUnit);
+        expect(otherLine.quantity.toFixed()).toBe("0.5");
     });
 
     test("a KA without an anchor group gets no conversion and its lines keep a NULL unit", async () => {
@@ -183,6 +210,8 @@ describe("runApply: KA unit conversion from the frozen anchor group (Q27)", () =
         expect(findMismatches(totals)).toEqual([]);
         expect(totals.find((total) => total.name === "anchor_conversions")).toEqual({ name: "anchor_conversions", source: "1", target: "1" });
         expect(totals.find((total) => total.name === "anchor_line_units")).toEqual({ name: "anchor_line_units", source: "1", target: "1" });
+        // Q30: the member lines that carry quantity 1 and a piece unit.
+        expect(totals.find((total) => total.name === "anchor_line_pieces")).toEqual({ name: "anchor_line_pieces", source: "1", target: "1" });
     });
 
     test("a conversion with the group name that already exists refuses the run and writes nothing", async () => {
@@ -223,6 +252,8 @@ describe("runDryRun: planned KA conversions", () => {
         expect(text).toContain(SPA);
         expect(text).toContain("144");
         expect(text).toContain("232");
+        // Q30: the dry run lists the member lines that become quantity 1 in the piece unit.
+        expect(text).toContain("2 baris resep anggota");
         expect(await prisma.unitConversion.count({ where: { name: { startsWith: "IMIG" } } })).toBe(0);
         expect(await prisma.item.count()).toBe(0);
     });

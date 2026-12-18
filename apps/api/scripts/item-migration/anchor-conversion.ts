@@ -32,6 +32,8 @@ export type PlannedAnchorConversion = {
     sheet_child_quantity: string;
     /** One branch per distinct piece size, in the order of the first member. */
     pieces: PlannedPieceUnit[];
+    /** Q30: each member with a yield. Its KT recipe line becomes quantity 1 in the piece unit `piece_slug`. */
+    members: Array<{ ref: string; piece_slug: string }>;
 };
 
 export type AnchorPlan = { conversions: PlannedAnchorConversion[]; problems: string[] };
@@ -82,6 +84,7 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
         }
 
         const pieces: PlannedPieceUnit[] = [];
+        const members: PlannedAnchorConversion["members"] = [];
         const seen = new Set<string>();
         for (const row of group.items) {
             if (row.role !== "MEMBER" || row.yield_per_anchor_unit === null || row.rm.unit_id === null) continue;
@@ -89,6 +92,7 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
             const pieceYield = trimmedDecimal(row.yield_per_anchor_unit);
             const name = `${baseName} ${pieceYield} per ${sheetName}`;
             const key = `${row.rm.unit_id}:${pieceYield}`;
+            members.push({ ref: identity.itemOfRm(row.rm.id).ref, piece_slug: normalizeSlug(name) });
             if (seen.has(key)) continue;
             seen.add(key);
             if (name.length > UNIT_NAME_MAX) problems.push(`  - ${label}: nama unit "${name}" lebih dari ${UNIT_NAME_MAX} karakter`);
@@ -103,7 +107,7 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
         conversions.push({
             group_id: group.id, name: group.name, ka_ref: identity.itemOfRm(anchor.rm.id).ref, base_unit_id: anchor.rm.unit_id!,
             stock_per_anchor_unit: trimmedDecimal(group.stock_per_anchor_unit), sheet: { slug: sheetSlug, name: sheetName },
-            sheet_parent_quantity: trimmedDecimal(sheetParent), sheet_child_quantity: trimmedDecimal(sheetChild), pieces,
+            sheet_parent_quantity: trimmedDecimal(sheetParent), sheet_child_quantity: trimmedDecimal(sheetChild), pieces, members,
         });
     }
     return { conversions, problems };
@@ -115,6 +119,8 @@ export function formatAnchorPlan(plan: AnchorPlan): string[] {
     const lines = [`Konversi KA dari grup anchor: ${plan.conversions.length} rencana`];
     for (const conversion of plan.conversions) {
         lines.push(`  - ${conversion.name} (${conversion.ka_ref}): 1 ${conversion.sheet.name} = ${conversion.stock_per_anchor_unit} unit KA; potongan ${conversion.pieces.map((piece) => piece.yield).join(", ") || "-"} per ${conversion.sheet.name}`);
+        // Q30: the member lines are rewritten to quantity 1 in the piece unit of their yield.
+        lines.push(`    ${conversion.members.length} baris resep anggota menjadi jumlah 1 dalam unit potongan`);
     }
     if (plan.problems.length > 0) lines.push(`DITOLAK: ${plan.problems.length} konversi KA tidak bisa dibuat, tidak ada yang ditulis.`, ...plan.problems);
     return lines;

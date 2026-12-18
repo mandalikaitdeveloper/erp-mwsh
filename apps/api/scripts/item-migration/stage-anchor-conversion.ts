@@ -66,27 +66,52 @@ export const anchorConversionStage: Stage = {
             UPDATE production_recipe_lines SET unit_id = pair.unit_id
             FROM unnest(${kaItemIds}::text[], ${sheetUnitIds}::int[]) AS pair(item_id, unit_id)
             WHERE production_recipe_lines.component_item_id = pair.item_id`;
+
+        // Q30: the legacy member line stores a rounded KG-per-piece quantity. The line of a member becomes 1 piece in the
+        // piece unit of its yield, so the need derives from the yield (1 piece = 1 / yield sheet). One UPDATE, no loop.
+        const memberRows = plan.conversions.flatMap((conversion) => conversion.members.map((member) => ({
+            recipe_item_id: itemIdByRef.get(member.ref)!, component_item_id: itemIdByRef.get(conversion.ka_ref)!, unit_id: unitIdBySlug.get(member.piece_slug)!,
+        })));
+        if (memberRows.length === 0) return;
+        await tx.$executeRaw`
+            UPDATE production_recipe_lines SET unit_id = member.unit_id, quantity = 1
+            FROM unnest(${memberRows.map((row) => row.recipe_item_id)}::text[], ${memberRows.map((row) => row.component_item_id)}::text[], ${memberRows.map((row) => row.unit_id)}::int[])
+                AS member(recipe_item_id, component_item_id, unit_id)
+            WHERE production_recipe_lines.recipe_item_id = member.recipe_item_id
+              AND production_recipe_lines.component_item_id = member.component_item_id`;
     },
 
     async totals({ tx }) {
         // The source side reads the frozen anchor tables and the legacy recipe lines with its own SQL.
         // A line whose RM is the pair of its own FG is the self line of BR8 and is not migrated.
-        const [source] = await tx.$queryRaw<Array<{ conversions: number; line_units: number }>>`
+        const [source] = await tx.$queryRaw<Array<{ conversions: number; line_units: number; line_pieces: number }>>`
             SELECT
                 (SELECT count(*) FROM rm_anchor_groups g WHERE EXISTS (
                     SELECT 1 FROM rm_anchor_group_items i WHERE i.group_id = g.id AND i.role = 'ANCHOR'))::int AS conversions,
                 (SELECT count(*) FROM fg_recipe_items line
                     JOIN raw_materials rm ON rm.id = line.rm_id
                     WHERE rm.paired_fg_id IS DISTINCT FROM line.fg_id
-                      AND line.rm_id IN (SELECT rm_id FROM rm_anchor_group_items WHERE role = 'ANCHOR'))::int AS line_units`;
+                      AND line.rm_id IN (SELECT rm_id FROM rm_anchor_group_items WHERE role = 'ANCHOR'))::int AS line_units,
+                -- Q30: a line of a member with a yield and a unit, to the anchor of its own group.
+                (SELECT count(*) FROM fg_recipe_items line
+                    JOIN rm_anchor_group_items anchor ON anchor.rm_id = line.rm_id AND anchor.role = 'ANCHOR'
+                    JOIN rm_anchor_group_items member ON member.group_id = anchor.group_id AND member.role = 'MEMBER' AND member.yield_per_anchor_unit IS NOT NULL
+                    JOIN raw_materials member_rm ON member_rm.id = member.rm_id AND member_rm.unit_id IS NOT NULL AND member_rm.paired_fg_id = line.fg_id)::int AS line_pieces`;
         // The item table is empty before the run (precondition), so every conversion that an item selects belongs to this stage.
-        const [target] = await tx.$queryRaw<Array<{ conversions: number; line_units: number }>>`
+        // A piece line: quantity 1 and a unit that is the child of a non-base level of the component's conversion.
+        const [target] = await tx.$queryRaw<Array<{ conversions: number; line_units: number; line_pieces: number }>>`
             SELECT
                 (SELECT count(*) FROM unit_conversions WHERE id IN (SELECT unit_conversion_id FROM items WHERE unit_conversion_id IS NOT NULL))::int AS conversions,
-                (SELECT count(*) FROM production_recipe_lines WHERE unit_id IS NOT NULL)::int AS line_units`;
+                (SELECT count(*) FROM production_recipe_lines WHERE unit_id IS NOT NULL)::int AS line_units,
+                (SELECT count(*) FROM production_recipe_lines line
+                    JOIN items component ON component.id = line.component_item_id
+                    JOIN unit_conversions conversion ON conversion.id = component.unit_conversion_id
+                    JOIN unit_conversion_levels level ON level.conversion_id = conversion.id AND level.child_unit_id = line.unit_id
+                    WHERE line.quantity = 1 AND level.parent_unit_id <> conversion.base_unit_id)::int AS line_pieces`;
         return [
             { name: "anchor_conversions", source: asTotal(source!.conversions), target: asTotal(target!.conversions) },
             { name: "anchor_line_units", source: asTotal(source!.line_units), target: asTotal(target!.line_units) },
+            { name: "anchor_line_pieces", source: asTotal(source!.line_pieces), target: asTotal(target!.line_pieces) },
         ] satisfies ControlTotal[];
     },
 };
