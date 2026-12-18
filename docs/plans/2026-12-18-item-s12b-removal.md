@@ -180,3 +180,6 @@ Notes:
 | hand-off | T19 | orchestrator | merge | – | – | be merged into the feature branch; next ARC (T26) |
 | task | T26 | claude:sonnet (Orca) | `5e161c903` → `6df4d2ea7` | shared gate 2995; parity 0; API gate (128 arch); web gate 6238; test:ui 5321; rbac API 169; turbo typecheck (heap) | 0 | shared legacy contract, folders, and 29 keys removed; channel key kept |
 | review-CODE contract | r1 | agy:gemini high | `6df4d2ea7` | 2 slices | REVISE, all accepted | `docs/reviews/2026-12-18-item-s12b-code-contract-r1.md` |
+| task | T26 fix r1 | claude:sonnet (Orca) | `207377954` | shared gate 2996; web gate 6239; test:ui 5321; security script test 33 | 0 | all r1 findings fixed; heredoc append against the Edit rule noted |
+| review-CODE contract | r2 | agy:gemini high | `207377954` | delta | APPROVED | `docs/reviews/2026-12-18-item-s12b-code-contract-r2.md` |
+| hand-off | T28 | orchestrator | – | – | – | records (T27) and contract (T26) done; next QA |
