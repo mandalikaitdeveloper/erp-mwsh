@@ -53,6 +53,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5.5 | 6a2f119ab → this commit | `bunx vitest run --config vitest.ui.config.ts src/test/qc/incoming/` | RED 24 fail, then GREEN 0 | 26 files, 544 tests pass; `typecheck` still running at commit time, result PENDING |
 
 ## Record
 

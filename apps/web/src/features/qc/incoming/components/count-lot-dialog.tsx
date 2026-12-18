@@ -10,7 +10,6 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
-import type { QCCountOutcomeDTO } from "@erp/shared/enums";
 import type { QCCountItemInputDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
@@ -33,9 +32,9 @@ import { CountWeights } from "./count-weights";
 import { countChecks } from "./lot-check-view";
 import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
 import { LotDraftNotice } from "./lot-draft-notice";
-import { CountOutcomeActions, CountOutcomeHint } from "./count-outcome-actions";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
+import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
 
 /** A read of the draft gives null for entries of an older form (FT03). */
 const parseDraft = (value: unknown): CountFormValues | null => CountFormFieldsSchema.safeParse(value).data ?? null;
@@ -43,6 +42,14 @@ const parseDraft = (value: unknown): CountFormValues | null => CountFormFieldsSc
 /** Another save came first: the entries stay, and the Incoming loads again. */
 const DATA_CHANGED_CODES = new Set(["STALE_VERSION", "QC_LOT_ALREADY_COUNTED"]);
 const ConfirmationSchema = z.object({ details: z.object({ received_qty: z.number(), counted_qty: z.number() }) });
+
+/** What the chosen "Kelanjutan lot" does (final-decision BR4 to BR7). Cek Kualitas has the same field. */
+const OUTCOME_HINT: Record<CountFormValues["outcome"], string> = {
+  "": "Ada selisih. Pilih kelanjutan lot ini.",
+  RECHECK: "Hitungan masuk riwayat, stok tidak berubah, lalu lot dihitung lagi.",
+  RELEASED: "Jumlah good diterima, dan Laporan Kuantitas mencatat barang yang kurang. Sesudah kedua cek selesai, lot menunggu keputusan rilis Kepala QC.",
+  HOLD: "Cek selesai, lot ditahan di Gudang QC, dan Berita Acara Kuantitas bisa diunduh.",
+};
 
 type CountLotDialogProps = {
   incoming: ResponseQCIncomingDTO;
@@ -196,14 +203,8 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   // BR34: a held lot shows its follow-up, and its next check only after "Cek lagi".
   const following = hold && source && !values.recheck ? { hold, source } : undefined;
   const choosing = reading.offersOutcome && !following;
-  // Only a Release asks for these reasons, and their fields must be there before QC presses "Release".
-  const release = choosing ? readCountForm({ ...values, outcome: "RELEASED" }, facts) : reading;
   // final-decision BR36: a Release with the quantity of the HOLD overrules it, so it needs the release key.
-  const releasable = canRelease || !release.needsReleaseReason;
-  const choose = (outcome: QCCountOutcomeDTO) => {
-    form.setValue("outcome", outcome);
-    void save(outcome === "RELEASED" && next ? "next" : "close")();
-  };
+  const releasable = canRelease || !(choosing ? readCountForm({ ...values, outcome: "RELEASED" }, facts) : reading).needsReleaseReason;
   const total = reading.lines?.reduce((sum, line) => sum + line.box_count, 0) ?? 0;
   return (
     <>
@@ -213,7 +214,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         description={following ? "Lot tetap di Gudang QC sampai ada keputusan. Pilih cek lagi atau release." : description}
         checks={countChecks(lot.checks, lot.unit)} currentTab={following && "Tindak Lanjut"}
         fact={<>{following ? "Ditahan" : `Cek ke-${lot.check_number} · Jumlah diterima`} <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={choosing || (following && !canRelease) ? (event) => event?.preventDefault() : save(next ? "next" : "close")} locked={busy || uncertain} loading={waiting}
+        onClose={guard.requestClose} methods={form} onSubmit={following && !canRelease ? (event) => event?.preventDefault() : save(next ? "next" : "close")} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
@@ -222,8 +223,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           <QCFormError message={errors.root?.message} />
         </div>}
         summary={waiting ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Issue —"}
-        actions={choosing && !uncertain ? <CountOutcomeActions rechecksLeft={lot.rechecks_left} releasable={releasable} disabled={busy || waiting || upload.uncertain} busy={busy} onChoose={choose} onClose={guard.requestClose} />
-          : following && !canRelease && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
+        actions={following && !canRelease && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
           : <LotSaveActions saveLabel={following ? "Release" : saveLabel} onSaveStay={next ? () => void save("close")() : undefined} busy={busy} waiting={waiting || upload.uncertain}
             uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept || following !== undefined} />}
       >
@@ -248,16 +248,20 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
               <CountColumnsField form={form} reading={reading} unit={lot.unit} receivedQty={lot.received_qty} />
             </>
           )}
-          {!following && canRelease && release.needsReleaseReason && (
-            <TextareaForm name="release_reason" control={form.control} label="Alasan release (wajib bila dipilih Release)" maxLength={500}
+          {choosing && (
+            <LotOutcomeField form={form} name="outcome" title="Kelanjutan lot" options={checkOutcomes(lot.rechecks_left, releasable)}
+              hint={`${OUTCOME_HINT[values.outcome]}${releasable ? "" : " Hasil hitung sama dengan hasil Hold, jadi Release hanya bisa dipilih Kepala QC."}`} />
+          )}
+          {/* Only a Release asks for these reasons. */}
+          {!following && canRelease && reading.needsReleaseReason && (
+            <TextareaForm name="release_reason" control={form.control} label="Alasan release" required maxLength={500}
               className="min-h-16 max-sm:text-base" error={errors.release_reason} />
           )}
-          {release.needsSurplusReason && (
+          {reading.needsSurplusReason && (
             <TextareaForm name="over_receipt_reason" control={form.control} label="Alasan jumlah melebihi sisa PO" required maxLength={500}
               className="min-h-16 max-sm:text-base" error={errors.over_receipt_reason} />
           )}
           {children?.(form)}
-          {choosing && <CountOutcomeHint error={errors.outcome?.message} releasable={releasable} />}
         </div>
       </LotDialogFrame>
       <CountConfirmDialog confirmation={confirmation} unit={lot.unit} onCancel={() => setConfirmation(null)}

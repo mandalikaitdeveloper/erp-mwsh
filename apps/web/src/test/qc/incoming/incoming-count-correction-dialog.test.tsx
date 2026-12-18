@@ -8,7 +8,7 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 
 import { ApiClientError } from "@/lib/api";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
-import { click, countIncoming, countLot, dialog, dialogText, field, openCount, openedBoxCount, type } from "./render-count-dialog";
+import { choose, click, countIncoming, countLot, dialog, dialogText, field, openCount, openedBoxCount, type } from "./render-count-dialog";
 
 class ResizeObserverMock {
   observe() {}
@@ -94,7 +94,8 @@ describe("Koreksi Hitung", () => {
     correctCount.mockRejectedValueOnce(error);
     const { reload } = openCorrection();
     type(REASON, "Salah baca");
-    click("Release");
+    choose("Release");
+    click("Simpan Koreksi");
     expect(await dialog().findByText(error.message)).toBeDefined();
     expect(field(REASON)).toHaveProperty("value", "Salah baca");
     expect(reload).toHaveBeenCalledTimes(reads);
@@ -104,7 +105,8 @@ describe("Koreksi Hitung", () => {
     correctCount.mockRejectedValueOnce(new TypeError("Lost"));
     openCorrection();
     type(REASON, "Salah baca");
-    click("Release");
+    choose("Release");
+    click("Simpan Koreksi");
     expect(await dialog().findByText("Status penyimpanan belum pasti")).toBeDefined();
     expect(field(REASON).closest("fieldset")?.disabled).toBe(true);
     click("Kirim Ulang");
@@ -116,12 +118,14 @@ describe("Koreksi Hitung", () => {
     correctCount.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
     const { show, reload } = openCorrection();
     type(REASON, "Salah baca");
-    click("Release");
+    choose("Release");
+    click("Simpan Koreksi");
     expect(await dialog().findByText("Data Incoming berubah. Periksa lagi isian Anda.")).toBeDefined();
     expect(reload).toHaveBeenCalledTimes(1);
 
     show(incoming(withLines, { version: 9, lotVersion: 7 }));
-    click("Release");
+    choose("Release");
+    click("Simpan Koreksi");
     await waitFor(() => expect(correctCount).toHaveBeenCalledTimes(2));
     expect(correctCount.mock.calls[1]?.[1]).toMatchObject({ expected_version: 9, reason: "Salah baca", count_items: [{ expected_lot_version: 7 }] });
   });
@@ -136,7 +140,8 @@ describe("Koreksi Hitung", () => {
       return reversed;
     });
     type(REASON, "Salah baca");
-    click("Release");
+    choose("Release");
+    click("Simpan Koreksi");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(seen).toHaveLength(1);
     expect(seen[0]).not.toContain("sudah dikoreksi");

@@ -7,7 +7,7 @@ vi.mock("@/features/qc/incoming/incoming-count.service", () => ({ count: vi.fn()
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
-import { click, column, countIncoming, countLot, dialog, dialogText, field, goodRows, openCount, pick, text, type } from "./render-count-dialog";
+import { choose, click, column, countIncoming, countLot, dialog, dialogText, field, goodRows, openCount, pick, text, type } from "./render-count-dialog";
 
 class ResizeObserverMock {
   observe() {}
@@ -122,7 +122,8 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
 
   it("sends the weights of the opened boxes", async () => {
     weigh(sixWith("24,70"));
-    click("Release");
+    choose("Release");
+    click("Simpan");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     const item = count.mock.calls[0]?.[1].count_items[0];
     expect(item).toMatchObject({ opened_box_count: 6, weights: sixWith("24,70").map((weight) => ({ line_position: 1, weight_qty: Number(weight.replace(",", ".")) })) });
@@ -179,7 +180,8 @@ describe("'Jenis box' (A11)", () => {
     type("Isi per Box baris 3", "10");
     type("Jumlah Box Fisik baris 3", "1");
     click("Hapus baris isi 2");
-    click("Release");
+    choose("Release");
+    click("Simpan");
     await waitFor(() => expect(kind(2)?.getAttribute("aria-invalid")).toBe("true"));
     expect(count).not.toHaveBeenCalled();
 
@@ -187,7 +189,8 @@ describe("'Jenis box' (A11)", () => {
     type("Berat Bersih Box 2", "10");
     for (let place = 3; place <= 6; place++) type(`Berat Bersih Box ${place}`, "25");
     expect(dialogText()).toContain("Good 510 KG · Issue 90 KG");
-    click("Release");
+    choose("Release");
+    click("Simpan");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(count.mock.calls[0]?.[1].count_items[0]?.box_lines).toEqual([
       { box_content_qty: 25, box_count: 20, has_remainder_box: false }, { box_content_qty: 10, box_count: 1, has_remainder_box: false },

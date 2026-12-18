@@ -58,6 +58,8 @@ export const field = (name: string | RegExp) =>
   dialog().getByRole("textbox", { name: typeof name === "string" ? (found) => found.replace(/\s*\*$/, "") === name : name });
 export const type = (name: string | RegExp, value: string) => fireEvent.change(field(name), { target: { value } });
 export const click = (name: string | RegExp) => fireEvent.click(dialog().getByRole("button", { name }));
+/** Picks an option of "Kelanjutan lot" (final-decision BR4). */
+export const choose = (name: string | RegExp) => fireEvent.click(dialog().getByRole("radio", { name }));
 
 /** Opens a select and picks an option: `SelectForm` opens on a click, the Radix select on a key. */
 export function pick(select: HTMLElement, option: string | RegExp) {
