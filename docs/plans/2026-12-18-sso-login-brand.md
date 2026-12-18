@@ -45,9 +45,17 @@ Coverage: Test the heading, description, footer, hidden tagline, fallback cases,
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review ARC | Plan | codex:gpt-6 | 0fc278f2e | Inspect the login page, deployment brand, and SSO flow | 0 | Presentation only. The existing form keeps the original destination. |
+| RED | T1 | codex:gpt-6 | 84fb4c9bd | `bun run --cwd apps/web test:ui src/test/auth/login` | 1 | The heading displayed ERP for Ticketing. The other 12 checks passed. |
+| self-review FE | T1 | codex:gpt-6 | 84fb4c9bd → 37b300426 | Repeat the login tests | 0 | All 13 passed, including the unchanged destination and fallback cases. |
+| Security | T2 | codex:gpt-6 | 37b300426 | `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` | 0 | No hits. See the [security review](../reviews/2026-12-18-sso-login-brand-fe-security.md). |
 
 ## Record
 
 QA report: n/a — Fast tier, per docs/qa/README.md.
 
-Lessons: pending
+The API declaration build, web type check, conventions check, and web build passed. Two unrelated convention warnings remain in integration-client and purchase.
+The route tree stayed clean. No shared schema or dependency changed.
+HTTP checks confirmed the Ticketing callback and configured login module. Both login URLs returned HTTP 200.
+The user limited tests to component and HTTP checks. Browser, end-to-end, and broad regression suites did not run.
+
+Lessons: none — the initial failing assertion confirmed the planned change.
