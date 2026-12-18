@@ -126,7 +126,7 @@ gets the change only at the final release, after the release gate comparison.
 
 | # | Old (`main`, RM) | New (`staging`, items) | Source |
 |---|---|---|---|
-| ID1 | Anchor group: KA need = sheets × stock per sheet; member rounding to whole sheets (BR19); group settings | Anchor group removed. KA need = KT need × the KT recipe line, converted by the KA unit conversion. No pack or yield rounding In RM Issuance mode a KA need is 0 when its KT items have no issuance; `main` forced the anchor members to the FG BOM (S12c-1 T7, user 2026-12-18). | User, 2026-12-01, 2026-12-07 |
+| ID1 | Anchor group: KA need = sheets × stock per sheet; member rounding to whole sheets (BR19); group settings | Anchor group removed. KA need = KT need × the KT recipe line, converted by the KA unit conversion. No pack or yield rounding In RM Issuance mode a KA need is 0 when its KT items have no issuance; `main` forced the anchor members to the FG BOM (S12c-1 T7, user 2026-12-18). In RM Issuance mode a KT anchor member follows its own issuance, so its need is 0 while it has none; `main` forced the BOM path (S12c-1 Q32). | User, 2026-12-01, 2026-12-07 |
 | ID2 | TESTER = members of a valid anchor group | TESTER = FG items with SKU prefix `KT` and "Rencanakan Pembelian", and RM items with SKU prefix `KA-` | User, 2026-12-07, 2026-12-09 |
 | ID3 | Tester safety = group `safety_percentage` | A KT item uses its standard FG item safety | User, 2026-12-07 |
 | ID4 | Stock = GOOD month row outside QC; "Di QC" (GOOD + HOLD in QC) covers the need; "Belum SO bulan ini" mark | Stock = one live GOOD total over every live Warehouse, QC included; no "Di QC" column; HOLD does not count; no "Belum SO" mark | User, 2026-12-09 |
