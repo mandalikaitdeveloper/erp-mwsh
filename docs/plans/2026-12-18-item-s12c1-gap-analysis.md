@@ -1,0 +1,124 @@
+# Plan: Item S12c-1 — release gate GAP analysis and runbook
+
+Date: 2026-12-18 · Branch: `feature/item-s12c-gap` (flow §2.0) · Tier: Full
+Modules: [item release](../modules/item/release/README.md) ([data](../modules/item/release/data.md), [flow](../modules/item/release/flow.md)), [ADR 0031](../architecture/0031-item-release-migration.md)
+
+## Change brief
+
+S12a (PR #1004, `ada7210c5`) shipped the migration script and the release gate tool. Its QA ran the gate end to end on
+development clones and found 171 result GAPs in production mode (`bom_need` `effective_need` 96, `rm_recommendation`
+`recommendation_quantity` 31, `bom_need` `total_need` 29, `fg_forecast` `final_forecast` 15) and no data GAP
+(`docs/qa/2026-12-17-item-s12a.md` → Gate run on development data). BR21 blocks release 1 until each GAP is fixed or is an
+intended difference. BR20 says the gate tool reads the intended differences of every earlier slice; today it reads only
+the S12 list (`apps/api/scripts/item-gate/intended-s12.json`).
+
+S12c-1 does three things, on development clones only:
+1. Classify every GAP by its root cause, with `path:line` on both builds, and map it to an existing intended difference
+   (`docs/modules/forecast/rm-items/README.md` ID1–ID7, `forecast/fg-items` ID1–ID6, `forecast/discontinue-items`,
+   `prodev/items`, `purchase/po-qc-items`, `outlet/items`, `integration/items`, `item/release/data.md` §8) or mark it a
+   defect or unexplained.
+2. Teach the gate tool the intended differences of the earlier slices as exact rules (value-based where a rule changes a
+   number, like ID6-BOM in S12a), so a mapped GAP is removed and nothing else.
+3. Write the release 1 runbook (`docs/modules/item/release/runbook.md`) with the Rollout notes of every slice.
+
+Non-goals: the production clone rehearsal and the final gate run (S12c-2, after S12b and this branch merge); code
+removal (S12b, parallel branch `feature/item-s12b-removal`); the contract migration (S12d). A defect found in T6 is not
+fixed silently here: it goes to the user at the planned decision stop (T7) and gets its own task or branch.
+
+No Prisma schema change, no `@erp/shared` change, no endpoint, no screen. No contract lock.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. `FE` is `n/a`.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready 2026-12-17 (`3e89b3eeb`, S12 README BR20, BR21) | ARC (Mikael) |
+| ARC | Mikael | T4–T5, T12–T13 | Start bundle approved (one bundle with the S12b plan), `self-review ARC` row; records: runbook, intended difference list, statuses | BE (Mikael); after T12: QA (Mikael) |
+| BE | Mikael | T6–T11 | Classification, gate rules, rerun, security self-review, track merged | ARC (Mikael) |
+| FE | n/a | – | – | – |
+| QA | Mikael | T14–T17 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/item/release/README.md` | `feature-discovery` | – | Ready 2026-12-17 (`3e89b3eeb`); BR20, BR21 cover S12c | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` (copied from the S12 SA hand-off note) | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off `3e89b3eeb`, next ARC | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist; every GAP group of the S12a QA run maps to T6 | T3 |
+| T5 | docs | ARC | hand-off | `docs/plans/2026-12-18-item-s12c1-gap-analysis.md`, `docs/prd/README.md` | none (hand-off) | – | Approval commit `docs(plan): item S12c-1 approved` is the hand-off SHA; next BE | T4 |
+| T6 | be | BE | investigation | `/tmp/item-s12c/gap-analysis.md` (not committed; the orchestrator commits its content in T12), harness under `.design-board/qa/item-s12c/` | `bug-fix`, `backend-database` | D09 | Gate end to end on fresh development clones (N1) in production mode and RM Issuance mode; every GAP row is in exactly one class with its root cause (`path:line` on `origin/main` and on this branch) and one label: `intended <slice> ID<n>`, `defect`, or `unexplained`; the class counts add up to the GAP total of each mode | T5 |
+| T7 | docs | ARC | decision stop | – | none (decision stop) | – | User decision per class labeled `defect` or `unexplained`: fix (new task or branch, Plan stop), or add to the intended differences of its slice (the user names the rule). Recorded in README Clarifications. Skipped when T6 finds none | T6 |
+| T8 | be | BE | gate rules | `apps/api/scripts/item-gate/intended-slices.json` (new), `apps/api/scripts/item-gate/intended.ts`, `apps/api/scripts/item-gate/index.ts`, `apps/api/src/test/scripts/item-gate/intended-slices.test.ts` | `backend-testing` | – | Tests fail first, then pass: one rule per mapped class; each rule removes exactly the differences of its class (value-based where the rule changes a number: N2) and an unrelated difference on the same SKU stays a GAP; the tool loads the slice file by default with the S12 file; `bun run --cwd apps/api test src/test/scripts/item-gate/`; `bun run --cwd apps/api typecheck:heap` | T7 |
+| T9 | be | BE | rerun | `/tmp/item-s12c/` (reports) | `backend-testing` | – | Gate end to end again on the same clones, both modes: zero GAPs except the classes that T7 sent to a fix; each remaining GAP is listed with its class | T8 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `typecheck:heap` green; security evidence `docs/reviews/2026-12-18-item-s12c1-be-security.md` (`Status: PASS`); ledger row `self-review BE` | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Track merged into `feature/item-s12c-gap`; CODE track review `APPROVED`; next ARC | T10 |
+| T12 | docs | ARC | docs | `docs/modules/item/release/gap-analysis.md` (from T6, T9), `docs/modules/item/release/runbook.md` (N3), `docs/modules/item/release/data.md` §8, `docs/modules/item/release/README.md` (status), `docs/modules/item/slices-todo.md` (S12 status), `docs/prd/README.md` (row `qa`) | `module-documentation` | – | Links resolve; the runbook holds every Rollout note of N3 and the cutover steps of flow.md §3; committed before the CODE branch review | T11 |
+| T13 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T12 |
+| T14 | qa | QA | black box | `docs/qa/2026-12-18-item-s12c1.md` → Black box | `backend-testing` | – | AC30, AC31 rerun on the clones with the slice rules; one case per intended rule (removed) and per unrelated difference (kept); the runbook read step by step against flow.md §3 and the Rollout notes | T13 |
+| T15 | qa | QA | white box | `docs/qa/2026-12-18-item-s12c1.md` → White box, Security review | `backend-security-review`, `backend-code-review` | – | One WB row per BR20, BR21 and per rule of `intended-slices.json` with its test; security evidence PASS; CODE branch review `APPROVED` | T13 |
+| T16 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review `APPROVED` | T14, T15 |
+| T17 | qa | QA | hand-off | `docs/qa/2026-12-18-item-s12c1.md` → Sign-off | none (hand-off) | – | QA sign-off, `branch-finish` (push + draft PR to `staging`), end stop | T16 |
+
+Notes:
+- N1: Clones (the orchestrator creates them; workers cannot run `createdb`): `flamboyan_s12c_gate_a` = copy of the
+  `main`-schema development database `flamboyan`; `flamboyan_s12c_gate_b` = the same copy plus every `staging` migration of
+  this branch, then `item:migrate --apply` with the rehearsal mapping (`/tmp/item-s12-release/rehearsal/mapping.csv`).
+  Side A build: a detached worktree of `origin/main` under the session scratchpad, port 3101, worker Redis index 13; side
+  B: this branch, port 3102, Redis index 14; Redis on port 6382. Production mode = `forecast_settings.fg_forecast_active`
+  true on both clones; RM Issuance mode = false on both. The S12a QA harness (`.design-board/qa/item-s12a/run-e2e.ts` in
+  the S12a worktree) is the starting point; copy it, do not import it.
+- N2: A value-based rule names the field and the exact relation between side A and side B values (for example
+  `ceil(B) = A` for a whole-unit rounding, or `A − B = contribution` as in S12a ID6-BOM). A rule that only names a SKU or
+  a group is refused by T8 tests unless the class covers every difference of that group by definition.
+- N3: Runbook content: the Rollout notes of S8, S7e/f/g, S3b-2, S4, S9, S10, S11 (brief → Rollout notes; module READMEs),
+  the S12 cutover steps (flow.md §3), the mapping file how-to (data.md §3) with the blocker list of data.md §4, the gate
+  steps (flow.md §4), the backup and rollback rule (production is never reset; `migrate deploy` only), and the queue drain
+  list. Deploy mechanics stay the user's (ASSUMPTION A4).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | `PENDING` (BE executor) | `feature/item-s12c-gap-be` (worktree from the Fork SHA) | `apps/api/scripts/item-gate/`, `apps/api/src/test/scripts/item-gate/`, `.design-board/qa/item-s12c/`, `/tmp/item-s12c/`, `docs/reviews/2026-12-18-item-s12c1-be-security.md` | `apps/api/src/modules/`, `apps/api/prisma/`, `apps/api/scripts/item-migration/`, `packages/`, `apps/web/`, `docs/modules/` |
+| docs | ARC (orchestrator session) | `feature/item-s12c-gap` | `docs/modules/item/`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
+| qa | QA (Mikael) | `feature/item-s12c-gap`, after the records commit | `docs/qa/2026-12-18-item-s12c1.md`, its review records, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+The S12b branch removes legacy code in parallel. This branch touches only `apps/api/scripts/item-gate/` and docs; S12b
+must not change `apps/api/scripts/item-gate/` or `apps/api/scripts/item-migration/` (they are exempt readers, BR14).
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, `codex exec -s read-only`, parallel slices
+- Main executor: `n/a` (no contract track)
+- Parallel executors: `be = PENDING`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = n/a; be run shape = PENDING; fe run shape = n/a; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
+- Code reviewer: `codex:gpt-6-luna`, effort high, slices of at most 140 diff lines
+- Review cap: 5 (Full)
+- Finish: push + draft PR to `staging` + CI check
+- GitHub tracking: yes
+- Team mode: team
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=n/a; QA=Mikael`
+- QA report: `docs/qa/2026-12-18-item-s12c1.md` (black box AC30, AC31 and the slice rules; white box BR20, BR21)
+- Contract SHA: `n/a`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (planned: clones of N1; test DBs `flamboyan_s12c_test`; Redis 6382 index 3 for tests)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `3e89b3eeb` | S12 SA hand-off note | pass | README → SA hand-off note |
+| self-review ARC | T4 | claude:claude-opus-5-5 | plan commit | plan checklist; GAP groups of `docs/qa/2026-12-17-item-s12a.md` map to T6 | pass | every BR20, BR21 clause maps to T6, T8, T9, T14, T15 |
