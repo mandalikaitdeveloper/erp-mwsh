@@ -12,10 +12,11 @@ import { renameSku, type SkuMapping } from "./mapping.js";
  *
  * Classes (docs/modules/item/release gap analysis, T6): X1 whole-unit floor, X3 own gross forecast of a paired FG item,
  * X2 and X4 paired RM stock in the FG item stock, X6 Kertas Tester member recommendation, Y3 Kertas Absorb need of 0.
- * X5 and Y2 are fixed in code (T8b, T8c) and need no relation.
+ * X5 and Y2 are fixed in code (T8b, T8c) and need no relation. Q32: a KT anchor member in RM Issuance mode has need 0 (own issuance 0).
  */
 export const RELATIONS = [
     "whole_unit_floor", "own_gross_paired_fg", "allocation_with_paired_stock", "follows_paired_allocation", "anchor_member_recommendation", "need_from_issuance",
+    "anchor_member_own_issuance",
 ] as const;
 export type Relation = (typeof RELATIONS)[number];
 
@@ -237,6 +238,24 @@ function needFromIssuance(gap: Gap, facts: RelationFacts): boolean {
     return Math.abs(expected) < 0.005;
 }
 
+/**
+ * Q32: a KT member of an anchor group (side A lists its yield) in RM Issuance mode. Side A forced the BOM path (need above 0);
+ * side B is 0 and the own issuance of the item, summed over the month (need) or over every month (total, recommendation), is 0.
+ * Production runs the FG Forecast mode, so the rule stays until KT issuance exists.
+ */
+function anchorMemberOwnIssuance(gap: Gap, facts: RelationFacts): boolean {
+    const slot = slotOf(gap);
+    if (slot === null || gap.b !== "0" || !(num(gap.a) > 0)) return false;
+    if (facts.rmA.get(gap.sku)?.yield === undefined) return false;
+    const months = facts.issuanceB.get(gap.sku);
+    let own = 0;
+    if (months !== undefined) {
+        if (slot.kind === "month") own = months.get(slot.period) ?? 0;
+        else for (const value of months.values()) own += value;
+    }
+    return Math.abs(own) < 0.005;
+}
+
 const CHECKS: Record<Relation, (gap: Gap, facts: RelationFacts) => boolean> = {
     whole_unit_floor: wholeUnitFloor,
     own_gross_paired_fg: ownGrossPairedFg,
@@ -244,6 +263,7 @@ const CHECKS: Record<Relation, (gap: Gap, facts: RelationFacts) => boolean> = {
     follows_paired_allocation: followsPairedAllocation,
     anchor_member_recommendation: anchorMemberRecommendation,
     need_from_issuance: needFromIssuance,
+    anchor_member_own_issuance: anchorMemberOwnIssuance,
 };
 
 /** A GAP obeys a relation only with facts; without them (no context) it never does. */

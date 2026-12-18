@@ -70,13 +70,14 @@ describe("intended-slices.json completeness", () => {
 
     test("N2: every rule holds a value relation; a SKU-only or group-only rule is refused", async () => {
         const rules = (await readSliceFile()).flatMap((entry) => (entry.rule === undefined ? [] : [entry.rule]));
-        expect(rules.length).toBe(11);
+        expect(rules.length).toBe(13);
         for (const rule of rules) expect(rule.relation).toBeDefined();
     });
 
-    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3 (X6 and Y3 once per doc ID they name)", async () => {
+    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3, Q32 (X6 and Y3 once per doc ID they name)", async () => {
         const ids = (await readSliceFile()).filter((entry) => entry.rule !== undefined).map((entry) => entry.id).sort();
         expect(ids).toEqual([
+            "forecast/rm-items#ID1-Q32", "forecast/rm-items#ID1-Q32-RECOMMENDATION",
             "forecast/rm-items#ID1-X6", "forecast/rm-items#ID1-Y3", "forecast/rm-items#ID1-Y3-RECOMMENDATION", "forecast/rm-items#ID2-Y3",
             "forecast/rm-items#ID3-X6", "forecast/rm-items#ID4-X6", "forecast/rm-items#ID5-X3", "forecast/rm-items#ID6-X1",
             "forecast/rm-items#ID6-X1-RECOMMENDATION", "item/release#ID7-X2", "item/release#ID7-X4",
@@ -312,5 +313,43 @@ describe("Y3: Kertas Absorb need is 0 on side B (rm-items ID1, ID2)", () => {
     test("keeps a non-zero side B value of the same SKU", async () => {
         const gaps = await remaining(makeExport("A", { rm: aRows() }), b("0.00", true));
         expect(gaps.filter((gap) => gap.sku === "KA-1").length).toBeGreaterThan(0);
+    });
+});
+
+describe("Q32: KT anchor member in RM Issuance mode has need 0 on side B (rm-items ID1)", () => {
+    const own = (sku: string, qty: string): DataRow[] => PERIODS.map(([year, month]) => ({ sku, channel: "ONLINE", year, month, qty }));
+    // Side A forced the BOM path for the members of the anchor group (anchor_yield is set only for them); side B reads the own issuance.
+    const a = () => makeExport("A", {
+        rm: [
+            rmRow({ sku: "KTB-HOL", src: "id-KTB-HOL", need: [10, 10, 10, 10], total: 40, recommendation: 40, anchor_base: 40, anchor_yield: 144 }),
+            rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [5, 5, 5, 5], total: 20, recommendation: 20 }),
+        ],
+    });
+    const b = (issuance: string, need = 0) => makeExport("B", {
+        data: { issuance: [...own("KTB-HOL", issuance), ...own("BTL-1", "0.00")] },
+        rm: [
+            rmRow({ sku: "KTB-HOL", need: [need, need, need, need], total: need * 4, recommendation: need === 0 ? 0 : 1 }),
+            rmRow({ sku: "BTL-1", need: [0, 0, 0, 0], total: 0, recommendation: 0 }),
+        ],
+    });
+
+    // The issuance rows of side B are a compare group of their own (missing_in_a); the test reads only the need and the recommendation.
+    const planning = (gaps: Gap[], sku: string) => gaps.filter((gap) => gap.sku === sku && (gap.group === "bom_need" || gap.group === "rm_recommendation"));
+
+    test("removes need, total, and recommendation of an anchor member when side B is 0 and its own issuance is 0", async () => {
+        const gaps = await remaining(a(), b("0.00"));
+        expect(planning(gaps, "KTB-HOL")).toEqual([]);
+    });
+
+    test("keeps a member whose own issuance is above 0", async () => {
+        const gaps = await remaining(a(), b("500.00"));
+        expect(planning(gaps, "KTB-HOL")).toHaveLength(6);
+    });
+
+    test("keeps a SKU that is not an anchor member, and a side B value above 0 of the member", async () => {
+        const gaps = await remaining(a(), b("0.00"));
+        expect(planning(gaps, "BTL-1")).toHaveLength(6);
+        const nonZero = await remaining(a(), b("0.00", 1));
+        expect(planning(nonZero, "KTB-HOL").length).toBeGreaterThan(0);
     });
 });

@@ -45,6 +45,22 @@ describe("exportResults: inputs of the slice rules (T8)", () => {
         expect(result.rm[0]).toMatchObject({ sku: "KTB-1", safety_stock: 5938, stock: 3099, anchor_base: 74089, anchor_yield: 144 });
     });
 
+    test("Q32: the anchor stock (current_stock) is reported apart from the paired FG stock", async () => {
+        const { fetchFake } = fakeApi({
+            sku: "KA-0.4MM", current_stock: 250,
+            planning: { total_need: 1, recommendation_quantity: 1, monthly: [], anchor: { paired_fg_stock: 3772.43, yield_per_anchor_unit: null, base_recommendation_quantity: null } },
+        });
+        const row = (await exportResults(client(fetchFake), RUN)).rm[0]!;
+        expect(row).toMatchObject({ anchor_stock: 250, paired_fg_stock: 3772.43 });
+    });
+
+    test("Q32: a row without an anchor has no paired FG stock key; a missing current stock leaves anchor_stock out", async () => {
+        const { fetchFake } = fakeApi({ sku: "R3", planning: { total_need: 1, recommendation_quantity: 1, monthly: [] } });
+        const row = (await exportResults(client(fetchFake), RUN)).rm[0]!;
+        expect(Object.keys(row)).not.toContain("paired_fg_stock");
+        expect(Object.keys(row)).not.toContain("anchor_stock");
+    });
+
     test("a row without an anchor reads the current stock; a missing planning input is left out, never 0", async () => {
         const { fetchFake } = fakeApi({ sku: "R2", current_stock: 40, planning: { total_need: 1, recommendation_quantity: 1, monthly: [] } });
         const row = (await exportResults(client(fetchFake), RUN)).rm[0]!;

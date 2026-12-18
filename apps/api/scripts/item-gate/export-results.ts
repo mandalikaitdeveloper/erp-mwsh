@@ -18,6 +18,11 @@ export type RmResultRow = {
      * member Base before the whole-sheet rounding and the pieces per sheet (side A, anchor group members only).
      */
     safety_stock?: number; stock?: number; anchor_base?: number; anchor_yield?: number;
+    /**
+     * Q32: `anchor_stock` is the own stock of the row (`current_stock`: the KA stock, 250 in the dev analysis) and `paired_fg_stock`
+     * is the stock of the paired FGs in sheets (3,772.43 there). `stock` keeps its meaning for the relations (the paired FG stock when it exists).
+     */
+    anchor_stock?: number; paired_fg_stock?: number;
 };
 /** `skipped_fg_forecast_mode`: the build refused the RM run because FG Forecast mode is active (code RM_RUN_FG_FORECAST_ACTIVE). */
 export type RunState = "completed" | "skipped_fg_forecast_mode";
@@ -58,12 +63,14 @@ type RawRmRow = {
 const finite = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** The optional fields of an RM row that the slice rules read. A field the API row lacks is left out, never read as 0. */
-function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stock" | "anchor_base" | "anchor_yield"> {
+function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stock" | "anchor_base" | "anchor_yield" | "anchor_stock" | "paired_fg_stock"> {
     const anchor = row.planning?.anchor;
     const stock = finite(anchor?.paired_fg_stock) ? anchor.paired_fg_stock : row.current_stock;
     return {
         ...(finite(row.planning?.safety_stock) ? { safety_stock: row.planning.safety_stock } : {}),
         ...(finite(stock) ? { stock } : {}),
+        ...(finite(row.current_stock) ? { anchor_stock: row.current_stock } : {}),
+        ...(finite(anchor?.paired_fg_stock) ? { paired_fg_stock: anchor.paired_fg_stock } : {}),
         ...(finite(anchor?.base_recommendation_quantity) ? { anchor_base: anchor.base_recommendation_quantity } : {}),
         ...(finite(anchor?.yield_per_anchor_unit) ? { anchor_yield: anchor.yield_per_anchor_unit } : {}),
     };
