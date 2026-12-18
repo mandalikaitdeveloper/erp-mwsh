@@ -265,16 +265,20 @@ describe("reads: list, counts, detail, print (BR31; AC47, AB11, AB13)", () => {
     });
 });
 
-describe("scope loss (AB16)", () => {
-    // S12b: the replay half of this case needs a posted send on the old ledger. Only the scope half stays.
-    test("the scope check runs before the state check of a write", async () => {
+describe("replay after scope loss (AB16)", () => {
+    test("the scope check runs before the replay check, and the actor with scope still replays", async () => {
         const ready = await readyT1();
         const input = act({ expected_version: ready.version });
+        await transfers.send(ready.slug, input, ra);
 
         const lostSource: TransferActor = { ...ra, perms: [...TRANSFER_KEYS, `warehouse:read:${fx.destination.slug}`] };
         const lostAll: TransferActor = { ...ra, perms: TRANSFER_KEYS };
 
         await expect(rawTransfers.send(ready.slug, input, lostSource)).rejects.toMatchObject(FORBIDDEN);
         await expect(rawTransfers.send(ready.slug, input, lostAll)).rejects.toMatchObject(NOT_FOUND);
+        const replayed = await rawTransfers.send(ready.slug, input, ra);
+        expect(replayed.replayed).toBe(true);
+        expect((await rowOf(ready.slug)).status).toBe("IN_TRANSIT");
+        expect(await rmStock(fx.source.id)).toBe(65);
     });
 });
