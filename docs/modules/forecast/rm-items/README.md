@@ -175,6 +175,7 @@ items until S4; Prodev supply = 0 until S9. The S3b-1 stop of RM_ENGINE mode (40
 | BR24 | S3b-2: the usage of an FG item with "Rencanakan Pembelian" = its own item issuance of every channel + its usage as a component (BR23) | User, 2026-12-09 (D8 engine) | service | implemented (S3b-2) |
 | BR25 | Each planned item has at most one forecast parameter row (z value, total need horizon, safety %). The horizon edit writes it (S3b-1); the safety % edit writes it (S3b-2). The run reads the z value of the row or the default; no endpoint edits the z value (as on `main`) | ADR 0029; `schema.prisma:2655` | service, DB | implemented (S3b-2) |
 | BR26 | S3b-2: an Others item is forecast by hand only (issuance-mode BR15). The buffer applies as today (buffer apply BA1–BA9). Changed by S12c-1 (user 2026-12-18, T7 Y2): the RM run still plans an FG item with "Rencanakan Pembelian" when the item is Others; its FG Forecast stays by hand | Existing rules | service | implemented (S3b-2) |
+| BR26a | S12c-1 (user 2026-12-18, Q31): an FG item with "Rencanakan Pembelian" nets its stock and then its open PO, month by month and never below 0, before its need is passed to its recipe components (for example a KT tester with 4,080,000 pieces on order adds no KA need) | User Q31 (item release README) | service | implemented (S12c-1 T8e) |
 | BR27 | S3b-2: a FINALIZED item forecast row never changes on a run (as today) | Existing rule | service | implemented (S3b-2) |
 
 ## Acceptance criteria
