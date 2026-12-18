@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
-import { DATA_GROUPS, type AnchorMember, type DataGroup, type DataRow, type OpenPoOutstanding } from "../../../../scripts/item-gate/export-data.js";
+import { DATA_GROUPS, type AnchorMember, type DataGroup, type DataRow, type OpenPoOutstanding, type RecipeLineRatio } from "../../../../scripts/item-gate/export-data.js";
 import { renderGapReport } from "../../../../scripts/item-gate/gap-report.js";
 import type { GateExport } from "../../../../scripts/item-gate/index.js";
 import type { FgResultRow, RmResultRow } from "../../../../scripts/item-gate/export-results.js";
@@ -127,10 +127,14 @@ const rmRow = (input: RmInput): RmResultRow => ({
 });
 
 const emptyGroups = (): Record<DataGroup, DataRow[]> => Object.fromEntries(DATA_GROUPS.map((group) => [group, []])) as unknown as Record<DataGroup, DataRow[]>;
-type Parts = { data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[]; anchors?: AnchorMember[]; openPo?: OpenPoOutstanding[] };
+type Parts = {
+    data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[]; anchors?: AnchorMember[]; openPo?: OpenPoOutstanding[];
+    ratios?: RecipeLineRatio[];
+};
 const makeExport = (side: "A" | "B", parts: Parts = {}): GateExport => ({
     side, data: { ...emptyGroups(), ...parts.data },
     ...(parts.openPo ? { open_po_outstanding: parts.openPo } : {}),
+    ...(parts.ratios ? { recipe_line_ratios: parts.ratios } : {}),
     ...(side === "A" ? { paired_fg_skus: parts.paired ?? [] } : {}),
     ...(side === "A" && parts.anchors ? { anchor_members: parts.anchors } : {}),
     results: { fg: parts.fg ?? [], rm: parts.rm ?? [], ...(parts.fgOthers ? { fg_others: parts.fgOthers } : {}) },
@@ -212,6 +216,40 @@ describe("X1: whole-unit floor of recipe lines (rm-items ID6)", () => {
             makeExport("B", { data: { ...twin(data), suppliers: [{ sku: "FO-1", supplier_code: "S1", unit_price: "120" }] }, fg: forecast(), rm: b().results.rm }),
         );
         expect(view(gaps)).toEqual(["suppliers|FO-1|-|unit_price|100->120"]);
+    });
+});
+
+describe("X1 with the line unit ratio (rm-items ID6, d1-F2)", () => {
+    // Side B holds the quantity in the line unit; the API multiplies it by the ratio to the item unit (lineRatio, itemBomProduct). Side A has no line unit.
+    // Item-unit quantity 0.4 per FG: floor(14088 x 0.4) = 5635 (exact 5635.2), floor(14087 x 0.4) = 5634 (exact 5634.8).
+    const finals = { "FG-1": [14088, 14088, 14087, 14087] };
+    const forecast = () => (Object.entries(finals) as [string, number[]][]).map(([sku, final]) => fgRow({ sku, gross: final, final }));
+    // The raw line quantity differs between the sides (a recipe_lines GAP of its own): this group looks at the need and recommendation GAPs only.
+    const needGaps = async (left: GateExport, right: GateExport) => (await remaining(left, right)).filter((gap) => gap.group !== "recipe_lines");
+    const dataA = { master: [FG_ACTIVE("FG-1")], recipe_lines: [LINE("FG-1", "FO-1", "0.4")] };
+    const dataB = (quantity: string) => ({ master: [FG_ACTIVE("FG-1")], recipe_lines: [LINE("FG-1", "FO-1", quantity)] });
+    const a = () => makeExport("A", { data: dataA, fg: forecast(), rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [5635, 5635, 5634, 5634], total: 22538, recommendation: 26438, safety: 4000, stock: 100 })] });
+    const b = (quantity: string, ratios: RecipeLineRatio[], extra: Partial<RmInput> = {}) => makeExport("B", {
+        data: twin(dataB(quantity)), fg: forecast(), ratios,
+        rm: [rmRow({ sku: "FO-1", need: [5635.2, 5635.2, 5634.8, 5634.8], total: 22540, recommendation: 26440, safety: 4000, stock: 100, ...extra })],
+    });
+
+    test("applies the ratio of a converted unit: quantity 0.05 with ratio 8 is 0.4 of the item unit", async () => {
+        expect(await needGaps(a(), b("0.05", [{ sku: "FG-1", component_sku: "FO-1", n: "8", d: "1" }]))).toEqual([]);
+    });
+
+    test("applies a fractional ratio: quantity 1 with ratio 2/5 is 0.4 of the item unit", async () => {
+        expect(await needGaps(a(), b("1", [{ sku: "FG-1", component_sku: "FO-1", n: "2", d: "5" }]))).toEqual([]);
+    });
+
+    test("without the exported ratio the raw quantity is used, so the converted line stays a GAP", async () => {
+        const gaps = await needGaps(a(), b("0.05", []));
+        expect(gaps.length).toBeGreaterThan(0);
+    });
+
+    test("a wrong B value stays a GAP even with a ratio", async () => {
+        const gaps = await needGaps(a(), b("0.05", [{ sku: "FG-1", component_sku: "FO-1", n: "8", d: "1" }], { need: [5635.9, 5635.2, 5634.8, 5634.8], total: 22540.7, recommendation: 26440.7 }));
+        expect(view(gaps)).toContain("bom_need|FO-1|2026-12|effective_need|5635->5635.9");
     });
 });
 

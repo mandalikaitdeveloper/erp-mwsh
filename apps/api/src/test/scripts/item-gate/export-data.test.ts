@@ -165,6 +165,44 @@ describe("withExportTransaction (AB6, N5)", () => {
     });
 });
 
+describe("exportData: recipe line unit ratios of side B (d1-F2)", () => {
+    test("lists a converted line with its ratio to the item unit; a line with no unit and side A list nothing", async () => {
+        const suffix = crypto.randomUUID().slice(0, 8);
+        const base = await prisma.unit.create({ data: { slug: `gate-base-${suffix}`, name: `GATE Base ${suffix}` } });
+        const pack = await prisma.unit.create({ data: { slug: `gate-pack-${suffix}`, name: `GATE Pack ${suffix}` } });
+        const conversion = await prisma.unitConversion.create({
+            data: { name: `GATE-CONV ${suffix}`, base_unit_id: base.id, levels: { create: [{ parent_unit_id: base.id, parent_quantity: 12, child_unit_id: pack.id, child_quantity: 1 }] } },
+        });
+        const category = await prisma.itemCategory.create({ data: { slug: `${PREFIX}ic-ratio-${suffix}`, name: `GATE Cat ${suffix}` } });
+        made.categories.push(category.id);
+        const size = await prisma.finishGoodSize.create({ data: { size: 910_100 + Math.floor(Math.random() * 80_000) } });
+        made.sizes.push(size.id);
+        try {
+            const fg = await prisma.item.create({ data: { sku: `${PREFIX}RFG-${suffix}`, type: "FG", name: "fg", category_id: category.id, unit_id: base.id, size_id: size.id, gender: "UNISEX", status: "ACTIVE" } });
+            const converted = await prisma.item.create({ data: { sku: `${PREFIX}RCV-${suffix}`, type: "RM", name: "rm", category_id: category.id, unit_id: base.id, unit_conversion_id: conversion.id, status: "ACTIVE" } });
+            const plain = await prisma.item.create({ data: { sku: `${PREFIX}RPL-${suffix}`, type: "RM", name: "rm", category_id: category.id, unit_id: base.id, status: "ACTIVE" } });
+            made.items.push(fg.id, converted.id, plain.id);
+            await prisma.productionRecipe.create({
+                data: {
+                    item_id: fg.id, item_type: "FG", created_by: "gate-test",
+                    lines: { create: [{ component_item_id: converted.id, quantity: 1, unit_id: pack.id }, { component_item_id: plain.id, quantity: 3 }] },
+                },
+            });
+
+            const b = await withExportTransaction(prisma, (tx) => exportData(tx, "B"));
+            const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
+
+            expect(b.recipe_line_ratios.filter((row) => row.sku === fg.sku)).toEqual([{ sku: fg.sku, component_sku: converted.sku, n: "12", d: "1" }]);
+            expect(a.recipe_line_ratios).toEqual([]);
+        } finally {
+            await prisma.productionRecipe.deleteMany({ where: { item_id: { in: made.items } } });
+            await prisma.item.deleteMany({ where: { id: { in: made.items } } });
+            await prisma.unitConversion.deleteMany({ where: { id: conversion.id } });
+            await prisma.unit.deleteMany({ where: { id: { in: [base.id, pack.id] } } });
+        }
+    });
+});
+
 describe("runDataExport (AB6)", () => {
     test("refuses a database that is not on the allow list before it connects", async () => {
         await expect(runDataExport("postgresql://u:p@localhost:5432/flamboyan_prod", "A")).rejects.toThrow(GateRefusal);

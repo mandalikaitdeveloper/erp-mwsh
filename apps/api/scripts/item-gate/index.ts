@@ -20,7 +20,7 @@ import { renderGapReport } from "./gap-report.js";
 import { applyIntended, buildIntendedContext, loadIntendedFiles } from "./intended.js";
 import { buildMapping, type BuiltMapping } from "./mapping.js";
 import { parseMappingFile } from "../item-migration/mapping-file.js";
-import { runDataExport, runRmSlugLookup, type AnchorMember, type DataExport, type OpenPoOutstanding, type PairedRm } from "./export-data.js";
+import { runDataExport, runRmSlugLookup, type AnchorMember, type DataExport, type OpenPoOutstanding, type PairedRm, type RecipeLineRatio } from "./export-data.js";
 import { exportResults, type ResultExport } from "./export-results.js";
 
 export type GateExport = {
@@ -28,7 +28,9 @@ export type GateExport = {
     /** Side A only (T8g): the members of the frozen anchor groups. An export made before T8g has none. */
     anchor_members?: AnchorMember[];
     /** Both sides (T8h): the outstanding open PO per member (A) or flagged FG item (B). An export made before T8h has none. */
-    open_po_outstanding?: OpenPoOutstanding[]; results: ResultExport;
+    open_po_outstanding?: OpenPoOutstanding[];
+    /** Side B only (d1-F2): the line unit ratio of each converted recipe line. An export made before d1-F2 has none; X1 then uses the raw quantity. */
+    recipe_line_ratios?: RecipeLineRatio[]; results: ResultExport;
 };
 
 /** One console line at the end of an export: the operator sees a skipped RM run without opening the JSON. */
@@ -92,7 +94,7 @@ export async function main(argv: readonly string[], options: { fetch?: FetchLike
         const read = await exportResults(client, { ...currentPeriod(options.now ?? new Date()), horizon: 4 });
         const results = args.side === "A" ? await attachRmSources(read, args.databaseUrl) : read;
         const output: GateExport = {
-            side: args.side, data: data.groups, paired_fg_skus: data.paired_fg_skus, count_fg_stock_skus: data.count_fg_stock_skus, paired_rms: data.paired_rms, anchor_members: data.anchor_members, open_po_outstanding: data.open_po_outstanding, results,
+            side: args.side, data: data.groups, paired_fg_skus: data.paired_fg_skus, count_fg_stock_skus: data.count_fg_stock_skus, paired_rms: data.paired_rms, anchor_members: data.anchor_members, open_po_outstanding: data.open_po_outstanding, recipe_line_ratios: data.recipe_line_ratios, results,
         };
         await writeFile(args.outPath, `${JSON.stringify(output, null, 2)}\n`);
         console.log(`Export sisi ${args.side} selesai: ${args.outPath}`);

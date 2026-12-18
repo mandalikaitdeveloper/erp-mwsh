@@ -302,7 +302,8 @@ export async function wipeLegacyWorld(): Promise<void> {
     await prisma.stockOpname.deleteMany({ where: { stock_domain: "LEGACY" } });
     await prisma.stockTransferItem.deleteMany({ where: { stock_domain: "LEGACY" } });
     await prisma.stockTransfer.deleteMany({ where: { stock_domain: "LEGACY" } });
-    await prisma.stockConditionDocument.deleteMany({});
+    // Only the documents this fixture created: a condition document of another test file stays.
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: created.conditionDocument } } });
     await prisma.fGRecipeItem.deleteMany({});
     await prisma.fGRecipe.deleteMany({});
     await prisma.rmAnchorGroupItem.deleteMany({});

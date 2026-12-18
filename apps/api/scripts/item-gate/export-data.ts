@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { Pool } from "pg";
 import { fetchItemOpenPoQuantityMap, fetchOpenPoQuantityMap } from "../../src/modules/application/forecast/rm/internal/rm-open-po.shared.js";
+import { conversionRatios, lineRatio, readLevels, type RatioLine } from "../../src/modules/application/forecast/recipe/recipe-bom.item.shared.js";
 import { assertAllowedDatabase } from "./allow-list.js";
 import type { GateSide } from "./args.js";
 
@@ -18,7 +19,10 @@ export type DataRow = Record<string, string | number | boolean | null>;
 export type DataExport = {
     side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[]; paired_rms: PairedRm[]; anchor_members: AnchorMember[];
     open_po_outstanding: OpenPoOutstanding[];
+    recipe_line_ratios: RecipeLineRatio[];
 };
+/** Side B only (d1-F2): the line unit to item unit ratio `n / d` of a recipe line with a converted unit. A line with no unit has ratio 1 and is not listed. */
+export type RecipeLineRatio = { sku: string; component_sku: string; n: string; d: string };
 /**
  * Outstanding open PO of a SKU in the item unit (T8h, Q31), as the forecast of that side counts it: side A the anchor group members, side B the FG items
  * flagged for purchase. Exact decimal text. An export made before T8h has none.
@@ -188,7 +192,28 @@ export async function exportData(db: Prisma.TransactionClient, side: GateSide): 
         paired_rms: side === "A" ? await readPairedRms(db) : [],
         anchor_members: side === "A" ? await readAnchorMembers(db) : [],
         open_po_outstanding: await readOpenPoOutstanding(db, side),
+        recipe_line_ratios: side === "B" ? await readRecipeLineRatios(db) : [],
     };
+}
+
+/**
+ * The line unit ratio to the item unit of each side B recipe line that holds a unit other than the item unit of its component (d1-F2). It is the real
+ * `conversionRatios` and `lineRatio` of the item BOM, so the gate does not restate them. A line with no unit has ratio 1 and is not listed; side A
+ * lines have no unit. Same READ ONLY transaction as the data groups.
+ */
+async function readRecipeLineRatios(db: Reader): Promise<RecipeLineRatio[]> {
+    const lines = await db.$queryRaw<(RatioLine & { sku: string; component_sku: string })[]>`
+        SELECT r.sku, c.sku AS component_sku, l.unit_id, c.unit_id AS component_unit_id, c.unit_conversion_id AS component_conversion_id
+        FROM production_recipe_lines l
+        JOIN items r ON r.id = l.recipe_item_id
+        JOIN items c ON c.id = l.component_item_id
+        WHERE l.unit_id IS NOT NULL AND l.unit_id <> c.unit_id`;
+    if (lines.length === 0) return [];
+    const conversionIds = [...new Set(lines.flatMap((line) => (line.component_conversion_id === null ? [] : [line.component_conversion_id])))];
+    const ratios = conversionRatios(lines, conversionIds.length > 0 ? await readLevels(db, conversionIds) : []);
+    return lines
+        .map((line) => ({ sku: line.sku, component_sku: line.component_sku, ...lineRatio(line, ratios) }))
+        .sort((left, right) => byCodeUnit(left.sku, right.sku) || byCodeUnit(left.component_sku, right.component_sku));
 }
 
 /** Every MEMBER of a frozen anchor group that holds a yield, with its anchor SKU and the KG per sheet of the group, in code-unit order of the member SKU. */
