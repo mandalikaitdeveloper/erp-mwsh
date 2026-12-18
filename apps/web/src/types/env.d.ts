@@ -4,6 +4,7 @@ interface ImportMetaEnv {
   readonly VITE_API_URL: string
   readonly VITE_API_PREFIX: string
   readonly VITE_BRAND_NAME?: string
+  readonly VITE_TICKETING_REDIRECT_URI?: string
   readonly VITE_PO_PRINT_COMPANY_NAME?: string
   readonly VITE_PO_PRINT_ADDRESS?: string
   readonly VITE_PO_PRINT_PHONE?: string
