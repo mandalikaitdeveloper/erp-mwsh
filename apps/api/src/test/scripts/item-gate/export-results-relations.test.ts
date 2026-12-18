@@ -45,6 +45,13 @@ describe("exportResults: inputs of the slice rules (T8)", () => {
         expect(result.rm[0]).toMatchObject({ sku: "KTB-1", safety_stock: 5938, stock: 3099, anchor_base: 74089, anchor_yield: 144 });
     });
 
+    test("the effective total horizon of the row is exported; a row without it leaves the key out", async () => {
+        const withHorizon = fakeApi({ sku: "FO-1", total_need_horizon_effective: 3, planning: { total_need: 1, recommendation_quantity: 1, monthly: [] } });
+        expect((await exportResults(client(withHorizon.fetchFake), RUN)).rm[0]).toMatchObject({ total_horizon: 3 });
+        const without = fakeApi({ sku: "FO-2", planning: { total_need: 1, recommendation_quantity: 1, monthly: [] } });
+        expect(Object.keys((await exportResults(client(without.fetchFake), RUN)).rm[0]!)).not.toContain("total_horizon");
+    });
+
     test("Q32: the anchor stock (current_stock) is reported apart from the paired FG stock", async () => {
         const { fetchFake } = fakeApi({
             sku: "KA-0.4MM", current_stock: 250,

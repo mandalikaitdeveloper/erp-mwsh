@@ -26,7 +26,8 @@ const TOLERANCE = 0.011;
 
 type FgMonthFacts = { gross: number | null; final: number | null };
 type FgFacts = ReadonlyMap<string, FgMonthFacts>;
-type RmFacts = { months: number; total: number | null; safety?: number; stock?: number; anchorStock?: number; base?: number; yield?: number };
+/** `horizon`: the months that the total sums (`total_need_horizon_effective`); absent in an old export, then the total sums every month of the row. */
+type RmFacts = { months: number; horizon?: number; total: number | null; safety?: number; stock?: number; anchorStock?: number; base?: number; yield?: number };
 /** A member of an anchor group by its side B SKU (T8g): its anchor SKU, its pieces per sheet, and the KG per sheet of the group. */
 type AnchorFact = { anchor: string; yield: number; kg: number };
 /** BR8: the member stock and open PO cover the months before this horizon first, then the member safety, then the later months (A; the group horizon of the dev clones). */
@@ -79,6 +80,7 @@ function rmFacts(rows: readonly RmResultRow[], rename: (row: RmResultRow) => str
         ...(row.safety_stock !== undefined ? { safety: row.safety_stock } : {}),
         ...(row.stock !== undefined ? { stock: row.stock } : {}),
         ...(row.anchor_stock !== undefined ? { anchorStock: row.anchor_stock } : {}),
+        ...(row.total_horizon !== undefined ? { horizon: row.total_horizon } : {}),
         ...(row.anchor_base !== undefined ? { base: row.anchor_base } : {}),
         ...(row.anchor_yield !== undefined ? { yield: row.anchor_yield } : {}),
     }]));
@@ -189,6 +191,8 @@ function wholeUnitNeeds(sku: string, facts: RelationFacts, months: number): { pe
     }
     for (const line of linesB) {
         const monthsB = facts.fgB.get(line.recipe);
+        // A recipe item with no forecast on either side is not planned (a DISCONTINUE FG): side A leaves its line out (linesA), so it adds 0 here.
+        if (monthsB === undefined && !facts.fgA.has(line.recipe)) continue;
         const multiplier = factor(line.useSize, facts.sizeB.get(line.recipe));
         if (monthsB === undefined || multiplier === null) return null;
         for (const [index, period] of periods.entries()) {
@@ -215,7 +219,10 @@ function wholeUnitFloor(gap: Gap, facts: RelationFacts): boolean {
     if (slot === null || rowA === undefined || rowB === undefined || rowA.months !== rowB.months) return false;
     const needs = wholeUnitNeeds(gap.sku, facts, rowA.months);
     if (needs === null) return false;
-    const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
+    // The total sums the first `horizon` months of the row (the item's total need horizon), never a fixed count; both sides must hold the same horizon.
+    const horizon = rowA.horizon ?? rowA.months;
+    if (horizon !== (rowB.horizon ?? rowB.months) || !Number.isInteger(horizon) || horizon < 1 || horizon > needs.periods.length) return false;
+    const sum = (values: number[]): number => values.slice(0, horizon).reduce((total, value) => total + value, 0);
     if (slot.kind === "month") {
         const index = needs.periods.indexOf(slot.period);
         return index >= 0 && equals(gap.a, needs.a[index]!) && equals(gap.b, needs.b[index]!);

@@ -23,6 +23,8 @@ export type RmResultRow = {
      * is the stock of the paired FGs in sheets (3,772.43 there). `stock` keeps its meaning for the relations (the paired FG stock when it exists).
      */
     anchor_stock?: number; paired_fg_stock?: number;
+    /** `total_need_horizon_effective` of the API row: the first months of the monthly list that `total_need` sums. Absent in an export made before T9 rerun 6. */
+    total_horizon?: number;
 };
 /** `skipped_fg_forecast_mode`: the build refused the RM run because FG Forecast mode is active (code RM_RUN_FG_FORECAST_ACTIVE). */
 export type RunState = "completed" | "skipped_fg_forecast_mode";
@@ -56,6 +58,7 @@ type Page<T> = { items: T[]; total: number };
 type RawFgRow = { sku?: string | null; fg_code?: string | null; monthly_data?: Array<Partial<Record<keyof FgMonth, number | null>>> };
 type RawRmRow = {
     sku?: string | null; rm_code?: string | null; rm_slug?: string | null; total_need?: number; recommendation_quantity?: number; current_stock?: number;
+    total_need_horizon_effective?: number;
     planning?: {
         total_need?: number; recommendation_quantity?: number; safety_stock?: number; monthly?: Array<{ month: number; year: number; effective_need: number }>;
         anchor?: { paired_fg_stock?: number | null; yield_per_anchor_unit?: number | null; base_recommendation_quantity?: number | null } | null;
@@ -65,13 +68,14 @@ type RawRmRow = {
 const finite = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** The optional fields of an RM row that the slice rules read. A field the API row lacks is left out, never read as 0. */
-function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stock" | "anchor_base" | "anchor_yield" | "anchor_stock" | "paired_fg_stock"> {
+function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stock" | "anchor_base" | "anchor_yield" | "anchor_stock" | "paired_fg_stock" | "total_horizon"> {
     const anchor = row.planning?.anchor;
     const stock = finite(anchor?.paired_fg_stock) ? anchor.paired_fg_stock : row.current_stock;
     return {
         ...(finite(row.planning?.safety_stock) ? { safety_stock: row.planning.safety_stock } : {}),
         ...(finite(stock) ? { stock } : {}),
         ...(finite(row.current_stock) ? { anchor_stock: row.current_stock } : {}),
+        ...(finite(row.total_need_horizon_effective) ? { total_horizon: row.total_need_horizon_effective } : {}),
         ...(finite(anchor?.paired_fg_stock) ? { paired_fg_stock: anchor.paired_fg_stock } : {}),
         ...(finite(anchor?.base_recommendation_quantity) ? { anchor_base: anchor.base_recommendation_quantity } : {}),
         ...(finite(anchor?.yield_per_anchor_unit) ? { anchor_yield: anchor.yield_per_anchor_unit } : {}),

@@ -111,6 +111,8 @@ type RmInput = {
     anchor_stock?: number;
     /** The months the row holds (the item's own horizon); the FG forecast keeps all 4. Default 4. */
     months?: number;
+    /** `total_need_horizon_effective` of the API row: the months that the total sums (default: every month of the row). */
+    total_horizon?: number;
 };
 const rmRow = (input: RmInput): RmResultRow => ({
     sku: input.sku, total_need: input.total, recommendation_quantity: input.recommendation,
@@ -121,6 +123,7 @@ const rmRow = (input: RmInput): RmResultRow => ({
     ...(input.anchor_base !== undefined ? { anchor_base: input.anchor_base } : {}),
     ...(input.anchor_yield !== undefined ? { anchor_yield: input.anchor_yield } : {}),
     ...(input.anchor_stock !== undefined ? { anchor_stock: input.anchor_stock } : {}),
+    ...(input.total_horizon !== undefined ? { total_horizon: input.total_horizon } : {}),
 });
 
 const emptyGroups = (): Record<DataGroup, DataRow[]> => Object.fromEntries(DATA_GROUPS.map((group) => [group, []])) as unknown as Record<DataGroup, DataRow[]>;
@@ -239,6 +242,33 @@ describe("X1 with the FG size: a use_size_calc line (rm-items ID6, rung 6 of the
             b(dataFor(), { ...three, need: [5635.2, 5635.4, 5636.1, 0], total: 16907, recommendation: 20807.1 }),
         );
         expect(view(wrong)).toEqual(["bom_need|FO-1|-|total_need|16905->16907", "rm_recommendation|FO-1|-|recommendation_quantity|20805->20807.1"]);
+    });
+
+    test("the total and the recommendation follow the item's total horizon of 3 months while the row holds 4 months", async () => {
+        // total horizon 3: A = 5635 x 3, B = 5635.2 + 5635.4 + 5636.1; the 4th month stays in the monthly list only.
+        const horizon = { total_horizon: 3 };
+        const ok = await remaining(
+            a(dataFor(), { ...horizon, total: 16905, recommendation: 20805 }),
+            b(dataFor(), { ...horizon, total: 16906.7, recommendation: 20807.1 }),
+        );
+        expect(ok).toEqual([]);
+        const wrong = await remaining(
+            a(dataFor(), { ...horizon, total: 16905, recommendation: 20805 }),
+            b(dataFor(), { ...horizon, total: 22542.5, recommendation: 20807.1 }), // the 4-month total is not the 3-month horizon
+        );
+        expect(view(wrong)).toEqual(["bom_need|FO-1|-|total_need|16905->22542.5", "rm_recommendation|FO-1|-|recommendation_quantity|20805->20807.1"]);
+    });
+
+    test("ignores a line of a DISCONTINUE FG that has no forecast on either side (it is not planned, so it adds 0)", async () => {
+        const base = dataFor();
+        const withDiscontinued = {
+            master: [...base.master, { ...sized("FG-3", 100), status: "DISCONTINUE" }],
+            recipe_lines: [...base.recipe_lines, LINE("FG-3", "FO-1", "0.004", { use_size_calc: true })],
+        };
+        expect(await remaining(a(withDiscontinued), b(withDiscontinued))).toEqual([]);
+        // A line of an active FG that lost its forecast on side B only is not ignored.
+        const onlyA = makeExport("B", { data: twin(withDiscontinued), fg: forecast().slice(0, 1), rm: b().results.rm });
+        expect((await remaining(a(withDiscontinued), onlyA)).length).toBeGreaterThan(0);
     });
 
     test("keeps the GAPs when the size of a line FG is missing or the side A value ignores the size", async () => {
