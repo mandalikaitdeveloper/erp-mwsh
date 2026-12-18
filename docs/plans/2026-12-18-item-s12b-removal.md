@@ -91,7 +91,9 @@ Notes:
   and `src/test/scripts/item-*` stay as they are (exempt).
 - N5: Frozen-table arch allowlist: `apps/api/prisma/`, `apps/api/scripts/item-migration/`, `apps/api/scripts/item-gate/`,
   `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/`, `apps/api/src/test/scripts/item-*`, the three Q23 history
-  readers, `integration/stock-document/stock-document.service.ts` (id check). The test bans the delegates of the frozen
+  readers, `integration/stock-document/stock-document.service.ts` (id check), and the arch test file itself
+  (`apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts`, which holds the name list; its positive control feeds a
+  fixture text, not a repo file). The test bans the delegates of the frozen
   tables (data.md §5) and the relation `anchor_rm` of `purchase_approval_corrections`.
 - N7: BR14 outside `apps/api/src/`: the web app, `@erp/shared`, and `apps/api/scripts/` (minus the S12a exempt folders)
   hold no legacy table name or delegate after T22 and T26; the T17 arch test scans them with the full data.md §5 list
@@ -146,3 +148,4 @@ Notes:
 | self-review ARC | T4 | claude:claude-opus-5-5 | plan commit | plan checklist; plan-checks greps | pass | BR14–BR16, BR18, BR19, AC24–AC27, AC32, AC33, AB4, Q23, Q24 map to T7, T12–T17, T27, T29, T30 |
 | review-PLAN | r1 | codex:gpt-6-luna high | `b24eb0289` | 2 slices | REVISE, 9 medium (all accepted) | `docs/reviews/2026-12-18-item-s12b-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna high | `e985143cf` | delta | REVISE, 1 medium (T17 name list) → fixed | `docs/reviews/2026-12-18-item-s12b-plan-r2.md` |
+| review-PLAN | r3 | codex:gpt-6-luna high | `59f3b3aab` | delta | REVISE, 1 medium (scanner finds its own list) → fixed | `docs/reviews/2026-12-18-item-s12b-plan-r3.md` |
