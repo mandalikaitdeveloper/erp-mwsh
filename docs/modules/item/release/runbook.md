@@ -12,7 +12,7 @@ Release 1 carries every `staging` migration except S12d. It also carries the cod
 2. The script commits fully or writes nothing (BR13). It refuses to run twice (BR12).
 3. Release 1 is forward-fix only (§8). A backup restore is the user's disaster-recovery step. It is never a routine step.
 4. A GAP of the release gate blocks release 1 until it is fixed or the user adds it to the intended differences (BR21).
-5. The legacy tables stay in the database, frozen (BR14). Release 1 drops nothing.
+5. The legacy tables stay in the database, frozen (BR14). Release 1 drops no legacy table or column. New item tables may change.
 
 ## 2. Before the window
 
@@ -86,6 +86,8 @@ One CSV file, UTF-8, header `KIND,SOURCE_TYPE,SOURCE_CODE,VALUE`. The full forma
 | Item with suppliers and no preferred row | Mapping file | Row `PREFERRED_SUPPLIER` with the supplier code |
 | Item with more than 5 suppliers | Mapping file | Row `DROP_SUPPLIER` per extra supplier code |
 | Supplier lead time of 0 (`SUPPLIER_LEAD_TIME_INVALID`) | Mapping file | Row `LEAD_TIME` as `<supplier code>:<days>`, or `<supplier code>:-` |
+| `SKU_INVALID` (a SKU that fails `ItemSkuSchema`) | Mapping file | Row `SKU` with a valid new SKU |
+| `SUPPLIER_DUPLICATE`, `STOCK_LOCATION_UNKNOWN` | User, in the old system | No mapping row exists. Fix the source value; the dry run lists the row |
 | Issuance of an FG and its paired RM in one channel and month | User, in the old system | No mapping row exists. The script never sums |
 | `ISSUANCE_QTY_FRACTIONAL`, `RECIPE_QTY_INVALID`, `STOCK_QTY_FRACTIONAL`, `STOCK_CONDITION_REFUSED`, `ITEM_INCOMPLETE`, `CATEGORY_NAME_TOO_LONG`, `KEY_COLLISION` | User, in the old system | Fix the source value; the dry run lists the row |
 | Negative balance in the cutover month | User, in the old system | Fix the stock; the script refuses a negative balance |
@@ -99,7 +101,7 @@ The gate compares side A (the `main` build) and side B (the `staging` build afte
 1. Make two clones of the dump: `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b`. Both hold the `main` schema at the start.
 2. Clone A: start the `main` build on port 3101 with a worker.
 3. Clone B: run `prisma migrate deploy` with the `staging` migrations. Run the script with the mapping file (`--apply --confirm-db flamboyan_s12_gate_b`). Start the `staging` build on port 3102 with a worker.
-4. Set the same mode on both clones: `forecast_settings.fg_forecast_active` true (production mode). Run the gate. Then set it false (RM Issuance mode) on both clones and run the gate again. Restore the setting at the end.
+4. Set the same mode on both clones: `forecast_settings.fg_forecast_active` true (production mode). Run the gate. Then switch to RM Issuance mode on both clones: set the method `MODEL` and `fg_forecast_active` false together. The settings API answers 422 for the method `PERCENTAGE` with `fg_forecast_active` false. Run the gate again. At the end, restore both the saved method and the saved flag.
 5. Export each side. The token is a file for a system account on the clone only; the tool never stores it in a report:
 
    ```bash
@@ -113,7 +115,9 @@ The gate compares side A (the `main` build) and side B (the `staging` build afte
    bun run --cwd apps/api item:gate -- compare <a.json> <b.json> --mapping <mapping.csv> --out <report.md>
    ```
 
-7. Read the report. Exit code 0 means 0 GAP. A GAP blocks release 1 (BR21). For each GAP the user chooses: fix the cause, or add a row to the intended differences of its slice doc and a rule to the tool (relation of side A and side B values, plan note N2 of S12c-1). A rule that names only a SKU is not allowed.
+7. Read the report. Exit code 0 means 0 GAP. A GAP blocks release 1 (BR21). For each GAP the user chooses: fix the cause, or add a row to the intended differences of its slice doc and a rule to the tool. A rule states a relation between the side A value and the side B value. A rule that names only a SKU is not allowed.
+
+   Rule `ID1` (`count_fg_stock`) has no value relation (S12a design). It removes every `recommendation_quantity` difference of a flagged paired FG. The S12c-2 reviewer reads every row it removes in the "Intended differences applied" table. The reviewer stops on a value that FG stock does not explain.
 8. Read the "Corrected lines (Q30)" table (§2 step 8).
 
 The tool refuses a database that is not `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, a host that is not `localhost` or `127.0.0.1`, and a port that does not match the side. Its only writes are the forecast runs on the clone builds.
@@ -138,7 +142,7 @@ These notes come from the module docs. The first column names the source. The us
 
 ## 8. Rollback
 
-Release 1 is **forward-fix only**. The S12c-1 compatibility check (T6b) found three `main-incompatible` data migrations ([gap-analysis.md §4](gap-analysis.md#4-migration-compatibility-t6b)):
+Release 1 is **forward-fix only**. The S12c-1 compatibility check (T6b) found three groups of `main-incompatible` data migrations, seven migrations in all: two single migrations and five key-copy migrations ([gap-analysis.md §4](gap-analysis.md#4-migration-compatibility-t6b)):
 
 - `20261216180000_remove_outlet_stock_role_permission` removes `outlet:stock:read` from roles.
 - `20261214140000_po_qc_item_key` removes three purchase order scopes from integration clients.
@@ -149,10 +153,17 @@ The `main` build would also read rows that the script changed: every ADR 0029 ro
 Rules:
 
 1. **Before step 3 of §4** (before `migrate deploy`): stop. No write has happened. Keep the `main` build.
-2. **After `migrate deploy`, before the script:** do not start the `main` build as a rollback. Fix the cause and run the next steps. If the user chooses to return to `main` anyway, the user re-adds the removed role keys and client scopes by hand first. That is a user decision with its own risk. This runbook does not give the steps.
-3. **A failed script:** the script writes nothing (BR13). Read the blocker list or the control total mismatch. Fix the cause (mapping file or source data). Run the dry run and then `--apply` again.
-4. **After the script and step 6 of §4:** new item rows exist. A return to `main` would hide them. Fix forward with a new commit.
-5. **Disaster recovery:** a backup restore is the user's decision for a lost or damaged database. It returns the database to the state of step 2 of §4 and loses every write after it. It is never a routine step.
+2. **A `migrate deploy` that fails part way:** some migrations are applied, and a return to `main` is unsafe. Do these things:
+   1. Stop. Do not run the script.
+   2. Keep the maintenance window. The app stays down.
+   3. Never reset the database.
+   4. Fix forward. Find the cause on a clone, and fix it in a new commit.
+   5. The user re-runs `migrate deploy`. Marking the failed migration as resolved is the user's deploy decision.
+   6. A backup restore is only the user's disaster recovery (rule 6).
+3. **After `migrate deploy`, before the script:** do not start the `main` build as a rollback. Fix the cause and run the next steps. If the user chooses to return to `main` anyway, the user re-adds the removed role keys and client scopes by hand first. That is a user decision with its own risk. This runbook does not give the steps.
+4. **A failed script:** the script writes nothing (BR13). Read the blocker list or the control total mismatch. Fix the cause (mapping file or source data). Run the dry run and then `--apply` again.
+5. **After the script and step 6 of §4:** new item rows exist. A return to `main` would hide them. Fix forward with a new commit.
+6. **Disaster recovery:** a backup restore is the user's decision for a lost or damaged database. It returns the database to the state of step 2 of §4 and loses every write after it. It is never a routine step.
 
 Production is never reset, and no step of this runbook deletes a table.
 

@@ -81,7 +81,7 @@ Rollout notes for the user (ASSUMPTION A4); the design does not choose the mecha
 7. The Rollout notes of the earlier slices apply too (brief → Rollout notes): S8, S7e/f/g, S3b-2, S4, S9, S10, S11. [runbook.md](runbook.md) §7 holds them all.
 
 Rollback (S12c-1 T6b result): release 1 is forward-fix only. Production is never reset. The script commits fully or
-writes nothing. Three data migrations are `main-incompatible` (role keys, integration scopes), so no return to the
+writes nothing. Three groups of data migrations (seven migrations) are `main-incompatible` (role keys, integration scopes), so no return to the
 `main` build is offered after `migrate deploy`. A backup restore is the user's disaster-recovery step, never a routine
 rollback. After step 5, new item rows exist and a return to `main` would hide them. The full steps and the reasons are in
 [runbook.md §8](runbook.md#8-rollback) and [gap-analysis.md §4](gap-analysis.md#4-migration-compatibility-t6b).

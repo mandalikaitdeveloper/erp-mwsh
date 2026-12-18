@@ -105,10 +105,13 @@ Legacy condition documents need no check: enum `ConditionDocumentStatus` holds o
 | A negative balance in the cutover month | `Saldo negatif: <SKU> <location> <condition>` |
 
 Blockers found by the development rehearsal (S12a T10; README BR3 via Q18). The dry run lists each; the mapping file
-resolves only the supplier lead time (`LEAD_TIME`); the user fixes the others in the old system:
+resolves the supplier lead time (`LEAD_TIME`) and an invalid SKU (`SKU`); the user fixes the others in the old system:
 
 | Blocker | Rule it protects |
 |---|---|
+| `SKU_INVALID` | A SKU must pass `ItemSkuSchema`. A `SKU` mapping row resolves it |
+| `SUPPLIER_DUPLICATE` | An item holds one row per supplier. The user fixes it in the old system |
+| `STOCK_LOCATION_UNKNOWN` | A stock row must name a known location. The user fixes it in the old system |
 | `SUPPLIER_LEAD_TIME_INVALID` | CHECK `item_suppliers_lead_time_check` (NULL or at least 1; dev: 4 rows with 0) |
 | `ISSUANCE_QTY_FRACTIONAL` | FG issuance quantities are whole numbers |
 | `RECIPE_QTY_INVALID` | CHECK `production_recipe_lines_quantity_check` |
