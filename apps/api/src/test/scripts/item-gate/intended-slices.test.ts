@@ -201,6 +201,36 @@ describe("X1: whole-unit floor of recipe lines (rm-items ID6)", () => {
     });
 });
 
+describe("X1 with the FG size: a use_size_calc line (rm-items ID6, rung 6 of the gate)", () => {
+    // The same numbers as the X1 group above: quantity 0.004 x size 100 = 0.4 and 0.001 x 100 = 0.1 per unit. Side A multiplies by the size before
+    // the whole-unit floor of the line (recipe-bom.utils.ts); side B keeps the exact product.
+    const sized = (sku: string, size: number | null): DataRow => ({ ...FG_ACTIVE(sku), size });
+    const dataFor = (size: number | null = 100) => ({
+        master: [sized("FG-1", size), sized("FG-2", size)],
+        recipe_lines: [LINE("FG-1", "FO-1", "0.004", { use_size_calc: true }), LINE("FG-2", "FO-1", "0.001", { use_size_calc: true })],
+    });
+    const finals = { "FG-1": [14088, 14088, 14087, 14087], "FG-2": [0, 2, 13, 10] };
+    const forecast = () => (Object.entries(finals) as [string, number[]][]).map(([sku, final]) => fgRow({ sku, gross: final, final }));
+    const a = (data = dataFor(), extra: Partial<RmInput> = {}) => makeExport("A", { data, fg: forecast(), rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [5635, 5635, 5635, 5635], total: 22540, recommendation: 26440, safety: 4000, stock: 100, ...extra })] });
+    const b = (data = dataFor(), extra: Partial<RmInput> = {}) => makeExport("B", { data: twin(data), fg: forecast(), rm: [rmRow({ sku: "FO-1", need: [5635.2, 5635.4, 5636.1, 5635.8], total: 22542.5, recommendation: 26442.9, safety: 4000.4, stock: 100, ...extra })] });
+
+    test("removes a size line that is the floor on side A and the exact product on side B, per month, in total over 4 months, and in the recommendation", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+
+    test("keeps a wrong same-field value inside the old bound (month, total, recommendation)", async () => {
+        expect(view(await remaining(a(), b(dataFor(), { need: [5635.9, 5635.4, 5636.1, 5635.8] })))).toEqual(["bom_need|FO-1|2026-12|effective_need|5635->5635.9"]);
+        expect(view(await remaining(a(), b(dataFor(), { total: 22543 })))).toEqual(["bom_need|FO-1|-|total_need|22540->22543", "rm_recommendation|FO-1|-|recommendation_quantity|26440->26442.9"]);
+        expect(view(await remaining(a(), b(dataFor(), { recommendation: 26443 })))).toEqual(["rm_recommendation|FO-1|-|recommendation_quantity|26440->26443"]);
+    });
+
+    test("keeps the GAPs when the size of a line FG is missing or the side A value ignores the size", async () => {
+        expect(await remaining(a(dataFor(null)), b(dataFor(null)))).toHaveLength(6);
+        const ignored = await remaining(a(dataFor(), { need: [5634, 5635, 5635, 5635], total: 22539, recommendation: 26439 }), b());
+        expect(view(ignored)).toContain("bom_need|FO-1|2026-12|effective_need|5634->5635.2");
+    });
+});
+
 describe("X3: own gross forecast of a paired FG item (rm-items ID5)", () => {
     const fgA = fgRow({ sku: "GS-1", gross: [156, 166, 213, 165], final: [99, 166, 213, 165] });
     const a = (need = [99, 166, 213, 165], total = 643) => makeExport("A", { paired: ["GS-1"], fg: [fgA], rm: [rmRow({ sku: "GS-1", src: "id-GS-1", need, total, recommendation: 0 })] });

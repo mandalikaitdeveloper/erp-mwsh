@@ -45,7 +45,10 @@ export type RelationFacts = {
     rmA: ReadonlyMap<string, RmFacts>;
     rmB: ReadonlyMap<string, RmFacts>;
     /** Side B recipe lines per component SKU: recipe item SKU and quantity. */
-    linesB: ReadonlyMap<string, readonly { recipe: string; quantity: number }[]>;
+    linesB: ReadonlyMap<string, readonly { recipe: string; quantity: number; useSize: boolean }[]>;
+    /** FG size per FG SKU from the exported master of each side (null when the row has none). A `use_size_calc` line multiplies by it. */
+    sizeA: ReadonlyMap<string, number | null>;
+    sizeB: ReadonlyMap<string, number | null>;
     /** Side B issuance per SKU and period (all channels). */
     issuanceB: ReadonlyMap<string, ReadonlyMap<string, number>>;
     /** Side A anchor group members per member SKU (T8g). Empty for an export made before T8g. */
@@ -108,8 +111,12 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
         if (fg === component || !activeFg.has(fg)) continue;
         pushTo(linesA, component, { fg, quantity: Number(row.quantity), useSize: row.use_size_calc === true });
     }
-    const linesB = new Map<string, { recipe: string; quantity: number }[]>();
-    for (const row of b.data.recipe_lines) pushTo(linesB, text(row, "component_sku"), { recipe: text(row, "sku"), quantity: Number(row.quantity) });
+    const linesB = new Map<string, { recipe: string; quantity: number; useSize: boolean }[]>();
+    for (const row of b.data.recipe_lines) pushTo(linesB, text(row, "component_sku"), { recipe: text(row, "sku"), quantity: Number(row.quantity), useSize: row.use_size_calc === true });
+    const sizes = (rows: readonly DataRow[], rename: (row: DataRow) => string): Map<string, number | null> =>
+        new Map(rows.filter((row) => row.type === "FG").map((row) => [rename(row), row.size === null || row.size === undefined ? null : Number(row.size)]));
+    const sizeA = sizes(a.data.master, (row) => renameRow(row));
+    const sizeB = sizes(b.data.master, (row) => text(row, "sku"));
     const issuanceB = new Map<string, Map<string, number>>();
     for (const row of b.data.issuance) {
         const months = issuanceB.get(text(row, "sku")) ?? new Map<string, number>();
@@ -131,7 +138,7 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
         pairedFg: pairedFgSkus,
         fgA: fgFacts([...a.results.fg, ...(a.results.fg_others ?? [])], renameFg),
         fgB: fgFacts([...b.results.fg, ...(b.results.fg_others ?? [])], (sku) => sku),
-        stockA, linesA, linesB, issuanceB, anchorMembers, openPoSkus,
+        stockA, linesA, linesB, sizeA, sizeB, issuanceB, anchorMembers, openPoSkus,
         rmA: rmFacts(a.results.rm, (row) => renameSku(skuMapping, row.sku, "RM", row.src_id)),
         rmB: rmFacts(b.results.rm, (row) => row.sku),
     };
@@ -154,35 +161,42 @@ function slotOf(gap: Gap): Slot | null {
 
 /**
  * X1 need per month from the exported FG forecasts: side A floors each recipe line to whole units (floor(round(final A) x quantity)) and sums
- * the lines; side B keeps the decimals (round(final B) x quantity). Null when a line has no forecast, a line uses the size calculation, or a final is null.
+ * the lines; side B keeps the decimals (round(final B) x quantity). A `use_size_calc` line multiplies by the size of its FG first (side A: before the
+ * floor, recipe-bom.utils.ts convertBomAmount; side B: exact, itemBomProduct). Null when a line has no forecast, a final is null, or a size line has no size.
  */
 function wholeUnitNeeds(sku: string, facts: RelationFacts): { periods: string[]; a: number[]; b: number[] } | null {
     const linesA = facts.linesA.get(sku);
     const linesB = facts.linesB.get(sku);
-    if (linesA === undefined || linesA.length === 0 || linesB === undefined || linesA.some((line) => line.useSize)) return null;
+    if (linesA === undefined || linesA.length === 0 || linesB === undefined) return null;
+    const factor = (useSize: boolean, size: number | null | undefined): number | null => {
+        if (!useSize) return 1;
+        return size === null || size === undefined || !Number.isFinite(size) || size <= 0 ? null : size;
+    };
     const periods = [...(facts.fgA.get(linesA[0]!.fg)?.keys() ?? [])];
     if (periods.length === 0) return null;
     const a = periods.map(() => 0);
     const b = periods.map(() => 0);
     for (const line of linesA) {
         const monthsA = facts.fgA.get(line.fg);
-        if (monthsA === undefined) return null;
+        const multiplier = factor(line.useSize, facts.sizeA.get(line.fg));
+        if (monthsA === undefined || multiplier === null) return null;
         for (const [index, period] of periods.entries()) {
             const final = monthsA.get(period)?.final;
             if (final === null || final === undefined) return null;
-            a[index]! += Math.floor(Math.round(final) * line.quantity + 1e-9);
+            a[index]! += Math.floor(Math.round(final) * line.quantity * multiplier + 1e-9);
         }
     }
     for (const line of linesB) {
         const monthsB = facts.fgB.get(line.recipe);
-        if (monthsB === undefined) return null;
+        const multiplier = factor(line.useSize, facts.sizeB.get(line.recipe));
+        if (monthsB === undefined || multiplier === null) return null;
         for (const [index, period] of periods.entries()) {
             const final = monthsB.get(period)?.final;
             const finalA = facts.fgA.get(line.recipe)?.get(period)?.final;
             if (final === null || final === undefined || finalA === null || finalA === undefined) return null;
             // A forecast that differs between the sides is not the unflooring of the lines: the other relations (X2, X4) or a GAP own it.
             if (Math.round(finalA) !== Math.round(final)) return null;
-            b[index]! += Math.round(final) * line.quantity;
+            b[index]! += Math.round(final) * line.quantity * multiplier;
         }
     }
     return { periods, a, b };
