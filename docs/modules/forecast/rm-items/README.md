@@ -126,12 +126,12 @@ gets the change only at the final release, after the release gate comparison.
 
 | # | Old (`main`, RM) | New (`staging`, items) | Source |
 |---|---|---|---|
-| ID1 | Anchor group: KA need = sheets × stock per sheet; member rounding to whole sheets (BR19); group settings | Anchor group removed. KA need = KT need × the KT recipe line, converted by the KA unit conversion. No pack or yield rounding | User, 2026-12-01, 2026-12-07 |
+| ID1 | Anchor group: KA need = sheets × stock per sheet; member rounding to whole sheets (BR19); group settings | Anchor group removed. KA need = KT need × the KT recipe line, converted by the KA unit conversion. No pack or yield rounding In RM Issuance mode a KA need is 0 when its KT items have no issuance; `main` forced the anchor members to the FG BOM (S12c-1 T7, user 2026-12-18). | User, 2026-12-01, 2026-12-07 |
 | ID2 | TESTER = members of a valid anchor group | TESTER = FG items with SKU prefix `KT` and "Rencanakan Pembelian", and RM items with SKU prefix `KA-` | User, 2026-12-07, 2026-12-09 |
 | ID3 | Tester safety = group `safety_percentage` | A KT item uses its standard FG item safety | User, 2026-12-07 |
 | ID4 | Stock = GOOD month row outside QC; "Di QC" (GOOD + HOLD in QC) covers the need; "Belum SO bulan ini" mark | Stock = one live GOOD total over every live Warehouse, QC included; no "Di QC" column; HOLD does not count; no "Belum SO" mark | User, 2026-12-09 |
 | ID5 | A paired RM is planned; PS1 counts the paired FG stock (`count_fg_stock_in_rm_planning`) | No paired RM. An FG item with "Rencanakan Pembelian" is planned itself and counts its own stock | User, 2026-12-07 (D14) |
-| ID6 | Recipe lines without a unit (hidden decimals such as 0.003910 KG) | Item recipe lines with a unit, converted by the item unit conversion | F1, user 2026-12-07 |
+| ID6 | Recipe lines without a unit (hidden decimals such as 0.003910 KG) | Item recipe lines with a unit, converted by the item unit conversion On a migrated recipe line (S12a) the quantity keeps its decimals; `main` floors each line to whole units, so the BOM need differs by less than one unit per line (S12c-1 T7, user 2026-12-18). | F1, user 2026-12-07 |
 | ID7 | Eligible FG in the BOM: ACTIVE and FAVOURITE | ACTIVE FG items (inherits S8 ID2) | S8 |
 | ID8 | Several preferred suppliers keep an RM in "All" only | An item has at most one preferred supplier, so the case does not exist | `schema.prisma:4296` |
 
@@ -174,7 +174,7 @@ items until S4; Prodev supply = 0 until S9. The S3b-1 stop of RM_ENGINE mode (40
 | BR23 | S3b-2: the usage of an RM item in month M = its item issuance of every channel + the FG item issuance of every channel × the item recipe (issuance-mode BR8 on items) | Issuance-mode BR8 | service | implemented (S3b-2) |
 | BR24 | S3b-2: the usage of an FG item with "Rencanakan Pembelian" = its own item issuance of every channel + its usage as a component (BR23) | User, 2026-12-09 (D8 engine) | service | implemented (S3b-2) |
 | BR25 | Each planned item has at most one forecast parameter row (z value, total need horizon, safety %). The horizon edit writes it (S3b-1); the safety % edit writes it (S3b-2). The run reads the z value of the row or the default; no endpoint edits the z value (as on `main`) | ADR 0029; `schema.prisma:2655` | service, DB | implemented (S3b-2) |
-| BR26 | S3b-2: an Others item is forecast by hand only (issuance-mode BR15). The buffer applies as today (buffer apply BA1–BA9) | Existing rules | service | implemented (S3b-2) |
+| BR26 | S3b-2: an Others item is forecast by hand only (issuance-mode BR15). The buffer applies as today (buffer apply BA1–BA9). Changed by S12c-1 (user 2026-12-18, T7 Y2): the RM run still plans an FG item with "Rencanakan Pembelian" when the item is Others; its FG Forecast stays by hand | Existing rules | service | implemented (S3b-2) |
 | BR27 | S3b-2: a FINALIZED item forecast row never changes on a run (as today) | Existing rule | service | implemented (S3b-2) |
 
 ## Acceptance criteria

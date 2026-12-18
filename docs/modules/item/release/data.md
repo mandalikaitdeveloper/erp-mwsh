@@ -174,6 +174,7 @@ The legacy tables themselves stay (section 5). `@erp/shared` and the readers dro
 | ID3 | Category of a merged name | Two categories with the same name | One item category | User Q8 |
 | ID4 | FG status FAVOURITE | FAVOURITE | ACTIVE | User Q11 |
 | ID5 | SKUs from the mapping file | Old code or barcode | The mapping file SKU | User Q4 |
+| ID7 | FG Forecast of a paired FG | Allocates the gross forecast against the FG stock only | Allocates against the FG item stock, which holds the paired RM stock too (D4); for example GS15-P final 156 on `main`, 0 on items with 3,320 in stock | User 2026-12-18 (S12c-1 T7, X2) |
 | ID6 | Recipe of a paired FG | Holds its paired RM × 1 | The self line is dropped; the BOM of a paired FG no longer asks for the paired RM; the FG item is planned through "Rencanakan Pembelian" | User Q19, Q17 |
 
 The gate tool also reads the intended differences of every earlier slice from its module docs (BR20).
