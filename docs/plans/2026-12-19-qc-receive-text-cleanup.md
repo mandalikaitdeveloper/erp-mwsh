@@ -45,9 +45,10 @@ Modules: [qc/arrival-document](../modules/qc/arrival-document/README.md), [qc/fi
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T1 | claude:opus-5.5 | 98f78c6ca → this commit | `bunx vitest run --config vitest.ui.config.ts --maxWorkers=2 src/test/qc/incoming/` | RED 1 fail (AC5), then GREEN 0 | 26 files, 544 tests pass; `typecheck` deferred by the user on 2026-12-19, not run |
+| docs | T2 | claude:opus-5.5 | 6e8a82722 → this commit | `grep -rn -e "Diisi gudang" -e "Batch supplier (opsional)" docs/modules/qc apps/web/src` | 0 | one hit: the AC5 test that asserts the hint is absent |
 
 ## Record
 
 QA report: n/a — Fast UI text change; the user checks it by hand on the local deploy of PR #995.
 
-Lessons: PENDING
+Lessons: none — no mistake or correction in this change. Open: `frontend-verify` (typecheck deferred by the user)

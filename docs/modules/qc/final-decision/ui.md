@@ -54,7 +54,7 @@ Isi box sesuai Packing List @muted
 Jumlah Box 10 | Isi per Box 200 | = 2.000 Pcs
 Jumlah Box 11 | Isi per Box 100 | = 1.100 Pcs
 Tambah Isi Lain
-Batch supplier (opsional) | Tambah batch
+Batch supplier | Tambah batch
 21 box · Jumlah diterima 3.100 Pcs dari 3.100 Pcs @card
 ```
 

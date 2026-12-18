@@ -178,8 +178,7 @@ modes.
 - `Tandai Tiba`: the save button shows busy while the upload runs (unchanged). A failed save
   keeps the chosen files and their `Jenis`.
 - `Terima Fisik`: when the incoming has a stored SJ file, the file field is optional and says so.
-- QC Incoming detail before the receive: the SJ field shows "-" and a hint "Diisi gudang saat
-  Terima Fisik".
+- QC Incoming detail before the receive: the SJ field shows "- · -" and no hint (user, 2026-12-19).
 - Forecast screens: no new state.
 
 ## Part B — destination warehouse and the PO Tracking object page
