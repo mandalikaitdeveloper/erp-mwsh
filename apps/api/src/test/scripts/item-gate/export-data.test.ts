@@ -368,6 +368,56 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         expect(b.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([{ sku: `${PREFIX}KTO`, quantity: "40" }]);
     });
 
+    test("security finding 4: an item or RM in Trash with an open PO line adds nothing to the outstanding open PO of either side", async () => {
+        const unitId = await fixtureUnit();
+        const fgCategory = await createFgCategory("GATE Cat FG trash");
+        const rmCategory = await createRmCategory("GATE Cat RM trash");
+        const supplierId = await createSupplier(`${PREFIX}S2`);
+        const fg = await createFg({ code: `${PREFIX}KTD`, category_id: fgCategory, unit_id: unitId });
+        const member = await createRm({ barcode: `${PREFIX}KTD`, paired_fg_id: fg.id, category_id: rmCategory, unit_id: unitId });
+        const anchor = await createRm({ barcode: `${PREFIX}KAD`, category_id: rmCategory, unit_id: unitId });
+        await prisma.rmAnchorGroup.create({
+            data: {
+                name: `${PREFIX}GROUP-D`, anchor_unit_label: "lembar", units_per_pack: 100, stock_per_anchor_unit: "0.25",
+                items: { create: [{ rm_id: anchor.id, role: "ANCHOR" }, { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: "100" }] },
+            },
+        });
+        const itemCategory = await prisma.itemCategory.create({ data: { slug: `${PREFIX}ic-trash`, name: "GATE Cat trash" } });
+        made.categories.push(itemCategory.id);
+        const size = await prisma.finishGoodSize.create({ data: { size: 910_003 } });
+        made.sizes.push(size.id);
+        const trashed = await prisma.item.create({
+            data: {
+                type: "FG", category_id: itemCategory.id, unit_id: unitId, size_id: size.id, gender: "UNISEX", status: "ACTIVE",
+                sku: `${PREFIX}KTD`, name: "trashed", plan_purchase: true, deleted_at: new Date(),
+            },
+        });
+        made.items.push(trashed.id);
+        await prisma.rawMaterial.update({ where: { id: member.id }, data: { deleted_at: new Date() } });
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PREFIX}pod1`, po_number: `${PREFIX}POD1`, supplier_id: supplierId, source: "MANUAL", status: "ORDERED", currency: "IDR", exchange_rate: 1,
+                po_date: new Date("2026-12-01"), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+                created_by: "gate-test", updated_by: "gate-test",
+            },
+        });
+        made.pos.push(po.id);
+        await prisma.purchaseOrderItem.createMany({
+            data: [
+                { slug: `${PREFIX}ld1`, po_id: po.id, rm_id: member.id, rm_name_snapshot: "snap", ordered_qty: 40, unit_price: 10 },
+                {
+                    slug: `${PREFIX}ld2`, po_id: po.id, item_id: trashed.id, item_type: "FG", unit_id: unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+                    rm_name_snapshot: "snap", ordered_qty: 40, unit_price: 10,
+                },
+            ],
+        });
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(a.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([]);
+        expect(b.open_po_outstanding.filter((row) => row.sku.startsWith(PREFIX))).toEqual([]);
+    });
+
     test("q2-F1: readRmIdsBySlug maps a slug to the RM id in a READ ONLY transaction; an unknown slug has no entry", async () => {
         const { rm } = await buildFixture();
         const row = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } });

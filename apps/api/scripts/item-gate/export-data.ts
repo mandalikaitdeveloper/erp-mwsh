@@ -219,14 +219,14 @@ async function readOpenPoOutstanding(db: Prisma.TransactionClient, side: GateSid
             FROM rm_anchor_group_items mi
             JOIN raw_materials mrm ON mrm.id = mi.rm_id
             LEFT JOIN finish_goods mfg ON mfg.id = mrm.paired_fg_id
-            WHERE mi.role::text = 'MEMBER' AND mi.yield_per_anchor_unit IS NOT NULL`;
+            WHERE mi.role::text = 'MEMBER' AND mi.yield_per_anchor_unit IS NOT NULL AND mrm.deleted_at IS NULL`;
         const outstanding = await fetchOpenPoQuantityMap(db, members.map((member) => member.id));
         for (const member of members) {
             const quantity = outstanding.get(member.id) ?? 0;
             if (quantity > 0) rows.push({ sku: member.sku, quantity: String(quantity) });
         }
     } else {
-        const items = await db.$queryRaw<{ id: string; sku: string }[]>`SELECT id::text AS id, sku FROM items WHERE plan_purchase`;
+        const items = await db.$queryRaw<{ id: string; sku: string }[]>`SELECT id::text AS id, sku FROM items WHERE plan_purchase AND deleted_at IS NULL`;
         const outstanding = await fetchItemOpenPoQuantityMap(db, items.map((item) => item.id));
         for (const item of items) {
             const quantity = outstanding.get(item.id) ?? 0;

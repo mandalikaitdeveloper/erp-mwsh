@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { unitOptionsFor } from "@erp/shared/lib/unit-ratio";
 import prisma from "../../../config/prisma.js";
+import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { runApply } from "../../../../scripts/item-migration/apply.js";
+import { planAnchorConversions } from "../../../../scripts/item-migration/anchor-conversion.js";
+import type { IdentityMap } from "../../../../scripts/item-migration/identity-map.js";
 import { findMismatches } from "../../../../scripts/item-migration/control-totals.js";
 import { runDryRun } from "../../../../scripts/item-migration/index.js";
 import { itemBomProduct } from "../../../lib/planning/recipe-bom.utils.js";
@@ -236,6 +239,95 @@ describe("runApply: KA unit conversion from the frozen anchor group (Q27)", () =
         expect(result.exitCode).toBe(1);
         expect(result.lines.join("\n")).toContain(GROUP);
         expect(await stageOneTwoCounts()).toEqual(NOTHING_WRITTEN);
+    });
+});
+
+describe("runApply: readable refusals before any write (security review findings 1 to 3)", () => {
+    test("finding 1: two piece sizes of one group that give the same unit slug (1.5 and 15) refuse the run with a readable line", async () => {
+        await seedAnchorGroup([{ code: "KTS-A", yield: 1.5 }, { code: "KTS-B", yield: 15 }]);
+
+        const result = await runApply(prisma, { mapping: null });
+
+        expect(result.exitCode).toBe(1);
+        const text = result.lines.join("\n");
+        expect(text).toContain(GROUP);
+        expect(text).toContain("slug");
+        expect(await stageOneTwoCounts()).toEqual(NOTHING_WRITTEN);
+    });
+
+    test("finding 1: a piece unit slug that exists with another name refuses the run", async () => {
+        const { memberRows } = await seedAnchorGroup([{ code: "KTS-C", yield: 144 }]);
+        const base = await prisma.unit.findUniqueOrThrow({ where: { id: memberRows[0]!.fg.unit_id! } });
+        await prisma.unit.create({ data: { slug: normalizeSlug(`${base.name} 144 per ${LABEL}`), name: "IMIG Other Meaning" } });
+
+        const result = await runApply(prisma, { mapping: null });
+
+        expect(result.exitCode).toBe(1);
+        expect(result.lines.join("\n")).toContain(GROUP);
+        expect(result.lines.join("\n")).toContain("IMIG Other Meaning");
+        expect(await stageOneTwoCounts()).toEqual(NOTHING_WRITTEN);
+    });
+
+    test("finding 1: a sheet unit slug that exists with another name refuses the run", async () => {
+        await seedAnchorGroup([{ code: "KTS-D", yield: 144 }]);
+        await prisma.unit.create({ data: { slug: normalizeSlug(LABEL), name: "IMIG Other Sheet" } });
+
+        const result = await runApply(prisma, { mapping: null });
+
+        expect(result.exitCode).toBe(1);
+        expect(result.lines.join("\n")).toContain("IMIG Other Sheet");
+        expect(await stageOneTwoCounts()).toEqual(NOTHING_WRITTEN);
+    });
+
+    // The frozen table has a CHECK (0 < yield <= 1,000,000), so a bad yield cannot be seeded. The plan is tested with a fake
+    // read of one group, to prove that it refuses on its own and the database is not the only guard.
+    const planWithYield = (pieceYield: string) => {
+        const db = {
+            rmAnchorGroup: { findMany: async () => [{
+                id: 1, name: GROUP, anchor_unit_label: LABEL, stock_per_anchor_unit: new Prisma.Decimal("0.25"),
+                items: [
+                    { role: "ANCHOR", yield_per_anchor_unit: null, rm: { id: "ka", unit_id: 1 } },
+                    { role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(pieceYield), rm: { id: "m1", unit_id: 1 } },
+                ],
+            }] },
+            unit: { findMany: async () => [{ id: 1, name: "KG", slug: "kg" }] },
+            unitConversion: { findMany: async () => [] },
+        } as unknown as Parameters<typeof planAnchorConversions>[0];
+        const identity = { itemOfFg: () => { throw new Error("unused"); }, itemOfRm: (rmId: string) => ({ ref: `RM:${rmId}` }) } as unknown as IdentityMap;
+        return planAnchorConversions(db, identity);
+    };
+
+    test("finding 2: the plan refuses a piece yield of 0 and a yield above the level limit with a readable line", async () => {
+        for (const bad of ["0", "-1", "2000000000"]) {
+            const plan = await planWithYield(bad);
+
+            expect(plan.conversions).toEqual([]);
+            expect(plan.problems.join("\n")).toContain("hasil potongan");
+        }
+    });
+
+    test("finding 2: the plan accepts a normal piece yield", async () => {
+        const plan = await planWithYield("144");
+
+        expect(plan.problems).toEqual([]);
+        expect(plan.conversions).toHaveLength(1);
+    });
+
+    // Stage 1 (`assertRequiredFields`) already refuses an RM without a unit in a full run, so the plan is tested on its own:
+    // it must not skip the member silently.
+    test("finding 3: the plan lists a member with a yield and no unit as a problem and plans no conversion for the group", async () => {
+        await seedAnchorGroup([{ code: "KTN-A", yield: 144 }]);
+        const noUnit = await seedRm("KTN-NOUNIT", { unit_id: null });
+        const group = await prisma.rmAnchorGroup.findFirstOrThrow({ where: { name: GROUP } });
+        await prisma.rmAnchorGroupItem.create({ data: { group_id: group.id, rm_id: noUnit.id, role: "MEMBER", yield_per_anchor_unit: 100 } });
+        const identity = { itemOfFg: () => { throw new Error("unused"); }, itemOfRm: (rmId: string) => ({ ref: `RM:${rmId}` }) } as unknown as IdentityMap;
+
+        const plan = await planAnchorConversions(prisma, identity);
+
+        expect(plan.conversions).toEqual([]);
+        expect(plan.problems.join("\n")).toContain(GROUP);
+        expect(plan.problems.join("\n")).toContain(noUnit.id);
+        expect(plan.problems.join("\n")).toContain("tanpa unit");
     });
 });
 

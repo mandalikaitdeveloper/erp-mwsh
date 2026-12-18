@@ -44,6 +44,8 @@ export type ResultOptions = {
     /** Wait between two polls, in milliseconds. */
     pollMs?: number;
     maxPolls?: number;
+    /** Page cap of each list read (default 1000 pages, 200,000 rows at the default take). */
+    maxPages?: number;
     sleep?: (ms: number) => Promise<void>;
 };
 
@@ -79,6 +81,7 @@ function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stoc
 const DEFAULT_TAKE = 200;
 const DEFAULT_POLL_MS = 2_000;
 const DEFAULT_MAX_POLLS = 900;
+const DEFAULT_MAX_PAGES = 1_000;
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -106,13 +109,15 @@ function toFgResult(row: RawFgRow): FgResultRow {
     };
 }
 
-async function readAllPages<T>(client: GateApiClient, path: string, query: Record<string, string | number>, take: number): Promise<T[]> {
+/** Reads every page of a list. The page cap stops a wrong API answer with an endless `total` (as `maxPolls` does for a run). */
+async function readAllPages<T>(client: GateApiClient, path: string, query: Record<string, string | number>, take: number, maxPages: number): Promise<T[]> {
     const rows: T[] = [];
-    for (let page = 1; ; page += 1) {
+    for (let page = 1; page <= maxPages; page += 1) {
         const result = await client.get<Page<T>>(path, { ...query, page, take });
         rows.push(...result.items);
         if (result.items.length === 0 || rows.length >= result.total) return rows;
     }
+    throw new Error(`Daftar ${path} tidak selesai setelah ${maxPages} halaman`);
 }
 
 const bySku = <T extends { sku: string }>(rows: T[]): T[] => rows.sort((left, right) => (left.sku < right.sku ? -1 : left.sku > right.sku ? 1 : 0));
@@ -145,9 +150,10 @@ export async function exportResults(client: GateApiClient, options: ResultOption
         rmRun = "skipped_fg_forecast_mode";
     }
 
-    const fgRows = await readAllPages<RawFgRow>(client, "/forecast", period, take);
-    const othersRows = await readAllPages<RawFgRow>(client, "/forecast", { ...period, is_others: "true" }, take);
-    const rmRows = await readAllPages<RawRmRow>(client, "/forecast/rm", period, take);
+    const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
+    const fgRows = await readAllPages<RawFgRow>(client, "/forecast", period, take, maxPages);
+    const othersRows = await readAllPages<RawFgRow>(client, "/forecast", { ...period, is_others: "true" }, take, maxPages);
+    const rmRows = await readAllPages<RawRmRow>(client, "/forecast/rm", period, take, maxPages);
 
     return {
         fg_run: "completed", rm_run: rmRun,

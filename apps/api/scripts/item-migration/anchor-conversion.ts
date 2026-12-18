@@ -45,6 +45,14 @@ const trimmedDecimal = (value: Prisma.Decimal): string => value.toFixed();
 /** `lower(btrim(name))`, the key of the unique index of `unit_conversions`. */
 const nameKey = (name: string): string => name.trim().toLowerCase();
 
+/** The stage reuses a unit that has the wanted slug (`skipDuplicates`). It must have the same name, or it is another meaning. */
+function checkExistingUnit(slug: string, name: string, existing: ReadonlyMap<string, string>, label: string, problems: string[]): void {
+    const existingName = existing.get(slug);
+    if (slug && existingName !== undefined && nameKey(existingName) !== nameKey(name)) {
+        problems.push(`  - ${label}: unit "${name}" memakai slug "${slug}" yang sudah dipakai unit "${existingName}"`);
+    }
+}
+
 export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): Promise<AnchorPlan> {
     const groups = await db.rmAnchorGroup.findMany({
         orderBy: { id: "asc" },
@@ -59,6 +67,8 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
     for (const group of groups) for (const row of group.items) if (row.rm.unit_id !== null) unitIds.add(row.rm.unit_id);
     const units = await db.unit.findMany({ where: { id: { in: [...unitIds] } }, select: { id: true, name: true } });
     const unitName = new Map(units.map((unit) => [unit.id, unit.name] as const));
+    // The units table is a small master table. The write stage reuses a unit by slug, so a slug that exists with another name is a clash.
+    const existingUnitName = new Map((await db.unit.findMany({ select: { slug: true, name: true } })).map((unit) => [unit.slug, unit.name] as const));
     const takenNames = new Set((await db.unitConversion.findMany({ select: { name: true } })).map((row) => nameKey(row.name)));
 
     const conversions: PlannedAnchorConversion[] = [];
@@ -83,20 +93,38 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
             problems.push(`  - ${label}: stok per ${sheetName} ${trimmedDecimal(group.stock_per_anchor_unit)} di luar batas level konversi`);
         }
 
+        checkExistingUnit(sheetSlug, sheetName, existingUnitName, label, problems);
+
         const pieces: PlannedPieceUnit[] = [];
         const members: PlannedAnchorConversion["members"] = [];
         const seen = new Set<string>();
+        const nameBySlug = new Map<string, string>();
         for (const row of group.items) {
-            if (row.role !== "MEMBER" || row.yield_per_anchor_unit === null || row.rm.unit_id === null) continue;
+            if (row.role !== "MEMBER" || row.yield_per_anchor_unit === null) continue;
+            const member = identity.itemOfRm(row.rm.id);
+            if (row.rm.unit_id === null) {
+                // A member with a yield and no unit must not be skipped: its recipe line would keep a wrong legacy quantity.
+                problems.push(`  - ${label}: anggota ${member.sku ?? member.source_code ?? member.ref} punya hasil potongan tapi tanpa unit`);
+                continue;
+            }
             const baseName = unitName.get(row.rm.unit_id) ?? "";
             const pieceYield = trimmedDecimal(row.yield_per_anchor_unit);
             const name = `${baseName} ${pieceYield} per ${sheetName}`;
+            const slug = normalizeSlug(name);
             const key = `${row.rm.unit_id}:${pieceYield}`;
-            members.push({ ref: identity.itemOfRm(row.rm.id).ref, piece_slug: normalizeSlug(name) });
+            members.push({ ref: member.ref, piece_slug: slug });
             if (seen.has(key)) continue;
             seen.add(key);
+            if (row.yield_per_anchor_unit.lte(0) || row.yield_per_anchor_unit.gt(LEVEL_QUANTITY_MAX) || row.yield_per_anchor_unit.decimalPlaces() > LEVEL_DECIMALS) {
+                problems.push(`  - ${label}: hasil potongan ${pieceYield} di luar batas level konversi (lebih dari 0, paling banyak ${LEVEL_QUANTITY_MAX.toFixed()}, ${LEVEL_DECIMALS} desimal)`);
+            }
             if (name.length > UNIT_NAME_MAX) problems.push(`  - ${label}: nama unit "${name}" lebih dari ${UNIT_NAME_MAX} karakter`);
-            pieces.push({ slug: normalizeSlug(name), name, yield: pieceYield });
+            // Two names can give one slug (for example "1.5" and "15"): both would be one child unit of one conversion.
+            const slugOwner = nameBySlug.get(slug);
+            if (slugOwner !== undefined) problems.push(`  - ${label}: unit "${name}" dan "${slugOwner}" memberi slug yang sama "${slug}"`);
+            else nameBySlug.set(slug, name);
+            checkExistingUnit(slug, name, existingUnitName, label, problems);
+            pieces.push({ slug, name, yield: pieceYield });
         }
         if (2 + pieces.length > CONVERSION_UNITS_MAX) {
             problems.push(`  - ${label}: ${2 + pieces.length} unit, batas satu konversi ${CONVERSION_UNITS_MAX} (unit KA, ${sheetName}, ${pieces.length} ukuran potongan)`);
