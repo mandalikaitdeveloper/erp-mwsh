@@ -1,1 +1,0 @@
-export * from "@erp/shared/inventory/rm/stock/stock.schema";

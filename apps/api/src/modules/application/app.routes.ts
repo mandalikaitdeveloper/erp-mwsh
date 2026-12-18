@@ -4,7 +4,6 @@ import masterRoute from "./master/master.route.js";
 import meRoute from "./me/me.route.js";
 import userRoute from "./user/user.route.js";
 import activityLogRoute from "./activity-log/activity-log.route.js";
-import inventoryRoute from "./inventory/inventory.route.js";
 import supplierRoute from "./suppliers/supplier.route.js";
 import warehouseRoute from "./warehouse/warehouse.route.js";
 import outletRoute from "./outlet/outlet.route.js";
@@ -27,7 +26,6 @@ const appRoutes = new Hono()
     .route("/me", meRoute)
     .route("/users", userRoute)
     .route("/activity-logs", activityLogRoute)
-    .route("/inventory", inventoryRoute)
     .route("/suppliers", supplierRoute)
     .route("/warehouse", warehouseRoute)
     .route("/outlet", outletRoute)
