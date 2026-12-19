@@ -58,6 +58,7 @@ The menu "Dokumen" of a lot (lot-inspection D14) holds these items. An item show
 |---|---|---|---|---|
 | Laporan Kualitas | status RELEASE | report print; data: `GET /api/app/qc/incoming/:slug` | same | AC9 |
 | Label QC | status RELEASE | → Cetak Label QC dialog | same | AC10 |
+| Cetak Penerimaan Barang (Pemeriksaan bar, outline) | form FRM-QC-01 on A4 portrait: No. Surat Jalan, Tanggal Terbit, Department (empty), Total Carton (Packing List boxes, else physical boxes), per item Jenis (empty), code, name, SJ quantity, batches, actual quantity; signature boxes Quality Control, Inventory Control Staff, FAT. Shown once a lot exists. implemented ([2026-12-19-qc-print-form-templates](../../../plans/2026-12-19-qc-print-form-templates.md)) | document print; data: `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | – |
 | Gudang QC field (existing) | the QC warehouse and "Tujuan" per lot | – | `qc:incoming:read` | AC1 |
 | Lot quantities | Dapat diserahkan and Sudah diserahkan next to GOOD and REJECT; "Gudang Reject QC" names the REJECT part | – | same | AC3, AC11 |
 | Koreksi with a `Penyerahan` | the server message names the document: "Lot sudah diserahkan dengan QCH-202612-00001. Batalkan penyerahan itu dulu." | – | as today | AC21 |
@@ -123,7 +124,7 @@ LOT-0012 BOX PARFUM | PO-0012 | B-77 | 982 Pcs
 |---|---|---|---|---|
 | Riwayat list | number, date, warehouse, number of lots, who, status; search by number, item, or PO; filter by status | `GET /api/app/qc/penyerahan` | `qc:penyerahan:read` | AC18 |
 | Detail | the lines, the date, who; after a reversal: who, when, and the reason | `GET /api/app/qc/penyerahan/:slug` | same | AC18, AC19 |
-| Cetak | number, date, both warehouses, lines, signature boxes QC and Penerima. A reversed document has the watermark "DIBATALKAN" | document print | same | AC18 |
+| Cetak | form FRM-QC-10 "Serah Terima Barang QC" on A4 portrait: number, Hari / Tanggal, Dari "QC Incoming", Kepada (destination warehouse), Perihal "Release (lolos QC)", source warehouse, who; columns Kode Barang, Nama Produk, Ukuran (empty), Jumlah, Satuan, Keterangan (Lot, Batch, PO), and Diterima after the receipt; the form statement; boxes "Yang Menyerahkan," QC and "Yang Menerima," Divisi. A reversed document has the watermark "DIBATALKAN". Layout implemented ([2026-12-19-qc-print-form-templates](../../../plans/2026-12-19-qc-print-form-templates.md)) | document print | same | AC18 |
 | Batalkan Penyerahan | dialog "Batalkan Penyerahan QCH-202612-00001?" with a required reason: "982 Pcs kembali ke Gudang QC.", or before the receipt "982 Pcs tetap di Gudang QC dan dapat diserahkan lagi." | `POST /api/app/qc/penyerahan/:slug/reverse` | `qc:penyerahan:reverse` | AC19, AC20 |
 
 ### Cetak Label QC dialog
