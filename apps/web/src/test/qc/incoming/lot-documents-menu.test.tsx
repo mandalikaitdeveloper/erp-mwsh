@@ -9,6 +9,8 @@ vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(), remove: vi.fn() }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), defectPhotoLink: vi.fn(async (_slug: string, photo: string) => ({ url: `https://files.example.com/${photo}.jpg`, expires_at: new Date() })),
+  // The BA print reads every link of its decision in one call (final-decision BR52).
+  decisionPhotoLinks: vi.fn(async () => ({ photos: ["photo-1", "photo-2", "photo-3"].map((slug) => ({ slug, url: `https://files.example.com/${slug}.jpg`, expires_at: new Date() })) })),
 }));
 
 import { LotDocumentsMenu } from "@/features/qc/incoming/components/lot-documents-menu";

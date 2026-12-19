@@ -10,10 +10,17 @@ export type BaPhotoLinks = ReadonlyMap<string, string>;
 
 export type BaHoldPrint = LotPrint & { hold: Hold; photoLinks?: BaPhotoLinks };
 
+const firstDecision = ({ hold, lot }: Pick<BaHoldPrint, "hold" | "lot">) => lot.decisions.find((decision) => decision.slug === hold.sample_decision_slug);
+
 /** The baris cacat that the BA shows: the sample of the HOLD, or of the first decision for a held rest (BR57). */
-function shownSample({ hold, lot }: Pick<BaHoldPrint, "hold" | "lot">) {
-  const first = lot.decisions.find((decision) => decision.slug === hold.sample_decision_slug);
-  return holdSample(hold, first);
+function shownSample(data: Pick<BaHoldPrint, "hold" | "lot">) {
+  return holdSample(data.hold, firstDecision(data));
+}
+
+/** The decision whose lines the BA shows, so its photos are the printed ones (final-decision BR52, lot-inspection BR44). */
+export function baHoldPhotoDecisionSlug(data: Pick<BaHoldPrint, "hold" | "lot">): string {
+  const first = firstDecision(data);
+  return first && !data.hold.defects.some((defect) => defect.source === "SAMPLE") ? first.slug : data.hold.slug;
 }
 
 const byPosition = <T extends { position: number }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.position - b.position);

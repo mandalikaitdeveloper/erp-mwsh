@@ -18,6 +18,8 @@ export const qcIncomingKeys = {
   // Under the scoped detail: the link ends with the session of its reader.
   defectPhoto: (slug: string, scope: string, photoSlug: string) =>
     [...qcIncomingKeys.scopedDetail(slug, scope), "defect-photos", photoSlug] as const,
+  decisionPhotos: (slug: string, scope: string, decisionSlug: string) =>
+    [...qcIncomingKeys.scopedDetail(slug, scope), "decision-photos", decisionSlug] as const,
   destinationWarehouses: () => [...qcIncomingKeys.all, "destination-warehouses"] as const,
 };
 
@@ -61,6 +63,15 @@ export const incomingQueries = {
       queryKey: qcIncomingKeys.defectPhoto(slug, scope, photoSlug),
       queryFn: ({ signal }) =>
         scopedRead(scope, currentScope, signal, (isCurrent) => incomingDecisionService.defectPhotoLink(slug, photoSlug, isCurrent)),
+      staleTime: 0,
+      gcTime: 0,
+    }),
+  // Every photo of one decision for the BA print (final-decision BR52). The links end after a few minutes, so each print reads new ones.
+  decisionPhotos: (slug: string, decisionSlug: string, scope: string, currentScope: () => string) =>
+    queryOptions({
+      queryKey: qcIncomingKeys.decisionPhotos(slug, scope, decisionSlug),
+      queryFn: ({ signal }) =>
+        scopedRead(scope, currentScope, signal, (isCurrent) => incomingDecisionService.decisionPhotoLinks(slug, decisionSlug, isCurrent)),
       staleTime: 0,
       gcTime: 0,
     }),

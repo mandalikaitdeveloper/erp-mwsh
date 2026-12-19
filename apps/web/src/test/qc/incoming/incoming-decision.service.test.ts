@@ -72,6 +72,25 @@ describe("incomingDecisionService reads", () => {
         vi.unstubAllGlobals();
     });
 
+    it("decisionPhotoLinks reads every link of one decision in one call and refuses an unsafe link (final-decision BR52)", async () => {
+        vi.stubGlobal("window", { location: { protocol: "https:" } });
+        const isCurrent = () => true;
+        const photo = { slug: "photo-1", url: "https://files.example.com/a?sig=1", expires_at: "2026-12-16T03:00:00.000Z" };
+        apiFetchMock.mockResolvedValueOnce({ photos: [photo] });
+
+        const links = await incomingDecisionService.decisionPhotoLinks("inc/1", "qcd/1", isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc%2F1/decisions/qcd%2F1/defect-photos", { isCurrent }]]);
+        expect(links.photos.map(({ slug, url }) => [slug, url])).toEqual([["photo-1", "https://files.example.com/a?sig=1"]]);
+        for (const url of ["javascript:alert(1)", "http://files.example.com/a"]) {
+            apiFetchMock.mockResolvedValueOnce({ photos: [photo, { ...photo, slug: "photo-2", url }] });
+            await expect(incomingDecisionService.decisionPhotoLinks("inc-1", "qcd-1", isCurrent)).rejects.toMatchObject({ status: 502 });
+        }
+        apiFetchMock.mockResolvedValueOnce({ photos: [{ ...photo, slug: undefined }] });
+        await expect(incomingDecisionService.decisionPhotoLinks("inc-1", "qcd-1", isCurrent)).rejects.toMatchObject({ status: 502 });
+        vi.unstubAllGlobals();
+    });
+
     it("T16 sampling-plans refuses an answer outside the contract", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...samplingPlans, lots: [{ lot_slug: "lot-1", sampling_plan: { ...plan, plan_key: undefined } }] });
 

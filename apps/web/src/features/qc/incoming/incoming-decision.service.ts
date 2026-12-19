@@ -8,9 +8,11 @@ import {
 import {
   QC_DECISION_PAYLOAD_FIELD,
   QC_DECISION_PHOTOS_FIELD,
+  ResponseQCDecisionPhotoLinksSchema,
   ResponseQCDefectPhotoLinkSchema,
   type RequestQCIncomingDecisionDTO,
   type RequestQCIncomingFinalDecisionDTO,
+  type ResponseQCDecisionPhotoLinksDTO,
   type ResponseQCDefectPhotoLinkDTO,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-request";
@@ -54,4 +56,15 @@ export const defectPhotoLink = async (slug: string, photoSlug: string, isCurrent
   );
   if (!isSafeFileUrl(link.url)) throw new ApiClientError(502, "Tautan foto tidak aman.");
   return link;
+};
+
+/** The short-lived links of every photo of one decision, for the BA print (final-decision BR52). An unsafe address refuses all. */
+export const decisionPhotoLinks = async (slug: string, decisionSlug: string, isCurrent: () => boolean): Promise<ResponseQCDecisionPhotoLinksDTO> => {
+  const links = parseQCResponse(
+    ResponseQCDecisionPhotoLinksSchema,
+    await apiFetch<unknown>(incomingPath(slug, `decisions/${encodeURIComponent(decisionSlug)}/defect-photos`), { isCurrent }),
+    INCOMING_INVALID,
+  );
+  if (links.photos.some((photo) => !isSafeFileUrl(photo.url))) throw new ApiClientError(502, "Tautan foto tidak aman.");
+  return links;
 };
