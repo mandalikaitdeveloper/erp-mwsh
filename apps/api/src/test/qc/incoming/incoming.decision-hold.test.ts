@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as s3Lib from "../../../lib/s3.js";
@@ -12,7 +12,7 @@ import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.j
 import { decisionBody, defectItem, sendDecision } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, issuePaths, finalRequestOf, finish, requestOf, seedSampledLot, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
-import { balanceOf, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { balanceOf, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, token } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, decisionStateOf, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
@@ -74,12 +74,18 @@ describe("save a HOLD", () => {
     test("BA numbers follow each other, and a correction does not free a number", async () => {
         const lot = await seedSampledLot(observer);
         const numbers: number[] = [];
-        for (let round = 0; round < 2; round += 1) {
-            await save(lot, HOLD_9);
-            const hold = await newestOf(lot);
-            // The daily sequence is the last part of BA-QC-KUA-YY-MM-DD-NNN (final-decision BR48).
-            numbers.push(Number(hold.ba_number!.slice(hold.ba_number!.lastIndexOf("-") + 1)));
-            await correctDecisionOf(lot, hold.slug);
+        // One business day for both saves: the sequence starts again each day (final-decision BR48).
+        setSystemTime(new Date(`${jakartaDate()}T05:00:00.000Z`)); // 12:00 WIB
+        try {
+            for (let round = 0; round < 2; round += 1) {
+                await save(lot, HOLD_9);
+                const hold = await newestOf(lot);
+                // The daily sequence is the last part of BA-QC-KUA-YY-MM-DD-NNN.
+                numbers.push(Number(hold.ba_number!.slice(hold.ba_number!.lastIndexOf("-") + 1)));
+                await correctDecisionOf(lot, hold.slug);
+            }
+        } finally {
+            setSystemTime();
         }
         expect(numbers.every(Number.isInteger)).toBe(true);
         expect(numbers[1]).toBe(numbers[0]! + 1);

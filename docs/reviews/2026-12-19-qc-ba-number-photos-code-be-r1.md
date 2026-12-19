@@ -130,6 +130,9 @@ Limitations: Review dilakukan secara statis dan baca-saja. Saya tidak menjalanka
   count request without `release_reason` predates this branch. A fix changes the stored hash of every count request, so a resend of
   a count saved before the fix answers 409. That needs its own design of the replay compatibility (as AB26 here). Follow-up row
   added to `docs/modules/qc/final-decision/README.md` → SOP decisions.
+  Correction (CODE be r2, F13): the claim "every count request" is too broad. A conditional field keeps the hash of a request
+  without `release_reason`; only a count or a COUNT correction saved before the fix with a reason gets another hash. The README row
+  says so now.
 - F8 (low): accepted. `photo_slug` refuses NUL in the shared schema; shared case and route case (422 at
   `decision_items.0.defects.0.photos.0.photo_slug`, nothing saved). Break-run: without the guard the route case fails.
 - F9 (low): accepted. The positive token holds only `qc:incoming:read` and `purchase:local:read`; a token with only the category
