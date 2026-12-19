@@ -1,0 +1,461 @@
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Prisma } from "@prisma/client";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import prisma from "../../../config/prisma.js";
+import * as s3Lib from "../../../lib/s3.js";
+import { RequestQCIncomingSupplierBatchSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
+import { changeSupplierBatches, type SupplierBatchInput } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
+import * as qcShared from "../../../modules/application/qc/internal/qc.shared.js";
+import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { statementsOf } from "../../fixtures/statements.js";
+import { seedCountedLot } from "../qc-flow.fixture.js";
+import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
+import { defectItem } from "./incoming.decision-body.fixture.js";
+import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
+import { seedBaFiles } from "./incoming.decision-place.fixture.js";
+import { LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { cleanupPlanIncoming, countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+
+// Ubah Terima Fisik: the supplier batch of the open lots of an Incoming (final-decision BR41-BR47; AC52, AC56, AC57; AB17, AB18,
+// AB21; plan T9, N5, N6). Only the batch changes. Each changed lot adds one history row; one audit event holds the key.
+
+const observer = await connectTestClient();
+const put = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+const del = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+afterAll(async () => {
+    put.mockRestore();
+    del.mockRestore();
+    await observer.end();
+});
+beforeEach(cleanupPlanIncoming);
+afterEach(cleanupPlanIncoming);
+
+const RECEIVER = staffActor([PERMISSIONS.qc.incomingReceive, ...LOCAL_PURCHASE_KEYS]);
+const DUPLICATE = "Item PO dan batch supplier tidak boleh duplikat";
+const ITEM_BATCH_KEY = "qc_lots_item_supplier_batch_key";
+
+type Seeded = Pick<SeededPlanIncoming, "id" | "slug" | "lot_slugs" | "lot_ids">;
+type Line = { lot: number; expected: string | null; to: string; slug?: string };
+
+/** The validated body, as the route hands it to the service: the shared schema trims the batch. */
+const bodyOf = (seeded: Seeded, lines: readonly Line[], key: string = crypto.randomUUID()): SupplierBatchInput => RequestQCIncomingSupplierBatchSchema.parse({
+    idempotency_key: key,
+    lots: lines.map((line) => ({ lot_slug: line.slug ?? seeded.lot_slugs[line.lot]!, expected_supplier_batch: line.expected, supplier_batch: line.to })),
+});
+const change = (seeded: Pick<Seeded, "slug">, body: SupplierBatchInput, actor = SYSTEM_ACTOR) => changeSupplierBatches(seeded.slug, body, actor);
+
+/** Sets the stored batch of each lot; the lots are open, so the guard of I15 lets it pass. */
+const setBatches = async (seeded: Seeded, batches: ReadonlyArray<string | null>): Promise<void> => {
+    for (const [index, batch] of batches.entries()) await prisma.qCLot.update({ where: { id: seeded.lot_ids[index]! }, data: { supplier_batch: batch } });
+};
+/** One Incoming with one item per entry, one open counted lot of 100 per batch value, in input order. */
+const seedOpen = async (items: ReadonlyArray<ReadonlyArray<string | null>>): Promise<SeededPlanIncoming> => {
+    const seeded = await seedPlanIncoming(items.map((lots) => pcsItem(...lots.map(() => countedLot("100")))));
+    await setBatches(seeded, items.flat());
+    return seeded;
+};
+/** A closed lot as a decision leaves it: the batch and hold 0 in one write, so the guard of I15 sees the old open row. */
+const closeLot = (lotId: string, batch: string | null) => prisma.qCLot.update({ where: { id: lotId }, data: { supplier_batch: batch, hold_qty: 0, good_qty: 100 } });
+
+const batchesOf = async (seeded: Pick<Seeded, "lot_ids">) => {
+    const rows = await prisma.qCLot.findMany({ where: { id: { in: seeded.lot_ids } }, select: { id: true, supplier_batch: true } });
+    return seeded.lot_ids.map((id) => rows.find((row) => row.id === id)!.supplier_batch);
+};
+/** History rows as [lot index, old value, new value, account], sorted by lot index. */
+const historyOf = async (seeded: Pick<Seeded, "lot_ids">) => {
+    const rows = await prisma.qCLotBatchChange.findMany({ where: { lot_id: { in: seeded.lot_ids } } });
+    return rows.map((row) => [seeded.lot_ids.indexOf(row.lot_id), row.old_value, row.new_value, row.changed_by] as const).sort((a, b) => a[0] - b[0]);
+};
+const batchEventsOf = (seeded: Pick<Seeded, "id">) => prisma.qCAuditEvent.findMany({ where: { incoming_id: seeded.id, source_type: "QC_SUPPLIER_BATCH" } });
+const versionsOf = async (seeded: Seeded) => [
+    (await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id } })).version,
+    ...(await prisma.qCLot.findMany({ where: { id: { in: seeded.lot_ids } }, orderBy: { id: "asc" } })).map((lot) => lot.version),
+];
+/** A refused request changes no batch and no version, and adds no history row and no audit event. */
+const expectNothingChanged = async (seeded: Seeded, refused: () => unknown) => {
+    const before = [await batchesOf(seeded), await versionsOf(seeded), await historyOf(seeded), (await batchEventsOf(seeded)).length];
+    await refused();
+    expect([await batchesOf(seeded), await versionsOf(seeded), await historyOf(seeded), (await batchEventsOf(seeded)).length]).toEqual(before);
+};
+const holdIncoming = (seeded: Pick<Seeded, "id">) => holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${seeded.id}::uuid FOR UPDATE`; });
+
+/**
+ * Runs the next service transactions on a proxy of the real transaction client. `override` returns a replacement for a
+ * member, or undefined for the real one. Call `restore` in `finally`. The Prisma client resolves `$transaction` past a
+ * `spyOn`, so the helper defines an own property; deleting it brings the client method back (probe 2026-12-19).
+ */
+const interceptTransaction = (override: (tx: Prisma.TransactionClient, member: PropertyKey) => unknown): { restore: () => void } => {
+    const real = prisma.$transaction.bind(prisma);
+    const proxied = (run: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: { isolationLevel?: Prisma.TransactionIsolationLevel; timeout?: number }) =>
+        real((tx) => run(new Proxy(tx, { get: (target, member, receiver): unknown => override(target, member) ?? Reflect.get(target, member, receiver) })), options);
+    Object.defineProperty(prisma, "$transaction", { value: proxied, configurable: true, writable: true });
+    return { restore: () => { Reflect.deleteProperty(prisma, "$transaction"); } };
+};
+
+/** A unique violation of `index` in the shape that adapter-pg gives to an ORM write (P2002, probe 2026-12-19). */
+const ormUniqueViolation = (index: string, fields: string[]) => new Prisma.PrismaClientKnownRequestError("Invalid invocation", {
+    code: "P2002",
+    clientVersion: Prisma.prismaVersion.client,
+    meta: {
+        modelName: "QCLot",
+        driverAdapterError: {
+            name: "DriverAdapterError",
+            cause: { originalCode: "23505", originalMessage: `duplicate key value violates unique constraint "${index}"`, kind: "UniqueConstraintViolation", constraint: { fields } },
+        },
+    },
+});
+
+// ─── Final decision and rejection, through the services ──────────────────────
+
+const HOLD_9: Entry = { result: "HOLD", defects: [defectItem(9, "Tutup bocor")] };
+/** Lot 0 released by the quality check, with "B-2411"; lot 1 of the same item stays open without a batch. */
+const seedReleased = async (): Promise<SeededPlanIncoming> => {
+    await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
+    const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("1000"))], { coverage_rule: "COUNT", hold_balance: true });
+    await setBatches(seeded, ["B-2411", null]);
+    await decide(seeded, await requestOf(seeded, { defects: THREE }));
+    return seeded;
+};
+/** The lot of AC59 held by the quality check, with "B-2411", then rejected whole (REJECT_LOT). */
+const seedRejectedWhole = async (): Promise<SeededPlanIncoming> => {
+    const seeded = await seedSampledLot(observer);
+    await setBatches(seeded, ["B-2411"]);
+    await decide(seeded, await requestOf(seeded, HOLD_9));
+    await seedBaFiles((await decisionsOf(seeded.lot_ids[0]!)).at(-1)!);
+    await decide(seeded, await requestOf(seeded, { result: "REJECT_LOT" }));
+    return seeded;
+};
+
+describe("save", () => {
+    test("AC52, BR45: \"B-2412\" on a lot without a batch is saved with one history row and one keyed event; no version changes", async () => {
+        const seeded = await seedOpen([[null]]);
+        const versions = await versionsOf(seeded);
+        const body = bodyOf(seeded, [{ lot: 0, expected: null, to: "  B-2412 " }]);
+
+        const { incoming, replayed } = await change(seeded, body, RECEIVER);
+
+        expect(replayed).toBe(false);
+        expect(incoming.items!.flatMap((item) => item.lots).map((lot) => lot.supplier_batch)).toEqual(["B-2412"]);
+        expect(await batchesOf(seeded)).toEqual(["B-2412"]);
+        expect(await historyOf(seeded)).toEqual([[0, null, "B-2412", RECEIVER.email]]);
+        const [history] = await prisma.qCLotBatchChange.findMany({ where: { lot_id: seeded.lot_ids[0]! } });
+        expect(history).toMatchObject({ changed_by_id: RECEIVER.id, slug: expect.stringMatching(/^qcbc-/) });
+        const events = await batchEventsOf(seeded);
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({
+            event_type: "INCOMING_UPDATED", actor_id: RECEIVER.id, actor_email: RECEIVER.email, idempotency_key: body.idempotency_key,
+            idempotency_scope: `QC_INCOMING_SUPPLIER_BATCH:${RECEIVER.id}`,
+            payload: { kind: "SUPPLIER_BATCH", lots: [{ lot_slug: seeded.lot_slugs[0]!, from: null, to: "B-2412" }] },
+        });
+        expect(await versionsOf(seeded)).toEqual(versions);
+    });
+
+    test("AC55: \"B-2411\" changes to \"B-2412\" without a reason; the history keeps the old and the new value", async () => {
+        const seeded = await seedOpen([["B-2411"]]);
+        await change(seeded, bodyOf(seeded, [{ lot: 0, expected: "B-2411", to: "B-2412" }]));
+        expect(await historyOf(seeded)).toEqual([[0, "B-2411", "B-2412", SYSTEM_ACTOR.email]]);
+    });
+
+    test("AC57: a swap of \"B-2411\" and \"B-2412\" saves both with exactly two history rows; an unchanged line adds none", async () => {
+        const seeded = await seedOpen([["B-2411", "B-2412", "B-2413"]]);
+
+        await change(seeded, bodyOf(seeded, [
+            { lot: 0, expected: "B-2411", to: "B-2412" },
+            { lot: 1, expected: "B-2412", to: "B-2411" },
+            { lot: 2, expected: "B-2413", to: "B-2413" },
+        ]));
+
+        expect(await batchesOf(seeded)).toEqual(["B-2412", "B-2411", "B-2413"]);
+        expect(await historyOf(seeded)).toEqual([[0, "B-2411", "B-2412", SYSTEM_ACTOR.email], [1, "B-2412", "B-2411", SYSTEM_ACTOR.email]]);
+        expect((await batchEventsOf(seeded))[0]!.payload).toMatchObject({ lots: [{ from: "B-2411", to: "B-2412" }, { from: "B-2412", to: "B-2411" }] });
+    });
+
+    test("BR47: the same batch on lots of two different items is valid", async () => {
+        const seeded = await seedOpen([["B-2411"], [null]]);
+        await change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2411" }]));
+        expect(await batchesOf(seeded)).toEqual(["B-2411", "B-2411"]);
+    });
+
+    test("every line unchanged answers 400 QC_SUPPLIER_BATCH_UNCHANGED at lots, with no history and no audit event", async () => {
+        const seeded = await seedOpen([["B-2411", "B-2412"]]);
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [
+            { lot: 0, expected: "B-2411", to: "B-2411" },
+            { lot: 1, expected: "B-2412", to: " B-2412" },
+        ]))).rejects.toMatchObject({
+            statusCode: 400, code: "QC_SUPPLIER_BATCH_UNCHANGED", details: [{ path: ["lots"], message: "Tidak ada batch yang berubah" }],
+        }));
+    });
+});
+
+describe("refusals", () => {
+    test.each(["AWAITING_RECEIPT", "CANCELLED"] as const)("an Incoming in %s answers 400 QC_STATE_INVALID before the lot lookup", async (status) => {
+        const seeded = await seedOpen([[null]]);
+        // The CHECKs of qc_incomings: no receipt before the receive; a reason and a time on a cancelled Incoming.
+        await prisma.qCIncoming.update({
+            where: { id: seeded.id },
+            data: status === "AWAITING_RECEIPT" ? { status, receipt_id: null, received_on: null } : { status, cancelled_at: new Date(), cancel_reason: "Batal fixture" },
+        });
+        // An unknown lot would answer 404 after the lookup; the state refusal comes first.
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412", slug: "qcl-unknown" }]), RECEIVER))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" }));
+    });
+
+    test("a lot of another Incoming answers 404 and changes nothing", async () => {
+        const seeded = await seedOpen([[null]]);
+        const other = await seedOpen([[null]]);
+        await expectNothingChanged(other, () => expect(change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412", slug: other.lot_slugs[0]! }])))
+            .rejects.toMatchObject({ statusCode: 404, code: "QC_DOCUMENT_NOT_FOUND" }));
+    });
+
+    test("S05: an account without the PO category receive key answers 403 and changes nothing", async () => {
+        const seeded = await seedOpen([[null]]);
+        const reader = staffActor([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead]);
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]), reader))
+            .rejects.toMatchObject({ statusCode: 403 }));
+    });
+
+    test("D12: another stored batch than the expected one answers 409 STALE_VERSION and changes nothing", async () => {
+        const seeded = await seedOpen([["B-2411"]]);
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }])))
+            .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" }));
+    });
+
+    test("AC57: a batch of an open sibling of the item answers 400 QC_SUPPLIER_BATCH_DUPLICATE at its line", async () => {
+        const seeded = await seedOpen([["B-2411", null]]);
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2411" }]))).rejects.toMatchObject({
+            statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE", message: DUPLICATE, details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }],
+        }));
+    });
+
+    test("AC57, I12: a batch of a closed sibling counts too", async () => {
+        const seeded = await seedOpen([[null, null, null]]);
+        await closeLot(seeded.lot_ids[0]!, "B-2411");
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [
+            { lot: 1, expected: null, to: "B-2412" },
+            { lot: 2, expected: null, to: "B-2411" },
+        ]))).rejects.toMatchObject({ statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: ["lots", 1, "supplier_batch"], message: DUPLICATE }] }));
+    });
+
+    test("AC57: two lines that give two lots of one item the same batch are both refused at their lines", async () => {
+        const seeded = await seedOpen([[null, null]]);
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [
+            { lot: 0, expected: null, to: "B-2411" },
+            { lot: 1, expected: null, to: "B-2411" },
+        ]))).rejects.toMatchObject({
+            code: "QC_SUPPLIER_BATCH_DUPLICATE",
+            details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }, { path: ["lots", 1, "supplier_batch"], message: DUPLICATE }],
+        }));
+    });
+});
+
+describe("closed lots (BR44)", () => {
+    test("AB17, AC56: a lot after its final decision answers 400 QC_STATE_INVALID; an open sibling in the same request does not change", async () => {
+        const seeded = await seedReleased();
+        await finish(seeded, await finalRequestOf(seeded));
+
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [
+            { lot: 0, expected: "B-2411", to: "B-2412" },
+            { lot: 1, expected: null, to: "B-2413" },
+        ]), RECEIVER)).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" }));
+        expect(await batchesOf(seeded)).toEqual(["B-2411", null]);
+    });
+
+    test("AB17, AC56: a lot rejected whole (REJECT_LOT) answers 400 QC_STATE_INVALID and changes nothing", async () => {
+        const seeded = await seedRejectedWhole();
+        await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 0, expected: "B-2411", to: "B-2412" }]), RECEIVER))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" }));
+    });
+
+    test("AC56: a lot opens again after a corrected final decision", async () => {
+        const seeded = await seedReleased();
+        await finish(seeded, await finalRequestOf(seeded));
+        const final = (await decisionsOf(seeded.lot_ids[0]!)).at(-1)!;
+        for (const handover of await prisma.qCHandover.findMany({ where: { items: { some: { lot_id: seeded.lot_ids[0]! } } } })) {
+            await penyerahanService.reverse(handover.slug, { expected_version: handover.version, idempotency_key: crypto.randomUUID(), reason: "Salah" }, SYSTEM_ACTOR);
+        }
+        await correctDecisionOf(seeded, final.slug);
+
+        await change(seeded, bodyOf(seeded, [{ lot: 0, expected: "B-2411", to: "B-2412" }]));
+
+        expect(await batchesOf(seeded)).toEqual(["B-2412", null]);
+    });
+
+    test("AC56, BR13: an older lot with a part decision stays open for its rest", async () => {
+        const lot = await seedCountedLot({ qty: 100, good: 60 });
+        const { id } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { id: true } });
+        const seeded = { id, slug: lot.incoming.slug, lot_slugs: [lot.lotSlug], lot_ids: [lot.lotId] };
+
+        await change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]));
+
+        expect(await historyOf(seeded)).toEqual([[0, null, "B-2412", SYSTEM_ACTOR.email]]);
+    });
+});
+
+describe("idempotency key (AB21, S11)", () => {
+    test("the same key and body replays the first answer", async () => {
+        const seeded = await seedOpen([[null]]);
+        const body = bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]);
+        const first = await change(seeded, body);
+
+        const again = await change(seeded, body);
+
+        expect(again).toEqual({ incoming: first.incoming, replayed: true });
+        expect([(await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([1, 1]);
+    });
+
+    const conflicts: Array<[string, (seeded: Seeded, other: Seeded, key: string) => { slug: string; body: SupplierBatchInput }]> = [
+        ["another Incoming path", (seeded, other, key) => ({ slug: other.slug, body: bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }], key) })],
+        ["another lot_slug", (seeded, _other, key) => ({ slug: seeded.slug, body: bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2412" }], key) })],
+        ["another expected_supplier_batch", (seeded, _other, key) => ({ slug: seeded.slug, body: bodyOf(seeded, [{ lot: 0, expected: "B-2412", to: "B-2412" }], key) })],
+        ["another supplier_batch", (seeded, _other, key) => ({ slug: seeded.slug, body: bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2413" }], key) })],
+    ];
+    test.each(conflicts)("the same key with %s answers 409 IDEMPOTENCY_CONFLICT", async (_label, variant) => {
+        const seeded = await seedOpen([[null, null]]);
+        const other = await seedOpen([[null]]);
+        const key = crypto.randomUUID();
+        await change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }], key));
+        const { slug, body } = variant(seeded, other, key);
+
+        await expect(changeSupplierBatches(slug, body, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+
+        expect([(await historyOf(seeded)).length, (await batchEventsOf(seeded)).length, (await historyOf(other)).length]).toEqual([1, 1, 0]);
+    });
+
+    test("the same key from another account runs as its own command", async () => {
+        const seeded = await seedOpen([[null, null]]);
+        const key = crypto.randomUUID();
+        await change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2411" }], key));
+
+        const theirs = await change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2412" }], key), RECEIVER);
+
+        expect(theirs.replayed).toBe(false);
+        expect(await historyOf(seeded)).toEqual([[0, null, "B-2411", SYSTEM_ACTOR.email], [1, null, "B-2412", RECEIVER.email]]);
+        expect(await batchEventsOf(seeded)).toHaveLength(2);
+    });
+});
+
+describe("races on the Incoming lock (AB18, D14)", () => {
+    test("two changes of one lot: one is saved, the other answers 409 STALE_VERSION", async () => {
+        const seeded = await seedOpen([[null]]);
+        const lock = await holdIncoming(seeded);
+        const settled = Promise.allSettled(["B-2411", "B-2412"].map((to) => change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to }]))));
+        await waitForLockWaiters(2);
+        await lock.release();
+
+        const results = await settled;
+
+        expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { statusCode: 409, code: "STALE_VERSION" } });
+        expect([(await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([1, 1]);
+    });
+
+    test("two lots of one item set to the same batch: one is saved, the other answers 400 QC_SUPPLIER_BATCH_DUPLICATE at its line", async () => {
+        const seeded = await seedOpen([[null, null]]);
+        const lock = await holdIncoming(seeded);
+        const settled = Promise.allSettled([0, 1].map((lot) => change(seeded, bodyOf(seeded, [{ lot, expected: null, to: "B-2411" }]))));
+        await waitForLockWaiters(2);
+        await lock.release();
+
+        const results = await settled;
+
+        expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect(results.find((result) => result.status === "rejected")).toMatchObject({
+            reason: { statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }] },
+        });
+        expect([(await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([1, 1]);
+    });
+
+    test("the same request twice with one key: one change, and the second answer is the replay of the first", async () => {
+        const seeded = await seedOpen([[null]]);
+        const body = bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]);
+        const lock = await holdIncoming(seeded);
+        const running = Promise.all([change(seeded, body), change(seeded, body)]);
+        await waitForLockWaiters(2);
+        await lock.release();
+
+        const results = await running;
+
+        expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
+        expect(results[0]!.incoming).toEqual(results[1]!.incoming);
+        expect([(await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([1, 1]);
+    });
+});
+
+describe("unique violations at the write (N6)", () => {
+    test("a unique violation of the audit key is a concurrent identical request: the answer is its stored result", async () => {
+        const seeded = await seedOpen([[null]]);
+        const body = bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]);
+        const first = await change(seeded, body);
+        // The lot goes back to its old batch, so the same request passes its checks and reaches the audit key.
+        await setBatches(seeded, [null]);
+        const realLookup = qcShared.findQcReplay;
+        let lookups = 0;
+        const lookup = spyOn(qcShared, "findQcReplay").mockImplementation(async (client, idempotency) => (++lookups <= 2 ? null : realLookup(client, idempotency)));
+        try {
+            const again = await change(seeded, body);
+
+            expect(again).toEqual({ incoming: first.incoming, replayed: true });
+            expect(lookups).toBe(3);
+        } finally {
+            lookup.mockRestore();
+        }
+        expect([await batchesOf(seeded), (await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([[null], 1, 1]);
+    });
+
+    test("a slug collision of a history row propagates; it is not taken for a replay race", async () => {
+        const seeded = await seedOpen([[null, null]]);
+        await change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2411" }]));
+        const [taken] = await prisma.qCLotBatchChange.findMany({ where: { lot_id: seeded.lot_ids[0]! } });
+        const intercepted = interceptTransaction((tx, member) => (member !== "qCLotBatchChange" ? undefined : {
+            createMany: (args: Prisma.QCLotBatchChangeCreateManyArgs) => tx.qCLotBatchChange.createMany({
+                ...args, data: [args.data].flat().map((row) => ({ ...row, slug: taken!.slug })),
+            }),
+        }));
+        try {
+            await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2412" }])))
+                .rejects.toMatchObject({ name: "PrismaClientKnownRequestError", code: "P2002" }));
+        } finally {
+            intercepted.restore();
+        }
+    });
+
+    test("a violation of qc_lots_item_supplier_batch_key at the raw write (P2010) answers 400 QC_SUPPLIER_BATCH_DUPLICATE", async () => {
+        const seeded = await seedOpen([["B-2411", null]]);
+        // The sibling escapes the service check, so only the unique index of I12 can refuse the write.
+        const realLock = qcShared.lockLots;
+        const lock = spyOn(qcShared, "lockLots").mockImplementation((tx, ids) => realLock(tx, ids.filter((id) => id !== seeded.lot_ids[0]!)));
+        try {
+            await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2411" }])))
+                .rejects.toMatchObject({ statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }] }));
+        } finally {
+            lock.mockRestore();
+        }
+    });
+
+    test("the same violation in the shape of an ORM write (P2002) answers 400 QC_SUPPLIER_BATCH_DUPLICATE", async () => {
+        const seeded = await seedOpen([[null]]);
+        const intercepted = interceptTransaction((_tx, member) => (member !== "$executeRaw" ? undefined : () => {
+            throw ormUniqueViolation(ITEM_BATCH_KEY, ["incoming_item_id", "supplier_batch"]);
+        }));
+        try {
+            await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2411" }])))
+                .rejects.toMatchObject({ statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE" }));
+        } finally {
+            intercepted.restore();
+        }
+    });
+});
+
+test("D09: the statements of a change are the same for 1 and 200 lines", async () => {
+    const lots = (count: number) => Array.from({ length: count }, (): string | null => null);
+    const one = await seedOpen([lots(200)]);
+    const many = await seedOpen([lots(200)]);
+    await change(one, bodyOf(one, [{ lot: 0, expected: null, to: "W-0" }]));
+
+    const forOne = await statementsOf(() => change(one, bodyOf(one, [{ lot: 1, expected: null, to: "W-1" }])));
+    const forMany = await statementsOf(() => change(many, bodyOf(many, many.lot_ids.map((_id, lot) => ({ lot, expected: null, to: `B-${lot}` })))));
+
+    expect(forMany).toBe(forOne);
+    expect((await historyOf(many)).length).toBe(200);
+});

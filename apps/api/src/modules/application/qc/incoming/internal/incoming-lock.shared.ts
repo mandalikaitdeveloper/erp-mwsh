@@ -120,15 +120,19 @@ async function loadReplay(client: QCClient, replay: QCReplay & { incoming_id: st
     return { incoming: parseStoredIncoming(replay.result), replayed: true };
 }
 
-/** Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result. */
+/**
+ * Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result.
+ * `isReplayRace` names the errors that mean such a request; by default every unique violation that is not an application error.
+ */
 export async function settleMutation(
     client: QCClient, idempotency: QCIdempotency, access: ReplayAccess, run: () => Promise<Outcome>,
+    isReplayRace: (err: unknown) => boolean = isConcurrentUniqueViolation,
 ): Promise<IncomingResult> {
     let incoming: Outcome;
     try {
         incoming = await run();
     } catch (err) {
-        if (!isConcurrentUniqueViolation(err)) throw err;
+        if (!isReplayRace(err)) throw err;
         incoming = null;
     }
     if (incoming) return { incoming, replayed: false };

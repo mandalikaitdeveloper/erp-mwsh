@@ -86,3 +86,12 @@ export function isPrismaCheckViolationOn(err: unknown, constraint: string): bool
     const message: unknown = cause !== null && "originalMessage" in cause ? cause.originalMessage : null;
     return typeof message === "string" && message.startsWith(`${constraint}:`);
 }
+
+// A unique violation (23505) of the named index. adapter-pg answers P2002 for an ORM write and P2010 for a raw query. Its meta
+// keeps only the columns, so the index name comes from the PostgreSQL message: duplicate key value violates unique constraint "<name>".
+export function isPrismaUniqueViolationOn(err: unknown, constraint: string): boolean {
+    if (!isPrismaError(err) || (err.code !== "P2002" && err.code !== "P2010") || rawQuerySqlState(err) !== "23505") return false;
+    const cause = driverAdapterCause(err);
+    const message: unknown = cause !== null && "originalMessage" in cause ? cause.originalMessage : null;
+    return typeof message === "string" && message.includes(`unique constraint "${constraint}"`);
+}
