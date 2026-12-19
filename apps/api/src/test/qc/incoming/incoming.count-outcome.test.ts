@@ -153,7 +153,7 @@ describe("Hold (BR7, AC6)", () => {
         await count(lot, "HOLD");
         expect(await stateOf(lot)).toEqual(WAITING);
         const slug = await heldSlug(lot);
-        expect((await read(lot)).row.counts).toMatchObject([{ outcome: "HOLD", ba_number: expect.stringMatching(/^BAK-\d{6}-\d{5}$/), ba_files: [] }]);
+        expect((await read(lot)).row.counts).toMatchObject([{ outcome: "HOLD", ba_number: expect.stringMatching(/^BA-QC-KTS-\d{2}-\d{2}-\d{2}-\d{3,}$/), ba_files: [] }]);
 
         expect(await issuePaths(count(lot, "RELEASED"))).toEqual([["count_items", 0, "release_reason"]]);
         await upload(lot, slug);

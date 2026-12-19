@@ -61,7 +61,7 @@ describe("save a HOLD", () => {
             const hold = await newestOf(lot);
             expect(hold).toMatchObject({ result: "HOLD", recommendation: "HOLD", deviation_reason: null, posting_group_id: null });
             expect([hold.good_qty, hold.reject_qty, hold.held_qty, hold.defect_qty].map(Number)).toEqual([0, 0, 1000, 9]);
-            expect(hold.ba_number).toMatch(/^BAH-\d{6}-\d{5}$/);
+            expect(hold.ba_number).toMatch(/^BA-QC-KUA-\d{2}-\d{2}-\d{2}-\d{3,}$/);
             expect(hold.sampling_plan).toMatchObject({ sample_size: 80, ac: 7 });
             expect(hold.defects.map((defect) => [defect.reason, defect.photos.length])).toEqual([["Tutup bocor", 1]]);
             expect(await lotState(lot.lot_slugs[0]!)).toEqual({ ...before, version: before.version + 1 });

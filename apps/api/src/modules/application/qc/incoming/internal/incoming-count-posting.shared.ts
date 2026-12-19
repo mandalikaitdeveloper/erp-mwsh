@@ -24,7 +24,7 @@ import {
     hasDownstream,
     insufficientBalance,
     lockLots,
-    nextQcNumbers,
+    nextBaNumber,
     purchaseCategoryOf,
     qcNotFound,
     recheckLimit,
@@ -263,8 +263,9 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
 async function postCheck(
     context: CountPostingContext, item: CountItemInput, lot: LockedLot, result: Awaited<ReturnType<typeof resolveCount>>, outcome: "RECHECK" | "HOLD",
 ): Promise<PostedCount> {
-    const { tx, incoming, actor, idempotency } = context;
-    const [baNumber] = outcome === "HOLD" ? await nextQcNumbers(tx, "BAK") : [];
+    const { tx, incoming, actor, idempotency, occurredOn } = context;
+    // final-decision BR48, AC74: the number carries the date that the count stores.
+    const baNumber = outcome === "HOLD" ? await nextBaNumber(tx, "BAK", occurredOn.value) : undefined;
     const countId = await createCount(context, item, lot, result, { outcome, delta: new Prisma.Decimal(0), groupId: null, ...(baNumber && { baNumber }) });
     await tx.qCLot.update({ where: { id: lot.id }, data: { version: { increment: 1 } } });
     await refreshIncomingStatuses(tx, [incoming.id]);

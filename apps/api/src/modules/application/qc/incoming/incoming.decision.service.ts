@@ -11,7 +11,7 @@ import {
     assertFgWholeQuantities,
     assertPermission,
     assertPurchaseCategory,
-    nextQcNumbers,
+    nextBaNumber,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -209,12 +209,13 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     const decisionLot = toDecisionLot(lot, history, plan);
     assertCheckRules(entry, decisionLot);
 
-    const decision = await storeDecision(tx, { ...locked, occurredOn: serverBusinessDate(), actor, idempotency }, {
+    const occurredOn = serverBusinessDate();
+    const decision = await storeDecision(tx, { ...locked, occurredOn, actor, idempotency }, {
         // BR13: the rejection of the lot is its final decision. No GOOD is left for a sample or for a warehouse.
         result: item.result === "REJECT_LOT" ? "DECIDED" : item.result,
         quantity: { good: ZERO, reject: item.result === "REJECT_LOT" ? lot.hold_qty : ZERO },
         // A HOLD moves no stock. It keeps the undecided quantity that its Berita Acara names (lot-inspection BR51).
-        hold: item.result === "HOLD" ? { held_qty: lot.hold_qty, ba_number: (await nextQcNumbers(tx, "BAH"))[0]! } : undefined,
+        hold: item.result === "HOLD" ? { held_qty: lot.hold_qty, ba_number: await nextBaNumber(tx, "BAH", occurredOn.value) } : undefined,
         sample: history.sample
             ? { sample_decision_id: history.sample.id }
             : { defect_qty: entry.total_reject_qty, recommendation: entryRecommendation(decisionLot, entry.total_reject_qty) },

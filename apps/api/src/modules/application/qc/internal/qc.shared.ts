@@ -146,9 +146,27 @@ export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
  * the unique key guards it. Callers take it after their domain locks (lock order in lib/stock-ledger.ts).
  * The suffix has 5 digits or more; a longer number sorts first, so 100000 follows 99999.
  */
-export async function nextQcNumbers(tx: QCClient, prefix: QCNumberPrefix, count = 1): Promise<string[]> {
+export async function nextQcNumbers(tx: QCClient, prefix: Exclude<QCNumberPrefix, BaKind>, count = 1): Promise<string[]> {
+    return nextInSequence(tx, prefix, `${prefix}-${jakartaToday().slice(0, 7).replace("-", "")}-`, 5, count);
+}
+
+type BaKind = "BAH" | "BAK";
+// The type code of a Berita Acara in the number of form FRM-QC-11 (final-decision BR48): quality and quantity.
+const BA_TYPE_CODES: Record<BaKind, string> = { BAH: "KUA", BAK: "KTS" };
+
+/**
+ * The number of a new Berita Acara: BA-QC-<type>-YY-MM-DD-001, daily per type (final-decision BR48). The date is the business date
+ * that the caller stores on the check, so the number and the check date agree (AC74). The suffix grows past 999. An older number
+ * (BAH-YYYYMM-00001) keeps its form and does not share the head (BR49).
+ */
+export async function nextBaNumber(tx: QCClient, kind: BaKind, businessDate: string): Promise<string> {
+    const [year, month, day] = businessDate.split("-");
+    const [number] = await nextInSequence(tx, kind, `BA-QC-${BA_TYPE_CODES[kind]}-${year!.slice(2)}-${month}-${day}-`, 3, 1);
+    return number!;
+}
+
+async function nextInSequence(tx: QCClient, prefix: QCNumberPrefix, head: string, width: number, count: number): Promise<string[]> {
     const target = NUMBER_TARGETS[prefix];
-    const head = `${prefix}-${jakartaToday().slice(0, 7).replace("-", "")}-`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${head}))`;
     const [last] = await tx.$queryRaw<Array<{ number: string }>>`
         SELECT ${target.column} AS number FROM ${target.table}
@@ -157,7 +175,7 @@ export async function nextQcNumbers(tx: QCClient, prefix: QCNumberPrefix, count 
         LIMIT 1
     `;
     const start = last ? Number(last.number.slice(head.length)) + 1 : 1;
-    return Array.from({ length: count }, (_value, index) => `${head}${String(start + index).padStart(5, "0")}`);
+    return Array.from({ length: count }, (_value, index) => `${head}${String(start + index).padStart(width, "0")}`);
 }
 
 // ─── Idempotency and business audit ──────────────────────────────────────────
