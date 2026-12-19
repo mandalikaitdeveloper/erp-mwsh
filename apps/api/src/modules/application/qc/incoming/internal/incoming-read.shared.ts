@@ -76,12 +76,7 @@ const incomingInclude = {
                     receipt_item: { select: { slug: true } },
                     receive_corrections: { select: { id: true } },
                     packing_lines: { orderBy: { position: "asc" }, select: { box_content_qty: true, box_count: true } },
-                    // final-decision BR45: the newest changes of the batch, in one read for all lots (D09); mapLot shows them oldest first.
-                    batch_changes: {
-                        orderBy: [{ changed_at: "desc" }, { id: "desc" }],
-                        take: BATCH_HISTORY_LIMIT,
-                        select: { slug: true, old_value: true, new_value: true, changed_by: true, changed_at: true },
-                    },
+                    // The batch history is not a nested read: Prisma pages a nested `take` in memory (S22). See loadBatchHistory.
                     ...countLotInclude,
                     ...decisionLotInclude,
                     ...lastHandoverSelect,
@@ -112,6 +107,37 @@ type IncomingRow = Prisma.QCIncomingGetPayload<{ include: typeof incomingInclude
 type LotRow = IncomingRow["items"][number]["lots"][number];
 
 const isActiveLot = (lot: Pick<LotRow, "receive_corrections">) => lot.receive_corrections.length === 0;
+
+type BatchChangeRow = { lot_id: string; slug: string; old_value: string | null; new_value: string; changed_by: string; changed_at: Date };
+/** The shown batch changes of each lot id, oldest first. */
+type BatchHistory = Map<string, BatchChangeRow[]>;
+
+/**
+ * final-decision BR45: the newest changes of the batch of each lot, bounded per lot in SQL (S22, D10), in one statement for
+ * all lots (D09, plan N10). The index (lot_id, changed_at) serves each lateral read. Ties of time follow the id.
+ */
+async function loadBatchHistory(client: QCClient, lotIds: readonly string[]): Promise<BatchHistory> {
+    const history: BatchHistory = new Map();
+    if (lotIds.length === 0) return history;
+    const rows = await client.$queryRaw<BatchChangeRow[]>`
+        SELECT change.lot_id, change.slug, change.old_value, change.new_value, change.changed_by, change.changed_at
+        FROM unnest(${lotIds}::uuid[]) AS lot(id)
+        CROSS JOIN LATERAL (
+            SELECT bc.id, bc.lot_id, bc.slug, bc.old_value, bc.new_value, bc.changed_by, bc.changed_at
+            FROM qc_lot_batch_changes AS bc
+            WHERE bc.lot_id = lot.id
+            ORDER BY bc.changed_at DESC, bc.id DESC
+            LIMIT ${BATCH_HISTORY_LIMIT}
+        ) AS change
+        ORDER BY change.lot_id, change.changed_at ASC, change.id ASC
+    `;
+    for (const row of rows) {
+        const lotRows = history.get(row.lot_id);
+        if (lotRows) lotRows.push(row);
+        else history.set(row.lot_id, [row]);
+    }
+    return history;
+}
 
 /** List row: header and summary without the detail sections. */
 export function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, SupplierCoverageRow>): ResponseQCIncomingDTO {
@@ -175,7 +201,9 @@ export function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<str
     };
 }
 
-function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCoverageRow>, plans: SamplingPlanSource): ResponseQCIncomingDTO {
+function mapIncoming(
+    row: IncomingRow, coverageByItem: Map<string, SupplierCoverageRow>, plans: SamplingPlanSource, history: BatchHistory,
+): ResponseQCIncomingDTO {
     const allLots = row.items.flatMap((item) => item.lots);
     const sourceSlug = (correction: IncomingRow["corrections"][number]) =>
         correction.kind === "RECEIVE"
@@ -200,7 +228,7 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
         permanent_issue_qty: toQty(lot.issued_permanent_qty),
         outstanding_loan_qty: toQty(lot.loan_outstanding_qty),
         packing_lines: lot.packing_lines.map((line) => ({ box_content_qty: toQty(line.box_content_qty), box_count: line.box_count })),
-        batch_changes: [...lot.batch_changes].reverse().map((change) => ({
+        batch_changes: (history.get(lot.id) ?? []).map((change) => ({
             slug: change.slug, from: change.old_value, to: change.new_value, changed_by: change.changed_by, changed_at: change.changed_at,
         })),
         corrections: row.corrections.filter((correction) => correctionLotId(correction) === lot.id).map((correction) => ({
@@ -279,9 +307,12 @@ export async function coverageFor(client: QCClient, rows: readonly IncomingListR
     return new Map(coverage.map((line) => [line.po_item_id, line]));
 }
 
-/** The detail answer of one loaded Incoming: its coverage, its sampling plans, then the projection. */
+/** The detail answer of one loaded Incoming: its coverage, its sampling plans, its batch history, then the projection. */
 export async function projectIncoming(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
-    return mapIncoming(row, await coverageFor(client, [row]), await samplingPlanSourceFor(client, row.items.flatMap((item) => item.lots), known));
+    const lots = row.items.flatMap((item) => item.lots);
+    const coverage = await coverageFor(client, [row]);
+    const plans = await samplingPlanSourceFor(client, lots, known);
+    return mapIncoming(row, coverage, plans, await loadBatchHistory(client, lots.map((lot) => lot.id)));
 }
 
 export async function loadIncoming(client: QCClient, id: string, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {

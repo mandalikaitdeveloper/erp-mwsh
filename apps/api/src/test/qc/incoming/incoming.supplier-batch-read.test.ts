@@ -141,4 +141,25 @@ describe("query count (D09, N10)", () => {
             query.mockRestore();
         }
     });
+
+    test("S22, BE-SEC-01: the one history statement is bounded per lot in SQL; two lots with 25 changes each show the newest 20", async () => {
+        const seeded = await seedOpen(2);
+        await insertHistory(seeded.lot_ids.flatMap((lotId, lot) => Array.from({ length: 25 }, (_value, i) => ({
+            lot_id: lotId, old_value: i === 0 ? null : `L${lot}-${i - 1}`, new_value: `L${lot}-${i}`, changed_at: new Date(BASE_TIME + i * 1_000), tag: `limit-${lot}-${i}`,
+        }))));
+        const query = spyOn(Client.prototype, "query");
+        query.mockClear();
+        try {
+            const [first, second] = await lotsOf(seeded);
+
+            const history = query.mock.calls.flatMap(([statement], index) => textOf(statement).includes("qc_lot_batch_changes") ? [index] : []);
+            expect(history).toHaveLength(1);
+            // A nested Prisma `take` sends `... OFFSET $n` without a LIMIT and pages every row in memory.
+            expect(textOf(query.mock.calls[history[0]!]![0])).toMatch(/\bLIMIT\b/);
+            expect(toValues(first!)).toEqual(Array.from({ length: 20 }, (_value, i) => `L0-${i + 5}`));
+            expect(toValues(second!)).toEqual(Array.from({ length: 20 }, (_value, i) => `L1-${i + 5}`));
+        } finally {
+            query.mockRestore();
+        }
+    });
 });
