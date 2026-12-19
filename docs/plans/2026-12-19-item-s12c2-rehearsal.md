@@ -129,7 +129,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (user start bundle 2026-12-19)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
@@ -145,8 +145,14 @@ Notes:
 - QA report: `docs/qa/2026-12-19-item-s12c2.md` (black box AC1–AC35 on the production clone; white box BR1–BR21)
 - Contract SHA: `n/a`
 - Fork SHA: `n/a` (inline, one branch)
-- Base commit: `PENDING`
+- Base commit: `0af75e63a` (`origin/staging`, checked at approval)
 - Environment per track: `PENDING` (planned: clones of N3, side A of N4, Redis 6382 indexes 13 and 14)
+
+## GitHub
+
+- Milestone: #88
+- Issues: be #1014, QA #1015
+- Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
 
 ## Ledger
 
@@ -157,3 +163,4 @@ Notes:
 | review-PLAN | r1 | codex:gpt-6-luna high | `463ad531e` | 1 slice | REVISE, 1 high + 1 medium accepted | `docs/reviews/2026-12-19-item-s12c2-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna high | `c1b6de0ef` | delta | REVISE, 1 medium (rerun order) accepted | `docs/reviews/2026-12-19-item-s12c2-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6-luna high | `dba8215f4` | delta | APPROVED, 0 open | `docs/reviews/2026-12-19-item-s12c2-plan-r3.md` |
+| approval | T5 | user | `a30bf1d6b` | start bundle | – | plan approved, mode 1 (2026-12-19); milestone #88, issues #1014, #1015 |
