@@ -16,7 +16,7 @@ Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/202
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
 | `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, planned: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
 | `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | planned: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
-| `GET /qc/incoming/:slug` | as above | planned, additive: `lots[].batch_changes[]` with `from`, `to`, `changed_by`, `changed_at`, oldest first (BR45) | Incoming detail, Riwayat |
+| `GET /qc/incoming/:slug` | as above | planned, additive and optional: `lots[].batch_changes[]` with `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot, shown oldest first, from one nested read of all lots (BR45, D09). Older rows stay in `qc_lot_batch_changes` | Incoming detail, Riwayat of the lot |
 
 ## Boxes of the Packing List
 
@@ -83,17 +83,24 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 }
 ```
 
-- The object and its lines are strict. A quantity, a box line, an item, or a Surat Jalan field answers 422 (AB16).
+- The route has `incomingBodyLimit` (2 MiB, 413 before the parse, `internal/incoming-multipart.shared.ts:89`). The object and
+  its lines are strict. A quantity, a box line, an item, or a Surat Jalan field answers 422 (AB16).
 - `lots` has 1 to 200 lines with different `lot_slug`. Each lot belongs to the Incoming of the path; another lot answers 404.
-- `supplier_batch` is trimmed, 1 to 100 characters, or `null` to remove the batch. The messages are those of the receive schema.
-- `expected_supplier_batch` is the batch that the dialog showed. Another stored value answers 409 `STALE_VERSION` (AB18, D12).
-  The change does not raise the lot `version`, so an open count or decision of the lot stays valid.
-- A lot with a final decision, rejected whole, or with a receipt correction answers 400 `QC_STATE_INVALID` (AB17).
-- Two lots of one item with the same batch answer 422 at `lots[i].supplier_batch`: "Item PO dan batch supplier tidak boleh
-  duplikat" (AC57). Closed lots count too.
-- A line with the stored value changes nothing and adds no history row.
-- The answer is the Incoming detail with `replayed`, status 200, as the other writes. The same key replays; the same key with
-  another body answers 409 `IDEMPOTENCY_CONFLICT` (S11).
+- `supplier_batch` is trimmed, 1 to 100 characters, without NUL (`refuseNulCharacter`, `incoming.schema.ts:42`). It is never
+  `null`: the dialog cannot remove a batch (BR42). The messages are those of the receive schema, which uses the same field schema.
+- `expected_supplier_batch` is the batch that the dialog showed: `null` or a string of at most 100 characters without NUL.
+  Another stored value answers 409 `STALE_VERSION` (AB18, D12).
+- The change raises neither the lot `version` nor the Incoming `version`. An open count or decision of the lot stays valid; the
+  batch gate under the lot lock reads the stored batch (I16).
+- A lot that is not open answers 400 `QC_STATE_INVALID` (AB17, I15).
+- A line with the stored value changes nothing and adds no history row. A request where no line changes answers 422 at `lots`:
+  "Tidak ada batch yang berubah".
+- Two lots of one item with the same batch after the change answer 422 at `lots[i].supplier_batch`: "Item PO dan batch supplier
+  tidak boleh duplikat" (AC57). Closed lots count too. Lots without a batch do not count (I12). Two lots that swap their batches
+  are valid.
+- The answer is the Incoming detail with `replayed`, status 200, as the other writes. One audit event per accepted request holds
+  the key and the first answer. The same key replays, also when it arrives while the first request holds the lock; the same key
+  with another body answers 409 `IDEMPOTENCY_CONFLICT` (S11).
 
 ## New error codes
 

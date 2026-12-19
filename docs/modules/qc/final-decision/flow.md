@@ -76,18 +76,33 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
 
 `PATCH /qc/incoming/:slug/supplier-batches`, planned (docs/plans/2026-12-19-qc-supplier-batch.md):
 
-1. The route checks `qc:incoming:receive` and the strict body. The service checks the PO category `read` and `receive` keys
-   before any read of lots, and replays a stored answer of the same key (S11).
-2. One transaction locks the Incoming, then every lot of the items in the request, sorted by id. This order is a part of
-   "PO, Incoming, lot" above, so it cannot deadlock with a count or a decision (D14). No stock and no PO coverage change, so the
-   PO is not locked.
-3. Per line: the lot belongs to the Incoming (404), the lot is open (400 `QC_STATE_INVALID`, I15), and the stored batch equals
-   `expected_supplier_batch` (409 `STALE_VERSION`). A line with the stored value is skipped.
-4. The new batches of all locked lots of each item are compared. A repeat answers 422 at its line (I12). The unique index
-   catches a write that skipped this check.
-5. The service writes `qc_lots.supplier_batch` without a new `version`, one `qc_lot_batch_changes` row and one audit event
-   `LOT_BATCH_CHANGED` per changed lot, and one activity log entry. It answers the Incoming detail.
+1. The route has `incomingBodyLimit`, `validate("json")` with the strict body, and `requirePerm` `qc:incoming:receive`. The
+   service returns a stored answer of the same key before any lock (S11), and checks the PO category `receive` key for it.
+2. One transaction locks the Incoming (`lockIncoming`). Under that lock it looks up the key again (`findQcReplay`, as
+   `lockDecidableLot` at `internal/incoming-lock.shared.ts:77`): a concurrent identical request that committed first makes a
+   replay, not a 409. Then it checks the PO category `read` and `receive` keys and that the Incoming is received.
+3. It locks every lot of the items in the request, sorted by id (`lockIncomingLots`). This order is a part of "PO, Incoming, lot"
+   above, so it cannot deadlock with a count or a decision (D14). No stock and no PO coverage change, so the PO is not locked.
+4. Per line: the lot belongs to the Incoming (404), the lot is open (`hold_qty` > 0, else 400 `QC_STATE_INVALID`, I15), and the
+   stored batch equals `expected_supplier_batch` (409 `STALE_VERSION`). A line with the stored value is skipped. No changed line
+   answers 422.
+5. The batches after the change of all locked lots of each item are compared. A repeat answers 422 at its line (I12).
+6. Two writes set the batches, so a swap of two batches cannot hit the unique index: one `updateMany` sets the changed lots to
+   `null`, then one tagged-template `UPDATE … FROM unnest(…)` sets the new values. One `createMany` adds a
+   `qc_lot_batch_changes` row per changed lot. One audit event `INCOMING_UPDATED` with the payload `kind: "SUPPLIER_BATCH"` and
+   the changed lots holds the key; `storeResult` stores the first answer on it. No `version` changes. The writes are a fixed
+   number of queries for up to 200 lines (D09).
+7. A unique violation of `qc_lots_item_supplier_batch_key` answers the 422 of step 5; it is not a replay. Only the key index of
+   the audit event makes a replay (`isConcurrentUniqueViolation`).
+8. The handler writes one activity log entry after a first save, not after a replay (`incoming.controller.ts:44`, S02).
 
-The final decision and `REJECT_LOT` keep their lock order. Under the lot lock, before any posting, a lot without a batch answers
-422 `QC_SUPPLIER_BATCH_REQUIRED` (I16). A batch change and a final decision of one lot wait for each other on the lot lock: the
-first one wins, and the second sees its result (closed lot, or the new batch).
+A corrected final decision gives the undecided quantity back, so the lot opens again (BR44).
+
+The final decision and `REJECT_LOT` keep their lock order. After `lockDecidableLot`, before any posting, a lot without a batch
+answers 422 `QC_SUPPLIER_BATCH_REQUIRED` (I16). The server gives it only after its replay check, under the locks, so the web
+treats it as a refusal, not as an unknown result. A batch change and a final decision of one lot wait for each other on the
+Incoming lock: the first one wins, and the second sees its result (closed lot, or the new batch).
+
+The batch belongs to the physical lot (BR47). A document of the lot, such as a `Penyerahan` print, shows the batch that the lot
+has now (`apps/api/src/modules/application/qc/penyerahan/penyerahan.service.ts:275`). For an older lot with a part decision (BR13), a later batch therefore shows on the earlier
+document too; the history row keeps the old value.
