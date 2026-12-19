@@ -89,9 +89,9 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
    decision (D14). No stock and no PO coverage change, so the PO is not locked.
 4. Per line: the lot belongs to the Incoming (404), the lot is open (`hold_qty` > 0, else 400 `QC_STATE_INVALID`, I15), and the
    stored batch equals `expected_supplier_batch` (409 `STALE_VERSION`). Only the requested lots get these checks. A line with the
-   stored value is skipped. No changed line answers 422 `QC_SUPPLIER_BATCH_UNCHANGED`.
+   stored value is skipped. No changed line answers 400 `QC_SUPPLIER_BATCH_UNCHANGED`.
 5. The batches after the change of all locked lots of each item are compared, closed lots too. A repeat answers 422
-   `QC_SUPPLIER_BATCH_DUPLICATE` at its line (I12).
+   `QC_SUPPLIER_BATCH_DUPLICATE` (400) at its line (I12).
 6. Two writes set the batches, so a swap of two batches cannot hit the unique index: one `updateMany` sets the changed lots to
    `null`, then one tagged-template `UPDATE … FROM unnest(…)` sets the new values. One `createMany` adds a
    `qc_lot_batch_changes` row per changed lot. One audit event `INCOMING_UPDATED` with `source_type` `QC_SUPPLIER_BATCH`, the
@@ -99,8 +99,10 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
    timeline leaves these events out, so the stored answers do not grow with each change (S22). No `version` changes. The writes are a fixed
    number of queries for up to 200 lines (D09).
 7. The raw write of step 6 maps a unique violation of `qc_lots_item_supplier_batch_key` to `QC_SUPPLIER_BATCH_DUPLICATE`. It
-   checks both driver shapes: P2002, and P2010 with SQLSTATE 23505 (`apps/api/src/lib/prisma-errors.ts:51`). An application
-   error is never a replay (`isConcurrentUniqueViolation`), so after this mapping only the key of the audit event makes a replay.
+   checks both driver shapes: P2002, and P2010 with SQLSTATE 23505 (`apps/api/src/lib/prisma-errors.ts:51`). This command
+   settles with a narrower replay rule: only a unique violation of the audit key (`idempotency_scope`, `idempotency_key`) looks
+   for a stored answer. Any other unique violation, such as a slug, propagates as an error. The other QC commands keep
+   `isConcurrentUniqueViolation`.
 8. The handler writes one activity log entry after a first save, not after a replay (`incoming.controller.ts:44`, S02).
 
 A corrected final decision gives the undecided quantity back, so the lot opens again (BR44).

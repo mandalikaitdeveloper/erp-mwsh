@@ -19,7 +19,7 @@ Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/202
 | `qc_lots.allocated_good_qty` | in use again: the GOOD of documents that wait | BR37 |
 | `qc_lot_batch_changes` | planned: new table, one row per batch change: `slug` (unique), `lot_id` (foreign key to `qc_lots`, Restrict), `incoming_id`, `old_value` (text up to 100, nullable), `new_value` (text up to 100), `changed_by`, `changed_by_id`, `changed_at`. Delete strategy: never (history, D11) | BR45 |
 | `qc_lots` (`incoming_item_id`, `supplier_batch`) | planned: new unique index `qc_lots_item_supplier_batch_key`, without `WHERE`; NULL values are distinct (I12) | BR47 |
-| `qc_lots` | planned: trigger `qc_lots_closed_batch_guard` before an update of `supplier_batch` (I15) | BR44 |
+| `qc_lots` | planned: trigger `qc_lots_closed_batch_guard` before an update of `supplier_batch` (I15); CHECK `qc_lots_supplier_batch_check` (I17) | BR42, BR44 |
 
 ## Invariants
 
@@ -41,6 +41,7 @@ Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/202
 | I14 | A batch change row never changes and is never deleted | trigger `qc_lot_batch_changes_frozen_guard`, as I6 |
 | I15 | The batch of a closed lot does not change. A lot is open while `qc_lots.hold_qty` > 0. A final decision, a `REJECT_LOT`, and a receipt correction set it to 0 (`incoming-receive-correction.shared.ts:91`). An older lot with a part decision and an undecided rest (BR13) stays open | trigger `qc_lots_closed_batch_guard`: an update that changes `supplier_batch` of a row whose old `hold_qty` is 0 raises a check violation. The service checks it first under the lot lock, for the message; the shared `isLotBatchOpen` gives the same answer to the web |
 | I16 | A final decision or a `REJECT_LOT` needs a supplier batch on the lot | service, under the lot lock, before any posting |
+| I17 | The stored supplier batch is NULL, or 1 to 100 characters without outer spaces. The receipt and the clear step of a swap write NULL | CHECK `qc_lots_supplier_batch_check` (`supplier_batch IS NULL OR (supplier_batch = btrim(supplier_batch) AND length(supplier_batch) >= 1)`) |
 
 I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_counts.opened_box_reason` stays for older counts; a new count leaves it empty.
 
@@ -69,7 +70,8 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
    It fails when an old document has the same sender and receiver; the production dump of 2026-12-16 has none. Before a rollback of
    the API, receive or reverse every `SENT` document, because the old API does not know that status.
 7. Planned `<ts>_qc_lot_batch_changes`: the table with its key, slug, index on (`lot_id`, `changed_at`), CHECK, and trigger; the
-   unique index of I12; the trigger of I15. It adds no enum value: the audit event of a batch change is `INCOMING_UPDATED`. It changes no row. It fails when
+   unique index of I12; the trigger of I15; the CHECK of I17. Before the CHECK, it lists the lots whose batch breaks I17 and
+   fails with their count; the copy of production on 2026-12-19 has none. It adds no enum value: the audit event of a batch change is `INCOMING_UPDATED`. It changes no row. It fails when
    two lots of one item have the same batch; the copy of production on 2026-12-19 has no batch at all. It is forward-only: a
    rollback of the API keeps the table and the index, and the older API does not read them. Never drop the table after a batch
    change exists, because its rows are the history of BR45 (I14).

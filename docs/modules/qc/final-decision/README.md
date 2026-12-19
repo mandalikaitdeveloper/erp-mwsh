@@ -77,8 +77,10 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
   `VARCHAR(100)`, nullable (`schema.prisma:3401`). `hold_qty` is the undecided quantity: a final decision, a `REJECT_LOT`, and a
   receipt correction set it to 0 (`packages/shared/src/qc/incoming/final-decision-calculation.ts:23`,
   `internal/incoming-receive-correction.shared.ts:91`).
-- Reuse: `lockIncoming`, `lockIncomingLots`, `findQcReplay` under the lock, `storeResult`, and `settleMutation`
-  (`apps/api/src/modules/application/qc/incoming/internal/incoming-lock.shared.ts:66-120`); `refuseNulCharacter`
+- Reuse: `lockIncoming` (`apps/api/src/modules/application/qc/incoming/internal/incoming-lock.shared.ts:36-43`), `lockLots`
+  (`apps/api/src/modules/application/qc/internal/qc.shared.ts:307-320`), `findQcReplay` under the lock, `storeResult`, and
+  `settleMutation` (`incoming-lock.shared.ts:96-137`). `lockIncomingLots` stays for the versioned decision paths: it needs a lot
+  version per line; `refuseNulCharacter`
   (`incoming.schema.ts:42`); `incomingBodyLimit` (`internal/incoming-multipart.shared.ts:89`). The receive field
   `supplier_batch` (`incoming.schema.ts:226`) has no NUL guard yet; one field schema serves both requests.
 - Affected readers: the stored first answer is parsed by a loose schema (`internal/incoming-stored-result.shared.ts:39-57`), so an
@@ -96,8 +98,9 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
 - Exists: the final decision checks only the count and the quality Release
   (`apps/api/src/modules/application/qc/incoming/incoming.final-decision.service.ts:95-97`).
 - Data: in a copy of the production data on 2026-12-19, 25 of 25 lots have no supplier batch. The RM master has no batch flag.
-- Practice: SAP, Oracle EBS, and Dynamics 365 require an internal lot at the receipt. The supplier batch is an optional
-  attribute of that lot, and it can change after the receipt. Sources:
+- Practice: for an item under batch or lot control, SAP, Oracle EBS, and Dynamics AX 2012 require an internal lot at the receipt.
+  The supplier batch is an optional attribute of that lot, and it can change after the receipt (AX 2012: "Reset vendor batch
+  details"). Sources:
   https://learning.sap.com/courses/implementing-sap-s-4hana-cloud-public-edition-sourcing-and-procurement/carrying-out-the-procurement-of-batch-material_f3660d22-020c-4ee1-bf46-3dc83c74d361;
   SAP KBA 3336822 (https://userapps.support.sap.com/sap/support/knowledge/en/3336822, vendor batch in the batch master, MSC2N);
   https://docs.oracle.com/cd/E26401_01/doc.122/e48820/T291651T427993.htm ("Optionally, enter the supplier lot number");
@@ -309,7 +312,7 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | AB15 | Double receipt | Two receipts, or a receipt and a reversal, at the same time; the same request twice | One posting; the other is refused or replays | S11, D14 | API test | implemented |
 | AB16 | Hidden fields | A direct request of "Ubah Terima Fisik" sends a quantity, a box line, an item, or a Surat Jalan field | 422; nothing changes | S10, BR41 | API test | planned |
 | AB17 | Change after the decision | A batch change after the final decision of the lot, or after "Tolak seluruh lot" | 400 `QC_STATE_INVALID`; nothing changes | BR44 | API test | planned |
-| AB18 | Lost update | Two changes of one lot, or two lots of one item set to the same batch, at the same time | One is saved; the other gets 409 `STALE_VERSION` or 422 at its line | D12–D14, BR47 | API test | planned |
+| AB18 | Lost update | Two changes of one lot, or two lots of one item set to the same batch, at the same time | One is saved; the other gets 409 `STALE_VERSION` or 400 `QC_SUPPLIER_BATCH_DUPLICATE` at its line | D12–D14, BR47 | API test | planned |
 | AB19 | Cross-scope | An account without the PO category `read` or `receive` key changes a batch | 403 | S05, BR46 | API test | planned |
 | AB20 | Gate bypass | A direct final decision or "Tolak seluruh lot" of a lot without a batch | 422; no stock moves | BR43 | API test | planned |
 | AB21 | Double submit | The same batch request twice at the same time, with one key. The same key and body sent to another Incoming, or by another account | One change and one history row; the second answer is the replay of the first, not a 409. Another path or account does not get the replay: 409 `IDEMPOTENCY_CONFLICT`, or its own result for another account | S11, BR45 | API test | planned |
@@ -330,11 +333,13 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | Batch change (2026-12-19) | Its own endpoint on the lots of one Incoming. The receive endpoint stays a one-time receipt | S10, A08 |
 | Lost update of a batch | Compare the batch that the dialog showed, not a `version`. Neither the lot nor the Incoming `version` changes, so an open count or decision of the lot stays valid | D12 |
 | Lock of a batch change | Incoming, then the lots of the items by id: a part of the module order. No PO lock: no stock or coverage changes. The key is looked up again under the Incoming lock | D14, S11 |
-| Same batch twice | Unique index on the item and the batch (NULL values are distinct), plus the service check for the field message. Two writes (clear, then set) let two lots swap batches. A violation of that index at the raw write maps to `QC_SUPPLIER_BATCH_DUPLICATE`, never to a replay | D13, E02 |
+| Same batch twice | Unique index on the item and the batch (NULL values are distinct), plus the service check for the field message. Two writes (clear, then set) let two lots swap batches. A violation of that index at the raw write maps to 400 `QC_SUPPLIER_BATCH_DUPLICATE`, never to a replay | D13, E02 |
 | Batch history | Its own table, never deleted, with a forward-only migration. The detail reads the 20 newest rows per lot in one nested read, as the other rows of "Riwayat" read their tables | D11, D09 |
 | Audit and key of a batch change | One `INCOMING_UPDATED` event per accepted request, `source_type` `QC_SUPPLIER_BATCH`, payload `kind: "SUPPLIER_BATCH"`, holds the key and the first answer. Scope per operation and account; the hash covers the path slug and the lines with their expected values. No new enum value, so an older build still parses it. The Incoming timeline leaves these events out: the lot history shows the change, and the stored answers do not grow | S11, H06, S22 |
 | Sure refusals of a batch change | `STALE_VERSION`, `QC_STATE_INVALID`, `QC_SUPPLIER_BATCH_DUPLICATE`, and `QC_SUPPLIER_BATCH_UNCHANGED` come only after the replay check; the web treats them as refusals, not as an unknown result | FS12, E01 |
 | Closed lot guard | Trigger `qc_lots_closed_batch_guard` refuses a batch change of a lot with `hold_qty` = 0; the service checks first for the message | D13 |
+| Shape of the stored batch | CHECK `qc_lots_supplier_batch_check`: NULL, or 1 to 100 characters without outer spaces | D13, rules/data.md client text |
+| Replay race of a batch change | Only a unique violation of the audit key (`idempotency_scope`, `idempotency_key`) makes a replay. Any other unique violation of this command propagates as an error. The other QC commands keep their rule | S11, E03 |
 | Activity log of a batch change | The handler writes it after a first save, not after a replay | S02, A04 |
 | Read scope of the batch | The batch and its history show to every holder of `qc:incoming:read` and the PO category `read`, as the rest of the detail | S05 |
 | Batch field | One shared field schema for the receive and the batch request: trimmed, 1 to 100 characters, no NUL | H02, S06 |
