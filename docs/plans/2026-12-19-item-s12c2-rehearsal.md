@@ -213,3 +213,4 @@ Notes:
 | review-CODE be | r2 | codex:gpt-6-luna high | `5cb8b1120` | delta, 2 slices | APPROVED | `docs/reviews/2026-12-19-item-s12c2-code-be-r2.md` |
 | hand-off | T17 | claude:claude-opus-5-5 | `5cb8b1120` | – | – | BE track done on the branch (inline); CODE track review APPROVED; next ARC records (T18 done in `98291ea6d`) |
 | hand-off | T19 | claude:claude-opus-5-5 | – | – | – | records committed; next QA |
+| approval | T25–T27 | user | `b08126402` | Plan stop T25–T27 | – | approved 2026-12-19; executor T25, T26: claude:sonnet (subagent of this session); T27: this session |
