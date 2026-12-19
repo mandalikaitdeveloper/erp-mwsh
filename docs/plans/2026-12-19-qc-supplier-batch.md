@@ -203,7 +203,8 @@ REQUIRED SKILL).
 
 - Start bundle: waived by the user on 2026-12-19 ("gunakan mode YOLO"). The DESIGN, PLAN, and CODE review loops still run.
 - Execution mode: 1 (Full execution; "gunakan mode YOLO", 2026-12-19)
-- Transport: orca
+- Transport: orca (the second device has Orca and codex `gpt-6.3-astra`)
+- Browser check (FQ06): approved by the user on 2026-12-19 ("jalankan dibrowser local juga"); it runs in QA T24 on the final commit
 - Orchestrator: claude:opus-5.5 (this session)
 - Doc author: claude:opus-5.5 (this session)
 - Doc reviewer: codex:gpt-6.3-astra effort high
@@ -220,13 +221,16 @@ REQUIRED SKILL).
   (AC1–AC34, BR1–BR24) is reused only when its text is unchanged (T24, T25)
 - Parallel work on the branch: the Fast change "Tambah Foto" (`docs/plans/2026-12-19-qc-defect-photo-button-text.md`) is committed
   in `52a2073c0` and `0b56506a4`, before this plan (N14)
-- Contract SHA: `PENDING`
-- Fork SHA (the Contract SHA; track worktrees start here, then fast-forward to the T7 commit): `PENDING`
-- Reset SHA (T6): `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `2650f7811`
+- Fork SHA (the Contract SHA; track worktrees start here, then fast-forward to the T7 commit): `2650f7811`
+- Reset SHA (T6): `5b7df14eb`
+- Base commit: `3a20e5205` (merge base with `origin/main`)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): second device (2026-12-19).
   contract: `flamboyan_ridgehead` (PG18 container `erp-local-pg18`, 55441), `flamboyan_ridgehead_test` (host PG17, 5432; the
-  migration test guard needs port 5432), `REDIS_DB` 7 (dev Redis 56390) and 9 (test Redis 6380), API 3220. be and fe: `PENDING` (T7)
+  migration test guard needs port 5432), `REDIS_DB` 7 (dev Redis 56390) and 9 (test Redis 6380), API 3220. be: worktree `ridgehead-be`,
+  `flamboyan_ridgehead_be` (PG18), `flamboyan_ridgehead_be_test` (PG17, 5432), `REDIS_DB` 8 and 10, API 3232 (tests). fe: worktree
+  `ridgehead-fe`, Vitest only, no database. Browser check: the contract worktree runs API 3220 and Vite 3221
+  (`VITE_API_URL=http://localhost:3220`) on `flamboyan_ridgehead` (seeded)
 
 ## Handoff (2026-12-19)
 
@@ -289,3 +293,4 @@ the user's approval).
 | T4 phase A (interrupted) | T4 | claude:opus-5.5 (Orca worker ctx_2422f399845e) | 3735c9499 → this commit | `cd packages/shared && bun test src/qc/incoming` | 0 | Stopped by the user's push request before the checkpoint. Committed as work in progress: schema (`QCLot` unique key, `QCLotBatchChange`), shared batch schema, PATCH request, optional `batch_changes`, `isLotBatchOpen`, and their tests (213 pass). Not done: the worker's shared gate and API type check results, the RED evidence record, the migration file, phase B. Next session: finish phase A checks, create the migration (O4), run phase B; the T4 commit on top of this one is the Contract SHA |
 | T4 | T4 | claude:opus-5.5 (ARC, second device, inline) | a96cd723f → this commit | RED at 3735c9499 source: `cd packages/shared && bun test src/qc/incoming`; GREEN: same; `bunx prisma validate`; `migrate diff` (O4) then phase B by hand; `migrate deploy` and `migrate status` on `flamboyan_ridgehead`; `prisma generate`; `migrate deploy` on `flamboyan_ridgehead_test`; `bun run test:migration`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `bun run --cwd apps/api build`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 (test:migration 1) | RED: 2 test files fail to load (`isLotBatchOpen`, `QC_SUPPLIER_BATCH_MAX_LOTS` not exported), 123 pass. GREEN: 213 pass. Shared gate 2642 pass. Migration `20261219090000_qc_lot_batch_changes`: the generated SQL minus four `DROP INDEX` lines of SQL-only indexes (drift of the diff, not of this change); prechecks of I12 and I17; CHECKs I13, I17; triggers I14 and I15 on their own functions, error prefix = constraint name for `isPrismaCheckViolationOn`. Regex probe on PG18: 12 values as `data.md` I17 expects. `test:migration` on PG17: 666 pass, 1 fail = BR21 of `shipment-arrival.migration.test.ts` (PostgreSQL 18 error code, known in PR #995, not this change). Parity 0 warn; typecheck 3/3. PRD row `contract-locked`, `Next: BE, FE` |
 | T6 | T6 | claude:opus-5.5 (ARC, inline) | 2650f7811 → this commit | probe `/tmp/qc-supplier-batch/reset-probe.test.ts` (one `qc_lot_batch_changes` row, then `resetDatabase`); `bun run --cwd apps/api test src/test/qc/incoming/incoming.receive.test.ts src/test/qc/reset-database.test.ts`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | 0 | Probe before the edit: fail (the lot FK restricts the reset); after: 1 pass. Suites: 27 pass, 0 fail. Typecheck exit 0 (the run without `NODE_OPTIONS` aborted, L067). `qc_lot_batch_changes` joins the `TRUNCATE` before `qCLot.deleteMany`. This commit is the Reset SHA |
+| T7 | T7 | claude:opus-5.5 (ARC, inline) | 5b7df14eb → this commit | `git worktree add` at `2650f7811` for `-be` and `-fe`; `worktree-env.md` in `ridgehead-be` (`migrate deploy` on both databases, `prisma generate`) | 0 | Contract SHA = Fork SHA `2650f7811`, Reset SHA `5b7df14eb`; both track worktrees fast-forward to this commit before the first launch (N14). Message to BE and FE (Kujangga): both SHAs. ARC pauses until T20 |
