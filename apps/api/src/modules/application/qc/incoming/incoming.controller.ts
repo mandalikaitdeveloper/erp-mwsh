@@ -12,6 +12,7 @@ import type { ParamQCIncomingDTO, QueryQCIncomingDTO } from "./incoming.schema.j
 import * as incomingCountService from "./incoming.count.service.js";
 import * as incomingReceiveService from "./incoming.receive.service.js";
 import * as incomingService from "./incoming.service.js";
+import * as incomingSupplierBatchService from "./incoming.supplier-batch.service.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
 
@@ -92,4 +93,15 @@ export const correctionHandler = async (c: QCContext) => {
     await logActivity(c, "CREATE",
         `Corrected QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.correction_kind} ${body.source_event_slug} (${body.reason})`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
+};
+
+// Ubah Terima Fisik (final-decision flow.md → "Change the supplier batch", step 8): one activity log row after a first save, none
+// after a replay (S02). The answer is the Incoming detail with `replayed`, status 200, as the other edits.
+export const supplierBatchHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const body = getValidated<incomingSupplierBatchService.SupplierBatchInput>(c, "json");
+    const { incoming, replayed, changed_lots } = await incomingSupplierBatchService.changeSupplierBatches(slug, body, c.get("user"));
+    // The count of the changed lots: an unchanged line of the request changes nothing (BE1-08).
+    if (!replayed) await logActivity(c, "UPDATE", `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${changed_lots} lot`);
+    return sendSuccess(c, { ...incoming, replayed }, 200);
 };

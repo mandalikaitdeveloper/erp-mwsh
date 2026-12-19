@@ -34,7 +34,7 @@ import {
     type StoredDecisionPhoto,
 } from "./internal/incoming-decision-photos.shared.js";
 import { storeDecision } from "./internal/incoming-decision-posting.shared.js";
-import { assertCheckAllowed, assertCheckRules, historyBeforeRecheck, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
+import { assertCheckAllowed, assertCheckRules, assertLotBatch, historyBeforeRecheck, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
 import { planQuantity } from "./internal/incoming-decision-view.shared.js";
 import {
     TX_OPTIONS,
@@ -200,6 +200,8 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     // BR34: a check of a held lot that names its plan takes a new sample, so it replaces the HOLD. Without a plan it follows the HOLD.
     const restarted = item.sampling_plan_key !== undefined && item.result !== "REJECT_LOT" ? historyBeforeRecheck(loaded) : undefined;
     assertCheckAllowed(lot, loaded, item.result, restarted !== undefined);
+    // final-decision BR43: the rejection of the whole lot is a final decision, so it needs the batch before any posting.
+    if (item.result === "REJECT_LOT") assertLotBatch(lot);
     // BR36: without a new sample the Release overrules the HOLD, so it needs the release key. A new check only ends the check.
     if (item.result === "RELEASED" && !restarted && loaded.decisions.at(-1)?.result === "HOLD") assertPermission(actor, PERMISSIONS.qc.incomingRelease);
     const history = restarted ?? loaded;

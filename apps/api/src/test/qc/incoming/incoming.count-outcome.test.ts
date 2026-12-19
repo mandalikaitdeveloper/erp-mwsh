@@ -37,7 +37,8 @@ const seedReceived = async () => {
     await attachReceiveDocuments(incoming.slug);
     await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 1000 }],
+        // final-decision BR43: the final decision and the rejection of the lot need the batch, so these cases keep their own refusal.
+        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 1000, supplier_batch: "B-1" }],
     }, SYSTEM_ACTOR);
     // A finding needs a lot that is not weighed, and the coverage follows the count (lot-inspection BR16, BR22).
     await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: incoming.slug } }, data: { uom_snapshot: "PCS" } });

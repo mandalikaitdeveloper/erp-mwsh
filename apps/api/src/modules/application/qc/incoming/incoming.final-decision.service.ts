@@ -27,7 +27,7 @@ import {
     type QCIdempotency,
 } from "../internal/qc.shared.js";
 import { postDecisionSamples, storeDecision } from "./internal/incoming-decision-posting.shared.js";
-import { loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
+import { assertLotBatch, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -95,6 +95,8 @@ async function decideLot(
     if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
     const history = await loadDecisionHistory(tx, lot.id);
     if (lot.hold_qty.lte(0) || history.decisions.at(-1)?.result !== "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} belum di-release dari cek kualitas`);
+    // BR43: the batch gate comes after the locks and before any number or posting.
+    assertLotBatch(lot);
 
     const samples = data.samples ?? [];
     const target = await destinationOf(tx, lot, data.destination_warehouse_slug);

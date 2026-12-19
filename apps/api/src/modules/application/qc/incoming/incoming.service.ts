@@ -190,12 +190,19 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
     return { items: rows.map((row) => mapIncomingSummary(row, coverage)), total, page: query.page, take, query };
 };
 
-export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIncomingDTO> => {
-    const [row] = await loadIncomingRows(prisma, { slug });
-    if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
-    assertPurchaseCategory(actor, row.po.supplier, "read");
-    return projectIncoming(prisma, row);
-};
+/**
+ * The detail of one Incoming. 404 `QC_DOCUMENT_NOT_FOUND` for an unknown slug; 403 without the PO category read key. The rows,
+ * the category check, and the projection (coverage, plans, batch history) read one snapshot, so a batch and its history
+ * always agree (BR45, BE1-11).
+ */
+export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIncomingDTO> =>
+    prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const [row] = await loadIncomingRows(tx, { slug });
+        if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
+        assertPurchaseCategory(actor, row.po.supplier, "read");
+        return projectIncoming(tx, row);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: TX_OPTIONS.timeout });
 
 // ─── Create, edit, cancel ────────────────────────────────────────────────────
 export const create = async (data: CreateIncomingInput, actor: QCActor): Promise<IncomingResult> => {

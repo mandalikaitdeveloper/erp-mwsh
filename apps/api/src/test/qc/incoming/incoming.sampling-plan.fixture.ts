@@ -47,8 +47,9 @@ export type PlanDecisionInput = { plan?: StoredPlanInput; corrected?: boolean };
 /**
  * One lot. `received` is `received_qty`. `counted` is `accepted_qty` after the count; without it the lot is not counted.
  * A lot with a decision that is not corrected has its whole accepted quantity in GOOD; any other lot keeps it in HOLD.
+ * `supplier_batch` is the batch of the lot: absent gives `B-<position>` (final-decision BR43), null gives a lot without a batch.
  */
-export type PlanLotInput = { received: string; counted?: string; decisions?: readonly PlanDecisionInput[] };
+export type PlanLotInput = { received: string; counted?: string; decisions?: readonly PlanDecisionInput[]; supplier_batch?: string | null };
 
 /**
  * One Incoming item on its own RM. `rm_unit` names the unit of the RM (null: the RM has no unit; absent: the fixture
@@ -159,6 +160,7 @@ export const seedPlanIncoming = async (items: readonly PlanItemInput[], input: P
             stock_place: "QC_WAREHOUSE" as const,
             destination_warehouse_id: ctx.destination.id,
             receipt_item_id: receipt.items[index]!.id,
+            supplier_batch: lot.supplier_batch === undefined ? `B-${index + 1}` : lot.supplier_batch,
             received_qty: dec(lot.received),
             accepted_qty: dec(accepted),
             good_qty: decided ? dec(accepted) : dec(0),

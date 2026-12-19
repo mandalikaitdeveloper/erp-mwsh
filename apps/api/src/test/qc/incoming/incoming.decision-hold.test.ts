@@ -4,15 +4,17 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
-import { defectItem } from "./incoming.decision-body.fixture.js";
+import { decisionBody, defectItem, sendDecision } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, issuePaths, finalRequestOf, finish, requestOf, seedSampledLot, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
 import { balanceOf, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { cleanupPlanIncoming, decisionStateOf } from "./incoming.sampling-plan.fixture.js";
+import { BASE, token } from "./incoming.routes.fixture.js";
+import { cleanupPlanIncoming, decisionStateOf, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 
 // HOLD of the quality check with its Berita Acara, and the corrections (final-decision BR12-BR14, AC12; lot-inspection BR51, BR53,
@@ -331,5 +333,118 @@ describe("corrections", () => {
         await correctDecisionOf(lot, hold.slug);
         await correctDecisionOf(lot, first.slug);
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ hold: 1000, good: 0 });
+    });
+});
+
+describe("supplier batch gate of the rejection of the lot (final-decision BR43, BR44, AB20)", () => {
+    const REQUIRED = { statusCode: 422, code: "QC_SUPPLIER_BATCH_REQUIRED" };
+    const refusalOf = (call: Promise<unknown>) => call.then(() => null, (error: unknown) => error as { statusCode: number; code: string; message: string });
+    const changeBatch = (lot: Lot, from: string | null, to: string) =>
+        changeSupplierBatches(lot.slug, { idempotency_key: crypto.randomUUID(), lots: [{ lot_slug: lot.lot_slugs[0]!, expected_supplier_batch: from, supplier_batch: to }] }, SYSTEM_ACTOR);
+    const batchOf = async (lot: Lot) => (await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } })).supplier_batch;
+    /** The history rows, the batch audit events, and the keyed audit events (one per saved command) of the lot. */
+    const trailOf = async (lot: Lot) => ({
+        history: await prisma.qCLotBatchChange.count({ where: { lot_id: lot.lot_ids[0]! } }),
+        batch_events: await prisma.qCAuditEvent.count({ where: { incoming: { slug: lot.slug }, source_type: "QC_SUPPLIER_BATCH" } }),
+        keyed_events: await prisma.qCAuditEvent.count({ where: { incoming: { slug: lot.slug }, idempotency_key: { not: null } } }),
+    });
+    const versionsOf = async (lot: Lot) => [
+        (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.slug } })).version,
+        (await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } })).version,
+    ];
+    const holdLot = (lot: Lot) => holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lot.lot_ids[0]!}::uuid FOR UPDATE`; });
+    const REJECTED = { good: 0, reject: 1000, hold: 0 };
+    /** The RM stock of the lot in Gudang QC as [GOOD, HOLD, REJECT]. */
+    const rmStockOf = async ({ rm_ids: [rmId], qc_warehouse_id }: Pick<SeededPlanIncoming, "rm_ids" | "qc_warehouse_id">) => {
+        if (rmId === undefined) throw new Error("rmStockOf: the seeded lot has no RM");
+        return Promise.all((["GOOD", "HOLD", "REJECT"] as const).map((condition) =>
+            balanceOf(rmId, qc_warehouse_id, condition, jakartaPeriod()).then((qty) => qty ?? 0)));
+    };
+    /** The AC59 body of REJECT_LOT on a fresh detail read: no totals and no defects, as the shared schema asks (BE1-13). */
+    const rejectLotRequestOf = async (lot: Lot) => {
+        const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
+        const row = view.items?.[0]?.lots[0];
+        if (row === undefined) throw new Error("rejectLotRequestOf: the detail shows no lot");
+        return decisionBody(view, [{ lot_slug: row.slug, expected_lot_version: row.version, result: "REJECT_LOT" }]);
+    };
+
+    test("AC59: a multipart REJECT_LOT of a held lot without a batch answers 422 that names the lot and Ubah Terima Fisik, and no stock moves; with B-2412 the same body saves", async () => {
+        const lot = await seedSampledLot(observer, { batch: null });
+        await save(lot, HOLD_9);
+        const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
+        const row = view.items![0]!.lots[0]!;
+        const body = decisionBody(view, [{ lot_slug: row.slug, expected_lot_version: row.version, result: "REJECT_LOT" }]);
+        const path = `${BASE}/${lot.slug}/decisions`;
+        const kepalaQc = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingRelease, ...LOCAL_PURCHASE_KEYS]);
+        const before = [await lotState(lot.lot_slugs[0]!), await prisma.stockMovement.count(), await decisionsOf(lot.lot_ids[0]!).then((rows) => rows.length)];
+
+        const refused = await sendDecision(kepalaQc, path, body);
+
+        expect(refused.status).toBe(422);
+        const answer = (await refused.json()) as { error?: string; code?: string; message?: string };
+        expect([answer.error, answer.code]).toEqual(["ValidationError", REQUIRED.code]);
+        expect([answer.message?.includes(row.lot_code), answer.message?.includes("Ubah Terima Fisik")]).toEqual([true, true]);
+        expect([await lotState(lot.lot_slugs[0]!), await prisma.stockMovement.count(), await decisionsOf(lot.lot_ids[0]!).then((rows) => rows.length)]).toEqual(before);
+
+        await changeBatch(lot, null, "B-2412");
+        expect((await sendDecision(kepalaQc, path, body)).status).toBe(201);
+        expect(await statusOf(lot)).toBe("REJECT");
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject(REJECTED);
+    });
+
+    test("the service refuses a REJECT_LOT without a batch with the same code and stores nothing", async () => {
+        const lot = await seedSampledLot(observer, { batch: null });
+        await save(lot, HOLD_9);
+        const before = await decisionStateOf(lot);
+
+        expect(await refusalOf(decide(lot, await rejectLotRequestOf(lot)))).toMatchObject(REQUIRED);
+        expect(await decisionStateOf(lot)).toEqual(before);
+    });
+
+    test("races: a batch change that waits behind a REJECT_LOT sees the closed lot and adds no history", async () => {
+        const { lot } = await seedHeldLot(0);
+        await prisma.qCLot.update({ where: { id: lot.lot_ids[0]! }, data: { supplier_batch: "B-2411" } });
+        const request = await rejectLotRequestOf(lot);
+        const before = await trailOf(lot);
+        const versions = await versionsOf(lot);
+        const held = await holdLot(lot);
+        const decided = decide(lot, request);
+        await waitForLockWaiters(1);
+        const changed = refusalOf(changeBatch(lot, "B-2411", "B-2412"));
+        await waitForLockWaiters(2);
+        await held.release();
+
+        const { replayed } = await decided;
+        expect(replayed).toBe(false);
+        expect(await changed).toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject(REJECTED);
+        expect(await rmStockOf(lot)).toEqual([0, 0, 1000]);
+        expect(await batchOf(lot)).toBe("B-2411");
+        // From before the race: the rejection adds one to the Incoming and one to the lot; the refused change adds none.
+        expect(await versionsOf(lot)).toEqual(versions.map((version) => version + 1));
+        expect(await trailOf(lot)).toEqual({ ...before, keyed_events: before.keyed_events + 1 });
+    });
+
+    test("races: a REJECT_LOT that waits behind a batch change sees the batch and saves", async () => {
+        const lot = await seedSampledLot(observer, { batch: null });
+        await save(lot, HOLD_9);
+        const request = await rejectLotRequestOf(lot);
+        const before = await trailOf(lot);
+        const versions = await versionsOf(lot);
+        const held = await holdLot(lot);
+        const changed = changeBatch(lot, null, "B-2412");
+        await waitForLockWaiters(1);
+        const decided = decide(lot, request);
+        await waitForLockWaiters(2);
+        await held.release();
+
+        expect((await changed).replayed).toBe(false);
+        const { incoming, replayed } = await decided;
+        expect([replayed, incoming.items![0]!.lots[0]!.supplier_batch]).toEqual([false, "B-2412"]);
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject(REJECTED);
+        expect(await rmStockOf(lot)).toEqual([0, 0, 1000]);
+        // From before the race: the batch change adds no version; the rejection adds one to the Incoming and one to the lot.
+        expect(await versionsOf(lot)).toEqual(versions.map((version) => version + 1));
+        expect(await trailOf(lot)).toEqual({ history: before.history + 1, batch_events: before.batch_events + 1, keyed_events: before.keyed_events + 2 });
     });
 });

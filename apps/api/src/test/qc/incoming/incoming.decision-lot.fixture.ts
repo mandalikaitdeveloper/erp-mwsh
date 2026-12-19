@@ -10,10 +10,11 @@ import { countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type Seeded
 
 // The lot of S2 AC42 for the suites of the quality decision: 1.000 pcs under "Umum AQL 4,0": 80 unit, Ac 7 / Re 8.
 
-/** The lot of AC42. `place` QC_WAREHOUSE makes it a lot of the new flow. */
-export const seedSampledLot = async (observer: Client, input: { place?: "QC_WAREHOUSE"; lots?: number } = {}): Promise<SeededPlanIncoming> => {
+/** The lot of AC42. `place` QC_WAREHOUSE makes it a lot of the new flow. `batch` null gives lots without a supplier batch. */
+export const seedSampledLot = async (observer: Client, input: { place?: "QC_WAREHOUSE"; lots?: number; batch?: null } = {}): Promise<SeededPlanIncoming> => {
     await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
-    const seeded = await seedPlanIncoming([pcsItem(...Array.from({ length: input.lots ?? 1 }, () => countedLot("1000")))], { coverage_rule: "COUNT", hold_balance: true });
+    const lot = () => ({ ...countedLot("1000"), ...(input.batch === null && { supplier_batch: null }) });
+    const seeded = await seedPlanIncoming([pcsItem(...Array.from({ length: input.lots ?? 1 }, lot))], { coverage_rule: "COUNT", hold_balance: true });
     if (input.place) {
         await prisma.qCIncoming.update({ where: { id: seeded.id }, data: { coverage_rule: "DIRECT" } });
         await prisma.qCLot.updateMany({ where: { incoming_id: seeded.id }, data: { stock_place: input.place } });
