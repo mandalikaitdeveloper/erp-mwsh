@@ -337,6 +337,12 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - Q41 (S12c-2 T27, `mandalika` RM Issuance mode, 38 GAP): `main` plans an RM with the stock of the current month only (a key
   without a December row shows only "Belum SO bulan ini"); items plan with the carried balance (Q38), so the recommendation
   drops by exactly the carried stock. → A: Intended; the gate gets a value rule (user 2026-12-19). Applied: plan S12c-2 T29.
+- Q42 (S12c-2 end stop): the data steps of Q34, Q36, Q37 change production data in the old system before the window, but
+  the production database must not be changed outside `migrate deploy` and the script. → A: Move them into the mapping
+  file: new kinds `PAIR` (an RM joins the FG item with the same SKU), `UNIT` (the unit of an FG or RM before the pair), and
+  `OTHERS` (the Others flag of a paired FG); the script applies them inside the migration transaction at the cutover, and
+  the legacy rows stay untouched (user 2026-12-19). The role rename of Q39 is a manual step after the release (not item
+  data). Applied: plan S12c-2 T30–T32.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
