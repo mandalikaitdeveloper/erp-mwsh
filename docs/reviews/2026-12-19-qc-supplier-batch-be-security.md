@@ -106,9 +106,10 @@ Checks on 2b41269c4: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/
 Position: BE holder session (orchestrator), 2026-12-19. Skill: backend-security-review, applied to the deltas of the CODE branch review r1.
 
 - Deltas: `a24e5c4af` (`ParamQCIncomingSchema` refuses a NUL slug), `cc6c716d0` (AB17 test setup), `b2a350093` (the migration test binds its values with `sql`), and `63d0ca3ec` (no non-null assertion; a missing lot throws `qcNotFound`).
-- A04, A05: every QC Incoming route with a `:slug` path now refuses a decoded NUL with 422 before the read, so PostgreSQL never receives it (BR1-S1-01). The refusal is a tightening; it opens no path.
+- A05, A10: the QC Incoming routes that validate `ParamQCIncomingSchema` (`incoming.route.ts`, `incoming.decision.route.ts` except the photo link) now refuse a decoded NUL slug with 422 before the read (BR1-S1-01). A route test covers the PATCH of the supplier batch. The refusal is a tightening; it opens no path.
+- Exception, outside this change: `GET /qc/incoming/:slug/defect-photos/:photoSlug` and the PO reject follow-up photo route validate `ParamQCDefectPhotoSchema`, which uses `StockSlugSchema` without the NUL refusal. A NUL slug there can reach `findUnique`. This is recorded as a follow-up (CODE branch review r3 F2), not fixed here.
 - A01: no route, `requirePerm`, or category check changed. The new `qcNotFound` branch is unreachable after `lockItemLots`; it answers 404 with the same text as the existing lot refusal and leaks no other data.
-- A03: the migration test moves from interpolated values to bound `sql` values. The service SQL is unchanged.
+- A05: the migration test moves from interpolated values to bound `sql` values. The service SQL is unchanged.
 - No new route, header, log field, env read, or queue.
 - Findings of this re-review: none.
 
