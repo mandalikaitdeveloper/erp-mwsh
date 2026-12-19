@@ -36,7 +36,8 @@ export function LotOutcomeField<T extends FieldValues>({ form, name, title, opti
           className="flex flex-wrap gap-x-6 gap-y-2">
           {options.map((option) => (
             <div key={option.value} className="flex items-center gap-2 max-sm:min-h-11">
-              <RadioGroupItem id={`${id}-${option.value}`} value={option.value} disabled={option.disabled} aria-invalid={message ? true : undefined} />
+              {/* `peer` lets the Label dim with an option that is off, such as "Tolak seluruh lot" without a batch (BR43). */}
+              <RadioGroupItem id={`${id}-${option.value}`} className="peer" value={option.value} disabled={option.disabled} aria-invalid={message ? true : undefined} />
               <Label htmlFor={`${id}-${option.value}`} className="text-sm font-medium">{option.label}</Label>
             </div>
           ))}
