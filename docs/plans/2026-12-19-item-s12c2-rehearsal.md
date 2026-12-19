@@ -244,3 +244,5 @@ Notes:
 | review-CODE be | r6 | codex:gpt-6-luna high | `9057ff225` | 9 slices (T30, T31) | REVISE: UNIT effective units accepted (fix `324ad93dd`); duplicate rows, uuid cast, side A export rejected with reasons | `docs/reviews/2026-12-19-item-s12c2-code-be-r6.md`; T32 performance rerun 0 GAP |
 | review-CODE be | r7 | codex:gpt-6-luna high | `324ad93dd` | delta | APPROVED | `/tmp/item-s12c2/review/code7.out` (record in `docs/reviews/2026-12-19-item-s12c2-code-be-r7.md`) |
 | self-review BE | T16 (re-review 2) | claude:claude-opus-5-5 | `324ad93dd` | backend-security-review on T30, T31 | pass | evidence updated, Status PASS |
+| verify | branch-finish (2) | claude:claude-opus-5-5 | `fbfdbe853` | API gate; full API suite | 0 | gate exit 0; suite 12166 pass, 0 fail |
+| task | T20, T21 (update) | claude:claude-opus-5-5 | `fbfdbe853` | QA report regenerated for the T32 state | – | 71 PASS, 0 FAIL, 30 n/a; Q5 (production data steps) fixed by Q42; WB2 covers PAIR rows; Result PENDING until the QA holder's sign-off |
