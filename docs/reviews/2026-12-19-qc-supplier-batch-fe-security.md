@@ -177,3 +177,14 @@ Notes for the CODE review (not security findings):
 - `vitest.ui.config.ts src/test/qc`: 44 files, 961 tests passed, exit 0.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: no hit, exit 0.
 - `bun run check:parity`: 0 error, 0 warn, exit 0.
+
+## Re-review of the CODE fix deltas (418217631..3040ec717)
+
+Position: FE holder session (orchestrator), 2026-12-19. Skill: frontend-security-review, applied to the deltas of the CODE review loop.
+
+- Deltas: the r1 fixes `418217631..92022a04c`, the sync merge `c7f11d6aa` (plan-branch user decisions; conflict resolutions only), the r2 fixes `c7f11d6aa..b97d3e698`, and the r3 fix `3040ec717`.
+- The CODE reviews r2 and r3 (codex `gpt-6.3-astra`, `docs/reviews/2026-12-19-qc-supplier-batch-code-fe-r2.md` and the r3 record) each gave an OWASP coverage of the delta. r2 marked A06, A08, and A10 as found through F1–F3 (a closed lot that stays a field, an automatic dialog over an unknown save, a lost dialog after a refusal). The r2 fixes closed them, and r3 found none of those classes again.
+- Checked again here: the permission gating is unchanged (`incomingReceive` and the PO category read and receive keys on the opener, the dialog, and the resend); the batch is rendered as text; the body still has only `lot_slug`, `expected_supplier_batch`, and `supplier_batch`; the key per open and the kept payload of an unknown attempt are unchanged (FS10, FS12); a 403 or 404 still hides the detail and the dialog (`hideDetail` wins over the batch `pending`); "Lihat" stays behind `canPreview`. No new storage, URL, redirect, raw HTML, or env read.
+- Findings of this re-review: none.
+
+Checks on 3040ec717: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exit 0 (0 error, 3 warn: F005, F003 ×2; 5115 logic tests); `vitest.ui.config.ts src/test/qc` 44 files, 987 tests passed; `verify-greps.ts --include-ui` no hit.
