@@ -8,8 +8,8 @@ import * as incomingCountService from "./incoming-count.service";
 import { INCOMING_PURCHASE_KEYS } from "./use.incoming";
 import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 
-/** "Simpan & Lanjut" goes on to the next lot. "Simpan" closes the dialog. A Cek ulang stays on the lot. A Hold ends the check ("held"). */
-export type AfterCount = "next" | "stay" | "held" | "close";
+/** "Simpan" closes the dialog. A Cek ulang stays on the lot. A Hold ends the check ("held"). */
+export type AfterCount = "stay" | "held" | "close";
 
 /** One save of Cek Kuantitas, or of Koreksi Hitung with a source count. A reopened dialog shows `values` again (DS-M07). */
 export type CountCommand = {

@@ -60,8 +60,6 @@ type CountLotDialogProps = {
   lots: readonly CountLot[];
   lot: CountLot;
   onLotChange: (slug: string) => void;
-  /** The lot that follows: with one, the dialog offers "Simpan & Lanjut". */
-  next?: CountLot | undefined;
   startOf: (lot: CountLot) => CountFormValues;
   bodyOf: (item: QCCountItemInputDTO, values: CountFormValues) => CountCommand["body"];
   recovery: CountRecovery;
@@ -81,7 +79,7 @@ type CountLotDialogProps = {
  * The form of Cek Kuantitas and Koreksi Hitung: the boxes of one lot (ui.md). The page owns the attempt, so an unknown
  * result outlives this dialog; a reopened dialog shows the entries of that attempt, read-only (DS-M07, L472).
  */
-export function CountLotDialog({ incoming, title, description, saveLabel, lots, lot, onLotChange, next, startOf, bodyOf, recovery, reload, onSaved, onClose,
+export function CountLotDialog({ incoming, title, description, saveLabel, lots, lot, onLotChange, startOf, bodyOf, recovery, reload, onSaved, onClose,
   waiting = false, keepsDraft = false, notice, children }: CountLotDialogProps) {
   const { command, saved } = recovery;
   const busy = command.isSaving;
@@ -134,7 +132,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const finish = (version: number) => {
     draft.clear();
     setSavedCheck(after.current === "stay" ? { slug: lot.slug, number: lot.check_number } : null);
-    if (after.current === "next" || after.current === "stay") startLot(after.current === "next" && next ? next : lot);
+    if (after.current === "stay") startLot(lot);
     onSaved(after.current, version);
   };
   // The weight fields follow the number of opened boxes (BR16). A reset to another lot empties them, so their number counts too.
@@ -189,8 +187,8 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
       // The outcome layer keeps the answer: the effect above shows a refusal, and the notice shows an unknown result.
     }
   };
-  const save = (then: AfterCount) => form.handleSubmit((entered) => {
-    after.current = then;
+  const save = form.handleSubmit((entered) => {
+    after.current = "close";
     return send(entered, false);
   }, focusFirstError);
   const resend = () => {
@@ -214,7 +212,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         description={following ? "Lot tetap di Gudang QC sampai ada keputusan. Pilih cek lagi atau release." : description}
         checks={countChecks(lot.checks, lot.unit)} currentTab={following && "Tindak Lanjut"}
         fact={<>{following ? "Ditahan" : `Cek ke-${lot.check_number} · Jumlah diterima`} <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={following && !canRelease ? (event) => event?.preventDefault() : save(next ? "next" : "close")} locked={busy || uncertain} loading={waiting}
+        onClose={guard.requestClose} methods={form} onSubmit={following && !canRelease ? (event) => event?.preventDefault() : save} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
@@ -224,8 +222,8 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         </div>}
         summary={waiting ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Issue —"}
         actions={following && !canRelease && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
-          : <LotSaveActions saveLabel={following ? "Release" : saveLabel} onSaveStay={next ? () => void save("close")() : undefined} busy={busy} waiting={waiting || upload.uncertain}
-            uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept || following !== undefined} />}
+          : <LotSaveActions saveLabel={following ? "Release" : saveLabel} busy={busy} waiting={waiting || upload.uncertain}
+            uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={following !== undefined} />}
       >
         <div ref={body} className="flex min-w-0 flex-col gap-5">
           {following ? (

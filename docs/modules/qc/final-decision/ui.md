@@ -36,7 +36,7 @@ Under the quantities of each lot, a second row has one box per step of the lot: 
 status ("Belum dicek", "Menunggu cek ke-N", "Hold", "Selesai", "Menunggu kedua cek", "Siap diputuskan") and an outline button while the step
 is open. The button opens the dialog on that lot. A decided lot shows only its result. The header of the page has no button of a check.
 After a Hold the dialog closes. The step of the lot then has "Tindak Lanjut Hold" and "Unduh BA" in place of the button of the check (BR34). A check that releases the
-last lot opens "Keputusan Akhir" only when both checks of a lot are done. The close button is "Tutup" while the entries stay on the device, and "Batal" when they do not.
+last lot opens "Keputusan Akhir" only when both checks of a lot are done. Cek Kuantitas and Cek Kualitas have only "Simpan" and "Batal" (user 2026-12-19, lot-inspection D3); their entries still stay on the device. In Keputusan Akhir the close button is "Tutup" while the entries stay on the device, and "Batal" when they do not.
 
 Change 2026-12-19 (BR41–BR47), planned:
 
@@ -155,8 +155,8 @@ Rumus pengecekan: Jumlah lot 1.000 | Diperiksa 80 Pcs dari 8 box, 10 per box | D
 Hasil pemeriksaan: Diperiksa 80 − Total Issue 3 = Good 77 @card
 Jumlah | Keterangan | Tambah Foto | Tambah Keterangan
 Jumlah baris 3 dari 3 @card
-(x) Cek ulang | ( ) Release | ( ) Hold
-Simpan @success | Tutup @muted
+(x) Cek ulang | ( ) Hold | ( ) Release
+Simpan @success | Batal @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
