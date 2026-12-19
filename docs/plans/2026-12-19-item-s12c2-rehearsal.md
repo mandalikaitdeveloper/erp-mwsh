@@ -201,3 +201,7 @@ Notes:
 | task | T15 | claude:claude-opus-5-5 | `97b5201cf` | clone dumps restored (mandalika, flamboyan), performance live; fresh export both modes per deployment | 0 | **0 GAP in all 6 runs**; ID1 removed 0 rows in every report; Q30 table only on mandalika (63 lines; one strange old value KTP-PEL 0.001724, known since S12c-1); settings restored on every clone |
 | self-review BE | T16 | claude:claude-opus-5-5 | `97b5201cf` | backend-security-review checklist | pass | `docs/reviews/2026-12-19-item-s12c2-be-security.md` Status PASS (2 low notes kept) |
 | task | T18 | claude:claude-opus-5-5 | `08f52be74` | links; check:workflow; completeness test | 0 | `rehearsal.md` new; runbook §2 (step 1a data steps Q34, Q36, Q37; one mapping file per deployment; Q30 note), §6 (L575, settings), §7 (rehearsal Rollout note, mandalika Others note); README, gap-analysis, slices-todo, PRD row (Next: QA) |
+| review-CODE be | r1 | codex:gpt-6-luna high | `97b5201cf` | 6 slices | REVISE: 4 medium + 1 low; 4 accepted, 1 rejected with reason | `docs/reviews/2026-12-19-item-s12c2-code-be-r1.md`; fix `5cb8b1120`; gate rerun 0 GAP × 6 |
+| review-CODE be | r2 | codex:gpt-6-luna high | `5cb8b1120` | delta, 2 slices | APPROVED | `docs/reviews/2026-12-19-item-s12c2-code-be-r2.md` |
+| hand-off | T17 | claude:claude-opus-5-5 | `5cb8b1120` | – | – | BE track done on the branch (inline); CODE track review APPROVED; next ARC records (T18 done in `98291ea6d`) |
+| hand-off | T19 | claude:claude-opus-5-5 | – | – | – | records committed; next QA |
