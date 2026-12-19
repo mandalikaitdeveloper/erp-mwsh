@@ -138,6 +138,7 @@ gets the change only at the final release, after the release gate comparison.
 | ID8 | Several preferred suppliers keep an RM in "All" only | An item has at most one preferred supplier, so the case does not exist | `schema.prisma:4296` |
 | ID9 | The BOM passes the final forecast of a paired FG to its recipe components | An FG item with "Rencanakan Pembelian" allocates its gross forecast against its stock and then its open PO before its components (BR26a); for example the components of an atomizer bought complete get no need for the months that its stock and open PO cover | User 2026-12-19 (S12c-2 Q35) |
 | ID10 | The issuance of an FG outside ACTIVE and FAVOURITE adds nothing to the safety of its paired RM | An FG item counts its own issuance in its safety whatever its status (BR24); for example a NEW_LAUNCHING item with 1 issued in the window gets safety 1 / W | User 2026-12-19 (S12c-2 Q37) |
+| ID11 | `main` plans an RM with the stock of the current month only ("Belum SO bulan ini" mark for a key without a current-month row) | Items plan an RM with the carried balance, the latest month up to the cutover month (BR9, Q38); for example a key with 30 in the previous month and no current-month row has stock 30 | User 2026-12-19 (S12c-2 Q41) |
 
 `staging` gaps until a later slice (not release differences): Discontinue notes read-only until S9; Open PO = 0 and no Kandidat WO or PO allocation for
 items until S4; Prodev supply = 0 until S9. The S3b-1 stop of RM_ENGINE mode (409 `RM_ENGINE_NOT_ON_ITEMS`) ended with S3b-2.

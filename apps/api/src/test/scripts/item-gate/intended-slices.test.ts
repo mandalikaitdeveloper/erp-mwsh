@@ -71,15 +71,15 @@ describe("intended-slices.json completeness", () => {
 
     test("N2: every rule holds a value relation; a SKU-only or group-only rule is refused", async () => {
         const rules = (await readSliceFile()).flatMap((entry) => (entry.rule === undefined ? [] : [entry.rule]));
-        expect(rules.length).toBe(20);
+        expect(rules.length).toBe(21);
         for (const rule of rules) expect(rule.relation).toBeDefined();
     });
 
-    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3, Q32, Z1, KA need, and the S12c-2 classes P, R, S (X6 and Y3 once per doc ID they name)", async () => {
+    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3, Q32, Z1, KA need, and the S12c-2 classes P, R, S, C (X6 and Y3 once per doc ID they name)", async () => {
         const ids = (await readSliceFile()).filter((entry) => entry.rule !== undefined).map((entry) => entry.id).sort();
         expect(ids).toEqual([
             "forecast/rm-items#ID1-Q32", "forecast/rm-items#ID1-Q32-RECOMMENDATION", "forecast/rm-items#ID1-X6", "forecast/rm-items#ID1-Y3",
-            "forecast/rm-items#ID1-Y3-RECOMMENDATION", "forecast/rm-items#ID10", "forecast/rm-items#ID2-Y3", "forecast/rm-items#ID3-X6",
+            "forecast/rm-items#ID1-Y3-RECOMMENDATION", "forecast/rm-items#ID10", "forecast/rm-items#ID11", "forecast/rm-items#ID2-Y3", "forecast/rm-items#ID3-X6",
             "forecast/rm-items#ID4-X6", "forecast/rm-items#ID5-R", "forecast/rm-items#ID5-X3", "forecast/rm-items#ID6-X1",
             "forecast/rm-items#ID6-X1-RECOMMENDATION", "forecast/rm-items#ID6-Z1", "forecast/rm-items#ID9", "forecast/rm-items#ID9-RECOMMENDATION",
             "item/release#ID7-X2", "item/release#ID7-X2-ANCHOR-NEED", "item/release#ID7-X2-ANCHOR-RECOMMENDATION", "item/release#ID7-X4",
@@ -755,6 +755,25 @@ describe("S: a paired FG outside ACTIVE and FAVOURITE counts its own issuance in
     });
     test("keeps the row of an ACTIVE FG (main counts its issuance too)", async () => {
         expect(view(await remaining(a(FG_ACTIVE("NL-1")), b(1 / 3, FG_ACTIVE("NL-1"))))).toEqual(["rm_recommendation|NL-1|-|recommendation_quantity|0->0.33"]);
+    });
+});
+
+describe("C: RM planning counts the carried stock balance (rm-items ID11, BR9, Q38)", () => {
+    // BTL-1 is an unpaired RM. Side A saw no current-month stock row (stock 0); side B counts the carried balance 30.
+    const a = () => makeExport("A", { openPo: [], data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 45, safety: 5, stock: 0 })] });
+    const b = (recommendation = 15, itemStock = "30.00", stock = 30) => makeExport("B", { openPo: [], data: twin({ stock: [GOOD("BTL-1", itemStock)] }), rm: [rmRow({ sku: "BTL-1", need: [10, 10, 10, 10], total: 40, recommendation, safety: 5, stock })] });
+    test("removes max(0, total + safety - stock - open PO) on each side, without a paired FG", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+    test("keeps a recommendation that the carried stock does not explain", async () => {
+        expect(view(await remaining(a(), b(20)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->20"]);
+    });
+    test("keeps the row when the RM row stock is not the exported item stock", async () => {
+        expect(view(await remaining(a(), b(15, "25.00"))).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
+    test("keeps the row when side B stock is not larger than side A stock", async () => {
+        const sameStock = makeExport("A", { openPo: [], data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 15, safety: 5, stock: 30 })] });
+        expect(view(await remaining(sameStock, b(20)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|15->20"]);
     });
 });
 

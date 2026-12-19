@@ -20,6 +20,8 @@ export const RELATIONS = [
     "anchor_member_own_issuance", "anchor_member_line_unit", "anchor_need_from_member_stock", "anchor_recommendation_from_member_stock",
     // T24 (plan S12c-2 N14): P, R, S, and ID3 of the production clones.
     "flagged_item_component", "paired_own_stock_recommendation", "own_issuance_safety", "category_case_merge",
+    // T29 (plan S12c-2 N15): C of the production clones, the carried balance in RM planning.
+    "carried_stock_recommendation",
 ] as const;
 export type Relation = (typeof RELATIONS)[number];
 
@@ -425,6 +427,24 @@ function ownIssuanceSafety(gap: Gap, facts: RelationFacts): boolean {
     return expectedA !== null && expectedB !== null && equals(gap.a, expectedA) && equals(gap.b, expectedB);
 }
 
+/**
+ * C (T29, rm-items ID11, BR9, Q38, Q41): `main` plans an RM with the stock of the current month only; items plan it with the carried balance. Totals and safety
+ * are equal; the side B row stock is the exported GOOD item stock and is larger than the side A stock; each recommendation is recommendationOf of its side.
+ * Paired or not: it needs no paired FG. A missing fact (stock, safety, open PO) refuses the relation.
+ */
+function carriedStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
+    if (gap.group !== "rm_recommendation" || gap.field !== "recommendation_quantity" || gap.kind !== "changed") return false;
+    const a = facts.rmA.get(gap.sku);
+    const b = facts.rmB.get(gap.sku);
+    if (a === undefined || b === undefined || a.total === null || b.total === null || a.safety === undefined || b.safety === undefined) return false;
+    if (a.stock === undefined || b.stock === undefined || normalizeValue(a.total) !== normalizeValue(b.total) || !close(a.safety, b.safety)) return false;
+    // The side B row stock must be the exported GOOD item stock, so a wrong stock value of the API row stays a GAP.
+    if (!close(b.stock, facts.stockB.get(gap.sku) ?? 0) || !(b.stock > a.stock)) return false;
+    const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
+    const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
+    return expectedA !== null && expectedB !== null && equals(gap.a, expectedA) && equals(gap.b, expectedB);
+}
+
 /** ID3 (T24, data.md ID3, BR5): one item category per name, compared case-insensitive after trim; the side B name is one of the merged spellings. */
 function categoryCaseMerge(gap: Gap): boolean {
     if (gap.group !== "master" || gap.field !== "category" || gap.kind !== "changed" || gap.a === null || gap.b === null) return false;
@@ -673,6 +693,7 @@ const CHECKS: Record<Relation, (gap: Gap, facts: RelationFacts) => boolean> = {
     flagged_item_component: flaggedItemComponent,
     paired_own_stock_recommendation: pairedOwnStockRecommendation,
     own_issuance_safety: ownIssuanceSafety,
+    carried_stock_recommendation: carriedStockRecommendation,
     category_case_merge: (gap) => categoryCaseMerge(gap),
     own_gross_paired_fg: ownGrossPairedFg,
     allocation_with_paired_stock: allocationWithPairedStock,

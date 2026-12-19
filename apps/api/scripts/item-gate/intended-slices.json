@@ -59,6 +59,9 @@
     { "id": "forecast/rm-items#ID10", "area": "A paired FG outside ACTIVE and FAVOURITE counts its own issuance in the safety", "slice": "forecast/rm-items", "doc_id": "ID10",
       "rule": { "group": "rm_recommendation", "field": "recommendation_quantity", "kind": "changed", "paired_fg": true, "relation": "own_issuance_safety" },
       "note": "Class S (S12c-2 Q37): B safety - A safety = the side B issuance of the W months before the first month / W (W from the side B settings); totals and stock equal; each recommendation from its fields." },
+    { "id": "forecast/rm-items#ID11", "area": "RM planning counts the carried stock balance", "slice": "forecast/rm-items", "doc_id": "ID11",
+      "rule": { "group": "rm_recommendation", "field": "recommendation_quantity", "kind": "changed", "relation": "carried_stock_recommendation" },
+      "note": "Class C (S12c-2 Q41): main plans an RM with the stock of the current month only; items plan it with the carried balance (BR9, Q38). Totals and safety equal; B stock = the exported GOOD item stock and > A stock; each recommendation from its fields." },
     { "id": "forecast/rm-items#ID8", "area": "At most one preferred supplier per item", "slice": "forecast/rm-items", "doc_id": "ID8", "no_gap": true,
       "reason": "The case of several preferred suppliers does not exist on side B; the suppliers group is compared and T6 found no GAP. No rule." },
 
