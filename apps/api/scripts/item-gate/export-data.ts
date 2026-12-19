@@ -3,7 +3,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { Pool } from "pg";
 import { fetchItemOpenPoQuantityMap, fetchOpenPoQuantityMap } from "../../src/modules/application/forecast/rm/internal/rm-open-po.shared.js";
 import { conversionRatios, lineRatio, readLevels, type RatioLine } from "../../src/modules/application/forecast/recipe/recipe-bom.item.shared.js";
-import { carriedFgStock, carriedRmStock, rmItemIsLive } from "../item-migration/carried-stock.js";
+import { carriedFgStock, carriedOnlyFgStock, carriedOnlyRmStock, carriedRmStock, rmItemIsLive } from "../item-migration/carried-stock.js";
 import { assertAllowedDatabase } from "./allow-list.js";
 import type { GateSide } from "./args.js";
 
@@ -20,6 +20,8 @@ export type DataRow = Record<string, string | number | boolean | null>;
 export type DataExport = {
     side: GateSide; groups: Record<DataGroup, DataRow[]>; paired_fg_skus: string[]; count_fg_stock_skus: string[]; paired_rms: PairedRm[]; anchor_members: AnchorMember[];
     open_po_outstanding: OpenPoOutstanding[];
+    /** Side A only (S12c-2 CODE review F1): the GOOD carried balance of keys with no row in the cutover month, per SKU. Side B has none. */
+    carried_only_stock: CarriedOnlyStock[];
     recipe_line_ratios: RecipeLineRatio[];
 };
 /**
@@ -27,6 +29,11 @@ export type DataExport = {
  * `line_id` is the id of the recipe line, the same text as the `line_id` of its `recipe_lines` row: one recipe and component pair can hold several lines.
  */
 export type RecipeLineRatio = { line_id: string; sku: string; component_sku: string; n: string; d: string };
+/**
+ * Side A only: per SKU, the sum of the GOOD carried balances whose latest row is before the cutover month (no row in the cutover month). It is the stock that
+ * items count and `main` does not, so rule C needs it to explain a stock gain exactly. `src_type` and `src_id` follow the side A `stock` group. Exact decimal text.
+ */
+export type CarriedOnlyStock = { sku: string; src_type: "FG" | "RM"; src_id: string | null; qty: string };
 /**
  * Outstanding open PO of a SKU in the item unit (T8h, Q31), as the forecast of that side counts it: side A the anchor group members, side B the FG items
  * flagged for purchase. Exact decimal text. An export made before T8h has none.
@@ -196,8 +203,30 @@ export async function exportData(db: Prisma.TransactionClient, side: GateSide): 
         paired_rms: side === "A" ? await readPairedRms(db) : [],
         anchor_members: side === "A" ? await readAnchorMembers(db) : [],
         open_po_outstanding: await readOpenPoOutstanding(db, side),
+        carried_only_stock: side === "A" ? await readCarriedOnlyStock(db) : [],
         recipe_line_ratios: side === "B" ? await readRecipeLineRatios(db) : [],
     };
+}
+
+/**
+ * The GOOD carried balance per side A SKU that comes from keys with no row in the cutover month (S12c-2 CODE review F1). Same SKU, source, and Trash rules
+ * as the side A `stock` group: a paired RM lands on its FG code, an item in Trash is skipped (Q40). One set-based query in the same READ ONLY transaction (D09).
+ */
+async function readCarriedOnlyStock(db: Reader): Promise<CarriedOnlyStock[]> {
+    const rows = await db.$queryRaw<CarriedOnlyStock[]>`
+        SELECT sku, src_type, src_id, SUM(qty)::numeric(18,2)::text AS qty FROM (
+            SELECT fg.code AS sku, s.qty::numeric AS qty, 'FG' AS src_type, NULL::text AS src_id
+            FROM ${carriedOnlyFgStock(MONTH_START)} s JOIN finish_goods fg ON fg.id = s.fg_id
+            WHERE fg.deleted_at IS NULL AND s.stock_condition::text = 'GOOD'
+            UNION ALL
+            SELECT COALESCE(pfg.code, rm.barcode, ''), s.qty,
+                   CASE WHEN pfg.id IS NULL THEN 'RM' ELSE 'FG' END, CASE WHEN pfg.id IS NULL THEN rm.id::text END
+            FROM ${carriedOnlyRmStock(MONTH_START)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+            WHERE ${rmItemIsLive} AND s.stock_condition::text = 'GOOD'
+        ) legacy
+        GROUP BY sku, src_type, src_id
+        HAVING SUM(qty) <> 0`;
+    return rows.sort((left, right) => byCodeUnit(left.sku, right.sku) || byCodeUnit(left.src_id ?? "", right.src_id ?? ""));
 }
 
 /**

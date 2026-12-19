@@ -1,5 +1,6 @@
 import { lockItemStockItems, lockItemStockOutlets, lockItemStockWarehouse, postItemStockEntries, type ItemStockEntry } from "../../src/lib/item-stock-ledger.js";
 import { Prisma } from "@prisma/client";
+import { createHash } from "node:crypto";
 import { carriedFgStock, carriedRmStock, loadSkippedTrashStock, rmItemIsLive } from "./carried-stock.js";
 import type { ControlTotal } from "./control-totals.js";
 import { asTotal, chunksOf, SCRIPT_ACTOR, type ItemMapEntry, type Stage, type StageContext } from "./stage.js";
@@ -17,6 +18,9 @@ type OpeningBalance = {
     qty: string;
 };
 type LocationSum = { location_id: string; stock_condition: string; qty: string };
+
+type LegacyKey = { source: "FG" | "RM"; old_id: string; location_id: string; stock_condition: string; qty: string };
+type KeyLine = { item_id: string; location_id: string; stock_condition: string; qty: string };
 
 const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 
@@ -46,6 +50,42 @@ async function readOpeningBalances(tx: Tx, month: string, itemMap: readonly Item
         GROUP BY m.item_id, i.type, s.location_id, s.stock_condition
         HAVING sum(s.qty) <> 0
         ORDER BY m.item_id, s.location_id, s.stock_condition`;
+}
+
+/**
+ * The nonzero carried balances by legacy id (`inTrash` false: items to post, true: items in Trash), before the item map. The item filter reads the legacy
+ * tables, not the items, so this side does not depend on the stage that wrote them. One set-based query (D09).
+ */
+async function readLegacyKeys(tx: Tx, month: string, inTrash: boolean): Promise<LegacyKey[]> {
+    return tx.$queryRaw<LegacyKey[]>`
+        SELECT s.source, s.old_id, s.location_id, s.stock_condition, s.qty::text AS qty FROM (
+            SELECT 'FG' AS source, s.fg_id::text AS old_id, s.location_id, s.stock_condition::text AS stock_condition, s.qty::numeric AS qty,
+                   (fg.deleted_at IS NOT NULL) AS in_trash
+            FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id
+            UNION ALL
+            SELECT 'RM', s.rm_id::text, s.location_id, s.stock_condition::text, s.qty, NOT ${rmItemIsLive}
+            FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+        ) s WHERE s.qty <> 0 AND s.in_trash = ${inTrash}`;
+}
+
+/** The legacy keys after the item map: a paired RM adds to its FG item. A key with no map entry gets an `unmapped:` id, so the hash shows it. Zero sums drop out. */
+function keyLinesThroughMap(keys: readonly LegacyKey[], itemMap: readonly ItemMapEntry[]): KeyLine[] {
+    const itemIdByRef = new Map(itemMap.map((entry) => [`${entry.source}:${entry.old_id}`, entry.item_id] as const));
+    const sums = new Map<string, KeyLine>();
+    for (const key of keys) {
+        const itemId = itemIdByRef.get(`${key.source}:${key.old_id}`) ?? `unmapped:${key.source}:${key.old_id}`;
+        const name = `${itemId}|${key.location_id}|${key.stock_condition}`;
+        const line = sums.get(name);
+        if (line) line.qty = new Prisma.Decimal(line.qty).plus(key.qty).toFixed(2);
+        else sums.set(name, { item_id: itemId, location_id: key.location_id, stock_condition: key.stock_condition, qty: new Prisma.Decimal(key.qty).toFixed(2) });
+    }
+    return [...sums.values()].filter((line) => !new Prisma.Decimal(line.qty).isZero());
+}
+
+/** md5 of the `item_id|location|condition|qty` lines in code-unit order: one value that names every key, so a swap of two balances changes it. */
+function keyHash(lines: readonly KeyLine[]): string {
+    const text = lines.map((line) => `${line.item_id}|${line.location_id}|${line.stock_condition}|${new Prisma.Decimal(line.qty).toFixed(2)}`).sort(compareText).join("\n");
+    return createHash("md5").update(text).digest("hex");
 }
 
 /**
@@ -97,6 +137,9 @@ export const stockStage: Stage = {
                 FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
                 WHERE ${rmItemIsLive}
             ) legacy GROUP BY location_id, stock_condition`;
+        const postedBalances = await tx.$queryRaw<KeyLine[]>`
+            SELECT item_id::text AS item_id, COALESCE(warehouse_id, outlet_id) AS location_id, stock_condition::text AS stock_condition, qty::numeric(30, 2)::text AS qty
+            FROM item_stock_balances WHERE qty <> 0`;
         const landed = await tx.$queryRaw<LocationSum[]>`
             SELECT COALESCE(warehouse_id, outlet_id) AS location_id, stock_condition::text AS stock_condition, sum(qty)::numeric(30, 2)::text AS qty
             FROM item_stock_balances GROUP BY 1, 2`;
@@ -111,6 +154,9 @@ export const stockStage: Stage = {
             ...names.map((name): ControlTotal => ({ name: `stock_qty:${name}`, source: sourceByKey.get(name) ?? "0.00", target: targetByKey.get(name) ?? "0.00" })),
             { name: "stock_skipped_trash_rows", source: asTotal(skippedSource.length), target: asTotal(skippedTarget.length) },
             { name: "stock_skipped_trash_qty", source: sumOf(skippedSource), target: sumOf(skippedTarget) },
+            // Per key (item, location, condition, qty): the source is the legacy keys through the map, the target is what the items hold. A swap of two balances passes the sums above.
+            { name: "stock_key_hash", source: keyHash(keyLinesThroughMap(await readLegacyKeys(tx, month, false), itemMap)), target: keyHash(postedBalances) },
+            { name: "stock_skipped_trash_key_hash", source: keyHash(keyLinesThroughMap(await readLegacyKeys(tx, month, true), itemMap)), target: keyHash(skippedTarget) },
         ];
     },
 };

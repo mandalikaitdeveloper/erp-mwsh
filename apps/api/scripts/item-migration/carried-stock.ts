@@ -20,6 +20,18 @@ export const carriedRmStock = (month: string | Prisma.Sql): Prisma.Sql => Prisma
     ORDER BY rm_id, location_id, stock_condition, period_month DESC)`;
 
 /**
+ * The carried keys whose latest row is before the cutover month: the key has no row in the cutover month itself. `main` plans with the stock of the
+ * cutover month only, so these balances are the part that items add (BR9, Q38). Same columns as `carriedFgStock` and `carriedRmStock`.
+ */
+export const carriedOnlyFgStock = (month: string | Prisma.Sql): Prisma.Sql => Prisma.sql`(
+    SELECT c.* FROM ${carriedFgStock(month)} c
+    WHERE NOT EXISTS (SELECT 1 FROM fg_stocks x WHERE x.fg_id = c.fg_id AND x.location_id = c.location_id AND x.stock_condition = c.stock_condition AND x.period_month = ${month}::date))`;
+
+export const carriedOnlyRmStock = (month: string | Prisma.Sql): Prisma.Sql => Prisma.sql`(
+    SELECT c.* FROM ${carriedRmStock(month)} c
+    WHERE NOT EXISTS (SELECT 1 FROM rm_stocks x WHERE x.rm_id = c.rm_id AND x.location_id = c.location_id AND x.stock_condition = c.stock_condition AND x.period_month = ${month}::date))`;
+
+/**
  * True when the item that a carried RM row lands on is live (Q40). A paired RM follows its FG (BR2), so its own `deleted_at` does not
  * count; an unpaired RM uses its own. Needs the aliases `rm` and `pfg` (LEFT JOIN of the paired FG). An FG row tests `fg.deleted_at IS NULL`.
  */

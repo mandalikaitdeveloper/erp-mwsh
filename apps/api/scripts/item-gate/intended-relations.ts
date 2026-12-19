@@ -73,6 +73,8 @@ export type RelationFacts = {
      */
     openPoA?: ReadonlyMap<string, number>;
     openPoB?: ReadonlyMap<string, number>;
+    /** S12c-2 CODE review F1: side A GOOD carried stock of keys with no cutover-month row, per SKU. Absent for an export made before it; rule C then refuses. */
+    carriedOnlyA?: ReadonlyMap<string, number>;
     /** T24: side B GOOD stock per item SKU (every exported location: the live item stock of the BOM and the RM planning). */
     stockB: ReadonlyMap<string, number>;
     /** T24: side A FG SKUs with `count_fg_stock_in_rm_planning` on (ID1); rule R leaves them to ID1. */
@@ -182,7 +184,13 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
     // Side A names an RM with no FG by its RM id (the mapping key, as the result rows do); a row without a source type (an older export) is a paired FG.
     const outstanding = (rows: GateExport["open_po_outstanding"], rename: (row: { sku: string; src_type?: "FG" | "RM"; src_id?: string | null }) => string): Map<string, number> | undefined =>
         rows === undefined ? undefined : new Map(rows.map((row) => [rename(row), Number(row.quantity)]));
+    const carriedOnlyA = a.carried_only_stock === undefined ? undefined : new Map<string, number>();
+    for (const row of a.carried_only_stock ?? []) {
+        const sku = row.src_type === "RM" ? renameSku(skuMapping, row.sku, "RM", row.src_id) : renameFg(row.sku);
+        carriedOnlyA!.set(sku, (carriedOnlyA!.get(sku) ?? 0) + Number(row.qty));
+    }
     return {
+        ...(carriedOnlyA ? { carriedOnlyA } : {}),
         openPoA: outstanding(a.open_po_outstanding, (row) => (row.src_type === "RM" ? renameSku(skuMapping, row.sku, "RM", row.src_id ?? null) : renameFg(row.sku))),
         openPoB: outstanding(b.open_po_outstanding, (row) => row.sku),
         pairedFg: pairedFgSkus,
@@ -199,6 +207,12 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
 
 const num = (value: string | null): number => (value === null ? Number.NaN : Number(value));
 const close = (left: number, right: number): boolean => Number.isFinite(left) && Number.isFinite(right) && Math.abs(left - right) <= TOLERANCE;
+/**
+ * Rules R, S, and C: the exported value equals the expected recommendation after the compare rounding, or sits on the .xx5 boundary of it (the API sums its
+ * decimals in another order, so 10643.925 can round to either side: mandalika FO-FEE). A value that is 0.01 away is not on the boundary and stays a GAP.
+ */
+const BOUNDARY = 0.005 + 1e-9;
+const matchesExpected = (value: string | null, expected: number): boolean => equals(value, expected) || (Number.isFinite(num(value)) && Math.abs(num(value) - expected) <= BOUNDARY);
 /** Exact text equality after the compare step rounding, so a boundary value rounds one way only. */
 const equals = (value: string | null, expected: number): boolean => value !== null && normalizeValue(expected) === value;
 
@@ -377,10 +391,6 @@ function ownGrossTotals(sku: string, a: RmFacts, b: RmFacts, facts: RelationFact
     return equals(normalizeValue(a.total), totalA) && equals(normalizeValue(b.total), totalB);
 }
 
-/**
- * Rules R, S, and C compare the recommendation with TOLERANCE, not the rounded text: the API sums its decimals in another order,
- * so a value at a .xx5 boundary can round the other way (mandalika FO-FEE: 10643.925 against 10643.925000000003).
- */
 /** Recommendation of one side from its exported fields: max(0, total + safety - stock - open PO - Di QC (side A, ID4)). Null when a field is missing. */
 function recommendationOf(row: RmFacts, openPo: ReadonlyMap<string, number> | undefined, sku: string): number | null {
     if (row.total === null || row.safety === undefined || row.stock === undefined || openPo === undefined) return null;
@@ -402,7 +412,7 @@ function pairedOwnStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
     if (normalizeValue(a.total) !== normalizeValue(b.total) && !ownGrossTotals(gap.sku, a, b, facts)) return false;
     const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
     const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
-    return expectedA !== null && expectedB !== null && close(num(gap.a), expectedA) && close(num(gap.b), expectedB);
+    return expectedA !== null && expectedB !== null && matchesExpected(gap.a, expectedA) && matchesExpected(gap.b, expectedB);
 }
 
 /**
@@ -428,12 +438,13 @@ function ownIssuanceSafety(gap: Gap, facts: RelationFacts): boolean {
     if (!close(b.safety - a.safety, issued / window)) return false;
     const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
     const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
-    return expectedA !== null && expectedB !== null && close(num(gap.a), expectedA) && close(num(gap.b), expectedB);
+    return expectedA !== null && expectedB !== null && matchesExpected(gap.a, expectedA) && matchesExpected(gap.b, expectedB);
 }
 
 /**
  * C (T29, rm-items ID11, BR9, Q38, Q41): `main` plans an RM with the stock of the current month only; items plan it with the carried balance. Totals and safety
  * are equal; the side B row stock is the exported GOOD item stock and is larger than the side A stock; each recommendation is recommendationOf of its side.
+ * The open PO is equal on both sides, and the stock gain less Di QC equals the side A carried-only stock (export field `carried_only_stock`), so no other cause hides.
  * Paired or not: it needs no paired FG. A missing fact (stock, safety, open PO) refuses the relation.
  */
 function carriedStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
@@ -444,9 +455,13 @@ function carriedStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
     if (a.stock === undefined || b.stock === undefined || normalizeValue(a.total) !== normalizeValue(b.total) || !close(a.safety, b.safety)) return false;
     // The side B row stock must be the exported GOOD item stock, so a wrong stock value of the API row stays a GAP.
     if (!close(b.stock, facts.stockB.get(gap.sku) ?? 0) || !(b.stock > a.stock)) return false;
+    // The only cause of the stock gain is the carried-only stock (and Di QC), and the open PO is equal on both sides: any other cause keeps the GAP.
+    if (facts.openPoA === undefined || facts.openPoB === undefined || facts.carriedOnlyA === undefined) return false;
+    if (!close(facts.openPoA.get(gap.sku) ?? 0, facts.openPoB.get(gap.sku) ?? 0)) return false;
+    if (!close(b.stock - a.stock - (a.inQc ?? 0), facts.carriedOnlyA.get(gap.sku) ?? 0)) return false;
     const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
     const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
-    return expectedA !== null && expectedB !== null && close(num(gap.a), expectedA) && close(num(gap.b), expectedB);
+    return expectedA !== null && expectedB !== null && matchesExpected(gap.a, expectedA) && matchesExpected(gap.b, expectedB);
 }
 
 /** ID3 (T24, data.md ID3, BR5): one item category per name, compared case-insensitive after trim; the side B name is one of the merged spellings. */

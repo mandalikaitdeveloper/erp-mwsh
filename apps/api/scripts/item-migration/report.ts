@@ -49,6 +49,6 @@ export function formatCounts(counts: PlannedCounts): string[] {
     return [
         `Sumber: FG ${counts.fg}, RM ${counts.rm} (berpasangan ${counts.rm_paired}), kategori unik ${counts.categories}`,
         `Rencana item: ${counts.items} (FG ${counts.items_fg}, RM ${counts.items_rm})`,
-        `Baris sumber: supplier ${counts.supplier_rows}, resep ${counts.recipes} (${counts.recipe_lines} baris), issuance ${counts.issuance_rows}, saldo stok bulan cutover ${counts.stock_rows}`,
+        `Baris sumber: supplier ${counts.supplier_rows}, resep ${counts.recipes} (${counts.recipe_lines} baris), issuance ${counts.issuance_rows}, saldo stok terakhir hingga bulan cutover ${counts.stock_rows}`,
     ];
 }

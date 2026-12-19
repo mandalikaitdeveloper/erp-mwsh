@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
-import { DATA_GROUPS, type AnchorMember, type DataGroup, type DataRow, type OpenPoOutstanding, type RecipeLineRatio } from "../../../../scripts/item-gate/export-data.js";
+import { DATA_GROUPS, type AnchorMember, type DataGroup, type CarriedOnlyStock, type DataRow, type OpenPoOutstanding, type RecipeLineRatio } from "../../../../scripts/item-gate/export-data.js";
 import { renderGapReport } from "../../../../scripts/item-gate/gap-report.js";
 import type { GateExport } from "../../../../scripts/item-gate/index.js";
 import type { FgResultRow, ResultExport, RmResultRow } from "../../../../scripts/item-gate/export-results.js";
@@ -132,7 +132,7 @@ const rmRow = (input: RmInput): RmResultRow => ({
 const emptyGroups = (): Record<DataGroup, DataRow[]> => Object.fromEntries(DATA_GROUPS.map((group) => [group, []])) as unknown as Record<DataGroup, DataRow[]>;
 type Parts = {
     data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[]; anchors?: AnchorMember[]; openPo?: OpenPoOutstanding[];
-    ratios?: RecipeLineRatio[]; countFgStock?: string[]; settings?: ResultExport["settings"];
+    ratios?: RecipeLineRatio[]; countFgStock?: string[]; carriedOnly?: CarriedOnlyStock[]; settings?: ResultExport["settings"];
 };
 const makeExport = (side: "A" | "B", parts: Parts = {}): GateExport => ({
     side, data: { ...emptyGroups(), ...parts.data },
@@ -140,6 +140,7 @@ const makeExport = (side: "A" | "B", parts: Parts = {}): GateExport => ({
     ...(parts.ratios ? { recipe_line_ratios: parts.ratios } : {}),
     ...(side === "A" ? { paired_fg_skus: parts.paired ?? [] } : {}),
     ...(side === "A" && parts.anchors ? { anchor_members: parts.anchors } : {}),
+    ...(side === "A" && parts.carriedOnly ? { carried_only_stock: parts.carriedOnly } : {}),
     ...(side === "A" && parts.countFgStock ? { count_fg_stock_skus: parts.countFgStock } : {}),
     results: { fg: parts.fg ?? [], rm: parts.rm ?? [], ...(parts.fgOthers ? { fg_others: parts.fgOthers } : {}), ...(parts.settings ? { settings: parts.settings } : {}) },
 });
@@ -739,6 +740,9 @@ describe("R: a paired FG without the stock flag counts its own item stock (rm-it
     test("keeps the row when the safety differs too", async () => {
         expect(view(await remaining(a(), b(16, 6)))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|45->16"]);
     });
+    test("keeps a recommendation that is off by 0.01 (review F: the tolerance covers the .xx5 boundary only)", async () => {
+        expect(view(await remaining(a(), b(15.01)))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|45->15.01"]);
+    });
 });
 
 describe("S: a paired FG outside ACTIVE and FAVOURITE counts its own issuance in the safety (rm-items ID10, BR24)", () => {
@@ -759,14 +763,19 @@ describe("S: a paired FG outside ACTIVE and FAVOURITE counts its own issuance in
 });
 
 describe("C: RM planning counts the carried stock balance (rm-items ID11, BR9, Q38)", () => {
-    // BTL-1 is an unpaired RM. Side A saw no current-month stock row (stock 0); side B counts the carried balance 30.
-    const a = () => makeExport("A", { openPo: [], data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 45, safety: 5, stock: 0 })] });
+    // BTL-1 is an unpaired RM. Side A saw no current-month stock row (stock 0); side B counts the carried balance 30, all of it in keys with no row in the cutover month.
+    const carried = (qty = "30.00"): CarriedOnlyStock[] => [{ sku: "BTL-1", src_type: "RM", src_id: "id-BTL-1", qty }];
+    const a = (parts: { carriedOnly?: CarriedOnlyStock[] | null; openPo?: OpenPoOutstanding[]; recommendation?: number } = {}) => makeExport("A", {
+        openPo: parts.openPo ?? [], ...(parts.carriedOnly === null ? {} : { carriedOnly: parts.carriedOnly ?? carried() }),
+        data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: parts.recommendation ?? 45, safety: 5, stock: 0 })],
+    });
     const b = (recommendation = 15, itemStock = "30.00", stock = 30) => makeExport("B", { openPo: [], data: twin({ stock: [GOOD("BTL-1", itemStock)] }), rm: [rmRow({ sku: "BTL-1", need: [10, 10, 10, 10], total: 40, recommendation, safety: 5, stock })] });
     test("removes max(0, total + safety - stock - open PO) on each side, without a paired FG", async () => {
         expect(await remaining(a(), b())).toEqual([]);
     });
     test("a value at the .xx5 boundary obeys the relation whatever the float sum order (mandalika FO-FEE: 31478 + 7792.925 - 8627 - 20000)", async () => {
         const aEdge = makeExport("A", { openPo: [{ sku: "FO-FEE", quantity: "20000", src_type: "RM", src_id: "id-FO-FEE" }], data: { stock: [GOOD("FO-FEE", "29604.00")] },
+            carriedOnly: [{ sku: "FO-FEE", src_type: "RM", src_id: "id-FO-FEE", qty: "20977.00" }],
             rm: [rmRow({ sku: "FO-FEE", src: "id-FO-FEE", need: [7870, 7870, 7869, 7869], total: 31478, recommendation: 10643.925, safety: 7792.924999999999, stock: 8627 })] });
         const bEdge = makeExport("B", { openPo: [{ sku: "FO-FEE", quantity: "20000" }], data: twin({ stock: [GOOD("FO-FEE", "29604.00")] }),
             rm: [rmRow({ sku: "FO-FEE", need: [7870, 7870, 7869, 7869], total: 31478, recommendation: 0, safety: 7792.924999999999, stock: 29604 })] });
@@ -775,12 +784,29 @@ describe("C: RM planning counts the carried stock balance (rm-items ID11, BR9, Q
     test("keeps a recommendation that the carried stock does not explain", async () => {
         expect(view(await remaining(a(), b(20)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->20"]);
     });
+    test("keeps a recommendation that is off by 0.01 (review F: the tolerance covers the .xx5 boundary only)", async () => {
+        expect(view(await remaining(a(), b(15.01)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15.01"]);
+    });
     test("keeps the row when the RM row stock is not the exported item stock", async () => {
         expect(view(await remaining(a(), b(15, "25.00"))).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
     });
     test("keeps the row when side B stock is not larger than side A stock", async () => {
-        const sameStock = makeExport("A", { openPo: [], data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 15, safety: 5, stock: 30 })] });
+        const sameStock = makeExport("A", { openPo: [], carriedOnly: carried(), data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 15, safety: 5, stock: 30 })] });
         expect(view(await remaining(sameStock, b(20)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|15->20"]);
+    });
+    test("keeps the GAP when the open PO differs between the sides (the recommendation change is not the carried stock)", async () => {
+        // A: max(0, 40 + 5 - 0 - 100) = 0. B: 15. Each side matches its own formula, but the open PO is not equal.
+        const openPoA: OpenPoOutstanding[] = [{ sku: "BTL-1", quantity: "100", src_type: "RM", src_id: "id-BTL-1" }];
+        expect(view(await remaining(a({ openPo: openPoA, recommendation: 0 }), b()))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|0->15"]);
+    });
+    test("keeps the GAP when the stock gain is larger than the carried-only stock", async () => {
+        expect(view(await remaining(a({ carriedOnly: carried("10.00") }), b()))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
+    test("keeps the GAP when the SKU has no carried-only row", async () => {
+        expect(view(await remaining(a({ carriedOnly: [] }), b()))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
+    test("keeps the GAP when the export has no carried-only field", async () => {
+        expect(view(await remaining(a({ carriedOnly: null }), b()))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
     });
 });
 
