@@ -1,7 +1,8 @@
 # Plan: BA number of FRM-QC-11, Hold photos, and one request for the BA photo links
 
-Date: 2026-12-19 · Branch: `feature/qc-receiving-final-decision-rh` (flow §2.0) · Tier: Full (a shared contract, a backend
-track, and a frontend track, flow §2; first proposed as Standard, corrected in design review r1)
+Date: 2026-12-19 · Branch: `feature/qc-receiving-final-decision` (PR 995; flow §2.0; moved from
+`feature/qc-receiving-final-decision-rh` on 2026-12-19, see Handoff) · Tier: Full (a shared contract, a backend track, and a
+frontend track, flow §2; first proposed as Standard, corrected in design review r1)
 Modules: [qc/final-decision](../modules/qc/final-decision/README.md), [qc/lot-inspection api](../modules/qc/lot-inspection/api.md)
 
 ## Change brief
@@ -136,7 +137,7 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | claude:opus-5.5 (ARC, Kujangga) | `feature/qc-receiving-final-decision-rh` (this worktree) | `packages/shared/src/qc/incoming/` | `apps/` |
+| contract | claude:opus-5.5 (ARC, Kujangga) | `feature/qc-receiving-final-decision` (PR 995) | `packages/shared/src/qc/incoming/` | `apps/` |
 | be | claude:opus-5.5 (BE, Kujangga) | same, after the contract SHA | `apps/api/src/modules/application/qc/`, `apps/api/src/test/qc/`, `docs/reviews/2026-12-19-qc-ba-number-photos-be-security.md` | `apps/web/`, `packages/` |
 | fe | claude:opus-5.5 (FE, Kujangga) | same, after T10 | `apps/web/src/features/qc/`, `apps/web/src/test/qc/`, `docs/reviews/2026-12-19-qc-ba-number-photos-fe-security.md` | `apps/api/`, `packages/` |
 | docs | claude:opus-5.5 (ARC, Kujangga) | same, after T16 | `docs/modules/qc/`, `docs/prd/README.md`, Postman collection | `apps/*/src/`, `packages/` |
@@ -178,6 +179,9 @@ The builder session stopped here; the next session continues on another device. 
 SA, ARC, BE, FE, QA). Code reviewer: codex `gpt-6.3-astra`, effort high, cap 5, read-only
 (`codex exec -s read-only -m gpt-6.3-astra -c model_reasoning_effort=high -o <reply> - < <prompt>`). The user asked for a push of
 this branch; push again only on the user's go-ahead.
+
+Branch: on 2026-12-19 the user chose one PR. `feature/qc-receiving-final-decision` (PR 995) was fast-forwarded from `6e0dad8d6`
+to `d033fa95d`, the tip of `feature/qc-receiving-final-decision-rh`. Continue on the PR 995 branch. Do not commit to `-rh`.
 
 State: be track closed (CODE be r5 APPROVED, T12 hand-off BE). fe track: security PASS; CODE fe r1 REVISE with 8 accepted findings.
 The Postman item of the photo links endpoint is committed (`postman:validate` passed); the rest of T17 is not.
@@ -229,3 +233,4 @@ Stage explicit paths only. Deferred: CODE be r1 F7 (README SOP follow-up row).
 | T12 / hand-off BE | none (hand-off) | – | be track closed on `1de6ac25f`: security PASS, CODE be r5 APPROVED. Next: ARC (Kujangga) after the fe track | – |
 | CODE fe r1 | `frontend-code-review` (codex `gpt-6.3-astra` high) | – | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md`: REVISE, F1 F2 F4 medium, F3 F5 F6 F7 F8 low; all accepted, fixes open (session handoff 2026-12-19) | Branch pushed on `1de6ac25f` at the user's request. No lesson yet |
 | handoff | none (hand-off) | – | Session handoff to another device: plan → Handoff 2026-12-19 | – |
+| branch move | none | – | User 2026-12-19 ("gabungin ke pr 995"): PR 995 branch fast-forwarded from `6e0dad8d6` to `d033fa95d`; plan Branch and Ownership name it; PR 995 body updated | `git merge-base --is-ancestor`: fast-forward OK; push `6e0dad8d6..d033fa95d` |
