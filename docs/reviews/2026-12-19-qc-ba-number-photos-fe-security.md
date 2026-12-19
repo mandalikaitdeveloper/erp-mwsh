@@ -1,0 +1,117 @@
+# Security review: fe track of the QC BA number and defect photos (T13, T14)
+
+Date: 2026-12-19
+Branch: feature/qc-receiving-final-decision-rh
+Plan: docs/plans/2026-12-19-qc-ba-number-photos.md (task T15)
+Position: FE (self-review; the builder reviews its own work, so the CODE review of another model family still runs)
+Diff reviewed: T13 `0d3e94821`, T14 `ed4a5bba7` (files under `apps/web/src/features/qc/incoming/` and `apps/web/src/test/qc/`)
+
+Scope: apps/web/src/features/qc/incoming, apps/web/src/test/qc
+Skill: frontend-security-review
+Findings: none
+Remediation: none needed
+Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` after the commit of this file (result in
+the plan ledger row `self-review FE`).
+Status: PASS
+
+## Entry points reviewed
+
+Entry points reviewed: 2
+
+| Screen | Component → hook → service | Backend route | Keys |
+|---|---|---|---|
+| BA Hold print (Hold button, lot documents menu, decision dialog, Penyerahan) | `HoldBaButton`, `LotDocumentsMenu`, `IncomingDecisionDialog`, `use.penyerahan.ts` → `useBaHoldRender` → `incomingQueries.decisionPhotos` → `decisionPhotoLinks` | `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` | `qc:incoming:read` + PO category `read` (route `requirePerm`, service `assertPurchaseCategory`) |
+| Cek Kualitas, photo rules | `DecisionDefectLines` → `useIncomingDecisionForm` (`decisionFormSchema`) → `useIncomingDecide` → `decide` | `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` (unchanged) |
+
+Both routes are on this branch (be track, T10 and T8). The read route calls `requirePerm(PERMISSIONS.qc.incomingRead)` and
+`validate("param", ParamQCDecisionPhotosSchema)`; the service checks the PO category `read` key and scopes the decision to the
+Incoming (`incoming.decision.route.ts`, `incoming.decision.service.ts` → `decisionPhotoLinks`).
+
+## Checklist
+
+### 1. Authorization (FS01)
+
+- No new route, sidebar entry, `<Can>` gate, or permission key. The BA print buttons keep their gates; T13 changes only the data
+  read behind `useBaHoldRender`. The decision form keeps its gates; T14 adds form checks only.
+- The new read sends no key or role. The backend is the authority: a token without `qc:incoming:read` or without the PO category
+  `read` key gets 403 (be route tests, F9 of CODE be r1).
+
+### 2. Tokens and session (FS02, FA07)
+
+- No token handling changed. The read goes through `apiFetch` with `isCurrent`. `scopedRead` drops an answer of another session,
+  and the query key ends with the session scope (`qcIncomingKeys.decisionPhotos`), so no link leaks to the next user of the tab.
+- `staleTime: 0` and `gcTime: 0`: a signed link is not kept in the cache after the print.
+
+### 3. Transport and auth errors (FS07, FS08, FD03)
+
+- The service uses `apiFetch` (FA02), parses the answer with the shared `ResponseQCDecisionPhotoLinksSchema` (`parseQCResponse`),
+  and throws `ApiClientError` on a bad shape. No retry loop; the global query rules (no retry on 401, 403, 429) apply.
+
+### 4. Env and bundle (FS05)
+
+- No `VITE_*` value added or read.
+
+### 5. Rendering untrusted content (FS03)
+
+- Each link must pass `isSafeFileUrl` (`https:`, or `http:` on an `http:` page). One unsafe link refuses the whole read with 502
+  "Tautan foto tidak aman." (service test).
+- The print builder passes each link through `renderDocumentPrintHtml`, which prints an image only for an `http(s):` source and
+  escapes `src` and the caption with `escapeHtml` (`apps/web/src/lib/utils/print-report.ts:350-358`).
+- The hook refuses a duplicate or a missing link: "Foto BA tidak lengkap. Muat ulang halaman, lalu cetak lagi." A BA never prints
+  with a photo of another decision.
+- T14 shows only fixed Indonesian texts ("Foto wajib untuk Hold", "Paling banyak 5 foto per keputusan"). No
+  `dangerouslySetInnerHTML`.
+
+### 6. Redirects (FS04)
+
+- No redirect or `next` value changed.
+
+### 7. Errors (FS06)
+
+- New errors show fixed messages or the backend message. No stack and no request body in the UI or in `console`.
+
+### 8. Client trust and integrity (FF05, FS09, FS10, FS11, FS12)
+
+- The photo rules in the form are UX only. The server runs the same shared function under the locks after the replay lookup
+  (`assertDecisionPhotoRules`, BR50, BR53, L578); a direct request gets 422 (be tests AB23, AC71, AC72).
+- The cap is checked again before each copied file is added, so two lines that copy at once stay at 5. The server refuses a sixth
+  photo in any case.
+- Idempotency (FS10, FS12): the request body and its key are unchanged by T14. `QC_HOLD_PHOTO_REQUIRED` and `QC_DEFECT_PHOTO_LIMIT`
+  are post-replay codes: the server sends them only after its replay check under the locks, so the first attempt did not commit and
+  the form may unlock. A structural `QC_DEFECT_PHOTO_INVALID` keeps the uncertain state with its key and body (hook tests). A page
+  loaded before the change treats the codes as uncertain on a resend until a reload (README SOP "Old pages during the change").
+- The URL holds only the Incoming slug and the decision slug (FS11). No personal data.
+
+### 9. Uploads and downloads
+
+- No upload path changed. Photos are still picked through the hidden file input behind "Tambah Foto" and copied to JPEG before the
+  multipart send; the server checks size and type (S19).
+
+### 10. Dependencies
+
+- No package added or changed; `bun run check:audit` not needed.
+
+## Coverage (owasp.md)
+
+- Idempotency: not found — one `idempotency_key` per dialog open is unchanged; the two new codes unlock only as post-replay
+  refusals; a structural refusal stays uncertain with the same key and body (FS10, FS12; `use.incoming-decide.test.tsx`).
+- Race conditions: not found — double submit is still guarded by the outcome layer and the backend key; two photo copies at once
+  stay at 5 (UI test "two lines that copy at once stay at 5"); the server refuses any sixth photo.
+- N+1: not found — the BA print reads every link of its decision in one call instead of one call per photo (FD06; hook test asserts
+  one read for 6 photos).
+- A01 Access control / API1 / API5 / API7: not found — UI gates unchanged; the backend read checks `qc:incoming:read`, the PO
+  category `read` key, and the decision scope; the browser fetches no URL from a user beyond the signed links it displays.
+- A02 Misconfiguration / API8: n/a — no config, header, or env change.
+- A03 Supply chain: n/a — no dependency change.
+- A04 Cryptography: n/a — no token or secret handling change.
+- A05 Injection: not found — every printed value is escaped; image sources must be `http(s):`; links must pass `isSafeFileUrl`.
+- A06 Insecure design / API6: not found — the form rules mirror the server rules; the server stays the authority.
+- A07 Authentication / API2: n/a — no session or refresh change.
+- A08 Data integrity: not found — the browser sends no computed authority; photos and lines are user input checked by the server.
+- A09 Logging and alerting: n/a — no client logging added.
+- A10 Exceptional conditions: not found — a failed or partial link read stops the print with a fixed message; a refused save keeps
+  the entries.
+- API3 Object properties: not found — the shared response schema is strict; the UI reads `slug`, `url`, and `expires_at` only.
+- API4 Resource consumption: not found — one read per print; at most 5 photos per new decision, 30 for an older one.
+- API9 Inventory: n/a — no new frontend route.
+- API10 Third-party APIs: n/a — the signed storage links are displayed, not consumed as data.
