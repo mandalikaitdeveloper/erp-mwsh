@@ -1,6 +1,6 @@
 # Item S12e — parity audit on the `mandalika` production clone
 
-Status: audit done 2026-12-19; fixes planned (README BR22–BR28, Q43–Q52). Branch `bugfix/item-legacy-parity` (tier Full).
+Status: audit done 2026-12-19; fixes planned (README BR22–BR29), decisions recorded (README Q43–Q54). Branch `bugfix/item-legacy-parity` (tier Full).
 Rules: [README](README.md). Gate steps: [runbook.md §6](runbook.md#6-release-gate-steps). Earlier run: [rehearsal.md](rehearsal.md).
 
 This report holds counts, codes, and SKUs only: no person, customer, or supplier name, no price, and no connection
@@ -62,12 +62,15 @@ ID7-LEAD_TIME 4, ID7-PREFERRED_SUPPLIER 3.
 
 ## 5. Intended differences found (record and scope)
 
+Each class below has a record: an existing row of the release or slice docs (an ID, BR, or Q row from S12a–S12c) or a new
+S12e decision (Q49–Q54). The S12e GAPs and their decisions are in §4.
+
 | Class | Count | Record | Scope |
 |---|---|---|---|
 | Paired RM merged into its FG item (RM list 465 → 380; names 24, categories 20 from the FG; suppliers 212 rows move) | 85 | BR2, BR7, data.md §1; names and categories: Q52 | exact (names and categories recorded by Q52) |
 | Paired item takes Others from the FG | 73 | Q28, Q37 | exact |
 | Category merge | 66 → 60 | ID3, BR5, Q8 | exact |
-| Self line dropped; recipes not created | 85 lines; 10 recipes | ID6, BR8, Q19 | exact |
+| Self line dropped; recipes not created because no line is left | 85 lines dropped; 10 of 256 recipes not created (the development rehearsal had 9) | ID6, BR8, Q19 | exact |
 | Mapping file values | SKU 2; preferred 3; lead time 4 | ID5, ID7, Q34 | exact |
 | KT line set to 1 piece; KA unit conversions | 63 lines; 2 conversions | Q27, Q30, rm-items ID6-Z1 | exact; only `KTP-PEL` (0.001724) differs from 1 / yield by more than 1% |
 | Carried stock balance | 250 keys: 211 last in 2026-11 (2,838,742 units) and 39 FG keys last in 2026-07 to 2026-09 (557,225 units, 10 paired) | BR9, Q38, Q41, rm-items ID11 | exact for the rule; rehearsal.md listed the 211 RM keys only (Q52) |
