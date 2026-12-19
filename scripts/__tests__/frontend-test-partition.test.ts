@@ -32,5 +32,8 @@ test("frontend CI suites cover every test exactly once, including colocated comp
     expect(new Set(combined).size).toBe(combined.length);
     expect(combined.sort()).toEqual(all.sort());
     expect(logic.some((file) => file.endsWith("/use.forecast.test.tsx"))).toBe(true);
-    expect(ui.some((file) => file.includes("/features/") && file.includes("/__tests__/"))).toBe(true);
+    // A colocated feature component test (features/**/__tests__, not a use.* hook test) runs in the UI suite. The rule holds
+    // with no such file: S12b removed the last one, and a new one in the wrong suite still fails here.
+    const colocated = all.filter((file) => file.includes("/features/") && file.includes("/__tests__/") && !/\/use\.[^/]*$/.test(file));
+    for (const file of colocated) expect(ui).toContain(file);
 }, 30_000);
