@@ -7,11 +7,11 @@ import { sectionTitle } from "./lot-fields";
 export type OutcomeOption = { value: string; label: string; disabled?: boolean };
 
 /**
- * The three choices at the end of a check (final-decision BR4, BR12). "Cek ulang" names how often it is still possible.
+ * The three choices at the end of a check (final-decision BR4, BR12). "Cek ulang" is off when no recheck is left.
  * `releasable` false: a Release needs the release key (final-decision BR36).
  */
 export const checkOutcomes = (rechecksLeft: number, releasable = true): OutcomeOption[] => [
-  { value: "RECHECK", label: `Cek ulang (sisa ${rechecksLeft})`, disabled: rechecksLeft === 0 },
+  { value: "RECHECK", label: "Cek ulang", disabled: rechecksLeft === 0 },
   { value: "RELEASED", label: "Release", disabled: !releasable },
   { value: "HOLD", label: "Hold" },
 ];

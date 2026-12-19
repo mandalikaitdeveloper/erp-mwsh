@@ -115,8 +115,8 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
           }} />
         <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={preparing}
           aria-invalid={Boolean(message) || undefined} aria-describedby={message ? messageId : undefined}
-          aria-label={`Tambah Foto (opsional) issue ${index + 1}`} onClick={() => input.current?.click()}>
-          <Camera className="size-3.5" aria-hidden /> Tambah Foto (opsional)
+          aria-label={`Tambah Foto issue ${index + 1}`} onClick={() => input.current?.click()}>
+          <Camera className="size-3.5" aria-hidden /> Tambah Foto
         </Button>
         <input ref={input} type="file" multiple accept={PHOTO_ACCEPT} className="hidden" tabIndex={-1} aria-label={`File foto issue ${index + 1}`}
           onChange={(event) => {

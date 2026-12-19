@@ -132,7 +132,7 @@ describe("the first check of a lot with a plan", () => {
     const { onOpenChange, onFinal, update } = openDecision(pcs());
     typeTotal("1");
     await fillDefect(1, "1", "Salah lihat");
-    pick("Cek ulang (sisa 3)");
+    pick("Cek ulang");
     const fresh = pcs({ version: 3, decisions: [recheck("qcd-1")] }, { version: 9 });
     decideMock.mockResolvedValue(fresh);
     click(SAVE);
@@ -150,7 +150,7 @@ describe("the first check of a lot with a plan", () => {
   it("after 3 Cek ulang the choice is off", async () => {
     openDecision(pcs({ decisions: ["a", "b", "c"].map(recheck) }));
     typeTotal("1");
-    expect(screen.getByRole("radio", { name: "Cek ulang (sisa 0)" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("radio", { name: "Cek ulang" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("radio", { name: "Hold" }).hasAttribute("disabled")).toBe(false);
   });
 
@@ -176,6 +176,11 @@ describe("the photos of a line", () => {
     typeTotal("1");
     await fillDefect(1, "1", "Tutup bocor");
     pick("Release");
+  });
+
+  it("the add button reads Tambah Foto, without an opsional mark", () => {
+    const add = line(1).getByRole("button", { name: "Tambah Foto issue 1" });
+    expect(add.textContent?.trim()).toBe("Tambah Foto");
   });
 
   it("holds the save while a copy runs, then keeps the copy", async () => {

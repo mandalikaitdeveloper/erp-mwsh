@@ -252,12 +252,12 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     expect(dialogText()).toContain("Good 998 PCS · Issue 2 PCS");
     const outcome = within(dialog().getByRole("radiogroup", { name: "Kelanjutan lot" }));
     expect(outcome.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(["RECHECK", "RELEASED", "HOLD"]);
-    expect(outcome.getByRole("radio", { name: "Cek ulang (sisa 3)" })).toBeDefined();
+    expect(outcome.getByRole("radio", { name: "Cek ulang" })).toBeDefined();
     expect(dialog().queryByRole("button", { name: "Hold" })).toBeNull();
     expect(dialogText()).toContain("Ada selisih. Pilih kelanjutan lot ini.");
     click("Simpan");
     expect(await dialog().findByText("Pilih cek ulang, hold, atau release")).toBeDefined();
-    await waitFor(() => expect(document.activeElement).toBe(outcome.getByRole("radio", { name: "Cek ulang (sisa 3)" })));
+    await waitFor(() => expect(document.activeElement).toBe(outcome.getByRole("radio", { name: "Cek ulang" })));
     expect(count).not.toHaveBeenCalled();
 
     choose("Release");
@@ -293,7 +293,7 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
   it("a Cek ulang stays on the lot, also when another lot follows", async () => {
     const next = { version: 3, counts: [wireCount("c-1", { outcome: "RECHECK" })] };
     const { show } = short({}, countIncoming([countLot("a", 1_000), countLot("b", 600)]));
-    choose("Cek ulang (sisa 3)");
+    choose("Cek ulang");
     click("Simpan & Lanjut");
     await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "RECHECK" }));
     show(countIncoming([countLot("a", 1_000, next), countLot("b", 600)], "PCS", 4));
@@ -306,7 +306,7 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
 
   it("after 3 Cek ulang only Release and Hold are left", () => {
     short({ counts: ["c-1", "c-2", "c-3"].map((slug) => wireCount(slug, { outcome: "RECHECK" })) });
-    expect(dialog().getByRole("radio", { name: "Cek ulang (sisa 0)" })).toHaveProperty("disabled", true);
+    expect(dialog().getByRole("radio", { name: "Cek ulang" })).toHaveProperty("disabled", true);
     expect(dialog().getByRole("radio", { name: "Hold" })).toHaveProperty("disabled", false);
   });
 
