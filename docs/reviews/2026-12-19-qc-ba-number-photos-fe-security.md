@@ -14,7 +14,7 @@ Findings: none
 Remediation: none needed
 Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4), the CODE fe r2 fix of F4, the CODE fe r3 fixes, and the
 CODE branch r1 and r2 fixes (sections "CODE fe r1 fixes" to "CODE branch r2 fixes"), no new finding. Scan
-`bun run check:security -- --base 3a20e5205 --head HEAD` on `968d2f3dd` (after the CODE branch r3 approval): `security-quality: PASS (652 changed files, 2 security scope(s))`.
+`bun run check:security -- --base 3a20e5205 --head HEAD` on `d6284dd7a` (after the CODE branch r3 approval and the QA report): `security-quality: PASS (653 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
