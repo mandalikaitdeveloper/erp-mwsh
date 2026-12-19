@@ -20,7 +20,7 @@ S12c-2 does five things:
 
 Non-goals: the production deploy and the cutover (the user's step, ASSUMPTION A4); S12d (BR17, after release 1 is
 stable); the deferred follow-ups of the S12 brief. No product code is planned. A defect that the gate finds goes to the
-user at a decision stop (T13b) and gets its own task with a Plan stop, or its own branch.
+user at a decision stop (T14) and gets its own task with a Plan stop, or its own branch.
 
 No Prisma schema change, no `@erp/shared` change, no endpoint, no screen. No contract lock. Inspected: the S12 README
 BR1–BR21 and AC1–AC35, runbook §1–§8, `apps/api/scripts/item-migration/args.ts` (`--apply` needs `--confirm-db`),
@@ -33,10 +33,10 @@ Hand-off order: SA → ARC → BE → ARC (records) → QA. `FE` is `n/a`.
 | Position | Holder | Tasks | Done when | Hand-off to |
 |---|---|---|---|---|
 | SA | Mikael | T1–T3 | Ready 2026-12-17 (`3e89b3eeb`, S12 README BR13, BR20, BR21) | ARC (Mikael) |
-| ARC | Mikael | T4–T5, T13, T13b, T17–T18 | Start bundle approved, `self-review ARC` row; decision records; records: rehearsal result, runbook, statuses | BE (Mikael); after T18: QA (Mikael) |
-| BE | Mikael | T6–T12, T14–T16 | Dump, clones, builds, mapping file, script apply, gate in both modes, security self-review | ARC (Mikael) |
+| ARC | Mikael | T4–T5, T13, T14, T18–T19 | Start bundle approved, `self-review ARC` row; decision records; records: rehearsal result, runbook, statuses | BE (Mikael); after T19: QA (Mikael) |
+| BE | Mikael | T6–T12, T15–T17 | Dump, clones, builds, mapping file, script apply, gate in both modes, security self-review | ARC (Mikael) |
 | FE | n/a | – | – | – |
-| QA | Mikael | T19–T22 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop, release 1 decision) |
+| QA | Mikael | T20–T23 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop, release 1 decision) |
 
 ## Tasks
 
@@ -50,21 +50,21 @@ Hand-off order: SA → ARC → BE → ARC (records) → QA. `FE` is `n/a`.
 | T6 | be | BE | production dump | `/tmp/item-s12c2/prod/` (mode 0700; not committed) | `backend-database` | D09 | Production access stop answered yes (N1); the user opens the SSH master and types the password; one `pg_dump --format=custom` in a read-only session (N2); `pg_restore --list` reads the file; file mode 0600 and its SHA-256 recorded; the command log shows no write statement on production; the last applied migration name of production is recorded | T5 |
 | T7 | be | BE | clones | `/tmp/item-s12c2/` (logs) | `backend-database` | D09 | `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b` restored from the T6 dump (N3); `prisma migrate status` of the `origin/main` checkout on clone A says up to date (production schema = `main`), or the difference is listed and goes to T13; row counts of every table equal on both clones | T6 |
 | T8 | be | BE | side A build | detached worktree of `origin/main` under `/tmp/item-s12c2/side-a/` (N4) | `backend-dev-flow` | – | API on port 3101 with its worker against clone A answers `GET /health` 200; log shows the worker connected; Redis on 6382 index 13 (N4); dummy S3 settings (L058) | T7 |
-| T9 | be | BE | migrations and dry run | `/tmp/item-s12c2/b/` (logs, dry-run report) | `backend-database` | D09 | `prisma migrate deploy` of this branch on clone B (timed, N5); `migrate status` up to date; `bun run --cwd apps/api item:migrate` dry run (timed) writes nothing (row count of `items` 0 after the run); the blocker list is saved with one row per blocker and its code from data.md §4 | T7 |
+| T9 | be | BE | migrations and dry run | `/tmp/item-s12c2/b/` (logs, dry-run report) | `backend-database` | D09 | Target check before each command (N12): host `localhost` or `127.0.0.1` and database `flamboyan_s12_gate_b`, else stop; `prisma migrate deploy` of this branch on clone B (timed, N5); `migrate status` up to date; `bun run --cwd apps/api item:migrate` dry run (timed) writes nothing (row count of `items` 0 after the run); the blocker list is saved with one row per blocker and its code from data.md §4 | T7 |
 | T10 | be | BE | mapping file | `/tmp/item-s12c2/mapping.csv` (mode 0600; not committed, runbook §5) | `backend-database` | – | One row per blocker that the mapping file resolves, from the user's T13 answers; the dry run with `--mapping` lists 0 blockers; a row for a source without a blocker is refused (the script check), so no extra row exists | T13 |
-| T11 | be | BE | script apply and side B build | `/tmp/item-s12c2/b/` (apply report, control totals) | `backend-database` | D09 | `item:migrate --apply --confirm-db flamboyan_s12_gate_b --mapping <file> --report <file>` (timed) exits 0; source and target control totals equal per stage (BR13); a second apply refuses with "Tabel item sudah berisi" (BR12); API on port 3102 with its worker on clone B answers `GET /health` 200 (Redis 6382 index 14) | T10 |
+| T11 | be | BE | script apply and side B build | `/tmp/item-s12c2/b/` (apply report, control totals) | `backend-database` | D09 | Target check of N12 passes first; `item:migrate --apply --confirm-db flamboyan_s12_gate_b --mapping <file> --report <file>` (timed) exits 0; source and target control totals equal per stage (BR13); a second apply refuses with "Tabel item sudah berisi" (BR12); API on port 3102 with its worker on clone B answers `GET /health` 200 (Redis 6382 index 14) | T10 |
 | T12 | be | BE | release gate | `/tmp/item-s12c2/gate/` (exports, reports) | `backend-testing` | – | Runbook §6 steps 4–8: token file for a system account on the clones only (mode 0600, N6); export and compare in production mode, then in RM Issuance mode (method `MODEL` and `fg_forecast_active` false together), with `--mapping`; saved settings restored on both clones and checked; every row of the "Intended differences applied" table of rule `ID1` read and explained by FG stock (N7); the "Corrected lines (Q30)" table read; the GAP count of each mode recorded | T11 |
 | T13 | docs | ARC | decision stop | `docs/modules/item/release/README.md` (Clarifications) | none (decision stop) | – | Blocker round through AskUserQuestion after T9: one answer per blocker (mapping row value, or a fix in the old system with the rehearsal choice of N8), and one answer per T7 schema difference. Each answer is a Q row in the README Clarifications, committed before T10 | T7, T9 |
-| T13b | docs | ARC | decision stop | `docs/modules/item/release/README.md` (Clarifications), the slice doc of each new intended difference | none (decision stop) | – | GAP round through AskUserQuestion after T12: one answer per GAP class (fix as a new task with its own Plan stop, or an intended difference with the rule the user names, BR21). Each answer is a Q row in the README Clarifications, committed before T14. Skipped when T12 finds 0 GAP in both modes | T12 |
-| T14 | be | BE | rerun | `/tmp/item-s12c2/gate/` | `backend-testing` | – | Only when T13b added a fix or a rule: the fix task is done with its own Verification, then T11 (fresh clone B when the script changed) and T12 run again; 0 GAP in both modes, or only GAP rows that the user accepted | T13b |
-| T15 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE`: no production write (command log), no secret printed (L372, L488, L498), dump and token files mode 0600 under `/tmp/item-s12c2/`, gate refusals intact; with a T14 code fix also `docs/reviews/2026-12-19-item-s12c2-be-security.md` with `Status: PASS` | T12, T14 |
-| T16 | be | BE | hand-off | – | none (hand-off) | – | Rehearsal results under `/tmp/item-s12c2/`; next ARC | T15 |
-| T17 | docs | ARC | docs | `docs/modules/item/release/rehearsal.md` (new, N9), `docs/modules/item/release/runbook.md` (§2 step 1 result, timing, §7 notes from the rehearsal), `docs/modules/item/release/README.md` (status), `docs/modules/item/release/gap-analysis.md` (link), `docs/modules/item/slices-todo.md` (S12 status), `docs/prd/README.md` (S12 row: S12c-2 records, `Next: QA`) | `module-documentation` | – | Links resolve; `rehearsal.md` holds the GAP counts, control totals, timings, blocker counts, mapping row counts per kind, and no personal data or secret (N9); `bun run check:workflow`; committed before the CODE branch review | T16 |
-| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T17 |
-| T19 | qa | QA | black box | `docs/qa/2026-12-19-item-s12c2.md` → Black box | `backend-testing` | – | One BB case per AC1–AC35 on the production clone (N10); AC28, AC29 `n/a` (S12d not built); every other row PASS with its query or screen evidence | T18 |
-| T20 | qa | QA | white box | `docs/qa/2026-12-19-item-s12c2.md` → White box, Security review | `backend-security-review`, `backend-code-review` | – | One WB row per BR1–BR21 with `path:line` on `staging` head and its test; BR17 `n/a` (S12d); the T15 self-review checked; CODE branch review `APPROVED` | T18 |
-| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review `APPROVED` | T19, T20 |
-| T22 | qa | QA | hand-off | `docs/qa/2026-12-19-item-s12c2.md` → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish` (push + draft PR to `staging`); end stop: the user decides release 1; cleanup choice for the clones, the dump, Redis 6382, and the side A worktree (N11) | T21 |
+| T14 | docs | ARC | decision stop | `docs/modules/item/release/README.md` (Clarifications), the slice doc of each new intended difference | none (decision stop) | – | GAP round through AskUserQuestion after T12: one answer per GAP class (fix as a new task with its own Plan stop, or an intended difference with the rule the user names, BR21). Each answer is a Q row in the README Clarifications, committed before T15. Skipped when T12 finds 0 GAP in both modes | T12 |
+| T15 | be | BE | rerun | `/tmp/item-s12c2/gate/` | `backend-testing` | – | Only when T14 added a fix or a rule: the fix task is done with its own Verification, then T11 (fresh clone B when the script changed) and T12 run again; 0 GAP in both modes, or only GAP rows that the user accepted | T14 |
+| T16 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE`: no production write (command log), no secret printed (L372, L488, L498), dump and token files mode 0600 under `/tmp/item-s12c2/`, gate refusals intact; with a T15 code fix also `docs/reviews/2026-12-19-item-s12c2-be-security.md` with `Status: PASS` | T12, T15 |
+| T17 | be | BE | hand-off | – | none (hand-off) | – | Rehearsal results under `/tmp/item-s12c2/`; next ARC | T16 |
+| T18 | docs | ARC | docs | `docs/modules/item/release/rehearsal.md` (new, N9), `docs/modules/item/release/runbook.md` (§2 step 1 result, timing, §7 notes from the rehearsal), `docs/modules/item/release/README.md` (status), `docs/modules/item/release/gap-analysis.md` (link), `docs/modules/item/slices-todo.md` (S12 status), `docs/prd/README.md` (S12 row: S12c-2 records, `Next: QA`) | `module-documentation` | – | Links resolve; `rehearsal.md` holds the GAP counts, control totals, timings, blocker counts, mapping row counts per kind, and no personal data or secret (N9); `bun run check:workflow`; committed before the CODE branch review | T17 |
+| T19 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T18 |
+| T20 | qa | QA | black box | `docs/qa/2026-12-19-item-s12c2.md` → Black box | `backend-testing` | – | One BB case per AC1–AC35 on the production clone (N10); AC28, AC29 `n/a` (S12d not built); every other row PASS with its query or screen evidence | T19 |
+| T21 | qa | QA | white box | `docs/qa/2026-12-19-item-s12c2.md` → White box, Security review | `backend-security-review`, `backend-code-review` | – | One WB row per BR1–BR21 with `path:line` on `staging` head and its test; BR17 `n/a` (S12d); the T16 self-review checked; CODE branch review `APPROVED` | T19 |
+| T22 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review `APPROVED` | T20, T21 |
+| T23 | qa | QA | hand-off | `docs/qa/2026-12-19-item-s12c2.md` → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish` (push + draft PR to `staging`); end stop: the user decides release 1; cleanup choice for the clones, the dump, Redis 6382, and the side A worktree (N11) | T22 |
 
 Notes:
 - N1: Production access stop. Before T6 the session asks the user through AskUserQuestion. The session starts
@@ -75,7 +75,7 @@ Notes:
 - N2: The dump runs on the server and streams to the local file through the socket. It uses
   `PGOPTIONS='-c default_transaction_read_only=on'` and `pg_dump --format=custom --no-owner --no-acl`. No other
   command on production writes. The session runs no `psql` statement other than `SELECT` there. The dump holds
-  production personal data: it stays under `/tmp/item-s12c2/prod/` with mode 0600 and is deleted at T22 after the
+  production personal data: it stays under `/tmp/item-s12c2/prod/` with mode 0600 and is deleted at T23 after the
   user's choice.
 - N3: Restore with `pg_restore --no-owner --no-acl --dbname <clone>` into a new empty database. Before `createdb`, the
   session checks that no database with that name exists; if one exists, it stops and asks (S12c-1 removed them). The
@@ -90,13 +90,18 @@ Notes:
   0600 under `/tmp/item-s12c2/gate/`. It is never printed and never written to a report.
 - N7: Rule `ID1` has no value relation (runbook §6 step 7). For each row it removes, the session compares the
   difference with the FG stock of that item (side A export `paired_fg_stock`). A row that FG stock does not explain
-  goes to T13b as a GAP candidate.
+  goes to T14 as a GAP candidate.
 - N8: A blocker that only the old system can fix (`SUPPLIER_DUPLICATE`, `STOCK_LOCATION_UNKNOWN`, issuance collision,
   fractional or invalid quantities, negative balance, open legacy documents). Production is never written by this
-  session. T13 offers two choices: (1) the user fixes it in production and T6 runs again; (2) the
-  rehearsal applies the same fix with one SQL file on both clones (side A and side B, so the gate compares equal data)
-  and the runbook lists it as a step before the window. The SQL file is kept under `/tmp/item-s12c2/` and its content
-  is quoted in the T13 Q row.
+  session. T13 offers two choices:
+  1. The user fixes it in production. Then the whole chain runs again from a new dump: T6, then T7 on new clones
+     (the session drops only its own two clones after the user's yes), T8 restart on clone A, T9, T10, T11, T12. The old
+     dump is deleted after the new one reads with `pg_restore --list`.
+  2. The rehearsal applies the same fix with one SQL file on both clones, before T9 (side A and side B, so the gate
+     compares equal data). After the file runs, a check query per fixed table returns equal row counts and equal
+     sums of the changed columns on both clones, and the dry run no longer lists the blocker. The runbook lists the
+     fix as a step before the window. The SQL file is kept under `/tmp/item-s12c2/` and its content is quoted in the
+     T13 Q row.
 - N9: `rehearsal.md` holds counts, codes, and timings. It holds no customer, supplier, or person name, no price, and
   no connection value. SKUs appear only where a GAP or a Q30 line needs them (the same level as gap-analysis.md).
 - N10: Black box on the production clone. An AC whose example data is absent in production uses the closest real case
@@ -104,15 +109,20 @@ Notes:
   case". AC20 and AC22: AC20 is the second apply of T11; AC22 runs on clone B before T11 with a forced failure only
   when the script offers a safe hook; otherwise it cites the script test (S12a). AC24–AC27 run on this branch (arch,
   migration, seed tests); AC25 and AC26 also read the real production roles on clone B after `migrate deploy`.
-- N11: Cleanup at T22 removes only what this session created: both clones, the dump, the token file, the mapping copy,
+- N11: Cleanup at T23 removes only what this session created: both clones, the dump, the token file, the mapping copy,
   the Redis 6382 instance, and the side A worktree. Each needs the user's yes. The mapping file goes to the deploy
   owner's storage first (runbook §5).
+- N12: `item:migrate` checks only the database name against `--confirm-db` (`apps/api/scripts/item-migration/args.ts:62`),
+  not the host. Before T9, T11, and every rerun, the session parses the `DATABASE_URL` it passes with a URL parser and
+  prints only host, port, and database name (L372). The run stops unless the host is `localhost` or `127.0.0.1` and the
+  database is `flamboyan_s12_gate_b`. The URL is passed with `env DATABASE_URL=…` on the command, never from an env file
+  that points elsewhere.
 
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | Mikael (this session, inline) | `feature/item-s12c2-rehearsal`; side A under `/tmp/item-s12c2/side-a` (detached `origin/main`, never committed) | `/tmp/item-s12c2/`, the two clones `flamboyan_s12_gate_a`, `flamboyan_s12_gate_b`, Redis 6382 indexes 13 and 14; with a T14 fix: the paths of that task's own Plan stop | production (read-only dump only), `apps/`, `packages/` without a T14 Plan stop, `docs/modules/` |
+| be | Mikael (this session, inline) | `feature/item-s12c2-rehearsal`; side A under `/tmp/item-s12c2/side-a` (detached `origin/main`, never committed) | `/tmp/item-s12c2/`, the two clones `flamboyan_s12_gate_a`, `flamboyan_s12_gate_b`, Redis 6382 indexes 13 and 14; with a T15 fix: the paths of that task's own Plan stop | production (read-only dump only), `apps/`, `packages/` without a T15 Plan stop, `docs/modules/` |
 | docs | ARC (this session) | `feature/item-s12c2-rehearsal` | `docs/modules/item/`, the slice doc of a T13 intended difference, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
 | qa | QA (this session) | `feature/item-s12c2-rehearsal`, after the records commit | `docs/qa/2026-12-19-item-s12c2.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -142,4 +152,4 @@ Notes:
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `3e89b3eeb` | S12 SA hand-off note | pass | README → SA hand-off note |
-| self-review ARC | T4 | claude:claude-opus-5-5 | plan commit | plan checklist; plan-checks greps (no code path, no hit) | pass | every runbook §6 step maps to T7–T12; every AC1–AC35 maps to T19 (AC28, AC29 n/a, S12d); BR13, BR20, BR21 map to T11, T12, T13b, T14 |
+| self-review ARC | T4 | claude:claude-opus-5-5 | plan commit | plan checklist; plan-checks greps (no code path, no hit) | pass | every runbook §6 step maps to T7–T12; every AC1–AC35 maps to T20 (AC28, AC29 n/a, S12d); BR13, BR20, BR21 map to T11, T12, T14, T15 |
