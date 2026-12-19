@@ -52,12 +52,13 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.qCIncomingCorrection.deleteMany();
         // The sampling guards refuse a row delete, and a plan row restricts its decision (plan N2, data.md → Data rules).
         // The count lines do the same with their count, and the baris cacat with their decision (lot-inspection data.md → I10).
-        // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision delete.
+        // A batch change restricts its lot, and its guard refuses a row delete (final-decision I14, plan N9).
+        // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision and lot deletes.
         await tx.$executeRaw`
             TRUNCATE TABLE "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
               "qc_sampling_standard_events", "qc_sampling_standards",
               "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
-              "qc_decision_defect_photos", "qc_decision_defects"`;
+              "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes"`;
         // A later decision restricts the decision with its cacat sampel.
         await tx.qCDecision.deleteMany({ where: { sample_decision_id: { not: null } } });
         await tx.qCDecision.deleteMany();
