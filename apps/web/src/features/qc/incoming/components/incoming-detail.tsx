@@ -31,6 +31,7 @@ import { IncomingLotHistory, IncomingLots } from "./incoming-lots";
 import type { LotActions } from "./incoming-lot-work";
 import type { IncomingCorrectionTarget, IncomingReasonCorrectionTarget } from "./incoming-history-row";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
+import { ArrivalPrintButton } from "./arrival-print-button";
 import { IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
 import { CountStatusNotice } from "./count-lot-dialog";
 import { isCountableLot, openCountHold } from "../incoming-count-forms";
@@ -248,6 +249,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
                   <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
                 </Button>
               )}
+              <ArrivalPrintButton incoming={incoming} />
             </div>
           </section>
           <Card>

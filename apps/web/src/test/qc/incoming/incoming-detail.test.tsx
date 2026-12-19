@@ -13,6 +13,9 @@ class ResizeObserverMock {
 }
 globalThis.ResizeObserver = ResizeObserverMock;
 
+const { printMock } = vi.hoisted(() => ({ printMock: vi.fn() }));
+vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
+
 const heldPermissions = new Set<string>();
 let incoming: ResponseQCIncomingDTO;
 
@@ -215,6 +218,35 @@ describe("IncomingDetailPage Terima Fisik (FS01)", () => {
         receiveKeys().forEach((key) => heldPermissions.add(key));
         renderDetail();
         expect(screen.getByRole("button", { name: "Terima Fisik" })).toBeDefined();
+    });
+});
+
+describe("IncomingDetailPage Cetak Penerimaan Barang (form FRM-QC-01)", () => {
+    const printKeys = () => [PERMISSIONS.qc.incomingRead, poPermission(incoming.po.category, "read")];
+
+    it("prints the arrival of a received Incoming with both read keys", async () => {
+        incoming = withLot(false);
+        printKeys().forEach((key) => heldPermissions.add(key));
+        renderDetail();
+        fireEvent.click(screen.getByRole("button", { name: "Cetak Penerimaan Barang" }));
+        await vi.waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+        const html = await printMock.mock.calls[0]![0]();
+        for (const text of ["Penerimaan Barang Datang", "QCI-2026-0001", "Bahan A", "Aktual Kedatangan", "Inventory Control Staff"]) expect(html).toContain(text);
+        printMock.mockReset();
+    });
+
+    it.each([0, 1])("has no print without read key %i", (missing) => {
+        incoming = withLot(false);
+        printKeys().filter((_, index) => index !== missing).forEach((key) => heldPermissions.add(key));
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Cetak Penerimaan Barang" })).toBeNull();
+    });
+
+    it("has no print before Terima Fisik: nothing has arrived yet", () => {
+        incoming = arrival();
+        printKeys().forEach((key) => heldPermissions.add(key));
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Cetak Penerimaan Barang" })).toBeNull();
     });
 });
 
