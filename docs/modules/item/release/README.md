@@ -303,6 +303,12 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   "FRAGRANCE OIL LADY BOSS" in Trash → `FO-LAD-OLD`; "KERTAS 2ML FEELING GOOD EXTRAIT DE PARFUM" → `PB2E-FEE-JJX`.
   (c) 3 `SUPPLIER_NO_PREFERRED`: each item has one supplier; it becomes the preferred supplier. (d) 4
   `SUPPLIER_LEAD_TIME_INVALID` (lead time 0): empty (`-`); the planner sets it later in the item master (user 2026-12-19).
+- Q35 (S12c-2 T14, `mandalika` gate): (P) production mode, 74 GAP on the components of FG items with "Rencanakan
+  Pembelian" (the 8 new pairs of Q34, GS15-B5, GS15-W): items allocate the gross forecast against the stock and then the
+  open PO before the need goes to the components (rm-items BR26a, `recipe-bom.item.shared.ts:240`); `main` passes the final
+  forecast. (R) RM Issuance mode, 3 GAP (`A10M-HOL-EX`, `A10M-UNS`, `GS15-B`): a paired FG without
+  `count_fg_stock_in_rm_planning` counts its own item stock (rm-items ID5); `main` planned the paired RM with stock 0.
+  Intended? → A: Both intended; the gate gets one value rule per class (user 2026-12-19). Applied: plan S12c-2 T15.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
