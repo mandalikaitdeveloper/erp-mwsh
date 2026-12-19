@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
-import { Client } from "pg";
+import { Client, type QueryConfig } from "pg";
 import { env } from "../../config/env.js";
+import { sql } from "../qc/sampling-standard/sampling-standard.fixture.js";
 
 // bun run --cwd apps/api test:migration
 // T8 of docs/plans/2026-12-19-qc-supplier-batch.md: the real migration.sql of qc_lot_batch_changes runs on a scratch schema that
 // holds qc_lots as it was before it, with old rows, as qc-lot-quality.migration.test.ts does. Public tables are only read. Every
-// statement is a constant, and a run that crashed is cleaned by the first statement. Rules: final-decision data.md I12 to I17.
+// fixture value is a bind parameter of the `sql` tag, and a run that crashed is cleaned by the first statement. Rules: final-decision data.md I12 to I17.
 const MIGRATIONS = new URL("../../../prisma/migrations/", import.meta.url);
 const SCHEMA = "test_qc_lot_batch_changes_migration";
 const uuid = (tail: number): string => `8b2e3d4c-0000-4000-9000-${String(tail).padStart(12, "0")}`;
@@ -25,21 +26,21 @@ let migrationSql = "";
 let oldRowsBefore: unknown;
 let precheck: { duplicate: Refusal; malformed: Refusal[] };
 
-const literal = (value: string | null): string => (value === null ? "NULL" : `'${value}'`);
+/** A fixture statement: a constant text, or a `sql` query whose values are bind parameters, never SQL text (D04, BR1-S1-08). */
+type Statement = string | QueryConfig<unknown[]>;
 
 type LotQuantities = { good?: number; hold?: number; reject?: number; status?: "RELEASE" | "REJECT" };
-const lotRow = (id: string, item: string, batch: string | null, q: LotQuantities): string => `
-    ('${id}', 'lot-${id}', 'LOT-${id.slice(-2)}', '${INCOMING}', '${item}', 'poi', 'rm', 'wh-qc', ${literal(batch)}, 'ri-${id}', 100, 100,
-      ${q.good ?? 0}, ${q.hold ?? 0}, ${q.reject ?? 0}, ${literal(q.status ?? null)}, 'QC_WAREHOUSE', '2026-12-19')`;
-const insertLots = (...rows: string[]): string => `
+/** One old lot. A test that needs several lots in one transaction passes one statement per lot to refusalOf. */
+const insertLot = (id: string, item: string, batch: string | null, q: LotQuantities): Statement => sql`
     INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id", "supplier_batch",
       "receipt_item_id", "received_qty", "accepted_qty", "good_qty", "hold_qty", "reject_qty", "quality_status", "stock_place", "updated_at")
-    VALUES ${rows.join(",")}`;
-const setBatch = (lot: string, batch: string | null): string => `UPDATE "qc_lots" SET "supplier_batch" = ${literal(batch)} WHERE "id" = '${lot}'`;
-const change = (values: { id?: string; lot?: string; old: string | null; next: string }): string => `
+    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id.slice(-2)}`}, ${INCOMING}, ${item}, 'poi', 'rm', 'wh-qc', ${batch}, ${`ri-${id}`}, 100, 100,
+      ${q.good ?? 0}, ${q.hold ?? 0}, ${q.reject ?? 0}, ${q.status ?? null}, 'QC_WAREHOUSE', '2026-12-19')`;
+const setBatch = (lot: string, batch: string | null): Statement => sql`UPDATE "qc_lots" SET "supplier_batch" = ${batch} WHERE "id" = ${lot}`;
+const change = (values: { id?: string; lot?: string; old: string | null; next: string }): Statement => sql`
     INSERT INTO "qc_lot_batch_changes" ("id", "slug", "lot_id", "old_value", "new_value", "changed_by", "changed_by_id")
-    VALUES (${values.id ? `'${values.id}'` : "gen_random_uuid()"}, 'qclbc-' || gen_random_uuid(), '${values.lot ?? LOT.nullA1}', ${literal(values.old)},
-      ${literal(values.next)}, 'gudang@test.local', 'account-gudang')`;
+    VALUES (${values.id ?? crypto.randomUUID()}, 'qclbc-' || gen_random_uuid(), ${values.lot ?? LOT.nullA1}, ${values.old},
+      ${values.next}, 'gudang@test.local', 'account-gudang')`;
 
 beforeAll(async () => {
     if (!new URL(env.DATABASE_URL).pathname.includes("_test")) throw new Error("the qc lot batch changes migration test needs a _test database");
@@ -52,25 +53,25 @@ beforeAll(async () => {
     // trigger of I15. Only the CHECK of I17 is dropped by hand. The key is the target of the history foreign key.
     await client.query(`CREATE TABLE "qc_lots" (LIKE public."qc_lots" INCLUDING DEFAULTS INCLUDING CONSTRAINTS)`);
     await client.query(`ALTER TABLE "qc_lots" DROP CONSTRAINT "qc_lots_supplier_batch_check", ADD PRIMARY KEY ("id")`);
-    await client.query(insertLots(
-        lotRow(LOT.batchA, ITEM.a, "B-2411", { hold: 100 }),
-        lotRow(LOT.nullA1, ITEM.a, null, { hold: 100 }),
-        lotRow(LOT.nullA2, ITEM.a, null, { hold: 100 }),
-        lotRow(LOT.swapA, ITEM.a, "B-2412", { hold: 100 }),
-        lotRow(LOT.closedB, ITEM.b, "B-2411", { good: 100, status: "RELEASE" }),
-        lotRow(LOT.rejectedB, ITEM.b, "B-9", { reject: 100, status: "REJECT" }),
+    for (const statement of [
+        insertLot(LOT.batchA, ITEM.a, "B-2411", { hold: 100 }),
+        insertLot(LOT.nullA1, ITEM.a, null, { hold: 100 }),
+        insertLot(LOT.nullA2, ITEM.a, null, { hold: 100 }),
+        insertLot(LOT.swapA, ITEM.a, "B-2412", { hold: 100 }),
+        insertLot(LOT.closedB, ITEM.b, "B-2411", { good: 100, status: "RELEASE" }),
+        insertLot(LOT.rejectedB, ITEM.b, "B-9", { reject: 100, status: "REJECT" }),
         // An older lot with a part decision and an undecided rest (BR13). Whitespace inside a batch is valid (I17).
-        lotRow(LOT.partB, ITEM.b, "B\u00A02411", { good: 60, hold: 40, status: "RELEASE" }),
-        lotRow(LOT.closedC, ITEM.c, null, { good: 100, status: "RELEASE" }),
-    ));
+        insertLot(LOT.partB, ITEM.b, "B\u00A02411", { good: 60, hold: 40, status: "RELEASE" }),
+        insertLot(LOT.closedC, ITEM.c, null, { good: 100, status: "RELEASE" }),
+    ]) await client.query(statement);
     oldRowsBefore = await oldRows();
-    // Each refused run rolls back whole, so the committed run below starts from the same rows.
+    // Each refused run rolls back whole, so the committed run below starts from the same rows. migration.sql runs as one file.
     precheck = {
-        duplicate: await refusalOf(insertLots(lotRow(uuid(41), ITEM.a, "B-2411", { hold: 100 })), migrationSql),
+        duplicate: await refusalOf(insertLot(uuid(41), ITEM.a, "B-2411", { hold: 100 }), migrationSql),
         malformed: [],
     };
     for (const batch of ["", " B-2411", "B-2411 ", "\tB-2411", "B-2411\n", "\u00A0B-2411", "B-2411\u3000", "\uFEFFB-2411"]) {
-        precheck.malformed.push(await refusalOf(insertLots(lotRow(uuid(42), ITEM.c, batch, { hold: 100 })), migrationSql));
+        precheck.malformed.push(await refusalOf(insertLot(uuid(42), ITEM.c, batch, { hold: 100 }), migrationSql));
     }
     await client.query(migrationSql);
 });
@@ -95,7 +96,7 @@ async function oldRows(): Promise<unknown> {
 type Refusal = { code: string; constraint?: string | undefined; message: string } | null;
 
 /** Runs the statements in one transaction that always rolls back. Returns the first refusal, or null. */
-async function refusalOf(...statements: string[]): Promise<Refusal> {
+async function refusalOf(...statements: Statement[]): Promise<Refusal> {
     await client.query("BEGIN");
     try {
         for (const statement of statements) await client.query(statement);
@@ -143,11 +144,11 @@ describe("qc_lot_batch_changes on the schema before the migration", () => {
 
     test("I12: two lots of one item never share a batch, closed lots too; another item and several NULL values pass", async () => {
         const rule = unique("qc_lots_item_supplier_batch_key");
-        expect(await refusalOf(insertLots(lotRow(uuid(61), ITEM.a, "B-2411", { hold: 100 })))).toMatchObject(rule);
+        expect(await refusalOf(insertLot(uuid(61), ITEM.a, "B-2411", { hold: 100 }))).toMatchObject(rule);
         expect(await refusalOf(setBatch(LOT.nullA1, "B-2411"))).toMatchObject(rule);
-        expect(await refusalOf(insertLots(lotRow(uuid(62), ITEM.b, "B-2411", { hold: 100 })))).toMatchObject(rule);
-        expect(await refusalOf(insertLots(lotRow(uuid(63), ITEM.c, "B-2411", { hold: 100 })))).toBeNull();
-        expect(await refusalOf(insertLots(lotRow(uuid(64), ITEM.a, null, { hold: 100 }), lotRow(uuid(65), ITEM.a, null, { hold: 100 })))).toBeNull();
+        expect(await refusalOf(insertLot(uuid(62), ITEM.b, "B-2411", { hold: 100 }))).toMatchObject(rule);
+        expect(await refusalOf(insertLot(uuid(63), ITEM.c, "B-2411", { hold: 100 }))).toBeNull();
+        expect(await refusalOf(insertLot(uuid(64), ITEM.a, null, { hold: 100 }), insertLot(uuid(65), ITEM.a, null, { hold: 100 }))).toBeNull();
     });
 
     test("I13: a change row has a valid old and new value, and the new value differs from the old one", async () => {
@@ -167,10 +168,10 @@ describe("qc_lot_batch_changes on the schema before the migration", () => {
     test("I14: a change row refuses an update and a delete; TRUNCATE passes, and the row restricts its lot", async () => {
         const saved = change({ id: CHANGE, lot: LOT.batchA, old: null, next: "B-2411" });
         const frozen = guard("qc_lot_batch_changes_frozen_guard");
-        expect(await refusalOf(saved, `UPDATE "qc_lot_batch_changes" SET "new_value" = 'B-2413' WHERE "id" = '${CHANGE}'`)).toMatchObject(frozen);
-        expect(await refusalOf(saved, `DELETE FROM "qc_lot_batch_changes" WHERE "id" = '${CHANGE}'`)).toMatchObject(frozen);
+        expect(await refusalOf(saved, sql`UPDATE "qc_lot_batch_changes" SET "new_value" = ${"B-2413"} WHERE "id" = ${CHANGE}`)).toMatchObject(frozen);
+        expect(await refusalOf(saved, sql`DELETE FROM "qc_lot_batch_changes" WHERE "id" = ${CHANGE}`)).toMatchObject(frozen);
         expect(await refusalOf(saved, `TRUNCATE "qc_lot_batch_changes"`)).toBeNull();
-        expect(await refusalOf(saved, `DELETE FROM "qc_lots" WHERE "id" = '${LOT.batchA}'`)).toMatchObject(restricted("qc_lot_batch_changes_lot_id_fkey"));
+        expect(await refusalOf(saved, sql`DELETE FROM "qc_lots" WHERE "id" = ${LOT.batchA}`)).toMatchObject(restricted("qc_lot_batch_changes_lot_id_fkey"));
     });
 
     test("I15: a closed lot keeps its batch; a reopened lot, a lot with a part decision, and an open swap change it", async () => {
@@ -181,13 +182,13 @@ describe("qc_lot_batch_changes on the schema before the migration", () => {
         expect(await refusalOf(setBatch(LOT.closedC, "B-2413"))).toMatchObject(closed);
         // The guard fires only on a changed batch.
         expect(await refusalOf(setBatch(LOT.closedB, "B-2411"))).toBeNull();
-        expect(await refusalOf(`UPDATE "qc_lots" SET "version" = "version" + 1 WHERE "id" = '${LOT.closedB}'`)).toBeNull();
+        expect(await refusalOf(sql`UPDATE "qc_lots" SET "version" = "version" + 1 WHERE "id" = ${LOT.closedB}`)).toBeNull();
 
         // A corrected decision gives the quantity back first; the guard reads the old hold_qty, so one statement cannot do both.
-        const reopen = `UPDATE "qc_lots" SET "good_qty" = 0, "hold_qty" = 100, "quality_status" = NULL WHERE "id" = '${LOT.closedC}'`;
+        const reopen = sql`UPDATE "qc_lots" SET "good_qty" = 0, "hold_qty" = 100, "quality_status" = NULL WHERE "id" = ${LOT.closedC}`;
         expect(await refusalOf(reopen, setBatch(LOT.closedC, "B-2413"))).toBeNull();
-        expect(await refusalOf(`UPDATE "qc_lots" SET "good_qty" = 0, "hold_qty" = 100, "quality_status" = NULL, "supplier_batch" = 'B-2413'
-            WHERE "id" = '${LOT.closedC}'`)).toMatchObject(closed);
+        expect(await refusalOf(sql`UPDATE "qc_lots" SET "good_qty" = 0, "hold_qty" = 100, "quality_status" = NULL, "supplier_batch" = ${"B-2413"}
+            WHERE "id" = ${LOT.closedC}`)).toMatchObject(closed);
         expect(await refusalOf(setBatch(LOT.partB, "B-2414"))).toBeNull();
 
         // A swap of two open lots sets one to NULL for a moment (I17), then writes one history row per changed lot.
@@ -198,9 +199,9 @@ describe("qc_lot_batch_changes on the schema before the migration", () => {
         expect(await refusalOf(setBatch(LOT.swapA, "B-2411"))).toMatchObject(unique("qc_lots_item_supplier_batch_key"));
     });
 
-    test("I17: a stored batch has no whitespace at an end; whitespace inside and 100 characters pass", async () => {
+    test("I17: a stored batch has no whitespace at an end; whitespace inside, an apostrophe, and 100 characters pass", async () => {
         const rule = check("qc_lots_supplier_batch_check");
-        for (const batch of ["B", "B 2411", "B\u00A02411", "x".repeat(100)]) expect(await refusalOf(setBatch(LOT.nullA1, batch))).toBeNull();
+        for (const batch of ["B", "B 2411", "B\u00A02411", "B'2411", "x".repeat(100)]) expect(await refusalOf(setBatch(LOT.nullA1, batch))).toBeNull();
         for (const batch of ["", " B-2411", "B-2411 ", "\tB-2411", "B-2411\n", "\u00A0B-2411", "B-2411\u00A0", "\u3000B-2411", "\uFEFFB-2411",
             "B-2411\u2028", "\u200AB-2411"]) {
             expect(await refusalOf(setBatch(LOT.nullA1, batch))).toMatchObject(rule);
