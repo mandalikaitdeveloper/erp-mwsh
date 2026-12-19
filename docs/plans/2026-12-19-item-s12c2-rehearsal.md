@@ -94,9 +94,10 @@ Notes:
 - N8: A blocker that only the old system can fix (`SUPPLIER_DUPLICATE`, `STOCK_LOCATION_UNKNOWN`, issuance collision,
   fractional or invalid quantities, negative balance, open legacy documents). Production is never written by this
   session. T13 offers two choices:
-  1. The user fixes it in production. Then the whole chain runs again from a new dump: T6, then T7 on new clones
-     (the session drops only its own two clones after the user's yes), T8 restart on clone A, T9, T10, T11, T12. The old
-     dump is deleted after the new one reads with `pg_restore --list`.
+  1. The user fixes it in production. Then the chain runs again from a new dump in this order: T6, T7 on new clones
+     (the session drops only its own two clones after the user's yes), T8 restart on clone A, T9, then T13 again for
+     the blocker list of the new dump, then T10, T11, T12. Earlier T13 answers do not carry over: each blocker of the
+     new dry run gets its own answer. The old dump is deleted after the new one reads with `pg_restore --list`.
   2. The rehearsal applies the same fix with one SQL file on both clones, before T9 (side A and side B, so the gate
      compares equal data). After the file runs, a check query per fixed table returns equal row counts and equal
      sums of the changed columns on both clones, and the dry run no longer lists the blocker. The runbook lists the
