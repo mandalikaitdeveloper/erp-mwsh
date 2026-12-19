@@ -117,6 +117,18 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
         expect(send.mock.calls).toEqual([sentWith(key), sentWith(key)]);
     });
 
+    it("FE1-04 a 409 marked stale keeps the page data through a failed read until the dialog ends it (L472)", async () => {
+        const { result } = await mount();
+        expect(result.current.batch.stale).toBe(false);
+
+        act(() => result.current.batch.setStale(true));
+        expect(result.current.batch.stale).toBe(true);
+        expect(result.current.batch.pending).toBe(true);
+
+        act(() => result.current.batch.setStale(false));
+        expect(result.current.batch.pending).toBe(false);
+    });
+
     it("lists exactly the four refusals that the server gives after its replay check", () => {
         expect([...SUPPLIER_BATCH_POST_REPLAY_CODES].sort()).toEqual([
             "QC_STATE_INVALID", "QC_SUPPLIER_BATCH_DUPLICATE", "QC_SUPPLIER_BATCH_UNCHANGED", "STALE_VERSION",

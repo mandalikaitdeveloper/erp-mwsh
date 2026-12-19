@@ -572,6 +572,21 @@ describe("IncomingDetailPage Ubah Terima Fisik (AC51, AC55, AC56)", () => {
         expect(screen.getByText(`Batch supplier - → B-2411 · gudang@example.com · ${formatAuditTime(new Date(first.changed_at))}`)).toBeDefined();
         expect(screen.getByText(`Batch supplier B-2411 → B-2412 · gudang2@example.com · ${formatAuditTime(new Date(second.changed_at))}`)).toBeDefined();
     });
+
+    // FE1-06: I17 allows inner spaces, so "B  1 → B 1" is a real change; HTML must not collapse it.
+    it("keeps the inner spaces of a batch in Riwayat and in the Lot / Batch cell", () => {
+        const change = { slug: "bc-1", from: "B  1", to: "B 1", changed_by: "gudang@example.com", changed_at: "2026-12-19T04:30:00.000Z" };
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B 1", batch_changes: [change] })]);
+        renderDetail("Riwayat");
+        const exact = { normalizer: (text: string) => text };
+        const row = screen.getByText(`Batch supplier B  1 → B 1 · gudang@example.com · ${formatAuditTime(new Date(change.changed_at))}`, exact);
+        expect(row.className).toContain("whitespace-pre-wrap");
+        cleanup();
+
+        renderDetail();
+        const cell = within(screen.getByRole("row", { name: new RegExp(`^${LOT_A}`) }));
+        expect(cell.getByText("Batch B 1", exact).className).toContain("whitespace-pre-wrap");
+    });
 });
 
 // Page cases with the real dialog and the real attempt hook; the service is spied (FS12, DS-M07, N12).

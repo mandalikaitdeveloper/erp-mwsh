@@ -64,9 +64,9 @@ export function IncomingCountHistory({ lot, uom, ...actions }: IncomingHistoryAc
         corrected={lot.corrections.some((correction) => correction.source_event_slug === lot.slug)}>
         Terima awal {qty(lot.received_qty, uom)}
       </IncomingHistoryRow>
-      {/* final-decision BR45: each change of the supplier batch, oldest first; a first batch comes from "-". */}
+      {/* final-decision BR45: each change of the supplier batch, oldest first; a first batch comes from "-". I17 allows inner spaces. */}
       {(lot.batch_changes ?? []).map((change) => (
-        <li key={change.slug} className="rounded-md bg-muted/40 px-3 py-2.5 text-xs break-words">
+        <li key={change.slug} className="rounded-md bg-muted/40 px-3 py-2.5 text-xs whitespace-pre-wrap break-words">
           Batch supplier {change.from ?? "-"} → {change.to} · {change.changed_by} · {formatAuditTime(change.changed_at)}
         </li>
       ))}

@@ -83,7 +83,7 @@ export function StoredDocuments({ title, documents, onPreview }: {
               <span className="text-[10px] text-muted-foreground">{QC_DOCUMENT_TYPE[attachment.document_type]}</span>
             </span>
             {onPreview && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => onPreview(attachment)}>
+              <Button type="button" variant="ghost" size="sm" className="max-sm:h-11" onClick={() => onPreview(attachment)}>
                 Lihat<span className="sr-only"> {attachment.original_name}</span>
               </Button>
             )}

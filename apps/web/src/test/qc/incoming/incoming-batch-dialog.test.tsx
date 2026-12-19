@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Provider } from "jotai";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { useIncomingSupplierBatch } from "@/features/qc/incoming/use.incoming-supplier-batch";
@@ -14,7 +15,7 @@ import { IncomingBatchDialog } from "@/features/qc/incoming/components/incoming-
 import { formatSjDate } from "@/features/qc/qc-format";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { wireBatchIncoming, wireBatchLot, wireDecidedLot } from "../qc.fixtures";
-import { setupQueryClient } from "../qc.render";
+import { leaveUnknown, setupQueryClient } from "../qc.render";
 import { UUID } from "./render-incoming-hook";
 
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -32,22 +33,43 @@ const LOT_D = "LOT-202612-00022";
 const incomingWith = (lots: readonly Record<string, unknown>[]): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse(wireBatchIncoming(lots));
 const reload = vi.fn(async () => true);
 
-function Page({ incoming }: { incoming: ResponseQCIncomingDTO }) {
+type PageProps = { incoming: ResponseQCIncomingDTO; opener: boolean };
+
+/** The page around the dialog: its title, the opener, and the attempt of the page (FS12, L472). */
+function Page({ incoming, opener }: PageProps) {
   const recovery = useIncomingSupplierBatch(incoming.slug);
   useQuery({ queryKey: qcIncomingKeys.scopedDetail(incoming.slug, useQCSession().scope), queryFn: () => incoming });
   const [open, setOpen] = useState(true);
-  return open
-    ? <IncomingBatchDialog incoming={incoming} recovery={recovery} reload={reload} canPreview onClose={() => setOpen(false)} />
-    : <p>Dialog tertutup</p>;
+  return (
+    <>
+      <h1>QCI-2026-0001</h1>
+      {opener && <Button type="button" onClick={() => setOpen(true)}>Buka</Button>}
+      {open
+        ? <IncomingBatchDialog incoming={incoming} recovery={recovery} onReload={reload} canPreview onClose={() => setOpen(false)} />
+        : <p>Dialog tertutup</p>}
+    </>
+  );
 }
 
 function openDialog(incoming: ResponseQCIncomingDTO) {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const { wrapper } = setupQueryClient();
   const store = signInWith(RECEIVE_GRANTS);
-  render(<Provider store={store}><Page incoming={incoming} /></Provider>, { wrapper });
+  const ui = (next: ResponseQCIncomingDTO, opener = true) => <Provider store={store}><Page incoming={next} opener={opener} /></Provider>;
+  const { rerender } = render(ui(incoming), { wrapper });
+  update = (next, opener) => rerender(ui(next, opener));
   return within(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }));
 }
+/** A new read of the page; `opener: false` removes the opener. */
+let update: (next: ResponseQCIncomingDTO, opener?: boolean) => void = () => undefined;
+const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
+/** Reopens the dialog from the opener, which has the focus first. */
+const reopen = async () => {
+  const opener = screen.getByRole("button", { name: "Buka" });
+  opener.focus();
+  fireEvent.click(opener);
+  await screen.findByRole("dialog", { name: "Ubah Terima Fisik" });
+};
 
 const save = vi.spyOn(service, "updateSupplierBatches");
 const dialog = () => within(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }));
@@ -262,5 +284,199 @@ describe("Ubah Terima Fisik: save and close", () => {
     expect(alert.getByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.")).toBeDefined();
     fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it("AC57 a refusal at lots.0.supplier_batch lands on the second field when the first lot is unchanged (FE1-07)", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2410" }), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(new ApiClientError(400, "Item PO dan batch supplier tidak boleh duplikat", {
+      code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: "lots.0.supplier_batch", message: "Item PO dan batch supplier tidak boleh duplikat" }],
+    }));
+
+    typeBatch(LOT_D, "B-2410");
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(fieldError(LOT_D)).toBe("Item PO dan batch supplier tidak boleh duplikat"));
+    expect(fieldError(LOT_A)).toBeUndefined();
+    expect(sentBodies()).toEqual([{ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2410" }] }]);
+  });
+});
+
+// FE1-04: the 409 reload keeps the dialog and the entries until a read succeeds (L472).
+describe("Ubah Terima Fisik: Muat Ulang after 409 STALE_VERSION", () => {
+  const stale = () => new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" });
+  const refuseStale = async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2411" })]));
+    save.mockRejectedValueOnce(stale());
+    typeBatch(LOT_A, "B-2412");
+    fireEvent.click(saveButton());
+    return within(await dialog().findByRole("alert"));
+  };
+
+  it("a slow read keeps the field and Simpan off; its success shows the new batch", async () => {
+    let answer: (fresh: boolean) => void = () => undefined;
+    reload.mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    const alert = await refuseStale();
+
+    fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(batchField(LOT_A).matches(":disabled")).toBe(true));
+    expect(saveButton().disabled).toBe(true);
+    expect(batchField(LOT_A).value).toBe("B-2412");
+
+    update(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2413" })]));
+    await act(async () => answer(true));
+    await waitFor(() => expect(batchField(LOT_A).value).toBe("B-2413"));
+    expect(batchField(LOT_A).matches(":disabled")).toBe(false);
+    expect(dialog().queryByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.")).toBeNull();
+  });
+
+  it("a failed read keeps the dialog, the Alert, and the typed batch", async () => {
+    reload.mockResolvedValueOnce(false);
+    const alert = await refuseStale();
+
+    fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(batchField(LOT_A).matches(":disabled")).toBe(false));
+    expect(batchField(LOT_A).value).toBe("B-2412");
+    expect(dialog().getByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.")).toBeDefined();
+  });
+});
+
+// FE1-03: the view of an attempt is not the editable rows (DS-M07).
+describe("Ubah Terima Fisik: an attempt whose lot closed", () => {
+  it("a reopen while uncertain shows the sent batch of a lot that closed since, not the stored one", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B1" })]));
+    save.mockRejectedValueOnce(lost());
+    typeBatch(LOT_A, "B2");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await screen.findByText("Dialog tertutup");
+
+    update(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B3" })]));
+    await reopen();
+
+    expect(batchField(LOT_A).value).toBe("B2");
+    expect(batchField(LOT_A).matches(":disabled")).toBe(true);
+  });
+
+  it("after a sure refusal of Kirim Ulang the closed lot is text again, and the next save sends only the open lot", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(400, "Lot sudah diputuskan", { code: "QC_STATE_INVALID" }));
+    typeBatch(LOT_A, "B2");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+
+    update(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B3" }), wireBatchLot("lot-d", LOT_D)]));
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(lotGroup(LOT_A).getByText("Batch supplier: B3")).toBeDefined();
+
+    save.mockResolvedValueOnce(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B3" }), wireBatchLot("lot-d", LOT_D)]));
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
+  });
+});
+
+// FE1-05 (FU05, DS-O04): the focus on open, on a refusal, and on close.
+describe("Ubah Terima Fisik: focus", () => {
+  it("opens on the first batch field", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
+    await waitFor(() => expect(document.activeElement).toBe(batchField(LOT_A)));
+  });
+
+  it("a local refusal moves the focus to the first invalid field", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
+    typeBatch(LOT_D, "B".repeat(101));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(document.activeElement).toBe(batchField(LOT_D)));
+  });
+
+  it("a server refusal moves the focus to its field", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(new ApiClientError(400, "Item PO dan batch supplier tidak boleh duplikat", {
+      code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: "lots.1.supplier_batch", message: "Item PO dan batch supplier tidak boleh duplikat" }],
+    }));
+    typeBatch(LOT_A, "B-2411");
+    typeBatch(LOT_D, "B-2411");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(document.activeElement).toBe(batchField(LOT_D)));
+  });
+
+  it("a close gives the focus back to the opener, or to the page title when the opener is gone", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    fireEvent.click(dialog().getByRole("button", { name: "Batal" }));
+    await screen.findByText("Dialog tertutup");
+    await reopen();
+    fireEvent.click(dialog().getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Buka" })));
+
+    await reopen();
+    update(incomingWith([wireBatchLot("lot-a", LOT_A)]), false);
+    fireEvent.click(dialog().getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "QCI-2026-0001" })));
+  });
+});
+
+// FE1-08 (DS-L07, FU10): the title and the buttons stay; only the body scrolls. Phones get 44 px targets and 16 px text.
+describe("Ubah Terima Fisik: layout", () => {
+  it("keeps Simpan out of the scrolling body, and the field and Lihat have the touch size", () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    const body = batchField(LOT_A).closest(".overflow-y-auto");
+    expect(body).not.toBeNull();
+    expect(body!.contains(saveButton())).toBe(false);
+    expect(body!.contains(dialog().getByRole("heading", { name: "Ubah Terima Fisik" }))).toBe(false);
+    expect(batchField(LOT_A).className).toContain("max-sm:h-11");
+    expect(batchField(LOT_A).className).toContain("max-sm:text-base");
+    expect(dialog().getByRole("button", { name: /^Lihat ?packing-list\.pdf$/ }).className).toContain("max-sm:h-11");
+  });
+
+  it("FE1-06 keeps the inner spaces of a batch shown as text (I17)", () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A), wireDecidedLot("lot-b", LOT_B, { supplier_batch: "B  1" })]));
+    const shown = lotGroup(LOT_B).getByText("Batch supplier: B  1", { normalizer: (text) => text });
+    expect(shown.className).toContain("whitespace-pre-wrap");
+  });
+});
+
+// FE1-09 (FS10): a new dialog open without an attempt gets a new key; an uncertain attempt keeps its key.
+describe("Ubah Terima Fisik: the key per open", () => {
+  it("a sure refusal, Buang, and a reopen send the same body with a new key", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(new ApiClientError(400, "Item PO dan batch supplier tidak boleh duplikat", { code: "QC_SUPPLIER_BATCH_DUPLICATE" }));
+    typeBatch(LOT_A, "B-2412");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    fireEvent.click(dialog().getByRole("button", { name: "Batal" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
+    await screen.findByText("Dialog tertutup");
+
+    await reopen();
+    save.mockResolvedValueOnce(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    typeBatch(LOT_A, "B-2412");
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+
+    const [first, second] = save.mock.calls;
+    expect(second?.[1]).toEqual(first?.[1]);
+    expect(second?.[2]).toMatch(UUID);
+    expect(second?.[2]).not.toBe(first?.[2]);
+  });
+
+  it("Tutup on an uncertain save and a reopen resend the same key", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(lost()).mockResolvedValueOnce(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    typeBatch(LOT_A, "B-2412");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await screen.findByText("Dialog tertutup");
+
+    await reopen();
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await screen.findByText("Dialog tertutup");
+    expect(save.mock.calls[1]?.[2]).toBe(save.mock.calls[0]?.[2]);
   });
 });

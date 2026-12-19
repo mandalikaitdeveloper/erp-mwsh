@@ -69,7 +69,7 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
             <TableRow className="border-b-0 hover:bg-transparent max-md:grid max-md:grid-cols-2 max-md:pt-2">
               <TableCell className="whitespace-normal break-words max-md:col-span-2">
                 <strong>{lot.lot_code}</strong>
-                {lot.supplier_batch ? <span className="block text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>
+                {lot.supplier_batch ? <span className="block whitespace-pre-wrap text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>
                   : isLotBatchOpen(lot) && <span className="block text-xs text-muted-foreground">Batch belum diisi</span>}
                 <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
               </TableCell>

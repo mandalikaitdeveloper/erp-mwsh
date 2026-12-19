@@ -176,7 +176,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
       <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
       {(canDecide || canFinish) && <IncomingDecisionNotice decision={decision} />}
       <BaUploadNotice />
-      <IncomingBatchNotice batch={batch} allowed={receiveAllowed} reload={reload} open={dialog === "batch"} onOpen={() => setDialog("batch")} onClose={() => setDialog(null)} />
+      <IncomingBatchNotice batch={batch} allowed={receiveAllowed} onReload={reload} open={dialog === "batch"} onOpen={() => setDialog("batch")} onClose={() => setDialog(null)} />
       {issue.uncertain && dialog !== "issue" && <IssueCreateNotice create={issue} onOpen={() => setDialog("issue")} />}
       <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Incoming
@@ -312,7 +312,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
       <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={reload} canPreview={categoryRead} />
-      {dialog === "batch" && <IncomingBatchDialog incoming={incoming} recovery={batch} reload={reload} canPreview={categoryRead} onClose={() => setDialog(null)} />}
+      {dialog === "batch" && <IncomingBatchDialog incoming={incoming} recovery={batch} onReload={reload} canPreview={categoryRead} onClose={() => setDialog(null)} />}
       <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} create={issue} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
@@ -422,7 +422,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   } else if (hideDetail && count.uncertain) {
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else if (hideDetail && batch.uncertain) {
-    content = <IncomingBatchNotice batch={batch} allowed={false} reload={reload} />;
+    content = <IncomingBatchNotice batch={batch} allowed={false} onReload={reload} />;
   } else if (hideDetail && command.attempt?.replay) {
     content = <DecisionStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else {

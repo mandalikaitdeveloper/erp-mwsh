@@ -1,0 +1,69 @@
+import { z } from "zod";
+import type { FieldPath } from "react-hook-form";
+import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
+import {
+  QCSupplierBatchLotInputSchema, QCSupplierBatchSchema, type RequestQCIncomingSupplierBatchDTO, type ResponseQCIncomingDTO,
+} from "@erp/shared/qc/incoming/incoming.schema";
+import { syncRows } from "../qc-form";
+
+// The form of "Ubah Terima Fisik" (final-decision ui.md). Each row is the wire line of one lot (FF02, FF03):
+// `expected_supplier_batch` is the batch that the dialog showed (L461), and `supplier_batch` is the field.
+
+type SupplierBatchCommand = Omit<RequestQCIncomingSupplierBatchDTO, "idempotency_key">;
+type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
+
+/** BR42: a row whose trimmed value is the shown batch is unchanged, also the empty row of a lot without a batch. */
+const isChanged = (row: { expected_supplier_batch: string | null; supplier_batch: string }): boolean =>
+  row.supplier_batch.trim() !== (row.expected_supplier_batch ?? "");
+
+const SupplierBatchFormRowSchema = QCSupplierBatchLotInputSchema.extend({ supplier_batch: z.string() }).superRefine((row, ctx) => {
+  if (!isChanged(row)) return;
+  // A changed row follows the rule of the wire: the dialog cannot empty a batch (BR42), and 100 characters at most.
+  const message = QCSupplierBatchSchema.safeParse(row.supplier_batch).error?.issues[0]?.message;
+  if (message) ctx.addIssue({ code: "custom", path: ["supplier_batch"], message });
+});
+
+export const SupplierBatchFormSchema = z.object({ lots: z.array(SupplierBatchFormRowSchema) });
+export type SupplierBatchFormValues = z.input<typeof SupplierBatchFormSchema>;
+type Row = SupplierBatchFormValues["lots"][number];
+
+const lotsOf = (incoming: ResponseQCIncomingDTO): Lot[] => (incoming.items ?? []).flatMap((item) => item.lots);
+const rowOf = (lot: Lot): Row => ({ lot_slug: lot.slug, expected_supplier_batch: lot.supplier_batch, supplier_batch: lot.supplier_batch ?? "" });
+
+/**
+ * One row per open lot (BR44). A kept attempt also shows the batches it sent, for a lot that closed since too, so a reopen
+ * never edits the payload of its key (DS-M07).
+ */
+export function supplierBatchRows(incoming: ResponseQCIncomingDTO, attempt?: SupplierBatchCommand): SupplierBatchFormValues {
+  return {
+    lots: lotsOf(incoming).flatMap((lot) => {
+      const sent = attempt?.lots.find((line) => line.lot_slug === lot.slug);
+      if (sent) return [{ lot_slug: sent.lot_slug, expected_supplier_batch: sent.expected_supplier_batch, supplier_batch: sent.supplier_batch }];
+      return isLotBatchOpen(lot) ? [rowOf(lot)] : [];
+    }),
+  };
+}
+
+/** After a sure refusal: the open lots in their order, each with its typed row. A lot that closed leaves the form. */
+export function rematchSupplierBatchRows(values: SupplierBatchFormValues, incoming: ResponseQCIncomingDTO): SupplierBatchFormValues {
+  const open = new Map(lotsOf(incoming).filter(isLotBatchOpen).map((lot) => [lot.slug, lot]));
+  return { lots: [...syncRows(values.lots, [...open.keys()], (row) => row.lot_slug, (slug) => rowOf(open.get(slug)!))] };
+}
+
+/** The request: the changed rows only, trimmed. */
+export function toSupplierBatchCommand(values: SupplierBatchFormValues): SupplierBatchCommand {
+  return {
+    lots: values.lots.filter(isChanged).map((row) => ({
+      lot_slug: row.lot_slug, expected_supplier_batch: row.expected_supplier_batch, supplier_batch: row.supplier_batch.trim(),
+    })),
+  };
+}
+
+/** Maps `lots.N.supplier_batch` of a sent request to the field of the same lot, or null when that lot has no row. */
+export function supplierBatchFieldOf(values: SupplierBatchFormValues, sent: SupplierBatchCommand) {
+  return (path: string): FieldPath<SupplierBatchFormValues> | null => {
+    const match = /^lots\.(\d+)\.supplier_batch$/.exec(path);
+    const index = match ? values.lots.findIndex((row) => row.lot_slug === sent.lots[Number(match[1])]?.lot_slug) : -1;
+    return index < 0 ? null : `lots.${index}.supplier_batch`;
+  };
+}
