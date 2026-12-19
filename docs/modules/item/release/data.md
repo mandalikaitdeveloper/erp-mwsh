@@ -37,7 +37,7 @@ The item id is a new UUID. No item id equals an old FG or RM id (item master fre
 | `unit_conversion_id` | NULL | NULL |
 | `deleted_at` | `deleted_at` (ASSUMPTION A1) | `deleted_at` |
 | `updated_by` | the script actor `system:item-migration` | same |
-| `created_at`, `updated_at` | `created_at`, `updated_at` (S12e BR25, planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)); a paired RM merge keeps the FG values) | `created_at`, `updated_at` (`created_at` when `updated_at` is NULL; `mandalika` has none) |
+| `created_at`, `updated_at` | `created_at`, `updated_at` (S12e BR25, implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)); a paired RM merge keeps the FG values) | `created_at`, `updated_at` (`created_at` when `updated_at` is NULL; `mandalika` has none) |
 
 An FG or RM column without a row above has no item twin: `slug`, `count_fg_stock_in_rm_planning`, `paired_fg_id`. Their
 values stay in the frozen tables. The release gate lists the effect of `count_fg_stock_in_rm_planning` as an intended
@@ -218,7 +218,7 @@ Rules of this section that the gate applies (the report names them `item/release
 | `ID7-X2-ANCHOR-NEED`, `ID7-X2-ANCHOR-RECOMMENDATION` | KA need and recommendation from the stock and open PO of the KT members | Q26, Q31 |
 | `ID3` (S12 file) | A category name that differs only in case or spaces (BR5: one item category per name) | Q8; S12c-2 Q37 |
 
-S12e changes of the gate tool (BR27, planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md))):
+S12e changes of the gate tool (BR27, implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md))):
 - Relation `need_from_issuance` (rm-items ID1-Y3, ID2-Y3) matches only a component that is a Kertas Absorb anchor: the anchor of
   an `anchor_members` row of the side A export, or a SKU with the prefix `KA-` (`KERTAS_TESTER_SKU_PREFIXES.RM`).
 - The report lists, for each removed GAP, every intended rule that it obeys; the count of a rule counts every GAP that obeys it,

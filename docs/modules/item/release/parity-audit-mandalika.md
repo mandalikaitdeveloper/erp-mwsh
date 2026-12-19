@@ -1,6 +1,6 @@
 # Item S12e — parity audit on the `mandalika` production clone
 
-Status: audit done 2026-12-19; fixes planned (README BR22–BR29), decisions recorded (README Q43–Q54). Branch `bugfix/item-legacy-parity` (tier Full).
+Status: audit done 2026-12-19; fixes implemented (README BR22–BR29, plan T6–T12), decisions recorded (README Q43–Q54); QA rerun in §9. Branch `bugfix/item-legacy-parity` (tier Full).
 Rules: [README](README.md). Gate steps: [runbook.md §6](runbook.md#6-release-gate-steps). Earlier run: [rehearsal.md](rehearsal.md).
 
 This report holds counts, codes, and SKUs only: no person, customer, or supplier name, no price, and no connection

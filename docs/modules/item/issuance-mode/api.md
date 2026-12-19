@@ -9,7 +9,7 @@ paths, permissions, and bodies. Only the RM path (`{type} = rm`) changes. FG rou
 
 | Method | Path | Change | Rule |
 |---|---|---|---|
-| GET | `/api/app/item/issuance/rm` | lists every live RM item in the range, also without rows; no `is_others` filter | BR1 (eligibility); release BR26 (zero-row rows, S12e, planned) |
+| GET | `/api/app/item/issuance/rm` | lists every live RM item in the range, also without rows; no `is_others` filter | BR1 (eligibility); release BR26 (zero-row rows, S12e, implemented) |
 | GET | `/api/app/item/issuance/rm/rekap` | same | BR1 |
 | POST | `/api/app/item/issuance/rm/report/{csv,print}`, `/rm/rekap/report/{csv,print}` | same | BR1 |
 | GET | `/api/app/item/issuance/rm/items` (picker) | every live RM item | BR1 |
