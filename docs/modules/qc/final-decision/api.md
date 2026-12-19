@@ -18,8 +18,8 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 | `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, implemented: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
 | `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | implemented: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
 | `GET /qc/incoming/:slug` | as above | implemented, additive and optional: `lots[].batch_changes[]` with `slug`, `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot by `changed_at` and then `id`, shown oldest first, from one history query for all lots (`LATERAL` with `LIMIT 20` per lot, BR45, D09, BE-SEC-01). Older rows stay in `qc_lot_batch_changes`. The `timeline` leaves out the audit events of batch changes | Incoming detail, Riwayat of the lot |
-| `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` | `qc:incoming:read` + PO category `read` (service) | planned, new: the short-lived links of every photo of one decision of this Incoming, ordered by line and photo position. A decision of another Incoming answers 404 (BR52, AB24) | BA print of a quality Hold |
-| `POST /qc/incoming/:slug/decisions` | as above | planned: a `HOLD` with a baris cacat without a photo answers 422 at `decision_items.0.defects.<i>.photos`; a decision with more than 5 photos answers 422 `QC_DEFECT_PHOTO_INVALID` (BR50, BR53). The `ba_number` of a new `HOLD` has the form of BR48 | Cek Kualitas |
+| `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` | `qc:incoming:read` + PO category `read` (service) | planned, new: the short-lived links of every photo of one decision of this Incoming, ordered by line and photo position. The BA print asks the decision whose lines it prints (BR52). A decision of another Incoming answers 404 (AB24) | BA print of a quality Hold |
+| `POST /qc/incoming/:slug/decisions` | as above | planned: after the replay lookup, a `HOLD` with a baris cacat without a photo answers 422 `QC_DEFECT_PHOTO_INVALID` at `decision_items.0.defects.<i>.photos`, and a decision with more than 5 photos answers the same code at `decision_items.0.defects` (BR50, BR53). A resend of a request saved before the change replays (AB26). The `ba_number` of a new `HOLD` has the form of BR48 | Cek Kualitas |
 | `POST /qc/incoming/:slug/counts` | as above | planned: the `ba_number` of a new quantity `HOLD` has the form of BR48 | Cek Kuantitas |
 
 ## Boxes of the Packing List
@@ -109,16 +109,19 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 
 ## BA number and defect photos (change 2026-12-19, planned)
 
-- BA number (BR48, BR49): `BA-QC-<type>-YY-MM-DD-NNN`, type `KUA` for `qc_decisions` and `KTS` for `qc_counts`. The date is the WIB
-  date of the save. The sequence reads the highest number with that head in the same table under the advisory lock of the head, as the
+- BA number (BR48, BR49): `BA-QC-<type>-YY-MM-DD-NNN`, type `KUA` for `qc_decisions` and `KTS` for `qc_counts`. The date is the
+  business date (WIB) that the service stores as `occurred_on` of the check; the caller passes it to the generator (AC74). The sequence reads the highest number with that head in the same table under the advisory lock of the head, as the
   other QC numbers. NNN has 3 digits and grows past 999. An existing number never changes. The other QC numbers keep
   `PREFIX-YYYYMM-NNNNN`.
-- Hold photo (BR50): the shared item rule refuses a `HOLD` line with no photo. A photo is a new file or an earlier photo of a corrected
-  decision. `RECHECK` and `RELEASED` keep 0 to 5 photos per line.
-- Photo cap (BR53): a decision has at most 5 photos together; a line keeps at most 5. A file stays at most 10 MB; the total limit and
-  the body limit of the route stay, because 5 photos reach 50 MB at most.
+- Hold photo (BR50): one shared function refuses a `HOLD` line with no photo. The service runs it after the replay lookup; the form
+  runs it before the send. A photo is a new file or an earlier photo of a corrected decision. `RECHECK` and `RELEASED` keep 0 to 5
+  photos per line. A held rest saved without lines through the service has no line to check.
+- Photo cap (BR53): a decision has at most 5 photos together; a line keeps at most 5. The service checks the cap after the replay
+  lookup with the same code. The parse schema keeps its structural limit of 30 files, so an older request still parses and replays.
+  A file stays at most 10 MB; the total limit and the body limit of the route stay.
 - Photo links (BR52): the response holds `photos[]` with `slug`, `url`, and `expires_at`, the same link as the one-photo endpoint. A
-  decision without photos gives an empty list. The one-photo endpoint stays for the photo dialog. The change is additive (H06).
+  decision without photos gives an empty list. The service checks the Incoming and the PO category once, reads the photos of the
+  decision in one query, and signs each link locally (D09). An older decision can have up to 30 photos. The one-photo endpoint stays for the photo dialog. The change is additive (H06).
 
 ## New error codes
 

@@ -74,16 +74,17 @@ The request changes from JSON to multipart, as `Terima Fisik` does. `decision_it
 | Part | Content | Limit |
 |---|---|---|
 | `payload` | One JSON text with the versions, the idempotency key, and the item | 256 KiB |
-| `photos` | Zero or more photos, in the order that the payload names | at most 30 files; 10 MiB per file; 100 MiB in total |
+| `photos` | Zero or more photos, in the order that the payload names | at most 30 files; 10 MiB per file; 100 MiB in total. Since final-decision BR53 a decision keeps at most 5 photos; the service checks it after the replay lookup |
 
 `bodyLimit` is 101 MiB and runs before the body is parsed (S06, S22).
 
 - The item keeps the lot, its version, GOOD, REJECT, Catatan, the plan key, and the version choice. It adds the tick
   "Tidak ada cacat", the baris cacat, and the typed reason against the recommendation. The typed reject reason leaves it.
-- A decision has at most 50 baris cacat. Each one has its source (`SAMPLE` or `SORTING`), number, reason, and 1–5 photos.
+- A decision has at most 50 baris cacat. Each one has its source (`SAMPLE` or `SORTING`), number, reason, and 0–5 photos (final-decision
+  BR10). A line of a `HOLD` has 1–5 photos (final-decision BR50).
 - A baris cacat names each photo in one of two ways: the position of a new file in `photos`, or the slug of an
   earlier photo. Each new file and each earlier photo is named exactly once. New and earlier photos together are at most
-  30 per decision.
+  5 per decision since final-decision BR53 (30 before).
 - An earlier photo must belong to a corrected decision of the same lot. Another photo answers 422, and nothing is
   saved (AB11).
 - The server checks the file content, not the name or the sent type (S19). A PDF is refused.
@@ -165,7 +166,7 @@ New or changed cases only.
 |---|---|---|
 | 422 | `VALIDATION_ERROR` | A typed or computed value in the body (AB1, AB5), a box rule (BR3–BR5, BR8, BR10, BR16), a missing reason (BR24, BR40), or a defect rule (BR36, BR44, BR45, BR47). `details` names the field of the line |
 | 422 | `QC_COUNT_CONFIRMATION_REQUIRED` | A counted quantity above 110% without the confirmation (BR25). `details` holds both quantities |
-| 422 | `QC_DEFECT_PHOTO_INVALID` | An earlier photo that is not from a corrected decision of this lot (AB11), a photo named twice, or more than 30 photos |
+| 422 | `QC_DEFECT_PHOTO_INVALID` | An earlier photo that is not from a corrected decision of this lot (AB11), a photo named twice, more than 5 photos (final-decision BR53; 30 before), or a `HOLD` line without a photo (final-decision BR50) |
 | 400 | `QC_QUANTITY_MISMATCH` | As today for `Terima Fisik`, with the new reference: above the own shipment without a reason, or above 110% of it (BR26) |
 | 400 | `VALIDATION_ERROR` | A decision that is not multipart, or without a readable `payload` |
 | 400 | `DOCUMENT_FILE_INVALID` | A photo that is not JPEG, PNG, or WebP (AB10). `details` names the part and the position |

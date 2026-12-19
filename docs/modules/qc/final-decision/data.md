@@ -1,6 +1,6 @@
 # QC final decision (S4) — data
 
-Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): planned (docs/plans/2026-12-19-qc-ba-number-photos.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
 
 ## Changes
 
@@ -8,6 +8,7 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 |---|---|---|
 | `QCCountOutcome` | new enum: `RECHECK`, `HOLD`, `RELEASED` | BR4 |
 | `qc_counts.outcome` | `QCCountOutcome`, required, default `RELEASED`. Every present count is a Release | BR4 |
+| `qc_decisions.ba_number` | text, unique, only with `HOLD` (lot-inspection BR51). A new value has the form `BA-QC-KUA-YY-MM-DD-NNN`, an older one `BAH-YYYYMM-NNNNN` (BR48, BR49; no migration) | BR48 |
 | `qc_counts.ba_number` | text, unique, only with `HOLD`. A new value has the form `BA-QC-KTS-YY-MM-DD-NNN`, an older one `BAK-YYYYMM-NNNNN` (BR48, BR49; no migration, the column holds 30 characters) | BR7 |
 | `QCDecisionResult` | new values `RECHECK` and `RELEASED`. `DECIDED` is the final decision | BR12, BR14 |
 | `QCAttachmentOwnerType` | new value `COUNT` | BR7 |

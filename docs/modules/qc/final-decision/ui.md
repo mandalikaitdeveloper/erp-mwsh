@@ -1,6 +1,6 @@
 # QC final decision (S4) — UI
 
-Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): planned (docs/plans/2026-12-19-qc-ba-number-photos.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
 "Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
 
 ## Screen flow
@@ -173,7 +173,7 @@ Change 2026-12-19 (BA number and defect photos), planned (docs/plans/2026-12-19-
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Photo of a baris issue | the photos of the line, as today. No "opsional" text anywhere in the photo part (BR51). With Hold chosen, "Simpan" checks each line: a line without a photo shows "Foto wajib untuk Hold" below its photo buttons, and nothing is sent. Cek ulang and Release send lines without a photo (BR50) | Simpan → `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC65, AC66, AC67, AC68 |
-| Tambah Foto | at 5 photos in the whole check, "Tambah Foto" of every line is off and the hint "Paling banyak 5 foto per keputusan" shows below the lines. A file picked past the cap is not added (BR53) | – | same | AC71, AC72 |
+| Tambah Foto | at 5 photos in the whole check, "Tambah Foto" of every line is off and the hint "Paling banyak 5 foto per keputusan" shows below the lines. A file picked past the cap is not added; the count is checked again when a copied file is ready, so two lines that copy at once stay at 5. An older draft with more than 5 photos shows the hint and cannot be saved until photos are removed (BR53) | – | same | AC71, AC72 |
 
 ### Keputusan Akhir dialog
 
@@ -242,7 +242,7 @@ Status labels: "Menunggu diterima gudang", "Diterima gudang", "Ditolak gudang", 
 |---|---|---|
 | Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Issue, the missing boxes, and the reasons. An older count also shows why fewer boxes were opened |
 | BA Kuantitas | a quantity Hold | the Berita Acara layout below, with II = the boxes not as expected, the count fields in the identity block, and two empty photo boxes (a count has no photos) |
-| BA (quality Hold) | a quality Hold | the Berita Acara layout below, with II = the baris cacat and III = their photos. Before the print, one request `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` gives a new short-lived link for every photo of the Hold (planned, BR52, AC69); a failed request stops the print. A Hold without photos (an older one) sends no request |
+| BA (quality Hold) | a quality Hold | the Berita Acara layout below, with II = the baris cacat and III = their photos. Before the print, one request `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` gives a new short-lived link for every photo that the BA prints: of the Hold, or of the first decision for a held rest (planned, BR52, AC69, AC73). A failed request, a missing photo, or a link that is not `http(s)` stops the print. A BA without photos sends no request |
 | Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Issue |
 
 Berita Acara layout (form FRM-QC-11, user decision 2026-12-19; implemented by [2026-12-19-qc-print-form-templates](../../../plans/2026-12-19-qc-print-form-templates.md)): A4 portrait, title "Berita Acara
