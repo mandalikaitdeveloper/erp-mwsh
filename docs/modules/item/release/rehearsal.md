@@ -8,11 +8,11 @@ This file records the run on clones of the production databases, dumped read-onl
 
 | Deployment | Release gate, FG Forecast mode | Release gate, RM Issuance mode | Script control totals | Mode of production |
 |---|---|---|---|---|
-| `mandalika` | **0 GAP** | **0 GAP** | 57 of 57 equal | PERCENTAGE, FG Forecast active |
-| `flamboyan` | **0 GAP** | **0 GAP** | 71 of 71 equal | MODEL, FG Forecast off |
-| `performance` | **0 GAP** | **0 GAP** | 53 of 53 equal | MODEL, FG Forecast active |
+| `mandalika` | **0 GAP** | **0 GAP** | 59 of 59 equal | PERCENTAGE, FG Forecast active |
+| `flamboyan` | **0 GAP** | **0 GAP** | 73 of 73 equal | MODEL, FG Forecast off |
+| `performance` | **0 GAP** | **0 GAP** | 56 of 56 equal | MODEL, FG Forecast active |
 
-The 0 GAP result holds only with the pre-window steps of [runbook.md §2](runbook.md#2-before-the-window) (Q34, Q36, Q37) done in the old system, and with the mapping file of each deployment (§3). Every class of difference that the first runs found is decided by the user (README Q33–Q37) and covered by a gate rule (plan T24) or by a data step.
+The 0 GAP result holds only with the pre-window steps of [runbook.md §2](runbook.md#2-before-the-window) (Q34, Q36, Q37, Q39) done in the old system, and with the mapping file of each deployment (§3). Every class of difference that the runs found is decided by the user (README Q33–Q41) and covered by a gate rule (plan T24, T29) or by a data step. The final run (T27) uses the carried stock balance of BR9 (Q38) and skips the balance of an item in Trash (Q40).
 
 Build under test: side A `origin/main` at `3a20e5205` (production runs `210467dea`, which differs only by a test fix). Side B: this branch, all 36 `staging` migrations that production lacks, then `item:migrate --apply`. Rule `ID1` (no value relation) removed 0 rows in every report.
 
@@ -29,6 +29,8 @@ Build under test: side A `origin/main` at `3a20e5205` (production runs `210467de
 | Supplier rows / recipes (lines) | 689 / 256 (1,283) | 0 / 0 | 250 / 104 (518) |
 | Issuance rows | 11,060 | 2,145 | 640 |
 | Stock rows in the cutover month | 1,093 | 0 | 40 |
+| Keys carried from an earlier month (Q38) | 211 RM, 2,838,742 units | 0 | 0 (the 2 FG keys are in Trash) |
+| Keys skipped for Trash (Q40) | 0 | 0 | 2 FG, 25,000 units |
 
 ## 3. Blockers and mapping files
 
@@ -50,6 +52,9 @@ The mapping files hold no secret. They stay in the deploy owner's storage and ar
 | X1-MODEL | `performance`, FG Forecast | 23 | Whole-unit floor of `main` with the MODEL M1 read (rm-items ID6) | Q29 (existing) | `forecast/rm-items#ID6-X1` with the M1 read |
 | O | `performance`, RM Issuance | 1 | The item takes Others from its FG; safety = average × 0% | Q37 data step: remove the Others flag of 17 paired FG | none |
 | S | `performance`, RM Issuance | 1 | A paired FG outside ACTIVE and FAVOURITE counts its own issuance in the safety (BR24) | Q37 intended | `forecast/rm-items#ID10` |
+| Stock months | all (found by the QA black box) | not a gate class | BR9 read the cutover month only: a key without a cutover-month row started at 0 | Q38: carry the latest balance (BR9 changed, plan T25, T26) | – |
+| Trash stock | `performance` | apply refused | The carried balance held stock of 2 FG in Trash; the item ledger refuses it | Q40: skip and list (plan T28) | – |
+| C | `mandalika`, RM Issuance | 38 | `main` plans with the current-month stock only; items count the carried balance | Q41 intended | `forecast/rm-items#ID11` |
 
 "Corrected lines (Q30)": 63 KT member lines on `mandalika` (none elsewhere). The old value is 1 / yield (0.00391, 0.00431, 0.006944) except KTP-PEL with 0.001724, the data error known since S12c-1.
 
@@ -57,15 +62,16 @@ The mapping files hold no secret. They stay in the deploy owner's storage and ar
 
 | Step | `mandalika` | `flamboyan` | `performance` |
 |---|---|---|---|
-| `prisma migrate deploy` (36 migrations) | 0.96 s | 0.80 s | 0.87 s |
-| `item:migrate` dry run | 0.32 s | 0.22 s | 0.29 s |
-| `item:migrate --apply` | 1.42 s | 0.46 s | 0.53 s |
+| `prisma migrate deploy` (36 migrations) | 0.82 s | 0.65 s | 0.64 s |
+| `item:migrate` dry run | 0.34 s | 0.18 s | 0.21 s |
+| `item:migrate --apply` | 1.46 s | 0.47 s | 0.53 s |
 | Gate export per side and mode | about 3–5 s | about 3 s | about 3 s |
 
 The script needs seconds at production size. The window is set by the deploy steps and the queue drain, not by the script.
 
 ## 6. What the rehearsal changed in the tools and docs
 
-- Gate rules P, R, S, ID3, and the MODEL M1 read; the export holds the M1 inputs and the build settings (plan T24).
+- Gate rules P, R, S, ID3, and the MODEL M1 read; the export holds the M1 inputs, the Di QC of side A, and the build settings (plan T24). Rule C and the tolerance of R, S, C (T29).
+- The script carries the latest stock balance up to the cutover month and skips the balance of an item in Trash (BR9, Q38, Q40; plan T25, T26, T28).
 - Lesson L575: a clone build reached the real Google Sheet of a deployment through its production sheet ids; nothing was written. Every clone process now runs with external IO off.
-- Runbook §2 gained the pre-window data steps of Q34, Q36, Q37.
+- Runbook §2 gained the pre-window data steps of Q34, Q36, Q37, Q39 and the Trash list of Q40.
