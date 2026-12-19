@@ -226,6 +226,47 @@ REQUIRED SKILL).
 - Base commit: `PENDING`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
 
+## Handoff (2026-12-19)
+
+The user moved the work to another device. The branch head at the hand-off is `a96cd723f`; the remote is
+`https://github.com/mandalikaitdeveloper/erp-mwsh.git` (the repository moved from `erp-flamboyan`).
+
+State:
+
+- Done: Ready stop (twice), DESIGN review r1–r5 (`APPROVED`), PLAN review r1–r4 (`APPROVED`), `self-review ARC`, the approval
+  record T28 (PRD row `planned`, `Next: ARC`). The start bundle is waived and the mode is 1 ("gunakan mode YOLO"): no approval
+  stop except a flow §5 blocker. The review loops, the security gates, and verify still run. Finish: stop before push.
+- T4 phase A is in progress in commit `a96cd723f` (last ledger row). Its files: `apps/api/prisma/schema.prisma` and the four
+  files under `packages/shared/src/qc/incoming/`. `cd packages/shared && bun test src/qc/incoming` passed (213 tests). The
+  worker stopped before its report, so the RED output of phase A is not recorded.
+- Not run: `bun run --cwd packages/shared gate`, the API and web type checks, any migration. No database has the new
+  table. Do not run `prisma migrate dev`: the migration follows `orchestrator` O4.
+
+Next steps, in order:
+
+1. Run `bun run team:whoami`. Read `AGENTS.md`, this plan (T4, N1–N4, N14), and `docs/modules/qc/final-decision/data.md` (I12–I17,
+   migration 7).
+2. Set up the device with `orchestrator/references/worktree-env.md`: `bun install`, `apps/api/.env` and `apps/api/.env.test`
+   (gitignored), a development database and a `_test` database of this device. Deploy the present migrations to both first
+   (L085). Record the names in `Execution Context` → Environment per track.
+3. Finish phase A: read the diff of `a96cd723f` against N1, N2, N4 and the `api.md` request rules. Run `bunx prisma validate`
+   and the shared gate.
+4. Create the migration (O4): from `apps/api`, `env DATABASE_URL=<dev db> bunx prisma migrate diff --from-config-datasource
+   --to-schema prisma/schema.prisma --script > prisma/migrations/<ts>_qc_lot_batch_changes/migration.sql`.
+5. Phase B (N3): add the prechecks, the CHECKs of I13 and I17, the trigger of I14 on its own function, and the trigger of I15.
+   Then run the T4 Verification commands.
+6. Make the T4 commit with the PRD row `contract-locked`, `Next: BE, FE` (N14). It is the Contract SHA and the Fork SHA.
+7. Continue with T6, T7, the track worktrees (O5), and the BE and FE workers.
+
+Device-bound items: the Orca run `run_eb8cca34a0fd`, the review worktree `tetra-review`, and the local databases
+`flamboyan_qc_lot` and `flamboyan_qc_lot_test` stay on the first device. When the new device has no Orca, ask the user for
+the transport (`cli` or inline) and record it in `Execution Context`. The code reviewer stays codex `gpt-6.3-astra`, effort
+high, when the new device has it; otherwise ask the user.
+
+Open items outside this plan: the web type check and `frontend-verify` of the text-cleanup commits (`6e8a82722`,
+`52a2073c0`); T2 and T3 of `docs/plans/2026-12-18-qc-check-outcome-radio.md` (paused); `release:qc-lots --apply` (waits for
+the user's approval).
+
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
