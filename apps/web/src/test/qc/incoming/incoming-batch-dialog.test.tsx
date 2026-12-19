@@ -86,7 +86,8 @@ const fieldError = (lotCode: string) => {
 
 beforeEach(() => {
   save.mockReset();
-  reload.mockClear();
+  // L517: mockReset also drops the Once queue of a failed test; the read answers true again.
+  reload.mockReset();
 });
 
 afterEach(() => {
@@ -440,6 +441,60 @@ describe("Ubah Terima Fisik: an attempt whose lot closed", () => {
     fireEvent.click(saveButton());
     await screen.findByText("Dialog tertutup");
     expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
+  });
+
+  // BR1-S2-03: QC decides lot A between the read and "Simpan". The old read still shows A open, so the refusal reads again.
+  const refusedState = () => new ApiClientError(400, "Lot sudah diputuskan", { code: "QC_STATE_INVALID" });
+  const twoOpen = () => incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]);
+  const aDecided = () => incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]);
+  const slowRead = () => {
+    let answer: (fresh: boolean) => void = () => undefined;
+    reload.mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    return (fresh: boolean) => answer(fresh);
+  };
+
+  it("a first QC_STATE_INVALID refusal reads the Incoming again: the decided lot is text, and the other change stays and is sent alone", async () => {
+    openDialog(twoOpen());
+    save.mockRejectedValueOnce(refusedState());
+    const answer = slowRead();
+    typeBatch(LOT_A, "B2");
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+
+    update(aDecided());
+    await act(async () => answer(true));
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(lotGroup(LOT_A).getByText("Batch supplier: B1")).toBeDefined();
+    expect(batchField(LOT_D).value).toBe("B-2412");
+    expect(dialog().getByText("Lot sudah diputuskan")).toBeDefined();
+
+    save.mockResolvedValueOnce(aDecided());
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
+  });
+
+  it("a failed read after QC_STATE_INVALID keeps the entries and offers Muat Ulang, whose read turns the decided lot into text", async () => {
+    openDialog(twoOpen());
+    save.mockRejectedValueOnce(refusedState());
+    reload.mockResolvedValueOnce(false);
+    typeBatch(LOT_A, "B2");
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+
+    const notice = within((await dialog().findByText("Data terbaru gagal dimuat. Coba lagi.")).closest<HTMLElement>("[role=alert]")!);
+    expect(batchField(LOT_A).value).toBe("B2");
+    expect(batchField(LOT_D).value).toBe("B-2412");
+
+    const answer = slowRead();
+    fireEvent.click(notice.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+    update(aDecided());
+    await act(async () => answer(true));
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(batchField(LOT_D).value).toBe("B-2412");
+    expect(dialog().queryByText("Data terbaru gagal dimuat. Coba lagi.")).toBeNull();
   });
 
   // CODE review fe r3 F1 (DS-M06, FU10): the rematch keeps the submitted state, so a corrected field is checked again at once.

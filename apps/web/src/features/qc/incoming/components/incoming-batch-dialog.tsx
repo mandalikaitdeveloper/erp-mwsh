@@ -69,6 +69,8 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   // "Muat Ulang" runs: the fields wait for the new read, so nothing typed meanwhile is lost at the reset.
   const [reading, setReading] = useState(false);
   const [resync, setResync] = useState(false);
+  // The read after a QC_STATE_INVALID refusal failed: the rows may still hold a lot that closed (BR1-S2-03).
+  const [readFailed, setReadFailed] = useState(false);
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const startRequest = useQCDialogSession(true);
@@ -107,6 +109,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     if (attempt || resync) form.reset(supplierBatchRows(incoming, attempt));
     else rematch();
     setResync(false);
+    setReadFailed(false);
   }, [incoming, resync]);
 
   // The error text needs one render before its field can be found (DS-O04).
@@ -122,7 +125,18 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     if (apiErrorCode(error) === "STALE_VERSION") return setStale(true);
     showQCApiError(error, form.setError, supplierBatchFieldOf(values, payload));
     focusFirstError();
+    // A lot closed after the read of the dialog: the next read turns it into text, and the other rows keep their entries.
+    if (apiErrorCode(error) === "QC_STATE_INVALID") void readClosedLots();
   });
+
+  // The fields wait for the read. Its success matches the rows again by slug (the effect above); a failure offers a retry.
+  async function readClosedLots() {
+    setReadFailed(false);
+    setReading(true);
+    const fresh = await onReload().catch(() => false);
+    setReading(false);
+    setReadFailed(!fresh);
+  }
 
   const submit = form.handleSubmit(async (values) => {
     if (reading) return;
@@ -162,9 +176,12 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
               ? "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."
               : "Tutup dan periksa data Incoming sebelum mencoba lagi."}
             actionLabel={command.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void onReload()} disabled={busy} />
-        ) : stale && (
+        ) : stale ? (
           <MutationOutcomeNotice description="Batch sudah diubah. Muat ulang untuk melihat batch terbaru." actionLabel="Muat Ulang" disabled={busy || reading}
             onAction={() => void readAgain()} />
+        ) : readFailed && (
+          <MutationOutcomeNotice description="Data terbaru gagal dimuat. Coba lagi." actionLabel="Muat Ulang" disabled={busy || reading}
+            onAction={() => void readClosedLots()} />
         )}
         // "Lihat" stays usable while the batch input is locked (ui.md:116).
         reference={(
