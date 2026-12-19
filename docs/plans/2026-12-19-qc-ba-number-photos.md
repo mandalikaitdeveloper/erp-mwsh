@@ -168,7 +168,7 @@ the other in this worktree. Another agent session also commits on this branch; e
 - QA report: `docs/qa/2026-12-19-qc-ba-number-photos.md`; scope from README `## Acceptance criteria`: black box AC60–AC74 and
   AB23–AB26, white box BR48–BR53, plus the re-run rows of N8
 - Browser check (FQ06): not asked yet; the BA print layout is checked on paper by the user
-- Contract SHA: PENDING (T7)
+- Contract SHA: `00804fc2f`
 - Base commit: `3a20e5205` (merge base with `origin/main`); execution starts at `7acedfa97`
 - Environment per track: this worktree; API tests on `flamboyan_ridgehead_test`, test Redis port 6380 `REDIS_DB` 9 (shared with the other session on this branch: check for a running suite before each API run, L031); web tests need no database
 
@@ -182,3 +182,5 @@ the other in this worktree. Another agent session also commits on this branch; e
 | DESIGN+PLAN review r1–r5 | `.agents/prompt-review.md` | `c8ec1ca21`, `cb35b40c8`, `d2f3d8d41`, `a4f72cb97`, `3e1f8ca2a` | `docs/reviews/2026-12-19-qc-ba-number-photos-design-plan-r1.md` to `-r5.md`; 36 findings, all accepted or answered; fixes up to `a1b4b74e3` | cap 5 reached; R5-F1 and R5-F2 fixes unreviewed, shown to the user at the start bundle |
 | T4 self-review ARC | `feature-plan` | plan at `a1b4b74e3` | checklist: every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; Per position complete; QA scope copied; no shared path between tracks; every AC60–AC74 and AB23–AB26 mapped (AC map); the new endpoint has a consumer (BA print); plan-checks N7 | PASS |
 | T5 approval | `feature-plan` | start bundle answers 2026-12-19 | approval, mode 1, deploy decision recorded; PRD row `planned`, `Next: ARC` | – |
+| T6 | `backend-endpoint`, `print-report`, `file-upload` | N2 | `00804fc2f`: `QC_DECISION_PHOTO_LIMIT`, `qcDecisionPhotoRuleIssues`, `ParamQCDecisionPhotosSchema`, `ResponseQCDecisionPhotoLinksSchema`; parse keeps 30 | RED: export missing; GREEN: shared test 20 pass; shared gate 2651 pass, 0 fail; `check:parity` 0 warn; turbo typecheck api + web 3/3 successful. No lesson |
+| T7 hand-off ARC | none (hand-off) | – | Contract SHA `00804fc2f`; next BE and FE (Kujangga), same session | – |
