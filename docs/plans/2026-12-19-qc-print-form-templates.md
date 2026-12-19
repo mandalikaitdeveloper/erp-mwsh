@@ -69,11 +69,27 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5.5 | a105583ec → bc5465e6c | `bun run --cwd apps/web test:logic src/test/lib/print-report.test.ts src/test/qc/incoming/ba-hold-print.test.ts src/test/qc/incoming/count-report-print.test.ts src/test/qc/incoming/use.ba-hold-print.test.tsx` (new cases failed first: 3, 9, import error), then `test:ui src/test/qc`, `typecheck` | 0 | 951 logic, 918 UI passed. Deviation: the photo loader is the hook `apps/web/src/features/qc/incoming/use.ba-hold-print.ts`, not `prints/ba-photos.ts` (a hook does not belong in `prints/`, L191) |
+| build | T2 | claude:opus-5.5 | bc5465e6c → e4483a665 | `test:logic src/test/qc/penyerahan/penyerahan-print.test.ts src/test/qc/incoming/arrival-print.test.ts` (failed first), `test:ui src/test/qc/incoming/incoming-detail.test.tsx` (button case failed first), `typecheck` | 0 | 73 logic files, 43 UI files of `src/test/qc` passed. Button in its own file `arrival-print-button.tsx` |
+| fix | FD05 | claude:opus-5.5 | → ae5c1e508 | `fetchQuery` → `query` in `use.ba-hold-print.ts` | 0 | found by the `frontend-verify` 6d rule before the greps ran |
+| security | T1, T2 | claude:opus-5.5 | → 1cb594640 | `bun run check:security -- --base 3a20e5205 --head HEAD` | 0 | `docs/reviews/2026-12-19-qc-print-form-templates-fe-security.md`: finding 1 (HTTP N+1 of the photo links, medium), user accepted the risk at the stop 2026-12-19; `security-quality: PASS` twice |
+| docs | T3 | claude:opus-5.5 | → 3d588ece3 | only the hunks of this plan staged (L574) | 0 | `final-decision/ui.md` Prints, `lot-release/ui.md` Elements |
+| verify | all | claude:opus-5.5 | 3d588ece3 | `bun run --cwd apps/web check`; `test:logic`; `test:ui`; `verify-greps.ts` | 0 | check 0 error, 3 warn (F003 `incoming-detail.tsx` 418 lines; it was 415 before this plan); logic 519 files, 5127 tests; UI 387 files, 4626 tests; greps no hit |
+| self-review FE | T1, T2 | claude:opus-5.5 | 3d588ece3 | `frontend-security-review` checklist on the diff | – | see the evidence file; no other finding |
+| hand-off | T3 | claude:opus-5.5 | 3d588ece3 | – | – | end stop to the user, nothing pushed |
 
 ## Record
 
-Fast: the verify output goes here.
+Fast verify on `3d588ece3` (commands of `frontend-verify`):
+- contract: skipped, `packages/shared` unchanged.
+- check: exit 0, 0 error, 3 warn (F003 on `incoming-detail.tsx`, pre-existing over 400 lines on this branch).
+- test:logic: 519 files, 5127 tests passed. A first full run during the work reported 5 failed files with 0 failed tests while
+  another session committed to this branch (`3040ec717`, `011871417`); the next three runs passed.
+- test:ui: 387 files, 4626 tests passed.
+- build: skipped, no route, config, or dependency change. Route tree: unchanged.
+- greps 6a–6i: no hit. check:security: PASS. check:audit: skipped, no dependency change.
+- browser: not run (not requested). The print layout needs a visual check on paper by the user.
 
 QA report: n/a — Fast tier, print layout only
 
-Lessons: PENDING
+Lessons: L574 (stage only your own hunks in a shared worktree)

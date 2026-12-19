@@ -511,3 +511,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L571 | 2026-12-17 | review | When every slice of a stock or money review has zero findings, run one deep read with a stronger model. | codex, zero findings, slice, stock, model, approval, deep review | active |
 | L572 | 2026-12-16 | frontend | Remove a row that other field arrays refer to with one form.reset of all lists, never with setValue per list. | react-hook-form, useFieldArray, setValue, reset, remove, ghost, row | active |
 | L573 | 2026-12-19 | process | Push the verified commit by SHA (git push origin <sha>:<branch>); HEAD can move under another session. | push, HEAD, sha, session, worktree, concurrent, draft, ci | active |
+| L574 | 2026-12-19 | process | Read git diff of each file before you stage it; stage only your hunks. Another session may edit the worktree. | git add, stage, hunk, worktree, concurrent, session, docs, commit | active |
