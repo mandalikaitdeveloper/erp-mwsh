@@ -186,9 +186,10 @@ describe("one snapshot (BR45, D03, BE1-11)", () => {
 
         const [lot] = await reading;
 
-        const shown = [lot!.supplier_batch, lot!.batch_changes!.map((row) => [row.from, row.to])];
-        const before = ["B-2411", [[null, "B-2411"]]];
-        const after = ["B-2412", [[null, "B-2411"], ["B-2411", "B-2412"]]];
+        type Shown = [string | null | undefined, Array<Array<string | null>> | undefined];
+        const shown: Shown = [lot!.supplier_batch, lot!.batch_changes?.map((row) => [row.from, row.to])];
+        const before: Shown = ["B-2411", [[null, "B-2411"]]];
+        const after: Shown = ["B-2412", [[null, "B-2411"], ["B-2411", "B-2412"]]];
         expect([before, after]).toContainEqual(shown);
     });
 });

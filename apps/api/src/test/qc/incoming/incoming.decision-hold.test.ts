@@ -14,7 +14,7 @@ import { correctDecisionOf, decide, decisionsOf, issuePaths, finalRequestOf, fin
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
 import { balanceOf, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, token } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming, decisionStateOf } from "./incoming.sampling-plan.fixture.js";
+import { cleanupPlanIncoming, decisionStateOf, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 
 // HOLD of the quality check with its Berita Acara, and the corrections (final-decision BR12-BR14, AC12; lot-inspection BR51, BR53,
@@ -355,8 +355,11 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
     const holdLot = (lot: Lot) => holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lot.lot_ids[0]!}::uuid FOR UPDATE`; });
     const REJECTED = { good: 0, reject: 1000, hold: 0 };
     /** The RM stock of the lot in Gudang QC as [GOOD, HOLD, REJECT]. */
-    const rmStockOf = (lot: Lot) => Promise.all((["GOOD", "HOLD", "REJECT"] as const).map((condition) =>
-        balanceOf(lot.rm_ids[0]!, lot.qc_warehouse_id, condition, jakartaPeriod()).then((qty) => qty ?? 0)));
+    const rmStockOf = async ({ rm_ids: [rmId], qc_warehouse_id }: Pick<SeededPlanIncoming, "rm_ids" | "qc_warehouse_id">) => {
+        if (rmId === undefined) throw new Error("rmStockOf: the seeded lot has no RM");
+        return Promise.all((["GOOD", "HOLD", "REJECT"] as const).map((condition) =>
+            balanceOf(rmId, qc_warehouse_id, condition, jakartaPeriod()).then((qty) => qty ?? 0)));
+    };
     /** The AC59 body of REJECT_LOT on a fresh detail read: no totals and no defects, as the shared schema asks (BE1-13). */
     const rejectLotRequestOf = async (lot: Lot) => {
         const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
