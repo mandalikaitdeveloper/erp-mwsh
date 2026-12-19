@@ -123,6 +123,25 @@ Every behavior difference has a record or a decision; the only one without a rec
 - POST-only reports and exports of `staging`.
 - The other deployments (`flamboyan`, `performance`).
 
-## 9. Rerun after the fixes
+## 9. Rerun after the fixes (QA, 2026-12-20)
 
-Pending: the parity rerun on the same clones after BR22–BR27, and the gate in both modes.
+New clones of the same dump: side A as in §1; side B on this branch after T6–T12 and the QA fix C22, then `item:migrate --apply`
+with the same mapping file (61 of 61 control totals equal). External IO off on every process; the API processes ran without
+an outbound proxy and wrote uploads to a local fake S3 (lesson L575 update).
+
+| Check | Before the fixes | After the fixes | Record |
+|---|---|---|---|
+| Release gate, FG Forecast mode | 0 GAP (409 raw) | 0 GAP; `ID1-Y3` removes 3 rows (was 8); `ID11` counts 47 (was 0); 65 GAPs listed with several rules | BR27 |
+| Release gate, RM Issuance mode | 0 GAP (340 raw) | 0 GAP | – |
+| PO detail | 78 of 152 answer 200 on B | 152 of 152 on both sides; 753 old audit entries map to item entries | BR22 |
+| RM Open PO: monthly, Work Order gaps, quantity | 177 / 5 items empty on B | equal on 310 of 310 rows; dialog equal on 279 of 279 months | BR23 |
+| RM Sales History, FG mode | 0 on 282 SKUs | non-zero on 264 SKUs; equal except 19 paired SKUs (own FG issuance through the self line on `main`) | BR24; data.md ID6 |
+| Item, supplier row, recipe, recipe line timestamps | cutover time | equal to the source rows (374 of 374 FG items; 1,198 lines with 246 distinct source times) | BR25 |
+| RM issuance list, rekap, exports | 465 on A, 0 on B | 465 on A, 380 on B: the 85 paired RM are merged into FG items | BR26; BR2 |
+| QC incoming timeline order | random on both | INCOMING_CREATED first on B for every incoming; A stays random (14 of 23 differ) | BR29 |
+| Planned values on side B (AC47 black box) | – | 310 of 310 RM rows, 119 FG rows, 86 Others rows of the gate export equal before and after the fixes | BR24 |
+
+The slice reruns found no new class without a record. Master: C1 resolved except the actor columns (data.md §1, §2), C4 and C6 recorded
+(Q49, Q50), a new data-only class C22 (recipe line timestamps) fixed in the same branch. Readers: C6 and C8 resolved. Purchase Order:
+P03, P14, P15 resolved; P07 and P08 also show in the detail and receipts now (Q52, po-qc-items ID9). Evidence is under
+`.design-board/qa/item-s12e/` (not committed).
