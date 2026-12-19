@@ -19,15 +19,15 @@ Release 1 carries every `staging` migration except S12d. It also carries the cod
 Do these steps in order. Each step names its source.
 
 1. **Rehearse on a fresh production clone (S12c-2).** Run the migrations, the script, and the release gate on the clone (§6). The clone run must end with 0 GAP, or with GAP rows that the user accepted as intended differences. Done 2026-12-19 for `mandalika`, `flamboyan`, and `performance` ([rehearsal.md](rehearsal.md)). Repeat the dry run on a fresh dump before the window: new data can add blockers.
-1a. **Do the data steps of the rehearsal in the old system.** The 0 GAP result of the rehearsal holds only with them:
-   - `mandalika` (Q34): pair the FG and RM of `A10M-CHA`, `A10M-GOR`, `A10M-HOL`, `A10M-HOL-EX`, `A10M-NO1`, `A10M-ONL`, `A10M-UNS`, `PB15-HS` (Edit FG → RM pasangan → link the existing RM).
-   - `performance` (Q36): set the unit PCS on the FG and the RM of `GB-3ML`, `KT-PP`, `PP-01`. Then pair the FG and RM of `GB-3ML`, `KT-PP`, `MB100XJ-HM`, `MB100XJ-PM`, `MBC-XJ100M`, `PP-01`, `SP100XJ`, `SPRG-FP100`.
-   - `performance` (Q37): remove the Others flag of every paired FG whose RM is not Others (17 FG after the pairs above).
-   - `performance` (Q39): rename the role `purchase-kontol-kepala-purchasing` (typo of "kontrol"). The release does not change it.
-   - `flamboyan`: no data step.
+1a. **Do not change production data before the window (Q42).** The data steps of the rehearsal are rows of the mapping file; the script applies them inside its transaction at the cutover, and the legacy rows stay as they are:
+   - `mandalika` (Q34): `PAIR` rows for `A10M-CHA`, `A10M-GOR`, `A10M-HOL`, `A10M-HOL-EX`, `A10M-NO1`, `A10M-ONL`, `A10M-UNS`, `PB15-HS`.
+   - `performance` (Q36): `PAIR` rows for `GB-3ML`, `KT-PP`, `MB100XJ-HM`, `MB100XJ-PM`, `MBC-XJ100M`, `PP-01`, `SP100XJ`, `SPRG-FP100`; `UNIT` rows PCS for FG `GB-3ML` and RM `GB-3ML`, `KT-PP`, `PP-01`.
+   - `performance` (Q37): `OTHERS` rows (`false`) for the 17 paired FG whose RM is not Others.
+   - `performance` (Q39): rename the role `purchase-kontol-kepala-purchasing` after the release (not item data).
+   - `flamboyan`: no row.
    - All: read the list "Saldo tidak dimigrasi karena item ada di Trash" of the dry run (Q40). The 2026-12-19 run lists 2 `performance` FG keys (25,000 units at `gfg-sby`, FG deleted 2026-11-25). Restore the item or accept that the balance is not migrated.
 2. **Fix the data blockers in the old system.** The dry run lists every blocker in one run ([data.md §4](data.md#4-preconditions-br12)). Use §5 to see which blocker the mapping file resolves.
-3. **Write the mapping file** (§5) and keep it with the rehearsal report. One file per deployment. The final run uses the file that the clone run used (`mandalika`: 9 rows; `flamboyan` and `performance`: header only).
+3. **Write the mapping file** (§5) and keep it with the rehearsal report. One file per deployment. The final run uses the file that the clone run used (`mandalika`: 17 rows, `SKU` 2, `PREFERRED_SUPPLIER` 3, `LEAD_TIME` 4, `PAIR` 8; `flamboyan`: header only; `performance`: 29 rows, `PAIR` 8, `UNIT` 4, `OTHERS` 17).
 4. **Check the open legacy documents.** The script refuses when a legacy transfer is not final, or when a legacy opname is not POSTED or CANCELLED (BR12). Close them in the old system first. An active legacy opname also freezes the item ledger (S7c2).
 5. **Check the QC Warehouse.** This query must return at most one row. If it returns two or more rows, migration `20261215090000_warehouse_main_mark_qc_guard` stops:
 

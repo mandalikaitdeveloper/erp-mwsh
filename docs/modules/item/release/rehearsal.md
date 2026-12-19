@@ -12,7 +12,7 @@ This file records the run on clones of the production databases, dumped read-onl
 | `flamboyan` | **0 GAP** | **0 GAP** | 73 of 73 equal | MODEL, FG Forecast off |
 | `performance` | **0 GAP** | **0 GAP** | 56 of 56 equal | MODEL, FG Forecast active |
 
-The 0 GAP result holds only with the pre-window steps of [runbook.md §2](runbook.md#2-before-the-window) (Q34, Q36, Q37, Q39) done in the old system, and with the mapping file of each deployment (§3). Every class of difference that the runs found is decided by the user (README Q33–Q41) and covered by a gate rule (plan T24, T29) or by a data step. The final run (T27) uses the carried stock balance of BR9 (Q38) and skips the balance of an item in Trash (Q40).
+The 0 GAP result holds with the mapping file of each deployment (§3), which also carries the data steps of Q34, Q36, Q37 as `PAIR`, `UNIT`, and `OTHERS` rows (Q42): production data is not changed before the window. In the final run (T32), clone B is the raw production dump plus the mapping file; its legacy rows are unchanged after the apply. Clone A simulates the same steps through the `main` endpoints, on the local clone only, so the gate compares equal states. Every class of difference that the runs found is decided by the user (README Q33–Q41) and covered by a gate rule (plan T24, T29) or by a data step. The final run (T27) uses the carried stock balance of BR9 (Q38) and skips the balance of an item in Trash (Q40).
 
 Build under test: side A `origin/main` at `3a20e5205` (production runs `210467dea`, which differs only by a test fix). Side B: this branch, all 36 `staging` migrations that production lacks, then `item:migrate --apply`. Rule `ID1` (no value relation) removed 0 rows in every report.
 
@@ -36,9 +36,9 @@ Build under test: side A `origin/main` at `3a20e5205` (production runs `210467de
 
 | Deployment | First dry run | Resolved by | Mapping file rows |
 |---|---|---|---|
-| `mandalika` | 17: `SKU_COLLISION` 8, `SKU_MISSING` 2, `SUPPLIER_NO_PREFERRED` 3, `SUPPLIER_LEAD_TIME_INVALID` 4 | Q34: the 8 collisions are FGs also used as RM: pair them in the old system. The rest by the mapping file | 9: `SKU` 2, `PREFERRED_SUPPLIER` 3, `LEAD_TIME` 4 |
+| `mandalika` | 17: `SKU_COLLISION` 8, `SKU_MISSING` 2, `SUPPLIER_NO_PREFERRED` 3, `SUPPLIER_LEAD_TIME_INVALID` 4 | Q34, Q42: the 8 collisions are FGs also used as RM: `PAIR` rows. The rest by the other mapping kinds | 17: `SKU` 2, `PREFERRED_SUPPLIER` 3, `LEAD_TIME` 4, `PAIR` 8 |
 | `flamboyan` | 0 | – | header only |
-| `performance` | 8: `SKU_COLLISION` 8 | Q36: pair them in the old system; set unit PCS on both sides of 3 SKUs first | header only |
+| `performance` | 8: `SKU_COLLISION` 8 | Q36, Q37, Q42: `PAIR` rows, `UNIT` rows (PCS) for 3 SKUs, `OTHERS` rows for 17 paired FG | 29: `PAIR` 8, `UNIT` 4, `OTHERS` 17 |
 
 The mapping files hold no secret. They stay in the deploy owner's storage and are not committed (runbook §5). The final run uses the file of the rehearsal.
 
@@ -74,4 +74,5 @@ The script needs seconds at production size. The window is set by the deploy ste
 - Gate rules P, R, S, ID3, and the MODEL M1 read; the export holds the M1 inputs, the Di QC of side A, and the build settings (plan T24). Rule C and the tolerance of R, S, C (T29).
 - The script carries the latest stock balance up to the cutover month and skips the balance of an item in Trash (BR9, Q38, Q40; plan T25, T26, T28).
 - Lesson L575: a clone build reached the real Google Sheet of a deployment through its production sheet ids; nothing was written. Every clone process now runs with external IO off.
-- Runbook §2 gained the pre-window data steps of Q34, Q36, Q37, Q39 and the Trash list of Q40.
+- Runbook §2 gained the mapping rows of Q34, Q36, Q37 (Q42), the role rename after the release (Q39), and the Trash list of Q40.
+- The script gained the mapping kinds `PAIR`, `UNIT`, `OTHERS` (plan T30) and the gate reads the mapped pairs (T31).
