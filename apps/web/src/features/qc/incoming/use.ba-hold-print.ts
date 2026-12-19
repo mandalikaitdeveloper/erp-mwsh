@@ -15,7 +15,7 @@ export function useBaHoldRender() {
   return async (data: Omit<BaHoldPrint, "photoLinks">): Promise<string> => {
     const slugs = baHoldPhotoSlugs(data);
     const links = await Promise.all(slugs.map((photoSlug) =>
-      client.fetchQuery(incomingQueries.defectPhoto(data.incoming.slug, photoSlug, scope, () => authScopeFromStore(store)))));
+      client.query(incomingQueries.defectPhoto(data.incoming.slug, photoSlug, scope, () => authScopeFromStore(store)))));
     return renderBaHoldPrint({ ...data, photoLinks: new Map(slugs.map((slug, index) => [slug, links[index]!.url])) });
   };
 }
