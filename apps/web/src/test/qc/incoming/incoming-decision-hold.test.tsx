@@ -270,6 +270,18 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
     await waitFor(() => expect(item()).toMatchObject({ lot_slug: "lot-0012", result: "RELEASED", total_reject_qty: 0 }));
   });
 
+  // BR1-S2-02: the detail stays fresh for minutes and has no focus read, so the Alert itself reads the Incoming again.
+  it("AC59 Muat Ulang on the Alert reads the Incoming again: a batch saved in another session turns Tolak seluruh lot on", async () => {
+    const { update } = openDecision(withBatch(null));
+    const alert = within(screen.getAllByRole("alert").find((shown) => shown.textContent?.includes(BATCH_ALERT))!);
+    fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+
+    update(withBatch("B-2412"));
+    await waitFor(() => expect(radio("Tolak seluruh lot").disabled).toBe(false));
+    expect(alertText()).not.toContain(BATCH_ALERT);
+  });
+
   it("AC59 with the batch B-2412 the lot has no Alert and saves the rejection", async () => {
     openDecision(withBatch("B-2412"));
     expect(alertText()).not.toContain(BATCH_ALERT);
