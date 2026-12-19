@@ -89,3 +89,14 @@ These checks ran on `9450a9e4e` (the evidence edit changes no code):
 | POST `/incoming/:slug/final-decisions` (gate) | ok: the batch comes from the lot, not the body | ok: unchanged idempotency; the gate runs after the replay check | ok: unchanged keys | ok | n/a | ok: 422 `QC_SUPPLIER_BATCH_REQUIRED`, no stock moves (AB20) | n/a |
 | POST `/incoming/:slug/decisions` `REJECT_LOT` (gate) | ok | ok | ok | ok | n/a | ok: 422 before any posting (AB20, AC59) | n/a: photo checks unchanged |
 | GET `/incoming/:slug` (history) | n/a | n/a | ok: `qc:incoming:read` and the category read key, unchanged | ok | ok: 20 rows per lot, bounded in SQL (BE-SEC-01 fixed) | n/a | n/a |
+
+## Re-review of the CODE fix deltas (290b52900..2b41269c4)
+
+Position: BE holder session (orchestrator), 2026-12-19. Skill: backend-security-review, applied to the deltas of the CODE review loop.
+
+- Deltas: the contract fix `87b9ad79e` (a NUL `lot_slug` answers 422 at the line, BE1-01), the r1 fixes `6279f19e3..2e48bb01f`, and the test-only fixes `7f713ef4c` and `2b41269c4`.
+- The CODE reviews r2, r3, and r4 (codex `gpt-6.3-astra`, `docs/reviews/2026-12-19-qc-supplier-batch-code-be-r{2,3,4}.md`) each gave an OWASP coverage of the delta. No round found an access-control, injection, idempotency, or resource finding; r3 marked A05 (untagged constant DDL in a test probe, D04) and A08 (the rollback proof of I12), both fixed in `2b41269c4`. r4 found none.
+- Checked again here: the routes keep `requirePerm` and the category read and receive checks; the raw SQL of the service stays a tagged template with bound arrays; the history slug P2002 propagates instead of a replay (N6); I12 maps to 400 at the line; the probe triggers of the tests run only on a `_test` database and are dropped in `finally`. No new route, header, log, or env read.
+- Findings of this re-review: none.
+
+Checks on 2b41269c4: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0; `bun run --cwd apps/api test src/test/qc/incoming` 574 pass, 0 fail.

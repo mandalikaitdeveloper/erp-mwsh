@@ -1,6 +1,6 @@
 # QC final decision (S4) — API
 
-Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/2026-12-19-qc-supplier-batch.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
+Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
 
 | Method and path | Permission | Change | Consumer |
 |---|---|---|---|
@@ -14,9 +14,9 @@ Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/202
 | `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
 | `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `receive` | `items[].packing_lines`; the part `packing_list_files`; `sj_number`, `sj_date`, and `sj_files` are optional only when the incoming has them (BR24); the `payload` part is at most 128 KiB | Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
-| `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, planned: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
-| `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | planned: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
-| `GET /qc/incoming/:slug` | as above | planned, additive and optional: `lots[].batch_changes[]` with `slug`, `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot by `changed_at` and then `id`, shown oldest first, from one nested read of all lots (BR45, D09). Older rows stay in `qc_lot_batch_changes`. The `timeline` leaves out the audit events of batch changes | Incoming detail, Riwayat of the lot |
+| `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, implemented: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
+| `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | implemented: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
+| `GET /qc/incoming/:slug` | as above | implemented, additive and optional: `lots[].batch_changes[]` with `slug`, `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot by `changed_at` and then `id`, shown oldest first, from one nested read of all lots (BR45, D09). Older rows stay in `qc_lot_batch_changes`. The `timeline` leaves out the audit events of batch changes | Incoming detail, Riwayat of the lot |
 
 ## Boxes of the Packing List
 
@@ -74,7 +74,7 @@ answers 422 at `destination_warehouse_slug`: `WAREHOUSE_STOCK_ROLE_INVALID`, or 
 without an active paired FG (AB6). The choices come from `GET /qc/incoming/destination-warehouses`, which takes
 `qc:incoming:receive` or `qc:incoming:decide`.
 
-## Supplier batch request (change 2026-12-19, planned)
+## Supplier batch request (change 2026-12-19, implemented)
 
 ```json
 {
@@ -85,8 +85,8 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 
 - The route has `incomingBodyLimit` (2 MiB, 413 before the parse, `internal/incoming-multipart.shared.ts:89`). The object and
   its lines are strict. A quantity, a box line, an item, or a Surat Jalan field answers 422 (AB16).
-- `lots` has 1 to 200 lines with different `lot_slug`. Each lot belongs to the Incoming of the path; another lot answers 404.
-- `supplier_batch` is trimmed, 1 to 100 characters, without NUL (`refuseNulCharacter`, `incoming.schema.ts:42`). It is never
+- `lots` has 1 to 200 lines with different `lot_slug`. A `lot_slug` with a NUL character answers 422 at the line. Each lot belongs to the Incoming of the path; another lot answers 404.
+- `supplier_batch` is trimmed, 1 to 100 characters, without NUL (`refuseNulCharacter`, `incoming.schema.ts:43`). It is never
   `null`: the dialog cannot remove a batch (BR42). The messages are those of the receive schema, which uses the same field schema.
 - `expected_supplier_batch` is the batch that the dialog showed: `null` or a string of at most 100 characters without NUL.
   Another stored value answers 409 `STALE_VERSION` (AB18, D12).
@@ -109,9 +109,9 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 |---|---|---|
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
 | `QC_RECEIVER_INVALID` | 409 | the sender, or the person who released a lot, receives the goods (AB13) |
-| `QC_SUPPLIER_BATCH_REQUIRED` | 422 | planned: a final decision or a `REJECT_LOT` of a lot without a supplier batch. The message names the lot and "Ubah Terima Fisik" (BR43, AB20) |
-| `QC_SUPPLIER_BATCH_DUPLICATE` | 400 | planned (rules: a duplicate is 400; both the service check and the index give it): two lots of one item with the same batch after a batch change; field `lots[i].supplier_batch` (AC57) |
-| `QC_SUPPLIER_BATCH_UNCHANGED` | 400 | planned (a rule on stored data, as `QC_STATE_INVALID`): a batch change where no line changes; field `lots` |
+| `QC_SUPPLIER_BATCH_REQUIRED` | 422 | implemented: a final decision or a `REJECT_LOT` of a lot without a supplier batch. The message names the lot and "Ubah Terima Fisik" (BR43, AB20) |
+| `QC_SUPPLIER_BATCH_DUPLICATE` | 400 | implemented (rules: a duplicate is 400; both the service check and the index give it): two lots of one item with the same batch after a batch change; field `lots[i].supplier_batch` (AC57) |
+| `QC_SUPPLIER_BATCH_UNCHANGED` | 400 | implemented (a rule on stored data, as `QC_STATE_INVALID`): a batch change where no line changes; field `lots` |
 | `QC_STATE_INVALID` | 400 | a receipt or a reversal of a document that no longer waits; a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39, and `QC_HOLD_BA_REQUIRED` with S2 BR53.

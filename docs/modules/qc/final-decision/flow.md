@@ -72,9 +72,9 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
 6. On each lot: release the reservation, lower GOOD, and raise `handed_over_qty` by the received quantity.
 7. Write the receiver, the reason, the audit event, and the answer with the key.
 
-## Change the supplier batch (BR41–BR47, planned)
+## Change the supplier batch (BR41–BR47, implemented)
 
-`PATCH /qc/incoming/:slug/supplier-batches`, planned (docs/plans/2026-12-19-qc-supplier-batch.md):
+`PATCH /qc/incoming/:slug/supplier-batches`, implemented (docs/plans/2026-12-19-qc-supplier-batch.md):
 
 1. The route has `incomingBodyLimit`, `validate("json")` with the strict body, and `requirePerm` `qc:incoming:receive`. The
    service returns a stored answer of the same key before any lock (S11), and checks the PO category `receive` key for it. The

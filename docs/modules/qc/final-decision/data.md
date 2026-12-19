@@ -1,6 +1,6 @@
 # QC final decision (S4) — data
 
-Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/2026-12-19-qc-supplier-batch.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
 
 ## Changes
 
@@ -17,9 +17,9 @@ Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/202
 | `qc_handover_items.received_qty` | new, null until the receipt. The lines of posted documents get their `qty` | BR38 |
 | `qc_handovers.difference_reason` | new, up to 500 characters | BR38 |
 | `qc_lots.allocated_good_qty` | in use again: the GOOD of documents that wait | BR37 |
-| `qc_lot_batch_changes` | planned: new table, one row per batch change: `slug` (unique), `lot_id` (foreign key to `qc_lots`, Restrict; the Incoming comes through the lot), `old_value` (text up to 100, nullable), `new_value` (text up to 100), `changed_by`, `changed_by_id`, `changed_at`. Delete strategy: never (history, D11) | BR45 |
-| `qc_lots` (`incoming_item_id`, `supplier_batch`) | planned: new unique index `qc_lots_item_supplier_batch_key`, without `WHERE`; NULL values are distinct (I12) | BR47 |
-| `qc_lots` | planned: trigger `qc_lots_closed_batch_guard` before an update of `supplier_batch` (I15); CHECK `qc_lots_supplier_batch_check` (I17) | BR42, BR44 |
+| `qc_lot_batch_changes` | implemented: new table, one row per batch change: `slug` (unique), `lot_id` (foreign key to `qc_lots`, Restrict; the Incoming comes through the lot), `old_value` (text up to 100, nullable), `new_value` (text up to 100), `changed_by`, `changed_by_id`, `changed_at`. Delete strategy: never (history, D11) | BR45 |
+| `qc_lots` (`incoming_item_id`, `supplier_batch`) | implemented: new unique index `qc_lots_item_supplier_batch_key`, without `WHERE`; NULL values are distinct (I12) | BR47 |
+| `qc_lots` | implemented: trigger `qc_lots_closed_batch_guard` before an update of `supplier_batch` (I15); CHECK `qc_lots_supplier_batch_check` (I17) | BR42, BR44 |
 
 ## Invariants
 
@@ -51,7 +51,7 @@ I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_co
 
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
-| `QCLotBatchChange` (`qc_lot_batch_changes`), planned | `id`, `slug` | `lot_id`, `old_value`, `new_value`, `changed_by`, `changed_by_id`, and `changed_at` depend on the row only. The Incoming comes through `lot_id`, so the row stores no `incoming_id`. `changed_by` (email) and `changed_by_id` are a snapshot of the account at the change, as `QCAuditEvent.actor_email`; a later rename of the account does not change the history | BCNF |
+| `QCLotBatchChange` (`qc_lot_batch_changes`), implemented | `id`, `slug` | `lot_id`, `old_value`, `new_value`, `changed_by`, `changed_by_id`, and `changed_at` depend on the row only. The Incoming comes through `lot_id`, so the row stores no `incoming_id`. `changed_by` (email) and `changed_by_id` are a snapshot of the account at the change, as `QCAuditEvent.actor_email`; a later rename of the account does not change the history | BCNF |
 
 ## Calculation rules
 

@@ -1,6 +1,6 @@
 # QC final decision (S4) — UI
 
-Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): planned (docs/plans/2026-12-19-qc-supplier-batch.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
 "Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
 
 ## Screen flow
@@ -38,7 +38,7 @@ is open. The button opens the dialog on that lot. A decided lot shows only its r
 After a Hold the dialog closes. The step of the lot then has "Tindak Lanjut Hold" and "Unduh BA" in place of the button of the check (BR34). A check that releases the
 last lot opens "Keputusan Akhir" only when both checks of a lot are done. Cek Kuantitas and Cek Kualitas have only "Simpan" and "Batal" (user 2026-12-19, lot-inspection D3); their entries still stay on the device. Keputusan Akhir has only "Simpan" and "Tutup" (user 2026-12-19): "Simpan" closes the dialog, and the saved lot shows in Penyerahan. No save moves to the next lot.
 
-Change 2026-12-19 (BR41–BR47), planned:
+Change 2026-12-19 (BR41–BR47), implemented:
 
 - After the receipt, the receipt panel of the page shows the outline button "Ubah Terima Fisik" in place of "Terima Fisik". It shows
   while one lot is open (`isLotBatchOpen`: an undecided quantity is left; a final decision, "Tolak seluruh lot", and a receipt
@@ -51,7 +51,7 @@ Change 2026-12-19 (BR41–BR47), planned:
 
 ## Elements
 
-### Incoming detail (change 2026-12-19, planned)
+### Incoming detail (change 2026-12-19, implemented)
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -93,7 +93,7 @@ Batch supplier | Tambah batch
 
 ### Ubah Terima Fisik dialog
 
-Change 2026-12-19, planned (docs/plans/2026-12-19-qc-supplier-batch.md). The layout of `Terima Fisik`, as text. Only the batch of an open lot is a field (BR41).
+Change 2026-12-19, implemented (docs/plans/2026-12-19-qc-supplier-batch.md). The layout of `Terima Fisik`, as text. Only the batch of an open lot is a field (BR41).
 The dialog keeps the lots of all items, as the `Terima Fisik` dialog does (DS-F03: one layout for create and edit). This is a DS-F04
 deviation; see Known deviations below. The body scrolls; a refused save focuses the first field with an error.
 
@@ -189,7 +189,7 @@ Simpan @success | Tutup @muted
 | Totals | Total Good, Total Issue, the quantity and its warehouse | – | same | AC16 |
 | Simpan | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
 
-### Batch gate (change 2026-12-19, planned)
+### Batch gate (change 2026-12-19, implemented)
 
 Keputusan Akhir and "Tolak seluruh lot" of a lot without a batch (BR43). The dialog opens; its save stays off. The close button
 stays "Tutup", because the entries stay on the device (BR21).

@@ -19455,7 +19455,7 @@
                     "{{qc_incoming_slug}}"
                   ]
                 },
-                "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the default version, APPLICABLE or NOT_APPLICABLE, with its plan_key; its standard carries name and is_default (sampling-standard-simplify api.md). A lot without HOLD and each decision show the stored plan, without plan_key; its standard carries name, and the plan carries was_default (the default at the decision; null on a plan stored before that change) and chosen_reason (null for the default). The test script stores plan_key of the first lot as qc_sampling_plan_key."
+                "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the default version, APPLICABLE or NOT_APPLICABLE, with its plan_key; its standard carries name and is_default (sampling-standard-simplify api.md). A lot without HOLD and each decision show the stored plan, without plan_key; its standard carries name, and the plan carries was_default (the default at the decision; null on a plan stored before that change) and chosen_reason (null for the default). The test script stores plan_key of the first lot as qc_sampling_plan_key. Additive and optional (final-decision api.md, change 2026-12-19): each lot carries batch_changes[] with slug, from, to, changed_by, and changed_at: the 20 newest supplier batch changes of the lot, shown oldest first (BR45). The timeline leaves out the audit events of batch changes."
               },
               "event": [
                 {
@@ -19502,7 +19502,7 @@
                         "{{qc_incoming_slug}}"
                       ]
                     },
-                    "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the default version, APPLICABLE or NOT_APPLICABLE, with its plan_key; its standard carries name and is_default (sampling-standard-simplify api.md). A lot without HOLD and each decision show the stored plan, without plan_key; its standard carries name, and the plan carries was_default (the default at the decision; null on a plan stored before that change) and chosen_reason (null for the default). The test script stores plan_key of the first lot as qc_sampling_plan_key."
+                    "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the default version, APPLICABLE or NOT_APPLICABLE, with its plan_key; its standard carries name and is_default (sampling-standard-simplify api.md). A lot without HOLD and each decision show the stored plan, without plan_key; its standard carries name, and the plan carries was_default (the default at the decision; null on a plan stored before that change) and chosen_reason (null for the default). The test script stores plan_key of the first lot as qc_sampling_plan_key. Additive and optional (final-decision api.md, change 2026-12-19): each lot carries batch_changes[] with slug, from, to, changed_by, and changed_at: the 20 newest supplier batch changes of the lot, shown oldest first (BR45). The timeline leaves out the audit events of batch changes."
                   },
                   "status": "OK",
                   "code": 200,
@@ -19706,6 +19706,114 @@
               "response": []
             },
             {
+              "name": "Change the supplier batch (Ubah Terima Fisik)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/supplier-batches",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "supplier-batches"
+                  ]
+                },
+                "description": "Ubah Terima Fisik (final-decision BR41-BR47): changes only the supplier batch of open lots. JSON body, strict: idempotency_key and lots (1-200 lines with different lot_slug; each line has lot_slug, expected_supplier_batch = the batch that the dialog showed or null, and supplier_batch = 1-100 characters after trim, without NUL, never null, BR42). A quantity, box line, item, or Surat Jalan field answers 422 (AB16). The change raises no lot or Incoming version and adds one history row per changed lot (lots[].batch_changes of the detail). Requires qc:incoming:receive and the PO category read and receive keys (BR46). 200 the Incoming detail with replayed (also for a replay of the same key); 400 QC_STATE_INVALID (the lot is decided or rejected whole, BR44), QC_SUPPLIER_BATCH_DUPLICATE at lots[i].supplier_batch (two lots of one item with one batch, BR47), QC_SUPPLIER_BATCH_UNCHANGED at lots (no line changes); 404 a lot of another Incoming, or an unknown Incoming; 409 STALE_VERSION (the stored batch is not expected_supplier_batch), IDEMPOTENCY_CONFLICT (same key, other body); 413 body over 2 MiB; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"lots\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_supplier_batch\": null,\n      \"supplier_batch\": \"B-2412\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.eql(200));",
+                      "pm.test(\"Answers the Incoming detail\", () => pm.expect(pm.response.json().data.slug).to.eql(pm.collectionVariables.get(\"qc_incoming_slug\")));"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "400 QC_SUPPLIER_BATCH_DUPLICATE: a sibling lot of the item has the batch",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/supplier-batches",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "supplier-batches"
+                      ]
+                    },
+                    "description": "Ubah Terima Fisik (final-decision BR41-BR47): changes only the supplier batch of open lots. JSON body, strict: idempotency_key and lots (1-200 lines with different lot_slug; each line has lot_slug, expected_supplier_batch = the batch that the dialog showed or null, and supplier_batch = 1-100 characters after trim, without NUL, never null, BR42). A quantity, box line, item, or Surat Jalan field answers 422 (AB16). The change raises no lot or Incoming version and adds one history row per changed lot (lots[].batch_changes of the detail). Requires qc:incoming:receive and the PO category read and receive keys (BR46). 200 the Incoming detail with replayed (also for a replay of the same key); 400 QC_STATE_INVALID (the lot is decided or rejected whole, BR44), QC_SUPPLIER_BATCH_DUPLICATE at lots[i].supplier_batch (two lots of one item with one batch, BR47), QC_SUPPLIER_BATCH_UNCHANGED at lots (no line changes); 404 a lot of another Incoming, or an unknown Incoming; 409 STALE_VERSION (the stored batch is not expected_supplier_batch), IDEMPOTENCY_CONFLICT (same key, other body); 413 body over 2 MiB; 422 VALIDATION_ERROR.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"lots\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_supplier_batch\": null,\n      \"supplier_batch\": \"B-2412\"\n    }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Item PO dan batch supplier tidak boleh duplikat\",\n  \"code\": \"QC_SUPPLIER_BATCH_DUPLICATE\",\n  \"details\": [\n    {\n      \"path\": [\n        \"lots\",\n        0,\n        \"supplier_batch\"\n      ],\n      \"message\": \"Item PO dan batch supplier tidak boleh duplikat\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
+                }
+              ]
+            },
+            {
               "name": "Record QC counts",
               "request": {
                 "method": "POST",
@@ -19792,7 +19900,7 @@
                     "decisions"
                   ]
                 },
-                "description": "Cek Kualitas of one lot (final-decision BR8 to BR14): multipart/form-data with part payload (JSON, at most 256 KiB) and 0-30 parts photos (JPEG/PNG/WebP, 10 MB each, 100 MB total). decision_items holds exactly one lot. result is RECHECK (Cek ulang, at most 3), HOLD, RELEASED, or REJECT_LOT (only after a HOLD and after the count). The lot does not need its count first (final-decision BR28). total_reject_qty must equal the sum of defects[].defect_qty. After a HOLD a body with sampling_plan_key is a new check that replaces the HOLD (final-decision BR34). Without it the lines are the defects found while sorting, and RELEASED needs deviation_reason. A RELEASED at or above Re needs deviation_reason too. The lot then waits for \"Record the final decision\". defects[].photos names a new file by file_position (from 1) or a photo of a corrected decision by photo_slug. The server computes GOOD, Ac, Re, the recommendation, and the source of each line; a body with one of them answers 422. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, SAMPLING_PLAN_CHANGED, QC_RECHECK_LIMIT; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, QC_DEFECT_PHOTO_INVALID.",
+                "description": "Cek Kualitas of one lot (final-decision BR8 to BR14): multipart/form-data with part payload (JSON, at most 256 KiB) and 0-30 parts photos (JPEG/PNG/WebP, 10 MB each, 100 MB total). decision_items holds exactly one lot. result is RECHECK (Cek ulang, at most 3), HOLD, RELEASED, or REJECT_LOT (only after a HOLD and after the count). The lot does not need its count first (final-decision BR28). total_reject_qty must equal the sum of defects[].defect_qty. After a HOLD a body with sampling_plan_key is a new check that replaces the HOLD (final-decision BR34). Without it the lines are the defects found while sorting, and RELEASED needs deviation_reason. A RELEASED at or above Re needs deviation_reason too. The lot then waits for \"Record the final decision\". defects[].photos names a new file by file_position (from 1) or a photo of a corrected decision by photo_slug. The server computes GOOD, Ac, Re, the recommendation, and the source of each line; a body with one of them answers 422. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, SAMPLING_PLAN_CHANGED, QC_RECHECK_LIMIT; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, QC_DEFECT_PHOTO_INVALID; 422 QC_SUPPLIER_BATCH_REQUIRED: a REJECT_LOT line (Tolak seluruh lot) of a lot without a supplier batch, before any write; the message names the lot and Ubah Terima Fisik (final-decision BR43, AB20).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -19828,7 +19936,61 @@
                   }
                 }
               ],
-              "response": []
+              "response": [
+                {
+                  "name": "422 QC_SUPPLIER_BATCH_REQUIRED: a REJECT_LOT line (Tolak seluruh lot) of a lot without a supplier batch",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "decisions"
+                      ]
+                    },
+                    "description": "Cek Kualitas of one lot (final-decision BR8 to BR14): multipart/form-data with part payload (JSON, at most 256 KiB) and 0-30 parts photos (JPEG/PNG/WebP, 10 MB each, 100 MB total). decision_items holds exactly one lot. result is RECHECK (Cek ulang, at most 3), HOLD, RELEASED, or REJECT_LOT (only after a HOLD and after the count). The lot does not need its count first (final-decision BR28). total_reject_qty must equal the sum of defects[].defect_qty. After a HOLD a body with sampling_plan_key is a new check that replaces the HOLD (final-decision BR34). Without it the lines are the defects found while sorting, and RELEASED needs deviation_reason. A RELEASED at or above Re needs deviation_reason too. The lot then waits for \"Record the final decision\". defects[].photos names a new file by file_position (from 1) or a photo of a corrected decision by photo_slug. The server computes GOOD, Ac, Re, the recommendation, and the source of each line; a body with one of them answers 422. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, SAMPLING_PLAN_CHANGED, QC_RECHECK_LIMIT; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, QC_DEFECT_PHOTO_INVALID; 422 QC_SUPPLIER_BATCH_REQUIRED: a REJECT_LOT line (Tolak seluruh lot) of a lot without a supplier batch, before any write; the message names the lot and Ubah Terima Fisik (final-decision BR43, AB20).",
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "payload",
+                          "type": "text",
+                          "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"RELEASED\",\n      \"total_reject_qty\": 1,\n      \"defects\": [\n        {\n          \"defect_qty\": 1,\n          \"reason\": \"Segel rusak\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                        },
+                        {
+                          "key": "photos",
+                          "type": "file",
+                          "src": []
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Batch supplier belum diisi: isi batch supplier LOT-202612-00019 lewat Ubah Terima Fisik sebelum keputusan akhir.\",\n  \"code\": \"QC_SUPPLIER_BATCH_REQUIRED\",\n  \"requestId\": \"example-request-id\"\n}"
+                }
+              ]
             },
             {
               "name": "Record QC decisions with a chosen sampling standard",
@@ -19981,7 +20143,7 @@
                     "final-decisions"
                   ]
                 },
-                "description": "Keputusan Akhir of a lot that Cek Kuantitas and Cek Kualitas both released (final-decision BR15 to BR20, BR28). samples[] (at most 10) are the pcs for QC (SAMPLING), Prodev (PRODEV), or OTHER, and each one makes a Goods Issue that does not come back. The server computes Good, Reject, and the totals, posts GOOD and REJECT, and makes one Penyerahan of Total Good to destination_warehouse_slug (optional; without it, the stored destination of the lot), all or nothing. A total in the body answers 422. Requires qc:incoming:release (Kepala QC, final-decision BR36) and the category read key; with samples also qc:issue:write. 201 new, 200 replay; 400 QC_STATE_INVALID (no count, or no release from Cek Kualitas), WAREHOUSE_STOCK_ROLE_INVALID; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (samples above Good), WAREHOUSE_STOCK_ROLE_INVALID or QC_DESTINATION_NOT_ALLOWED (the chosen warehouse).",
+                "description": "Keputusan Akhir of a lot that Cek Kuantitas and Cek Kualitas both released (final-decision BR15 to BR20, BR28). samples[] (at most 10) are the pcs for QC (SAMPLING), Prodev (PRODEV), or OTHER, and each one makes a Goods Issue that does not come back. The server computes Good, Reject, and the totals, posts GOOD and REJECT, and makes one Penyerahan of Total Good to destination_warehouse_slug (optional; without it, the stored destination of the lot), all or nothing. A total in the body answers 422. Requires qc:incoming:release (Kepala QC, final-decision BR36) and the category read key; with samples also qc:issue:write. 201 new, 200 replay; 400 QC_STATE_INVALID (no count, or no release from Cek Kualitas), WAREHOUSE_STOCK_ROLE_INVALID; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (samples above Good), WAREHOUSE_STOCK_ROLE_INVALID or QC_DESTINATION_NOT_ALLOWED (the chosen warehouse); 422 QC_SUPPLIER_BATCH_REQUIRED: a final decision of a lot without a supplier batch, before any write; the message names the lot and Ubah Terima Fisik (final-decision BR43, AB20).",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"lot_slug\": \"{{qc_lot_slug}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"samples\": [{ \"purpose\": \"SAMPLING\", \"recipient_name\": \"QC\", \"purpose_detail\": \"Uji segel\", \"qty\": 1 }],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -20011,7 +20173,60 @@
                   }
                 }
               ],
-              "response": []
+              "response": [
+                {
+                  "name": "422 QC_SUPPLIER_BATCH_REQUIRED: a final decision of a lot without a supplier batch",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/final-decisions",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "final-decisions"
+                      ]
+                    },
+                    "description": "Keputusan Akhir of a lot that Cek Kuantitas and Cek Kualitas both released (final-decision BR15 to BR20, BR28). samples[] (at most 10) are the pcs for QC (SAMPLING), Prodev (PRODEV), or OTHER, and each one makes a Goods Issue that does not come back. The server computes Good, Reject, and the totals, posts GOOD and REJECT, and makes one Penyerahan of Total Good to destination_warehouse_slug (optional; without it, the stored destination of the lot), all or nothing. A total in the body answers 422. Requires qc:incoming:release (Kepala QC, final-decision BR36) and the category read key; with samples also qc:issue:write. 201 new, 200 replay; 400 QC_STATE_INVALID (no count, or no release from Cek Kualitas), WAREHOUSE_STOCK_ROLE_INVALID; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (samples above Good), WAREHOUSE_STOCK_ROLE_INVALID or QC_DESTINATION_NOT_ALLOWED (the chosen warehouse); 422 QC_SUPPLIER_BATCH_REQUIRED: a final decision of a lot without a supplier batch, before any write; the message names the lot and Ubah Terima Fisik (final-decision BR43, AB20).",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"lot_slug\": \"{{qc_lot_slug}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"samples\": [{ \"purpose\": \"SAMPLING\", \"recipient_name\": \"QC\", \"purpose_detail\": \"Uji segel\", \"qty\": 1 }],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Batch supplier belum diisi: isi batch supplier LOT-202612-00019 lewat Ubah Terima Fisik sebelum keputusan akhir.\",\n  \"code\": \"QC_SUPPLIER_BATCH_REQUIRED\",\n  \"requestId\": \"example-request-id\"\n}"
+                }
+              ]
             },
             {
               "name": "Link of a defect photo",
