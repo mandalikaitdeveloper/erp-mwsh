@@ -1,9 +1,9 @@
 # QC checks with an outcome, and the final decision (S4)
 
-Status: implemented ([plan](../../../plans/2026-12-17-qc-final-decision.md)); change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): ready
+Status: implemented ([plan](../../../plans/2026-12-17-qc-final-decision.md)); change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented ([plan](../../../plans/2026-12-19-qc-supplier-batch.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
-Plans: [2026-12-17-qc-final-decision](../../../plans/2026-12-17-qc-final-decision.md)
+Plans: [2026-12-17-qc-final-decision](../../../plans/2026-12-17-qc-final-decision.md), [2026-12-19-qc-supplier-batch](../../../plans/2026-12-19-qc-supplier-batch.md)
 
 ## Purpose
 
@@ -337,7 +337,7 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | Lost update of a batch | Compare the batch that the dialog showed, not a `version`. Neither the lot nor the Incoming `version` changes, so an open count or decision of the lot stays valid | D12 |
 | Lock of a batch change | Incoming, then the lots of the items by id: a part of the module order. No PO lock: no stock or coverage changes. The key is looked up again under the Incoming lock | D14, S11 |
 | Same batch twice | Unique index on the item and the batch (NULL values are distinct), plus the service check for the field message. Two writes (clear, then set) let two lots swap batches. A violation of that index at the raw write maps to 400 `QC_SUPPLIER_BATCH_DUPLICATE`, never to a replay | D13, E02 |
-| Batch history | Its own table, never deleted, with a forward-only migration. The detail reads the 20 newest rows per lot in one nested read, as the other rows of "Riwayat" read their tables | D11, D09 |
+| Batch history | Its own table, never deleted, with a forward-only migration. The detail reads the 20 newest rows per lot with one history query for all lots of the Incoming (`LATERAL` with `LIMIT 20` per lot, BE-SEC-01) | D11, D09 |
 | Audit and key of a batch change | One `INCOMING_UPDATED` event per accepted request, `source_type` `QC_SUPPLIER_BATCH`, payload `kind: "SUPPLIER_BATCH"`, holds the key and the first answer. Scope per operation and account; the hash covers the path slug and the lines with their expected values. No new enum value, so an older build still parses it. The Incoming timeline leaves these events out: the lot history shows the change, and the stored answers do not grow | S11, H06, S22 |
 | Sure refusals of a batch change | `STALE_VERSION`, `QC_STATE_INVALID`, `QC_SUPPLIER_BATCH_DUPLICATE`, and `QC_SUPPLIER_BATCH_UNCHANGED` come only after the replay check; the web treats them as refusals, not as an unknown result | FS12, E01 |
 | Closed lot guard | Trigger `qc_lots_closed_batch_guard` refuses a batch change of a lot with `hold_qty` = 0; the service checks first for the message | D13 |
