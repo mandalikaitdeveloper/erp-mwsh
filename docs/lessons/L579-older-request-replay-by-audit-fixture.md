@@ -17,7 +17,7 @@ Build an older saved request from a moved audit event, never from a spy on the n
 
 ## Guard
 
-`storeAsOlder` in `incoming.decision-defects.test.ts` moves a saved audit event to the key and hash of the older request. The lock-wait case does it inside `holdLock`. A break-run with the rule before the lock fails it. No skill line yet; `backend-testing` → integrity is a fold candidate.
+`incoming.decision-defects.test.ts` builds the stored rows of the older request (`addOlderPhoto`, `seedOlderHold`). Then it moves or copies an audit event with its key, hash, and first answer (`storeAsOlder`, `addOlderEvent`; CODE be r2 F11). The lock-wait case does it inside `holdLock`. A break-run with the rule before the lock fails it. No skill line yet; `backend-testing` → integrity is a fold candidate.
 
 ## Evidence
 
