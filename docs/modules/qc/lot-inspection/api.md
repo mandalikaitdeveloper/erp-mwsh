@@ -166,7 +166,7 @@ New or changed cases only.
 |---|---|---|
 | 422 | `VALIDATION_ERROR` | A typed or computed value in the body (AB1, AB5), a box rule (BR3–BR5, BR8, BR10, BR16), a missing reason (BR24, BR40), or a defect rule (BR36, BR44, BR45, BR47). `details` names the field of the line |
 | 422 | `QC_COUNT_CONFIRMATION_REQUIRED` | A counted quantity above 110% without the confirmation (BR25). `details` holds both quantities |
-| 422 | `QC_DEFECT_PHOTO_INVALID` | An earlier photo that is not from a corrected decision of this lot (AB11), a photo named twice, or more than 30 named photos (earlier slugs included). A file position above 30 is a parse error: 422 `VALIDATION_ERROR` at that position. Since final-decision BR50 and BR53 a `HOLD` line without a photo and more than 5 photos have their own codes (final-decision api.md) |
+| 422 | `QC_DEFECT_PHOTO_INVALID` | An earlier photo that is not from a corrected decision of this lot (AB11), a photo named twice, or more than 30 named photos (earlier slugs included) at `decision_items.0.defects`. A file position above 30 is a parse error: 422 `VALIDATION_ERROR` at `decision_items.0.defects.<i>.photos.<j>.file_position`. Since final-decision BR50 and BR53 a `HOLD` line without a photo and more than 5 photos have their own codes (final-decision api.md) |
 | 400 | `QC_QUANTITY_MISMATCH` | As today for `Terima Fisik`, with the new reference: above the own shipment without a reason, or above 110% of it (BR26) |
 | 400 | `VALIDATION_ERROR` | A decision that is not multipart, or without a readable `payload` |
 | 400 | `DOCUMENT_FILE_INVALID` | A photo that is not JPEG, PNG, or WebP (AB10). `details` names the part and the position |
