@@ -63,6 +63,14 @@ it("AC58 the line shows the supplier batch of the final decision, B-2412, not th
   expect(screen.queryByText("B-2411")).toBeNull();
 });
 
+// BR1-S2-04: I17 allows inner spaces, and "B  1" and "B 1" are two batches of one item (BR47), as FE1-06 on the Incoming.
+it("AC58 the Batch cell keeps the inner spaces of the supplier batch", async () => {
+  await show({ items: [wireLine({ received_qty: null, lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "B  1" } })] });
+  const row = screen.getByRole("row", { name: /LOT-0012/ });
+  const shown = within(row).getByText("B  1", { normalizer: (text) => text });
+  expect(shown.className).toContain("whitespace-pre-wrap");
+});
+
 it("AC47 a short line needs a reason and shows the difference", async () => {
   await show({ items: LINES });
   const { dialog, type, press } = open();

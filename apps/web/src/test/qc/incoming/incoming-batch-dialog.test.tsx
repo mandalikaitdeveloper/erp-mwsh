@@ -86,7 +86,8 @@ const fieldError = (lotCode: string) => {
 
 beforeEach(() => {
   save.mockReset();
-  reload.mockClear();
+  // L517: mockReset also drops the Once queue of a failed test; the read answers true again.
+  reload.mockReset();
 });
 
 afterEach(() => {
@@ -442,6 +443,60 @@ describe("Ubah Terima Fisik: an attempt whose lot closed", () => {
     expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
   });
 
+  // BR1-S2-03: QC decides lot A between the read and "Simpan". The old read still shows A open, so the refusal reads again.
+  const refusedState = () => new ApiClientError(400, "Lot sudah diputuskan", { code: "QC_STATE_INVALID" });
+  const twoOpen = () => incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]);
+  const aDecided = () => incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]);
+  const slowRead = () => {
+    let answer: (fresh: boolean) => void = () => undefined;
+    reload.mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    return (fresh: boolean) => answer(fresh);
+  };
+
+  it("a first QC_STATE_INVALID refusal reads the Incoming again: the decided lot is text, and the other change stays and is sent alone", async () => {
+    openDialog(twoOpen());
+    save.mockRejectedValueOnce(refusedState());
+    const answer = slowRead();
+    typeBatch(LOT_A, "B2");
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+
+    update(aDecided());
+    await act(async () => answer(true));
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(lotGroup(LOT_A).getByText("Batch supplier: B1")).toBeDefined();
+    expect(batchField(LOT_D).value).toBe("B-2412");
+    expect(dialog().getByText("Lot sudah diputuskan")).toBeDefined();
+
+    save.mockResolvedValueOnce(aDecided());
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
+  });
+
+  it("a failed read after QC_STATE_INVALID keeps the entries and offers Muat Ulang, whose read turns the decided lot into text", async () => {
+    openDialog(twoOpen());
+    save.mockRejectedValueOnce(refusedState());
+    reload.mockResolvedValueOnce(false);
+    typeBatch(LOT_A, "B2");
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+
+    const notice = within((await dialog().findByText("Data terbaru gagal dimuat. Coba lagi.")).closest<HTMLElement>("[role=alert]")!);
+    expect(batchField(LOT_A).value).toBe("B2");
+    expect(batchField(LOT_D).value).toBe("B-2412");
+
+    const answer = slowRead();
+    fireEvent.click(notice.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+    update(aDecided());
+    await act(async () => answer(true));
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(batchField(LOT_D).value).toBe("B-2412");
+    expect(dialog().queryByText("Data terbaru gagal dimuat. Coba lagi.")).toBeNull();
+  });
+
   // CODE review fe r3 F1 (DS-M06, FU10): the rematch keeps the submitted state, so a corrected field is checked again at once.
   it("a read that closes another lot after a refused save keeps the live field check: the corrected batch clears its message", async () => {
     openDialog(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]));
@@ -458,6 +513,55 @@ describe("Ubah Terima Fisik: an attempt whose lot closed", () => {
     expect(fieldError(LOT_D) ?? "").not.toContain("maksimal 100 karakter");
     expect(saveButton().disabled).toBe(false);
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+// BR1-S2-06 (DS-M06, FU10): a server message at a field is checked again when the user corrects that field.
+describe("Ubah Terima Fisik: a corrected field after a server refusal", () => {
+  const DUPLICATE = "Item PO dan batch supplier tidak boleh duplikat";
+  const duplicateAtFirstLine = () => new ApiClientError(400, DUPLICATE, {
+    code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }],
+  });
+  const twoOpen = () => incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2411" }), wireBatchLot("lot-d", LOT_D)]);
+  const expectNeutral = async (lotCode: string) => {
+    await waitFor(() => expect(batchField(lotCode).getAttribute("aria-invalid")).not.toBe("true"));
+    expect(fieldError(lotCode) ?? "").not.toContain(DUPLICATE);
+  };
+
+  it("a refused Simpan: the corrected batch clears its message without a new save", async () => {
+    openDialog(twoOpen());
+    save.mockRejectedValueOnce(duplicateAtFirstLine());
+    typeBatch(LOT_D, "B-2411");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(fieldError(LOT_D)).toBe(DUPLICATE));
+
+    typeBatch(LOT_D, "B-2412");
+
+    await expectNeutral(LOT_D);
+    expect(saveButton().disabled).toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("a reopen and a refused Kirim Ulang: the corrected batch clears its message, and a too long one shows its own", async () => {
+    openDialog(twoOpen());
+    save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(duplicateAtFirstLine());
+    typeBatch(LOT_D, "B-2411");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await screen.findByText("Dialog tertutup");
+
+    await reopen();
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(fieldError(LOT_D)).toBe(DUPLICATE));
+    expect(batchField(LOT_D).matches(":disabled")).toBe(false);
+
+    typeBatch(LOT_D, "B".repeat(101));
+    await waitFor(() => expect(fieldError(LOT_D)).toBe("Batch supplier maksimal 100 karakter"));
+    typeBatch(LOT_D, "B-2412");
+    await expectNeutral(LOT_D);
+    expect(save).toHaveBeenCalledTimes(2);
   });
 });
 

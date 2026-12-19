@@ -161,7 +161,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
         onClose={guard.requestClose} methods={form} onSubmit={save} locked={busy || uncertain}
         notice={<>
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
-          {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} />}
+          {/* The read of a refusal: the page keeps the dialog through a failed read, so the entries stay (L472). */}
+          {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={recovery.onRefused} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
         summary={overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}

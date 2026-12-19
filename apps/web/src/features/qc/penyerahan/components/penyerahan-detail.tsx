@@ -33,7 +33,8 @@ const FIELDS: RowField<Line>[] = [
     ),
   },
   { id: "po", header: "PO", cell: (line) => <span className="font-mono text-sm">{line.po.po_number ?? "—"}</span> },
-  { id: "batch", header: "Batch", cell: (line) => <span className="text-sm">{line.lot.supplier_batch ?? "—"}</span> },
+  // I17 allows inner spaces, so the batch keeps them (BR47, FE1-06).
+  { id: "batch", header: "Batch", cell: (line) => <span className="min-w-0 whitespace-pre-wrap break-words text-sm">{line.lot.supplier_batch ?? "—"}</span> },
   { id: "qty", header: "Jumlah", numeric: true, cell: (line) => <QCQty value={line.qty} uom={line.rm.uom} className="text-sm font-bold" /> },
 ];
 const RECEIVED_FIELD: RowField<Line> = {

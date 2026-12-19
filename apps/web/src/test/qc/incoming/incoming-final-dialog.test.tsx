@@ -197,6 +197,20 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
     expect(sent()).toMatchObject({ lot_slug: "lot-0012", samples: [{ purpose: "SAMPLING", qty: 8 }] });
   });
 
+  // BR1-S2-02: the detail stays fresh for minutes and has no focus read, so the Alert itself reads the Incoming again.
+  it("AC53 Muat Ulang on the Alert reads the Incoming again: a batch saved in another session opens the save, and the entries stay", async () => {
+    const { update } = openFinal(incomingWith([noBatch()]));
+    fill("Sampel QC", "8", "Uji segel");
+    const alert = within(screen.getAllByRole("alert").find((shown) => shown.textContent?.includes(BATCH_ALERT))!);
+    fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+
+    update(incomingWith([finalLot("lot-0012", { supplier_batch: "B-2412" })]));
+    await waitFor(() => expect(button(SAVE).disabled).toBe(false));
+    expect(screen.queryByText(BATCH_ALERT)).toBeNull();
+    expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
+  });
+
   it("AC54 'Simpan' is off for the lot without a batch; the lot select moves to the lot with a batch, whose save is on", async () => {
     openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
     expect(button("Simpan").disabled).toBe(true);
