@@ -105,7 +105,7 @@ const selectedClause = (selected: readonly string[] | undefined): Prisma.Sql =>
     selected ? Prisma.sql`AND it.id = ANY(${[...selected]}::text[])` : Prisma.empty;
 
 const readItems = async (tx: ReadTx, ids: readonly string[]) =>
-    (await Promise.all(chunk(ids, ID_BATCH).map((batch) => tx.item.findMany({ where: { id: { in: batch } }, select: itemSelect })))).flat();
+    (await Promise.all(chunk(ids, ID_BATCH).map((batch) => tx.item.findMany({ where: { id: { in: batch } }, select: { ...itemSelect, updated_at: true } })))).flat();
 
 const readIssuances = async (tx: ReadTx, type: IssuanceType, ids: readonly string[], where: Prisma.ItemIssuanceWhereInput) =>
     (
@@ -171,12 +171,13 @@ export const reportIssuancePeriodRows = async (
         const channelJoin = query.channel_code
             ? Prisma.sql`INNER JOIN issuance_channels ch ON ch.id = iss.channel_id AND ch.code = ${query.channel_code}`
             : Prisma.empty;
+        // S12e BR26: the RM export of "Per Periode" holds the rows the screen shows: every live RM item without a channel filter.
         const ids = await readOrderedItemIds(
             tx,
             Prisma.sql`
                 SELECT it.id, it.sku, ${LIST_ORDER_EXPR[query.sortBy ?? "total_qty"]} AS sort_value
                 FROM items it
-                INNER JOIN item_issuances iss
+                ${type === "RM" && !query.channel_code ? Prisma.sql`LEFT JOIN` : Prisma.sql`INNER JOIN`} item_issuances iss
                         ON iss.item_id = it.id
                        AND iss.item_type = ${type}::"ItemType"
                        AND (iss.year > ${startYear} OR (iss.year = ${startYear} AND iss.month >= ${startMonth}))
@@ -215,7 +216,8 @@ export const reportIssuancePeriodRows = async (
         const rows = ids.flatMap((id) => {
             const item = itemById.get(id);
             const records = grouped.get(id) ?? [];
-            if (!item || records.length === 0) return [];
+            // S12e BR26: an RM item without rows is a row of zero cells, as on the screen.
+            if (!item || (records.length === 0 && !(type === "RM" && !query.channel_code))) return [];
             const cells: Record<string, ReportCellDTO> = { ...itemCells(item) };
             const periodQty = new Map<string, number>();
             const channelQty = new Map<string, number>();
@@ -231,7 +233,7 @@ export const reportIssuancePeriodRows = async (
             for (const channel of channels) cells[channelKey(channel.code)] = channelQty.get(channel.code) ?? 0;
             cells.total_qty = total;
             cells.locked = lockOf(records).locked_at !== null;
-            cells.updated_at = records.reduce((latest, record) => (record.updated_at > latest ? record.updated_at : latest), records[0]!.updated_at).toISOString();
+            cells.updated_at = records.reduce((latest, record) => (record.updated_at > latest ? record.updated_at : latest), records[0]?.updated_at ?? item.updated_at).toISOString();
             return [Object.fromEntries(columns.map((column) => [column.key, cells[column.key] ?? null]))];
         });
 
@@ -262,7 +264,7 @@ export const reportIssuanceRekapRows = async (
             Prisma.sql`
                 SELECT it.id, it.sku, ${REKAP_ORDER_EXPR[query.sortBy ?? "total_qty"]} AS sort_value
                 FROM items it
-                INNER JOIN item_issuances iss
+                ${type === "RM" ? Prisma.sql`LEFT JOIN` : Prisma.sql`INNER JOIN`} item_issuances iss
                         ON iss.item_id = it.id
                        AND iss.item_type = ${type}::"ItemType"
                        AND iss.year = ${query.year}
@@ -293,7 +295,7 @@ export const reportIssuanceRekapRows = async (
         const rows = ids.flatMap((id) => {
             const item = itemById.get(id);
             const records = grouped.get(id) ?? [];
-            if (!item || records.length === 0) return [];
+            if (!item || (records.length === 0 && type !== "RM")) return [];
             const cells: Record<string, ReportCellDTO> = { ...itemCells(item) };
             const qtyByChannel = new Map(records.map((record) => [record.channel.code, Number(record.qty)]));
             for (const channel of channels) cells[channelKey(channel.code)] = qtyByChannel.get(channel.code) ?? 0;
