@@ -44,6 +44,14 @@ async function open(html: string, loaded: (src: string) => boolean) {
   return { print, page: view.document };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
+/**
+ * The page as the printer sees it. jsdom applies only screen media, so the print rules are renamed to screen rules; the rules
+ * without a media query apply to both. Returns the computed display of an element.
+ */
+function printView(page: Document) {
+  for (const style of Array.from(page.querySelectorAll("style"))) style.textContent = (style.textContent ?? "").replaceAll("@media print", "@media screen");
+  return (selector: string) => page.defaultView!.getComputedStyle(page.querySelector(selector)!).display;
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -66,7 +74,10 @@ describe("renderDocumentPrintHtml: the print waits for every photo (final-decisi
     printButton(page).click();
     expect(print).not.toHaveBeenCalled();
     expect(page.querySelector(".photo-pending-note")?.textContent).toBe(PENDING);
-    expect(page.head.innerHTML).toContain("body.photo-pending > :not(.photo-pending-note), body.photo-missing > :not(.photo-missing-note) { display: none !important; }");
+    // A manual print (the browser menu) shows the waiting note and nothing of the BA.
+    const display = printView(page);
+    expect(display(".photo-pending-note")).toBe("block");
+    expect([".header", ".signature-area", ".photo-missing-note"].map(display)).toEqual(["none", "none", "none"]);
 
     await vi.waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(page.body.classList.contains("photo-pending")).toBe(false);
@@ -83,8 +94,11 @@ describe("renderDocumentPrintHtml: the print waits for every photo (final-decisi
     expect(page.body.classList.contains("photo-pending")).toBe(false);
     expect(printButton(page).disabled).toBe(true);
     expect(page.querySelector(".photo-missing-note")?.textContent).toBe(NOTE);
-    // The CSS hides the print button, and a manual print shows only the note.
-    expect(page.head.innerHTML).toContain("body.photo-missing .toolbar .primary { display: none; }");
+    // On screen the print button is gone; a manual print shows the note and nothing of the BA.
+    expect(page.defaultView!.getComputedStyle(printButton(page)).display).toBe("none");
+    const display = printView(page);
+    expect(display(".photo-missing-note")).toBe("block");
+    expect([".header", ".signature-area", ".photo-pending-note"].map(display)).toEqual(["none", "none", "none"]);
   });
 
   test("a BA without photos (paste boxes) and a document without a photo part print as before", async () => {

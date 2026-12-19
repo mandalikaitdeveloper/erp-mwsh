@@ -12,8 +12,9 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/lib/utils/print-report.ts
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4) and the CODE fe r2 fix of F4 (sections "CODE fe r1 fixes"
-and "CODE fe r2 fixes"), no new finding. Scan `bun run check:security -- --base 3a20e5205 --head HEAD` on `3d16edca5`: `security-quality: PASS (635 changed files, 2 security scope(s))`.
+Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4), the CODE fe r2 fix of F4, and the CODE fe r3 fixes
+(sections "CODE fe r1 fixes", "CODE fe r2 fixes", and "CODE fe r3 fixes"), no new finding. Scan
+`bun run check:security -- --base 3a20e5205 --head HEAD`: PENDING (after the fix commit).
 Status: PASS
 
 ## Entry points reviewed
@@ -151,5 +152,15 @@ Review record: `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r2.md` (4 fi
 2. F7: tests only (AB26 fixture files with JPEG magic bytes).
 3. F9: tests only (exact focus target).
 4. F10: plan Ownership only.
+
+Findings of this re-review: none. Status stays PASS.
+
+## CODE fe r3 fixes
+
+Review record: `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r3.md` (APPROVED, 2 low findings, both accepted).
+
+1. F11 (A08): tests only. The print gate test now reads the computed display of a print view, so a deleted rule that shows the
+   waiting note or hides the BA fails the test. No product code changed.
+2. F12: plan Handoff only.
 
 Findings of this re-review: none. Status stays PASS.

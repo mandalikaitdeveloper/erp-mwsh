@@ -185,7 +185,8 @@ to `d033fa95d`, the tip of `feature/qc-receiving-final-decision-rh`. Continue on
 
 State: be track closed (CODE be r5 APPROVED, T12 hand-off BE). fe track: security PASS; the 8 findings of CODE fe r1 are fixed in
 `95604af64` (ledger row `CODE fe r1 fixes`). CODE fe r2 (Orca worker) answered REVISE with 4 findings, all fixed in `d5db80300`
-(ledger row `CODE fe r2 fixes`); CODE fe r3 on the delta `0a916fd5c..HEAD` is next. The review worktree
+(ledger row `CODE fe r2 fixes`). CODE fe r3 on `c647c34b4` answered APPROVED with 2 low findings (F11, F12), both fixed after
+it (ledger row `CODE fe r3 fixes`); a test changed after the approved commit, so CODE fe r4 on the delta `c647c34b4..HEAD` is next. The review worktree
 `/Users/jojo/orca/workspaces/erp-flamboyan/review-qc-ba-photos-fe` stays for the next rounds (transports.md §3 step 2). The Postman item of the photo links endpoint is committed
 (`postman:validate` passed); the rest of T17 is not.
 
@@ -195,8 +196,9 @@ Next, in order:
    `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md` → Dispositions. Checks: `bun run --cwd apps/web test:logic src/test/qc`,
    `test:ui src/test/qc`, `test src/test/lib/print-report.test.ts`, `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check`,
    `bun .agents/skills/frontend-verify/scripts/verify-greps.ts`. Update the FE security file (F8), commit, add a ledger row.
-2. CODE fe r2 on the apps/web delta since `0664f7c9b`. Reuse the prompt in the fe r1 record (→ Prompt), set round 2 and the delta.
-   Loop until APPROVED, then the ledger row T16 `hand-off FE`. In an Orca session, start the reviewer as an Orca worker in a
+2. CODE fe r2 (REVISE) and r3 (APPROVED, 2 low) are done. Next: CODE fe r4 on the delta since the last reviewed commit
+   `c647c34b4`. Reuse the prompt in the fe r3 record (→ Prompt), set round 4 and the delta. Loop until APPROVED (cap 5), then the
+   ledger row T16 `hand-off FE`. In an Orca session, start the reviewer as an Orca worker in a
    separate detached review worktree (L274), not with a plain `codex exec`.
 3. T17 (ARC): in `docs/modules/qc/final-decision/*.md` and `docs/modules/qc/lot-inspection/api.md`, replace each
    `planned (docs/plans/2026-12-19-qc-ba-number-photos.md)`, `(planned, docs/plans/...)`, `planned ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md))`,
