@@ -1,0 +1,142 @@
+# Plan: item S12e parity fixes (Mandalika audit)
+
+Date: 2026-12-19 · Branch: `bugfix/item-legacy-parity` (flow §2.0; `bugfix` escalated to Full, rule 4) · Tier: Full
+Modules: [item/release](../modules/item/release/README.md), [purchase/po-qc-items](../modules/purchase/po-qc-items/README.md),
+[forecast/rm-items](../modules/forecast/rm-items/README.md), [item/issuance](../modules/item/issuance/README.md)
+
+## Change brief
+
+A field-level parity audit of the `staging` build (items) against the `main` build (legacy FG and RM) on a read-only
+`mandalika` production dump found GAPs that the release gate hides or does not export
+([parity-audit-mandalika.md](../modules/item/release/parity-audit-mandalika.md)). This plan fixes the GAPs of
+release README BR22–BR29 and records the other differences as decisions (Q49–Q54, already written in the module docs):
+
+- BR22: the PO detail answers 500 on 74 of 152 POs; the timeline must read the old AMENDED audit entries.
+- BR23: the RM Recommendation Open PO dialog, `open_po_monthly`, and `work_order_po_gaps` must come from item PO lines.
+- BR24: with FG Forecast active, the RM Sales History and recipe safety average must show the BOM usage (display only).
+- BR25: `item:migrate` must copy the source timestamps of items, supplier rows, and recipes.
+- BR26: the RM issuance list "Per Periode" must show every live RM item.
+- BR27: the gate tool limits `need_from_issuance` to Kertas Absorb and reports every rule a GAP obeys.
+- BR29: the QC incoming timeline orders events of the same time by the arrival flow.
+
+Non-goals: no migration, no `@erp/shared` contract change, no new endpoint, no screen change, no permission key. The
+other deployments are not audited. Production data is never changed. The inspected models need no change:
+`PurchaseOrderChange` (`before`, `after` JSON), `PurchaseOrderItem` snapshots, `Item` timestamps (flow §6.2 step 1).
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA (`docs/team.md` → Hand-offs). FE is `n/a`: no web change.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready stop passed 2026-12-19; SA hand-off note (S12e) with the self-review | ARC (Mikael) |
+| ARC | Mikael | T4–T5, T14–T15 | Start bundle approved, `self-review ARC` row, approved plan commit as the hand-off SHA (no contract lock). Records: module docs `implemented`, PRD row | BE (Mikael); after T15: QA (Mikael) |
+| BE | Mikael | T6–T13 | `be` tasks in the ledger, affected tests and API type check green, security checklist self-review and evidence file | ARC (Mikael) for records |
+| QA | Mikael | T16–T19 | CODE branch review `APPROVED`, QA report PASS with the parity rerun, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2, in the QA holder's session (flow §1
+principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/item/release/README.md` (S12e: BR22–BR29, AC36–AC46, AB7, Q43–Q54), `docs/modules/item/release/parity-audit-mandalika.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-19 (commit `95163783e`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note (S12e) | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note at `95163783e`; next ARC (Mikael); issue #1018 closed, comment on #1019 | T2 |
+| T4 | be | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, `references/plan-checks.md` greps, DESIGN review `APPROVED` | T3 |
+| T5 | be | ARC | hand-off | `docs/plans/2026-12-19-item-s12e-parity-fixes.md`, `docs/prd/README.md`, `docs/modules/**` (plan path placeholders) | none (hand-off) | – | Approved plan commit `docs(plan): item S12e parity fixes approved` is the hand-off SHA (no contract tasks); `bun scripts/base-branch.ts --fetch --require` exit 0; next BE (Mikael) | T4 |
+| T6 | be | BE | service | `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/test/purchase/po/po.timeline-old-audit.test.ts` (new) | `backend-endpoint`, `backend-testing` | H06, S05, D09, A04 | `bun run --cwd apps/api test src/test/purchase/po/po.timeline-old-audit.test.ts` fails first on AC36 (500 today), AC37, AC38, AB7 (a slug of another PO gives empty SKU), then passes; `bun run --cwd apps/api test src/test/purchase/po`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` (see N1) | T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/qc/incoming/incoming.service.ts`, `apps/api/src/test/qc/incoming/incoming.timeline-order.test.ts` (new) | `backend-endpoint`, `backend-testing` | D09 | `bun run --cwd apps/api test src/test/qc/incoming/incoming.timeline-order.test.ts` fails first on AC46, then passes; `bun run --cwd apps/api test src/test/qc/incoming`; API typecheck (see N2) | T5 |
+| T8 | be-forecast | BE | service | `apps/api/src/modules/application/forecast/rm/internal/rm-open-po.shared.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`, `apps/api/src/test/forecast/rm/rm-open-po.monthly.test.ts` (new), `apps/api/src/test/forecast/rm/rm-open-po.item.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts` | `backend-database`, `backend-testing` | D07, D09, A04 | `bun run --cwd apps/api test src/test/forecast/rm/rm-open-po.monthly.test.ts` fails first on AC39 (dialog lines, monthly, gaps equal the `main` values of the same fixture) and AC40, then passes; N+1 check: one statement per page for monthly and gaps (statement count assertion); `bun run --cwd apps/api test src/test/forecast/rm`; API typecheck (see N3) | T5 |
+| T9 | be-forecast | BE | service | `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`, `apps/api/src/test/forecast/rm/rm-usage.fg-mode-history.test.ts` (new), `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts` | `backend-database`, `backend-testing` | D09, A04 | `bun run --cwd apps/api test src/test/forecast/rm/rm-usage.fg-mode-history.test.ts` fails first on AC41 (history 30, average 7.5) and AC47 (planned values equal before and after, Others item included), then passes; `bun run --cwd apps/api test src/test/forecast/rm src/test/forecast/discontinue src/test/prodev`; API typecheck (see N4) | T8 |
+| T10 | be-item | BE | service | `apps/api/src/modules/application/item/issuance/issuance.service.ts`, `apps/api/src/test/item/issuance/issuance.rm-all-items.test.ts` (new), `apps/api/src/test/item/issuance/issuance.service.test.ts`, `apps/api/src/test/item/issuance/issuance-mode.service.test.ts` | `backend-database`, `backend-testing` | D09, A04 | `bun run --cwd apps/api test src/test/item/issuance/issuance.rm-all-items.test.ts` fails first on AC43 (`FO-B` without rows shows, `FO-T` in Trash does not), then passes, with the search, channel filter, sort, and paging cases; `bun run --cwd apps/api test src/test/item/issuance src/test/lists`; API typecheck (see N5) | T5 |
+| T11 | be-item | BE | script | `apps/api/scripts/item-migration/stage-items.ts`, `apps/api/scripts/item-migration/stage-suppliers-recipes.ts`, `apps/api/src/test/scripts/item-migration/apply-timestamps.test.ts` (new) | `backend-database`, `backend-testing` | D14, D09 | `bun run --cwd apps/api test src/test/scripts/item-migration/apply-timestamps.test.ts` fails first on AC42 (item, paired merge keeps FG values, supplier row, recipe), then passes; `bun run --cwd apps/api test src/test/scripts/item-migration`; API typecheck (see N6) | T5 |
+| T12 | be-item | BE | script | `apps/api/scripts/item-gate/intended-relations.ts`, `apps/api/scripts/item-gate/intended.ts`, `apps/api/scripts/item-gate/gap-report.ts`, `apps/api/scripts/item-gate/intended-slices.json`, `apps/api/src/test/scripts/item-gate/intended-slices.test.ts`, `apps/api/src/test/scripts/item-gate/gap-report.test.ts` | `backend-testing` | – | `bun run --cwd apps/api test src/test/scripts/item-gate` fails first on AC44 (`PB10M-GP` not removed by ID1-Y3), AC45 (both rules counted and named), and the completeness test (new doc rows rm-items ID12, po-qc-items ID8 and ID9, outlet ID7, release ID8 and ID9 without entries), then passes; API typecheck (see N7) | T5 |
+| T13 | be | BE | self-review | `docs/reviews/2026-12-19-item-s12e-be-security.md` | `backend-security-review` | – | Affected tests of T6–T12 and `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` green; security evidence file committed; `git fetch origin main staging`, then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` PASS; ledger row `self-review BE`. No full gate here | T6, T7, T9, T10, T11, T12 |
+| T14 | docs | ARC | docs | `docs/modules/item/release/`, `docs/modules/purchase/po-qc-items/`, `docs/modules/forecast/rm-items/`, `docs/modules/item/issuance/`, `docs/modules/item/issuance-mode/api.md`, `docs/prd/README.md`, `docs/lessons/` | `module-documentation`, `lessons-learned` | – | Status of BR22–BR29 and every `planned` S12e item set to `implemented`; PRD row `qa`, `Next: QA`; lesson of the clone proxy incident written; links resolve; no Postman change (no endpoint change); committed before the CODE branch review | T13 |
+| T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael); comment on #1021, close #1019 and #1020 | T14 |
+| T16 | qa | QA | black box | `docs/qa/2026-12-19-item-s12e.md` → Black box; `docs/modules/item/release/parity-audit-mandalika.md` §9 | `backend-testing` | – | One BB case per AC36–AC47 (negative and boundary included); parity rerun on fresh clones of the same dump (side B on this branch, script rerun with the mapping file): the 7 GAPs closed, no new class without a record, gate 0 GAP in both modes (see N8); every row PASS | T15 |
+| T17 | qa | QA | white box | `docs/qa/2026-12-19-item-s12e.md` → White box, Security review; `docs/reviews/2026-12-19-item-s12e-code-branch-r<n>.md` | `backend-security-review`, `backend-code-review` | – | One WB row per BR22–BR29 with `path:line` and its test; security evidence PASS; CODE branch review by `codex:gpt-6-luna` (effort medium, read-only, parallel slices) `APPROVED` | T15 |
+| T18 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status; QA final review round `APPROVED` (`.agents/prompt-review.md` → Team mode) | T16, T17 |
+| T19 | qa | QA | hand-off | `docs/qa/2026-12-19-item-s12e.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (full `backend-verify` on the final commit, push, draft PR to `staging`, CI check), end stop to the user; close #1021 and milestone #89 after the merge | T18 |
+
+No contract lock: the change touches no Prisma schema, migration, `@erp/shared` schema, enum, or permission key.
+
+Notes (decisions a skill template cannot show):
+- N1 (T6): today `mapPurchaseOrderTimeline(po.changes)` (`purchase/po/po.service.ts:347`) parses every AMENDED side
+  with `PurchaseOrderAmendAuditSchema.strip()` (`purchase-order.mapper.shared.ts:544,594`). T6 passes a map of the PO's
+  own line slugs to `{ sku, unit_name }` snapshots, built from the detail rows already loaded (no extra query, D09).
+  The mapper parses an item entry as the new shape, else as the `main` shape `{item_slug, rm_name, unit_price,
+  ordered_qty?}` (strict), and maps it to the new shape. Any other entry still throws (AC38). The response schema stays.
+- N2 (T7): today `audit_events.orderBy` is `[{ created_at: "asc" }, { id: "asc" }]` (`qc/incoming/incoming.service.ts:231`)
+  and `id` is a random UUID. T7 sorts the loaded events in the mapper by `created_at`, then the arrival-flow rank of the
+  event type (INCOMING_CREATED first; other types keep their relative order), then `id`.
+- N3 (T8): port `fetchOpenPoMonthlyMap`, `fetchWorkOrderPoGapMap`, and the `getForecastRmOpenPo` query of `main`
+  (`main` `forecast/rm/internal/rm-forecast.read.shared.ts:73-198,775-870`) to `poi.item_id` and `wo.item_id`, with the
+  same window constants, status set, coverage CTEs (`OPEN_PO_COVERAGE`, `OPEN_PO_UNCOUNTED`), and order. Monthly and
+  gaps sum in the item unit through `itemUnitQuantitySql` (as `fetchItemOpenPoQuantityMap`, `rm-open-po.shared.ts:61-90`);
+  the dialog keeps the line unit and quantities as `main`. Replace the `[]` arguments of
+  `rm-forecast.read.shared.ts:173,176` and the stub of `:346-355`, also in the detail read.
+- N4 (T9): today the FG mode passes `engineUsage === null` as the mode flag and an all-zero history
+  (`rm-forecast.read.shared.ts:146-171`). T9 adds a display usage map from the BOM source (FG item issuance × item
+  recipe line, rm-items BR23 without the RM issuance) for `sales_history` and `recipe_safety_stock_avg`, and keeps the
+  mode flag and `engineUsage` unchanged, so `applyRmPlanning` (`rm-planning.read.shared.ts:123-128`) still sets every
+  planned value. Reuse the item BOM usage reader of the RM engine path; do not add a second formula.
+- N5 (T10): today the list joins `item_issuances` with INNER JOIN (`item/issuance/issuance.service.ts:133-141`). For
+  `type` RM, the id query keeps every live RM item and joins the issuance of the range with LEFT JOIN, as `main`
+  (`main` `inventory/issuance/rm/issuance.service.ts:164-199`), also with a channel filter. FG stays as it is.
+- N6 (T11): the stages insert with set-based SQL; T11 adds the source `created_at` and `updated_at` columns to the item,
+  supplier, and recipe inserts. A paired RM merges into its FG item, so the FG row gives the item timestamps.
+- N7 (T12): `need_from_issuance` (`intended-relations.ts:565-582`) gains the check that the component is the anchor of
+  an `anchor_members` row or has the `KA-` prefix. `applyIntended` (`intended.ts:238-255`) counts every matching rule
+  and records the rule ids per removed GAP; `gap-report.ts` adds the table "GAPs with several rules". New `no_gap`
+  entries in `intended-slices.json` cite Q49–Q52 for the new doc rows.
+- N8 (T16): the rerun uses a new pair of clones from `/tmp/item-parity-mandalika/dump/mandalika-2026-12-19.dump`,
+  the 17-row mapping file, external IO off on every process (L575), and the audit scripts under
+  `/tmp/item-parity-mandalika/audit/`. Production is not contacted again.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | BE (Mikael; this session) | `bugfix/item-legacy-parity` | `apps/api/src/modules/application/purchase/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/test/purchase/po/`, `apps/api/src/test/qc/incoming/`, `docs/reviews/2026-12-19-item-s12e-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| be-forecast | BE (Mikael; this session) | `bugfix/item-legacy-parity` | `apps/api/src/modules/application/forecast/rm/internal/`, `apps/api/src/test/forecast/rm/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| be-item | BE (Mikael; this session) | `bugfix/item-legacy-parity` | `apps/api/src/modules/application/item/issuance/`, `apps/api/src/test/item/issuance/`, `apps/api/scripts/item-migration/`, `apps/api/scripts/item-gate/`, `apps/api/src/test/scripts/item-migration/`, `apps/api/src/test/scripts/item-gate/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| docs | ARC (Mikael; this session) | `bugfix/item-legacy-parity`, after T13 | `docs/modules/`, `docs/prd/README.md`, `docs/lessons/`, the plan's ledger | `apps/`, `packages/` |
+| qa | QA (Mikael; this session, agent reviewer codex:gpt-6-luna) | `bugfix/item-legacy-parity`, after T15 | `docs/qa/2026-12-19-item-s12e.md`, `docs/modules/item/release/parity-audit-mandalika.md` §9, review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline` (Orca terminals for the Codex reviewers)
+- Orchestrator: `none`
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna` effort `medium` (user 2026-12-19)
+- Main executor: `claude:claude-opus-5-5` (this session; user 2026-12-19)
+- Parallel executors: `be-forecast = claude:claude-opus-5-5 (this session); be-item = claude:claude-opus-5-5 (this session); fe = none`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = none (no contract lock); be run shape = inline; fe run shape = n/a; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna` effort `medium`, `codex exec -s read-only`, parallel slices
+- Review cap: 5 per stage (Full)
+- Finish: `push + draft PR + CI check` (user 2026-12-19)
+- GitHub tracking: `yes`
+- Team mode: `team`
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=n/a; QA=Mikael` (user 2026-12-19; Kujangga also assigned on #1021)
+- QA report: `docs/qa/2026-12-19-item-s12e.md` (README QA scope: black box AC36–AC47 and the parity rerun on the `mandalika` clone, white box BR22–BR29)
+- Contract SHA: `n/a` (no contract lock)
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## GitHub
+
+- Milestone: #89 (`item-legacy-parity`)
+- Phase issues: SA #1018 (closed), ARC #1019, BE #1020, QA #1021
+- Issues: `PENDING` (track issues after the approval)
+- Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | T2 | claude:claude-opus-5-5 | `95163783e` | SA hand-off note (S12e) in `docs/modules/item/release/README.md` | 0 | every BR22–BR29 has an AC; BR22 negative AC37, AC38 and AB7; AC numbers computed; no screen element. Result: pass |
