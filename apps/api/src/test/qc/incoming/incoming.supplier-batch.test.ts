@@ -62,7 +62,11 @@ const closeLot = (lotId: string, batch: string | null) => prisma.qCLot.update({ 
 
 const batchesOf = async (seeded: Pick<Seeded, "lot_ids">) => {
     const rows = await prisma.qCLot.findMany({ where: { id: { in: seeded.lot_ids } }, select: { id: true, supplier_batch: true } });
-    return seeded.lot_ids.map((id) => rows.find((row) => row.id === id)!.supplier_batch);
+    return seeded.lot_ids.map((id) => {
+        const row = rows.find((candidate) => candidate.id === id);
+        if (row === undefined) throw new Error(`batchesOf: the lot ${id} does not exist`);
+        return row.supplier_batch;
+    });
 };
 /** History rows as [lot index, old value, new value, account], sorted by lot index. */
 const historyOf = async (seeded: Pick<Seeded, "lot_ids">) => {
@@ -258,8 +262,11 @@ describe("closed lots (BR44)", () => {
     test("AC56: a lot opens again after a corrected final decision", async () => {
         const seeded = await seedReleased();
         await finish(seeded, await finalRequestOf(seeded));
-        const final = (await decisionsOf(seeded.lot_ids[0]!)).at(-1)!;
-        for (const handover of await prisma.qCHandover.findMany({ where: { items: { some: { lot_id: seeded.lot_ids[0]! } } } })) {
+        const [lotId] = seeded.lot_ids;
+        if (lotId === undefined) throw new Error(`the Incoming ${seeded.slug} has no lot`);
+        const final = (await decisionsOf(lotId)).at(-1);
+        if (final === undefined) throw new Error(`the lot ${lotId} of the Incoming ${seeded.slug} has no decision`);
+        for (const handover of await prisma.qCHandover.findMany({ where: { items: { some: { lot_id: lotId } } } })) {
             await penyerahanService.reverse(handover.slug, { expected_version: handover.version, idempotency_key: crypto.randomUUID(), reason: "Salah" }, SYSTEM_ACTOR);
         }
         await correctDecisionOf(seeded, final.slug);
