@@ -12,6 +12,9 @@ vi.mock("@/features/qc/incoming/incoming-decision.service", () => ({
 import { ApiClientError } from "@/lib/api";
 import { onlineManager } from "@tanstack/react-query";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import {
+    qcDecisionPhotoRuleIssues, RequestQCIncomingDecisionSchema, type QCDecisionDefectInputDTO,
+} from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import * as incomingDecisionService from "@/features/qc/incoming/incoming-decision.service";
@@ -148,18 +151,41 @@ it.each([
     act(() => expect(result.current.acknowledge(rejected!.key)).toBe(true));
     expect(result.current.attempt).toBeNull();
 });
+const jpeg = (name: string) => ({ id: name, file: new File(["x"], name, { type: "image/jpeg" }) });
+const positions = (...files: number[]) => files.map((file_position) => ({ file_position }));
+const holdItems = (defects: QCDecisionDefectInputDTO[]): CheckCommand["decision_items"] => [{
+    lot_slug: "lot-1", expected_lot_version: 2, result: "HOLD", sampling_plan_key: "a".repeat(64),
+    total_reject_qty: defects.reduce((sum, defect) => sum + Number(defect.defect_qty), 0), defects,
+}];
+/** An older Hold whose second line has no photo: the request that the server refuses with QC_HOLD_PHOTO_REQUIRED (AB26). */
+const holdWithoutPhoto: CheckCommand = {
+    ...decision, photos: [jpeg("tutup.jpg")],
+    decision_items: holdItems([{ defect_qty: 2, reason: "Tutup bocor", photos: positions(1) }, { defect_qty: 1, reason: "Cetakan miring", photos: [] }]),
+};
+/** An older Hold with 6 new photos in two lines, each file named once: the request of QC_DEFECT_PHOTO_LIMIT (AB26). */
+const sixPhotos: CheckCommand = {
+    ...decision, photos: [1, 2, 3, 4, 5, 6].map((number) => jpeg(`foto-${number}.jpg`)),
+    decision_items: holdItems([{ defect_qty: 2, reason: "Tutup bocor", photos: positions(1, 2, 3) }, { defect_qty: 1, reason: "Cetakan miring", photos: positions(4, 5, 6) }]),
+};
 it.each([
-    ["QC_HOLD_PHOTO_REQUIRED", "Foto wajib untuk Hold"], ["QC_DEFECT_PHOTO_LIMIT", "Paling banyak 5 foto per keputusan"],
-] as const)("AB26 a resend refused with 422 %s is a sure refusal that unlocks the form; the resend kept the key and the body", async (code, message) => {
+    ["QC_HOLD_PHOTO_REQUIRED", "Foto wajib untuk Hold", holdWithoutPhoto], ["QC_DEFECT_PHOTO_LIMIT", "Paling banyak 5 foto per keputusan", sixPhotos],
+] as const)("AB26 a resend refused with 422 %s is a sure refusal that unlocks the form; the resend kept the key and the body", async (code, message, command) => {
+    // The request parses and names each file once, so the server reaches the photo rule, and that rule gives this code.
+    const { kind: _kind, lot_code: _lotCode, photos, ...payload } = command;
+    const parsed = RequestQCIncomingDecisionSchema.parse({ ...payload, idempotency_key: crypto.randomUUID() });
+    const item = parsed.decision_items[0]!;
+    expect(item.defects!.flatMap((defect) => defect.photos).map((photo) => ("file_position" in photo ? photo.file_position : 0)).sort((a, b) => a - b))
+        .toEqual(photos.map((_photo, index) => index + 1));
+    expect(qcDecisionPhotoRuleIssues(item).map((issue) => issue.code)).toEqual([code]);
     const { result } = mountDecide();
     const send = vi.mocked(incomingDecisionService.decide);
     const refusal = new ApiClientError(422, message, { code });
     send.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(refusal);
 
-    await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+    await act(() => expect(result.current.submit(command)).rejects.toThrow("Lost"));
     await act(() => expect(result.current.resend()).rejects.toBe(refusal));
 
-    expect(send.mock.calls).toEqual(Array(2).fill(sentFor(decision, send.mock.calls[0]![1].idempotency_key)));
+    expect(send.mock.calls).toEqual(Array(2).fill(sentFor(command, send.mock.calls[0]![1].idempotency_key)));
     const rejected = result.current.postReplayRejection;
     expect(rejected?.error).toBe(refusal);
     act(() => expect(result.current.acknowledge(rejected!.key)).toBe(true));

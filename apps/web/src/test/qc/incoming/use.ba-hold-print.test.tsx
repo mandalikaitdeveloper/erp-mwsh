@@ -2,12 +2,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook } from "@testing-library/react";
 import { Provider } from "jotai";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponseQCDecisionPhotoLinksDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 
 vi.mock("@/features/qc/incoming/incoming-decision.service", () => ({ decisionPhotoLinks: vi.fn() }));
 
 import { ApiClientError } from "@/lib/api";
+import { MakeQueryClient } from "@/lib/query";
 import { actAsGenerationAtom } from "@/features/auth/auth.store";
 import { decisionPhotoLinks } from "@/features/qc/incoming/incoming-decision.service";
 import { useBaHoldRender } from "@/features/qc/incoming/use.ba-hold-print";
@@ -17,10 +19,10 @@ import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot }
 
 type Wire = Record<string, unknown>;
 
-function mount() {
-  const { wrapper: Client, client } = setupQueryClient();
+/** The test client turns retries off; pass `MakeQueryClient()` for the retry rule of the app. */
+function mount(client: QueryClient = setupQueryClient().client) {
   const store = signInWith(["qc:incoming:read"]);
-  const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}><Client>{children}</Client></Provider>;
+  const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
   return { client, store, ...renderHook(() => useBaHoldRender(), { wrapper }) };
 }
 function source(defects: Wire[] = [wireDefect(1, 6, "Tutup bocor"), wireDefect(2, 3, "Cetakan miring")], hold: Wire = {}, decisions: Wire[] = []) {
@@ -54,16 +56,21 @@ describe("useBaHoldRender (FRM-QC-11 III Dokumentasi, final-decision BR52)", () 
     await vi.waitFor(() => expect(client.getQueryCache().getAll()).toEqual([]));
   });
 
-  it("AC73: a held rest asks the first decision, whose lines it prints", async () => {
-    vi.mocked(decisionPhotoLinks).mockResolvedValue(linksOf("photo-1"));
+  it("AC73: a held rest asks the first decision once and prints its two photos in order, not the photo of the Hold's SORTING line", async () => {
+    vi.mocked(decisionPhotoLinks).mockResolvedValue(linksOf("photo-b", "photo-a"));
     const { result } = mount();
-    const first = wireDecision("qcd-first", { result: "RELEASED", sample_defect_qty: 9, defects: [wireDefect(1, 9, "Tutup bocor")], sampling_plan: planFields });
-    const data = source([], { sample_defect_qty: null, sample_decision_slug: "qcd-first", held_qty: 400 }, [first]);
+    const first = wireDecision("qcd-first", { result: "RELEASED", sample_defect_qty: 9, sampling_plan: planFields, defects: [{ ...wireDefect(1, 9, "Tutup bocor"), photos: [
+      { slug: "photo-a", position: 1, original_name: "a.jpg" }, { slug: "photo-b", position: 2, original_name: "b.jpg" },
+    ] }] });
+    const sorting = { ...wireDefect(1, 4, "Sortir tutup", "SORTING"), photos: [{ slug: "photo-sort", position: 1, original_name: "sortir.jpg" }] };
+    const data = source([sorting], { sample_defect_qty: null, sample_decision_slug: "qcd-first", held_qty: 400 }, [first]);
 
     const html = await result.current(data);
 
     expect(calls()).toEqual([[data.incoming.slug, "qcd-first", "function"]]);
-    expect(html.match(/<img /g)).toHaveLength(1);
+    expect([...html.matchAll(/<img src="https:\/\/files\.example\.com\/([\w-]+)\.jpg/g)].map((match) => match[1])).toEqual(["photo-a", "photo-b"]);
+    expect(html).toContain('alt="Foto 2. Tutup bocor"');
+    expect(html).not.toContain("photo-sort");
   });
 
   it("AC64: an older Hold prints its old number; 6 older photos come in one call, in their order", async () => {
@@ -96,6 +103,17 @@ describe("useBaHoldRender (FRM-QC-11 III Dokumentasi, final-decision BR52)", () 
     arrange();
     const { result } = mount();
     await expect(result.current(source())).rejects.toThrow(message);
+  });
+
+  it("with the retry rule of the app, one failed read stops the print: no second read, and a later valid answer prints nothing", async () => {
+    vi.mocked(decisionPhotoLinks)
+      .mockRejectedValueOnce(new ApiClientError(502, "Tautan foto tidak aman."))
+      .mockResolvedValue(linksOf("photo-1", "photo-2"));
+    const { result } = mount(MakeQueryClient());
+
+    await expect(result.current(source())).rejects.toThrow("Tautan foto tidak aman.");
+
+    expect(calls()).toHaveLength(1);
   });
 
   it("stops the print when the session changes before the read", async () => {

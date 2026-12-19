@@ -17,7 +17,11 @@ export function useBaHoldRender() {
   return async (data: Omit<BaHoldPrint, "photoLinks">): Promise<string> => {
     const slugs = baHoldPhotoSlugs(data);
     if (slugs.length === 0) return renderBaHoldPrint(data);
-    const { photos } = await client.query(incomingQueries.decisionPhotos(data.incoming.slug, baHoldPhotoDecisionSlug(data), scope, () => authScopeFromStore(store)));
+    // One read per print: a failed read stops it, and a retry must not print after a refused link (L165: the rule stays here).
+    const { photos } = await client.query({
+      ...incomingQueries.decisionPhotos(data.incoming.slug, baHoldPhotoDecisionSlug(data), scope, () => authScopeFromStore(store)),
+      retry: false,
+    });
     const links = new Map(photos.map((photo) => [photo.slug, photo.url]));
     if (links.size !== photos.length || slugs.some((slug) => !links.has(slug))) {
       throw new ApiClientError(502, "Foto BA tidak lengkap. Muat ulang halaman, lalu cetak lagi.");

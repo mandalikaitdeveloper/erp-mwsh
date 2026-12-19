@@ -235,6 +235,7 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
   const choose = (position: number, files: File[]) => fireEvent.change(screen.getByLabelText(`File foto issue ${position}`), { target: { files } });
   const addButtons = () => screen.getAllByRole<HTMLButtonElement>("button", { name: /^Tambah Foto issue/ });
   const photoCount = () => screen.queryAllByRole("button", { name: /^Lihat Foto/ }).length;
+  const photoNames = () => screen.queryAllByRole("button", { name: /^Lihat Foto/ }).map((button) => button.textContent);
   const images = (count: number, prefix = "f") => Array.from({ length: count }, (_value, index) => image(`${prefix}${index + 1}.jpg`));
 
   it("AC65: a Hold with a line without a photo shows Foto wajib untuk Hold at that line and sends nothing; a photo frees it", async () => {
@@ -323,7 +324,43 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
     await act(async () => pending.resolve(image("n1.jpg")));
 
     await waitFor(() => expect(screen.queryByText("Menyiapkan foto…")).toBeNull());
-    expect(photoCount()).toBe(5);
+    // The removed photo stays out, the copy and the next file fill the places, and the third file is past the cap.
+    expect(photoNames()).toEqual(["f2.jpg", "f3.jpg", "f4.jpg", "n1.jpg", "n2.jpg"]);
+  });
+
+  it("AC65 with 5 + 0 photos: Simpan puts the focus on the message of line 2, whose Tambah Foto is off", async () => {
+    openDecision(pcs());
+    typeTotal("10");
+    await fillDefect(1, "6", "Tutup bocor");
+    choose(1, images(5));
+    await waitFor(() => expect(photoCount()).toBe(5));
+    await fillDefect(2, "4", "Cetakan miring");
+    pick("Hold");
+    click(SAVE);
+
+    const message = await line(2).findByText("Foto wajib untuk Hold");
+    expect(line(2).getByRole("button", { name: "Tambah Foto issue 2" })).toHaveProperty("disabled", true);
+    await waitFor(() => expect(document.activeElement?.contains(message)).toBe(true));
+    expect(decideMock).not.toHaveBeenCalled();
+  });
+
+  it("AC65 after an unreadable file: Simpan shows Foto wajib untuk Hold first and keeps the file problem", async () => {
+    const unreadable = "Foto tidak bisa dibaca. Gunakan JPEG, PNG, atau WebP.";
+    openDecision(pcs());
+    typeTotal("10");
+    await fillDefect(1, "10", "Tutup bocor");
+    copyMock.mockRejectedValueOnce(new Error("unreadable"));
+    choose(1, [image("rusak.heic")]);
+    await line(1).findByText(unreadable);
+    pick("Hold");
+    click(SAVE);
+
+    const required = await line(1).findByText("Foto wajib untuk Hold");
+    const problem = line(1).getByText(unreadable);
+    expect(required.compareDocumentPosition(problem) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const described = line(1).getByRole("button", { name: "Tambah Foto issue 1" }).getAttribute("aria-describedby") ?? "";
+    expect(described.split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ")).toMatch(/Foto wajib untuk Hold.*Foto tidak bisa dibaca/);
+    expect(decideMock).not.toHaveBeenCalled();
   });
 
   it("AC71: a corrected check with 6 earlier photos shows the cap as an error and sends nothing until a photo goes", async () => {

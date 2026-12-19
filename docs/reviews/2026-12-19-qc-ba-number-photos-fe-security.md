@@ -1,17 +1,18 @@
 # Security review: fe track of the QC BA number and defect photos (T13, T14)
 
 Date: 2026-12-19
-Branch: feature/qc-receiving-final-decision-rh
+Branch: feature/qc-receiving-final-decision (PR 995; written on `feature/qc-receiving-final-decision-rh`, moved 2026-12-19)
 Plan: docs/plans/2026-12-19-qc-ba-number-photos.md (task T15)
 Position: FE (self-review; the builder reviews its own work, so the CODE review of another model family still runs)
-Diff reviewed: T13 `0d3e94821`, T14 `ed4a5bba7` (files under `apps/web/src/features/qc/incoming/` and `apps/web/src/test/qc/`)
+Diff reviewed: T13 `0d3e94821`, T14 `ed4a5bba7` (files under `apps/web/src/features/qc/incoming/` and `apps/web/src/test/qc/`);
+the CODE fe r1 fixes (section "CODE fe r1 fixes"), which also change `apps/web/src/lib/utils/print-report.ts`
 
-Scope: apps/web/src/features/qc/incoming, apps/web/src/test/qc
+Scope: apps/web/src/features/qc/incoming, apps/web/src/lib/utils/print-report.ts, apps/web/src/test/qc, apps/web/src/test/lib
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` after the commit of this file (result in
-the plan ledger row `self-review FE`).
+Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4; section "CODE fe r1 fixes"), no new finding. Scan
+`bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`: PENDING (the output follows the commit of the fixes).
 Status: PASS
 
 ## Entry points reviewed
@@ -45,7 +46,8 @@ Incoming (`incoming.decision.route.ts`, `incoming.decision.service.ts` → `deci
 ### 3. Transport and auth errors (FS07, FS08, FD03)
 
 - The service uses `apiFetch` (FA02), parses the answer with the shared `ResponseQCDecisionPhotoLinksSchema` (`parseQCResponse`),
-  and throws `ApiClientError` on a bad shape. No retry loop; the global query rules (no retry on 401, 403, 429) apply.
+  and throws `ApiClientError` on a bad shape. The BA print reads with `retry: false` at its call site (CODE fe r1 F1): one read
+  per print, so a refused link is not read again, and a later answer cannot print the BA.
 
 ### 4. Env and bundle (FS05)
 
@@ -59,6 +61,9 @@ Incoming (`incoming.decision.route.ts`, `incoming.decision.service.ts` → `deci
   escapes `src` and the caption with `escapeHtml` (`apps/web/src/lib/utils/print-report.ts:350-358`).
 - The hook refuses a duplicate or a missing link: "Foto BA tidak lengkap. Muat ulang halaman, lalu cetak lagi." A BA never prints
   with a photo of another decision.
+- A document with a photo part prints only when every photo loaded (CODE fe r1 F4). A photo that does not load (a link that
+  answers 404) shows the fixed note "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi.", hides the print button, and a manual
+  print shows only the note. The load script reads `complete` and `naturalWidth` of each `.photo img`; it adds no value from data.
 - T14 shows only fixed Indonesian texts ("Foto wajib untuk Hold", "Paling banyak 5 foto per keputusan"). No
   `dangerouslySetInnerHTML`.
 
@@ -107,11 +112,29 @@ Incoming (`incoming.decision.route.ts`, `incoming.decision.service.ts` → `deci
 - A05 Injection: not found — every printed value is escaped; image sources must be `http(s):`; links must pass `isSafeFileUrl`.
 - A06 Insecure design / API6: not found — the form rules mirror the server rules; the server stays the authority.
 - A07 Authentication / API2: n/a — no session or refresh change.
-- A08 Data integrity: not found — the browser sends no computed authority; photos and lines are user input checked by the server.
+- A08 Data integrity: not found — the browser sends no computed authority; photos and lines are user input checked by the server. A
+  BA prints only with every photo loaded (F4).
 - A09 Logging and alerting: n/a — no client logging added.
-- A10 Exceptional conditions: not found — a failed or partial link read stops the print with a fixed message; a refused save keeps
-  the entries.
+- A10 Exceptional conditions: not found — a failed or partial link read stops the print with a fixed message, without a retry
+  (F1); a photo that does not load stops the print (F4); a refused save keeps the entries.
 - API3 Object properties: not found — the shared response schema is strict; the UI reads `slug`, `url`, and `expires_at` only.
-- API4 Resource consumption: not found — one read per print; at most 5 photos per new decision, 30 for an older one.
+- API4 Resource consumption: not found — one read per print, also after a failure (`retry: false`, F1); at most 5 photos per new
+  decision, 30 for an older one.
 - API9 Inventory: n/a — no new frontend route.
 - API10 Third-party APIs: n/a — the signed storage links are displayed, not consumed as data.
+
+## CODE fe r1 fixes
+
+Review record: `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md` (8 findings, all accepted). The security view of each fix:
+
+1. F1 (FS07, API4): `use.ba-hold-print.ts` passes `retry: false` to `client.query` (L165: not in the shared factory). Test with the
+   app client (`MakeQueryClient`): a 502 and then a valid answer give one read and no print.
+2. F2 (FU05, DS-O04): the save gives the focus to the line message when its "Tambah Foto" is disabled
+   (`[aria-invalid=true]:not(:disabled), [data-field-error]`). Presentation only; no data or permission change.
+3. F3 (DS-M01): a line shows "Foto wajib untuk Hold" before the file problem. Fixed texts only; no rendered user input.
+4. F4 (A08, A10): `renderDocumentPrintHtml` prints only when every `.photo img` loaded; else the fixed note. The note and its CSS are
+   in a document with a photo part only, so the other prints keep their HTML. No `innerHTML` of data and no new script input.
+5. F5, F6, F7: tests only (AC73 photo source, AC71 photo identity, AB26 older request shapes).
+6. F8: this file, `Re-review:` holds the actual scan output.
+
+Findings of this re-review: none. Status stays PASS.

@@ -86,10 +86,12 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const unbalanced = context !== null && defectSum(values, context)?.matches === false;
   const save = () => { if (!baUncertain && !unbalanced && (warning || !waiting)) void decision.save(); };
 
-  // DS-O04: the first field with an error gets the focus, else the message of the form.
+  // DS-O04: the first field with an error gets the focus, else the message of the form. A disabled control takes no focus, so
+  // the line message that names it (data-field-error) takes its place, in document order.
   useEffect(() => {
     if (decision.refusals === 0) return;
-    (entries.current?.querySelector<HTMLElement>("[aria-invalid=true]") ?? entries.current?.querySelector<HTMLElement>("[data-form-error]"))?.focus();
+    (entries.current?.querySelector<HTMLElement>("[aria-invalid=true]:not(:disabled), [data-field-error]")
+      ?? entries.current?.querySelector<HTMLElement>("[data-form-error]"))?.focus();
   }, [decision.refusals]);
 
   const rootError = form.formState.errors.root?.message;

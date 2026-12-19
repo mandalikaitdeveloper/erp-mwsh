@@ -106,7 +106,9 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
     }
   }
 
-  const message = problem ?? form.getFieldState(photosPath, form.formState).error?.message;
+  const blocked = preparing || atCap;
+  // The rule of the save first, then the file problem: a file problem never hides "Foto wajib untuk Hold" (DS-M01).
+  const messages = [form.getFieldState(photosPath, form.formState).error?.message, problem].filter((text): text is string => Boolean(text));
   const messageId = `${path}-photos-error`;
   return (
     <div role="group" aria-label={`Issue ${index + 1}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
@@ -126,8 +128,8 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
             setPhotos(photos.filter((_, position) => position !== at));
             addPhoto.current?.focus();
           }} />
-        <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={preparing || atCap}
-          aria-invalid={Boolean(message) || undefined} aria-describedby={message ? messageId : undefined}
+        <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={blocked}
+          aria-invalid={messages.length > 0 || undefined} aria-describedby={messages.length > 0 ? messageId : undefined}
           aria-label={`Tambah Foto issue ${index + 1}`} onClick={() => input.current?.click()}>
           <Camera className="size-3.5" aria-hidden /> Tambah Foto
         </Button>
@@ -139,7 +141,12 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
           }} />
         {preparing && <p role="status" className="text-xs text-muted-foreground">Menyiapkan foto…</p>}
       </div>
-      {message && <p id={messageId} role="alert" className="text-xs text-destructive">{message}</p>}
+      {/* A disabled Tambah Foto takes no focus, so the save points to these messages instead (DS-O04, data-field-error). */}
+      {messages.length > 0 && (
+        <div id={messageId} tabIndex={-1} data-field-error={blocked || undefined} className="flex flex-col gap-0.5">
+          {messages.map((text) => <p key={text} role="alert" className="text-xs text-destructive">{text}</p>)}
+        </div>
+      )}
     </div>
   );
 }
