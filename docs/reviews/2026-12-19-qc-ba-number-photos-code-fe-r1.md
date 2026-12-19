@@ -106,14 +106,27 @@ Coverage:
 Limitations: **[Certain]** Ulasan dilakukan secara statis dan baca-saja. Saya tidak menjalankan tes, gate, browser, atau pencetakan fisik sesuai instruksi. Hasil eksekusi berasal dari bukti penulis. `team:whoami` tidak dapat mengakses `origin/main`. Dokumentasi lokal berubah selama ulasan, sehingga saya mempertahankan acuan persyaratan pada commit yang diminta. Tidak ada berkas yang saya ubah, buat, atau hapus.
 ## Dispositions (builder)
 
-Open. The builder session handed off before the fixes (see the plan ledger row `CODE fe r1`). Planned dispositions, to fix test-first:
+All 8 findings accepted and fixed test-first in `95604af64` (2026-12-19, on `feature/qc-receiving-final-decision`). Each line below
+was the planned fix; the result follows it.
 
 - F1 (medium): accept. Pass `retry: false` at the call site in `use.ba-hold-print.ts` (`client.query({ ...incomingQueries.decisionPhotos(...), retry: false })`), not in the shared factory (L165). Test with `MakeQueryClient()` from `@/lib/query`: one failed read, one service call, no print.
+  Fixed: RED (a 502 and then a valid answer printed after the retry); GREEN with one call and a refusal.
 - F2 (medium): accept. In `incoming-decision-dialog.tsx` the focus query skips a disabled control and keeps document order: `"[aria-invalid=true]:not(:disabled), [data-field-error]"`, then `[data-form-error]`. In `decision-defect-lines.tsx` the line message gets `tabIndex={-1}` and `data-field-error` while its "Tambah Foto" is disabled. Test: Hold with photos 5 + 0, Simpan, focus on the message of line 2.
+  Fixed as planned; the messages of a line sit in one focus target (`tabIndex={-1}`). RED: the focus stayed off the message.
 - F3 (low): accept. Show the required message of the form together with the file problem (field error first). Test: unreadable file, Hold, Simpan.
+  Fixed: both messages show, the required one first, and "Tambah Foto" names both in `aria-describedby`. RED: the required
+  message was hidden.
 - F4 (medium): accept. In `renderDocumentPrintHtml` the load script prints only when every `.photo img` has `naturalWidth > 0`; else it adds `photo-missing` to the body, shows a hidden note ("Foto tidak termuat. Tutup halaman ini, lalu cetak lagi."), hides the print button, and prints only the note. Test in `src/test/lib/print-report.test.ts` with `new JSDOM(html, { runScripts: "dangerously", beforeParse })` (jsdom is a web dev dependency): a stubbed `naturalWidth` of 0 → no `print()`; of 100 → one `print()`.
+  Fixed with one change to the plan: no `JSDOM` import (the web app has no `@types/jsdom`, and a new dependency is out of scope).
+  The new `src/test/lib/print-report-photo-load.test.ts` runs the printed script in a frame of the Vitest jsdom environment
+  (`runScripts: "dangerously"`). The note and its CSS are in a document with a photo part only. RED: `print()` ran with a photo of
+  width 0.
 - F5, F6, F7 (low): accept. Strengthen the tests as the reply says.
+  Fixed. Break-runs: F5 fails when the BA prints the Hold's SORTING photo; F6 fails with the reviewer's mutant (a stale copy of the
+  photos brings `f1.jpg` back at 5 photos). F7: each fixture parses with `RequestQCIncomingDecisionSchema`, names each file once,
+  and gives its code through `qcDecisionPhotoRuleIssues`.
 - F8 (low): accept. Write the actual scan result on the `Re-review:` line of `docs/reviews/2026-12-19-qc-ba-number-photos-fe-security.md`, and add a section for the r1 fixes.
+  Fixed: section "CODE fe r1 fixes" and the scan output on `Re-review:`.
 
 ## Prompt (round 1)
 

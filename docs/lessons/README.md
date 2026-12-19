@@ -518,3 +518,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L578 | 2026-12-19 | backend | Run a new request refusal after the replay lookup, so a resend of an older saved request still replays. | request, rule, replay, idempotency, S11, FS12, schema | active |
 | L579 | 2026-12-19 | backend | Build an older saved request from a moved audit event, never from a spy on the new rule. | replay, idempotency, spyOn, T04, AB26, audit, fixture, older-request | active |
 | L580 | 2026-12-19 | backend | Call seedSampledLot once per test; take a second lot with lots: n, or a second Incoming with seedPlanIncoming. | fixture, seedSampledLot, sampling-standard, publishNamedVersion, qc, 23505 | active |
+| L581 | 2026-12-19 | frontend | Run a printed page script in a jsdom frame on its own load; a manual load dispatch runs it twice. | jsdom, iframe, load, print, script, runScripts, vitest, dispatchEvent, print-report | active |

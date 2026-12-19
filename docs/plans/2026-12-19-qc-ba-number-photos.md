@@ -183,22 +183,26 @@ this branch; push again only on the user's go-ahead.
 Branch: on 2026-12-19 the user chose one PR. `feature/qc-receiving-final-decision` (PR 995) was fast-forwarded from `6e0dad8d6`
 to `d033fa95d`, the tip of `feature/qc-receiving-final-decision-rh`. Continue on the PR 995 branch. Do not commit to `-rh`.
 
-State: be track closed (CODE be r5 APPROVED, T12 hand-off BE). fe track: security PASS; CODE fe r1 REVISE with 8 accepted findings.
-The Postman item of the photo links endpoint is committed (`postman:validate` passed); the rest of T17 is not.
+State: be track closed (CODE be r5 APPROVED, T12 hand-off BE). fe track: security PASS; the 8 findings of CODE fe r1 are fixed in
+`95604af64` (ledger row `CODE fe r1 fixes`); CODE fe r2 is next. The Postman item of the photo links endpoint is committed
+(`postman:validate` passed); the rest of T17 is not.
 
 Next, in order:
 
-1. Fix CODE fe r1 test-first. The finding list and the planned fix per finding:
+1. Done (`95604af64`). Fix CODE fe r1 test-first. The finding list and the planned fix per finding:
    `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md` → Dispositions. Checks: `bun run --cwd apps/web test:logic src/test/qc`,
    `test:ui src/test/qc`, `test src/test/lib/print-report.test.ts`, `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check`,
    `bun .agents/skills/frontend-verify/scripts/verify-greps.ts`. Update the FE security file (F8), commit, add a ledger row.
 2. CODE fe r2 on the apps/web delta since `0664f7c9b`. Reuse the prompt in the fe r1 record (→ Prompt), set round 2 and the delta.
-   Loop until APPROVED, then the ledger row T16 `hand-off FE`.
+   Loop until APPROVED, then the ledger row T16 `hand-off FE`. In an Orca session, start the reviewer as an Orca worker in a
+   separate detached review worktree (L274), not with a plain `codex exec`.
 3. T17 (ARC): in `docs/modules/qc/final-decision/*.md` and `docs/modules/qc/lot-inspection/api.md`, replace each
    `planned (docs/plans/2026-12-19-qc-ba-number-photos.md)`, `(planned, docs/plans/...)`, `planned ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md))`,
    and the two `ui.md` permission rows `..., planned |` with `implemented`. Set the PRD row (`docs/prd/README.md`, the
    "QC final decision (S4)" row) from `contract-locked` / `BE, FE` to `qa` / `QA`. Write the deploy decision in the README SOP row
-   "Deploy of the change" (user: "Terima risikonya", no drain step). Verification of T17, then T18.
+   "Deploy of the change" (user: "Terima risikonya", no drain step). In `ui.md` → Prints, row "BA (quality Hold)", add the F4
+   behavior of CODE fe r1: a photo that does not load stops the print, and the print tab shows "Foto tidak termuat. Tutup halaman
+   ini, lalu cetak lagi." without the print button. Verification of T17, then T18.
 4. Whole-branch CODE review after `bun scripts/check-parity.ts --strict`, on `git diff 7acedfa97..HEAD`.
 5. QA T19–T22: `docs/qa/2026-12-19-qc-ba-number-photos.md`, the full gate (`AGENTS.md` → Definition of done, both sides),
    `branch-finish`. Report to the user in Indonesian.
@@ -234,3 +238,4 @@ Stage explicit paths only. Deferred: CODE be r1 F7 (README SOP follow-up row).
 | CODE fe r1 | `frontend-code-review` (codex `gpt-6.3-astra` high) | – | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md`: REVISE, F1 F2 F4 medium, F3 F5 F6 F7 F8 low; all accepted, fixes open (session handoff 2026-12-19) | Branch pushed on `1de6ac25f` at the user's request. No lesson yet |
 | handoff | none (hand-off) | – | Session handoff to another device: plan → Handoff 2026-12-19 | – |
 | branch move | none | – | User 2026-12-19 ("gabungin ke pr 995"): PR 995 branch fast-forwarded from `6e0dad8d6` to `d033fa95d`; plan Branch and Ownership name it; PR 995 body updated | `git merge-base --is-ancestor`: fast-forward OK; push `6e0dad8d6..d033fa95d` |
+| CODE fe r1 fixes | `frontend-api-client`, `frontend-forms`, `frontend-ui`, `frontend-testing`, `print-report`, `frontend-security-review` | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md` → Dispositions | `95604af64`: F1 `retry: false` at the BA photo read; F2 the save focus goes to the line message of a disabled Tambah Foto; F3 "Foto wajib untuk Hold" before the file problem; F4 a document with photos prints only when every photo loaded (note "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi."); F5–F7 stronger tests; F8 FE security file (section "CODE fe r1 fixes") | RED: F1 printed after a retry, F2 focus off the message, F3 required message hidden, F4 `print()` with a photo of width 0; GREEN. Break-runs: F5 (SORTING photo printed) and F6 (stale copy brings `f1.jpg` back) fail as expected. `check` exit 0 (0 error, 3 warn in files this change did not touch); `test:logic src/test/qc src/test/lib src/test/warehouse` 1195 pass; `test:ui src/test/qc src/test/warehouse` 1331 pass (`--maxWorkers=2`, load 4.7); verify-greps no hit; `check:security` PASS (629 changed files, 2 security scope(s)). Lesson L581 (execution: the print script test harness) |
