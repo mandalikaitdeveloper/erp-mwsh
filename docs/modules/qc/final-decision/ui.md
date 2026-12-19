@@ -135,7 +135,7 @@ Jumlah box dibuka: 8 box (√40 + 1 = 8 box, dibulatkan ke atas) @card
 Good: 7 box | Total good lot 998 Pcs | Jumlah Box | Isi per Box 25 Pcs | Box isi lebih @card
 Issue: 1 box | 2 Pcs | Jumlah Box | Issue per Box | Tambah Issue @card
 Good 998 · Issue 2
-Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
+Ulangi Pengecekan | Hold | Release @success | Tutup @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -145,7 +145,7 @@ Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 | Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
 | Good | Jumlah box of the opened boxes, Total good lot, and how that total is made. Jumlah Box is a field: it shows the opened boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2, AC40 |
 | Issue | Jumlah box, Jumlah isi. Rows: Jumlah Box, Issue per Box. An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
-| Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Issue, and with every difference. "Ulangi Pengecekan" names what is left, and it is off at 0 | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
+| Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Issue, and with every difference. "Ulangi Pengecekan" shows no count, and it is off when no recheck is left | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
 | Simpan | a count without a difference | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |
 
 ### Cek Kualitas dialog
@@ -154,9 +154,9 @@ Ulangi Pengecekan (sisa 3) | Hold | Release @success | Tutup @muted
 Cek Kualitas @primary | Cek ke-1 @muted
 Rumus pengecekan: Jumlah lot 1.000 | Diperiksa 80 Pcs dari 8 box, 10 per box | Diterima 0–7 | Ditahan 8 atau lebih | Standar, Ubah Standar @card
 Hasil pemeriksaan: Diperiksa 80 − Total Issue 3 = Good 77 @card
-Jumlah | Keterangan | Foto (opsional) | Tambah Keterangan
+Jumlah | Keterangan | Tambah Foto | Tambah Keterangan
 Jumlah baris 3 dari 3 @card
-(x) Cek ulang (sisa 3) | ( ) Release | ( ) Hold
+(x) Cek ulang | ( ) Release | ( ) Hold
 Simpan @success | Tutup @muted
 ```
 

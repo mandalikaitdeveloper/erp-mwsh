@@ -22,14 +22,15 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
   `incoming-decision-defects.test.tsx`: the button "Tambah Foto issue 1" has the text "Tambah Foto". It fails first.
   The "Cek ulang (sisa N)" names in the two dialog tests become "Cek ulang"; they fail first.
 - T2: `docs/modules/qc/final-decision/ui.md` wireframes: line 157 "Foto (opsional)" becomes "Tambah Foto",
-  line 159 "Cek ulang (sisa 3)" becomes "Cek ulang", line 138 drops "(sisa 3)". These sections are not "change 2026-12-19" sections.
+  line 159 "Cek ulang (sisa 3)" becomes "Cek ulang", line 138 drops "(sisa 3)". The Elements row at line 148 said
+  "names what is left"; it now says that the button shows no count. These sections are not "change 2026-12-19" sections.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | ui | `apps/web/src/features/qc/incoming/components/decision-defect-lines.tsx`, `apps/web/src/features/qc/incoming/components/lot-outcome-field.tsx`, `apps/web/src/test/qc/incoming/incoming-decision-defects.test.tsx`, `apps/web/src/test/qc/incoming/incoming-count-dialog.test.tsx` | `frontend-ui`, `frontend-testing` | `bunx vitest run --config vitest.ui.config.ts --maxWorkers=2 src/test/qc/incoming/incoming-decision-defects.test.tsx src/test/qc/incoming/incoming-count-dialog.test.tsx` (the changed cases fail first), then the same for `src/test/qc/incoming/`; `typecheck` deferred by the user | – |
-| T2 | docs | ARC | docs | `docs/modules/qc/final-decision/ui.md` (lines 138, 157, 159 only), this plan | `module-documentation` | `grep -rn -e "Foto (opsional)" -e "(sisa " docs/modules/qc apps/web/src` finds nothing; hand-off to the user for the check on local | T1 |
+| T2 | docs | ARC | docs | `docs/modules/qc/final-decision/ui.md` (lines 138, 148, 157, 159 only), this plan | `module-documentation` | `grep -rn -e "Foto (opsional)" -e "(sisa " docs/modules/qc apps/web/src` finds nothing; hand-off to the user for the check on local | T1 |
 
 ## Execution Context
 
@@ -50,7 +51,9 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 |---|---|---|---|---|---|---|
 | build | T1 | claude:opus-5.5 | daca00714 → this commit | `bunx vitest run --config vitest.ui.config.ts --maxWorkers=2 src/test/qc/incoming/incoming-decision-defects.test.tsx` | RED 1 fail (Tambah Foto), then GREEN 0 | 20 tests pass |
 | build | T1 | claude:opus-5.5 | daca00714 → this commit | same, with `src/test/qc/incoming/incoming-count-dialog.test.tsx` | RED 4 fail (Cek ulang names) | the label still had "(sisa N)" |
-| build | T1 | claude:opus-5.5 | daca00714 → this commit | `bunx vitest run --config vitest.ui.config.ts --maxWorkers=2 src/test/qc/incoming/` | GREEN 0 | 26 files, 545 tests pass (load 9.3). An earlier run of the photo change alone had 1 failure, detail not captured; two reruns passed (L513) |
+| build | T1 | claude:opus-5.5 | daca00714 → 52a2073c0 | `bunx vitest run --config vitest.ui.config.ts --maxWorkers=2 src/test/qc/incoming/` | GREEN 0 | 26 files, 545 tests pass (load 9.3). An earlier run of the photo change alone had 1 failure, detail not captured; two reruns passed (L513) |
+| docs | T2 | claude:opus-5.5 | 52a2073c0 → this commit | `grep -rn -e "Foto (opsional)" -e "(sisa " docs/modules/qc apps/web/src` | 1 (no hit) | `ui.md` 4 lines changed |
+| hand-off | T2 | claude:opus-5.5 | this commit | – | – | to the user (FE, ARC holder Kujangga) for the check on local; not pushed |
 
 ## Record
 
