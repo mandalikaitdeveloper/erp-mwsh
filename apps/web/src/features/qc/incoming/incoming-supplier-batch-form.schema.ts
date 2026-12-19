@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { FieldPath } from "react-hook-form";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import {
-  QCSupplierBatchLotInputSchema, QCSupplierBatchSchema, type RequestQCIncomingSupplierBatchDTO, type ResponseQCIncomingDTO,
+  QCSupplierBatchLotInputSchema, QCSupplierBatchSchema, RequestQCIncomingSupplierBatchSchema, type RequestQCIncomingSupplierBatchDTO, type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { syncRows } from "../qc-form";
 
@@ -23,7 +23,8 @@ const SupplierBatchFormRowSchema = QCSupplierBatchLotInputSchema.extend({ suppli
   if (message) ctx.addIssue({ code: "custom", path: ["supplier_batch"], message });
 });
 
-export const SupplierBatchFormSchema = z.object({ lots: z.array(SupplierBatchFormRowSchema) });
+// The key comes with the send (FS10); an unchanged row stays in the form, so the form may hold no change at all.
+export const SupplierBatchFormSchema = RequestQCIncomingSupplierBatchSchema.omit({ idempotency_key: true }).extend({ lots: z.array(SupplierBatchFormRowSchema) });
 export type SupplierBatchFormValues = z.input<typeof SupplierBatchFormSchema>;
 type Row = SupplierBatchFormValues["lots"][number];
 
