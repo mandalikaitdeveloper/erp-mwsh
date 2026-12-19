@@ -6,6 +6,7 @@ import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { parseStoredIncoming } from "../../../modules/application/qc/incoming/internal/incoming-stored-result.shared.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupPlanIncoming, countedLot, pcsItem, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
@@ -39,7 +40,6 @@ const toValues = (lot: { batch_changes?: Array<{ to: string }> | undefined }) =>
 describe("the history of the batch in the detail (BR45)", () => {
     test("AC55: the detail gives - → B-2411 and B-2411 → B-2412 with the account and the time of each change", async () => {
         const seeded = await seedOpen(1);
-        const started = new Date();
         await changeBatch(seeded, null, "B-2411");
         await changeBatch(seeded, "B-2411", "B-2412", RECEIVER);
 
@@ -50,8 +50,11 @@ describe("the history of the batch in the detail (BR45)", () => {
             [null, "B-2411", SYSTEM_ACTOR.email],
             ["B-2411", "B-2412", "gudang@test.local"],
         ]);
-        expect(lot!.batch_changes!.map((change) => change.slug).sort()).toEqual(stored.map((row) => row.slug).sort());
-        expect(lot!.batch_changes!.every((change) => change.changed_at instanceof Date && change.changed_at.getTime() >= started.getTime() - 1_000)).toBe(true);
+        // Each shown change is its stored row: the same slug and the same time (BE1-14).
+        const bySlug = (rows: ReadonlyArray<{ slug: string; changed_at: Date }>) =>
+            rows.map((row) => [row.slug, row.changed_at.toISOString()]).sort(([a], [b]) => String(a).localeCompare(String(b)));
+        expect(lot!.batch_changes!.every((change) => change.changed_at instanceof Date)).toBe(true);
+        expect(bySlug(lot!.batch_changes!)).toEqual(bySlug(stored));
         expect(lot!.supplier_batch).toBe("B-2412");
     });
 
@@ -161,5 +164,31 @@ describe("query count (D09, N10)", () => {
         } finally {
             query.mockRestore();
         }
+    });
+});
+
+describe("one snapshot (BR45, D03, BE1-11)", () => {
+    test("a batch change that commits while the detail reads shows wholly or not at all: the batch and its history agree", async () => {
+        const seeded = await seedOpen(1);
+        await changeBatch(seeded, null, "B-2411");
+        // A second connection writes what a change writes, the batch and its history row, and holds the history table. The
+        // detail reads the lot first, then waits at the history read until the change commits.
+        const change = await holdLock(async (tx) => {
+            await tx.$executeRaw`LOCK TABLE qc_lot_batch_changes IN ACCESS EXCLUSIVE MODE`;
+            await tx.qCLot.update({ where: { id: seeded.lot_ids[0]! }, data: { supplier_batch: "B-2412" } });
+            await tx.qCLotBatchChange.create({
+                data: { slug: `qcbc-read-snapshot-${crypto.randomUUID()}`, lot_id: seeded.lot_ids[0]!, old_value: "B-2411", new_value: "B-2412", changed_by: "gudang@test.local", changed_by_id: "gudang" },
+            });
+        });
+        const reading = lotsOf(seeded);
+        await waitForLockWaiters(1);
+        await change.release();
+
+        const [lot] = await reading;
+
+        const shown = [lot!.supplier_batch, lot!.batch_changes!.map((row) => [row.from, row.to])];
+        const before = ["B-2411", [[null, "B-2411"]]];
+        const after = ["B-2412", [[null, "B-2411"], ["B-2411", "B-2412"]]];
+        expect([before, after]).toContainEqual(shown);
     });
 });
