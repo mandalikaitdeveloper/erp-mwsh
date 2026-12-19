@@ -126,8 +126,9 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
               {onHold && <DecisionHoldPanel context={context} row={row} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
                 onPrint={(hold) => void print(() => renderBaHold({ incoming, item: row.item, lot: row.lot, hold }))}
                 notice={decision.batchMissing && !closedHold && !uncertain && (
-                  // The read of a refusal: the page keeps the dialog through a failed read, so the entries stay (L472).
-                  <SupplierBatchAlert alertRef={decision.batchAlert} lotCode={row.lot.lot_code} onReload={recovery.onRefused} />
+                  // The read of a refusal in the refresh cycle: the entries stay through a failed read (L472), and the
+                  // plan status above shows that failure with "Coba Lagi" (BR2-F2).
+                  <SupplierBatchAlert alertRef={decision.batchAlert} lotCode={row.lot.lot_code} onReload={decision.reloadBatch} />
                 )} />}
               {onHold && canRecheck(row) && <HoldRecheckCard checkNumber={context.check_number} example="Pakai bila barang sudah disortir atau diganti supplier."
                 disabled={waiting || busy || uncertain} onStart={decision.startRecheck} />}

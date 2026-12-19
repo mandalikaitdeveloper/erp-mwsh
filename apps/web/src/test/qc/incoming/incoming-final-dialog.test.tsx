@@ -211,6 +211,43 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
     expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
   });
 
+  // BR2-F1: a failed read is no answer about the batch, so the Alert says that the read failed and keeps its retry (FU04).
+  it("AC53 a failed Muat Ulang says so in the Alert and keeps the entries; the next read with B-2412 opens the save", async () => {
+    const { update } = openFinal(incomingWith([noBatch()]));
+    fill("Sampel QC", "8", "Uji segel");
+    const batchAlert = () => within(screen.getAllByRole("alert").find((shown) => shown.textContent?.includes(BATCH_ALERT))!);
+    reload.mockResolvedValueOnce(false);
+    fireEvent.click(batchAlert().getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(batchAlert().getByText("Data terbaru gagal dimuat. Coba lagi.")).toBeTruthy());
+    expect(batchAlert().getByRole<HTMLButtonElement>("button", { name: "Muat Ulang" }).disabled).toBe(false);
+    expect(button(SAVE).disabled).toBe(true);
+    expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
+
+    fireEvent.click(batchAlert().getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+    update(incomingWith([finalLot("lot-0012", { supplier_batch: "B-2412" })]));
+    await waitFor(() => expect(button(SAVE).disabled).toBe(false));
+    expect(screen.queryByText(BATCH_ALERT)).toBeNull();
+    expect(screen.queryByText("Data terbaru gagal dimuat. Coba lagi.")).toBeNull();
+    expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
+  });
+
+  it("a 422 whose read fails shows the failed read in the Alert; a successful read that still has no batch removes it", async () => {
+    const { update } = openFinal(one({ supplier_batch: "B-2411" }));
+    fill("Sampel QC", "8", "Uji segel");
+    reload.mockResolvedValueOnce(false);
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    click(SAVE);
+    await waitFor(() => expect(alertText()).toContain("Data terbaru gagal dimuat. Coba lagi."));
+    expect(alertText()).toContain(BATCH_ALERT);
+    expect(button(SAVE).disabled).toBe(true);
+
+    update(one({ supplier_batch: null }));
+    await waitFor(() => expect(alertText()).not.toContain("Data terbaru gagal dimuat. Coba lagi."));
+    expect(alertText()).toContain(BATCH_ALERT);
+    expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
+  });
+
   it("AC54 'Simpan' is off for the lot without a batch; the lot select moves to the lot with a batch, whose save is on", async () => {
     openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
     expect(button("Simpan").disabled).toBe(true);

@@ -223,6 +223,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   }
 
   const reloadPlans = () => refreshPlans(reload());
+  // BR2-F2: "Muat Ulang" of the batch Alert runs the same cycle as the read of its refusal, so a success ends a failed cycle.
+  // onRefused keeps the dialog and its entries through a failed read (L472).
+  const reloadBatch = () => refreshPlans(onRefused());
 
   /** "Tampilkan Rencana Terbaru": the entries stay, and the plan, the quantity, and the versions are the new ones. */
   function acceptPlans() {
@@ -325,6 +328,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     /** "Tolak seluruh lot" is chosen while it waits for the batch: the save is off. */
     rejectBlocked,
     batchAlert,
+    /** "Muat Ulang" of the batch Alert: the refresh cycle of the dialog with the read of a refusal (BR43). */
+    reloadBatch,
     /** A photo copy starts (+1) or ends (−1). */
     onPreparing: (change: 1 | -1) => setPreparing((count) => count + change),
     standard: {
