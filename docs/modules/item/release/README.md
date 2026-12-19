@@ -309,6 +309,11 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   forecast. (R) RM Issuance mode, 3 GAP (`A10M-HOL-EX`, `A10M-UNS`, `GS15-B`): a paired FG without
   `count_fg_stock_in_rm_planning` counts its own item stock (rm-items ID5); `main` planned the paired RM with stock 0.
   Intended? → A: Both intended; the gate gets one value rule per class (user 2026-12-19). Applied: plan S12c-2 T15.
+- Q36 (S12c-2 T13, `performance` dry run, 8 `SKU_COLLISION`: `GB-3ML`, `KT-PP`, `MB100XJ-HM`, `MB100XJ-PM`, `MBC-XJ100M`,
+  `PP-01`, `SP100XJ`, `SPRG-FP100`; each FG recipe is its own RM × 1): → A: Pair them as in Q34 (one item per SKU). Three
+  differ in unit (`GB-3ML` FG ML / RM CC, `KT-PP` and `PP-01` FG PCS / RM CC): set PCS on both sides first, because `main`
+  refuses a pair with two units (`pair-invariant.shared.ts:32`) (user 2026-12-19). The rehearsal runs the same unit SQL on
+  both clones, then the `main` pair endpoint; the runbook adds "set the unit, then pair" before the window.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
