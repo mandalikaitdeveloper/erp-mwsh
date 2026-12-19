@@ -348,4 +348,6 @@ the user's approval).
 | QA browser check (part) | T24 | orchestrator claude:opus-5.5 (QA) | c2a7efd40 | Playwright 1.65.2 (bun cache) + cached Chromium 1259 on localhost:3221, dev DB | B1–B8 | `/tmp/qc-supplier-batch/browser/EVIDENCE.md`; one finding: the Label of a disabled outcome option looked active, fixed in `5ef5dc312` (merged `c2a7efd40`) |
 | review-CODE branch | r4 | codex:gpt-6.3-astra high | c8cea42e8 | Orca ctx_3c1245c9d414 | REVISE (1 medium, 2 low) | `docs/reviews/2026-12-19-qc-supplier-batch-code-branch-r4.md`: F1, F2, F3 accepted |
 | CODE fix branch r4 | T19 (F1, F2), evidence (F3) | orchestrator claude:opus-5.5 (FE holder) | c2a7efd40 → 464a6c578 (-fe), c15d936c3 (-docs) | RED then GREEN (test:ui incoming-final-dialog); web gate; test:ui src/test/qc; verify-greps | 1 → 0; 0; 1003 pass; 0 | `/tmp/qc-supplier-batch/fe/br4-*.txt`; merged `bfc4479c7`, `50dc5b438` |
+| review-CODE branch | r5 | codex:gpt-6.3-astra high | 7a21899f3 | Orca ctx_49fd0a6013fa | APPROVED (0 findings) | `docs/reviews/2026-12-19-qc-supplier-batch-code-branch-r5.md` |
+| lessons | branch | orchestrator claude:opus-5.5 | 7a21899f3 | `lessons.ts check` | 0 errors | L575 (state above a keyed child, from branch r3 F1 and r4 F1), L576 (Playwright from the bun cache for the browser check) |
 
