@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { ITEM_KEY_TABLES } from "./item-key-tables.js";
+import { carriedFgStock, carriedRmStock } from "./carried-stock.js";
 import { rmLabelSql } from "./item-label.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
@@ -65,19 +66,19 @@ export async function checkLegacyOpnames(db: Db): Promise<Refusal[]> {
     return rows.map((row): Refusal => ({ kind: "OPNAME_OPEN", message: `Opname lama masih terbuka: ${row.document_number}` }));
 }
 
-/** BR9: a negative balance in the cutover month. Set-based: one query over both stock tables. */
+/** BR9: a negative carried balance (the latest row up to the cutover month, Q38). Set-based: one query over both stock tables. */
 export async function checkNegativeBalances(db: Db, month: string): Promise<Refusal[]> {
     const rows = await db.$queryRaw<Array<{ sku: string; location_id: string; stock_condition: string }>>`
         SELECT ${rmLabelSql({ paired: true })} AS sku, s.location_id, s.stock_condition::text AS stock_condition
-        FROM rm_stocks s
+        FROM ${carriedRmStock(month)} s
         JOIN raw_materials rm ON rm.id = s.rm_id
         LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
-        WHERE s.period_month = ${month}::date AND s.qty < 0
+        WHERE s.qty < 0
         UNION ALL
         SELECT fg.code, s.location_id, s.stock_condition::text
-        FROM fg_stocks s
+        FROM ${carriedFgStock(month)} s
         JOIN finish_goods fg ON fg.id = s.fg_id
-        WHERE s.period_month = ${month}::date AND s.qty < 0
+        WHERE s.qty < 0
         ORDER BY 1, 2, 3`;
     return rows.map((row): Refusal => ({ kind: "NEGATIVE_BALANCE", message: `Saldo negatif: ${row.sku} ${row.location_id} ${row.stock_condition}` }));
 }

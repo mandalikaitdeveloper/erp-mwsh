@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { carriedFgStock, carriedRmStock } from "./carried-stock.js";
 import { rmLabelSql } from "./item-label.js";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
 import { loadIncompleteItems, loadKeyCollisions, loadLongCategoryNames } from "./snapshot-items.js";
@@ -52,16 +53,16 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
     const unknown_locations = await db.$queryRaw<UnknownLocation[]>`
         SELECT sku, location_id, stock_condition FROM (
             SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS stock_condition
-            FROM fg_stocks s JOIN finish_goods fg ON fg.id = s.fg_id
-            WHERE s.period_month = ${month}::date AND s.qty <> 0
+            FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id
+            WHERE s.qty <> 0
               AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id)
               AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.id = s.location_id)
             UNION ALL
             SELECT ${rmLabelSql({ paired: true })}, s.location_id, s.stock_condition::text
-            FROM rm_stocks s
+            FROM ${carriedRmStock(month)} s
             JOIN raw_materials rm ON rm.id = s.rm_id
             LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
-            WHERE s.period_month = ${month}::date AND s.qty <> 0
+            WHERE s.qty <> 0
               AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id)
               AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.id = s.location_id)
         ) unknown ORDER BY 1, 2, 3`;
@@ -77,8 +78,8 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             (SELECT count(*) FROM fg_recipes)::int AS recipes,
             (SELECT count(*) FROM fg_recipe_items)::int AS recipe_lines,
             ((SELECT count(*) FROM fg_issuances) + (SELECT count(*) FROM rm_issuances))::int AS issuance_rows,
-            ((SELECT count(*) FROM fg_stocks WHERE period_month = ${month}::date AND qty <> 0)
-                + (SELECT count(*) FROM rm_stocks WHERE period_month = ${month}::date AND qty <> 0))::int AS stock_rows`;
+            ((SELECT count(*) FROM ${carriedFgStock(month)} fg_carried WHERE qty <> 0)
+                + (SELECT count(*) FROM ${carriedRmStock(month)} rm_carried WHERE qty <> 0))::int AS stock_rows`;
 
     return {
         snapshot: {

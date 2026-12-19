@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { carriedFgStock, carriedRmStock } from "./carried-stock.js";
 import { rmLabelSql } from "./item-label.js";
 import type { FractionalIssuance, FractionalStock, InvalidRecipeQuantity, RefusedStock } from "./blockers.js";
 
@@ -35,16 +36,15 @@ export async function loadInvalidRecipeQuantities(db: Db): Promise<InvalidRecipe
         ORDER BY fg.code, 2`;
 }
 
-/** FG item balances (FG rows plus paired RM rows, summed per location and condition) that are not whole numbers. */
+/** FG item balances, carried (FG rows plus paired RM rows, summed per location and condition) that are not whole numbers. */
 export async function loadFractionalStock(db: Db, month: string): Promise<FractionalStock[]> {
     return db.$queryRaw<FractionalStock[]>`
         SELECT sku, location_id, stock_condition, sum(qty)::text AS qty FROM (
             SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS stock_condition, s.qty::numeric AS qty
-            FROM fg_stocks s JOIN finish_goods fg ON fg.id = s.fg_id WHERE s.period_month = ${month}::date
+            FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id
             UNION ALL
             SELECT pfg.code, s.location_id, s.stock_condition::text, s.qty
-            FROM rm_stocks s JOIN raw_materials rm ON rm.id = s.rm_id JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
-            WHERE s.period_month = ${month}::date
+            FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
         ) fg_balance
         GROUP BY sku, location_id, stock_condition HAVING sum(qty) <> trunc(sum(qty))
         ORDER BY sku, location_id, stock_condition`;
@@ -59,11 +59,10 @@ export async function loadRefusedStock(db: Db, month: string): Promise<RefusedSt
         SELECT sku, location_id, stock_condition FROM (
             SELECT sku, location_id, stock_condition, bool_or(is_rm_item) AS is_rm_item, sum(qty) AS qty FROM (
                 SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS stock_condition, false AS is_rm_item, s.qty::numeric AS qty
-                FROM fg_stocks s JOIN finish_goods fg ON fg.id = s.fg_id WHERE s.period_month = ${month}::date
+                FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id
                 UNION ALL
                 SELECT ${rmLabelSql({ paired: true })}, s.location_id, s.stock_condition::text, rm.paired_fg_id IS NULL, s.qty
-                FROM rm_stocks s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
-                WHERE s.period_month = ${month}::date
+                FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
             ) balance
             WHERE EXISTS (SELECT 1 FROM outlets o WHERE o.id = balance.location_id)
             GROUP BY sku, location_id, stock_condition

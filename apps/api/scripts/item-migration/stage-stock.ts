@@ -1,4 +1,5 @@
 import { lockItemStockItems, lockItemStockOutlets, lockItemStockWarehouse, postItemStockEntries, type ItemStockEntry } from "../../src/lib/item-stock-ledger.js";
+import { carriedFgStock, carriedRmStock } from "./carried-stock.js";
 import type { ControlTotal } from "./control-totals.js";
 import { asTotal, chunksOf, SCRIPT_ACTOR, type ItemMapEntry, type Stage, type StageContext } from "./stage.js";
 
@@ -19,8 +20,8 @@ type LocationSum = { location_id: string; stock_condition: string; qty: string }
 const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 
 /**
- * The cutover-month balance per item, location, and condition (BR9). A paired RM row lands on its FG item, so its qty adds to the FG row
- * on the same key. Older months are not read. A zero sum is not posted. One set-based query over both legacy stock tables (D09).
+ * The carried balance per item, location, and condition (BR9). A paired RM row lands on its FG item, so its qty adds to the FG row
+ * on the same key. The carried row of a key is the latest month up to the cutover month (`carried-stock.ts`). A zero sum is not posted. One set-based query over both legacy stock tables (D09).
  */
 async function readOpeningBalances(tx: Tx, month: string, itemMap: readonly ItemMapEntry[]): Promise<OpeningBalance[]> {
     const mapped = itemMap.map((entry) => ({ source: entry.source, old_id: entry.old_id, item_id: entry.item_id }));
@@ -31,10 +32,10 @@ async function readOpeningBalances(tx: Tx, month: string, itemMap: readonly Item
                sum(s.qty)::numeric(30, 2)::text AS qty
         FROM (
             SELECT 'FG' AS source, fg_id AS old_id, location_id, stock_condition, qty::numeric AS qty
-            FROM fg_stocks WHERE period_month = ${month}::date AND qty <> 0
+            FROM ${carriedFgStock(month)} fg_carried WHERE qty <> 0
             UNION ALL
             SELECT 'RM', rm_id, location_id, stock_condition, qty
-            FROM rm_stocks WHERE period_month = ${month}::date AND qty <> 0
+            FROM ${carriedRmStock(month)} rm_carried WHERE qty <> 0
         ) s
         JOIN unnest(${mapped.map((entry) => entry.source)}::text[], ${mapped.map((entry) => entry.old_id)}::text[], ${mapped.map((entry) => entry.item_id)}::text[])
             AS m(source, old_id, item_id) ON m.source = s.source AND m.old_id = s.old_id
@@ -45,7 +46,7 @@ async function readOpeningBalances(tx: Tx, month: string, itemMap: readonly Item
 }
 
 /**
- * Stage 5 (data.md §2, BR9, flow.md §2 step 4): one IN movement per nonzero balance of the cutover month, through `postItemStockEntries`,
+ * Stage 5 (data.md §2, BR9, flow.md §2 step 4): one IN movement per nonzero carried balance up to the cutover month, through `postItemStockEntries`,
  * the only writer of the item stock tables. The movements take the database time of the run. Lock order of `lib/item-stock-ledger.ts`:
  * every Warehouse by id (FOR SHARE), then the outlets, then the items (FOR UPDATE), once before the first chunk; the locks hold until the commit.
  * The entries carry no idempotency key: BR12 refuses a second run while `items` holds a row, and the advisory lock of `apply.ts` serializes runs.
@@ -78,13 +79,13 @@ export const stockStage: Stage = {
     },
 
     async totals({ tx, month, itemMap }) {
-        // Rows: the distinct keys after the item map. Quantity: the raw legacy sum per location and condition, so a row that the map drops shows as a mismatch (AB5).
+        // Rows: the distinct keys after the item map. Quantity: the raw carried legacy sum per location and condition, so a row that the map drops shows as a mismatch (AB5).
         const keys = await readOpeningBalances(tx, month, itemMap);
         const [target] = await tx.$queryRaw<Array<{ rows: number }>>`SELECT count(*)::int AS rows FROM item_stock_balances`;
         const source = await tx.$queryRaw<LocationSum[]>`
             SELECT location_id, stock_condition::text AS stock_condition, sum(qty)::numeric(30, 2)::text AS qty FROM (
-                SELECT location_id, stock_condition, qty::numeric AS qty FROM fg_stocks WHERE period_month = ${month}::date
-                UNION ALL SELECT location_id, stock_condition, qty FROM rm_stocks WHERE period_month = ${month}::date
+                SELECT location_id, stock_condition, qty::numeric AS qty FROM ${carriedFgStock(month)} fg_carried
+                UNION ALL SELECT location_id, stock_condition, qty FROM ${carriedRmStock(month)} rm_carried
             ) legacy GROUP BY location_id, stock_condition`;
         const landed = await tx.$queryRaw<LocationSum[]>`
             SELECT COALESCE(warehouse_id, outlet_id) AS location_id, stock_condition::text AS stock_condition, sum(qty)::numeric(30, 2)::text AS qty
