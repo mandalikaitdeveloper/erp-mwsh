@@ -16,7 +16,7 @@ Remediation:
 1. Rejected for this Fast change with evidence: the calls are bounded (30 per BA), parallel, and start only on a user click. The user
    accepted the risk on 2026-12-19 (answer "Terima dulu" at the security stop). The fix is a batch endpoint for the photo links of one
    decision. It goes into the next Standard change of the BA (number format and required photo), which changes the backend anyway.
-Re-review: PENDING (the scan output of `bun run check:security` is added after the evidence commit).
+Re-review: `bun run check:security -- --base 3a20e5205 --head HEAD` → `security-quality: PASS (599 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
