@@ -126,9 +126,11 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   else if (received && released > 0) inspectionTitle = "Menunggu keputusan rilis Kepala QC";
   else if (received && heldLots > 0) inspectionTitle = "Lot di-hold, menunggu keputusan rilis";
 
+  // The automatic open checks what the manual buttons check: no other dialog, and no other write with an unknown result.
   useAfterLastCount(count, incoming, (lotSlug) => {
     const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
-    if (canFinish && isReady && dialog === null && correction === null) decision.show("FINAL", lotSlug);
+    const free = dialog === null && correction === null && !batch.dialogOpen && !locked;
+    if (canFinish && isReady && free) decision.show("FINAL", lotSlug);
   });
 
   // BR28: each lot has its own buttons, so the two checks do not wait for each other.

@@ -13,7 +13,8 @@ vi.mock("@tanstack/react-router", async (original) => ({
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { leaveUnknown } from "../qc.render";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as countService from "@/features/qc/incoming/incoming-count.service";
 import * as decisionService from "@/features/qc/incoming/incoming-decision.service";
@@ -155,6 +156,55 @@ describe("After Cek Kuantitas (final-decision BR28, AC38)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
     await screen.findByText("Cek kualitas tiap lot");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// F2 (r2): the automatic Keputusan Akhir never covers "Ubah Terima Fisik" or an unknown batch save (FS12, DS-M07).
+describe("After Cek Kuantitas while Ubah Terima Fisik is open (BR28, ui.md → Uncertain save)", () => {
+  const FINAL_KEYS = [...COUNT_KEYS, "qc:incoming:decide", "qc:incoming:release", "qc:incoming:receive"];
+  const batchDialog = () => within(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }));
+
+  /** Saves the last count and holds its refresh; the user opens "Ubah Terima Fisik" and types a batch meanwhile. */
+  async function countThenFillBatch() {
+    const { read } = await openCount(FINAL_KEYS, beforeChecked);
+    let answer: () => void = () => undefined;
+    read.mockImplementation(() => new Promise((resolve) => { answer = () => resolve(afterChecked); }));
+    enterCount();
+    click("Simpan");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cek Kuantitas" })).toBeNull());
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah Terima Fisik" }));
+    fireEvent.change(batchDialog().getByRole("textbox", { name: "Batch supplier A" }), { target: { value: "B-2412" } });
+    return { answer: () => answer() };
+  }
+  /** The held read ends; the page shows the counted lot. */
+  async function endRead(answer: () => void) {
+    await act(async () => answer());
+    await screen.findByText("Simpan keputusan akhir dan kirim barang");
+    await act(async () => undefined);
+  }
+
+  it("a read that ends while the user fills a batch keeps Ubah Terima Fisik and opens no Keputusan Akhir", async () => {
+    const { answer } = await countThenFillBatch();
+
+    await endRead(answer);
+
+    expect(screen.queryByRole("dialog", { name: "Keputusan Akhir" })).toBeNull();
+    expect(batchDialog().getByRole<HTMLInputElement>("textbox", { name: "Batch supplier A" }).value).toBe("B-2412");
+  });
+
+  it("a read that ends while the batch save has an unknown result opens no Keputusan Akhir, also after the batch dialog closed", async () => {
+    vi.spyOn(incomingService, "updateSupplierBatches").mockRejectedValue(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+    const { answer } = await countThenFillBatch();
+    fireEvent.click(batchDialog().getByRole("button", { name: "Simpan" }));
+    await batchDialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(batchDialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+
+    await endRead(answer);
+
+    expect(screen.queryByRole("dialog", { name: "Keputusan Akhir" })).toBeNull();
+    expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
   });
 });
 
