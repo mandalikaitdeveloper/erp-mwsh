@@ -58,7 +58,7 @@ vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => {
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { PERMISSIONS } from "@/shared/permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { formatAuditTime } from "@/features/qc/qc-format";
@@ -657,6 +657,23 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         expect(second?.[2]).toBe(first?.[2]);
     });
 
+    // FE1-04: the page keeps its data through a failed read while the 409 waits for "Muat Ulang" (L472).
+    it("a 409 and a failed Muat Ulang keep the dialog, its Alert, and the typed batch", async () => {
+        const { read, save } = pageView();
+        save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
+        await saveBatch();
+        const stale = "Batch sudah diubah. Muat ulang untuk melihat batch terbaru.";
+        await batchDialog().findByText(stale);
+
+        read.mockClear();
+        read.mockRejectedValue(new TypeError("Failed to fetch"));
+        fireEvent.click(batchDialog().getByRole("button", { name: "Muat Ulang" }));
+        await waitFor(() => expect(read).toHaveBeenCalled());
+        await waitFor(() => expect(batchField().matches(":disabled")).toBe(false));
+        expect(batchField().value).toBe("B-2412");
+        expect(batchDialog().getByText(stale)).toBeDefined();
+    });
+
     it("a save shows one toast and no notice", async () => {
         const { save, toasts } = pageView();
         save.mockResolvedValueOnce(open);
@@ -678,6 +695,11 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         const notice = await screen.findByText("Batch supplier tersimpan. Data terbaru gagal dimuat.");
         expect(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" })).toBeDefined();
         expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]);
+
+        // A successful read ends the notice.
+        read.mockResolvedValue(open);
+        fireEvent.click(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" }));
+        await waitFor(() => expect(screen.queryByText("Batch supplier tersimpan. Data terbaru gagal dimuat.")).toBeNull());
     });
 
     it("N12 a lost answer: Periksa Data finds no open lot, the button is gone, the Alert keeps Periksa Data and Kirim Ulang, other writes stay locked, and Kirim Ulang sends the first key and body until the result is sure", async () => {

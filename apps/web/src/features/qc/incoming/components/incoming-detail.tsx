@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useSetAtom } from "jotai";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, PackageCheck, PackageMinus, Paperclip, FileText, PencilLine, Undo2, XCircle } from "lucide-react";
+import { ArrowLeft, PackageCheck, PackageMinus, Paperclip, FileText, Undo2, XCircle } from "lucide-react";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,14 +11,13 @@ import { ApiClientError } from "@/lib/api";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { PERMISSIONS } from "@/shared/permissions";
+import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
-import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
 import { useAfterLastCount, useIncomingCountPart, type IncomingCountPart } from "../use.incoming-count";
-import { isLotBatchOpen, lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { IncomingWorkSearch } from "../incoming-work-search";
 import { incomingStatusView } from "../incoming-status";
 import { IncomingShipmentHint } from "./incoming-shipment-hint";
@@ -43,20 +42,17 @@ import { IssueCreateNotice, IssueDialog } from "@/features/qc/issue/components/i
 import { useIssueCreate, type IssueCreate } from "@/features/qc/issue/use.issue";
 import { useIncomingBaUpload } from "../use.ba-upload";
 import { BaUploadNotice, BaUploadProvider, useBaUpload } from "./ba-upload-provider";
-import { useIncomingSupplierBatch, type SupplierBatchRecovery } from "../use.incoming-supplier-batch";
-import { IncomingBatchDialog, IncomingBatchNotice } from "./incoming-batch-dialog";
+import { IncomingBatchOpener, IncomingBatchPart, useIncomingBatchPart, type IncomingBatchPartState } from "./incoming-batch-part";
 
-type Dialog = "receive" | "batch" | "cancel" | "attach" | "issue" | "sj" | null;
+type Dialog = "receive" | "cancel" | "attach" | "issue" | "sj" | null;
 
 type IncomingDetailViewProps = {
-  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart;
+  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart; batch: IncomingBatchPartState;
   receive: ReturnType<typeof useIncomingReceive>;
   // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
   receiveLanded: boolean;
   reload: () => Promise<boolean>;
   issue: IssueCreate;
-  /** "Ubah Terima Fisik": the page owns its attempt (N12). */
-  batch: SupplierBatchRecovery;
   /** The step to open at once. The page keeps it, so a hidden detail does not open it again. */
   work: RefObject<IncomingWorkSearch>;
 };
@@ -86,10 +82,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const categoryRead = has(poPermission(category, "read"));
   const categoryReceive = has(poPermission(category, "receive"));
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
-  const receiveAllowed = has(PERMISSIONS.qc.incomingReceive) && categoryRead && categoryReceive;
-  const canReceive = incoming.status === "AWAITING_RECEIPT" && receiveAllowed;
-  // BR41, BR44: the batch changes while a lot is open; the keys are those of Terima Fisik (BR46).
-  const canEditBatch = received && receiveAllowed && lots.some(isLotBatchOpen);
+  const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryRead && categoryReceive;
   const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
   // The count and its correction show the PO, so the server also asks for the category read key (ui.md → Permission matrix).
   const countKeys = [PERMISSIONS.qc.incomingCount, poPermission(category, "read"), poPermission(category, "receive")];
@@ -163,9 +156,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
     if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });
     else setCorrection(target);
   };
-  const close = (open: boolean) => {
-    if (!open) setDialog(null);
-  };
+  const close = (open: boolean) => { if (!open) setDialog(null); };
 
   return (
     <div className="flex w-full flex-col gap-5">
@@ -176,7 +167,6 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
       <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
       {(canDecide || canFinish) && <IncomingDecisionNotice decision={decision} />}
       <BaUploadNotice />
-      <IncomingBatchNotice batch={batch} allowed={receiveAllowed} onReload={reload} open={dialog === "batch"} onOpen={() => setDialog("batch")} onClose={() => setDialog(null)} />
       {issue.uncertain && dialog !== "issue" && <IssueCreateNotice create={issue} onOpen={() => setDialog("issue")} />}
       <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Incoming
@@ -258,9 +248,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
                   <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
                 </Button>
               )}
-              {canEditBatch && <Button type="button" size="sm" variant="outline" disabled={otherThan(batch.uncertain)} onClick={() => setDialog("batch")}>
-                <PencilLine className="mr-1.5 size-3.5" aria-hidden /> Ubah Terima Fisik
-              </Button>}
+              <IncomingBatchOpener batch={batch} incoming={incoming} locked={locked} />
             </div>
           </section>
           <Card>
@@ -312,7 +300,6 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
       <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={reload} canPreview={categoryRead} />
-      {dialog === "batch" && <IncomingBatchDialog incoming={incoming} recovery={batch} onReload={reload} canPreview={categoryRead} onClose={() => setDialog(null)} />}
       <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} create={issue} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
@@ -371,7 +358,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   const count = useIncomingCountPart(slug);
   const upload = useIncomingBaUpload(slug);
   const issue = useIssueCreate();
-  const batch = useIncomingSupplierBatch(slug);
+  const batch = useIncomingBatchPart(slug);
   const { detail, command, decision: recovery, decisionOpen, decisionLot, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
     pending: Boolean(receive.attempt || receiveStale || count.recovery.pending || upload.pending || issue.pending || batch.pending),
     // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
@@ -380,7 +367,6 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
       setReceiveStale(false);
       count.recovery.clearSaved();
       upload.clearSaved();
-      batch.clearSaved();
       const attempt = receiveSlot.get();
       if (attempt?.phase === "uncertain" && incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED") {
         receiveSlot.release(attempt.key, true);
@@ -398,7 +384,6 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
     count.close();
     upload.clearSaved();
     upload.close();
-    batch.clearSaved();
   }, [hideDetail]);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
@@ -421,14 +406,12 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
     </>;
   } else if (hideDetail && count.uncertain) {
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
-  } else if (hideDetail && batch.uncertain) {
-    content = <IncomingBatchNotice batch={batch} allowed={false} onReload={reload} />;
   } else if (hideDetail && command.attempt?.replay) {
     content = <DecisionStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else {
     content = detail.isLoading ? <QCLoading /> : error;
   }
-  return <BaUploadProvider upload={upload}>{content}
+  return <BaUploadProvider upload={upload}><IncomingBatchPart batch={batch} incoming={showDetail ? detail.data : undefined} readAt={detail.dataUpdatedAt} onReload={reload} />{content}
     {detail.data && <IncomingDecisionDialogs decision={decision} incoming={detail.data} visible={showDetail} />}
   </BaUploadProvider>;
 }

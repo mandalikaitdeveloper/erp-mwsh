@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import { PencilLine } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { useIncomingSupplierBatch, type SupplierBatchRecovery } from "../use.incoming-supplier-batch";
+import { IncomingBatchDialog, IncomingBatchNotice } from "./incoming-batch-dialog";
+
+/** The "Ubah Terima Fisik" part of the Incoming page (N12): the attempt, and whether its dialog is open. */
+export type IncomingBatchPartState = SupplierBatchRecovery & {
+  dialogOpen: boolean;
+  setDialogOpen: (open: boolean) => void;
+};
+
+/** Call it in the page that stays mounted while the detail hides, so the attempt outlives the dialog (FS12, L472). */
+export function useIncomingBatchPart(slug: string): IncomingBatchPartState {
+  const batch = useIncomingSupplierBatch(slug);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  return { ...batch, dialogOpen, setDialogOpen };
+}
+
+/** BR46: the keys of Terima Fisik, with the PO category keys (contract §5). */
+function useReceiveAllowed(incoming: ResponseQCIncomingDTO | undefined): boolean {
+  const { has } = usePermissions();
+  if (!incoming) return false;
+  const { category } = incoming.po;
+  return has(PERMISSIONS.qc.incomingReceive) && has(poPermission(category, "read")) && has(poPermission(category, "receive"));
+}
+
+type IncomingBatchPartProps = {
+  batch: IncomingBatchPartState;
+  /** The Incoming of the page, or undefined while the page hides it (403, 404). */
+  incoming: ResponseQCIncomingDTO | undefined;
+  /** The time of the last successful detail read. */
+  readAt: number;
+  onReload: () => Promise<boolean>;
+};
+
+/**
+ * The page notice and the dialog of "Ubah Terima Fisik". The page renders it above its content, also while the detail hides:
+ * the notice then offers no resend (DS-M07).
+ */
+export function IncomingBatchPart({ batch, incoming, readAt, onReload }: IncomingBatchPartProps) {
+  const { has } = usePermissions();
+  const allowed = useReceiveAllowed(incoming);
+  const { clearSaved, setDialogOpen } = batch;
+  const hidden = incoming === undefined;
+  // A successful read shows the saved batch, so its "Muat Ulang" notice ends.
+  useEffect(() => { clearSaved(); }, [readAt]);
+  // A hidden detail ends the notice of a saved batch and the dialog.
+  useEffect(() => {
+    if (!hidden) return;
+    clearSaved();
+    setDialogOpen(false);
+  }, [hidden]);
+  const open = batch.dialogOpen && incoming !== undefined && allowed;
+  return (
+    <>
+      <IncomingBatchNotice batch={batch} allowed={allowed} onReload={onReload} open={open} onOpen={() => setDialogOpen(true)} onClose={() => setDialogOpen(false)} />
+      {open && (
+        <IncomingBatchDialog incoming={incoming} recovery={batch} onReload={onReload} canPreview={has(poPermission(incoming.po.category, "read"))}
+          onClose={() => setDialogOpen(false)} />
+      )}
+    </>
+  );
+}
+
+type IncomingBatchOpenerProps = {
+  batch: IncomingBatchPartState;
+  incoming: ResponseQCIncomingDTO;
+  /** Another write of the page has an unknown result (ui.md → Uncertain save). */
+  locked: boolean;
+};
+
+/** "Ubah Terima Fisik" beside "Terima Fisik": after the receipt, while a lot is open (BR41, BR44), with its keys (BR46). */
+export function IncomingBatchOpener({ batch, incoming, locked }: IncomingBatchOpenerProps) {
+  const allowed = useReceiveAllowed(incoming);
+  const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
+  const lots = (incoming.items ?? []).flatMap((item) => item.lots);
+  if (!received || !allowed || !lots.some(isLotBatchOpen)) return null;
+  // An open command keeps its own button, because that button opens its attempt again.
+  return (
+    <Button type="button" size="sm" variant="outline" className="max-sm:h-11" disabled={locked && !batch.uncertain} onClick={() => batch.setDialogOpen(true)}>
+      <PencilLine className="mr-1.5 size-3.5" aria-hidden /> Ubah Terima Fisik
+    </Button>
+  );
+}
