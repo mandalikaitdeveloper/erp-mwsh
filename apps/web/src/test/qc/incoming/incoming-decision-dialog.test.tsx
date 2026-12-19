@@ -124,30 +124,13 @@ describe("one lot per save (D2, D3, D5)", () => {
     fireEvent.keyDown(await screen.findByRole("option", { name: "LOT-002 · Bahan A" }), { key: "Enter" });
   };
 
-  it("shows one lot, its undecided quantity, and the saves of a lot with another lot after it", () => {
+  it("shows one lot, its undecided quantity, and only 'Simpan' and 'Batal', also with another lot after it", () => {
     openDialog(two());
     expect(bar().textContent).toBe("LOT-001 · Bahan A");
     expect(screen.getByText("Cek ke-1 · Hasil hitung 150 Pcs")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Simpan & Lanjut" }).className).toContain("bg-success");
-    expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
-  });
-
-  it("AC16 'Simpan & Lanjut' opens the next lot only with the fresh version of the Incoming", async () => {
-    const update = openDialog(two());
-    decideMock.mockResolvedValue({ ...two(0), version: 4 });
-    noReject();
-    click("Simpan & Lanjut");
-    await waitFor(() => expect(screen.getByLabelText("Memuat data")).toBeTruthy());
-    update({ ...two(0), version: 4 });
-    expect(await screen.findByText("LOT-002 · Bahan A")).toBeTruthy();
-    expect(screen.getByText(limits(50, 5))).toBeTruthy();
-    expect(total()).toHaveProperty("value", "");
-    noReject();
-    click(SAVE);
-    await expectSent(body(planKey, null), { ...body(planKey, null), expected_version: 4, decision_items: [{ ...itemBody(planKey, null), lot_slug: "lot-2" }] });
-    // The last lot was released. "Keputusan Akhir" follows only for a lot that both checks released (final-decision BR28).
-    await waitFor(() => expect(update.onOpenChange.mock.calls).toEqual([[false]]));
-    expect(onFinal).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
+    expect(screen.getByRole("button", { name: "Batal" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Simpan & Lanjut" })).toBeNull();
   });
 
   it("'Simpan' stores the lot and closes the dialog", async () => {
@@ -401,7 +384,6 @@ const CHOOSER = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:sampling
 const DECIDER = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
 const umumKey = "c".repeat(64);
 const kritisKey = "d".repeat(64);
-const mlKey = "e".repeat(64);
 const standardOf = (slug: string, name: string, version_number: number, is_default: boolean) => ({ slug, name, version_number, is_default });
 const umum = standardOf("umum", "Umum AQL 4,0", 1, true);
 const kritis = standardOf("kritis", "Kritis AQL 1,0", 2, false);
@@ -412,7 +394,6 @@ const versionPlan = (standard: typeof umum, ac: number, plan_key: string, sample
 });
 const umumPlan = versionPlan(umum, 7, umumKey);
 const kritisPlan = versionPlan(kritis, 2, kritisKey);
-const mlPlan = reasonPlan("ML", mlKey);
 const listRow = ({ slug, name, version_number, is_default }: typeof umum): ResponseQCSamplingStandardListItemDTO => ({
   slug, name, status: "PUBLISHED", is_default, iso_based: true, version_number, document_code: "", revision: "", basis: "", aql: 4,
   default_level: "II", full_inspection_limit: 0, effective_from: "2026-12-09", notes: "", version: 1, created_by: "kepala@example.test",
@@ -632,45 +613,6 @@ describe("T18 version choice", () => {
       vi.useRealTimers();
     }
     await waitFor(() => expect(listMock.mock.calls).toEqual([[listQuery()], [listQuery(1, "kri")]]));
-  });
-
-  describe("D6 the version of the next lot", () => {
-    const twoLots = (second = umumPlan) => planned([umumPlan, second], [1000, 1000]);
-    async function saveFirst(second = umumPlan) {
-      const { update } = openChoice(twoLots(second));
-      await pick("Kritis AQL 1,0");
-      await screen.findByText(limits(80, 2));
-      noReject();
-      typeIn(reasonLabel, "Botol kaca, supplier baru");
-      decideMock.mockResolvedValue(twoLots(second));
-      click("Simpan & Lanjut");
-      await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
-      const next = twoLots(second);
-      next.version = 4;
-      next.items![0]!.lots[0]!.hold_qty = 0;
-      await act(async () => update(next));
-      await screen.findByText("LOT-002 · Bahan A");
-    }
-    it("starts with the version and the reason of the lot before it, both visible, and sends them", async () => {
-      await saveFirst();
-      expect(combobox().textContent).toBe("Kritis AQL 1,0");
-      expect(screen.getByRole("textbox", { name: reasonLabel })).toHaveProperty("value", "Botol kaca, supplier baru");
-      expect(total()).toHaveProperty("value", "");
-      noReject();
-      click(SAVE);
-      await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(2));
-      expect(decideMock.mock.calls[1]![1]).toEqual({ ...sent(decided("lot-2", kritisKey, chosen())), expected_version: 4 });
-    });
-    it("T18.7 AC29 leaves a lot without a plan on no version", async () => {
-      await saveFirst(mlPlan);
-      expect(screen.getByText("Lot ini tidak memakai rencana sampling.")).toBeTruthy();
-      expect(screen.queryByRole("combobox", { name: "Standar sampling" })).toBeNull();
-      expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
-      noReject();
-      click(SAVE);
-      await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(2));
-      expect(decideMock.mock.calls[1]![1].decision_items).toEqual([decided("lot-2", mlKey)]);
-    });
   });
 
   // ─── Shared by the review fix rounds of the fe track ─────────────────────────────────────────────────────────────

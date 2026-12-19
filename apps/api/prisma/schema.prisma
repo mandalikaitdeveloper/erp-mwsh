@@ -3471,7 +3471,7 @@ model QCLotBoxLine {
 // SQL only (migration): the CHECK qc_lot_batch_changes_values_check (I13) and the trigger qc_lot_batch_changes_frozen_guard (I14).
 model QCLotBatchChange {
   id            String   @id @default(uuid()) @db.Uuid
-  slug          String   @unique @db.VarChar(255)
+  slug          String   @unique(map: "qc_lot_batch_changes_slug_key") @db.VarChar(255)
   lot_id        String   @db.Uuid
   // Null for the first batch of a lot.
   old_value     String?  @db.VarChar(100)
@@ -3482,7 +3482,7 @@ model QCLotBatchChange {
 
   lot QCLot @relation(fields: [lot_id], references: [id], onDelete: Restrict)
 
-  @@index([lot_id, changed_at])
+  @@index([lot_id, changed_at], map: "qc_lot_batch_changes_lot_id_changed_at_idx")
   @@map("qc_lot_batch_changes")
 }
 

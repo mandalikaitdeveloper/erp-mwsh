@@ -302,7 +302,8 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
 export const QC_SUPPLIER_BATCH_MAX_LOTS = 200;
 
 export const QCSupplierBatchLotInputSchema = z.strictObject({
-  lot_slug: StockSlugSchema,
+  // A NUL character would reach PostgreSQL as a text parameter and fail there (CODE review be r1 S1-F1).
+  lot_slug: refuseNulCharacter(StockSlugSchema),
   // The batch that the dialog showed; null for a lot without a batch. Another stored value answers 409 STALE_VERSION (AB18).
   expected_supplier_batch: refuseNulCharacter(z.string().max(QC_SUPPLIER_BATCH_MAX_LENGTH, SUPPLIER_BATCH_MAX_MESSAGE)).nullable(),
   // Never null: the dialog cannot remove a batch (BR42).
