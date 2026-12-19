@@ -11,7 +11,7 @@ import * as penyerahanService from "../../../modules/application/qc/penyerahan/p
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
-import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
+import { connectTestClient, sql } from "../sampling-standard/sampling-standard.fixture.js";
 import { defectItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
@@ -418,11 +418,12 @@ describe("unique violations of the audit key at the write (N6)", () => {
 });
 
 describe("unique violations that are not a replay race (N6, I12)", () => {
+    type SqlQuery = ReturnType<typeof sql>;
     /**
      * Runs `run` while a probe trigger of the test database exists, and drops it in `finally` (fixture pattern of
      * `sampling-standard.reset.test.ts`). The probe changes no constraint of the schema (L214).
      */
-    const withProbe = async (create: readonly string[], drop: readonly string[], run: () => Promise<void>): Promise<void> => {
+    const withProbe = async (create: readonly SqlQuery[], drop: readonly SqlQuery[], run: () => Promise<void>): Promise<void> => {
         try {
             for (const statement of create) await observer.query(statement);
             await run();
@@ -438,16 +439,16 @@ describe("unique violations that are not a replay race (N6, I12)", () => {
 
         // Each new history row takes the slug of the history row of `other`.
         await withProbe([
-            `CREATE FUNCTION "qcsb_probe_slug"() RETURNS trigger LANGUAGE plpgsql AS $$
+            sql`CREATE FUNCTION "qcsb_probe_slug"() RETURNS trigger LANGUAGE plpgsql AS $$
              BEGIN
                SELECT slug INTO NEW.slug FROM "qc_lot_batch_changes" WHERE lot_id <> NEW.lot_id LIMIT 1;
                RETURN NEW;
              END;
              $$`,
-            `CREATE TRIGGER "qcsb_probe_slug" BEFORE INSERT ON "qc_lot_batch_changes" FOR EACH ROW EXECUTE FUNCTION "qcsb_probe_slug"()`,
+            sql`CREATE TRIGGER "qcsb_probe_slug" BEFORE INSERT ON "qc_lot_batch_changes" FOR EACH ROW EXECUTE FUNCTION "qcsb_probe_slug"()`,
         ], [
-            `DROP TRIGGER IF EXISTS "qcsb_probe_slug" ON "qc_lot_batch_changes"`,
-            `DROP FUNCTION IF EXISTS "qcsb_probe_slug"()`,
+            sql`DROP TRIGGER IF EXISTS "qcsb_probe_slug" ON "qc_lot_batch_changes"`,
+            sql`DROP FUNCTION IF EXISTS "qcsb_probe_slug"()`,
         ], async () => {
             await expectNothingChanged(seeded, async () => {
                 const refused = await change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }])).then(
@@ -462,29 +463,30 @@ describe("unique violations that are not a replay race (N6, I12)", () => {
     });
 
     test("I12 at the batch update: 400 QC_SUPPLIER_BATCH_DUPLICATE at the line, and nothing changes", async () => {
-        const seeded = await seedOpen([["B-2411", null]]);
+        // The second lot starts with a batch, so the clear before the set (service, swap step) must roll back too (BE r3 F1).
+        const seeded = await seedOpen([["B-2411", "B-2413"]]);
 
         // The set of "B-2412" writes the batch of the sibling lot instead, after the duplicate check of the service.
         await withProbe([
-            `CREATE FUNCTION "qcsb_probe_batch"() RETURNS trigger LANGUAGE plpgsql AS $$
+            sql`CREATE FUNCTION "qcsb_probe_batch"() RETURNS trigger LANGUAGE plpgsql AS $$
              BEGIN
                NEW.supplier_batch := 'B-2411';
                RETURN NEW;
              END;
              $$`,
-            `CREATE TRIGGER "qcsb_probe_batch" BEFORE UPDATE OF supplier_batch ON "qc_lots"
+            sql`CREATE TRIGGER "qcsb_probe_batch" BEFORE UPDATE OF supplier_batch ON "qc_lots"
              FOR EACH ROW WHEN (NEW.supplier_batch = 'B-2412') EXECUTE FUNCTION "qcsb_probe_batch"()`,
         ], [
-            `DROP TRIGGER IF EXISTS "qcsb_probe_batch" ON "qc_lots"`,
-            `DROP FUNCTION IF EXISTS "qcsb_probe_batch"()`,
+            sql`DROP TRIGGER IF EXISTS "qcsb_probe_batch" ON "qc_lots"`,
+            sql`DROP FUNCTION IF EXISTS "qcsb_probe_batch"()`,
         ], async () => {
             await expectNothingChanged(seeded, async () => {
-                await expect(change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2412" }]))).rejects.toMatchObject({
+                await expect(change(seeded, bodyOf(seeded, [{ lot: 1, expected: "B-2413", to: "B-2412" }]))).rejects.toMatchObject({
                     statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }],
                 });
             });
         });
-        expect(await batchesOf(seeded)).toEqual(["B-2411", null]);
+        expect(await batchesOf(seeded)).toEqual(["B-2411", "B-2413"]);
     });
 });
 
