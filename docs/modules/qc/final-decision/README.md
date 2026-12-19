@@ -39,6 +39,20 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
   batches; a choice for goods without a supplier batch; a batch flag in the RM master; a batch on a box line.
 - Affected data: the supplier batch of `qc_lots`, the lot history, and the final decision guard. No stock moves.
 
+Change 2026-12-19 (BA number of FRM-QC-11 and defect photos):
+
+- Problem: the QC paper form FRM-QC-11 numbers a BA as `BA-QC-XXX-YY-MM-DD-001`. ERP numbers it `BAH-YYYYMM-00001` or
+  `BAK-YYYYMM-00001`, so the printed BA and the form differ.
+- Problem: a quality Hold can be saved without a photo. Section III "Dokumentasi" of its BA then shows no evidence of the finding.
+- Problem: the BA print asks one link per photo. A BA with many photos can reach the global rate limit.
+- Who: QC staff who print and sign the BA, Kepala QC, and Purchasing, which sends the BA to the supplier.
+- Outcome: a new BA has the number of the form. Each baris cacat of a quality Hold has a photo. The BA print asks all photo links in
+  one request.
+- Success signal: AC60–AC72 pass.
+- Non-goals: the final meaning of XXX (the user changes it later); new numbers for a BA that exists; photos in the quantity BA; a
+  photo rule for Release and Cek ulang; the other QC numbers (QCI, LOT, QCG, QCH).
+- Affected data: new values of `ba_number` in `qc_decisions` and `qc_counts`, the rule of the decision request, and one read endpoint.
+
 ## Codebase findings
 
 - Exists: the count from boxes with ⌈√N⌉ + 1 (`packages/shared/src/qc/incoming/count-calculation.ts`, `minimumOpenedBoxes`).
@@ -139,6 +153,38 @@ Weak points of this change (told to the user):
   scope (Clarifications 2026-12-19).
 - W9: the existing correction is not an edit. A wrong quantity still needs that correction, and the goods cannot be received again.
 
+Change 2026-12-19 (BA number and defect photos):
+
+- `nextQcNumbers` builds `PREFIX-YYYYMM-00001` per month under an advisory lock on the head. It reads the highest number of the
+  head (`apps/api/src/modules/application/qc/internal/qc.shared.ts:146`). BAH reads `qc_decisions.ba_number`; BAK reads
+  `qc_counts.ba_number` (`qc.shared.ts:136`, `qc.shared.ts:138`).
+- `ba_number` is `VarChar(30)` and unique in both tables (`apps/api/prisma/schema.prisma:3516`, `schema.prisma:3598`).
+  `BA-QC-KUA-26-12-19-001` has 22 characters, so no migration is needed.
+- The quality Hold takes a BAH number in `incoming.decision.service.ts:217`. The quantity Hold takes a BAK number in
+  `incoming-count-posting.shared.ts:267`.
+- A baris cacat has 0–5 photos. A photo is a new file or an earlier photo of a corrected decision
+  (`packages/shared/src/qc/incoming/incoming-decision.schema.ts:32`, `:44`). A decision has at most 50 lines and 30 photos (`:24`, `:27`).
+- A Hold needs a Total Reject above 0 (`validateQCDecisionItem`, `incoming-decision.schema.ts:100`). A Hold therefore always has at
+  least one baris cacat.
+- `GET /api/app/qc/incoming/:slug/defect-photos/:photoSlug` returns one presigned link (`incoming.decision.route.ts:27`,
+  `incoming.decision.service.ts:118`). The BA print calls it once per photo (`apps/web/src/features/qc/incoming/use.ba-hold-print.ts`).
+- The global rate limit in production is 100 requests per 15 s, then a block of 300 s (`apps/api/src/app.ts:101`).
+- No code parses a BA number. The old format is in `lot-inspection/api.md:95` and `lot-inspection/ui.md:183`, `ui.md:217`.
+- Practice: FRM-QC-11 "Berita Acara Pemeriksaan Barang" (the QC form that the user gave, 2026-12-19) prints
+  `BA-QC-XXX-YY-MM-DD-001` below its title.
+- Practice: ISO 9001:2015 §7.5.2 asks for documented information with an identification, for example a reference number. A number
+  that changes after the signature breaks the link between paper and record (https://www.iso.org/standard/62085.html).
+- Practice: a presigned S3 link is signed locally, without a call to the storage. One request can return many links at a low cost
+  (https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html).
+
+Weak points of this change (told to the user):
+
+- W10: KUA and KTS are temporary codes that the agent proposed. The user changes XXX later; that change gives a third number format.
+- W11: a Hold with 31–50 baris cacat could not give each line a photo, because a decision had at most 30 photos. The user lowered
+  the cap to 5 photos per decision (BR53), so a Hold has at most 5 baris cacat.
+- W13: a correction that keeps more than 5 earlier photos of an old decision is refused. QC removes photos before the save.
+- W12: the date in the number is the server date (WIB) of the save, as the BA date. A check that ends after midnight gets the new day.
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
@@ -205,6 +251,12 @@ second to the warehouse staff before the release, else only a system account can
 | BR45 | A batch change needs no reason. The lot history shows the old and the new value, the account, and the time | user 2026-12-19 (round 2); SAP batch master change log, AX 2012 "Reset vendor batch details" | service, page | implemented |
 | BR46 | Only a holder of `qc:incoming:receive` and the PO category `read` and `receive` keys changes the batch, as for `Terima Fisik` | user 2026-12-19 (round 1); arrival-document BR4 | route, service | implemented |
 | BR47 | The batch stays on the lot, not on a box line. Two supplier batches of one item are two lots | user 2026-12-19 ("Tetap per lot"); ISO 2859-1 §6.1, ASTM E2234 | contract, form | implemented |
+| BR48 | A new BA gets the number `BA-QC-<type>-YY-MM-DD-NNN`. The type is KUA for a quality Hold and KTS for a quantity Hold. YY-MM-DD is the server date (WIB) of the save. NNN starts at 001 each day for each type and has 3 digits or more | user 2026-12-19 (round 1: "jadikan seperti yang FRM berita acara itu", "Kode jenis: KUA / KTS"); FRM-QC-11 | service | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| BR49 | A BA that exists keeps its number. The BA print and the screens show it as before | user 2026-12-19 (round 1); ISO 9001:2015 §7.5.2 | service | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| BR50 | Each baris cacat of a quality Hold has at least one photo: a new file or an earlier photo. Release and Cek ulang keep the photo optional (BR10) | user 2026-12-19 (round 1, the recommendation) | contract, service, form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| BR51 | The photo part of a baris cacat shows no "opsional" text | user 2026-12-19 (round 1: "jangan tambahkan tulisan opsional di label") | form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| BR52 | The BA print reads the links of all photos of one Hold in one request. The request needs the same keys as one photo link | user 2026-12-19 (scope "Endpoint batch tautan foto"); `docs/reviews/2026-12-19-qc-print-form-templates-fe-security.md` finding 1 | route, service, print | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| BR53 | A decision has at most 5 photos together, also a Release and a Cek ulang (was 30). A Hold therefore has at most 5 baris cacat. A decision that exists keeps its photos | user 2026-12-19 (round 2: "biasanya 2 foto aja di ba. paling maksimal 5"; round 3: "Semua keputusan: maks 5 foto") | contract, service, form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
 
 Example for BR38: QC sends 997 and 970 arrive. The warehouse gets 970, and 27 wait in "Siap Diserahkan" again.
 
@@ -225,6 +277,9 @@ Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Tota
 | S3 BR13, BR15 | A lot of the new flow goes out with its final decision. The `Penyerahan` screen keeps the history, the reversal, and lots without a destination |
 | arrival-document BR3, BR4 | Terima Fisik needs the Packing List file and the Surat Jalan (BR24) |
 | S2 ui.md D5 | "Buang perubahan?" goes away, because the entries stay (BR21) |
+| BR10 (this module), S2 BR45 | A quality Hold needs a photo on each baris cacat (BR50) |
+| BR10 (this module) photo cap | A decision has at most 5 photos, not 30 (BR53) |
+| lot-inspection BR51, BR7 (this module) | A new BA number has the form of FRM-QC-11, not `BAH-` or `BAK-YYYYMM-00001` (BR48) |
 
 ## Acceptance criteria
 
@@ -291,6 +346,19 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC57 | BR47 | Given BOX PARFUM in two lots, "B-2411" and no batch, when the warehouse sets the second lot to "B-2411", then it is refused with "Item PO dan batch supplier tidak boleh duplikat". Given two lots "B-2411" and "B-2412", when the warehouse swaps them in one save, then both are saved with two history rows | Incoming | API test |
 | AC58 | BR44 | Given a lot in the QC warehouse (`stock_place` QC_WAREHOUSE) with a destination, whose batch changed from "B-2411" to "B-2412" before the final decision, when Kepala QC saves it with a Total Good above 0, then the `Penyerahan` of the lot shows "B-2412" | Keputusan Akhir, Penyerahan | API test |
 | AC59 | BR43 | Given a lot counted and held by the quality check, without a batch, when Kepala QC opens "Tindak Lanjut Hold", then "Tolak seluruh lot" is off and the warning `Alert` names the lot code and "Ubah Terima Fisik". A direct `REJECT_LOT` request answers 422 `QC_SUPPLIER_BATCH_REQUIRED`, and no stock moves. With the batch "B-2412" it is saved | Tindak Lanjut Hold | FE UI test, API test |
+| AC60 | BR48 | Given no quality Hold on 19 December 2026 (WIB), when QC saves a Hold of a lot, then its BA number is `BA-QC-KUA-26-12-19-001`. The next quality Hold of that day gets `BA-QC-KUA-26-12-19-002` | Cek Kualitas, BA print | API test |
+| AC61 | BR48 | Given `BA-QC-KUA-26-12-19-001` today, when QC saves a quantity Hold, then its number is `BA-QC-KTS-26-12-19-001` | Cek Kuantitas, BA print | API test |
+| AC62 | BR48 | Given the last quality Hold `BA-QC-KUA-26-12-19-002`, when QC saves a quality Hold on 20 December 2026 (WIB), then its number is `BA-QC-KUA-26-12-20-001` | Cek Kualitas | API test |
+| AC63 | BR48 | Given `BA-QC-KUA-26-12-19-999`, when QC saves the next quality Hold of that day, then its number is `BA-QC-KUA-26-12-19-1000` | – | API test |
+| AC64 | BR49 | Given a decision with `BAH-202612-00001`, when QC saves a new quality Hold, then the old decision keeps `BAH-202612-00001`, and its BA print shows it | Riwayat, BA print | API test |
+| AC65 | BR50 | Given Total Reject 10 in two baris cacat, the second without a photo, when QC chooses Hold, then the second line shows an error at its photo and nothing is sent. A direct request answers 422 at `defects[1].photos`; no decision and no BA number are saved | Cek Kualitas | FE UI test, shared test, API test |
+| AC66 | BR50 | Given the same two lines without a photo, when QC chooses Cek ulang, or Release below Re, then the check is saved | Cek Kualitas | API test |
+| AC67 | BR50 | Given a corrected Hold whose baris cacat keeps only its earlier photo, when QC saves the new Hold, then it is saved | Cek Kualitas | API test |
+| AC68 | BR51 | Given the quality check with Total Reject above 0, when QC sees a baris cacat, then its photo part shows no "opsional" text | Cek Kualitas | FE UI test |
+| AC69 | BR52 | Given a quality Hold with 3 photos, when QC prints its BA, then the page sends one link request and prints 3 photos in "III. Dokumentasi" | BA print | FE logic test (exact call list), API test |
+| AC70 | BR52 | Given an account without the PO category `read` key, or a Hold of another Incoming, when it asks the photo links, then it gets 403, or 404, and no link | – | API test |
+| AC71 | BR53 | Given a check with 5 photos in its baris cacat, when QC adds a sixth photo, then the form refuses it with "Paling banyak 5 foto per keputusan". A direct request with 6 photos answers 422, and nothing is saved | Cek Kualitas | FE UI test, shared test, API test |
+| AC72 | BR53 | Given a Hold with 6 baris cacat, each with one photo, when QC saves it, then it is refused as AC71 | Cek Kualitas | API test |
 
 QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 
@@ -320,6 +388,9 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | AB20 | Gate bypass | A direct final decision or "Tolak seluruh lot" of a lot without a batch | 422; no stock moves | BR43 | API test | implemented |
 | AB21 | Double submit | The same batch request twice at the same time, with one key. The same key and body sent to another Incoming, or by another account | One change and one history row; the second answer is the replay of the first, not a 409. Another path or account does not get the replay: 409 `IDEMPOTENCY_CONFLICT`, or its own result for another account | S11, BR45 | API test | implemented |
 | AB22 | Bad text | A batch with a NUL character, or a body over 2 MiB | 422 at the field; 413 before the parse | S06, H02 | API test | implemented |
+| AB23 | Photo bypass | A direct Hold request with a baris cacat without a photo | 422; no decision, no BA number | BR50, S10 | API test | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| AB24 | Cross-scope | Ask the photo links of a Hold of another Incoming, or without the PO category `read` key | 404 or 403; no link | S05, BR52 | API test | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| AB25 | Number race | Two Holds of one type at the same time | Two numbers, each unique; one waits for the other | D14, BR48 | API test | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
 
 ## SOP decisions
 
@@ -385,6 +456,24 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
 | C12 | Terminology | Clear | "Batch supplier", "Ubah Terima Fisik" |
 | C13 | Completion signal | Clear | AC51–AC59 |
 
+Change 2026-12-19 (BA number and defect photos):
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user 2026-12-19 (FRM-QC-11, scope round 1) |
+| C2 | Actors, permissions, scope | Clear | the keys of the photo link (BR52); no new key |
+| C3 | Scope and non-goals | Clear | user 2026-12-19 (scope question: number, Hold photo, batch endpoint) |
+| C4 | Rules and examples | Clear | BR48–BR53, AC60–AC72; W11 closed by BR53 |
+| C5 | Data, lifecycle, delete strategy | Clear | old numbers stay (BR49); nothing is deleted |
+| C6 | States and transitions | N/A | no new state |
+| C7 | UX flow and list mode | Clear | the existing quality check form and BA print; no new list |
+| C8 | Edge, failure, and abuse cases | Clear | AB23–AB25, AC63 |
+| C9 | Integrations and background work | N/A | none |
+| C10 | Non-functional, privacy, compliance | Clear | rate limit (`app.ts:101`); ISO 9001 §7.5.2 |
+| C11 | Impact on modules and the contract | Clear | Codebase findings; shared decision rule, one read endpoint |
+| C12 | Terminology | Clear | "Berita Acara", "baris cacat", KUA, KTS |
+| C13 | Completion signal | Clear | AC60–AC72 |
+
 ## Clarifications
 
 ### Session 2026-12-17
@@ -439,12 +528,30 @@ Design review r1 (2026-12-19, codex), decisions derived from the answers above, 
   gives the quantity back and opens the lot again, as its checks open again. An older lot with a part decision stays open (BR44).
 - Q: May the dialog keep one field per lot? → A: Yes, as the `Terima Fisik` dialog that it mirrors (DS-F04 deviation, `ui.md`).
 
+### Session 2026-12-19 (BA number and defect photos)
+
+- Q: Where does the change go? → A: on `feature/qc-receiving-final-decision-rh`; the CODE review and QA run again (user)
+- Q: What is XXX in `BA-QC-XXX-YY-MM-DD-001`? → A: "nanti aku iterasi lagi saat ini jadikan seperti yang FRM berita acara itu", then
+  "Kode jenis: KUA / KTS" (user, BR48)
+- Q: What happens to the numbers that exist? → A: they stay; only a new BA gets the new format (user, BR49)
+- Q: How strict is the Hold photo? → A: each baris cacat at least one photo, "tapi jangan tambahkan tulisan opsional di label" (user,
+  BR50, BR51)
+- Q: What is in scope? → A: the BA number, the Hold photo, and the batch photo-link endpoint. Photos in the quantity BA are out (user)
+- Q: A Hold with 31–50 baris cacat cannot have a photo on each line (30 photos per decision). What now? → A: "gausah banyak2, sejauh
+  ini biasanya 2 foto aja di ba. paling maksimal 5" (user)
+- Q: Is the cap of 5 only for a Hold, or for every decision? → A: "Semua keputusan: maks 5 foto" (user, BR53)
+- ASSUMPTION: the total photo size per save stays at most 10 MB per photo; the design sets the total for 5 photos
+- Q: Review roster? → A: codex:gpt-6.3-astra effort high for design, plan, and code; review cap 5; GitHub tracking no; finish stop
+  before push; inline, this session builds (user)
+
 ## Ready
 
 Ready: 2026-12-17, Kujangga (SA). The user waived the Ready stop and the start bundle in the message above.
 
 Change 2026-12-19: Ready: 2026-12-19, Kujangga (SA). The user answered the Ready stop with "Ya, Ready". The design round removed the choice for no batch
 (BR42, BR43), and the user answered the Ready stop again with "Ya, Ready".
+
+Change 2026-12-19 (BA number and defect photos): Ready: 2026-12-19, Kujangga (SA). The user answered the Ready stop with "Ya, Ready".
 
 ## Open questions
 
