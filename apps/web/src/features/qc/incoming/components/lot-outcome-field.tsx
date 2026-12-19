@@ -12,8 +12,8 @@ export type OutcomeOption = { value: string; label: string; disabled?: boolean }
  */
 export const checkOutcomes = (rechecksLeft: number, releasable = true): OutcomeOption[] => [
   { value: "RECHECK", label: "Cek ulang", disabled: rechecksLeft === 0 },
-  { value: "RELEASED", label: "Release", disabled: !releasable },
   { value: "HOLD", label: "Hold" },
+  { value: "RELEASED", label: "Release", disabled: !releasable },
 ];
 
 type LotOutcomeFieldProps<T extends FieldValues> = {

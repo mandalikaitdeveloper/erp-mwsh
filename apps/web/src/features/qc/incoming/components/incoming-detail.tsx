@@ -20,7 +20,6 @@ import { useAfterLastCount, useIncomingCountPart, type IncomingCountPart } from 
 import { lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { IncomingWorkSearch } from "../incoming-work-search";
 import { incomingStatusView } from "../incoming-status";
-import { IncomingShipmentHint } from "./incoming-shipment-hint";
 import { useIncomingDecisionRecovery } from "../use.incoming-decision-recovery";
 import { useQCSession } from "../../use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
@@ -210,7 +209,6 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
               Dibatalkan oleh {incoming.cancelled_by ?? "—"} ({formatAuditTime(incoming.cancelled_at)}): {incoming.cancel_reason}
             </p>
           )}
-          {incoming.shipment && <IncomingShipmentHint shipment={incoming.shipment} canOpenTracking={has(PERMISSIONS.purchase.trackingRead)} />}
           {canCancel && (
             <div>
               <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("cancel")}>

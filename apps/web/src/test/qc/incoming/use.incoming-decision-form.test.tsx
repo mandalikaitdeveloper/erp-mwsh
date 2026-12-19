@@ -49,7 +49,7 @@ const choose = (result: Mounted, choice: "RELEASED" | "REJECT_LOT", reason?: str
   result.current.form.setValue("result", choice);
   if (reason) result.current.form.setValue("deviation_reason", reason);
 });
-const save = (result: Mounted) => act(async () => { await result.current.save("close"); });
+const save = (result: Mounted) => act(async () => { await result.current.save(); });
 
 afterEach(() => {
   cleanup();

@@ -48,31 +48,17 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
   const returnFocus = useReturnFocusToPage(true);
   const rows = finalLots(incoming);
   const [slug, setSlug] = useState(() => sent?.row.lot.slug ?? initialLot ?? rows[0]?.lot.slug);
-  // A saved lot leaves the list at once, and the next one waits for the fresh Incoming, because each save changes its version.
-  const [saved, setSaved] = useState<{ slug: string; version: number } | null>(null);
-  const waiting = saved !== null && (recovery.saved !== null || incoming.version < saved.version);
-  const open = rows.filter(({ lot }) => lot.slug !== saved?.slug);
   // An unknown save keeps its lot, also when the Incoming already shows it as decided.
   const uncertainRow = recovery.command.attempt?.replay ? rows.find(({ lot }) => lot.slug === sent?.row.lot.slug) ?? sent?.row : undefined;
-  const row = uncertainRow ?? open.find(({ lot }) => lot.slug === slug) ?? open[0];
+  const row = uncertainRow ?? rows.find(({ lot }) => lot.slug === slug) ?? rows[0];
 
-  // The page shows "Muat Ulang" for a saved lot whose fresh data failed to load.
-  const failed = saved !== null && recovery.saved === "failed";
-  useEffect(() => { if (failed) onClose(); }, [failed]);
   // FS10: a new open without an active or uncertain attempt starts with a new key, also after a sure refusal.
   useEffect(() => { if (!recovery.command.attempt) recovery.command.discard(); }, []);
 
   if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." onClose={onClose} onCloseAutoFocus={returnFocus} />;
-  const place = open.findIndex(({ lot }) => lot.slug === row.lot.slug);
-  const next = [...open.slice(place + 1), ...open.slice(0, Math.max(place, 0))][0];
   return (
-    <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={uncertainRow ? [uncertainRow] : open} row={row} sent={sent} onSend={onSend} onClose={onClose}
-      onLotChange={setSlug} hasNext={next !== undefined} waiting={waiting}
-      onSaved={(version) => {
-        if (!next) return onClose();
-        setSaved({ slug: row.lot.slug, version });
-        setSlug(next.lot.slug);
-      }} />
+    <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={uncertainRow ? [uncertainRow] : rows} row={row} sent={sent} onSend={onSend} onClose={onClose}
+      onLotChange={setSlug} />
   );
 }
 
@@ -80,13 +66,9 @@ type FinalLotDialogProps = OpenFinalDialogProps & {
   rows: readonly DecisionLotRow[];
   row: DecisionLotRow;
   onLotChange: (slug: string) => void;
-  hasNext: boolean;
-  waiting: boolean;
-  /** `version`: the Incoming after the save. */
-  onSaved: (version: number) => void;
 };
 
-function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, hasNext, waiting, onSaved }: FinalLotDialogProps) {
+function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange }: FinalLotDialogProps) {
   const { item, lot } = row;
   const uom = item.rm.uom;
   const { command } = recovery;
@@ -95,7 +77,6 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const { has } = usePermissions();
   // Each sample is a Goods Issue, so it needs the key of that screen too (final-decision BR16).
   const canSample = has(PERMISSIONS.qc.issueWrite);
-  const goOn = useRef(false);
   const body = useRef<HTMLDivElement>(null);
   const batchAlert = useRef<HTMLDivElement>(null);
   // BR43: the lot needs its supplier batch. A server refusal holds for the detail read that it refused: the batch write raises
@@ -107,7 +88,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const values = form.watch();
   const { isDirty, errors } = form.formState;
   const draft = useQCDraft<FinalFormValues>({
-    form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain || waiting, parse: parseFinalDraft,
+    form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain, parse: parseFinalDraft,
     onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
   });
   const guard = useLotDialogGuard({ dirty: isDirty && !draft.kept, uncertain, busy, onClose });
@@ -138,27 +119,26 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     focusFirstError();
   });
 
-  const finish = (version: number) => {
+  // A saved lot closes the dialog; its goods wait in Penyerahan for the destination warehouse.
+  const finish = () => {
     draft.clear();
-    if (goOn.current) onSaved(version);
-    else onClose();
+    onClose();
   };
   // Enter in a field submits the form too: a lot without a batch sends nothing and shows no field message.
-  const save = (next: boolean) => batchMissing ? (event?: { preventDefault: () => void }) => event?.preventDefault() : form.handleSubmit(async (entered) => {
-    if (busy || uncertain || waiting) return;
-    goOn.current = next;
+  const save = batchMissing ? (event?: { preventDefault: () => void }) => event?.preventDefault() : form.handleSubmit(async (entered) => {
+    if (busy || uncertain) return;
     onSend({ row, values: entered });
     try {
       const result = await command.submit({ kind: "FINAL", lot_code: lot.lot_code, body: {
         expected_version: incoming.version, lot_slug: lot.slug, expected_lot_version: lot.version, ...toFinalContent(entered, canSample, movesGoods(entered, row, canSample)),
       } });
-      if (result.sent) finish(result.response.version);
+      if (result.sent) finish();
     } catch {
       // The outcome layer keeps the answer: useQCRefusal shows a refusal, and the notice shows an unknown result.
     }
   }, focusFirstError);
   const resend = () => {
-    command.resend().then((result) => { if (result.sent) finish(result.response.version); }).catch(() => undefined);
+    command.resend().then((result) => { if (result.sent) finish(); }).catch(() => undefined);
   };
 
   const summary = finalSummary(values, row, canSample);
@@ -178,15 +158,15 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
         lots={rows.map((entry) => ({ slug: entry.lot.slug, label: `${entry.lot.lot_code} · ${entry.item.rm.name}` }))} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => onLotChange(slug))}
         fact={<>Jumlah diterima <strong>{qty(lot.received_qty, uom)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={save(hasNext)} locked={busy || uncertain} loading={waiting}
+        onClose={guard.requestClose} methods={form} onSubmit={save} locked={busy || uncertain}
         notice={<>
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
-        summary={!waiting && (overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`)}
-        actions={<LotSaveActions saveLabel="Simpan & Transfer" onSaveStay={hasNext ? () => void save(false)() : undefined} busy={busy} waiting={waiting || batchMissing}
-          uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept} />}
+        summary={overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}
+        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={batchMissing}
+          uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept />}
       >
         <div ref={body} className="flex flex-col gap-4">
           <section aria-label="Hasil pemeriksaan" className="rounded-md border border-border bg-muted/40 p-4">

@@ -20,8 +20,8 @@ import { useIncomingSamplingPlans } from "./use.incoming-decide";
 import type { DecisionRecovery } from "./use.incoming-decision-recovery";
 import { useDecisionRefresh } from "./use.incoming-decision-refresh";
 
-/** "next": the next lot. "stay": the same lot, for its next check. "final": "Keputusan Akhir". "close": the dialog closes. */
-type AfterSave = "next" | "stay" | "final" | "close";
+/** "stay": the same lot, for its next check. "final": "Keputusan Akhir". "close": the dialog closes. */
+type AfterSave = "stay" | "final" | "close";
 /** The entries of the last sent save. The dialog shows them again while the answer of that save is unknown (DS-M07). */
 export type DecisionDraft = { row: DecisionLotRow; values: DecisionFormValues; reads: VersionReads; after: AfterSave };
 
@@ -47,7 +47,7 @@ const defaultSlugOf = (row: DecisionLotRow | null) => decisionDefaultStandard([r
 export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, onDraft, initialLot, onClose, onFinal }: Options) {
   const { command, saved, planChanged, detailRead, readAt, onPlanChanged, onRefused, onAccept, reload } = recovery;
   const all = decidableLots(incoming);
-  // BR34: a held lot waits for its own follow-up, so "Simpan & Lanjut" never goes to it.
+  // BR34: a held lot waits for its own follow-up, so the list of the lots to check never offers it.
   const waitingRows = all.filter((entry) => !isHeldLot(entry));
   const [confirmed, setConfirmed] = useState<DecisionLotRow | null>(() => draft?.row ?? all.find(({ lot }) => lot.slug === initialLot) ?? waitingRows[0] ?? all[0] ?? null);
   // The confirmed plans of each chosen version: the reads that the dialog showed (L461).
@@ -60,7 +60,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   // Each refused save, so the dialog moves the focus to its first error (DS-O04).
   const [refusals, setRefusals] = useState(0);
   // A saved lot whose fresh detail is not here yet. Each save changes the version of the Incoming.
-  const [moving, setMoving] = useState<{ after: AfterSave; version: number; lot: string; order: string[] } | null>(null);
+  const [moving, setMoving] = useState<{ after: AfterSave; version: number; lot: string } | null>(null);
   const alert = useRef<HTMLDivElement>(null);
   const batchAlert = useRef<HTMLDivElement>(null);
   // BR43: a server refusal of the batch holds for the detail read that it refused. The batch write raises no lot version
@@ -157,7 +157,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     void choose(standard).then(() => { if (form.getValues("standard") === standard) form.setValue("standard_reason", standard_reason); });
   }
 
-  /** Shows a lot from its start values. The next lot starts with the version and the reason of the lot before it (D6). */
+  /** Shows a lot from its start values. A lot chosen in the select starts with the version and the reason of the lot before it (D6). */
   function openLot(next: DecisionLotRow | null, carried?: Pick<DecisionFormValues, "standard" | "standard_reason">, recheck = false) {
     choiceRun.current += 1;
     setPending(null);
@@ -184,9 +184,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       else onClose();
       return;
     }
-    const place = moving.order.indexOf(moving.lot);
-    const order = moving.after === "stay" ? [moving.lot] : [...moving.order.slice(place + 1), ...moving.order.slice(0, place)];
-    const target = order.map((slug) => (moving.after === "stay" ? all : waitingRows).find(({ lot }) => lot.slug === slug)).find((entry) => entry !== undefined);
+    const target = all.find(({ lot }) => lot.slug === moving.lot);
     if (target) openLot(target, form.getValues());
     else onClose();
   }, [moving, saved, incoming]);
@@ -277,10 +275,10 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     if (!result?.sent || !isCurrent()) return;
     entries.clear();
     if (sentDraft.after === "close") onClose();
-    else setMoving({ after: sentDraft.after, version: result.response.version, lot: sentDraft.row.lot.slug, order: rows.map(({ lot }) => lot.slug) });
+    else setMoving({ after: sentDraft.after, version: result.response.version, lot: sentDraft.row.lot.slug });
   }
 
-  async function save(after: "next" | "close") {
+  async function save() {
     if (warning) { alert.current?.focus(); return; }
     // Enter submits the form too: a rejection that waits for the batch sends nothing and points to the Alert.
     if (rejectBlocked) { batchAlert.current?.focus(); return; }
@@ -293,7 +291,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       const result = entryResult(entered, context);
       const sentDraft: DecisionDraft = { row, values: entered, reads, 
         // BR13: a Hold ends the check. Its BA and its follow-up are on the page.
-        after: result === "HOLD" ? "close" : result === "RECHECK" ? "stay" : result === "RELEASED" && !hasNext ? "final" : after };
+        after: result === "HOLD" ? "close" : result === "RECHECK" ? "stay" : result === "RELEASED" && !hasNext ? "final" : "close" };
       onDraft(sentDraft);
       // L461: the request names the plan, the version, and the reason that the dialog showed.
       const payload = toDecisionCommand(entered, context,
@@ -320,9 +318,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     startRecheck: () => openLot(live ?? row, undefined, true),
     /** "Mulai dari awal". */
     restart: () => { entries.clear(); openLot(row); },
-    /** Another lot can be checked, so "Simpan & Lanjut" has a place to go. */
-    hasNext,
-    /** The fresh detail of the next lot loads. */
+    /** The fresh detail of the next check of the same lot loads. */
     moving: moving !== null,
     /** The held lot offers "Tolak seluruh lot" without its supplier batch: the choice is off and the `Alert` shows (BR43). */
     batchMissing,

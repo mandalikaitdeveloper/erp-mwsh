@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 // jsdom has no IndexedDB, so a map stands in for the browser storage (lib/draft-store.test.ts covers the storage itself).
 const drafts = new Map<string, object>();
@@ -30,24 +30,27 @@ const checked = () => incomingWith([wireLot("lot-0012", { sampling_plan: planFie
 /** One row per form: how it opens, what QC types, how the entries read back, and its save. */
 const forms = [
   {
-    name: "Cek Kuantitas", open: () => void openCount(countIncoming([countLot("a", 1_000)])), save: "Simpan", sent: countMock, finish: () => {},
+    name: "Cek Kuantitas", open: () => void openCount(countIncoming([countLot("a", 1_000)])), save: "Simpan", close: "Batal", sent: countMock, finish: () => {},
     enter: async () => { type("Isi per Box", "25"); type("Jumlah Box Fisik", "40"); },
     values: () => [field("Isi per Box").value, field("Jumlah Box Fisik").value], typed: ["25", "40"], blank: ["", ""],
   },
   {
-    name: "Cek Kualitas", open: () => void openDecision(incomingWith([wireLot("lot-0012")])), save: "Simpan", sent: decideMock, finish: () => pick("Release"),
+    name: "Cek Kualitas", open: () => void openDecision(incomingWith([wireLot("lot-0012")])), save: "Simpan", close: "Batal", sent: decideMock, finish: () => pick("Release"),
     enter: async () => { typeTotal("2"); await fillDefect(1, "2", "Bocor"); },
     values: () => [total().value, screen.queryByRole("group", { name: "Issue 1" }) && line(1).getByRole<HTMLInputElement>("textbox", { name: /^Keterangan/ }).value], typed: ["2", "Bocor"], blank: ["", null],
   },
   {
-    name: "Keputusan Akhir", open: () => void openFinal(checked()), save: "Simpan & Transfer", sent: decideFinalMock, finish: () => {},
+    name: "Keputusan Akhir", open: () => void openFinal(checked()), save: "Simpan", close: "Tutup", sent: decideFinalMock, finish: () => {},
     enter: async () => { type("Jumlah", "8", sampleQc()); type("Keterangan", "Uji segel", sampleQc()); },
     values: () => [field("Jumlah", sampleQc()).value, field("Keterangan", sampleQc()).value], typed: ["8", "Uji segel"], blank: ["", ""],
   },
 ];
-/** "Tutup" in place of "Batal": the form knows that its entries stay on this device. */
-const kept = () => waitFor(() => expect(screen.getAllByRole("button", { name: "Tutup" }).some((button) => button.textContent === "Tutup")).toBe(true));
-const footerClose = () => screen.getAllByRole("button", { name: "Tutup" }).find((button) => button.textContent === "Tutup")!;
+const footerClose = (close: string) => screen.getAllByRole("button", { name: close }).find((button) => button.textContent === close);
+/** The read of the storage ends, so the form knows that its entries stay on this device. Keputusan Akhir then says "Tutup" in place of "Batal". */
+const kept = async (close: string) => {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  await waitFor(() => expect(footerClose(close)).toBeDefined());
+};
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -56,17 +59,17 @@ beforeEach(() => {
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
-describe.each(forms)("$name keeps its entries on this device (final-decision BR21)", ({ open, enter, values, typed, blank, save, sent, finish }) => {
+describe.each(forms)("$name keeps its entries on this device (final-decision BR21)", ({ open, enter, values, typed, blank, save, close, sent, finish }) => {
   const visit = async () => {
     open();
-    await kept();
+    await kept(close);
   };
 
   it("AC22 a close asks nothing, and the next open shows the entries", async () => {
     await visit();
     expect(screen.queryByText(RESTORED)).toBeNull();
     await enter();
-    footerClose().click();
+    footerClose(close)!.click();
     expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
     cleanup();
 
@@ -113,9 +116,9 @@ describe("a restored Tolak seluruh lot waits for the supplier batch (final-decis
   it("AC59 the restored choice shows the Alert, its save is off, and Enter sends nothing", async () => {
     // The entries of an earlier visit, while the lot still showed a batch.
     openDecision(heldIncoming("B-2411"));
-    await kept();
+    await kept("Tutup");
     pick("Tolak seluruh lot");
-    footerClose().click();
+    footerClose("Tutup")!.click();
     cleanup();
 
     openDecision(heldIncoming(null));
@@ -134,9 +137,9 @@ describe("a restored Tolak seluruh lot waits for the supplier batch (final-decis
   // FE1-01: a count correction can keep the HOLD and clear counted_at, so the rejection is no longer offered (BR28).
   it.each([["B-2411", false], [null, true]] as const)("a restored choice on a lot without its count (batch %s) sends nothing on Save or Enter", async (batch, alert) => {
     openDecision(heldIncoming("B-2411"));
-    await kept();
+    await kept("Tutup");
     pick("Tolak seluruh lot");
-    footerClose().click();
+    footerClose("Tutup")!.click();
     cleanup();
 
     openDecision(incomingWith([wireLot("lot-0012", {

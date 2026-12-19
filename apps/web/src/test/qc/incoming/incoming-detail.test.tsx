@@ -484,22 +484,12 @@ describe("IncomingDetailPage linked to a shipment (AC14, AC24)", () => {
         expect(screen.queryByRole("button", { name: /^Batal/ })).toBeNull();
     });
 
-    it("AC14: shows the hint with a link to the PO Tracking detail when the account may read tracking", () => {
+    // User decision 2026-12-19: QC does not need the PO Tracking hint, even with the tracking permission.
+    it("shows no PO Tracking hint for an incoming linked to a shipment", () => {
         incoming = linked();
         heldPermissions.add(PERMISSIONS.purchase.trackingRead);
         renderDetail();
-        expect(screen.getByText(HINT)).toBeTruthy();
-        const link = screen.getByText("Buka di PO Tracking").closest("a") as HTMLElement;
-        expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
-        expect(JSON.parse(link.getAttribute("data-params") ?? "null")).toEqual({ poSlug: "po-tracking-1" });
-        // F3: no page and no old tab in the link; the detail decides the back tab by the PO status.
-        expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({});
-    });
-
-    it("shows the hint without the link when the account cannot read tracking", () => {
-        incoming = linked();
-        renderDetail();
-        expect(screen.getByText(HINT)).toBeTruthy();
+        expect(screen.queryByText(HINT)).toBeNull();
         expect(screen.queryByText("Buka di PO Tracking")).toBeNull();
     });
 

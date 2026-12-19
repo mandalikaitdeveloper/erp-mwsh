@@ -21,13 +21,13 @@ QC:
 ```mermaid
 flowchart LR
   detail["/qc/incoming/$slug (entry: QC staff)"] -->|"Hitung Kuantitas"| count{{"Hitung Kuantitas, one lot"}}
-  count -->|"Simpan & Lanjut"| count
+  count -->|"Simpan"| detail
   count -->|"above 110%"| big{{"Simpan 72.000 Pcs?"}}
   big -->|"Simpan"| decide
   count -->|"last lot saved, may decide"| decide{{"Keputusan Kualitas, one lot"}}
   count -->|"last lot saved, may not decide"| detail
   detail -->|"Keputusan Kualitas"| decide
-  decide -->|"Simpan & Lanjut"| decide
+  decide -->|"Simpan"| detail
   decide -->|"last lot saved"| detail
   detail -->|"Koreksi (count row)"| fix{{"Koreksi Hitung"}}
   fix -->|"Simpan Koreksi"| detail
@@ -62,10 +62,10 @@ flowchart LR
 |---|---|---|---|
 | D1 | The count, the correction, and the decision stay dialogs (user 2026-12-16) | An object page: Fiori and DS-F04 prefer it for line items. The user chose the dialog | DS-F04 deviation |
 | D2 | One lot per view (user 2026-12-16), also in "Keputusan Kualitas". The header holds a "Lot 1 dari 3" select. Each save stores one lot | All lots in one long form: with box lines and photos, one error can hide below several lots | BR15, AC16 |
-| D3 | Footer order: "Simpan & Lanjut" (primary), "Simpan", "Batal". The last or only lot shows "Simpan Hitung" or "Simpan Keputusan" (primary) and "Batal" | A wizard: Fiori excludes it for a familiar daily task. A list of lots beside the form: no room on a phone | Fiori dialog footer, DS-B01 |
+| D3 | Since 2026-12-19 the footer of Cek Kuantitas and Cek Kualitas has only "Simpan" (primary) and "Batal", for every lot (user decision). "Simpan" closes the dialog; QC opens the next lot from the detail. "Simpan & Lanjut" went away: it moved QC to the next lot when it should not. Before: "Simpan & Lanjut", "Simpan", "Batal" | A wizard: Fiori excludes it for a familiar daily task. A list of lots beside the form: no room on a phone | Fiori dialog footer, DS-B01 |
 | D4 | Koreksi Hitung starts with the lines of the last count (user 2026-12-16). "Alasan koreksi" starts empty. A count without lines (BR43) starts empty | An empty form: QC types every correct line again | BR14 |
 | D5 | Since 2026-12-17 only when the device cannot keep the entries (final-decision BR21). Leaving with unsaved entries asks "Buang perubahan?" (user 2026-12-16). The buttons are "Buang" and "Batal", with the focus on "Batal". Nothing shows when the entries equal the start values | No question, as DS-O05 says for a dialog: photos and box lines are lost by one wrong key | DS-O05 exception, DS-W04 |
-| D6 | The sampling version belongs to the shown lot. The next lot of the same open dialog starts with the version and the reason of the lot before it, both visible. "Pakai standar dialog" goes away | The default for each lot: it drops the user decision of 2026-12-09 (one choice for all lots) | simplify BR12, BR13 |
+| D6 | The sampling version belongs to the shown lot. A lot chosen in the "Lot 1 dari 3" select starts with the version and the reason of the lot before it, both visible. Since 2026-12-19 no save moves to the next lot (D3). "Pakai standar dialog" goes away | The default for each lot: it drops the user decision of 2026-12-09 (one choice for all lots) | simplify BR12, BR13 |
 | D7 | The result stays in the footer: "Hasil hitung" and "Selisih", or "Jumlah cacat" and "Belum diputuskan" | A result at the end of the form: it is out of view while QC types | Fiori: one key fact |
 | D8 | After the BA upload, "Sortir lot" and "Tolak seluruh lot" are two radio options with equal weight, empty at first | A red button next to a quiet one: it pushes QC to one decision (BR37: QC decides) | DS-O02, DS-B03 |
 | D9 | "Tidak ada cacat" shows only without a baris cacat. With the tick, "Tambah Cacat" is hidden | Both at once with an error: the form can prevent it | BR36 |
@@ -127,7 +127,7 @@ Isi per Box | Jumlah Box Fisik | = 1.000 Pcs | Tambah Isi Lain
 Jumlah Box Dibuka (Minimal 7 dari 34 box)
 Temuan: Jumlah Box | Isi Sebenarnya | −2 Pcs | Tambah Temuan
 Rincian: 32 box (@ 30) | 1 box (@ 28) | 1 box sisa (@ 10) @table
-Hasil hitung 998 · Selisih −2 | Simpan & Lanjut @success | Simpan | Batal @muted
+Hasil hitung 998 · Selisih −2 | Simpan @success | Batal @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -143,7 +143,7 @@ Hasil hitung 998 · Selisih −2 | Simpan & Lanjut @success | Simpan | Batal @mu
 | Rincian hitungan | Box normal, Temuan, Box sisa: boxes × contents = quantity; read-only | – | same | AC4, AC6 |
 | Alasan jumlah melebihi sisa PO | shows when the Selisih is above the PO remainder | – | same | AC23–AC25 |
 | Hasil hitung, Selisih | computed in the form; the server computes them again | – | same | AC1, AC12 |
-| Simpan & Lanjut, Simpan, Simpan Hitung | the lines, the opened boxes, the reasons, the versions, `idempotency_key` | `POST /api/app/qc/incoming/:slug/counts` with one lot | same | AC1–AC27, AC41 |
+| Simpan | the lines, the opened boxes, the reasons, the versions, `idempotency_key` | `POST /api/app/qc/incoming/:slug/counts` with one lot | same | AC1–AC27, AC41 |
 | Confirmation above 110% | title "Simpan 72.000 Pcs?", Jumlah diterima 7.200, Hasil hitung 72.000; "Simpan" and "Batal", focus on "Batal" | "Simpan" sends the confirmation with the count | same | AC26, AC27 |
 
 The form shows no SJ quantity (BR11).
@@ -171,7 +171,7 @@ Rekomendasi: Terima @card
 (x) Terima | ( ) Tahan lot (HOLD)
 GOOD | REJECT | Alasan Berbeda dari Rekomendasi | Catatan
 Permintaan Sampel (2): Peminta | Penerima | Jumlah | Keperluan | Tambah Sampel
-Jumlah cacat 3 dari 80 · Belum diputuskan 0 | Simpan & Lanjut @success | Simpan | Batal @muted
+Jumlah cacat 3 dari 80 · Belum diputuskan 0 | Simpan @success | Batal @muted
 ```
 
 The same dialog for a lot on HOLD:
@@ -206,7 +206,7 @@ Belum diputuskan 1.000 | Lot Berikutnya | Tutup @muted
 | Alasan Berbeda dari Rekomendasi | shows when BR40 needs it | – | same | AC46, AC49 |
 | Permintaan Sampel | per line: Peminta (radio QC, Prodev), Penerima, Jumlah, Keperluan. The footer then shows "Dapat diserahkan 982". Sum above GOOD: field error "Paling banyak 997 Pcs" | Tambah Sampel, remove a line | `qc:issue:write`; hidden without it | AC63 |
 | Catatan (opsional) | existing | – | same | – |
-| Simpan & Lanjut, Simpan, Simpan Keputusan | the lines, photos, quantities, reasons, plan key, versions, `idempotency_key` | `POST /api/app/qc/incoming/:slug/decisions` with one lot | same | AC42–AC53, AB9–AB11 |
+| Simpan | the lines, photos, quantities, reasons, plan key, versions, `idempotency_key` | `POST /api/app/qc/incoming/:slug/decisions` with one lot | same | AC42–AC53, AB9–AB11 |
 
 ### Unggah BA dialog
 
@@ -324,8 +324,8 @@ Rules for all four:
   whole-number field opens the numeric keyboard, a weight field the decimal one.
 - A field that appears by a rule (a reason, a weight) keeps its text when it hides and shows again in the same dialog.
 - While a save runs, the fields are read-only, the buttons do not react, and the primary reads "Menyimpan…".
-- After each save a toast names the lot: "Hitungan LOT-0012 tersimpan". "Simpan & Lanjut" opens the next lot only
-  after the fresh detail is loaded, because each save changes the version of the Incoming.
+- After each save a toast names the lot: "Hitungan LOT-0012 tersimpan", and the dialog closes (D3). A Cek ulang stays on the lot
+  and opens its next check only after the fresh detail is loaded, because each save changes the version of the Incoming.
 
 ## States
 

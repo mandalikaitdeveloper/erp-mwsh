@@ -7,7 +7,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
-import { baHoldOf, canRecheck, defectSum, entryResult, type DecisionLotRow } from "../incoming-decision-forms";
+import { baHoldOf, canRecheck, defectSum, type DecisionLotRow } from "../incoming-decision-forms";
 import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
@@ -83,7 +83,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const waiting = baUncertain || decision.waiting || (pickerOpen && search.list.isError);
   // BR11: the lines must add up to Total Reject. The text under the lines says so.
   const unbalanced = context !== null && defectSum(values, context)?.matches === false;
-  const save = (after: "next" | "close") => { if (!baUncertain && !unbalanced && (warning || !waiting)) void decision.save(after); };
+  const save = () => { if (!baUncertain && !unbalanced && (warning || !waiting)) void decision.save(); };
 
   // DS-O04: the first field with an error gets the focus, else the message of the form.
   useEffect(() => {
@@ -93,9 +93,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
 
   const rootError = form.formState.errors.root?.message;
   const lots = (row && !rows.some(({ lot }) => lot.slug === row.lot.slug) ? [row, ...rows] : rows).map(lotLabel);
-  const result = context && entryResult(values, context);
   const fact = context && row && (context.stage === "HOLD" ? `Ditahan ${qty(row.lot.hold_qty, context.uom)}` : `Cek ke-${context.check_number} · ${context.counted ? "Hasil hitung" : "Jumlah diterima"} ${qty(row.lot.hold_qty, context.uom)}`);
-  const onNext = result !== "HOLD" && result !== "RECHECK" && decision.hasNext;
   const onHold = context?.stage === "HOLD";
   const closedHold = onHold && !canRelease;
   const changeLot = (next: DecisionLotRow | undefined) => guard.requestLot(() => decision.openLot(next ?? null, values));
@@ -106,7 +104,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
         description={onHold ? "Lot tetap di Gudang QC sampai ada keputusan. Pilih cek lagi atau kelanjutan lot." : "Ambil sampel dari box yang dibuka, lalu isi total issue."}
         lots={lots} lot={row?.lot.slug ?? ""} fact={fact} checks={row && context ? qualityChecks(row.lot, context.uom, setPhoto) : undefined} onClose={guard.requestClose}
         onLotChange={(slug) => changeLot(rows.find(({ lot }) => lot.slug === slug))}
-        methods={form} onSubmit={(event) => { event.preventDefault(); if (!closedHold) save(onNext ? "next" : "close"); }}
+        methods={form} onSubmit={(event) => { event.preventDefault(); if (!closedHold) save(); }}
         locked={uncertain || busy} loading={decision.moving}
         notice={uncertain ? <DecisionStatusNotice canResend={recovery.command.canResend} busy={busy} reload={decision.reloadPlans} />
           : !decision.moving && <>
@@ -116,8 +114,8 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           </>}
         summary={context && decisionSummary(values, context)}
         actions={row && (!closedHold || uncertain)
-          ? <LotSaveActions saveLabel="Simpan" onSaveStay={onNext ? () => save("close") : undefined} busy={busy} waiting={waiting || unbalanced || decision.rejectBlocked}
-            uncertain={uncertain} canResend={recovery.command.canResend} onResend={() => void decision.resend()} onClose={guard.requestClose} kept={decision.kept || onHold} />
+          ? <LotSaveActions saveLabel="Simpan" busy={busy} waiting={waiting || unbalanced || decision.rejectBlocked}
+            uncertain={uncertain} canResend={recovery.command.canResend} onResend={() => void decision.resend()} onClose={guard.requestClose} kept={onHold} />
           : <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>}
       >
         <div ref={entries} className="flex flex-col gap-4">
