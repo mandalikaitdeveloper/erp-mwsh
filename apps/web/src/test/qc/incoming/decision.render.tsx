@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Provider } from "jotai";
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -20,6 +20,8 @@ export const DECIDE_GRANTS = ["qc:incoming:read", "qc:incoming:decide", "purchas
 export const RELEASE_GRANTS = [...DECIDE_GRANTS, "qc:incoming:release"];
 /** The reload of the page detail: `onRefused` and `reload` of the recovery. */
 export const reload = vi.fn(async () => true);
+/** Each new Incoming of a test stands for a new successful detail read of the page (`readAt`). */
+let reads = 0;
 
 type PageProps = { view: DecisionView; incoming: ResponseQCIncomingDTO; open: boolean; onOpenChange: (open: boolean) => void; onFinal: () => void };
 
@@ -27,8 +29,9 @@ function Page({ view, incoming, open, onOpenChange, onFinal }: PageProps) {
   const { command, saved } = useIncomingDecide(incoming.slug);
   const [planChanged, setPlanChanged] = useState(false);
   useQuery({ queryKey: qcIncomingKeys.scopedDetail(incoming.slug, useQCSession().scope), queryFn: () => null });
+  const readAt = useMemo(() => ++reads, [incoming]);
   const recovery: DecisionRecovery = {
-    command, saved, planChanged, detailRead: "ready", onPlanChanged: () => { setPlanChanged(true); return reload(); }, onRefused: reload, onAccept: () => setPlanChanged(false), reload,
+    command, saved, planChanged, detailRead: "ready", readAt, onPlanChanged: () => { setPlanChanged(true); return reload(); }, onRefused: reload, onAccept: () => setPlanChanged(false), reload,
   };
   return (
     <WithBaUpload slug={incoming.slug}>

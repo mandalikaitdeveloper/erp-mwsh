@@ -32,17 +32,17 @@ const held = (lot: Record<string, unknown> = {}, fields: Record<string, unknown>
 const item = (call = 0) => decideMock.mock.calls[call]![1].decision_items[0];
 const BATCH_REFUSAL = "Batch supplier belum diisi: isi batch supplier LOT-0012 lewat Ubah Terima Fisik sebelum keputusan akhir.";
 
-/** "Tindak Lanjut Hold" with the attempt slot of the page around it. */
-function useHoldFollowUp(incoming: ResponseQCIncomingDTO) {
+/** "Tindak Lanjut Hold" with the attempt slot of the page around it. `readAt`: the time of the successful detail read. */
+function useHoldFollowUp(incoming: ResponseQCIncomingDTO, readAt: number) {
   const { command, saved } = useIncomingDecide(incoming.slug);
   const recovery: DecisionRecovery = {
-    command, saved, planChanged: false, detailRead: "ready", onPlanChanged: reload, onRefused: reload, onAccept: () => {}, reload,
+    command, saved, planChanged: false, detailRead: "ready", readAt, onPlanChanged: reload, onRefused: reload, onAccept: () => {}, reload,
   };
   return useIncomingDecisionForm({ incoming, recovery, canChoose: false, draft: null, onDraft: () => {}, initialLot: undefined, onClose: () => {}, onFinal: () => {} });
 }
 function mount(incoming: ResponseQCIncomingDTO) {
   const { wrapper } = signedIn(RELEASE_GRANTS);
-  return renderHook(({ shown }) => useHoldFollowUp(shown), { wrapper, initialProps: { shown: incoming } });
+  return renderHook(({ shown, readAt }: { shown: ResponseQCIncomingDTO; readAt: number }) => useHoldFollowUp(shown, readAt), { wrapper, initialProps: { shown: incoming, readAt: 1 } });
 }
 type Mounted = ReturnType<typeof mount>["result"];
 const choose = (result: Mounted, choice: "RELEASED" | "REJECT_LOT", reason?: string) => act(() => {
@@ -109,10 +109,34 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
 
     // The reload shows the batch on a new lot version: the gate opens, and the same entries are sent.
     decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 6 });
-    rerender({ shown: held({ supplier_batch: "B-2412", version: 4 }, { version: 5 }) });
+    rerender({ shown: held({ supplier_batch: "B-2412", version: 4 }, { version: 5 }), readAt: 2 });
     expect(result.current.batchMissing).toBe(false);
     await save(result);
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(2));
     expect(item(1)).toMatchObject({ lot_slug: "lot-0012", expected_lot_version: 4, result: "REJECT_LOT" });
+  });
+
+  // FE1-02: the batch write raises no lot version (api.md), so the refusal holds only for the read that it refused.
+  it("after a 422 the reads decide at the same lot version: a failed read keeps the gate, no batch keeps it, B-2412 opens it", async () => {
+    decideMock.mockRejectedValueOnce(new ApiClientError(422, BATCH_REFUSAL, { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    const { result, rerender } = mount(held({ supplier_batch: "B-2411" }));
+    choose(result, "REJECT_LOT", "Supplier ganti barang");
+    await save(result);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+
+    // The reload failed: the page shows the read that was refused.
+    rerender({ shown: held({ supplier_batch: "B-2411" }), readAt: 1 });
+    expect(result.current.rejectBlocked).toBe(true);
+    rerender({ shown: held({ supplier_batch: null }), readAt: 2 });
+    expect(result.current.rejectBlocked).toBe(true);
+    rerender({ shown: held({ supplier_batch: "B-2412" }), readAt: 3 });
+    expect(result.current.batchMissing).toBe(false);
+    expect(result.current.rejectBlocked).toBe(false);
+    expect(result.current.form.getValues()).toMatchObject({ result: "REJECT_LOT", deviation_reason: "Supplier ganti barang" });
+
+    decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 4 });
+    await save(result);
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(2));
+    expect(item(1)).toMatchObject({ lot_slug: "lot-0012", expected_lot_version: 3, result: "REJECT_LOT" });
   });
 });

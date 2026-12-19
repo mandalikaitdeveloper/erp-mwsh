@@ -226,6 +226,43 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
     expect(button("Tutup").disabled).toBe(false);
     expect(decideFinalMock).toHaveBeenCalledTimes(1);
   });
+
+  // FE1-02: the batch write raises no lot version, so the refusal holds only for the read that it refused (api.md).
+  it("after a 422 the next reads decide at the same lot version: no batch keeps the Alert, B-2412 opens the save, and the entries stay", async () => {
+    const { update } = openFinal(one({ supplier_batch: "B-2411" }));
+    fill("Sampel QC", "8", "Uji segel");
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    click(SAVE);
+    await waitFor(() => expect(alertText()).toContain(BATCH_ALERT));
+
+    update(one({ supplier_batch: null }));
+    await waitFor(() => expect(alertText()).toContain(BATCH_ALERT));
+    expect(button(SAVE).disabled).toBe(true);
+
+    update(one({ supplier_batch: "B-2412" }));
+    await waitFor(() => expect(button(SAVE).disabled).toBe(false));
+    expect(screen.queryByText(BATCH_ALERT)).toBeNull();
+    expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
+    click(SAVE);
+    await waitFor(() => expect(decideFinalMock).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toMatchObject({ lot_slug: "lot-0012", expected_lot_version: 3, samples: [{ purpose: "SAMPLING", qty: 8 }] });
+  });
+
+  it("FS10 a reopen after a sure refusal sends a new key with the same body", async () => {
+    const { update } = openFinal(one({ supplier_batch: "B-2411" }));
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    click(SAVE);
+    await waitFor(() => expect(alertText()).toContain(BATCH_ALERT));
+
+    update(one({ supplier_batch: "B-2411" }), false);
+    update(one({ supplier_batch: "B-2411" }), true);
+    await waitFor(() => expect(button(SAVE).disabled).toBe(false));
+    click(SAVE);
+    await waitFor(() => expect(decideFinalMock).toHaveBeenCalledTimes(2));
+    const [first, second] = decideFinalMock.mock.calls.map(([, body]) => body);
+    expect({ ...second, idempotency_key: undefined }).toEqual({ ...first, idempotency_key: undefined });
+    expect(second.idempotency_key).not.toBe(first.idempotency_key);
+  });
 });
 
 describe("refused and lost saves", () => {

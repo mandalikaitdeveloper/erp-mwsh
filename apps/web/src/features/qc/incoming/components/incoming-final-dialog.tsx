@@ -59,6 +59,8 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
   // The page shows "Muat Ulang" for a saved lot whose fresh data failed to load.
   const failed = saved !== null && recovery.saved === "failed";
   useEffect(() => { if (failed) onClose(); }, [failed]);
+  // FS10: a new open without an active or uncertain attempt starts with a new key, also after a sure refusal.
+  useEffect(() => { if (!recovery.command.attempt) recovery.command.discard(); }, []);
 
   if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." onClose={onClose} onCloseAutoFocus={returnFocus} />;
   const place = open.findIndex(({ lot }) => lot.slug === row.lot.slug);
@@ -96,9 +98,10 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const goOn = useRef(false);
   const body = useRef<HTMLDivElement>(null);
   const batchAlert = useRef<HTMLDivElement>(null);
-  // BR43: the lot needs its supplier batch. A server refusal holds for the lot version that it refused, until the reload shows the batch.
+  // BR43: the lot needs its supplier batch. A server refusal holds for the detail read that it refused: the batch write raises
+  // no lot version (api.md), so the next successful read decides from its own batch.
   const [batchRefusedAt, setBatchRefusedAt] = useState<number | null>(null);
-  const batchMissing = lot.supplier_batch === null || batchRefusedAt === lot.version;
+  const batchMissing = lot.supplier_batch === null || batchRefusedAt === recovery.readAt;
   const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
@@ -124,7 +127,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     }
     if (apiErrorCode(error) === "QC_SUPPLIER_BATCH_REQUIRED") {
       // A sure refusal (N11): the entries stay, the page reloads the lot, and its other writes stay open.
-      setBatchRefusedAt(lot.version);
+      setBatchRefusedAt(recovery.readAt);
       void recovery.onRefused();
       setTimeout(() => batchAlert.current?.focus(), 0);
       return;

@@ -130,4 +130,25 @@ describe("a restored Tolak seluruh lot waits for the supplier batch (final-decis
     await waitFor(() => expect(document.activeElement?.textContent).toContain("Batch supplier belum diisi"));
     expect(decideMock).not.toHaveBeenCalled();
   });
+
+  // FE1-01: a count correction can keep the HOLD and clear counted_at, so the rejection is no longer offered (BR28).
+  it.each([["B-2411", false], [null, true]] as const)("a restored choice on a lot without its count (batch %s) sends nothing on Save or Enter", async (batch, alert) => {
+    openDecision(heldIncoming("B-2411"));
+    await kept();
+    pick("Tolak seluruh lot");
+    footerClose().click();
+    cleanup();
+
+    openDecision(incomingWith([wireLot("lot-0012", {
+      version: 3, quality_status: "HOLD", decisions: [wireHold([wireBaFile()])], sampling_plan: planFields, supplier_batch: batch, counted_at: null,
+    })]));
+    expect(await screen.findByText(RESTORED)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "Tolak seluruh lot" })).toBeNull();
+    expect(screen.queryAllByRole("alert").some((shown) => shown.textContent?.includes("Batch supplier belum diisi"))).toBe(alert);
+    fireEvent.submit(screen.getByRole("radio", { name: "Release" }).closest("form")!);
+    expect(await screen.findByText("Pilih tindakan untuk lot ini")).toBeTruthy();
+    click("Simpan");
+    await waitFor(() => expect(screen.getByText("Pilih tindakan untuk lot ini")).toBeTruthy());
+    expect(decideMock).not.toHaveBeenCalled();
+  });
 });

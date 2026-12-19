@@ -9,7 +9,7 @@ import { useQCDialogSession } from "../use.qc-dialog-session";
 import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
-  decidableLots, decisionContext, decisionPathMapper, defectSum, entryResult, finalLots, isHeldLot, startDecisionValues, toDecisionCommand,
+  decidableLots, decisionContext, decisionPathMapper, defectSum, entryResult, finalLots, isHeldLot, rejectsLot, startDecisionValues, toDecisionCommand,
   type DecisionFormValues, type DecisionLotRow,
 } from "./incoming-decision-forms";
 import {
@@ -45,7 +45,7 @@ const defaultSlugOf = (row: DecisionLotRow | null) => decisionDefaultStandard([r
  * page owns the attempt (use.incoming-decision-recovery.ts). Mount it while the dialog is open.
  */
 export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, onDraft, initialLot, onClose, onFinal }: Options) {
-  const { command, saved, planChanged, detailRead, onPlanChanged, onRefused, onAccept, reload } = recovery;
+  const { command, saved, planChanged, detailRead, readAt, onPlanChanged, onRefused, onAccept, reload } = recovery;
   const all = decidableLots(incoming);
   // BR34: a held lot waits for its own follow-up, so "Simpan & Lanjut" never goes to it.
   const waitingRows = all.filter((entry) => !isHeldLot(entry));
@@ -63,8 +63,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const [moving, setMoving] = useState<{ after: AfterSave; version: number; lot: string; order: string[] } | null>(null);
   const alert = useRef<HTMLDivElement>(null);
   const batchAlert = useRef<HTMLDivElement>(null);
-  // BR43: a server refusal of the batch holds for the lot version that it refused, until the reload shows the batch.
-  const [batchRefused, setBatchRefused] = useState<{ lot: string; version: number } | null>(null);
+  // BR43: a server refusal of the batch holds for the detail read that it refused. The batch write raises no lot version
+  // (api.md), so the next successful read decides from its own batch.
+  const [batchRefused, setBatchRefused] = useState<{ lot: string; readAt: number } | null>(null);
   const choiceRun = useRef(0);
 
   const rows = confirmed && isHeldLot(confirmed) ? all.filter(({ lot }) => lot.slug === confirmed.lot.slug) : waitingRows;
@@ -93,10 +94,12 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const { plan, chosen } = row ? decisionLotPlan(row.lot.sampling_plan, values.standard, reads, row.lot.slug) : { plan: undefined, chosen: false };
   const context = row ? decisionContext(row.lot, row.item.rm.uom, plan, values.recheck) : null;
   check.current = context && decisionFormSchema(context, chosen);
-  // ui.md → Batch gate: the hold offers "Tolak seluruh lot" (BR28, lot-inspection AC66), and the lot has no supplier batch (BR43).
-  const batchMissing = Boolean(row && context?.stage === "HOLD" && context.counted && canRejectLot(context.lot)
-    && (row.lot.supplier_batch === null || (batchRefused?.lot === row.lot.slug && batchRefused.version === row.lot.version)));
-  const rejectBlocked = batchMissing && values.result === "REJECT_LOT";
+  // ui.md → Batch gate: the hold offers "Tolak seluruh lot" (BR28, lot-inspection AC66), or a restored draft holds it, and the
+  // lot has no supplier batch (BR43).
+  const batchMissing = Boolean(row && context?.stage === "HOLD" && canRejectLot(context.lot) && (context.counted || values.result === "REJECT_LOT")
+    && (row.lot.supplier_batch === null || (batchRefused?.lot === row.lot.slug && batchRefused.readAt === readAt)));
+  // A choice that the lot does not offer, such as a draft of a lot whose count was corrected, fails the check of the form.
+  const rejectBlocked = batchMissing && context !== null && rejectsLot(values, context);
 
   const versions = useIncomingSamplingPlans(incoming.slug, values.standard ? [values.standard] : [], canChoose);
   const { state: refresh, refreshing, start: refreshPlans } = useDecisionRefresh({ open: true, detail: detailRead, reads: versions.reads, choosing: pending !== null });
@@ -258,7 +261,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     }
     if (apiErrorCode(error) === "QC_SUPPLIER_BATCH_REQUIRED" && row) {
       // A sure refusal (N11): the entries stay, the page reloads the lot, and the other choices stay open.
-      setBatchRefused({ lot: row.lot.slug, version: row.lot.version });
+      setBatchRefused({ lot: row.lot.slug, readAt });
       void refreshPlans(onRefused());
       setTimeout(() => batchAlert.current?.focus(), 0);
       return;
@@ -280,7 +283,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   async function save(after: "next" | "close") {
     if (warning) { alert.current?.focus(); return; }
     // Enter submits the form too: a rejection that waits for the batch sends nothing and points to the Alert.
-    if (batchMissing && form.getValues("result") === "REJECT_LOT") { batchAlert.current?.focus(); return; }
+    if (rejectBlocked) { batchAlert.current?.focus(); return; }
     if (uncertain || busy || waiting || !row || !context || defectSum(form.getValues(), context)?.matches === false) return;
     await form.handleSubmit(async (entered) => {
       if (context.stage === "FIRST" && !plan?.plan_key) {

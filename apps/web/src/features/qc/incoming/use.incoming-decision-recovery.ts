@@ -13,6 +13,11 @@ export type DecisionRecovery = {
   planChanged: boolean;
   /** The detail read of the page, also when the dialog did not start it. */
   detailRead: DetailRead;
+  /**
+   * The time of the last successful detail read. A refusal that a related write can end without a new version, such as
+   * the supplier batch (final-decision api.md), holds for the read that it refused.
+   */
+  readAt: number;
   /** A 409 SAMPLING_PLAN_CHANGED: the page marks it and returns the promise of its detail read. */
   onPlanChanged: () => Promise<boolean>;
   /** Another 409, such as STALE_VERSION: the page keeps the dialog through its detail read and returns the promise of that read. */
@@ -88,7 +93,7 @@ export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {
   const recovery = Boolean(pending || planChanged || refused || page.pending);
   // BR14: the dialog waits for the read of planRefused in its refresh cycle. A read paused offline ("paused") has not answered.
   const detailRead: DetailRead = waitingForPlans || detail.fetchStatus !== "idle" ? "loading" : detail.isError ? "failed" : "ready";
-  const decision: DecisionRecovery = { command, saved, planChanged, detailRead, reload, onPlanChanged: planRefused,
+  const decision: DecisionRecovery = { command, saved, planChanged, detailRead, readAt: detail.dataUpdatedAt, reload, onPlanChanged: planRefused,
     onRefused: decisionRefused, onAccept: () => setPlanChanged(false) };
   return {
     detail, command, decision, decisionOpen, decisionLot, showDecision, hideDetail, saved, reload,

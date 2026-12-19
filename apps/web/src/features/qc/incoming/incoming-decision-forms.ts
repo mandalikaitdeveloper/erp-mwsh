@@ -198,9 +198,12 @@ const isReadable = (text: string): boolean => {
   return text.trim() === "" || (value !== null && isExactQuantity(value));
 };
 
-/** "Tolak seluruh lot" has no Total Reject and no lines (final-decision BR13). A draft can hold it for a lot that no longer offers it. */
-export const rejectsLot = (values: DecisionFormValues, { stage, lot }: DecisionContext): boolean =>
-  stage === "HOLD" && values.result === "REJECT_LOT" && canRejectLot(lot);
+/**
+ * "Tolak seluruh lot" has no Total Reject and no lines (final-decision BR13). It moves the stock, so it waits for the count
+ * (BR28). A draft can hold it for a lot that no longer offers it, for example after a count correction cleared the count.
+ */
+export const rejectsLot = (values: DecisionFormValues, { stage, lot, counted }: DecisionContext): boolean =>
+  stage === "HOLD" && values.result === "REJECT_LOT" && counted && canRejectLot(lot);
 
 /** The result that the save sends, or undefined while QC still has to choose. Without a reject it is a Release (BR12). */
 export function entryResult(values: DecisionFormValues, context: DecisionContext): QCQualityCheckResultDTO | undefined {
