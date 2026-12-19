@@ -20,7 +20,7 @@ import { fetchItemPlanningScope, splitRmCategorySlugs } from "./rm-planning.scop
 import { loadItemPlanningSource, needOfMonth, type ItemPlanningNeed } from "./rm-planning.source.shared.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
-import { fetchItemOpenPoQuantityMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
+import { fetchItemOpenPoLines, fetchItemOpenPoMonthlyMap, fetchItemOpenPoQuantityMap, fetchItemWorkOrderPoGapMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
 import {
     PLAN_ITEM_SELECT,
     toSelectedPlanItem,
@@ -93,7 +93,7 @@ const buildItemRows = async (
     const { anchor } = ctx;
     const anchorPeriod = { month: anchor.month, year: anchor.year };
 
-    const [forecasts, safetyStocks, stockById, suppliers, workOrders, corrections, visibilities, notes, overrides, locked, groups, openPoById, prodevSupplyById] =
+    const [forecasts, safetyStocks, stockById, suppliers, workOrders, corrections, visibilities, notes, overrides, locked, groups, openPoById, prodevSupplyById, openPoMonthlyById, workOrderPoGapsById] =
         await Promise.all([
             db.rMForecast.findMany({ where: { item_id: { in: ids }, OR: readPeriods } }),
             db.rMSafetyStock.findMany({ where: { item_id: { in: ids }, OR: readPeriods } }),
@@ -119,6 +119,9 @@ const buildItemRows = async (
             resolveItemPlanningGroups(db, items.map((item) => ({ id: item.id, sku: item.sku, type: item.type, plan_purchase: item.plan_purchase }))),
             fetchItemOpenPoQuantityMap(db, ids),
             fetchProdevSupplyMap(db, ids),
+            // S12e BR23: the monthly Open PO and the Work Order PO gaps of `main`, on item PO lines (one read each per page).
+            fetchItemOpenPoMonthlyMap(db, ids, anchor.year, anchor.month),
+            fetchItemWorkOrderPoGapMap(db, ids, anchor.year, anchor.month),
         ]);
 
     const forecastsByItem = new Map<string, typeof forecasts>();
@@ -170,10 +173,10 @@ const buildItemRows = async (
             workOrder,
             engineUsage === null,
             openPoById.get(item.id) ?? 0,
-            [],
+            openPoMonthlyById.get(item.id) ?? [],
             correctionByItem.get(item.id) ?? null,
             ctx.buffer,
-            [],
+            workOrderPoGapsById.get(item.id) ?? [],
         );
         response.note = notes.get(item.id) ?? null;
         const groupInfo = groups.get(item.id);
@@ -340,8 +343,8 @@ export const getForecastRmDetail = async (
 };
 
 /**
- * Open PO drill-down of an item. An item has no Open PO until S4 (BR9), so the page is empty; the item must be a planned
- * item (404 otherwise), as the detail read.
+ * Open PO drill-down of an item (S12e BR23): the open item PO lines of the POs dated in the queried month, as `main`. The
+ * item must be a planned item (404 otherwise), as the detail read.
  */
 export const getForecastRmOpenPo = async (
     db: ForecastRmReadDb,
@@ -351,5 +354,6 @@ export const getForecastRmOpenPo = async (
     await loadPlannedItem(db, itemId);
     const page = Number(query.page ?? 1);
     const { take } = GetPagination(page, Number(query.take ?? 25));
-    return { items: [], total: 0, page, take, query };
+    const { items, total } = await fetchItemOpenPoLines(db, itemId, { year: Number(query.year), month: Number(query.month), page, take });
+    return { items, total, page, take, query };
 };
