@@ -5,6 +5,8 @@ import { renderDocumentPrintHtml, type PrintDocumentPhoto } from "@/lib/utils/pr
 vi.mock("@/lib/brand", () => ({ brand: { name: "ERP" } }));
 
 const NOTE = "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi.";
+const PENDING = "Foto belum termuat. Tunggu sebentar, lalu cetak lagi.";
+const printButton = (page: Document) => page.querySelector<HTMLButtonElement>(".toolbar .primary")!;
 const printed = (photos?: PrintDocumentPhoto[]) => renderDocumentPrintHtml({
   title: "Berita Acara", documentNumber: "BA-QC-KUA-26-12-19-001", status: "Hold", fields: [], columns: [{ key: "reason", label: "Keterangan" }],
   rows: [{ reason: "Tutup bocor" }], signatures: [], ...(photos ? { photos: { title: "III. Dokumentasi", items: photos } } : {}),
@@ -24,6 +26,8 @@ async function open(html: string, loaded: (src: string) => boolean) {
   const page = new DOMParser().parseFromString(html, "text/html");
   view.document.head.innerHTML = page.head.innerHTML;
   view.document.body.innerHTML = page.body.innerHTML;
+  // innerHTML leaves the attributes of body; the print tab writes the whole page, its class included.
+  for (const { name, value } of Array.from(page.body.attributes)) view.document.body.setAttribute(name, value);
   vi.spyOn(view.HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
   vi.spyOn(view.HTMLImageElement.prototype, "naturalWidth", "get").mockImplementation(function (this: HTMLImageElement) {
     return loaded(this.getAttribute("src") ?? "") ? 800 : 0;
@@ -53,23 +57,45 @@ describe("renderDocumentPrintHtml: the print waits for every photo (final-decisi
     expect(page.body.classList.contains("photo-missing")).toBe(false);
   });
 
+  test("before the photos are checked, the print button is off and a manual print shows only the waiting note", async () => {
+    const { print, page } = await open(printed([photo("a"), photo("lambat")]), () => true);
+
+    // The page load has not run yet: the photos still load.
+    expect(page.body.classList.contains("photo-pending")).toBe(true);
+    expect(printButton(page).disabled).toBe(true);
+    printButton(page).click();
+    expect(print).not.toHaveBeenCalled();
+    expect(page.querySelector(".photo-pending-note")?.textContent).toBe(PENDING);
+    expect(page.head.innerHTML).toContain("body.photo-pending > :not(.photo-pending-note), body.photo-missing > :not(.photo-missing-note) { display: none !important; }");
+
+    await vi.waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    expect(page.body.classList.contains("photo-pending")).toBe(false);
+    expect(printButton(page).disabled).toBe(false);
+    printButton(page).click();
+    expect(print).toHaveBeenCalledTimes(2);
+  });
+
   test("one photo did not load: no print, the note shows, and the print button goes away", async () => {
     const { print, page } = await open(printed([photo("a"), photo("hilang")]), (src) => !src.includes("hilang"));
     await settle();
     expect(print).not.toHaveBeenCalled();
     expect(page.body.classList.contains("photo-missing")).toBe(true);
+    expect(page.body.classList.contains("photo-pending")).toBe(false);
+    expect(printButton(page).disabled).toBe(true);
     expect(page.querySelector(".photo-missing-note")?.textContent).toBe(NOTE);
     // The CSS hides the print button, and a manual print shows only the note.
     expect(page.head.innerHTML).toContain("body.photo-missing .toolbar .primary { display: none; }");
-    expect(page.head.innerHTML).toContain("body.photo-missing > :not(.photo-missing-note) { display: none !important; }");
   });
 
   test("a BA without photos (paste boxes) and a document without a photo part print as before", async () => {
     const paste = await open(printed([]), () => false);
     await vi.waitFor(() => expect(paste.print).toHaveBeenCalledTimes(1));
     expect(paste.page.body.classList.contains("photo-missing")).toBe(false);
+    expect(printButton(paste.page).disabled).toBe(false);
 
     const plain = await open(printed(), () => false);
+    expect(printButton(plain.page).disabled).toBe(false);
+    expect(plain.page.body.className).toBe("");
     await vi.waitFor(() => expect(plain.print).toHaveBeenCalledTimes(1));
     expect(plain.page.querySelector(".photo-missing-note")).toBeNull();
   });

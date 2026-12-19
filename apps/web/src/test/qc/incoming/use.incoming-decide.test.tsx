@@ -151,7 +151,8 @@ it.each([
     act(() => expect(result.current.acknowledge(rejected!.key)).toBe(true));
     expect(result.current.attempt).toBeNull();
 });
-const jpeg = (name: string) => ({ id: name, file: new File(["x"], name, { type: "image/jpeg" }) });
+/** The smallest content that the server accepts as a JPEG (magic bytes FF D8 FF); the name makes each content differ. */
+const jpeg = (name: string) => ({ id: name, file: new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), name], name, { type: "image/jpeg" }) });
 const positions = (...files: number[]) => files.map((file_position) => ({ file_position }));
 const holdItems = (defects: QCDecisionDefectInputDTO[]): CheckCommand["decision_items"] => [{
     lot_slug: "lot-1", expected_lot_version: 2, result: "HOLD", sampling_plan_key: "a".repeat(64),
@@ -177,6 +178,10 @@ it.each([
     expect(item.defects!.flatMap((defect) => defect.photos).map((photo) => ("file_position" in photo ? photo.file_position : 0)).sort((a, b) => a - b))
         .toEqual(photos.map((_photo, index) => index + 1));
     expect(qcDecisionPhotoRuleIssues(item).map((issue) => issue.code)).toEqual([code]);
+    // The server reads every file before the replay lookup and refuses content that is not a JPEG (DOCUMENT_FILE_INVALID).
+    const contents = await Promise.all(photos.map(async ({ file }) => [...new Uint8Array(await file.arrayBuffer())]));
+    expect(contents.map((bytes) => bytes.slice(0, 3))).toEqual(photos.map(() => [0xff, 0xd8, 0xff]));
+    expect(new Set(contents.map((bytes) => bytes.join())).size).toBe(photos.length);
     const { result } = mountDecide();
     const send = vi.mocked(incomingDecisionService.decide);
     const refusal = new ApiClientError(422, message, { code });

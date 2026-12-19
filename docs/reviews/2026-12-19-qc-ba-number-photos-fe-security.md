@@ -5,14 +5,15 @@ Branch: feature/qc-receiving-final-decision (PR 995; written on `feature/qc-rece
 Plan: docs/plans/2026-12-19-qc-ba-number-photos.md (task T15)
 Position: FE (self-review; the builder reviews its own work, so the CODE review of another model family still runs)
 Diff reviewed: T13 `0d3e94821`, T14 `ed4a5bba7` (files under `apps/web/src/features/qc/incoming/` and `apps/web/src/test/qc/`);
-the CODE fe r1 fixes (section "CODE fe r1 fixes"), which also change `apps/web/src/lib/utils/print-report.ts`
+the CODE fe r1 and r2 fixes (sections "CODE fe r1 fixes" and "CODE fe r2 fixes"), which also change
+`apps/web/src/lib/utils/print-report.ts`
 
 Scope: apps/web/src/features/qc/incoming, apps/web/src/lib/utils/print-report.ts, apps/web/src/test/qc, apps/web/src/test/lib
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4; section "CODE fe r1 fixes"), no new finding. Scan
-`bun run check:security -- --base 3a20e5205 --head HEAD` on `d806ec19d`: `security-quality: PASS (630 changed files, 2 security scope(s))`.
+Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4) and the CODE fe r2 fix of F4 (sections "CODE fe r1 fixes"
+and "CODE fe r2 fixes"), no new finding. Scan `bun run check:security -- --base 3a20e5205 --head HEAD`: PENDING (after the fix commit).
 Status: PASS
 
 ## Entry points reviewed
@@ -61,9 +62,10 @@ Incoming (`incoming.decision.route.ts`, `incoming.decision.service.ts` → `deci
   escapes `src` and the caption with `escapeHtml` (`apps/web/src/lib/utils/print-report.ts:350-358`).
 - The hook refuses a duplicate or a missing link: "Foto BA tidak lengkap. Muat ulang halaman, lalu cetak lagi." A BA never prints
   with a photo of another decision.
-- A document with a photo part prints only when every photo loaded (CODE fe r1 F4). A photo that does not load (a link that
-  answers 404) shows the fixed note "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi.", hides the print button, and a manual
-  print shows only the note. The load script reads `complete` and `naturalWidth` of each `.photo img`; it adds no value from data.
+- A document with a photo part prints only when every photo loaded (CODE fe r1 F4, r2 F4). It starts with the print button off,
+  and a manual print shows only the fixed note "Foto belum termuat. Tunggu sebentar, lalu cetak lagi." After the load, a photo that
+  did not load (a link that answers 404) shows "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi.", and the button stays off.
+  The load script reads `complete` and `naturalWidth` of each `.photo img`; it adds no value from data.
 - T14 shows only fixed Indonesian texts ("Foto wajib untuk Hold", "Paling banyak 5 foto per keputusan"). No
   `dangerouslySetInnerHTML`.
 
@@ -136,5 +138,18 @@ Review record: `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md` (8 fi
    in a document with a photo part only, so the other prints keep their HTML. No `innerHTML` of data and no new script input.
 5. F5, F6, F7: tests only (AC73 photo source, AC71 photo identity, AB26 older request shapes).
 6. F8: this file, `Re-review:` holds the actual scan output.
+
+Findings of this re-review: none. Status stays PASS.
+
+## CODE fe r2 fixes
+
+Review record: `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r2.md` (4 findings, all accepted). The security view:
+
+1. F4 (A08, A10): the print gate now covers the manual paths too. The page starts as `photo-pending` with the print button
+   `disabled`, and the print CSS shows only the waiting note. The load script enables the button only after every photo loaded.
+   The markup holds fixed texts only; no data reaches a script or an attribute.
+2. F7: tests only (AB26 fixture files with JPEG magic bytes).
+3. F9: tests only (exact focus target).
+4. F10: plan Ownership only.
 
 Findings of this re-review: none. Status stays PASS.

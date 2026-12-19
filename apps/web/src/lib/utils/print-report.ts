@@ -350,16 +350,21 @@ export interface PrintDocumentOptions {
 const isPrintableImage = (src: string): boolean => /^https?:\/\//i.test(src);
 
 const PHOTO_PASTE_BOXES = 2;
+const PHOTO_PENDING_NOTE = "Foto belum termuat. Tunggu sebentar, lalu cetak lagi.";
 const PHOTO_MISSING_NOTE = "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi.";
 /**
- * A document with a photo part prints only when every photo loaded (final-decision BR52). Else the load script sets
- * `photo-missing`: the note shows, the print button goes, and a manual print shows only the note.
+ * A document with a photo part prints only when every photo loaded (final-decision BR52). It starts as `photo-pending`: the print
+ * button is off, and a manual print shows only the waiting note. The load script then prints, or sets `photo-missing`: the note
+ * shows, the print button goes, and a manual print shows only that note.
  */
-const PHOTO_MISSING_CSS = `
-        .photo-missing-note { display: none; margin: 0 0 16px; padding: 8px 12px; border: 2px solid #0f172a; font-size: 13px; font-weight: 700; }
+const PHOTO_CHECK_CSS = `
+        .photo-note { display: none; margin: 0 0 16px; padding: 8px 12px; border: 2px solid #0f172a; font-size: 13px; font-weight: 700; }
         body.photo-missing .photo-missing-note { display: block; }
         body.photo-missing .toolbar .primary { display: none; }
-        @media print { body.photo-missing > :not(.photo-missing-note) { display: none !important; } }`;
+        @media print {
+            body.photo-pending > :not(.photo-pending-note), body.photo-missing > :not(.photo-missing-note) { display: none !important; }
+            body.photo-pending .photo-pending-note { display: block; }
+        }`;
 
 function renderPhotos({ title, items }: NonNullable<PrintDocumentOptions["photos"]>): string {
     const shown = items.length > 0 ? items : Array.from({ length: PHOTO_PASTE_BOXES }, (_value, index) => ({ src: "", caption: `Foto ${index + 1}. ……………………` }));
@@ -476,7 +481,7 @@ export function renderDocumentPrintHtml({
         .watermark { position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 72px; font-weight: 900; color: #0f172a; opacity: 0.08; white-space: nowrap; pointer-events: none; z-index: 0; }
         .toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
         .toolbar button { font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 4px; cursor: pointer; }
-        .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }${photos ? PHOTO_MISSING_CSS : ""}
+        .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }${photos ? PHOTO_CHECK_CSS : ""}
         @media print {
             @page { size: A4 ${orientation}; margin: 10mm 8mm; }
             body { padding: 0; font-size: 10px; }
@@ -487,12 +492,12 @@ export function renderDocumentPrintHtml({
         }
     </style>
 </head>
-<body>
+<body${photos ? ' class="photo-pending"' : ""}>
     <div class="toolbar">
-        <button class="primary" onclick="window.print()">Cetak / Simpan PDF</button>
+        <button class="primary" onclick="window.print()"${photos ? " disabled" : ""}>Cetak / Simpan PDF</button>
         <button onclick="window.close()">Tutup</button>
     </div>
-    ${photos ? `<p class="photo-missing-note" role="alert">${PHOTO_MISSING_NOTE}</p>` : ""}
+    ${photos ? `<p class="photo-note photo-pending-note">${PHOTO_PENDING_NOTE}</p><p class="photo-note photo-missing-note" role="alert">${PHOTO_MISSING_NOTE}</p>` : ""}
     ${watermark ? `<div class="watermark" aria-hidden="true">${escapeHtml(watermark)}</div>` : ""}
     <div class="header">
         <div>
@@ -513,10 +518,12 @@ export function renderDocumentPrintHtml({
     <script>
         window.addEventListener("load", () => {
             const missing = Array.from(document.querySelectorAll(".photo img")).some((image) => !image.complete || image.naturalWidth === 0);
+            document.body.classList.remove("photo-pending");
             if (missing) {
                 document.body.classList.add("photo-missing");
                 return;
             }
+            document.querySelector(".toolbar .primary")?.removeAttribute("disabled");
             setTimeout(() => window.print(), 200);
         });
     </script>

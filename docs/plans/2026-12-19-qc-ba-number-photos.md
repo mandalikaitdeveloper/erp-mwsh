@@ -139,7 +139,7 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 |---|---|---|---|---|
 | contract | claude:opus-5.5 (ARC, Kujangga) | `feature/qc-receiving-final-decision` (PR 995) | `packages/shared/src/qc/incoming/` | `apps/` |
 | be | claude:opus-5.5 (BE, Kujangga) | same, after the contract SHA | `apps/api/src/modules/application/qc/`, `apps/api/src/test/qc/`, `docs/reviews/2026-12-19-qc-ba-number-photos-be-security.md` | `apps/web/`, `packages/` |
-| fe | claude:opus-5.5 (FE, Kujangga) | same, after T10 | `apps/web/src/features/qc/`, `apps/web/src/test/qc/`, `docs/reviews/2026-12-19-qc-ba-number-photos-fe-security.md` | `apps/api/`, `packages/` |
+| fe | claude:opus-5.5 (FE, Kujangga) | same, after T10 | `apps/web/src/features/qc/`, `apps/web/src/test/qc/`, `docs/reviews/2026-12-19-qc-ba-number-photos-fe-security.md`; for the fix of CODE fe r1 F4 also `apps/web/src/lib/utils/print-report.ts` (the shared document renderer; fe is its one writer in this plan, flow §6.3) and `apps/web/src/test/lib/print-report-photo-load.test.ts` (added 2026-12-19, CODE fe r2 F10) | `apps/api/`, `packages/` |
 | docs | claude:opus-5.5 (ARC, Kujangga) | same, after T16 | `docs/modules/qc/`, `docs/prd/README.md`, Postman collection | `apps/*/src/`, `packages/` |
 | qa | claude:opus-5.5 (QA, Kujangga) | same, after T18 | `docs/qa/2026-12-19-qc-ba-number-photos.md`, its review records in `docs/reviews/` | `apps/`, `packages/`, `docs/modules/` |
 

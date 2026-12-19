@@ -338,9 +338,13 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
     pick("Hold");
     click(SAVE);
 
-    const message = await line(2).findByText("Foto wajib untuk Hold");
-    expect(line(2).getByRole("button", { name: "Tambah Foto issue 2" })).toHaveProperty("disabled", true);
-    await waitFor(() => expect(document.activeElement?.contains(message)).toBe(true));
+    await line(2).findByText("Foto wajib untuk Hold");
+    const add = line(2).getByRole("button", { name: "Tambah Foto issue 2" });
+    expect(add).toHaveProperty("disabled", true);
+    // The exact element that the button names, so a focus on the dialog or the body fails.
+    const message = document.getElementById(add.getAttribute("aria-describedby") ?? "");
+    expect(message?.textContent).toContain("Foto wajib untuk Hold");
+    await waitFor(() => expect(document.activeElement).toBe(message));
     expect(decideMock).not.toHaveBeenCalled();
   });
 
