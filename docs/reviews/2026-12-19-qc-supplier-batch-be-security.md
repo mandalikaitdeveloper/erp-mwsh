@@ -8,12 +8,22 @@ Diff: `d40eb5d7b..79add1508` (T8 `2b080d843`, T9 `dcaacd620`, T10 `6f4e892d3`, T
 
 Scope: apps/api (qc/incoming: supplier batch command and route, the batch gate of the final decision and of `REJECT_LOT`, the batch history read; `src/lib/prisma-errors.ts`), apps/api/prisma/migrations/20261219090000_qc_lot_batch_changes, packages/shared/src/qc/incoming
 Skill: backend-security-review
-Findings: 2 found, 2 open for the orchestrator's disposition. Severity count: High 0, Medium 1, Low 1. BE-SEC-01 (medium, S22, D10, L203): the per-lot history `take: 20` has no SQL bound. BE-SEC-02 (low, S05, BR46): the replay checks only the PO category `receive` key.
-Remediation: proposed fixes under each finding. This launch fixes nothing (`orchestrator` O6); the continuation applies the accepted fixes, test first.
-Re-review: checks of this launch on `79add1508`: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 0; the T9, T10, and T11 test files (7 files) exit 0, 132 pass, 0 fail; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error, arch 74 pass); `bun run check:parity` exit 0. `bun run check:security` is the orchestrator's step (O7).
+Findings: 2 found, 0 open. Severity count: High 0, Medium 1, Low 1. BE-SEC-01 (medium, S22, D10, L203): fixed in `9450a9e4e`. BE-SEC-02 (low, S05, BR46): closed, no defect; the replay already checks both keys.
+Remediation: the orchestrator accepted both findings. The continuation fixed BE-SEC-01 test first. For BE-SEC-02, it proved the existing guard with a break run (details under each finding).
+Re-review: checks of the security launch on `79add1508`: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 0; the T9, T10, and T11 test files (7 files) exit 0, 132 pass, 0 fail; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error, arch 74 pass); `bun run check:parity` exit 0. The continuation's checks are listed under "Continuation checks". `bun run check:security` is the orchestrator's step (O7).
 Status: PASS
 
-`Status: PASS` follows the worker spec of a security launch (L240): no 🔴 finding is open. BE-SEC-01 is a 🟡 finding that stays open until its disposition. Gate protocol rule 1 asks for no open finding, so the continuation must close or reject it before the CODE review.
+`Status: PASS` follows the worker spec of a security launch (L240): no 🔴 finding is open. After the continuation, no finding is open (gate protocol rule 1).
+
+## Continuation checks
+
+These checks ran on `9450a9e4e` (the evidence edit changes no code):
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 0.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error 0 warn, arch 74 pass, tsc).
+- `bun run check:parity` exit 0 (0 error, 0 warn).
+- The T9, T10, and T11 test files (7 files) exit 0: 133 pass, 0 fail.
+- `bun run --cwd apps/api test src/test/qc src/test/purchase/po src/test/golden src/test/forecast/rm/anchor-group` exit 0: 2782 pass, 0 fail, 155 files.
 
 ## Routes reviewed
 
@@ -27,6 +37,8 @@ Status: PASS
    The statement has no `LIMIT`. Prisma applies `take: 20` per lot in memory, after it reads every history row of every lot.
    Risk: an account with `qc:incoming:receive` and the category keys can add history rows without limit. Each change needs a new key, but A → B → A loops are valid. Then each detail read loads all rows. `storeResult` → `loadIncoming` runs the same read inside every QC write transaction of that Incoming. Those transactions hold the PO, Incoming, and lot locks longer. The answer stays at 20 rows per lot, so the tests do not see it.
    Fix: read the history in one tagged-template query bounded per lot. Use `unnest(${lotIds}::uuid[]) AS l(id) CROSS JOIN LATERAL (SELECT ... FROM qc_lot_batch_changes WHERE lot_id = l.id ORDER BY changed_at DESC, id DESC LIMIT 20)`. The index (`lot_id`, `changed_at`) serves it. Join the rows to `mapLot` by `lot_id`. A `ROW_NUMBER() OVER (PARTITION BY lot_id ...)` filter also bounds the result, but it still reads every row. Keep the N10 test "one statement reads the history of every lot". Add a RED case: the statement that reads `qc_lot_batch_changes` contains `LIMIT`, or a lot with 25 rows returns 20 rows from SQL.
+   **Fixed** in `9450a9e4e` (`fix(qc): bound the batch history of each lot in SQL`). `loadBatchHistory` in `internal/incoming-read.shared.ts` reads the 20 newest rows per lot with `unnest` and `CROSS JOIN LATERAL ... LIMIT`, in one tagged template. It orders the rows by `changed_at` and then `id`, oldest first. `projectIncoming` calls it once per detail read and skips it when the Incoming has no lot. The nested `batch_changes` include is removed.
+   Test: `incoming.supplier-batch-read.test.ts` → "S22, BE-SEC-01: the one history statement is bounded per lot in SQL; two lots with 25 changes each show the newest 20". RED before the fix: `expect(received).toMatch(/\bLIMIT\b/)` failed on `... ORDER BY "changed_at" DESC, "id" DESC OFFSET $3` (6 pass, 1 fail). GREEN after the fix: 7 pass, 0 fail. The N10 test ("one statement reads the history of every lot") and the tie-order test pass unchanged.
 
 ## 🟢 Low
 
@@ -34,24 +46,26 @@ Status: PASS
    The first write checks the PO category `read` and `receive` keys (`:85-86`). `ReplayAccess` carries one action, `receive`, so `loadReplay` (`internal/incoming-lock.shared.ts:112`) checks only that key. The replay needs the same account and the same key (scope per actor).
    Risk: an account that loses only the category `read` key after its first request still gets the stored detail of that request on a replay. The detail has the PO number and item names, no price. It is the answer that the account already had.
    Fix (proposed): accept the risk, because the data is the first answer to the same account. Or let `ReplayAccess.action` take a list and pass `["read", "receive"]`, with one route case: a replay after the loss of the `read` key answers 403.
+   **Closed, no defect** (no commit). The finding misread `assertPurchaseCategory` (`apps/api/src/modules/application/qc/internal/qc.shared.ts:75-80`). For any action other than `read`, it checks the category `read` key and the key of the action. So `loadReplay` with the action `receive` already checks both keys (BR46). A code change would add nothing.
+   Test: `incoming.supplier-batch.routes.test.ts` → "AB21, AB19: a replay by the same account after it lost a key answers 403, not the stored answer". Its `lostCategoryRead` token has the same account and only the category `receive` key. It answers 403 through the replay path. Break run: `loadReplay` was changed to skip the `read` check when the actor holds the `receive` key. The test then failed with `[403, 200, 403]` (18 pass, 1 fail). The code was restored with `git apply -R` (19 pass, 0 fail).
 
 ## Coverage (owasp.md)
 
 - Idempotency: not found. Scope `QC_INCOMING_SUPPLIER_BATCH` per actor, key, and hash of the path slug and each line (`lot_slug`, `expected_supplier_batch`, `supplier_batch`) go into the audit event in the transaction. The unique audit key decides a race. Replay gives the first answer with no second activity log. Each other part of the request gives 409 `IDEMPOTENCY_CONFLICT` (4 cases). Another account runs its own command (AB21).
 - Race conditions: not found. Lock order Incoming → every lot of the requested items (`lockLots`, id order), a subset of PO → Incoming → lot (D14). The stale check reads under the lock (409 `STALE_VERSION`). The sibling duplicate check also runs under the locks. The unique index I12 backs it. Its raw violation (P2010) and its ORM shape (P2002) both map to 400 `QC_SUPPLIER_BATCH_DUPLICATE`. Race tests with `holdLock` in both orders against the final decision and `REJECT_LOT` check stock, version, history, and audit counts.
-- N+1: not found in the command: two reads and one lock for the lots, one `updateMany`, one `UPDATE ... FROM unnest`, one `createMany`, one audit write. `statementsOf` is equal for 1 and 200 lines. The detail reads the history in one statement for every lot (equal for 1 and 30 lots), but without a row bound: BE-SEC-01.
-- A01 Access control / API1 / API5 / API7: found (low), BE-SEC-02. `requirePerm(qc:incoming:receive)` comes first on the new route. The service checks the category `read` and `receive` keys from the PO under the Incoming lock. A lot of another Incoming answers 404 (L045). The actor comes from `c.get("user")`. Route tests: 401 (no token, malformed Bearer), 403 for each missing key, a non-system account with exactly the keys passes. No outbound request.
+- N+1: not found in the command: two reads and one lock for the lots, one `updateMany`, one `UPDATE ... FROM unnest`, one `createMany`, one audit write. `statementsOf` is equal for 1 and 200 lines. The detail reads the history in one statement for every lot (equal for 1 and 30 lots). Since `9450a9e4e`, that statement has a `LIMIT` per lot (BE-SEC-01 fixed).
+- A01 Access control / API1 / API5 / API7: BE-SEC-02 was reported (low) and closed as no defect. `requirePerm(qc:incoming:receive)` comes first on the new route. The service checks the category `read` and `receive` keys from the PO under the Incoming lock. A lot of another Incoming answers 404 (L045). The actor comes from `c.get("user")`. Route tests: 401 (no token, malformed Bearer), 403 for each missing key, a non-system account with exactly the keys passes. No outbound request.
 - A02 Misconfiguration / API8: not found. `incomingBodyLimit` (2 MiB) runs before `validate("json")`; 413 test also for a body that is not JSON (AB22). No CORS, header, or env change.
 - A03 Supply chain: n/a, no dependency changed.
 - A04 Cryptography: n/a, no secret, token, or hash of a credential.
-- A05 Injection: not found. One raw statement, a tagged template with bound arrays (`::uuid[]`, `::text[]`); no `$executeRawUnsafe`, no `Prisma.raw`. The index name match in `isPrismaUniqueViolationOn` reads a driver message; it does not build SQL.
+- A05 Injection: not found. Two raw statements, each a tagged template with bound values: the batch `UPDATE` (`::uuid[]`, `::text[]`) and, since `9450a9e4e`, the history read (`::uuid[]` and the code constant limit as a bound value). No `$queryRawUnsafe`, no `$executeRawUnsafe`, no `Prisma.raw`. The index name match in `isPrismaUniqueViolationOn` reads a driver message; it does not build SQL.
 - A06 Insecure design / API6: not found. No reason is asked (BR45, user decision); the history row keeps old value, new value, account, and time. The batch is fixed once the lot has no undecided quantity (I15 trigger and service check). The decision gate I16 is a service check under the lot lock before any posting. `data.md` I16 accepts it without a database constraint. The race tests in both orders cover it.
 - A07 Authentication / API2: n/a, no change to tokens or sessions.
 - A08 Data integrity: not found. History rows have no update or delete path (I14 trigger). The CHECKs I13 and I17 and the index I12 hold. The migration prechecks name the rule before the DDL and change no row. The server sets `changed_by`, `changed_by_id`, and `changed_at`. No quantity, stock, or version changes.
 - A09 Logging and alerting: not found. One activity log after a first save: the Incoming number, slug, and line count, no user text (L139). The audit event stores the batch values as JSON metadata. The NUL character is refused at the field.
 - A10 Exceptional conditions: not found. Only the audit-key violation counts as a replay race (N6). A history slug collision and other errors propagate to the error handler. A violation of I12 at the write rolls back the clear-then-set. The tests cover the swap and the refusals with "nothing changed".
 - API3 Object properties: not found. Strict objects at the top level and in each line: a quantity, box line, item, or Surat Jalan field answers 422 (AB16, 8 cases). The response adds `batch_changes` with slug, values, account email, and time only.
-- API4 Resource consumption: found (medium), BE-SEC-01. The request has at most 200 lines, a batch has at most 100 characters, and the body has at most 2 MiB.
+- API4 Resource consumption: BE-SEC-01 (medium), fixed in `9450a9e4e`. The request has at most 200 lines, a batch has at most 100 characters, and the body has at most 2 MiB.
 - API9 Inventory: not found. One new route, documented in `api.md`. The Postman request is T22 (ARC).
 - API10 Third-party APIs: n/a.
 
@@ -71,7 +85,7 @@ Status: PASS
 
 | Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
 |---|---|---|---|---|---|---|---|
-| PATCH `/incoming/:slug/supplier-batches` | ok: strict body, 422 for any other field (AB16); actor and time from the server | ok: replay, 409 on another payload, races (AB18, AB21) | ok: 403 per key (AB19); replay re-checks one key (BE-SEC-02) | ok: 404 for a lot of another Incoming; 403 for the category | ok: 1–100 characters, NUL 422, 200 lines, 413 above 2 MiB (AB22) | ok: decided or rejected lot 400 `QC_STATE_INVALID` (AB17); I15 trigger | n/a: no file; text is stored, not exported here |
+| PATCH `/incoming/:slug/supplier-batches` | ok: strict body, 422 for any other field (AB16); actor and time from the server | ok: replay, 409 on another payload, races (AB18, AB21) | ok: 403 per key (AB19); the replay checks both category keys (BE-SEC-02 closed) | ok: 404 for a lot of another Incoming; 403 for the category | ok: 1–100 characters, NUL 422, 200 lines, 413 above 2 MiB (AB22) | ok: decided or rejected lot 400 `QC_STATE_INVALID` (AB17); I15 trigger | n/a: no file; text is stored, not exported here |
 | POST `/incoming/:slug/final-decisions` (gate) | ok: the batch comes from the lot, not the body | ok: unchanged idempotency; the gate runs after the replay check | ok: unchanged keys | ok | n/a | ok: 422 `QC_SUPPLIER_BATCH_REQUIRED`, no stock moves (AB20) | n/a |
 | POST `/incoming/:slug/decisions` `REJECT_LOT` (gate) | ok | ok | ok | ok | n/a | ok: 422 before any posting (AB20, AC59) | n/a: photo checks unchanged |
-| GET `/incoming/:slug` (history) | n/a | n/a | ok: `qc:incoming:read` and the category read key, unchanged | ok | 🟡 history rows read without a SQL bound (BE-SEC-01) | n/a | n/a |
+| GET `/incoming/:slug` (history) | n/a | n/a | ok: `qc:incoming:read` and the category read key, unchanged | ok | ok: 20 rows per lot, bounded in SQL (BE-SEC-01 fixed) | n/a | n/a |
