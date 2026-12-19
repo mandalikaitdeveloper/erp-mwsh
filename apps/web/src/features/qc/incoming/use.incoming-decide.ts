@@ -17,6 +17,8 @@ const POST_REPLAY_CODES = [
   "STOCK_WAREHOUSE_FROZEN", "STOCK_INSUFFICIENT", "QC_FG_QTY_NOT_WHOLE",
   // The batch gate of the final decision and REJECT_LOT runs under the lot lock (final-decision BR43, ui.md → Batch gate).
   "QC_SUPPLIER_BATCH_REQUIRED",
+  // The photo rules run after the replay lookup, so a resend of an older saved request replays (final-decision BR50, BR53, AB26).
+  "QC_HOLD_PHOTO_REQUIRED", "QC_DEFECT_PHOTO_LIMIT",
 ];
 
 /**

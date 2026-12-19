@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useFieldArray, type UseFormReturn } from "react-hook-form";
 import { Camera, Plus, X } from "lucide-react";
-import { QC_DECISION_MAX_PHOTOS_PER_DEFECT } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { QC_DECISION_PHOTO_LIMIT } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { Button } from "@/components/ui/button";
 import { QCIconButton } from "@/features/qc/components/qc-icon-button";
 import { InputForm } from "@/components/ui/form/input";
@@ -14,7 +14,7 @@ import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { sectionTitle, touchField } from "./lot-fields";
 
 const REASON_MAX = 500;
-const TOO_MANY_PHOTOS = `Paling banyak ${QC_DECISION_MAX_PHOTOS_PER_DEFECT} foto per baris.`;
+const TOO_MANY_PHOTOS = `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per keputusan`;
 const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
 
 type DefectLinesProps = {
@@ -27,9 +27,13 @@ type DefectLinesProps = {
   children?: ReactNode;
 };
 
-/** The baris reject: a number, a reason, and up to 5 photos per line (final-decision BR10). */
+/** The photos of all lines together. */
+const photoTotal = (lines: DecisionFormValues["defects"] | undefined) => (lines ?? []).reduce((sum, line) => sum + (line.photos?.length ?? 0), 0);
+
+/** The baris reject: a number, a reason, and photos, at most 5 in the whole check (final-decision BR10, BR53). */
 export function DecisionDefectLines({ form, hint, whole, onPreparing, onOpenPhoto, children }: DefectLinesProps) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "defects" });
+  const photos = photoTotal(form.watch("defects"));
   const add = useRef<HTMLButtonElement>(null);
   const removeLine = (index: number) => {
     remove(index);
@@ -44,6 +48,10 @@ export function DecisionDefectLines({ form, hint, whole, onPreparing, onOpenPhot
         <DefectLineFields key={field.id} form={form} index={index} whole={whole}
           onRemove={() => removeLine(index)} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto} />
       ))}
+      {/* At the cap a hint; above it (an older check) an error that the save points to (DS-M01). */}
+      {photos > QC_DECISION_PHOTO_LIMIT
+        ? <p role="alert" tabIndex={-1} data-form-error className="text-xs text-destructive">{TOO_MANY_PHOTOS}</p>
+        : photos === QC_DECISION_PHOTO_LIMIT && <p role="status" className="text-xs text-muted-foreground">{TOO_MANY_PHOTOS}</p>}
       <Button ref={add} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11"
         onClick={() => append(blankDefectLine(), { focusName: `defects.${fields.length}.defect_qty` })}>
         <Plus className="size-3.5" aria-hidden /> Tambah Keterangan
@@ -73,6 +81,9 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
 
   const setPhotos = (next: DefectPhoto[]) => { if (target.current) form.setValue(target.current, next); };
   const current = () => (target.current ? form.getValues(target.current) ?? [] : []);
+  // Counted again before each copied file is added: another line can copy at the same time (ui.md → Tambah Foto).
+  const full = () => photoTotal(form.getValues("defects")) >= QC_DECISION_PHOTO_LIMIT;
+  const atCap = photoTotal(form.watch("defects")) >= QC_DECISION_PHOTO_LIMIT;
 
   async function choose(files: File[]) {
     if (files.length === 0) return;
@@ -82,9 +93,11 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
     try {
       for (const file of files) {
         if (!target.current) return;
-        if (current().length >= QC_DECISION_MAX_PHOTOS_PER_DEFECT) { setProblem(TOO_MANY_PHOTOS); return; }
+        // A file past the cap is not added; the hint below the lines names the cap.
+        if (full()) return;
         const copy = await copyDefectPhoto(file).catch(() => null);
         if (!copy) { setProblem(DEFECT_PHOTO_UNREADABLE); continue; }
+        if (!target.current || full()) return;
         setPhotos([...current(), selectQCFile(copy)]);
       }
     } finally {
@@ -113,7 +126,7 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
             setPhotos(photos.filter((_, position) => position !== at));
             addPhoto.current?.focus();
           }} />
-        <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={preparing}
+        <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={preparing || atCap}
           aria-invalid={Boolean(message) || undefined} aria-describedby={message ? messageId : undefined}
           aria-label={`Tambah Foto issue ${index + 1}`} onClick={() => input.current?.click()}>
           <Camera className="size-3.5" aria-hidden /> Tambah Foto

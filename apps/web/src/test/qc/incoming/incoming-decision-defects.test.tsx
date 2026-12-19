@@ -199,10 +199,11 @@ describe("the photos of a line", () => {
     choose([image("rusak.heic")]);
     expect((await screen.findByText("Foto tidak bisa dibaca. Gunakan JPEG, PNG, atau WebP.")).getAttribute("role")).toBe("alert");
     choose([1, 2, 3, 4, 5, 6].map((number) => image(`${number}.jpg`)));
-    expect(await screen.findByText("Paling banyak 5 foto per baris.")).toBeTruthy();
+    // The cap of the decision (BR53) is the cap of a line too.
+    expect(await screen.findByText("Paling banyak 5 foto per keputusan")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^Lihat Foto/ })).toHaveLength(5);
     click("Hapus Foto 5: Tutup bocor");
-    expect(screen.queryByText("Paling banyak 5 foto per baris.")).toBeNull();
+    expect(screen.queryByText("Paling banyak 5 foto per keputusan")).toBeNull();
   });
 
   it("drops the copy of a line that went away, and the save is free again", async () => {
@@ -226,6 +227,124 @@ describe("the photos of a line", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Tutup" }));
     expect(screen.queryByRole("dialog", { name: "Foto 1: Tutup bocor" })).toBeNull();
     expect(screen.getByRole("dialog", { name: "Cek Kualitas" })).toBeTruthy();
+  });
+});
+
+describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
+  const LIMIT = "Paling banyak 5 foto per keputusan";
+  const choose = (position: number, files: File[]) => fireEvent.change(screen.getByLabelText(`File foto issue ${position}`), { target: { files } });
+  const addButtons = () => screen.getAllByRole<HTMLButtonElement>("button", { name: /^Tambah Foto issue/ });
+  const photoCount = () => screen.queryAllByRole("button", { name: /^Lihat Foto/ }).length;
+  const images = (count: number, prefix = "f") => Array.from({ length: count }, (_value, index) => image(`${prefix}${index + 1}.jpg`));
+
+  it("AC65: a Hold with a line without a photo shows Foto wajib untuk Hold at that line and sends nothing; a photo frees it", async () => {
+    openDecision(pcs());
+    typeTotal("10");
+    await fillDefect(1, "6", "Tutup bocor", "tutup.jpg");
+    await fillDefect(2, "4", "Cetakan miring");
+    pick("Hold");
+    click(SAVE);
+
+    expect(await line(2).findByText("Foto wajib untuk Hold")).toBeTruthy();
+    expect(line(1).queryByText("Foto wajib untuk Hold")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(line(2).getByRole("button", { name: "Tambah Foto issue 2" })));
+    expect(decideMock).not.toHaveBeenCalled();
+
+    choose(2, [image("cetakan.jpg")]);
+    await line(2).findByRole("button", { name: "Lihat Foto 1: Cetakan miring" });
+    await waitFor(() => expect(line(2).queryByText("Foto wajib untuk Hold")).toBeNull());
+    click(SAVE);
+    await waitFor(() => expect(item()).toMatchObject({ result: "HOLD", defects: [{ photos: [{ file_position: 1 }] }, { photos: [{ file_position: 2 }] }] }));
+  });
+
+  it("AC65: Cek ulang sends a line without a photo", async () => {
+    openDecision(pcs());
+    typeTotal("5");
+    await fillDefect(1, "3", "Tutup bocor", "tutup.jpg");
+    await fillDefect(2, "2", "Cetakan miring");
+    pick("Cek ulang");
+    click(SAVE);
+    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK", defects: [{ photos: [{ file_position: 1 }] }, { reason: "Cetakan miring", photos: [] }] }));
+  });
+
+  it("AC68: the photo part of a line shows no opsional text", async () => {
+    openDecision(pcs());
+    typeTotal("1");
+    await fillDefect(1, "1", "Tutup bocor");
+    expect(screen.getByRole("region", { name: "Rincian issue" }).textContent).not.toMatch(/opsional/i);
+  });
+
+  it("AC71: a pick of 6 files keeps 5, turns every Tambah Foto off, and shows the cap below the lines", async () => {
+    openDecision(pcs());
+    typeTotal("2");
+    await fillDefect(1, "1", "Tutup bocor");
+    choose(1, images(6));
+    await waitFor(() => expect(photoCount()).toBe(5));
+    await fillDefect(2, "1", "Cetakan miring");
+
+    expect(addButtons().map((button) => button.disabled)).toEqual([true, true]);
+    expect(within(screen.getByRole("region", { name: "Rincian issue" })).getByText(LIMIT)).toBeTruthy();
+    click("Hapus Foto 5: Tutup bocor");
+    expect(addButtons().map((button) => button.disabled)).toEqual([false, false]);
+    expect(screen.queryByText(LIMIT)).toBeNull();
+  });
+
+  it("AC71: two lines that copy at once stay at 5", async () => {
+    openDecision(pcs());
+    typeTotal("2");
+    await fillDefect(1, "1", "Tutup bocor");
+    choose(1, images(4));
+    await waitFor(() => expect(photoCount()).toBe(4));
+    await fillDefect(2, "1", "Cetakan miring");
+    const [first, second] = [Promise.withResolvers<File>(), Promise.withResolvers<File>()];
+    copyMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    choose(1, [image("a.jpg")]);
+    choose(2, [image("b.jpg")]);
+
+    await act(async () => { first.resolve(image("a.jpg")); second.resolve(image("b.jpg")); });
+
+    expect(photoCount()).toBe(5);
+    expect(line(2).queryByRole("button", { name: /^Lihat Foto/ })).toBeNull();
+    expect(screen.getByText(LIMIT)).toBeTruthy();
+  });
+
+  it("AC71: a photo removed during a copy frees a place for the copy, and the count stays at 5", async () => {
+    openDecision(pcs());
+    typeTotal("1");
+    await fillDefect(1, "1", "Tutup bocor");
+    choose(1, images(4));
+    await waitFor(() => expect(photoCount()).toBe(4));
+    const pending = Promise.withResolvers<File>();
+    copyMock.mockReturnValueOnce(pending.promise);
+    choose(1, images(3, "n"));
+    await screen.findByText("Menyiapkan foto…");
+
+    click("Hapus Foto 1: Tutup bocor");
+    await act(async () => pending.resolve(image("n1.jpg")));
+
+    await waitFor(() => expect(screen.queryByText("Menyiapkan foto…")).toBeNull());
+    expect(photoCount()).toBe(5);
+  });
+
+  it("AC71: a corrected check with 6 earlier photos shows the cap as an error and sends nothing until a photo goes", async () => {
+    const stored = (from: number) => [from, from + 1, from + 2].map((position) => ({ slug: `photo-${position}`, position: position - from + 1, original_name: `foto-${position}.jpg` }));
+    openDecision(pcs({ decisions: [wireDecision("qcd-1", {
+      result: "RELEASED", reversed: true, sample_defect_qty: 3, recommendation: "ACCEPT",
+      defects: [{ ...wireDefect(1, 2, "Bocor"), photos: stored(1) }, { ...wireDefect(2, 1, "Miring"), photos: stored(4) }],
+    })] }));
+    pick("Release");
+    const cap = screen.getByText(LIMIT);
+    expect(cap.getAttribute("role")).toBe("alert");
+    expect(addButtons().map((button) => button.disabled)).toEqual([true, true]);
+
+    click(SAVE);
+    await waitFor(() => expect(document.activeElement).toBe(cap));
+    expect(decideMock).not.toHaveBeenCalled();
+
+    click("Hapus Foto 3: Bocor");
+    click(SAVE);
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+    expect(item().defects.flatMap((defect: { photos: unknown[] }) => defect.photos)).toHaveLength(5);
   });
 });
 

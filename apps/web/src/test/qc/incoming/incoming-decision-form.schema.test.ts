@@ -2,13 +2,13 @@ import { describe, expect, test } from "vitest";
 import { decisionFormSchema, parseDecisionDraft } from "@/features/qc/incoming/incoming-decision-form.schema";
 import {
     asksDeviationReason, checkedGood, decisionContext, decisionPathMapper, defectSum, entryResult, shownRecommendation, startDecisionValues, toDecisionCommand,
-    type DecisionFormValues, type DefectLine,
+    type DecisionFormValues, type DefectLine, type DefectPhoto,
 } from "@/features/qc/incoming/incoming-decision-forms";
 import { selectQCFile } from "@/features/qc/qc-file-selection";
 import { livePlan, lotOf, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireDefect, wireHold } from "./decision.fixtures";
 
 const photo = (name = "foto.jpg") => selectQCFile(new File(["x"], name, { type: "image/jpeg" }));
-const line = (defect_qty: string, reason = "Tutup bocor", photos = [photo()]): DefectLine => ({ defect_qty, reason, photos });
+const line = (defect_qty: string, reason = "Tutup bocor", photos: DefectPhoto[] = [photo()]): DefectLine => ({ defect_qty, reason, photos });
 
 /** A lot with the entries of one case: what the form shows, its errors, and the request. */
 function formOf(fields: Parameters<typeof lotOf>[0] = {}, values: Partial<DecisionFormValues> = {}, uom = "Pcs") {
@@ -132,6 +132,38 @@ test("a later check of a partly decided lot names no plan (final-decision BR19)"
     expect(form.context.stage).toBe("LATER");
     expect(form.errors).toEqual({});
     expect(form.command().decision_items[0]).toEqual({ lot_slug: "lot-0012", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0 });
+});
+
+describe("the photo rules of the form (final-decision BR50, BR53)", () => {
+    const stored = (slug: string) => ({ slug, original_name: `${slug}.jpg` });
+
+    test("AC65: a Hold refuses each line without a photo at that line; Cek ulang and Release send it", () => {
+        const lines = [line("6"), line("4", "Cetakan miring", [])];
+        expect(formOf({}, { total_reject_qty: "10", result: "HOLD", defects: lines }).errors).toEqual({ "defects.1.photos": "Foto wajib untuk Hold" });
+        for (const result of ["RECHECK", "RELEASED"] as const) {
+            expect(formOf({}, { total_reject_qty: "5", result, defects: [line("3"), line("2", "Cetakan miring", [])] }).errors).toEqual({});
+        }
+    });
+
+    test("AC67: an earlier photo counts as the photo of a Hold line", () => {
+        expect(formOf({}, { total_reject_qty: "9", result: "HOLD", defects: [line("9", "Tutup bocor", [stored("qdp-1")])] }).errors).toEqual({});
+    });
+
+    test("AC71: 5 photos together are allowed; 6 over two lines, also earlier ones, are refused below the lines for every result", () => {
+        const five = [line("3", "Tutup bocor", [photo(), photo(), photo()]), line("2", "Cetakan miring", [stored("qdp-1"), photo()])];
+        expect(formOf({}, { total_reject_qty: "5", result: "RELEASED", defects: five }).errors).toEqual({});
+        const six = [five[0]!, { ...five[1]!, photos: [...five[1]!.photos, stored("qdp-2")] }];
+        for (const result of ["RECHECK", "RELEASED", "HOLD"] as const) {
+            // A Hold below Re needs its reason (BR13); the reason is given, so only the cap is left.
+            expect(formOf({}, { total_reject_qty: "5", result, deviation_reason: "Tunggu supplier", defects: six }).errors).toEqual({ defects: "Paling banyak 5 foto per keputusan" });
+        }
+    });
+
+    test("AC71: an older draft with 6 photos is read back, and the form refuses it until a photo goes", () => {
+        const draft = { ...startDecisionValues(lotOf()), total_reject_qty: "6", result: "RELEASED" as const, defects: [1, 2, 3, 4, 5, 6].map((number) => line("1", `Issue ${number}`)) };
+        expect(parseDecisionDraft(draft)?.defects).toHaveLength(6);
+        expect(formOf({}, draft).errors).toEqual({ defects: "Paling banyak 5 foto per keputusan" });
+    });
 });
 
 describe("a lot on HOLD", () => {

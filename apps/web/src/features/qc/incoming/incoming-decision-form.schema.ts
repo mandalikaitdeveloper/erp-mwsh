@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { findQualityCheckIssues } from "@erp/shared/qc/incoming/decision-calculation";
 import {
-  QC_DECISION_MAX_DEFECTS, QC_DECISION_MAX_PHOTOS, QC_DECISION_MAX_PHOTOS_PER_DEFECT, QCDecisionItemInputSchema,
+  QC_DECISION_MAX_DEFECTS, QC_DECISION_MAX_PHOTOS_PER_DEFECT, QCDecisionItemInputSchema, qcDecisionPhotoRuleIssues,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { QCQualityCheckResult } from "@erp/shared/enums";
 import {
@@ -72,8 +72,12 @@ export function decisionFormIssues(values: DecisionFormValues, context: Decision
   if (choosesStandard && !values.standard_reason.trim()) issues.push({ path: "standard_reason", message: "Alasan wajib diisi" });
 
   const defects = item.defects ?? [];
-  const photos = defects.reduce((sum, defect) => sum + (defect.photos?.length ?? 0), 0);
-  if (photos > QC_DECISION_MAX_PHOTOS) issues.push({ path: "total_reject_qty", message: `Maksimal ${QC_DECISION_MAX_PHOTOS} foto per pemeriksaan` });
+  // BR50, BR53: the rules of the server. The cap of all lines shows below the lines, a missing Hold photo at its line.
+  const photoRules = qcDecisionPhotoRuleIssues({ result: item.result, defects: defects.map((defect) => ({ photos: defect.photos ?? [] })) });
+  for (const { code, path, message } of photoRules) {
+    const field = code === "QC_DEFECT_PHOTO_LIMIT" ? "defects" : mapPath(path.join("."));
+    if (field) issues.push({ path: field, message });
+  }
   if (defects.length > QC_DECISION_MAX_DEFECTS) issues.push({ path: "total_reject_qty", message: `Maksimal ${QC_DECISION_MAX_DEFECTS} baris` });
 
   const contract = QCDecisionItemInputSchema.safeParse(item);

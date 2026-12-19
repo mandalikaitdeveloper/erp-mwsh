@@ -148,6 +148,35 @@ it.each([
     act(() => expect(result.current.acknowledge(rejected!.key)).toBe(true));
     expect(result.current.attempt).toBeNull();
 });
+it.each([
+    ["QC_HOLD_PHOTO_REQUIRED", "Foto wajib untuk Hold"], ["QC_DEFECT_PHOTO_LIMIT", "Paling banyak 5 foto per keputusan"],
+] as const)("AB26 a resend refused with 422 %s is a sure refusal that unlocks the form; the resend kept the key and the body", async (code, message) => {
+    const { result } = mountDecide();
+    const send = vi.mocked(incomingDecisionService.decide);
+    const refusal = new ApiClientError(422, message, { code });
+    send.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(refusal);
+
+    await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+    await act(() => expect(result.current.resend()).rejects.toBe(refusal));
+
+    expect(send.mock.calls).toEqual(Array(2).fill(sentFor(decision, send.mock.calls[0]![1].idempotency_key)));
+    const rejected = result.current.postReplayRejection;
+    expect(rejected?.error).toBe(refusal);
+    act(() => expect(result.current.acknowledge(rejected!.key)).toBe(true));
+    expect(result.current.attempt).toBeNull();
+});
+it("AB26 a resend refused with the structural 422 QC_DEFECT_PHOTO_INVALID stays uncertain with its key and body", async () => {
+    const { result } = mountDecide();
+    const send = vi.mocked(incomingDecisionService.decide);
+    send.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(new ApiClientError(422, "File bukan gambar", { code: "QC_DEFECT_PHOTO_INVALID" }));
+
+    await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+    const key = send.mock.calls[0]![1].idempotency_key;
+    await act(() => expect(result.current.resend()).rejects.toThrow("File bukan gambar"));
+
+    expect(result.current.postReplayRejection).toBeNull();
+    expect(result.current.attempt).toMatchObject({ phase: "uncertain", key, payload: decision });
+});
 it("T24.2 successful replay refreshes the detail, lists and stock and reports a failed detail refresh", async () => {
     const { result, client, store } = mountDecide();
     const invalidate = vi.spyOn(client, "invalidateQueries");

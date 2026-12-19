@@ -3,13 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 
-const { decideMock, uploadMock, removeMock, printMock } = vi.hoisted(() => ({ decideMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn(), printMock: vi.fn() }));
+const { decideMock, uploadMock, removeMock, printMock, copyMock } = vi.hoisted(() => ({ decideMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn(), printMock: vi.fn(), copyMock: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock,
   defectPhotoLink: vi.fn(async (_slug: string, photo: string) => ({ url: `https://files.example.com/${photo}.jpg`, expires_at: new Date() })),
   // The BA print reads every link of its decision in one call (final-decision BR52).
   decisionPhotoLinks: vi.fn(async () => ({ photos: ["photo-1", "photo-2", "photo-3"].map((slug) => ({ slug, url: `https://files.example.com/${slug}.jpg`, expires_at: new Date() })) })),
+}));
+// A Hold line needs a photo (final-decision BR50); jsdom cannot draw the copy.
+vi.mock("@/features/qc/incoming/defect-photo-copy", async (original) => ({
+  ...await original<typeof import("@/features/qc/incoming/defect-photo-copy")>(), copyDefectPhoto: copyMock,
 }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(), remove: removeMock }));
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -37,6 +41,7 @@ const heldRest = () => incomingWith([heldLot([], {
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   decideMock.mockResolvedValue({ ...incomingWith([wireLot("lot-0012", { hold_qty: 0 })]), version: 4 });
+  copyMock.mockImplementation(async (file: File) => file);
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
@@ -60,13 +65,14 @@ describe("Hold", () => {
     const other = wireLot("lot-0013");
     const { onOpenChange, onFinal } = openDecision(incomingWith([wireLot("lot-0012"), other]));
     typeTotal("9");
-    await fillDefect(1, "9", "Tutup bocor");
+    // Each line of a Hold has a photo (final-decision BR50).
+    await fillDefect(1, "9", "Tutup bocor", "tutup.jpg");
     pick("Hold");
     click(SAVE);
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
     expect(item()).toEqual({
       lot_slug: "lot-0012", expected_lot_version: 2, result: "HOLD", total_reject_qty: 9, sampling_plan_key: PLAN_KEY,
-      defects: [{ defect_qty: 9, reason: "Tutup bocor", photos: [] }],
+      defects: [{ defect_qty: 9, reason: "Tutup bocor", photos: [{ file_position: 1 }] }],
     });
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -76,7 +82,7 @@ describe("Hold", () => {
   it("a KG lot without a plan needs Alasan menahan lot", async () => {
     openDecision(incomingWith([wireLot("lot-0012", { received_qty: 100, accepted_qty: 100, hold_qty: 100, sampling_plan: noPlan })], { uom: "KG" }));
     typeTotal("5,5");
-    await fillDefect(1, "5,5", "Bau");
+    await fillDefect(1, "5,5", "Bau", "bau.jpg");
     pick("Hold");
     const reason = /^Alasan menahan lot/;
     click(SAVE);
