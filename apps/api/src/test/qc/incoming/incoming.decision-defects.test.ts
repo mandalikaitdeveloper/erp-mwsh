@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
+import * as decisionPhotos from "../../../modules/application/qc/incoming/internal/incoming-decision-photos.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
@@ -320,4 +321,153 @@ test("AC8, AC9, AB7: the route refuses lines that do not add up, an empty reason
     expect(stale.status).toBe(409);
     expect(((await stale.json()) as { code: string }).code).toBe("STALE_VERSION");
     expect(await decisionsOf(seeded.lot_ids[0]!)).toEqual([]);
+});
+
+describe("the photo rules (final-decision BR50, BR53)", () => {
+    const bare = (qty: number, reason = "Penyok"): DefectItem => defectItem(qty, reason, []);
+    /** `count` lines of one unit, each with its own new file. */
+    const lines = (count: number): DefectItem[] => Array.from({ length: count }, (_value, index) => defectItem(1, `Cacat ${index + 1}`, [index + 1]));
+    const refusedAt = async (call: Promise<unknown>, code: string, path: Array<string | number>) => {
+        const error = await call.then(() => null, (reason: unknown) => reason);
+        expect(error).toMatchObject({ statusCode: 422, code });
+        expect((error as { details: Array<{ path: unknown }> }).details.map((issue) => issue.path)).toEqual([path]);
+    };
+    /** The rules of the version before BR50 and BR53, for the request that runs first: an older saved request (AB26). */
+    const asOlderVersion = () => spyOn(decisionPhotos, "assertDecisionPhotoRules").mockImplementationOnce(() => {});
+    const photoCount = async (lotId: string) => (await decisionsOf(lotId)).flatMap((decision) => decision.defects.flatMap((defect) => defect.photos)).length;
+
+    test("AC65, AB23: a Hold with a line without a photo is refused at that line; nothing is saved, no BA number, the new photo is deleted", async () => {
+        const seeded = await seedSampledLot(observer);
+        const before = await decisionStateOf(seeded);
+
+        const call = decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(5, "Tutup bocor"), bare(4)] }));
+
+        await refusedAt(call, "QC_HOLD_PHOTO_REQUIRED", ["decision_items", 0, "defects", 1, "photos"]);
+        expect(await decisionStateOf(seeded)).toEqual(before);
+        expect(await prisma.qCDecision.count({ where: { lot_id: seeded.lot_ids[0]!, ba_number: { not: null } } })).toBe(0);
+        expect(deletedKeys()).toEqual(storedKeys());
+    });
+
+    test.each(["RECHECK", "RELEASED"] as const)("AC66: %s with Total Reject 5 in two lines without photos is saved", async (result) => {
+        const seeded = await seedSampledLot(observer);
+
+        await decide(seeded, await requestOf(seeded, { result, defects: [bare(3, "Tutup bocor"), bare(2)] }));
+
+        expect((await decisionsOf(seeded.lot_ids[0]!)).map((decision) => [decision.result, decision.defects.map((defect) => defect.photos.length)])).toEqual([[result, [0, 0]]]);
+    });
+
+    test("AC67: a corrected Hold is saved again with only an earlier photo of the lot", async () => {
+        const seeded = await seedSampledLot(observer);
+        await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")] }));
+        const [first] = await decisionsOf(seeded.lot_ids[0]!);
+        await correctDecisionOf(seeded, first!.slug);
+
+        await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [{ defect_qty: 9, reason: "Tutup bocor", photos: [{ photo_slug: first!.defects[0]!.photos[0]!.slug }] }] }));
+
+        const second = (await decisionsOf(seeded.lot_ids[0]!))[1]!;
+        expect(second.result).toBe("HOLD");
+        expect(second.defects[0]!.photos.map((photo) => photo.file_key)).toEqual([first!.defects[0]!.photos[0]!.file_key]);
+    });
+
+    test("AC71, AC72: 6 new photos over several lines, or 6 lines with one photo each, are refused with QC_DEFECT_PHOTO_LIMIT; 5 are saved", async () => {
+        const seeded = await seedSampledLot(observer);
+        const before = await decisionStateOf(seeded);
+        const split: DefectItem[] = [defectItem(3, "Tutup bocor", [1, 2, 3]), defectItem(3, "Penyok", [4, 5, 6])];
+
+        await refusedAt(decide(seeded, await requestOf(seeded, { defects: split })), "QC_DEFECT_PHOTO_LIMIT", ["decision_items", 0, "defects"]);
+        await refusedAt(decide(seeded, await requestOf(seeded, { result: "HOLD", defects: lines(6) })), "QC_DEFECT_PHOTO_LIMIT", ["decision_items", 0, "defects"]);
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+        expect(deletedKeys()).toEqual(storedKeys());
+        await decide(seeded, await requestOf(seeded, { defects: lines(5) }));
+        expect(await photoCount(seeded.lot_ids[0]!)).toBe(5);
+    });
+
+    test("AC71: 6 in one line that skip the parse are still refused by the cap of the service", async () => {
+        const seeded = await seedSampledLot(observer);
+
+        const call = decide(seeded, await requestOf(seeded, { defects: [defectItem(6, "Tutup bocor", [1, 2, 3, 4, 5, 6])] }));
+
+        // The route refuses this payload in the parse (the route test below); the service checks the cap again.
+        await expect(call).rejects.toMatchObject({ statusCode: 422, code: "QC_DEFECT_PHOTO_LIMIT" });
+    });
+
+    test("AC71: 6 earlier photos, and a mix of earlier and new photos, are refused with QC_DEFECT_PHOTO_LIMIT", async () => {
+        const seeded = await seedSampledLot(observer);
+        asOlderVersion();
+        await decide(seeded, await requestOf(seeded, { defects: lines(6) }));
+        const [first] = await decisionsOf(seeded.lot_ids[0]!);
+        const earlier = first!.defects.map((defect) => ({ photo_slug: defect.photos[0]!.slug }));
+        await correctDecisionOf(seeded, first!.slug);
+        const withEarlier = (photos: DefectItem["photos"][], extra: DefectItem[] = []): Entry => ({
+            defects: [...photos.map((group, index) => ({ defect_qty: 1, reason: `Lama ${index + 1}`, photos: group })), ...extra],
+        });
+
+        await refusedAt(decide(seeded, await requestOf(seeded, withEarlier([earlier.slice(0, 3), earlier.slice(3)]))), "QC_DEFECT_PHOTO_LIMIT", ["decision_items", 0, "defects"]);
+        await refusedAt(decide(seeded, await requestOf(seeded, withEarlier([earlier.slice(0, 3)], [defectItem(1, "Baru", [1, 2, 3])]))), "QC_DEFECT_PHOTO_LIMIT", ["decision_items", 0, "defects"]);
+
+        expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(1);
+    });
+
+    test("AB26: a resend of an older saved Hold without a photo, and of an older check with 6 photos, replays the first result", async () => {
+        const seeded = await seedSampledLot(observer, { lots: 2 });
+        const hold = await requestOf(seeded, { result: "HOLD", defects: [bare(9)] });
+        asOlderVersion();
+        const first = await decide(seeded, hold);
+        const six = await requestOf(seeded, { defects: lines(6) }, 1);
+        asOlderVersion();
+        const firstSix = await decide(seeded, six);
+
+        expect(await decide(seeded, hold)).toEqual({ incoming: first.incoming, replayed: true });
+        expect(await decide(seeded, six)).toEqual({ incoming: firstSix.incoming, replayed: true });
+        expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(1);
+        expect(await photoCount(seeded.lot_ids[1]!)).toBe(6);
+    });
+
+    test("AB26: a resend that waits on the lot lock of the running older request replays it", async () => {
+        const seeded = await seedSampledLot(observer);
+        const request = await requestOf(seeded, { defects: lines(6) });
+        // Both sends pass the replay lookup first: the storage answers after both sets of photos arrived.
+        let arrived = 0;
+        let open: () => void = () => {};
+        const both = new Promise<void>((resolve) => { open = resolve; });
+        put.mockImplementation(async () => {
+            arrived += 1;
+            if (arrived === 12) open();
+            await both;
+        });
+        asOlderVersion();
+
+        const results = await Promise.all([decide(seeded, request), decide(seeded, request)]);
+
+        expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
+        expect(await photoCount(seeded.lot_ids[0]!)).toBe(6);
+    });
+
+    test("AC65, AC71, AB26 through the route: the new codes at their paths, a parse error for 6 in one line, and the replay of an older request", async () => {
+        const { local } = await routeTokens();
+        const seeded = await seedSampledLot(observer, { lots: 2 });
+        const path = `${BASE}/${seeded.slug}/decisions`;
+        const errorOf = async (request: Awaited<ReturnType<typeof requestOf>>) => {
+            const res = await sendDecision(local, path, request);
+            expect(res.status).toBe(422);
+            const body = (await res.json()) as { code: string; details: Array<{ path: unknown }> };
+            return [body.code, body.details.map((issue) => issue.path)];
+        };
+
+        expect(await errorOf(await requestOf(seeded, { result: "HOLD", defects: [defectItem(5), bare(4)] })))
+            .toEqual(["QC_HOLD_PHOTO_REQUIRED", [["decision_items", 0, "defects", 1, "photos"]]]);
+        expect(await errorOf(await requestOf(seeded, { defects: [defectItem(3, "Tutup bocor", [1, 2, 3]), defectItem(3, "Penyok", [4, 5, 6])] })))
+            .toEqual(["QC_DEFECT_PHOTO_LIMIT", [["decision_items", 0, "defects"]]]);
+        expect(await errorOf(await requestOf(seeded, { defects: [defectItem(6, "Tutup bocor", [1, 2, 3, 4, 5, 6])] })))
+            .toEqual(["VALIDATION_ERROR", [["decision_items", 0, "defects", 0, "photos"]]]);
+        expect(await decisionsOf(seeded.lot_ids[0]!)).toEqual([]);
+
+        const older = await requestOf(seeded, { result: "HOLD", defects: [bare(9)] }, 1);
+        asOlderVersion();
+        expect((await sendDecision(local, path, older)).status).toBe(201);
+        const resend = await sendDecision(local, path, older);
+        expect(resend.status).toBe(200);
+        expect(await decisionsOf(seeded.lot_ids[1]!)).toHaveLength(1);
+    });
 });

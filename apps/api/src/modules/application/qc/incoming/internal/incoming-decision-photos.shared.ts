@@ -7,8 +7,10 @@ import {
     QC_DECISION_MAX_TOTAL_PHOTO_BYTES,
     QC_DECISION_PHOTO_MIME_TYPES,
     QC_DECISION_PHOTOS_FIELD,
+    qcDecisionPhotoRuleIssues,
     type QCDecisionDefectInputSchema,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import type { QCQualityCheckResultDTO } from "@erp/shared/enums";
 import { detectDocumentFile, type DetectedDocumentFile } from "../../../../../lib/document-file.js";
 import { BadRequestError, PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import type { QCClient } from "../../internal/qc.shared.js";
@@ -43,6 +45,17 @@ export function checkDecisionPhotos(defects: readonly DefectInput[], files: read
     if (named.size > QC_DECISION_MAX_PHOTOS) throw photoInvalid(`Maksimal ${QC_DECISION_MAX_PHOTOS} foto per keputusan`, ["decision_items", 0, "defects"]);
     const unnamed = files.findIndex((_file, index) => !named.has(`file:${index + 1}`));
     if (unnamed >= 0) throw photoInvalid("Foto ini tidak dipakai baris cacat", [QC_DECISION_PHOTOS_FIELD, unnamed]);
+}
+
+/**
+ * The photo rules of final-decision BR50 and BR53: a Hold line has a photo, and a decision has at most 5 photos. They run under the
+ * lot lock after the replay read, so a resend of a request saved before the rules still replays (AB26, L578).
+ */
+export function assertDecisionPhotoRules(item: { result: QCQualityCheckResultDTO; defects?: readonly DefectInput[] | undefined }): void {
+    const issues = qcDecisionPhotoRuleIssues(item);
+    if (issues.length === 0) return;
+    const details = issues.map((issue) => ({ path: ["decision_items", 0, ...issue.path], message: issue.message }));
+    throw new ValidationError(issues[0]!.message, details, 422, issues[0]!.code);
 }
 
 /** Reads each photo once. The bytes decide the type, so a PDF or another file with a photo extension is refused (S19, AB10). */

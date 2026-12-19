@@ -26,6 +26,7 @@ import { computeSamplingPlan } from "../internal/sampling-plan.calc.utils.js";
 import { readPublishedSamplingStandard, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
 import { discardArrivalObjects } from "./internal/incoming-arrival-files.shared.js";
 import {
+    assertDecisionPhotoRules,
     checkDecisionPhotos,
     createDefects,
     readDecisionPhotos,
@@ -191,6 +192,8 @@ type CheckContext = {
 async function checkLot(tx: QCClient, { identity, data, item, stored, actor, idempotency }: CheckContext): Promise<Outcome> {
     const locked = await lockDecidableLot(tx, { identity, expected_version: data.expected_version, item, actor, idempotency });
     if (!locked) return null;
+    // After the replay read under the locks: a resend of an older request replays instead (final-decision BR50, BR53, AB26).
+    assertDecisionPhotoRules(item);
     const { lot } = locked;
     const defects = item.defects ?? [];
     const entry: QualityCheckEntry = { result: item.result, total_reject_qty: item.total_reject_qty ?? 0, defects, deviation_reason: item.deviation_reason };
