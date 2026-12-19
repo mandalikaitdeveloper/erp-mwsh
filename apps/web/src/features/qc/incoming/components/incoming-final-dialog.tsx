@@ -83,6 +83,14 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   // no lot version (api.md), so the next successful read decides from its own batch.
   const [batchRefusedAt, setBatchRefusedAt] = useState<number | null>(null);
   const batchMissing = lot.supplier_batch === null || batchRefusedAt === recovery.readAt;
+  // BR2-F1: a failed read of the batch holds until the next successful read, so the Alert never shows it as an answer.
+  const [batchReadFailedAt, setBatchReadFailedAt] = useState<number | null>(null);
+  const readBatch = async () => {
+    const readAt = recovery.readAt;
+    const fresh = await recovery.onRefused().catch(() => false);
+    setBatchReadFailedAt(fresh ? null : readAt);
+    return fresh;
+  };
   const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
@@ -109,7 +117,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     if (apiErrorCode(error) === "QC_SUPPLIER_BATCH_REQUIRED") {
       // A sure refusal (N11): the entries stay, the page reloads the lot, and its other writes stay open.
       setBatchRefusedAt(recovery.readAt);
-      void recovery.onRefused();
+      void readBatch();
       setTimeout(() => batchAlert.current?.focus(), 0);
       return;
     }
@@ -162,7 +170,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
         notice={<>
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {/* The read of a refusal: the page keeps the dialog through a failed read, so the entries stay (L472). */}
-          {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={recovery.onRefused} />}
+          {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={readBatch}
+            readFailed={batchReadFailedAt === recovery.readAt} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
         summary={overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}
