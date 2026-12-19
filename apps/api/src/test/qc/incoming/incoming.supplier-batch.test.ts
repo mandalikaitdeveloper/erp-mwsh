@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { Prisma } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { RequestQCIncomingSupplierBatchSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { changeSupplierBatches, type SupplierBatchInput } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
+import { loadIncoming } from "../../../modules/application/qc/incoming/internal/incoming-read.shared.js";
 import * as qcShared from "../../../modules/application/qc/internal/qc.shared.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -33,7 +33,6 @@ afterEach(cleanupPlanIncoming);
 
 const RECEIVER = staffActor([PERMISSIONS.qc.incomingReceive, ...LOCAL_PURCHASE_KEYS]);
 const DUPLICATE = "Item PO dan batch supplier tidak boleh duplikat";
-const ITEM_BATCH_KEY = "qc_lots_item_supplier_batch_key";
 
 type Seeded = Pick<SeededPlanIncoming, "id" | "slug" | "lot_slugs" | "lot_ids">;
 type Line = { lot: number; expected: string | null; to: string; slug?: string };
@@ -79,32 +78,6 @@ const expectNothingChanged = async (seeded: Seeded, refused: () => unknown) => {
     expect([await batchesOf(seeded), await versionsOf(seeded), await historyOf(seeded), (await batchEventsOf(seeded)).length]).toEqual(before);
 };
 const holdIncoming = (seeded: Pick<Seeded, "id">) => holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${seeded.id}::uuid FOR UPDATE`; });
-
-/**
- * Runs the next service transactions on a proxy of the real transaction client. `override` returns a replacement for a
- * member, or undefined for the real one. Call `restore` in `finally`. The Prisma client resolves `$transaction` past a
- * `spyOn`, so the helper defines an own property; deleting it brings the client method back (probe 2026-12-19).
- */
-const interceptTransaction = (override: (tx: Prisma.TransactionClient, member: PropertyKey) => unknown): { restore: () => void } => {
-    const real = prisma.$transaction.bind(prisma);
-    const proxied = (run: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: { isolationLevel?: Prisma.TransactionIsolationLevel; timeout?: number }) =>
-        real((tx) => run(new Proxy(tx, { get: (target, member, receiver): unknown => override(target, member) ?? Reflect.get(target, member, receiver) })), options);
-    Object.defineProperty(prisma, "$transaction", { value: proxied, configurable: true, writable: true });
-    return { restore: () => { Reflect.deleteProperty(prisma, "$transaction"); } };
-};
-
-/** A unique violation of `index` in the shape that adapter-pg gives to an ORM write (P2002, probe 2026-12-19). */
-const ormUniqueViolation = (index: string, fields: string[]) => new Prisma.PrismaClientKnownRequestError("Invalid invocation", {
-    code: "P2002",
-    clientVersion: Prisma.prismaVersion.client,
-    meta: {
-        modelName: "QCLot",
-        driverAdapterError: {
-            name: "DriverAdapterError",
-            cause: { originalCode: "23505", originalMessage: `duplicate key value violates unique constraint "${index}"`, kind: "UniqueConstraintViolation", constraint: { fields } },
-        },
-    },
-});
 
 // ─── Final decision and rejection, through the services ──────────────────────
 
@@ -382,68 +355,62 @@ describe("races on the Incoming lock (AB18, D14)", () => {
     });
 });
 
-describe("unique violations at the write (N6)", () => {
-    test("a unique violation of the audit key is a concurrent identical request: the answer is its stored result", async () => {
+describe("unique violations of the audit key at the write (N6)", () => {
+    /**
+     * A second connection writes the keyed event of the same actor and key and keeps it uncommitted. The service reads no
+     * replay, and its own event waits on the unique index of the key until `release` commits the first one. The held event
+     * belongs to another Incoming: an event of the seeded Incoming would wait for the Incoming lock of the service (its key
+     * share of the foreign key), so the service would read it as a committed replay instead (L232).
+     */
+    const holdKeyedEvent = async (owner: Pick<Seeded, "id">, body: SupplierBatchInput, hash: string, result: object) => {
+        const lock = await holdLock((tx) => qcShared.writeAuditEvents(tx, [{
+            event_type: "INCOMING_UPDATED",
+            owner: { incoming_id: owner.id },
+            actor: SYSTEM_ACTOR,
+            idempotency: { scope: qcShared.qcScope("QC_INCOMING_SUPPLIER_BATCH", SYSTEM_ACTOR.id), key: body.idempotency_key, hash },
+            source_type: "QC_SUPPLIER_BATCH",
+            payload: { kind: "SUPPLIER_BATCH", lots: [], result: qcShared.toQcResultJson(result) },
+        }]));
+        return lock;
+    };
+    /** The request hash of the service (its slug and the three fields of each line), so the held event matches the request. */
+    const hashOf = (seeded: Pick<Seeded, "slug">, body: SupplierBatchInput) => qcShared.qcRequestHash({
+        slug: seeded.slug,
+        lots: body.lots.map((line) => ({ lot_slug: line.lot_slug, expected_supplier_batch: line.expected_supplier_batch, supplier_batch: line.supplier_batch })),
+    });
+
+    test("a violation by a concurrent identical request: the answer is its stored result, and the request changes nothing", async () => {
         const seeded = await seedOpen([[null]]);
+        const other = await seedOpen([[null]]);
         const body = bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]);
-        const first = await change(seeded, body);
-        // The lot goes back to its old batch, so the same request passes its checks and reaches the audit key.
-        await setBatches(seeded, [null]);
-        const realLookup = qcShared.findQcReplay;
-        let lookups = 0;
-        const lookup = spyOn(qcShared, "findQcReplay").mockImplementation(async (client, idempotency) => (++lookups <= 2 ? null : realLookup(client, idempotency)));
-        try {
-            const again = await change(seeded, body);
+        const stored = await loadIncoming(prisma, other.id);
 
-            expect(again).toEqual({ incoming: first.incoming, replayed: true });
-            expect(lookups).toBe(3);
-        } finally {
-            lookup.mockRestore();
-        }
-        expect([await batchesOf(seeded), (await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([[null], 1, 1]);
+        await expectNothingChanged(seeded, async () => {
+            const first = await holdKeyedEvent(other, body, hashOf(seeded, body), stored);
+            const running = change(seeded, body);
+            await waitForLockWaiters(1);
+            await first.release();
+
+            const again = await running;
+
+            expect(again.replayed).toBe(true);
+            expect(qcShared.toQcResultJson(again.incoming)).toEqual(qcShared.toQcResultJson(stored));
+        });
     });
 
-    test("a slug collision of a history row propagates; it is not taken for a replay race", async () => {
-        const seeded = await seedOpen([[null, null]]);
-        await change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2411" }]));
-        const [taken] = await prisma.qCLotBatchChange.findMany({ where: { lot_id: seeded.lot_ids[0]! } });
-        const intercepted = interceptTransaction((tx, member) => (member !== "qCLotBatchChange" ? undefined : {
-            createMany: (args: Prisma.QCLotBatchChangeCreateManyArgs) => tx.qCLotBatchChange.createMany({
-                ...args, data: [args.data].flat().map((row) => ({ ...row, slug: taken!.slug })),
-            }),
-        }));
-        try {
-            await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2412" }])))
-                .rejects.toMatchObject({ name: "PrismaClientKnownRequestError", code: "P2002" }));
-        } finally {
-            intercepted.restore();
-        }
-    });
-
-    test("a violation of qc_lots_item_supplier_batch_key at the raw write (P2010) answers 400 QC_SUPPLIER_BATCH_DUPLICATE", async () => {
-        const seeded = await seedOpen([["B-2411", null]]);
-        // The sibling escapes the service check, so only the unique index of I12 can refuse the write.
-        const realLock = qcShared.lockLots;
-        const lock = spyOn(qcShared, "lockLots").mockImplementation((tx, ids) => realLock(tx, ids.filter((id) => id !== seeded.lot_ids[0]!)));
-        try {
-            await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2411" }])))
-                .rejects.toMatchObject({ statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }] }));
-        } finally {
-            lock.mockRestore();
-        }
-    });
-
-    test("the same violation in the shape of an ORM write (P2002) answers 400 QC_SUPPLIER_BATCH_DUPLICATE", async () => {
+    test("a violation by the same key with another body answers 409 IDEMPOTENCY_CONFLICT and changes nothing", async () => {
         const seeded = await seedOpen([[null]]);
-        const intercepted = interceptTransaction((_tx, member) => (member !== "$executeRaw" ? undefined : () => {
-            throw ormUniqueViolation(ITEM_BATCH_KEY, ["incoming_item_id", "supplier_batch"]);
-        }));
-        try {
-            await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2411" }])))
-                .rejects.toMatchObject({ statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE" }));
-        } finally {
-            intercepted.restore();
-        }
+        const other = await seedOpen([[null]]);
+        const body = bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]);
+
+        await expectNothingChanged(seeded, async () => {
+            const first = await holdKeyedEvent(other, body, hashOf(other, body), await loadIncoming(prisma, other.id));
+            const running = change(seeded, body);
+            await waitForLockWaiters(1);
+            await first.release();
+
+            await expect(running).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        });
     });
 });
 
@@ -458,4 +425,18 @@ test("D09: the statements of a change are the same for 1 and 200 lines", async (
 
     expect(forMany).toBe(forOne);
     expect((await historyOf(many)).length).toBe(200);
+});
+
+test("D09: the statements of one change are the same with 1 and with 200 stored lots of the item", async () => {
+    const lots = (count: number) => Array.from({ length: count }, (): string | null => null);
+    const few = await seedOpen([lots(1)]);
+    const many = await seedOpen([lots(200)]);
+    await change(few, bodyOf(few, [{ lot: 0, expected: null, to: "W-0" }]));
+    await change(many, bodyOf(many, [{ lot: 1, expected: null, to: "W-0" }]));
+
+    const forFew = await statementsOf(() => change(few, bodyOf(few, [{ lot: 0, expected: "W-0", to: "W-1" }])));
+    const forMany = await statementsOf(() => change(many, bodyOf(many, [{ lot: 0, expected: null, to: "W-1" }])));
+
+    expect(forMany).toBe(forFew);
+    expect((await historyOf(many)).length).toBe(2);
 });

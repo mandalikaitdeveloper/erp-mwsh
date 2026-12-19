@@ -123,6 +123,8 @@ async function loadReplay(client: QCClient, replay: QCReplay & { incoming_id: st
 /**
  * Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result.
  * `isReplayRace` names the errors that mean such a request; by default every unique violation that is not an application error.
+ * It is a defaulted fifth argument, not an options object (G11 exception), so every caller before the supplier batch command
+ * stays unchanged (plan N6); only that command passes one, for its audit key.
  */
 export async function settleMutation(
     client: QCClient, idempotency: QCIdempotency, access: ReplayAccess, run: () => Promise<Outcome>,

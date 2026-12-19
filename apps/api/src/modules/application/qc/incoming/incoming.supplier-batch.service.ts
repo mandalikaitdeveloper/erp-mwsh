@@ -56,7 +56,17 @@ const isAuditKeyRace = (err: unknown): boolean => !(err instanceof AppError) && 
 
 type ChangedLine = { index: number; lot: LockedLot; line: SupplierBatchLine };
 
-/** Changes the supplier batch of open lots of one Incoming. A replay of the same key returns the first answer (S11). */
+// The body below stays one function (G11 exception): the checks read the rows that its own locks hold, and the clear, the
+// set, the history, and the keyed event are the writes of one transaction. A split would pass the locked rows and the
+// changed lines between steps that are only valid in this order.
+/**
+ * Changes the supplier batch of open lots of one Incoming. A replay of the same key returns the first answer (S11).
+ * Refusals: 404 `QC_DOCUMENT_NOT_FOUND` for an unknown Incoming or a lot of another Incoming; 403 without the PO category
+ * `read` and `receive` keys (BR46); 400 `QC_STATE_INVALID` for an Incoming before its receipt or cancelled, and for a lot
+ * after its final decision or "Tolak seluruh lot" (BR44); 409 `STALE_VERSION` when a stored batch is not the expected one
+ * (D12); 400 `QC_SUPPLIER_BATCH_UNCHANGED` when no line changes; 400 `QC_SUPPLIER_BATCH_DUPLICATE` at each line whose batch
+ * another lot of its item has (I12, BR47); 409 `IDEMPOTENCY_CONFLICT` for the same key with another request.
+ */
 export const changeSupplierBatches = async (slug: string, data: SupplierBatchInput, actor: QCActor): Promise<IncomingResult> => {
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_SUPPLIER_BATCH", actor.id),
