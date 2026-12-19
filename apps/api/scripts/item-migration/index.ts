@@ -9,8 +9,10 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import prisma from "../../src/config/prisma.js";
 import { ArgsError, assertConfirmDb, describeDatabase, parseArgs } from "./args.js";
 import { formatAnchorPlan, planAnchorConversions } from "./anchor-conversion.js";
+import { formatSkippedTrashStock } from "./carried-stock.js";
 import { runApply } from "./apply.js";
 import type { Blocker } from "./blockers.js";
+import { formatAppliedOverlay, prepareOverlay } from "./pair-overlay.js";
 import { MAX_MAPPING_BYTES, parseMappingFile, sanitizeEcho, type MappingRefusal } from "./mapping-file.js";
 import { readPlan } from "./plan.js";
 import { checkPreconditions, type Refusal } from "./preconditions.js";
@@ -40,6 +42,8 @@ export async function runDryRun(db: TransactionRunner, options: { mapping: Buffe
     const parsed = options.mapping ? parseMappingFile(options.mapping) : { rows: [], refusals: [] };
 
     return withReadOnlyTransaction(db, async (tx) => {
+        // PAIR, UNIT, and OTHERS rows act on every read below, the preconditions included (Q42).
+        const prepared = await prepareOverlay(tx, parsed.rows);
         const preconditionRefusals = await checkPreconditions(tx);
         if (preconditionRefusals.length > 0) {
             return {
@@ -48,21 +52,21 @@ export async function runDryRun(db: TransactionRunner, options: { mapping: Buffe
             };
         }
 
-        const { month, refusals, blockers, planned, identity } = await readPlan(tx, parsed);
+        const { month, refusals, blockers, planned, identity, stock_skipped_trash, overlay } = await readPlan(tx, parsed, prepared);
         // Q27: the KA unit conversions the apply run would create (read only; a problem refuses the apply run too).
-        const anchorPlan = await planAnchorConversions(tx, identity);
+        const anchorPlan = await planAnchorConversions(tx, identity, overlay.units);
 
         const lines: string[] = [];
         if (refusals.length > 0) lines.push(...formatMappingRefusals(refusals));
         if (blockers.length > 0) lines.push(...formatBlockers(blockers));
         const clean = refusals.length === 0 && blockers.length === 0 && anchorPlan.problems.length === 0;
         if (clean) lines.push("DRY RUN: tidak ada blocker. Tidak ada baris yang ditulis.");
-        lines.push(...formatCounts(planned), ...formatAnchorPlan(anchorPlan));
+        lines.push(...formatAppliedOverlay(overlay), ...formatCounts(planned), ...formatSkippedTrashStock(stock_skipped_trash), ...formatAnchorPlan(anchorPlan));
 
         return {
             exitCode: clean ? (0 as const) : (1 as const),
             lines, refusals, blockers, preconditionRefusals: [],
-            report: { mode: "DRY_RUN" as const, cutover_month: month, counts: planned, refusals: [], mapping_refusals: refusals, blockers },
+            report: { mode: "DRY_RUN" as const, cutover_month: month, counts: planned, refusals: [], mapping_refusals: refusals, blockers, stock_skipped_trash },
         };
     });
 }

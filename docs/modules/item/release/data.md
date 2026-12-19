@@ -55,7 +55,7 @@ the item module. Category rows that no FG or RM uses are copied too, so a later 
 | `supplier_materials` | `item_suppliers` | `(item_id, supplier_id)` | Same price, currency, MOQ, lead time, preferred. A paired RM row goes to the FG item (BR2). A collision of `(item_id, supplier_id)` is a blocker (BR3) |
 | `fg_recipes` | `production_recipes` | `item_id` | `description` copied; `created_by` = script actor. Not created when no line is left after the self-line drop (dev: 9 recipes) |
 | `fg_recipe_items` | `production_recipe_lines` | new id | `component_item_id` from the map; `quantity`, `use_size_calc` copied; `unit_id` NULL (= component item unit, F1). A line whose component maps to the recipe's own item is dropped (BR8, Q19; CHECK `production_recipe_lines_not_self_check`). Two lines with the same component stay two lines (dev: 8 pairs, one fixed and one size-based quantity; the table has no unique key on the component) |
-| `fg_stocks`, `rm_stocks` (cutover month) | `item_stock_balances` + `item_stock_movements` | `(item_id, location, condition)` | One IN entry per nonzero row through `postItemStockEntries` (`lib/item-stock-ledger.ts:304`), reason "Migrasi saldo", one posting group per run. A paired RM row and its FG row on the same key add up; the control total (BR13) checks the sum |
+| `fg_stocks`, `rm_stocks` (carried balance: latest month up to the cutover month, BR9, Q38; an item in Trash is skipped and listed, Q40) | `item_stock_balances` + `item_stock_movements` | `(item_id, location, condition)` | One IN entry per nonzero row through `postItemStockEntries` (`lib/item-stock-ledger.ts:304`), reason "Migrasi saldo", one posting group per run. A paired RM row and its FG row on the same key add up; the control total (BR13) checks the sum |
 | `fg_issuances`, `rm_issuances` | `item_issuances` | `(item_id, channel_id, year, month)` | `qty`, `locked_at`, `locked_by`, `created_by`, `updated_by` copied. A collision on the target key (an FG and its paired RM in one channel and month) is a blocker that the user fixes in the old system (BR3, Q20); the mapping file has no row kind for it |
 | 24 ADR 0029 tables | same table | `item_id`, `item_type` | One `UPDATE … SET item_id, item_type, <old key> = NULL` per table from the temporary map (BR11, Q22; CHECK `*_owner_check` allows one owner per row). The report JSON keeps the map of each old FG or RM id to its item id. A collision on a mirror unique key is a blocker (BR3) |
 | `purchase_order_items` (extra columns) | same table | `unit_id`, `item_unit_ratio_n`, `item_unit_ratio_d` | CHECK `purchase_order_items_item_unit_check` needs them on an item line. Old lines hold quantities in the RM unit, so `unit_id` = the item unit and the ratio is 1/1 (S12a T8; a paired RM has the unit of its FG) |
@@ -88,12 +88,25 @@ KIND,SOURCE_TYPE,SOURCE_CODE,VALUE
 | `PREFERRED_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | supplier rows without a preferred row |
 | `DROP_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | more than 5 supplier rows |
 | `LEAD_TIME` | `FG` or `RM` | code or barcode | `<supplier code>:<days>` with days a whole number of at least 1, or `<supplier code>:-` for no lead time | a supplier row whose lead time breaks CHECK `item_suppliers_lead_time_check` (NULL or at least 1; dev: 4 rows with 0; S12a T10) |
+| `PAIR` | `RM` | RM barcode, or `id:<uuid>` | FG code, equal to the RM barcode | SKU collision of an RM and an FG (S12c-2 Q34, Q42) |
+| `UNIT` | `FG` or `RM` | FG code, or RM barcode or `id:<uuid>` | name of an existing unit | different units of an FG and its paired RM (Q36) |
+| `OTHERS` | `FG` | FG code | `false` | Others FG that is paired with an RM that is not Others (Q37) |
 
 Validation, all before any write:
 - Each row resolves exactly one open blocker. A row for a source that has no blocker is refused (AB3).
 - `VALUE` of `SKU` passes the item SKU schema of `@erp/shared` and is not used by another item or another mapping row.
 - A cell that starts with `=`, `+`, `-`, `@`, tab, or CR is refused (ADR 0024 formula guard).
 - A refusal names the file line number. One refused row stops the run.
+
+The kinds `PAIR`, `UNIT`, and `OTHERS` replace data steps that the rehearsal did in the old system (S12c-2 Q42). The production data stays as it is
+until the cutover. The script reads the legacy tables and never writes them. It applies the three kinds inside its one transaction, before the
+preconditions: the RM joins the FG item like a legacy pair (`raw_materials.paired_fg_id`, D4, BR2) in every stage, control total, and blocker, and
+`plan_purchase` is true (BR6). The dry run lists the rows it applied.
+- `PAIR` is refused when: the RM is already paired; the FG already has a paired RM (legacy or another `PAIR` row); the RM is Others; the RM barcode is not
+  equal to the FG code; or the units differ and no `UNIT` row makes them equal.
+- `UNIT` sets the unit of that source for the pair check and for the item. It is valid only for an FG or RM in a pair (legacy or `PAIR`) whose two units
+  differ, with a `VALUE` that is another unit than the current one. Unit names are matched without case; a name used by two units is refused.
+- `OTHERS` is valid only for an Others FG that is paired (legacy or `PAIR`) with an RM that is not Others. The item is not Others; the FG row stays as it is.
 
 ## 4. Preconditions (BR12)
 
@@ -104,7 +117,7 @@ Validation, all before any write:
 | A LEGACY opname not POSTED or CANCELLED | `Opname lama masih terbuka: <number>` |
 
 Legacy condition documents need no check: enum `ConditionDocumentStatus` holds only POSTED and REVERSED, both final (S12a CODE review r1).
-| A negative balance in the cutover month | `Saldo negatif: <SKU> <location> <condition>` |
+| A negative carried balance (latest month up to the cutover month, Q38) of a live item | `Saldo negatif: <SKU> <location> <condition>` |
 
 Blockers found by the development rehearsal (S12a T10; README BR3 via Q18). The dry run lists each; the mapping file
 resolves the supplier lead time (`LEAD_TIME`) and an invalid SKU (`SKU`); the user fixes the others in the old system:
@@ -200,5 +213,6 @@ Rules of this section that the gate applies (the report names them `item/release
 | `ID7-X2` | FG Forecast of a paired FG allocates against the stock that holds the paired RM stock | Q26 |
 | `ID7-X4` | A component of paired FGs follows that allocation | Q26 |
 | `ID7-X2-ANCHOR-NEED`, `ID7-X2-ANCHOR-RECOMMENDATION` | KA need and recommendation from the stock and open PO of the KT members | Q26, Q31 |
+| `ID3` (S12 file) | A category name that differs only in case or spaces (BR5: one item category per name) | Q8; S12c-2 Q37 |
 
 The corrected KT lines of Q30 are intended under `forecast/rm-items` ID6 (rule `ID6-Z1`). The report lists each one with both values ("Corrected lines (Q30)").

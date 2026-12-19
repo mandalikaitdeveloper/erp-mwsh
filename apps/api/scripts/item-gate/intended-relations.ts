@@ -1,7 +1,7 @@
 import { allocateStock } from "../../src/lib/planning/forecast.stock-allocation.utils.js";
 import { normalizeValue, type Gap } from "./compare.js";
 import type { DataRow } from "./export-data.js";
-import type { FgResultRow, RmResultRow } from "./export-results.js";
+import type { FgResultRow, ForecastSettingsFacts, RmResultRow } from "./export-results.js";
 import type { GateExport } from "./index.js";
 import { renameSku, type SkuMapping } from "./mapping.js";
 
@@ -18,16 +18,24 @@ import { renameSku, type SkuMapping } from "./mapping.js";
 export const RELATIONS = [
     "whole_unit_floor", "own_gross_paired_fg", "allocation_with_paired_stock", "follows_paired_allocation", "anchor_member_recommendation", "need_from_issuance",
     "anchor_member_own_issuance", "anchor_member_line_unit", "anchor_need_from_member_stock", "anchor_recommendation_from_member_stock",
+    // T24 (plan S12c-2 N14): P, R, S, and ID3 of the production clones.
+    "flagged_item_component", "paired_own_stock_recommendation", "own_issuance_safety", "category_case_merge",
+    // T29 (plan S12c-2 N15): C of the production clones, the carried balance in RM planning.
+    "carried_stock_recommendation",
 ] as const;
 export type Relation = (typeof RELATIONS)[number];
 
 /** A result value has two decimals: the allocation relations accept a difference below one hundredth plus float noise. */
 const TOLERANCE = 0.011;
 
-type FgMonthFacts = { gross: number | null; final: number | null };
+/** T24: `base` and the M1 read inputs (`model`, `actionable`, `ratio`, `addRatio`) are absent in an export made before T24. */
+type FgMonthFacts = {
+    gross: number | null; final: number | null; base?: number | null;
+    model?: string | null; actionable?: boolean | null; ratio?: number | null; addRatio?: number | null;
+};
 type FgFacts = ReadonlyMap<string, FgMonthFacts>;
 /** `horizon`: the months that the total sums (`total_need_horizon_effective`); absent in an old export, then the total sums every month of the row. */
-type RmFacts = { months: number; horizon?: number; total: number | null; safety?: number; stock?: number; anchorStock?: number; base?: number; yield?: number };
+type RmFacts = { months: number; firstPeriod?: string; inQc?: number; horizon?: number; total: number | null; safety?: number; stock?: number; anchorStock?: number; base?: number; yield?: number };
 /** A member of an anchor group by its side B SKU (T8g): its anchor SKU, its pieces per sheet, and the KG per sheet of the group. */
 type AnchorFact = { anchor: string; yield: number; kg: number };
 /** BR8: the member stock and open PO cover the months before this horizon first, then the member safety, then the later months (A; the group horizon of the dev clones). */
@@ -65,22 +73,43 @@ export type RelationFacts = {
      */
     openPoA?: ReadonlyMap<string, number>;
     openPoB?: ReadonlyMap<string, number>;
+    /** S12c-2 CODE review F1: side A GOOD carried stock of keys with no cutover-month row, per SKU. Absent for an export made before it; rule C then refuses. */
+    carriedOnlyA?: ReadonlyMap<string, number>;
+    /** T24: side B GOOD stock per item SKU (every exported location: the live item stock of the BOM and the RM planning). */
+    stockB: ReadonlyMap<string, number>;
+    /** T24: side A FG SKUs with `count_fg_stock_in_rm_planning` on (ID1); rule R leaves them to ID1. */
+    countFgStock: ReadonlySet<string>;
+    /** T24: side A FG status and the Others flag of each side, per SKU. */
+    statusA: ReadonlyMap<string, string>;
+    othersA: ReadonlyMap<string, boolean>;
+    othersB: ReadonlyMap<string, boolean>;
+    /** T24: the forecast settings of each build after its runs. Absent in an export made before T24: the M1 read and rule S then refuse. */
+    settingsA?: ForecastSettingsFacts;
+    settingsB?: ForecastSettingsFacts;
 };
 
 const periodOf = (year: number, month: number): string => `${year}-${String(month).padStart(2, "0")}`;
 
 function fgFacts(rows: readonly FgResultRow[], rename: (sku: string) => string): Map<string, FgFacts> {
-    return new Map(rows.map((row) => [rename(row.sku), new Map(row.monthly.map((entry) => [periodOf(entry.year, entry.month), { gross: entry.gross_forecast, final: entry.final_forecast }]))]));
+    return new Map(rows.map((row) => [rename(row.sku), new Map(row.monthly.map((entry) => [periodOf(entry.year, entry.month), {
+        gross: entry.gross_forecast, final: entry.final_forecast, base: entry.base_forecast,
+        ...(entry.model_used !== undefined ? { model: entry.model_used } : {}),
+        ...(entry.is_actionable !== undefined ? { actionable: entry.is_actionable } : {}),
+        ...(entry.safety_stock_ratio !== undefined ? { ratio: entry.safety_stock_ratio } : {}),
+        ...(entry.add_ss_ratio !== undefined ? { addRatio: entry.add_ss_ratio } : {}),
+    }]))]));
 }
 
 function rmFacts(rows: readonly RmResultRow[], rename: (row: RmResultRow) => string): Map<string, RmFacts> {
     return new Map(rows.map((row) => [rename(row), {
         months: row.monthly.length,
+        ...(row.monthly[0] !== undefined ? { firstPeriod: periodOf(row.monthly[0].year, row.monthly[0].month) } : {}),
         total: row.total_need,
         ...(row.safety_stock !== undefined ? { safety: row.safety_stock } : {}),
         ...(row.stock !== undefined ? { stock: row.stock } : {}),
         ...(row.anchor_stock !== undefined ? { anchorStock: row.anchor_stock } : {}),
         ...(row.total_horizon !== undefined ? { horizon: row.total_horizon } : {}),
+        ...(row.in_qc !== undefined ? { inQc: row.in_qc } : {}),
         ...(row.anchor_base !== undefined ? { base: row.anchor_base } : {}),
         ...(row.anchor_yield !== undefined ? { yield: row.anchor_yield } : {}),
     }]));
@@ -140,16 +169,37 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
         if (memberYield > 0 && kg > 0) anchorMembers.set(renameFg(member.sku), { anchor: renameSku(skuMapping, member.anchor_sku, "RM", member.anchor_src_id ?? null), yield: memberYield, kg });
     }
     const openPoSkus = new Set(a.data.open_po_lines.map((row) => renameRow(row)));
+    const stockB = new Map<string, number>();
+    for (const row of b.data.stock) {
+        if (row.condition === "GOOD") stockB.set(text(row, "sku"), (stockB.get(text(row, "sku")) ?? 0) + Number(row.qty));
+    }
+    const statusA = new Map<string, string>();
+    const othersA = new Map<string, boolean>();
+    for (const row of a.data.master) {
+        if (row.type !== "FG") continue;
+        statusA.set(renameRow(row), text(row, "status"));
+        othersA.set(renameRow(row), row.is_others === true);
+    }
+    const othersB = new Map(b.data.master.map((row) => [text(row, "sku"), row.is_others === true]));
     // Side A names an RM with no FG by its RM id (the mapping key, as the result rows do); a row without a source type (an older export) is a paired FG.
     const outstanding = (rows: GateExport["open_po_outstanding"], rename: (row: { sku: string; src_type?: "FG" | "RM"; src_id?: string | null }) => string): Map<string, number> | undefined =>
         rows === undefined ? undefined : new Map(rows.map((row) => [rename(row), Number(row.quantity)]));
+    const carriedOnlyA = a.carried_only_stock === undefined ? undefined : new Map<string, number>();
+    for (const row of a.carried_only_stock ?? []) {
+        const sku = row.src_type === "RM" ? renameSku(skuMapping, row.sku, "RM", row.src_id) : renameFg(row.sku);
+        carriedOnlyA!.set(sku, (carriedOnlyA!.get(sku) ?? 0) + Number(row.qty));
+    }
     return {
+        ...(carriedOnlyA ? { carriedOnlyA } : {}),
         openPoA: outstanding(a.open_po_outstanding, (row) => (row.src_type === "RM" ? renameSku(skuMapping, row.sku, "RM", row.src_id ?? null) : renameFg(row.sku))),
         openPoB: outstanding(b.open_po_outstanding, (row) => row.sku),
         pairedFg: pairedFgSkus,
         fgA: fgFacts([...a.results.fg, ...(a.results.fg_others ?? [])], renameFg),
         fgB: fgFacts([...b.results.fg, ...(b.results.fg_others ?? [])], (sku) => sku),
         stockA, linesA, linesB, sizeA, sizeB, issuanceB, anchorMembers, openPoSkus,
+        stockB, countFgStock: new Set((a.count_fg_stock_skus ?? []).map(renameFg)), statusA, othersA, othersB,
+        ...(a.results.settings ? { settingsA: a.results.settings } : {}),
+        ...(b.results.settings ? { settingsB: b.results.settings } : {}),
         rmA: rmFacts(a.results.rm, (row) => renameSku(skuMapping, row.sku, "RM", row.src_id)),
         rmB: rmFacts(b.results.rm, (row) => row.sku),
     };
@@ -157,6 +207,12 @@ export function buildRelationFacts(a: GateExport, b: GateExport, skuMapping: Sku
 
 const num = (value: string | null): number => (value === null ? Number.NaN : Number(value));
 const close = (left: number, right: number): boolean => Number.isFinite(left) && Number.isFinite(right) && Math.abs(left - right) <= TOLERANCE;
+/**
+ * Rules R, S, and C: the exported value equals the expected recommendation after the compare rounding, or sits on the .xx5 boundary of it (the API sums its
+ * decimals in another order, so 10643.925 can round to either side: mandalika FO-FEE). A value that is 0.01 away is not on the boundary and stays a GAP.
+ */
+const BOUNDARY = 0.005 + 1e-9;
+const matchesExpected = (value: string | null, expected: number): boolean => equals(value, expected) || (Number.isFinite(num(value)) && Math.abs(num(value) - expected) <= BOUNDARY);
 /** Exact text equality after the compare step rounding, so a boundary value rounds one way only. */
 const equals = (value: string | null, expected: number): boolean => value !== null && normalizeValue(expected) === value;
 
@@ -170,12 +226,67 @@ function slotOf(gap: Gap): Slot | null {
     return null;
 }
 
+/** The side facts that the BOM input of one FG month reads (T24). */
+type BomSide = { fg: ReadonlyMap<string, FgFacts>; stock: ReadonlyMap<string, number>; others: ReadonlyMap<string, boolean>; settings?: ForecastSettingsFacts };
+const sideA = (facts: RelationFacts): BomSide => ({ fg: facts.fgA, stock: facts.stockA, others: facts.othersA, ...(facts.settingsA ? { settings: facts.settingsA } : {}) });
+const sideB = (facts: RelationFacts): BomSide => ({ fg: facts.fgB, stock: facts.stockB, others: facts.othersB, ...(facts.settingsB ? { settings: facts.settingsB } : {}) });
+
+/** True when the build reads the MODEL M1 of this FG month (both builds: FG Forecast mode, a non-PERCENTAGE M1 row, an FG that is not Others). */
+function readsModelM1(sku: string, period: string, months: FgFacts, side: BomSide): boolean {
+    const entry = months.get(period);
+    const first = months.keys().next().value;
+    return side.settings?.fg_forecast_active === true && period === first && entry?.model !== undefined && entry.model !== null
+        && entry.model !== "PERCENTAGE" && side.others.get(sku) !== true;
+}
+
 /**
- * X1 need per month from the exported FG forecasts: side A floors each recipe line to whole units (floor(round(final A) x quantity)) and sums
- * the lines; side B keeps the decimals (round(final B) x quantity). A `use_size_calc` line multiplies by the size of its FG first (side A: before the
- * floor, recipe-bom.utils.ts convertBomAmount; side B: exact, itemBomProduct). Null when a line has no forecast, a final is null, or a size line has no size.
+ * The FG Forecast value that one month of an FG passes to its recipe lines (T24, X1 with the MODEL M1 read). Both builds replace the gross M1 by
+ * max(0, final - base x (safety ratio + additional ratio) / 100) when `readsModelM1` holds (`recipe-bom.shared.ts` resolveModelSafety; the safety part is 0
+ * for a row that is not actionable or has no safety row), then allocate against the FG stock. The exported final is after that allocation, so the
+ * read is rebuilt only for an FG with no GOOD stock; else null. Every other month passes its final. Null when a value is missing.
  */
-function wholeUnitNeeds(sku: string, facts: RelationFacts, months: number): { periods: string[]; a: number[]; b: number[] } | null {
+function bomInput(sku: string, period: string, side: BomSide): number | null {
+    const months = side.fg.get(sku);
+    const entry = months?.get(period);
+    if (months === undefined || entry === undefined || entry.final === null) return null;
+    if (!readsModelM1(sku, period, months, side)) return entry.final;
+    if ((side.stock.get(sku) ?? 0) !== 0 || entry.actionable === undefined || entry.actionable === null) return null;
+    const hasRatio = entry.ratio !== undefined && entry.ratio !== null;
+    // An actionable row with a safety ratio needs its base and its additional ratio (null is 0; a missing key is an older export): else refuse.
+    if (entry.actionable && hasRatio && (entry.base === undefined || entry.base === null || entry.addRatio === undefined)) return null;
+    const part = entry.actionable && hasRatio ? Math.max(0, entry.base! * (entry.ratio! + (entry.addRatio ?? 0)) / 100) : 0;
+    return Math.max(0, entry.final - part);
+}
+
+/**
+ * P (T24, rm-items ID9, BR26a): the side B months that an FG item with "Rencanakan Pembelian" passes to its components: its gross forecast allocated
+ * against its GOOD stock plus its outstanding open PO, each month rounded (`recipe-bom.item.shared.ts` allocateBomForecast). Side B plans every paired
+ * FG of side A this way (BR6: the script sets the flag for an FG with a paired RM). Null when the open PO export is absent or a value is missing, or
+ * when the build reads a MODEL M1 (the exported final is after the stock allocation, so the read cannot be rebuilt).
+ */
+function flaggedNet(sku: string, facts: RelationFacts): Map<string, number> | null {
+    const months = facts.fgB.get(sku);
+    if (months === undefined || facts.openPoB === undefined) return null;
+    const periods = [...months.keys()];
+    if (readsModelM1(sku, periods[0]!, months, sideB(facts))) return null;
+    const gross: number[] = [];
+    for (const period of periods) {
+        const value = months.get(period)!.gross;
+        if (value === null) return null;
+        gross.push(value);
+    }
+    const { final } = allocateStock(gross, (facts.stockB.get(sku) ?? 0) + (facts.openPoB.get(sku) ?? 0), []);
+    return new Map(periods.map((period, index) => [period, Math.round(final[index]!)]));
+}
+
+/**
+ * X1 need per month from the exported FG forecasts: side A floors each recipe line to whole units (floor(round(input A) x quantity)) and sums
+ * the lines; side B keeps the decimals (round(input B) x quantity). The input is the BOM input of the month (`bomInput`: the final, or the MODEL M1 read).
+ * A `use_size_calc` line multiplies by the size of its FG first (side A: before the floor, recipe-bom.utils.ts convertBomAmount; side B: exact,
+ * itemBomProduct). Null when a line has no forecast, an input is null, or a size line has no size. With `netFlagged` (rule P), a side B line of a paired
+ * FG takes the months of `flaggedNet` instead of its input, and its input may differ from side A.
+ */
+function wholeUnitNeeds(sku: string, facts: RelationFacts, months: number, netFlagged = false): { periods: string[]; a: number[]; b: number[] } | null {
     const linesA = facts.linesA.get(sku);
     const linesB = facts.linesB.get(sku);
     if (linesA === undefined || linesA.length === 0 || linesB === undefined) return null;
@@ -188,14 +299,15 @@ function wholeUnitNeeds(sku: string, facts: RelationFacts, months: number): { pe
     if (periods.length === 0 || periods.length !== months) return null;
     const a = periods.map(() => 0);
     const b = periods.map(() => 0);
+    const atA = sideA(facts);
+    const atB = sideB(facts);
     for (const line of linesA) {
-        const monthsA = facts.fgA.get(line.fg);
         const multiplier = factor(line.useSize, facts.sizeA.get(line.fg));
-        if (monthsA === undefined || multiplier === null) return null;
+        if (!facts.fgA.has(line.fg) || multiplier === null) return null;
         for (const [index, period] of periods.entries()) {
-            const final = monthsA.get(period)?.final;
-            if (final === null || final === undefined) return null;
-            a[index]! += Math.floor(Math.round(final) * line.quantity * multiplier + 1e-9);
+            const input = bomInput(line.fg, period, atA);
+            if (input === null) return null;
+            a[index]! += Math.floor(Math.round(input) * line.quantity * multiplier + 1e-9);
         }
     }
     for (const line of linesB) {
@@ -204,13 +316,21 @@ function wholeUnitNeeds(sku: string, facts: RelationFacts, months: number): { pe
         if (monthsB === undefined && !facts.fgA.has(line.recipe)) continue;
         const multiplier = factor(line.useSize, facts.sizeB.get(line.recipe));
         if (monthsB === undefined || multiplier === null) return null;
+        const net = netFlagged && facts.pairedFg.has(line.recipe) ? flaggedNet(line.recipe, facts) : undefined;
+        if (net === null) return null;
         for (const [index, period] of periods.entries()) {
-            const final = monthsB.get(period)?.final;
-            const finalA = facts.fgA.get(line.recipe)?.get(period)?.final;
-            if (final === null || final === undefined || finalA === null || finalA === undefined) return null;
+            if (net !== undefined) {
+                const value = net.get(period);
+                if (value === undefined) return null;
+                b[index]! += value * line.quantity * multiplier;
+                continue;
+            }
+            const input = bomInput(line.recipe, period, atB);
+            const inputA = facts.fgA.has(line.recipe) ? bomInput(line.recipe, period, atA) : null;
+            if (input === null || inputA === null) return null;
             // A forecast that differs between the sides is not the unflooring of the lines: the other relations (X2, X4) or a GAP own it.
-            if (Math.round(finalA) !== Math.round(final)) return null;
-            b[index]! += Math.round(final) * line.quantity * multiplier;
+            if (Math.round(inputA) !== Math.round(input)) return null;
+            b[index]! += Math.round(input) * line.quantity * multiplier;
         }
     }
     return { periods, a, b };
@@ -219,14 +339,14 @@ function wholeUnitNeeds(sku: string, facts: RelationFacts, months: number): { pe
 /**
  * X1: both values of the GAP equal the rebuilt values (compare step rounding). Need per month and the total follow wholeUnitNeeds; the recommendation is
  * max(0, total + safety - stock - open PO) on each side from the exported fields, with the total rebuilt and equal to the exported total of the row.
- * A difference that the unflooring of the lines does not give stays a GAP, however small.
+ * A difference that the unflooring of the lines does not give stays a GAP, however small. With `netFlagged` it is rule P (T24).
  */
-function wholeUnitFloor(gap: Gap, facts: RelationFacts): boolean {
+function wholeUnitRelation(gap: Gap, facts: RelationFacts, netFlagged: boolean): boolean {
     const slot = slotOf(gap);
     const rowA = facts.rmA.get(gap.sku);
     const rowB = facts.rmB.get(gap.sku);
     if (slot === null || rowA === undefined || rowB === undefined || rowA.months !== rowB.months) return false;
-    const needs = wholeUnitNeeds(gap.sku, facts, rowA.months);
+    const needs = wholeUnitNeeds(gap.sku, facts, rowA.months, netFlagged);
     if (needs === null) return false;
     // The total sums the first `horizon` months of the row (the item's total need horizon), never a fixed count; both sides must hold the same horizon.
     const horizon = rowA.horizon ?? rowA.months;
@@ -244,9 +364,114 @@ function wholeUnitFloor(gap: Gap, facts: RelationFacts): boolean {
     // An open PO line without an exported outstanding quantity has no exact supply: the relation refuses it.
     const exact = facts.openPoA !== undefined && facts.openPoB !== undefined;
     if (!exact && facts.openPoSkus.has(gap.sku)) return false;
-    const recommendationA = Math.max(0, totalA + rowA.safety - rowA.stock - (facts.openPoA?.get(gap.sku) ?? 0));
+    // ID4 (rm-items): side A also subtracts its "Di QC" (exported `in_qc`, 0 when absent); side B counts the QC stock in its one live GOOD total.
+    const recommendationA = Math.max(0, totalA + rowA.safety - rowA.stock - (facts.openPoA?.get(gap.sku) ?? 0) - (rowA.inQc ?? 0));
     const recommendationB = Math.max(0, totalB + rowB.safety - rowB.stock - (facts.openPoB?.get(gap.sku) ?? 0));
     return equals(gap.a, recommendationA) && equals(gap.b, recommendationB);
+}
+
+const wholeUnitFloor = (gap: Gap, facts: RelationFacts): boolean => wholeUnitRelation(gap, facts, false);
+
+/** P (T24): a component with at least one recipe line of an FG item with "Rencanakan Pembelian" follows the netting of that item (`flaggedNet`). */
+function flaggedItemComponent(gap: Gap, facts: RelationFacts): boolean {
+    const lines = facts.linesB.get(gap.sku);
+    if (lines === undefined || !lines.some((line) => facts.pairedFg.has(line.recipe))) return false;
+    return wholeUnitRelation(gap, facts, true);
+}
+
+/** X3 on the totals (rm-items ID5): A total = sum of round(final A), B total = sum of max(0, round(gross A)) over the horizon of the row. */
+function ownGrossTotals(sku: string, a: RmFacts, b: RmFacts, facts: RelationFacts): boolean {
+    const months = facts.fgA.get(sku);
+    const horizon = a.horizon ?? a.months;
+    if (months === undefined || a.total === null || b.total === null || horizon !== (b.horizon ?? b.months)) return false;
+    const entries = [...months.values()].slice(0, horizon);
+    if (entries.length !== horizon || entries.some((entry) => entry.final === null || entry.gross === null)) return false;
+    const totalA = entries.reduce((sum, entry) => sum + Math.round(entry.final!), 0);
+    const totalB = entries.reduce((sum, entry) => sum + Math.max(0, Math.round(entry.gross!)), 0);
+    return equals(normalizeValue(a.total), totalA) && equals(normalizeValue(b.total), totalB);
+}
+
+/** Recommendation of one side from its exported fields: max(0, total + safety - stock - open PO - Di QC (side A, ID4)). Null when a field is missing. */
+function recommendationOf(row: RmFacts, openPo: ReadonlyMap<string, number> | undefined, sku: string): number | null {
+    if (row.total === null || row.safety === undefined || row.stock === undefined || openPo === undefined) return null;
+    return Math.max(0, row.total + row.safety - row.stock - (openPo.get(sku) ?? 0) - (row.inQc ?? 0));
+}
+
+/**
+ * R (T24, rm-items ID5): a paired FG without `count_fg_stock_in_rm_planning` is planned itself on side B and counts its own item stock; side A planned
+ * the paired RM with its own stock. Totals and safety are equal; the stock differs; each recommendation is recommendationOf of its side.
+ */
+function pairedOwnStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
+    if (gap.group !== "rm_recommendation" || gap.field !== "recommendation_quantity" || gap.kind !== "changed") return false;
+    if (!facts.pairedFg.has(gap.sku) || facts.countFgStock.has(gap.sku)) return false;
+    const a = facts.rmA.get(gap.sku);
+    const b = facts.rmB.get(gap.sku);
+    if (a === undefined || b === undefined || a.total === null || b.total === null || a.safety === undefined || b.safety === undefined) return false;
+    // The side B row stock must be the exported GOOD item stock, so a wrong stock value of the API row stays a GAP.
+    if (!close(a.safety, b.safety) || a.stock === b.stock || b.stock === undefined || !close(b.stock, facts.stockB.get(gap.sku) ?? 0)) return false;
+    if (normalizeValue(a.total) !== normalizeValue(b.total) && !ownGrossTotals(gap.sku, a, b, facts)) return false;
+    const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
+    const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
+    return expectedA !== null && expectedB !== null && matchesExpected(gap.a, expectedA) && matchesExpected(gap.b, expectedB);
+}
+
+/**
+ * S (T24, rm-items ID10, BR24): a paired FG whose side A status is neither ACTIVE nor FAVOURITE. Side A skipped its FG issuance (the self line of an
+ * FG outside the BOM statuses); side B counts the item's own issuance. B safety - A safety = the side B issuance of the W months before the first
+ * planning month / W (W = the safety window of the side B settings). Totals and stock are equal; each recommendation is recommendationOf of its side.
+ */
+function ownIssuanceSafety(gap: Gap, facts: RelationFacts): boolean {
+    if (gap.group !== "rm_recommendation" || gap.field !== "recommendation_quantity" || gap.kind !== "changed") return false;
+    const status = facts.statusA.get(gap.sku);
+    if (!facts.pairedFg.has(gap.sku) || status === undefined || status === "ACTIVE" || status === "FAVOURITE" || facts.othersB.get(gap.sku) === true) return false;
+    const a = facts.rmA.get(gap.sku);
+    const b = facts.rmB.get(gap.sku);
+    const window = facts.settingsB?.safety_window_months;
+    if (a === undefined || b === undefined || window === undefined || b.firstPeriod === undefined || a.safety === undefined || b.safety === undefined) return false;
+    if (a.total === null || b.total === null || normalizeValue(a.total) !== normalizeValue(b.total) || a.stock !== b.stock) return false;
+    const [year, month] = b.firstPeriod.split("-").map(Number) as [number, number];
+    let issued = 0;
+    for (let back = 1; back <= window; back += 1) {
+        const index = year * 12 + (month - 1) - back;
+        issued += facts.issuanceB.get(gap.sku)?.get(periodOf(Math.floor(index / 12), (index % 12) + 1)) ?? 0;
+    }
+    if (!close(b.safety - a.safety, issued / window)) return false;
+    const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
+    const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
+    return expectedA !== null && expectedB !== null && matchesExpected(gap.a, expectedA) && matchesExpected(gap.b, expectedB);
+}
+
+/**
+ * C (T29, rm-items ID11, BR9, Q38, Q41): `main` plans an RM with the stock of the current month only; items plan it with the carried balance. Totals and safety
+ * are equal; the side B row stock is the exported GOOD item stock and is larger than the side A stock; each recommendation is recommendationOf of its side.
+ * The open PO is equal on both sides, and the stock gain less Di QC equals the side A carried-only stock (export field `carried_only_stock`), so no other cause hides.
+ * Paired or not: it needs no paired FG. A missing fact (stock, safety, open PO) refuses the relation.
+ */
+/** Equal to the cent: both values round to the same hundredth (the exports hold two decimals). */
+const sameCents = (left: number, right: number): boolean => Number.isFinite(left) && Number.isFinite(right) && Math.round(left * 100) === Math.round(right * 100);
+
+function carriedStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
+    if (gap.group !== "rm_recommendation" || gap.field !== "recommendation_quantity" || gap.kind !== "changed") return false;
+    const a = facts.rmA.get(gap.sku);
+    const b = facts.rmB.get(gap.sku);
+    if (a === undefined || b === undefined || a.total === null || b.total === null || a.safety === undefined || b.safety === undefined) return false;
+    if (a.stock === undefined || b.stock === undefined || normalizeValue(a.total) !== normalizeValue(b.total) || !close(a.safety, b.safety)) return false;
+    // The side B row stock must be the exported GOOD item stock, so a wrong stock value of the API row stays a GAP.
+    if (!close(b.stock, facts.stockB.get(gap.sku) ?? 0) || !(b.stock > a.stock)) return false;
+    // The only cause of the stock gain is the carried-only stock (and Di QC), and the open PO is equal on both sides: any other cause keeps the GAP.
+    if (facts.openPoA === undefined || facts.openPoB === undefined || facts.carriedOnlyA === undefined) return false;
+    // The factors are exported with two decimals: compare them exact to the cent, so a 1-cent difference keeps the GAP (CODE review r4).
+    if (!sameCents(facts.openPoA.get(gap.sku) ?? 0, facts.openPoB.get(gap.sku) ?? 0)) return false;
+    if (!sameCents(b.stock - a.stock - (a.inQc ?? 0), facts.carriedOnlyA.get(gap.sku) ?? 0)) return false;
+    const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
+    const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
+    return expectedA !== null && expectedB !== null && matchesExpected(gap.a, expectedA) && matchesExpected(gap.b, expectedB);
+}
+
+/** ID3 (T24, data.md ID3, BR5): one item category per name, compared case-insensitive after trim; the side B name is one of the merged spellings. */
+function categoryCaseMerge(gap: Gap): boolean {
+    if (gap.group !== "master" || gap.field !== "category" || gap.kind !== "changed" || gap.a === null || gap.b === null) return false;
+    return gap.a !== gap.b && gap.a.trim().toLowerCase() === gap.b.trim().toLowerCase();
 }
 
 /** X3: a paired FG item is planned itself. Need A = round(final A); need B = max(0, round(gross A)); total = the sum over the months. */
@@ -488,6 +713,11 @@ const CHECKS: Record<Relation, (gap: Gap, facts: RelationFacts) => boolean> = {
     anchor_need_from_member_stock: anchorNeedFromMemberStock,
     anchor_recommendation_from_member_stock: anchorRecommendationFromMemberStock,
     whole_unit_floor: wholeUnitFloor,
+    flagged_item_component: flaggedItemComponent,
+    paired_own_stock_recommendation: pairedOwnStockRecommendation,
+    own_issuance_safety: ownIssuanceSafety,
+    carried_stock_recommendation: carriedStockRecommendation,
+    category_case_merge: (gap) => categoryCaseMerge(gap),
     own_gross_paired_fg: ownGrossPairedFg,
     allocation_with_paired_stock: allocationWithPairedStock,
     follows_paired_allocation: followsPairedAllocation,

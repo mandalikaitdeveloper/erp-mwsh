@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { leadTimeKey } from "./blockers.js";
 import type { ControlTotal } from "./control-totals.js";
 import { asTotal, chunksOf, SCRIPT_ACTOR, type Stage } from "./stage.js";
+import { pairedFgSql } from "./pair-sql.js";
 
 /**
  * Stage 2 (data.md §2, BR7, BR8): item suppliers, then production recipes with their lines.
@@ -62,11 +63,11 @@ export const suppliersRecipesStage: Stage = {
                        SELECT 1 FROM rm_anchor_group_items anchor
                        JOIN rm_anchor_group_items member ON member.group_id = anchor.group_id AND member.role = 'MEMBER' AND member.yield_per_anchor_unit IS NOT NULL
                        JOIN raw_materials member_rm ON member_rm.id = member.rm_id AND member_rm.unit_id IS NOT NULL
-                       WHERE anchor.rm_id = i.rm_id AND anchor.role = 'ANCHOR' AND member_rm.paired_fg_id = i.fg_id
+                       WHERE anchor.rm_id = i.rm_id AND anchor.role = 'ANCHOR' AND ${pairedFgSql("member_rm")} = i.fg_id
                    ) THEN 1 ELSE i.quantity END), 0)::numeric(30, 6)::text AS quantity_sum
             FROM fg_recipe_items i
             JOIN raw_materials rm ON rm.id = i.rm_id
-            WHERE rm.paired_fg_id IS DISTINCT FROM i.fg_id`;
+            WHERE ${pairedFgSql()} IS DISTINCT FROM i.fg_id`;
         const [recipeTarget] = await tx.$queryRaw<Array<{ recipes: number; lines: number; quantity_sum: string }>>`
             SELECT (SELECT count(*) FROM production_recipes)::int AS recipes,
                    (SELECT count(*) FROM production_recipe_lines)::int AS lines,

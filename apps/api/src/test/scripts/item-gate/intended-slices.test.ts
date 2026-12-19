@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { compareExports, type Gap } from "../../../../scripts/item-gate/compare.js";
-import { DATA_GROUPS, type AnchorMember, type DataGroup, type DataRow, type OpenPoOutstanding, type RecipeLineRatio } from "../../../../scripts/item-gate/export-data.js";
+import { DATA_GROUPS, type AnchorMember, type DataGroup, type CarriedOnlyStock, type DataRow, type OpenPoOutstanding, type RecipeLineRatio } from "../../../../scripts/item-gate/export-data.js";
 import { renderGapReport } from "../../../../scripts/item-gate/gap-report.js";
 import type { GateExport } from "../../../../scripts/item-gate/index.js";
-import type { FgResultRow, RmResultRow } from "../../../../scripts/item-gate/export-results.js";
+import type { FgResultRow, ResultExport, RmResultRow } from "../../../../scripts/item-gate/export-results.js";
 import {
     SLICE_INTENDED_PATH, applyIntended, buildIntendedContext, loadIntendedFiles, parseIntendedEntries, type IntendedDifference,
 } from "../../../../scripts/item-gate/intended.js";
@@ -71,18 +71,18 @@ describe("intended-slices.json completeness", () => {
 
     test("N2: every rule holds a value relation; a SKU-only or group-only rule is refused", async () => {
         const rules = (await readSliceFile()).flatMap((entry) => (entry.rule === undefined ? [] : [entry.rule]));
-        expect(rules.length).toBe(16);
+        expect(rules.length).toBe(21);
         for (const rule of rules) expect(rule.relation).toBeDefined();
     });
 
-    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3, Q32, Z1, KA need (X6 and Y3 once per doc ID they name)", async () => {
+    test("one rule per mapped class: X1, X2, X3, X4, X6, Y3, Q32, Z1, KA need, and the S12c-2 classes P, R, S, C (X6 and Y3 once per doc ID they name)", async () => {
         const ids = (await readSliceFile()).filter((entry) => entry.rule !== undefined).map((entry) => entry.id).sort();
         expect(ids).toEqual([
-            "forecast/rm-items#ID1-Q32", "forecast/rm-items#ID1-Q32-RECOMMENDATION",
-            "forecast/rm-items#ID1-X6", "forecast/rm-items#ID1-Y3", "forecast/rm-items#ID1-Y3-RECOMMENDATION", "forecast/rm-items#ID2-Y3",
-            "forecast/rm-items#ID3-X6", "forecast/rm-items#ID4-X6", "forecast/rm-items#ID5-X3", "forecast/rm-items#ID6-X1",
-            "forecast/rm-items#ID6-X1-RECOMMENDATION", "forecast/rm-items#ID6-Z1", "item/release#ID7-X2", "item/release#ID7-X2-ANCHOR-NEED",
-            "item/release#ID7-X2-ANCHOR-RECOMMENDATION", "item/release#ID7-X4",
+            "forecast/rm-items#ID1-Q32", "forecast/rm-items#ID1-Q32-RECOMMENDATION", "forecast/rm-items#ID1-X6", "forecast/rm-items#ID1-Y3",
+            "forecast/rm-items#ID1-Y3-RECOMMENDATION", "forecast/rm-items#ID10", "forecast/rm-items#ID11", "forecast/rm-items#ID2-Y3", "forecast/rm-items#ID3-X6",
+            "forecast/rm-items#ID4-X6", "forecast/rm-items#ID5-R", "forecast/rm-items#ID5-X3", "forecast/rm-items#ID6-X1",
+            "forecast/rm-items#ID6-X1-RECOMMENDATION", "forecast/rm-items#ID6-Z1", "forecast/rm-items#ID9", "forecast/rm-items#ID9-RECOMMENDATION",
+            "item/release#ID7-X2", "item/release#ID7-X2-ANCHOR-NEED", "item/release#ID7-X2-ANCHOR-RECOMMENDATION", "item/release#ID7-X4",
         ]);
     });
 
@@ -109,6 +109,8 @@ const fgRow = ({ sku, gross, final }: FgInput): FgResultRow => ({
 type RmInput = {
     sku: string; need: number[]; total: number; recommendation: number; src?: string; safety?: number; stock?: number; anchor_base?: number; anchor_yield?: number;
     anchor_stock?: number;
+    /** T24 r1: side A "Di QC" (GOOD and HOLD in QC) of the API row. */
+    in_qc?: number;
     /** The months the row holds (the item's own horizon); the FG forecast keeps all 4. Default 4. */
     months?: number;
     /** `total_need_horizon_effective` of the API row: the months that the total sums (default: every month of the row). */
@@ -123,13 +125,14 @@ const rmRow = (input: RmInput): RmResultRow => ({
     ...(input.anchor_base !== undefined ? { anchor_base: input.anchor_base } : {}),
     ...(input.anchor_yield !== undefined ? { anchor_yield: input.anchor_yield } : {}),
     ...(input.anchor_stock !== undefined ? { anchor_stock: input.anchor_stock } : {}),
+    ...(input.in_qc !== undefined ? { in_qc: input.in_qc } : {}),
     ...(input.total_horizon !== undefined ? { total_horizon: input.total_horizon } : {}),
 });
 
 const emptyGroups = (): Record<DataGroup, DataRow[]> => Object.fromEntries(DATA_GROUPS.map((group) => [group, []])) as unknown as Record<DataGroup, DataRow[]>;
 type Parts = {
     data?: Partial<Record<DataGroup, DataRow[]>>; fg?: FgResultRow[]; fgOthers?: FgResultRow[]; rm?: RmResultRow[]; paired?: string[]; anchors?: AnchorMember[]; openPo?: OpenPoOutstanding[];
-    ratios?: RecipeLineRatio[];
+    ratios?: RecipeLineRatio[]; countFgStock?: string[]; carriedOnly?: CarriedOnlyStock[]; settings?: ResultExport["settings"];
 };
 const makeExport = (side: "A" | "B", parts: Parts = {}): GateExport => ({
     side, data: { ...emptyGroups(), ...parts.data },
@@ -137,7 +140,9 @@ const makeExport = (side: "A" | "B", parts: Parts = {}): GateExport => ({
     ...(parts.ratios ? { recipe_line_ratios: parts.ratios } : {}),
     ...(side === "A" ? { paired_fg_skus: parts.paired ?? [] } : {}),
     ...(side === "A" && parts.anchors ? { anchor_members: parts.anchors } : {}),
-    results: { fg: parts.fg ?? [], rm: parts.rm ?? [], ...(parts.fgOthers ? { fg_others: parts.fgOthers } : {}) },
+    ...(side === "A" && parts.carriedOnly ? { carried_only_stock: parts.carriedOnly } : {}),
+    ...(side === "A" && parts.countFgStock ? { count_fg_stock_skus: parts.countFgStock } : {}),
+    results: { fg: parts.fg ?? [], rm: parts.rm ?? [], ...(parts.fgOthers ? { fg_others: parts.fgOthers } : {}), ...(parts.settings ? { settings: parts.settings } : {}) },
 });
 
 let intendedRows: IntendedDifference[];
@@ -650,5 +655,204 @@ describe("KA need from member stock (item/release data.md ID7, rm-items ID3)", (
         expect(view(await remaining(a(), wrongTotal))).toContain("bom_need|KA-1|-|total_need|19.25->19");
         const recommendation = b({ recommendation: 13 });
         expect(view(await remaining(a(), recommendation))).toEqual(["rm_recommendation|KA-1|-|recommendation_quantity|16.25->13"]);
+    });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S12c-2 T24 (plan note N14): rules for the production clone classes Q35, Q37.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const GOOD = (sku: string, qty: string): DataRow => ({ sku, location_id: "wh-1", condition: "GOOD", qty, src_type: "FG", src_id: null });
+
+describe("ID3: one item category per name, case folded (item/release data.md ID3)", () => {
+    const rmMaster = (category: string): DataRow => ({ sku: "MB-1", type: "RM", name: "BOTOL", category, unit: "PCS", status: null, is_others: false, deleted: false, src_type: "RM", src_id: "id-MB-1" });
+    const a = () => makeExport("A", { data: { master: [rmMaster("BOTOL")] } });
+    test("removes a category that differs only in case and spaces", async () => {
+        expect(await remaining(a(), makeExport("B", { data: twin({ master: [rmMaster(" Botol ")] }) }))).toEqual([]);
+    });
+    test("keeps a category with another name", async () => {
+        expect(view(await remaining(a(), makeExport("B", { data: twin({ master: [rmMaster("Kaca")] }) })))).toEqual(["master|MB-1|-|category|BOTOL->Kaca"]);
+    });
+});
+
+describe("P: a component of an FG item with Rencanakan Pembelian nets the stock and open PO (rm-items ID9, BR26a)", () => {
+    // AT-1 is paired on side A, so side B plans it itself (plan_purchase, BR6). Gross 300 a month, GOOD stock 100, open PO 1000.
+    // Side A: final = gross allocated against the stock = 200, 300, 300, 300; BOX-1 need = final + 43 of FG-9.
+    // Side B: the BOM allocates the gross against stock + open PO (1100) = 0, 0, 0, 100; BOX-1 need = 43, 43, 43, 143.
+    const gross = [300, 300, 300, 300];
+    const fgs = () => [fgRow({ sku: "AT-1", gross, final: [200, 300, 300, 300] }), fgRow({ sku: "FG-9", gross: [43, 43, 43, 43], final: [43, 43, 43, 43] })];
+    const data = { master: [FG_ACTIVE("AT-1"), FG_ACTIVE("FG-9")], stock: [GOOD("AT-1", "100.00")], recipe_lines: [LINE("AT-1", "BOX-1", "1"), LINE("FG-9", "BOX-1", "1")] };
+    const openPo: OpenPoOutstanding[] = [{ sku: "AT-1", quantity: "1000" }];
+    const a = () => makeExport("A", {
+        paired: ["AT-1"], data, fg: fgs(), openPo: [{ sku: "AT-1", quantity: "1000", src_type: "FG", src_id: null }],
+        rm: [rmRow({ sku: "BOX-1", src: "id-BOX-1", need: [243, 343, 343, 343], total: 1272, recommendation: 1272, safety: 0, stock: 0 })],
+    });
+    const b = (need = [43, 43, 43, 143], po: OpenPoOutstanding[] | null = openPo) => makeExport("B", {
+        data: twin(data), fg: fgs(), ...(po ? { openPo: po } : {}),
+        rm: [rmRow({ sku: "BOX-1", need, total: need.reduce((sum, value) => sum + value, 0), recommendation: need.reduce((sum, value) => sum + value, 0), safety: 0, stock: 0 })],
+    });
+    test("removes the need, the total, and the recommendation that the stock and open PO netting gives", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+    test("keeps a month that the netting does not give", async () => {
+        expect(view(await remaining(a(), b([43, 43, 44, 143])))).toContain("bom_need|BOX-1|2027-02|effective_need|343->44");
+    });
+    test("ID4: side A covers the need with its QC stock apart (in_qc); side B counts it in the stock", async () => {
+        const aWith = (inQc?: number) => makeExport("A", {
+            paired: ["AT-1"], data, fg: fgs(), openPo: [{ sku: "AT-1", quantity: "1000", src_type: "FG", src_id: null }],
+            rm: [rmRow({ sku: "BOX-1", src: "id-BOX-1", need: [243, 343, 343, 343], total: 1272, recommendation: 1072, safety: 0, stock: 0, ...(inQc !== undefined ? { in_qc: inQc } : {}) })],
+        });
+        const aQc = aWith(200);
+        const bQc = makeExport("B", {
+            data: twin(data), fg: fgs(), openPo,
+            rm: [rmRow({ sku: "BOX-1", need: [43, 43, 43, 143], total: 272, recommendation: 72, safety: 0, stock: 200 })],
+        });
+        expect(await remaining(aQc, bQc)).toEqual([]);
+        const wrong = makeExport("B", { data: twin(data), fg: fgs(), openPo, rm: [rmRow({ sku: "BOX-1", need: [43, 43, 43, 143], total: 272, recommendation: 80, safety: 0, stock: 200 })] });
+        expect(view(await remaining(aQc, wrong))).toEqual(["rm_recommendation|BOX-1|-|recommendation_quantity|1072->80"]);
+        // Without the exported "Di QC" of side A, the larger side B stock alone explains nothing.
+        expect(view(await remaining(aWith(), bQc))).toEqual(["rm_recommendation|BOX-1|-|recommendation_quantity|1072->72"]);
+    });
+    test("keeps the rows when side B exports no open PO (the netting cannot be rebuilt)", async () => {
+        expect(view(await remaining(a(), b(undefined, null)))).toContain("bom_need|BOX-1|2026-12|effective_need|243->43");
+    });
+});
+
+describe("R: a paired FG without the stock flag counts its own item stock (rm-items ID5)", () => {
+    const a = () => makeExport("A", { paired: ["AT-2"], openPo: [], data: { stock: [GOOD("AT-2", "30.00")] }, rm: [rmRow({ sku: "AT-2", src: "id-AT-2", need: [10, 10, 10, 10], total: 40, recommendation: 45, safety: 5, stock: 0 })] });
+    const b = (recommendation = 15, safety = 5, itemStock = "30.00") => makeExport("B", { openPo: [], data: twin({ stock: [GOOD("AT-2", itemStock)] }), rm: [rmRow({ sku: "AT-2", need: [10, 10, 10, 10], total: 40, recommendation, safety, stock: 30 })] });
+    test("removes max(0, total + safety - stock - open PO) on each side", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+    test("keeps a recommendation that the own stock does not explain", async () => {
+        expect(view(await remaining(a(), b(20)))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|45->20"]);
+    });
+    test("X3 with R: side B plans the item's own gross (total 182) and counts its stock (275)", async () => {
+        const fg = fgRow({ sku: "AT-2", gross: [91, 91, 91, 91], final: [0, 0, 0, 0] });
+        const a3 = makeExport("A", { paired: ["AT-2"], openPo: [], fg: [fg], data: { stock: [GOOD("AT-2", "275.00")] }, rm: [rmRow({ sku: "AT-2", src: "id-AT-2", need: [0, 0, 0, 0], total: 0, recommendation: 43, safety: 43, stock: 0, total_horizon: 2 })] });
+        const b3 = (recommendation: number) => makeExport("B", { openPo: [], fg: [fg], data: twin({ stock: [GOOD("AT-2", "275.00")] }), rm: [rmRow({ sku: "AT-2", need: [91, 91, 91, 91], total: 182, recommendation, safety: 43, stock: 275, total_horizon: 2 })] });
+        expect(view(await remaining(a3, b3(0))).filter((row) => row.startsWith("rm_recommendation"))).toEqual([]);
+        expect(view(await remaining(a3, b3(5))).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|43->5"]);
+    });
+    test("keeps the row when the RM row stock is not the exported item stock", async () => {
+        expect(view(await remaining(a(), b(15, 5, "25.00"))).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|45->15"]);
+    });
+    test("keeps the row when the safety differs too", async () => {
+        expect(view(await remaining(a(), b(16, 6)))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|45->16"]);
+    });
+    test("keeps a recommendation that is off by 0.01 (review F: the tolerance covers the .xx5 boundary only)", async () => {
+        expect(view(await remaining(a(), b(15.01)))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|45->15.01"]);
+    });
+});
+
+describe("S: a paired FG outside ACTIVE and FAVOURITE counts its own issuance in the safety (rm-items ID10, BR24)", () => {
+    const master: DataRow = { ...FG_ACTIVE("NL-1"), status: "NEW_LAUNCHING" };
+    const issuance: DataRow[] = ([[2026, 9, "0"], [2026, 10, "1"], [2026, 11, "0"]] as const).map(([year, month, qty]) => ({ sku: "NL-1", channel: "ONLINE", year, month, qty, src_type: "FG", src_id: null }));
+    const settings = { forecast_method: "MODEL", fg_forecast_active: false, safety_window_months: 3 };
+    const a = (status = master) => makeExport("A", { paired: ["NL-1"], openPo: [], data: { master: [status], issuance }, settings, rm: [rmRow({ sku: "NL-1", src: "id-NL-1", need: [0, 0, 0, 0], total: 0, recommendation: 0, safety: 0, stock: 0 })] });
+    const b = (safety = 1 / 3, status = master) => makeExport("B", { openPo: [], data: twin({ master: [status], issuance }), settings, rm: [rmRow({ sku: "NL-1", need: [0, 0, 0, 0], total: 0, recommendation: safety, safety, stock: 0 })] });
+    test("removes a safety that grows by the own issuance of the window / W", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+    test("keeps a safety that the own issuance does not explain", async () => {
+        expect(view(await remaining(a(), b(2 / 3)))).toEqual(["rm_recommendation|NL-1|-|recommendation_quantity|0->0.67"]);
+    });
+    test("keeps the row of an ACTIVE FG (main counts its issuance too)", async () => {
+        expect(view(await remaining(a(FG_ACTIVE("NL-1")), b(1 / 3, FG_ACTIVE("NL-1"))))).toEqual(["rm_recommendation|NL-1|-|recommendation_quantity|0->0.33"]);
+    });
+});
+
+describe("C: RM planning counts the carried stock balance (rm-items ID11, BR9, Q38)", () => {
+    // BTL-1 is an unpaired RM. Side A saw no current-month stock row (stock 0); side B counts the carried balance 30, all of it in keys with no row in the cutover month.
+    const carried = (qty = "30.00"): CarriedOnlyStock[] => [{ sku: "BTL-1", src_type: "RM", src_id: "id-BTL-1", qty }];
+    const a = (parts: { carriedOnly?: CarriedOnlyStock[] | null; openPo?: OpenPoOutstanding[]; recommendation?: number } = {}) => makeExport("A", {
+        openPo: parts.openPo ?? [], ...(parts.carriedOnly === null ? {} : { carriedOnly: parts.carriedOnly ?? carried() }),
+        data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: parts.recommendation ?? 45, safety: 5, stock: 0 })],
+    });
+    const b = (recommendation = 15, itemStock = "30.00", stock = 30) => makeExport("B", { openPo: [], data: twin({ stock: [GOOD("BTL-1", itemStock)] }), rm: [rmRow({ sku: "BTL-1", need: [10, 10, 10, 10], total: 40, recommendation, safety: 5, stock })] });
+    test("removes max(0, total + safety - stock - open PO) on each side, without a paired FG", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+    test("a value at the .xx5 boundary obeys the relation whatever the float sum order (mandalika FO-FEE: 31478 + 7792.925 - 8627 - 20000)", async () => {
+        const aEdge = makeExport("A", { openPo: [{ sku: "FO-FEE", quantity: "20000", src_type: "RM", src_id: "id-FO-FEE" }], data: { stock: [GOOD("FO-FEE", "29604.00")] },
+            carriedOnly: [{ sku: "FO-FEE", src_type: "RM", src_id: "id-FO-FEE", qty: "20977.00" }],
+            rm: [rmRow({ sku: "FO-FEE", src: "id-FO-FEE", need: [7870, 7870, 7869, 7869], total: 31478, recommendation: 10643.925, safety: 7792.924999999999, stock: 8627 })] });
+        const bEdge = makeExport("B", { openPo: [{ sku: "FO-FEE", quantity: "20000" }], data: twin({ stock: [GOOD("FO-FEE", "29604.00")] }),
+            rm: [rmRow({ sku: "FO-FEE", need: [7870, 7870, 7869, 7869], total: 31478, recommendation: 0, safety: 7792.924999999999, stock: 29604 })] });
+        expect(await remaining(aEdge, bEdge)).toEqual([]);
+    });
+    test("keeps a recommendation that the carried stock does not explain", async () => {
+        expect(view(await remaining(a(), b(20)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->20"]);
+    });
+    test("keeps a recommendation that is off by 0.01 (review F: the tolerance covers the .xx5 boundary only)", async () => {
+        expect(view(await remaining(a(), b(15.01)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15.01"]);
+    });
+    test("keeps the row when the RM row stock is not the exported item stock", async () => {
+        expect(view(await remaining(a(), b(15, "25.00"))).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
+    test("keeps the row when side B stock is not larger than side A stock", async () => {
+        const sameStock = makeExport("A", { openPo: [], carriedOnly: carried(), data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 15, safety: 5, stock: 30 })] });
+        expect(view(await remaining(sameStock, b(20)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|15->20"]);
+    });
+    test("keeps the GAP when the open PO differs by 0.01 (review r4: factor checks are exact to the cent)", async () => {
+        const aPo = a({ openPo: [{ sku: "BTL-1", quantity: "10.00", src_type: "RM", src_id: "id-BTL-1" }], recommendation: 35 });
+        const bPo = makeExport("B", { openPo: [{ sku: "BTL-1", quantity: "10.01" }], data: twin({ stock: [GOOD("BTL-1", "30.00")] }), rm: [rmRow({ sku: "BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 4.99, safety: 5, stock: 30 })] });
+        expect(view(await remaining(aPo, bPo)).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|35->4.99"]);
+    });
+    test("keeps the GAP when the carried-only stock is off by 0.01 (review r4)", async () => {
+        const gaps = view(await remaining(a({ carriedOnly: carried("29.99") }), b()));
+        expect(gaps.filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
+    test("keeps the GAP when the open PO differs between the sides (the recommendation change is not the carried stock)", async () => {
+        // A: max(0, 40 + 5 - 0 - 100) = 0. B: 15. Each side matches its own formula, but the open PO is not equal.
+        const openPoA: OpenPoOutstanding[] = [{ sku: "BTL-1", quantity: "100", src_type: "RM", src_id: "id-BTL-1" }];
+        expect(view(await remaining(a({ openPo: openPoA, recommendation: 0 }), b()))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|0->15"]);
+    });
+    test("keeps the GAP when the stock gain is larger than the carried-only stock", async () => {
+        expect(view(await remaining(a({ carriedOnly: carried("10.00") }), b()))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
+    test("keeps the GAP when the SKU has no carried-only row", async () => {
+        expect(view(await remaining(a({ carriedOnly: [] }), b()))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
+    test("keeps the GAP when the export has no carried-only field", async () => {
+        expect(view(await remaining(a({ carriedOnly: null }), b()))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
+});
+
+describe("X1 with the MODEL M1 read in FG Forecast mode (rm-items ID6)", () => {
+    // M1 read = max(0, final - base x (ratio + add ratio) / 100) = 64.17 - 37.33 x 71.88% = 37.34; round 37 x 1.5 = 55.5. Side A floors: 55.
+    const m1 = { model_used: "MODEL", is_actionable: true, safety_stock_ratio: 50, add_ss_ratio: 21.88 };
+    const fg = (): FgResultRow => ({
+        sku: "FG-1", monthly: PERIODS.map(([year, month], index) => ({
+            year, month, base_forecast: index === 0 ? 37.33 : 10, gross_forecast: index === 0 ? 64.17 : 10, final_forecast: index === 0 ? 64.17 : 10,
+            ...(index === 0 ? m1 : { model_used: "MODEL", is_actionable: true, safety_stock_ratio: null, add_ss_ratio: null }),
+        })),
+    });
+    const settings = { forecast_method: "MODEL", fg_forecast_active: true, safety_window_months: 4 };
+    const data = (stock: DataRow[] = []) => ({ master: [FG_ACTIVE("FG-1")], stock, recipe_lines: [LINE("FG-1", "FO-1", "1.5")] });
+    const a = (stock: DataRow[] = []) => makeExport("A", { data: data(stock), settings, fg: [fg()], openPo: [], rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [55, 15, 15, 15], total: 100, recommendation: 100, safety: 0, stock: 0 })] });
+    const b = (m1Need = 55.5, stock: DataRow[] = []) => makeExport("B", {
+        data: twin(data(stock)), settings, fg: [fg()], openPo: [],
+        rm: [rmRow({ sku: "FO-1", need: [m1Need, 15, 15, 15], total: m1Need + 45, recommendation: m1Need + 45, safety: 0, stock: 0 })],
+    });
+    test("removes the M1 floor difference that the M1 read gives", async () => {
+        expect(await remaining(a(), b())).toEqual([]);
+    });
+    test("keeps an M1 need that the M1 read does not give", async () => {
+        expect(view(await remaining(a(), b(56)))).toContain("bom_need|FO-1|2026-12|effective_need|55->56");
+    });
+    test("keeps the rows when the export lacks the additional ratio of an actionable M1 row (an export without the field)", async () => {
+        const noAdd = (): FgResultRow => {
+            const row = fg();
+            const { add_ss_ratio: _dropped, ...first } = row.monthly[0]!;
+            return { ...row, monthly: [first, ...row.monthly.slice(1)] };
+        };
+        const aNo = makeExport("A", { data: data(), settings, fg: [noAdd()], openPo: [], rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [55, 15, 15, 15], total: 100, recommendation: 100, safety: 0, stock: 0 })] });
+        const bNo = makeExport("B", { data: twin(data()), settings, fg: [noAdd()], openPo: [], rm: [rmRow({ sku: "FO-1", need: [55.5, 15, 15, 15], total: 100.5, recommendation: 100.5, safety: 0, stock: 0 })] });
+        expect(view(await remaining(aNo, bNo))).toContain("bom_need|FO-1|2026-12|effective_need|55->55.5");
+    });
+    test("keeps the rows when the FG holds stock (the exported final is after the stock allocation)", async () => {
+        const stock = [GOOD("FG-1", "5.00")];
+        expect(view(await remaining(a(stock), b(55.5, stock)))).toContain("bom_need|FO-1|2026-12|effective_need|55->55.5");
     });
 });

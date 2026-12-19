@@ -615,3 +615,4 @@ Lesson ids on staging differ from main for these lessons:
 | L572 | 2026-12-17 | process | Before a plan changes a read value's meaning, grep UI and docs prose about it; give each hit a task. | plan, meaning, prose, docs-panel, stale-text, qty, integration | active |
 | L573 | 2026-12-17 | backend | Cache no database id in a shared fixture, and give each test file its own finish good size. | serial, fixture, cache, leftover, size, 9961, readdir, ci, 890 | active |
 | L574 | 2026-12-17 | backend | List every CHECK and trigger of each target table before a design moves rows into existing tables. | migration, script, check, owner, identity, lead_time, item_id, adr-0029, s12 | active |
+| L575 | 2026-12-19 | tooling | Start every API and worker on a production clone with empty Google credentials, sheet sync off, and dummy S3 values. | clone, production, dump, worker, google, sheet, sync, credentials, s3, gate, rehearsal | active |

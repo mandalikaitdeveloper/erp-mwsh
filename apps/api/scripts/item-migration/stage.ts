@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { AppliedMapping, LegacySnapshot } from "./blockers.js";
 import type { ControlTotal } from "./control-totals.js";
 import type { IdentityMap } from "./identity-map.js";
+import type { PairOverlay } from "./pair-overlay.js";
 
 /** The actor of every row the script writes (data.md §1). */
 export const SCRIPT_ACTOR = "system:item-migration";
@@ -20,6 +21,8 @@ export type StageContext = {
     snapshot: LegacySnapshot;
     applied: AppliedMapping;
     identity: IdentityMap;
+    /** The PAIR, UNIT, and OTHERS rows of the mapping file (Q42). The legacy tables stay as they are. */
+    overlay: PairOverlay;
     /** Item `ref` (`FG:<id>` or `RM:<id>`) → the id of the new item. Stage 1 fills it. */
     itemIdByRef: Map<string, string>;
     /** Stage 3 fills it: the map of every old FG and RM id to its item. The run report keeps it. */

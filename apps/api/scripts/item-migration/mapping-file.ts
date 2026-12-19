@@ -12,7 +12,7 @@ export function sanitizeEcho(text: string): string {
 }
 
 export const MAPPING_HEADER = ["KIND", "SOURCE_TYPE", "SOURCE_CODE", "VALUE"] as const;
-export const MAPPING_KINDS = ["SKU", "STATUS", "PREFERRED_SUPPLIER", "DROP_SUPPLIER", "LEAD_TIME"] as const;
+export const MAPPING_KINDS = ["SKU", "STATUS", "PREFERRED_SUPPLIER", "DROP_SUPPLIER", "LEAD_TIME", "PAIR", "UNIT", "OTHERS"] as const;
 /** The CHECK `item_suppliers_lead_time_max_check` upper bound; the lower bound is 1 (`item_suppliers_lead_time_check`). */
 const LEAD_TIME_MAX_DAYS = 36500;
 
@@ -32,6 +32,9 @@ export const MAPPING_STATUS_VALUES = ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] 
 
 export type MappingKind = (typeof MAPPING_KINDS)[number];
 export type MappingSourceType = "FG" | "RM";
+/** The kinds that replace a data step of the rehearsal in the old system (Q42). `pair-overlay.ts` applies them; `resolveMapping` does not see them. */
+export const OVERLAY_KINDS = ["PAIR", "UNIT", "OTHERS"] as const;
+export const isOverlayKind = (kind: MappingKind): boolean => (OVERLAY_KINDS as readonly string[]).includes(kind);
 
 export type MappingRow = {
     /** The physical line of the row in the file (the header is line 1). */
@@ -130,6 +133,11 @@ function checkRow(rawCells: string[]): string | null {
     if (kind === "STATUS") {
         if (sourceType !== "FG") return "STATUS hanya berlaku untuk FG";
         if (!(MAPPING_STATUS_VALUES as readonly string[]).includes(value)) return `VALUE STATUS harus ${MAPPING_STATUS_VALUES.join(", ")}`;
+    }
+    if (kind === "PAIR" && sourceType !== "RM") return "PAIR hanya berlaku untuk RM";
+    if (kind === "OTHERS") {
+        if (sourceType !== "FG") return "OTHERS hanya berlaku untuk FG";
+        if (value !== "false") return "VALUE OTHERS harus false";
     }
     if (kind === "LEAD_TIME" && splitLeadTime(value) === null) {
         return `VALUE LEAD_TIME harus <kode supplier>:<hari 1-${LEAD_TIME_MAX_DAYS}> atau <kode supplier>:-`;

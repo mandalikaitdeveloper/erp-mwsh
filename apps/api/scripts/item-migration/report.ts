@@ -1,4 +1,5 @@
 import { BLOCKER_KIND_ORDER, type Blocker } from "./blockers.js";
+import type { SkippedStock } from "./carried-stock.js";
 import type { ControlTotal } from "./control-totals.js";
 import type { MappingRefusal } from "./mapping-file.js";
 import type { Refusal } from "./preconditions.js";
@@ -16,6 +17,8 @@ export type RunReport = {
     refusals: Refusal[];
     mapping_refusals: MappingRefusal[];
     blockers: Blocker[];
+    /** Carried balances of items in Trash that the script does not post (Q40): SKU, location, condition, quantity. */
+    stock_skipped_trash?: SkippedStock[];
     /** Set by `--apply`: the control totals of every stage, source against target (BR13). */
     control_totals?: ControlTotal[];
     /** Set by `--apply`: the map of every old FG and RM id to its item (BR11). */
@@ -46,6 +49,6 @@ export function formatCounts(counts: PlannedCounts): string[] {
     return [
         `Sumber: FG ${counts.fg}, RM ${counts.rm} (berpasangan ${counts.rm_paired}), kategori unik ${counts.categories}`,
         `Rencana item: ${counts.items} (FG ${counts.items_fg}, RM ${counts.items_rm})`,
-        `Baris sumber: supplier ${counts.supplier_rows}, resep ${counts.recipes} (${counts.recipe_lines} baris), issuance ${counts.issuance_rows}, saldo stok bulan cutover ${counts.stock_rows}`,
+        `Baris sumber: supplier ${counts.supplier_rows}, resep ${counts.recipes} (${counts.recipe_lines} baris), issuance ${counts.issuance_rows}, saldo stok terakhir hingga bulan cutover ${counts.stock_rows}`,
     ];
 }

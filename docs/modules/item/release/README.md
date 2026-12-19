@@ -2,7 +2,7 @@
 
 # Item S12 — migration, FG and RM removal, release
 
-Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12c1.md); [plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md), PR #1012): the gate reads the intended differences of every earlier slice, 0 GAP on development clones in both modes ([gap analysis](gap-analysis.md)), and the [runbook](runbook.md) is written. S12c-2 (production clone rehearsal and final gate run) is planned. S12d designed.
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12c1.md); [plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md), PR #1012): the gate reads the intended differences of every earlier slice, 0 GAP on development clones in both modes ([gap analysis](gap-analysis.md)), and the [runbook](runbook.md) is written. S12c-2 implemented, QA pending ([rehearsal](rehearsal.md); [plan](../../../plans/2026-12-19-item-s12c2-rehearsal.md)): read-only dumps of the three production deployments, 0 GAP in both forecast modes on each after the decisions Q33–Q37 and the gate rules of T24. S12d designed.
 Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
 Base path: none (no new endpoint expected)
 Plans: [S12a](../../../plans/2026-12-17-item-s12a-migration-script.md) (approved 2026-12-17); S12b–S12d plans follow after S12a merges. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
@@ -101,7 +101,7 @@ Sub-slices, one PR each into `staging` (user 2026-12-17, Q7). Release 1 ships S1
 |---|---|---|---|
 | S12a | Migration script with dry run and mapping file, pair removal step 1, release gate tool | BR1–BR13 | 1 |
 | S12b | Removal of the FG and RM code (API, web, `@erp/shared`, queues, category endpoints and pickers, sheet sync), frozen-table arch test, permission key copy, item seeds, pair code (step 2 code part), docs and terms | BR14–BR16, BR18, BR19 | 1 |
-| S12c | Runbook, rehearsal on a fresh production clone, release gate run and GAP report. S12c-1 (implemented): gate rules of the earlier slices, GAP analysis on development clones, [runbook](runbook.md). S12c-2 (planned): production clone rehearsal and final gate run | BR13, BR20, BR21 | 1 |
+| S12c | Runbook, rehearsal on a fresh production clone, release gate run and GAP report. S12c-1 (implemented): gate rules of the earlier slices, GAP analysis on development clones, [runbook](runbook.md). S12c-2 (implemented, [rehearsal](rehearsal.md)): production clone rehearsal on three deployments and final gate run | BR13, BR20, BR21 | 1 |
 | S12d | Contract migration: drop old keys, the CHECKs that name them, the pair column, triggers, function, and `count_fg_stock_in_rm_planning` | BR17 | 2 |
 
 Out of scope:
@@ -122,7 +122,7 @@ Out of scope:
 | BR6 | Item fields come from the old master: name, unit, description, `is_others`; FG also size and gender; RM also `min_stock`. `plan_purchase` is true for an FG that has a paired RM, false for every other FG. | `schema.prisma` models `FinishGood`, `RawMaterial`, `Item`; user Q17 | script | draft |
 | BR7 | Each `supplier_materials` row becomes an `item_suppliers` row of the mapped item with the same supplier, price, currency, MOQ, lead time, and preferred flag. | User Q2 | script | draft |
 | BR8 | Each FG recipe becomes the production recipe of its FG item. Each line keeps its quantity and size flag; its component is the mapped item (a paired RM maps to the FG item, BR2); its unit is the component item unit (F1 default). A line whose component maps to the recipe's own item is dropped; a recipe with no line left is not created. | User Q2, Q19; F1; CHECK `production_recipe_lines_not_self_check` | script | draft |
-| BR9 | For each item, Warehouse or outlet, and condition with a nonzero balance in the cutover month of `fg_stocks` or `rm_stocks`, the script posts one IN movement of that balance at the cutover time with the reason "Migrasi saldo". A negative balance is a blocker (BR3). Older months are not copied. | User Q5; ADR 0023 | script | draft |
+| BR9 | For each item, Warehouse or outlet, and condition, the script takes the balance of the latest month up to the cutover month in `fg_stocks` or `rm_stocks` (a key without a cutover-month row carries its last balance forward, Q38). A nonzero balance becomes one IN movement at the cutover time with the reason "Migrasi saldo". A negative balance is a blocker (BR3). Older months are not copied as history. | User Q5, Q38; ADR 0023 | script | draft |
 | BR10 | Each `fg_issuances` and `rm_issuances` row becomes an `item_issuances` row with the same channel, year, month, quantity, and lock state. | User Q2 | script | draft |
 | BR11 | On every table of ADR 0029, the script sets `item_id` and `item_type` from the old key by the map of BR1 and BR2 and clears the old key in the same row (CHECK `*_owner_check`: one owner per row, ADR 0029 item 3). The report file keeps the map of every old id to its item. Exception: lines of legacy transfer and opname documents (`stock_domain` = LEGACY) stay as they are, frozen history with their old keys. | User Q2, Q21, Q22; ADR 0029 items 3, 7 | script | draft |
 | BR12 | The script refuses to start when any item-world table holds a row, or when a legacy transfer, opname, or condition document is not closed. | User Q9, Q10 | script | draft |
@@ -291,6 +291,58 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - Q32 (S12c-1 T9): In RM Issuance mode a KT anchor member has need 0 on items (own issuance 0), while `main` forced the
   BOM path? → A: Intended (production runs the FG Forecast mode); the runbook notes that a switch to RM Issuance mode
   gives KT need 0 until KT issuance exists (user). Applied: rm-items ID1, plan T8f, runbook.
+- Q33 (S12c-2 T6): The production server holds three deployments (`mandalika`, `flamboyan`, `performance`) on the same
+  `main` build. Which ones does the rehearsal cover? → A: All three, one at a time, in that order; each gets its own dump,
+  dry run, mapping file, apply, and gate run; release 1 may be decided per deployment (user 2026-12-19). Applied: plan
+  S12c-2 N13.
+- Q34 (S12c-2 T13, `mandalika` dry run, 17 blockers): (a) 8 `SKU_COLLISION` rows (`A10M-CHA`, `A10M-GOR`, `A10M-HOL`,
+  `A10M-HOL-EX`, `A10M-NO1`, `A10M-ONL`, `A10M-UNS`, `PB15-HS`): the RM is the same product as the FG? → A: Yes, an FG
+  that is also used as RM (user). The mapping file cannot create a pair. The rehearsal pairs them on both clones with
+  the `main` endpoint `POST /inventory/fg/:slug/paired-rm` (mode `EXISTING`) before the migrations (plan N8 choice 2);
+  the runbook adds the step "pair these 8 SKUs in the old system before the window". (b) 2 `SKU_MISSING`: the RM
+  "FRAGRANCE OIL LADY BOSS" in Trash → `FO-LAD-OLD`; "KERTAS 2ML FEELING GOOD EXTRAIT DE PARFUM" → `PB2E-FEE-JJX`.
+  (c) 3 `SUPPLIER_NO_PREFERRED`: each item has one supplier; it becomes the preferred supplier. (d) 4
+  `SUPPLIER_LEAD_TIME_INVALID` (lead time 0): empty (`-`); the planner sets it later in the item master (user 2026-12-19).
+- Q35 (S12c-2 T14, `mandalika` gate): (P) production mode, 74 GAP on the components of FG items with "Rencanakan
+  Pembelian" (the 8 new pairs of Q34, GS15-B5, GS15-W): items allocate the gross forecast against the stock and then the
+  open PO before the need goes to the components (rm-items BR26a, `recipe-bom.item.shared.ts:240`); `main` passes the final
+  forecast. (R) RM Issuance mode, 3 GAP (`A10M-HOL-EX`, `A10M-UNS`, `GS15-B`): a paired FG without
+  `count_fg_stock_in_rm_planning` counts its own item stock (rm-items ID5); `main` planned the paired RM with stock 0.
+  Intended? → A: Both intended; the gate gets one value rule per class (user 2026-12-19). Applied: plan S12c-2 T15.
+- Q36 (S12c-2 T13, `performance` dry run, 8 `SKU_COLLISION`: `GB-3ML`, `KT-PP`, `MB100XJ-HM`, `MB100XJ-PM`, `MBC-XJ100M`,
+  `PP-01`, `SP100XJ`, `SPRG-FP100`; each FG recipe is its own RM × 1): → A: Pair them as in Q34 (one item per SKU). Three
+  differ in unit (`GB-3ML` FG ML / RM CC, `KT-PP` and `PP-01` FG PCS / RM CC): set PCS on both sides first, because `main`
+  refuses a pair with two units (`pair-invariant.shared.ts:32`) (user 2026-12-19). The rehearsal runs the same unit SQL on
+  both clones, then the `main` pair endpoint; the runbook adds "set the unit, then pair" before the window.
+- Q37 (S12c-2 T14, `performance` gate): (O) `GB-3ML`: the FG is Others and its paired RM is not; the item takes Others
+  from the FG, so its safety is the usage average × `safety_percentage` 0 = 0 (recommendation 1670.67 on `main`, 1245 on
+  items). → A: Data fix: bottles and bought materials are not Others; remove the Others flag of every paired FG whose RM
+  is not Others in `performance` (17 FG) before the window (user 2026-12-19). No gate rule. The `mandalika` pairs of this
+  shape (73, mostly KT testers) stay as they are (Q28) and give no GAP. (S) `PP60ABS-URB`: a paired FG in NEW_LAUNCHING;
+  items count the item's own issuance whatever its status (rm-items BR24), `main` skips the issuance of an FG outside
+  ACTIVE and FAVOURITE (safety 0 → 0.33). → A: Intended; the gate gets a value rule (user 2026-12-19). Also decided
+  without a new question: `master.category` case merge is data.md ID3 (Q8), and the BOM need rows with MODEL M1 are
+  rm-items ID6 (X1); both get a gate rule. Applied: plan S12c-2 T15.
+- Q38 (S12c-2 T20, QA black box): a stock key with a balance in an earlier month and no row in the cutover month starts
+  at 0 on items, because BR9 reads the cutover month only (`mandalika`: 211 RM keys, 2,838,742 units in November without
+  a December row; `performance`: 2 FG keys, 25,000). The gate does not see it: both sides export the cutover month only.
+  → A: Carry forward: per key (item, location, condition), the script posts the balance of the latest month up to the
+  cutover month (user 2026-12-19). Changes BR9. Applied: plan S12c-2 T25–T27.
+- Q39 (S12c-2 T20): the `performance` role slug `purchase-kontol-kepala-purchasing` (a typo of "kontrol")? → A: The runbook
+  adds a step before the window: rename the role in the old system; the release does not change it (user 2026-12-19).
+- Q40 (S12c-2 T27): the carried balance holds stock of items in Trash (`performance` FG `PCB-EXT001` 15,000 and `PCB-ABS001`
+  10,000, deleted 2026-11-25, November rows at `gfg-sby`); the item ledger refuses stock on a deleted item, so the apply
+  rolled back. → A: Skip: the script posts no balance of an item in Trash; the dry run and the report list each skipped
+  key with its quantity, and the control totals count both (user 2026-12-19). Applied: plan S12c-2 T28.
+- Q41 (S12c-2 T27, `mandalika` RM Issuance mode, 38 GAP): `main` plans an RM with the stock of the current month only (a key
+  without a December row shows only "Belum SO bulan ini"); items plan with the carried balance (Q38), so the recommendation
+  drops by exactly the carried stock. → A: Intended; the gate gets a value rule (user 2026-12-19). Applied: plan S12c-2 T29.
+- Q42 (S12c-2 end stop): the data steps of Q34, Q36, Q37 change production data in the old system before the window, but
+  the production database must not be changed outside `migrate deploy` and the script. → A: Move them into the mapping
+  file: new kinds `PAIR` (an RM joins the FG item with the same SKU), `UNIT` (the unit of an FG or RM before the pair), and
+  `OTHERS` (the Others flag of a paired FG); the script applies them inside the migration transaction at the cutover, and
+  the legacy rows stay untouched (user 2026-12-19). The role rename of Q39 is a manual step after the release (not item
+  data). Applied: plan S12c-2 T30–T32.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to

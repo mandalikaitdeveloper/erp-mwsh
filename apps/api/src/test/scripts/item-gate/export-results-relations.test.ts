@@ -3,7 +3,7 @@ import { createGateApiClient } from "../../../../scripts/item-gate/api-client.js
 import { exportResults, type FetchLike } from "../../../../scripts/item-gate/export-results.js";
 
 const ok = (data: unknown, status = 200): Response => new Response(JSON.stringify({ status: "success", data }), { status });
-const month = { month: 1, year: 2027, base_forecast: 10, gross_forecast: 12, final_forecast: 11 };
+const month = { month: 1, year: 2027, base_forecast: 10, gross_forecast: 12, final_forecast: 11, model_used: "MODEL", is_actionable: true, safety_stock_ratio: 50, add_ss_ratio: null, other: 1 };
 
 /** A fake API that serves the Others list apart from the main list, and RM rows with the planning inputs of the slice rules. */
 function fakeApi(rmRow: unknown) {
@@ -13,6 +13,7 @@ function fakeApi(rmRow: unknown) {
         const path = url.pathname.replace(/^\/api\/app/, "");
         if ((init?.method ?? "GET") === "POST") return ok({ jobId: path.includes("/rm/") ? "rm-job" : "fg-job", state: "queued" }, 202);
         if (/^\/forecast\/(rm\/)?run\//.test(path)) return ok({ jobId: "j", state: "completed", progress: {} });
+        if (path === "/forecast/settings") return ok({ forecast_method: "MODEL", fg_forecast_active: true, safety_window_months: 3, use_lead_time: false });
         reads.push(`${path}?${url.searchParams.toString()}`);
         const isOthers = url.searchParams.get("is_others") === "true";
         const items = path === "/forecast/rm" ? [rmRow] : [{ sku: isOthers ? "OTHERS-1" : "FG-1", monthly_data: [month] }];
@@ -75,5 +76,26 @@ describe("exportResults: inputs of the slice rules (T8)", () => {
         expect(Object.keys(row)).not.toContain("safety_stock");
         expect(Object.keys(row)).not.toContain("anchor_base");
         expect(Object.keys(row)).not.toContain("anchor_yield");
+    });
+
+    test("T24: the M1 read inputs of each FG month are exported; a missing one is left out", async () => {
+        const { fetchFake } = fakeApi({ sku: "RM-1", planning: { total_need: 0, recommendation_quantity: 0, monthly: [] } });
+        const result = await exportResults(client(fetchFake), RUN);
+        expect(result.fg[0]!.monthly[0]).toEqual({
+            month: 1, year: 2027, base_forecast: 10, gross_forecast: 12, final_forecast: 11, model_used: "MODEL", is_actionable: true, safety_stock_ratio: 50, add_ss_ratio: null,
+        });
+    });
+
+    test("T24: the forecast settings of the build are exported after the runs (mode and safety window)", async () => {
+        const { fetchFake } = fakeApi({ sku: "RM-1", planning: { total_need: 0, recommendation_quantity: 0, monthly: [] } });
+        const result = await exportResults(client(fetchFake), RUN);
+        expect(result.settings).toEqual({ forecast_method: "MODEL", fg_forecast_active: true, safety_window_months: 3 });
+    });
+
+    test("T24 r1: the Di QC of a side A row (in_qc_quantity) is exported as in_qc; a row without it leaves the key out", async () => {
+        const withQc = await exportResults(client(fakeApi({ sku: "RM-1", in_qc_quantity: 1000000, planning: { total_need: 0, recommendation_quantity: 0, monthly: [] } }).fetchFake), RUN);
+        expect(withQc.rm[0]!.in_qc).toBe(1000000);
+        const without = await exportResults(client(fakeApi({ sku: "RM-1", planning: { total_need: 0, recommendation_quantity: 0, monthly: [] } }).fetchFake), RUN);
+        expect("in_qc" in without.rm[0]!).toBe(false);
     });
 });

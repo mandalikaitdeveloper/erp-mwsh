@@ -48,6 +48,7 @@ function fakeApi(options: { fgKey?: "sku" | "fg_code"; rmKey?: "sku" | "rm_code"
             if (options.failRun && jobId === `${options.failRun}-job`) return ok({ jobId, state: "failed", progress: {}, error: "boom" });
             return ok(polls[jobId]! < 2 ? { jobId, state: "active", progress: {} } : { jobId, state: "completed", progress: {}, result: {} });
         }
+        if (method === "GET" && path === "/forecast/settings") return ok({ forecast_method: "PERCENTAGE", fg_forecast_active: true, safety_window_months: 4 });
         if (method === "GET" && (path === "/forecast" || path === "/forecast/rm")) {
             const page = Number(url.searchParams.get("page"));
             const isRm = path === "/forecast/rm";

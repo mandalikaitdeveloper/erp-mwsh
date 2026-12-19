@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { compareExports } from "../../../../scripts/item-gate/compare.js";
+import type { GateExport } from "../../../../scripts/item-gate/index.js";
 import { GateRefusal } from "../../../../scripts/item-gate/allow-list.js";
 import { DATA_GROUPS, exportData, readRmIdsBySlug, runDataExport, withExportTransaction, type DataExport, type DataGroup, type DataRow } from "../../../../scripts/item-gate/export-data.js";
 import {
@@ -502,6 +504,92 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
 
         expect(a.count_fg_stock_skus.filter((sku) => sku.startsWith(PREFIX))).toEqual([`${PREFIX}FG2`]);
         expect(b.count_fg_stock_skus).toEqual([]);
+    });
+
+    test("side A exports the carried balance: an older-month row shows, a newer zero row hides it (Q38)", async () => {
+        const { warehouse } = await buildFixture();
+        const month = await cutoverMonthDate();
+        const older = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1));
+        const carried = await createFg({ code: `${PREFIX}FG-CARRY`, category_id: await createFgCategory("GATE Cat FG"), unit_id: await fixtureUnit() });
+        const hidden = await createFg({ code: `${PREFIX}FG-ZERO`, category_id: await createFgCategory("GATE Cat FG"), unit_id: await fixtureUnit() });
+        await createFgStock(carried.id, warehouse, 9, older);
+        await createFgStock(hidden.id, warehouse, 4, older);
+        await createFgStock(hidden.id, warehouse, 0, month);
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(gateRows(a, "stock").filter((row) => row.sku === `${PREFIX}FG-CARRY`).map((row) => [row.condition, row.qty])).toEqual([["GOOD", "9.00"]]);
+        expect(gateRows(a, "stock").filter((row) => row.sku === `${PREFIX}FG-ZERO`)).toEqual([]);
+        expect(gateRows(b, "stock").filter((row) => row.sku === `${PREFIX}FG-CARRY`)).toEqual([]);
+    });
+
+    test("side A leaves out the stock of an FG or RM in Trash; a paired RM follows its FG (Q40)", async () => {
+        const { warehouse } = await buildFixture();
+        const month = await cutoverMonthDate();
+        const category = await createFgCategory("GATE Cat FG");
+        const rmCategory = await createRmCategory("GATE Cat RM");
+        const trashed = new Date("2026-11-25T03:00:00Z");
+        const goneFg = await createFg({ code: `${PREFIX}FG-TRASH`, category_id: category, unit_id: await fixtureUnit(), deleted_at: trashed });
+        const goneRm = await createRm({ barcode: `${PREFIX}RM-TRASH`, category_id: rmCategory, unit_id: await fixtureUnit(), deleted_at: trashed });
+        const liveFg = await createFg({ code: `${PREFIX}FG-PAIR`, category_id: category, unit_id: await fixtureUnit() });
+        const pairedInTrash = await createRm({ barcode: `${PREFIX}FG-PAIR`, paired_fg_id: liveFg.id, category_id: rmCategory, unit_id: await fixtureUnit(), deleted_at: trashed });
+        await createFgStock(goneFg.id, warehouse, 6, month);
+        await createRmStock(goneRm.id, warehouse, 7, month);
+        await createFgStock(liveFg.id, warehouse, 1, month);
+        await createRmStock(pairedInTrash.id, warehouse, 2, month);
+
+        const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
+
+        const rows = gateRows(a, "stock").filter((row) => String(row.sku).startsWith(`${PREFIX}FG-`) || row.sku === `${PREFIX}RM-TRASH`);
+        expect(rows.map((row) => [row.sku, row.qty])).toEqual([[`${PREFIX}FG-PAIR`, "3.00"]]);
+    });
+
+    test("compareExports: a carried key in the side A export and missing on side B is a stock GAP (S12c-2 F5)", async () => {
+        const { warehouse } = await buildFixture();
+        const month = await cutoverMonthDate();
+        const older = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1));
+        const carried = await createFg({ code: `${PREFIX}FG-MISS`, category_id: await createFgCategory("GATE Cat FG"), unit_id: await fixtureUnit() });
+        await createFgStock(carried.id, warehouse, 9, older);
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+        const gate = (data: DataExport): GateExport => ({ side: data.side, data: { ...Object.fromEntries(DATA_GROUPS.map((group) => [group, []])) as unknown as Record<DataGroup, DataRow[]>, stock: gateRows(data, "stock").filter((row) => row.sku === `${PREFIX}FG-MISS`) }, results: { fg: [], rm: [] } });
+
+        const gaps = compareExports(gate(a), gate(b));
+
+        expect(gaps.map((gap) => [gap.group, gap.sku, gap.kind])).toEqual([["stock", `${PREFIX}FG-MISS`, "missing_in_b"]]);
+    });
+
+    test("carried_only_stock: side A sums the GOOD balance of keys with no row in the cutover month; side B lists none (S12c-2 F1)", async () => {
+        const { warehouse } = await buildFixture();
+        const month = await cutoverMonthDate();
+        const older = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1));
+        const category = await createFgCategory("GATE Cat FG");
+        const rmCategory = await createRmCategory("GATE Cat RM");
+        const trashed = new Date("2026-11-25T03:00:00Z");
+        const onlyOlder = await createFg({ code: `${PREFIX}FG-OLD`, category_id: category, unit_id: await fixtureUnit() });
+        const hasCurrent = await createFg({ code: `${PREFIX}FG-CUR`, category_id: category, unit_id: await fixtureUnit() });
+        const goneFg = await createFg({ code: `${PREFIX}FG-GONE`, category_id: category, unit_id: await fixtureUnit(), deleted_at: trashed });
+        const pairFg = await createFg({ code: `${PREFIX}FG-PAIR`, category_id: category, unit_id: await fixtureUnit() });
+        const pairRm = await createRm({ barcode: `${PREFIX}FG-PAIR`, paired_fg_id: pairFg.id, category_id: rmCategory, unit_id: await fixtureUnit() });
+        const plainRm = await createRm({ barcode: `${PREFIX}RM-OLD`, category_id: rmCategory, unit_id: await fixtureUnit() });
+        await createFgStock(onlyOlder.id, warehouse, 9, older);
+        await createRmStock(plainRm.id, warehouse, 2, older, "HOLD");
+        await createFgStock(hasCurrent.id, warehouse, 4, older);
+        await createFgStock(hasCurrent.id, warehouse, 5, month);
+        await createFgStock(goneFg.id, warehouse, 6, older);
+        await createFgStock(pairFg.id, warehouse, 1, older);
+        await createRmStock(pairRm.id, warehouse, 3, older);
+        await createRmStock(plainRm.id, warehouse, 8, older);
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        const mine = a.carried_only_stock.filter((row) => row.sku.startsWith(PREFIX));
+        expect(mine).toEqual([
+            { sku: `${PREFIX}FG-OLD`, src_type: "FG", src_id: null, qty: "9.00" },
+            { sku: `${PREFIX}FG-PAIR`, src_type: "FG", src_id: null, qty: "4.00" },
+            { sku: `${PREFIX}RM-OLD`, src_type: "RM", src_id: plainRm.id, qty: "8.00" },
+        ]);
+        expect(b.carried_only_stock).toEqual([]);
     });
 
     test("a changed value on side B shows as a different row", async () => {
