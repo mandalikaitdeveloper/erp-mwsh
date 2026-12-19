@@ -295,6 +295,14 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   `main` build. Which ones does the rehearsal cover? → A: All three, one at a time, in that order; each gets its own dump,
   dry run, mapping file, apply, and gate run; release 1 may be decided per deployment (user 2026-12-19). Applied: plan
   S12c-2 N13.
+- Q34 (S12c-2 T13, `mandalika` dry run, 17 blockers): (a) 8 `SKU_COLLISION` rows (`A10M-CHA`, `A10M-GOR`, `A10M-HOL`,
+  `A10M-HOL-EX`, `A10M-NO1`, `A10M-ONL`, `A10M-UNS`, `PB15-HS`): the RM is the same product as the FG? → A: Yes, an FG
+  that is also used as RM (user). The mapping file cannot create a pair. The rehearsal pairs them on both clones with
+  the `main` endpoint `POST /inventory/fg/:slug/paired-rm` (mode `EXISTING`) before the migrations (plan N8 choice 2);
+  the runbook adds the step "pair these 8 SKUs in the old system before the window". (b) 2 `SKU_MISSING`: the RM
+  "FRAGRANCE OIL LADY BOSS" in Trash → `FO-LAD-OLD`; "KERTAS 2ML FEELING GOOD EXTRAIT DE PARFUM" → `PB2E-FEE-JJX`.
+  (c) 3 `SUPPLIER_NO_PREFERRED`: each item has one supplier; it becomes the preferred supplier. (d) 4
+  `SUPPLIER_LEAD_TIME_INVALID` (lead time 0): empty (`-`); the planner sets it later in the item master (user 2026-12-19).
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
