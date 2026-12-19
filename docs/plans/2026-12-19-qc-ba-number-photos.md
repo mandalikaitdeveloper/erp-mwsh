@@ -183,11 +183,12 @@ this branch; push again only on the user's go-ahead.
 Branch: on 2026-12-19 the user chose one PR. `feature/qc-receiving-final-decision` (PR 995) was fast-forwarded from `6e0dad8d6`
 to `d033fa95d`, the tip of `feature/qc-receiving-final-decision-rh`. Continue on the PR 995 branch. Do not commit to `-rh`.
 
-State: be track closed (CODE be r5 APPROVED, T12 hand-off BE). fe track: security PASS; the 8 findings of CODE fe r1 are fixed in
+State: be track closed (CODE be r5 APPROVED, T12 hand-off BE). fe track closed on `737161535` (CODE fe r4 APPROVED without
+findings, T16 hand-off FE); ARC T17 is next. fe history: security PASS; the 8 findings of CODE fe r1 are fixed in
 `95604af64` (ledger row `CODE fe r1 fixes`). CODE fe r2 (Orca worker) answered REVISE with 4 findings, all fixed in `d5db80300`
 (ledger row `CODE fe r2 fixes`). CODE fe r3 on `c647c34b4` answered APPROVED with 2 low findings (F11, F12), both fixed in
-`1a92a04f3` (ledger row `CODE fe r3 fixes`); a test changed after the approved commit, so CODE fe r4 on the delta `c647c34b4..HEAD` is next. The review worktree
-`/Users/jojo/orca/workspaces/erp-flamboyan/review-qc-ba-photos-fe` stays for the next rounds (transports.md §3 step 2). The Postman item of the photo links endpoint is committed
+`1a92a04f3` (ledger row `CODE fe r3 fixes`); CODE fe r4 on the delta `c647c34b4..737161535` answered APPROVED. The review
+worktree `review-qc-ba-photos-fe` is removed. The Postman item of the photo links endpoint is committed
 (`postman:validate` passed); the rest of T17 is not.
 
 Next, in order:
@@ -196,10 +197,9 @@ Next, in order:
    `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md` → Dispositions. Checks: `bun run --cwd apps/web test:logic src/test/qc`,
    `test:ui src/test/qc`, `test src/test/lib/print-report.test.ts`, `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check`,
    `bun .agents/skills/frontend-verify/scripts/verify-greps.ts`. Update the FE security file (F8), commit, add a ledger row.
-2. CODE fe r2 (REVISE) and r3 (APPROVED, 2 low) are done. Next: CODE fe r4 on the delta since the last reviewed commit
-   `c647c34b4`. Reuse the prompt in the fe r3 record (→ Prompt), set round 4 and the delta. Loop until APPROVED (cap 5), then the
-   ledger row T16 `hand-off FE`. In an Orca session, start the reviewer as an Orca worker in a
-   separate detached review worktree (L274), not with a plain `codex exec`.
+2. Done (`737161535`). CODE fe r2 (REVISE), r3 (APPROVED, 2 low, fixed), and r4 (APPROVED, no findings); ledger row T16
+   `hand-off FE`. The prompt of a later CODE round: the fe r4 record (→ Prompt). In an Orca session, start the reviewer as an Orca
+   worker in a separate detached review worktree (L274), not with a plain `codex exec`.
 3. T17 (ARC): in `docs/modules/qc/final-decision/*.md` and `docs/modules/qc/lot-inspection/api.md`, replace each
    `planned (docs/plans/2026-12-19-qc-ba-number-photos.md)`, `(planned, docs/plans/...)`, `planned ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md))`,
    and the two `ui.md` permission rows `..., planned |` with `implemented`. Set the PRD row (`docs/prd/README.md`, the
@@ -245,3 +245,5 @@ Stage explicit paths only. Deferred: CODE be r1 F7 (README SOP follow-up row).
 | CODE fe r1 fixes | `frontend-api-client`, `frontend-forms`, `frontend-ui`, `frontend-testing`, `print-report`, `frontend-security-review` | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md` → Dispositions | `95604af64`: F1 `retry: false` at the BA photo read; F2 the save focus goes to the line message of a disabled Tambah Foto; F3 "Foto wajib untuk Hold" before the file problem; F4 a document with photos prints only when every photo loaded (note "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi."); F5–F7 stronger tests; F8 FE security file (section "CODE fe r1 fixes") | RED: F1 printed after a retry, F2 focus off the message, F3 required message hidden, F4 `print()` with a photo of width 0; GREEN. Break-runs: F5 (SORTING photo printed) and F6 (stale copy brings `f1.jpg` back) fail as expected. `check` exit 0 (0 error, 3 warn in files this change did not touch); `test:logic src/test/qc src/test/lib src/test/warehouse` 1195 pass; `test:ui src/test/qc src/test/warehouse` 1331 pass (`--maxWorkers=2`, load 4.7); verify-greps no hit; `check:security` PASS (629 changed files, 2 security scope(s)). Lesson L581 (execution: the print script test harness) |
 | CODE fe r2 fixes | `frontend-code-review` (codex `gpt-6.3-astra` high, Orca worker `ctx_93c0106e7c1f`); fixes: `frontend-testing`, `print-report`, `frontend-security-review` | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r2.md` (reviewed `0a916fd5c`) | REVISE: F4 medium, F7 F9 F10 low; F1 F2 F3 F5 F6 F8 of r1 confirmed fixed. All 4 accepted and fixed in `d5db80300`: F4 the print gate holds from the first HTML (button off, waiting note in a manual print); F7 JPEG bytes in the AB26 fixture files; F9 the exact focus target; F10 the fe Ownership row | RED: F4 (2 tests). Break-runs fail as expected: F4 with the r1 renderer, F7 with one-character files, F9 with the old focus query. `check` exit 0 (0 error, 3 warn in untouched files); `test:logic src/test/qc src/test/lib src/test/warehouse` 1196 pass; `test:ui src/test/qc src/test/warehouse` 1331 pass (`--maxWorkers=2`, load 7–10); verify-greps no hit; `check:security` PASS (634 changed files, 2 security scope(s)). Lessons L582–L585 (review) |
 | CODE fe r3 fixes | `frontend-code-review` (codex `gpt-6.3-astra` high, Orca worker `ctx_b9254f3143b0`); fixes: `frontend-testing`, `print-report` | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r3.md` (reviewed `c647c34b4`) | APPROVED with F11 F12 low; F4 F7 F9 F10 of r2 confirmed fixed. Both accepted and fixed in `1a92a04f3`: F11 the print gate test reads the computed display of a print view; F12 the Handoff State and Next item 2 name CODE fe r4 on the delta since `c647c34b4`. A test changed after the approved commit, so r4 follows | Break-runs, one CSS rule removed at a time: the pending note rule fails 1 test, the hide rule fails 2, the missing note rule fails 1. `check` exit 0 (0 error, 3 warn in untouched files); `test:logic src/test/lib src/test/qc/incoming` 637 pass; verify-greps no hit; `check:security` PASS (637 changed files, 2 security scope(s)). Lessons L586, L587 (review) |
+| CODE fe r4 | `frontend-code-review` (codex `gpt-6.3-astra` high, Orca worker `ctx_76daccc70c16`) | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r4.md` (reviewed `737161535`, delta `c647c34b4..737161535`) | APPROVED, no findings; F11 F12 of r3 confirmed fixed | `git status --short` empty in both worktrees before and after; evidence of the r3 fixes row reused (no code change after `737161535`) |
+| T16 / hand-off FE | none (hand-off) | – | fe track closed on `737161535`: security PASS, CODE fe r4 APPROVED. Review worktree removed. Next: ARC (Kujangga) T17 | – |
