@@ -794,6 +794,15 @@ describe("C: RM planning counts the carried stock balance (rm-items ID11, BR9, Q
         const sameStock = makeExport("A", { openPo: [], carriedOnly: carried(), data: { stock: [GOOD("BTL-1", "30.00")] }, rm: [rmRow({ sku: "BTL-1", src: "id-BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 15, safety: 5, stock: 30 })] });
         expect(view(await remaining(sameStock, b(20)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|15->20"]);
     });
+    test("keeps the GAP when the open PO differs by 0.01 (review r4: factor checks are exact to the cent)", async () => {
+        const aPo = a({ openPo: [{ sku: "BTL-1", quantity: "10.00", src_type: "RM", src_id: "id-BTL-1" }], recommendation: 35 });
+        const bPo = makeExport("B", { openPo: [{ sku: "BTL-1", quantity: "10.01" }], data: twin({ stock: [GOOD("BTL-1", "30.00")] }), rm: [rmRow({ sku: "BTL-1", need: [10, 10, 10, 10], total: 40, recommendation: 4.99, safety: 5, stock: 30 })] });
+        expect(view(await remaining(aPo, bPo)).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|35->4.99"]);
+    });
+    test("keeps the GAP when the carried-only stock is off by 0.01 (review r4)", async () => {
+        const gaps = view(await remaining(a({ carriedOnly: carried("29.99") }), b()));
+        expect(gaps.filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->15"]);
+    });
     test("keeps the GAP when the open PO differs between the sides (the recommendation change is not the carried stock)", async () => {
         // A: max(0, 40 + 5 - 0 - 100) = 0. B: 15. Each side matches its own formula, but the open PO is not equal.
         const openPoA: OpenPoOutstanding[] = [{ sku: "BTL-1", quantity: "100", src_type: "RM", src_id: "id-BTL-1" }];

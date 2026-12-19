@@ -447,6 +447,9 @@ function ownIssuanceSafety(gap: Gap, facts: RelationFacts): boolean {
  * The open PO is equal on both sides, and the stock gain less Di QC equals the side A carried-only stock (export field `carried_only_stock`), so no other cause hides.
  * Paired or not: it needs no paired FG. A missing fact (stock, safety, open PO) refuses the relation.
  */
+/** Equal to the cent: both values round to the same hundredth (the exports hold two decimals). */
+const sameCents = (left: number, right: number): boolean => Number.isFinite(left) && Number.isFinite(right) && Math.round(left * 100) === Math.round(right * 100);
+
 function carriedStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
     if (gap.group !== "rm_recommendation" || gap.field !== "recommendation_quantity" || gap.kind !== "changed") return false;
     const a = facts.rmA.get(gap.sku);
@@ -457,8 +460,9 @@ function carriedStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
     if (!close(b.stock, facts.stockB.get(gap.sku) ?? 0) || !(b.stock > a.stock)) return false;
     // The only cause of the stock gain is the carried-only stock (and Di QC), and the open PO is equal on both sides: any other cause keeps the GAP.
     if (facts.openPoA === undefined || facts.openPoB === undefined || facts.carriedOnlyA === undefined) return false;
-    if (!close(facts.openPoA.get(gap.sku) ?? 0, facts.openPoB.get(gap.sku) ?? 0)) return false;
-    if (!close(b.stock - a.stock - (a.inQc ?? 0), facts.carriedOnlyA.get(gap.sku) ?? 0)) return false;
+    // The factors are exported with two decimals: compare them exact to the cent, so a 1-cent difference keeps the GAP (CODE review r4).
+    if (!sameCents(facts.openPoA.get(gap.sku) ?? 0, facts.openPoB.get(gap.sku) ?? 0)) return false;
+    if (!sameCents(b.stock - a.stock - (a.inQc ?? 0), facts.carriedOnlyA.get(gap.sku) ?? 0)) return false;
     const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
     const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
     return expectedA !== null && expectedB !== null && matchesExpected(gap.a, expectedA) && matchesExpected(gap.b, expectedB);
