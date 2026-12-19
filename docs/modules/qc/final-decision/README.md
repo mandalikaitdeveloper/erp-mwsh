@@ -74,11 +74,13 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
   Two lines of one item without a batch are duplicates too (`incoming.schema.ts:278`). The table has no unique key on the item
   and the batch (`apps/api/prisma/schema.prisma`, model `QCLot`). A later batch change must check it again under a lock.
 - Exists: the lot has a `version` for an optimistic lock (`apps/api/prisma/schema.prisma:3419`), and `supplier_batch` is
-  `VARCHAR(100)`, nullable (`schema.prisma:3401`). `hold_qty` is the undecided quantity: a final decision, a `REJECT_LOT`, and a
-  receipt correction set it to 0 (`packages/shared/src/qc/incoming/final-decision-calculation.ts:23`,
-  `internal/incoming-receive-correction.shared.ts:91`).
+  `VARCHAR(100)`, nullable (`schema.prisma:3401`). `hold_qty` is the undecided quantity, and `lotSteps` reads it
+  (`packages/shared/src/qc/incoming/final-decision-calculation.ts:23`). The final decision
+  (`incoming.final-decision.service.ts:119-125`) and `REJECT_LOT` (`incoming.decision.service.ts:210-214`) lower it through
+  `applyDecidedQuantity` (`internal/incoming-decision-posting.shared.ts:57-66`); the receipt correction sets it to 0
+  (`internal/incoming-receive-correction.shared.ts:91`).
 - Reuse: `lockIncoming` (`apps/api/src/modules/application/qc/incoming/internal/incoming-lock.shared.ts:36-43`), `lockLots`
-  (`apps/api/src/modules/application/qc/internal/qc.shared.ts:307-320`), `findQcReplay` under the lock, `storeResult`, and
+  (`apps/api/src/modules/application/qc/internal/qc.shared.ts:307-320`), `findQcReplay` under the Incoming lock (`incoming-lock.shared.ts:78`), `storeResult`, and
   `settleMutation` (`incoming-lock.shared.ts:96-137`). `lockIncomingLots` stays for the versioned decision paths: it needs a lot
   version per line; `refuseNulCharacter`
   (`incoming.schema.ts:42`); `incomingBodyLimit` (`internal/incoming-multipart.shared.ts:89`). The receive field
@@ -97,7 +99,8 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
   `apps/api/src/modules/application/qc/incoming/incoming.receive.service.ts:161`). It is not an edit.
 - Exists: the final decision checks only the count and the quality Release
   (`apps/api/src/modules/application/qc/incoming/incoming.final-decision.service.ts:95-97`).
-- Data: in a copy of the production data on 2026-12-19, 25 of 25 lots have no supplier batch. The RM master has no batch flag.
+- Data: in a copy of the production data on 2026-12-19, 25 of 25 lots have no supplier batch. The RM master has no batch flag
+  (`apps/api/prisma/schema.prisma:969-1020`, model `RawMaterial`).
 - Practice: for an item under batch or lot control, SAP, Oracle EBS, and Dynamics AX 2012 require an internal lot at the receipt.
   The supplier batch is an optional attribute of that lot, and it can change after the receipt (AX 2012: "Reset vendor batch
   details"). Sources:
@@ -338,7 +341,7 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | Audit and key of a batch change | One `INCOMING_UPDATED` event per accepted request, `source_type` `QC_SUPPLIER_BATCH`, payload `kind: "SUPPLIER_BATCH"`, holds the key and the first answer. Scope per operation and account; the hash covers the path slug and the lines with their expected values. No new enum value, so an older build still parses it. The Incoming timeline leaves these events out: the lot history shows the change, and the stored answers do not grow | S11, H06, S22 |
 | Sure refusals of a batch change | `STALE_VERSION`, `QC_STATE_INVALID`, `QC_SUPPLIER_BATCH_DUPLICATE`, and `QC_SUPPLIER_BATCH_UNCHANGED` come only after the replay check; the web treats them as refusals, not as an unknown result | FS12, E01 |
 | Closed lot guard | Trigger `qc_lots_closed_batch_guard` refuses a batch change of a lot with `hold_qty` = 0; the service checks first for the message | D13 |
-| Shape of the stored batch | CHECK `qc_lots_supplier_batch_check`: NULL, or 1 to 100 characters without outer spaces | D13, rules/data.md client text |
+| Shape of the stored batch | CHECK `qc_lots_supplier_batch_check`: NULL, or 1 to 100 characters that start and end with a character that is not whitespace (I17) | D13, rules/data.md client text |
 | Replay race of a batch change | Only a unique violation of the audit key (`idempotency_scope`, `idempotency_key`) makes a replay. Any other unique violation of this command propagates as an error. The other QC commands keep their rule | S11, E03 |
 | Activity log of a batch change | The handler writes it after a first save, not after a replay | S02, A04 |
 | Read scope of the batch | The batch and its history show to every holder of `qc:incoming:read` and the PO category `read`, as the rest of the detail | S05 |
@@ -412,7 +415,7 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
 ### Session 2026-12-19
 
 - Q: Where does the supplier batch sit: on the lot or on each box line? → A: on the lot, as today (user; ISO 2859-1 §6.1 and the
-  batch master of SAP, Oracle, and D365 as sources)
+  batch master of SAP, Oracle, and Dynamics AX 2012 as sources)
 - Q: What can "Ubah Terima Fisik" change? → A: first "Bertahap" (batch and documents until the final decision; boxes and quantity
   before the checks). Then: "hanya data batch aja yang bisa diedit selain itu buat hanya view only" (user). The last answer applies (BR41)
 - Q: Is the batch required for every lot? → A: first "yes, with a choice 'Supplier tidak memberi batch' and a reason". Then, in the

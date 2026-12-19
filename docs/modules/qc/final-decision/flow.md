@@ -90,8 +90,8 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
 4. Per line: the lot belongs to the Incoming (404), the lot is open (`hold_qty` > 0, else 400 `QC_STATE_INVALID`, I15), and the
    stored batch equals `expected_supplier_batch` (409 `STALE_VERSION`). Only the requested lots get these checks. A line with the
    stored value is skipped. No changed line answers 400 `QC_SUPPLIER_BATCH_UNCHANGED`.
-5. The batches after the change of all locked lots of each item are compared, closed lots too. A repeat answers 422
-   `QC_SUPPLIER_BATCH_DUPLICATE` (400) at its line (I12).
+5. The batches after the change of all locked lots of each item are compared, closed lots too. A repeat answers 400
+   `QC_SUPPLIER_BATCH_DUPLICATE` at `lots[i].supplier_batch` (I12). The raw write of step 7 gives the same answer.
 6. Two writes set the batches, so a swap of two batches cannot hit the unique index: one `updateMany` sets the changed lots to
    `null`, then one tagged-template `UPDATE … FROM unnest(…)` sets the new values. One `createMany` adds a
    `qc_lot_batch_changes` row per changed lot. One audit event `INCOMING_UPDATED` with `source_type` `QC_SUPPLIER_BATCH`, the

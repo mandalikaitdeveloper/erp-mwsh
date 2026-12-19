@@ -17,7 +17,7 @@ Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/202
 | `qc_handover_items.received_qty` | new, null until the receipt. The lines of posted documents get their `qty` | BR38 |
 | `qc_handovers.difference_reason` | new, up to 500 characters | BR38 |
 | `qc_lots.allocated_good_qty` | in use again: the GOOD of documents that wait | BR37 |
-| `qc_lot_batch_changes` | planned: new table, one row per batch change: `slug` (unique), `lot_id` (foreign key to `qc_lots`, Restrict), `incoming_id`, `old_value` (text up to 100, nullable), `new_value` (text up to 100), `changed_by`, `changed_by_id`, `changed_at`. Delete strategy: never (history, D11) | BR45 |
+| `qc_lot_batch_changes` | planned: new table, one row per batch change: `slug` (unique), `lot_id` (foreign key to `qc_lots`, Restrict; the Incoming comes through the lot), `old_value` (text up to 100, nullable), `new_value` (text up to 100), `changed_by`, `changed_by_id`, `changed_at`. Delete strategy: never (history, D11) | BR45 |
 | `qc_lots` (`incoming_item_id`, `supplier_batch`) | planned: new unique index `qc_lots_item_supplier_batch_key`, without `WHERE`; NULL values are distinct (I12) | BR47 |
 | `qc_lots` | planned: trigger `qc_lots_closed_batch_guard` before an update of `supplier_batch` (I15); CHECK `qc_lots_supplier_batch_check` (I17) | BR42, BR44 |
 
@@ -37,15 +37,21 @@ Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/202
 | I10 | A received quantity is from 0 to the sent quantity | CHECK `qc_handover_items_received_qty_check` |
 | I11 | The sender is never the receiver. The person who released the lot is checked in the service | CHECK `qc_handovers_receiver_check`, service |
 | I12 | Two lots of one item never have the same supplier batch. Closed lots count too. Lots without a batch do not count | unique index `qc_lots_item_supplier_batch_key` on (`incoming_item_id`, `supplier_batch`): PostgreSQL treats NULL values as distinct, so it needs no `WHERE`, and `schema.prisma` shows it as `@@unique`. The service checks it first under the lot locks, for the field message |
-| I13 | A batch change row has another new value than its old value. The old value is null or 1 to 100 characters; the new value is 1 to 100 characters. No value has outer spaces | CHECK `qc_lot_batch_changes_values_check` |
+| I13 | A batch change row has another new value than its old value. The old value is NULL or a batch value of I17; the new value is a batch value of I17 | CHECK `qc_lot_batch_changes_values_check`: the pattern of I17 on both columns, and `new_value IS DISTINCT FROM old_value` |
 | I14 | A batch change row never changes and is never deleted | trigger `qc_lot_batch_changes_frozen_guard`, as I6 |
 | I15 | The batch of a closed lot does not change. A lot is open while `qc_lots.hold_qty` > 0. A final decision, a `REJECT_LOT`, and a receipt correction set it to 0 (`incoming-receive-correction.shared.ts:91`). An older lot with a part decision and an undecided rest (BR13) stays open | trigger `qc_lots_closed_batch_guard`: an update that changes `supplier_batch` of a row whose old `hold_qty` is 0 raises a check violation. The service checks it first under the lot lock, for the message; the shared `isLotBatchOpen` gives the same answer to the web |
 | I16 | A final decision or a `REJECT_LOT` needs a supplier batch on the lot | service, under the lot lock, before any posting |
-| I17 | The stored supplier batch is NULL, or 1 to 100 characters without outer spaces. The receipt and the clear step of a swap write NULL | CHECK `qc_lots_supplier_batch_check` (`supplier_batch IS NULL OR (supplier_batch = btrim(supplier_batch) AND length(supplier_batch) >= 1)`) |
+| I17 | The stored supplier batch is NULL, or 1 to 100 characters that start and end with a character that is not whitespace (space, tab, line break). Whitespace inside the value is valid. The receipt stores the trimmed batch of the request, or NULL when the request gives none. A swap sets the changed lots to NULL for a moment inside its transaction | CHECK `qc_lots_supplier_batch_check` (`supplier_batch IS NULL OR supplier_batch ~ '^[^[:space:]](.*[^[:space:]])?$'`); `VARCHAR(100)` bounds the length. The shared field schema trims first, so a valid request never meets the CHECK |
 
 I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_counts.opened_box_reason` stays for older counts; a new count leaves it empty.
 
 `actual_qty` of a `RECHECK` or `HOLD` count keeps what QC counted. `qc_counts_reason_check` already accepts it.
+
+## Normalization (change 2026-12-19)
+
+| Model (table) | Determinants | Check | Form |
+|---|---|---|---|
+| `QCLotBatchChange` (`qc_lot_batch_changes`), planned | `id`, `slug` | `lot_id`, `old_value`, `new_value`, `changed_by`, `changed_by_id`, and `changed_at` depend on the row only. The Incoming comes through `lot_id`, so the row stores no `incoming_id`. `changed_by` (email) and `changed_by_id` are a snapshot of the account at the change, as `QCAuditEvent.actor_email`; a later rename of the account does not change the history | BCNF |
 
 ## Calculation rules
 
@@ -70,8 +76,8 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
    It fails when an old document has the same sender and receiver; the production dump of 2026-12-16 has none. Before a rollback of
    the API, receive or reverse every `SENT` document, because the old API does not know that status.
 7. Planned `<ts>_qc_lot_batch_changes`: the table with its key, slug, index on (`lot_id`, `changed_at`), CHECK, and trigger; the
-   unique index of I12; the trigger of I15; the CHECK of I17. Before the CHECK, it lists the lots whose batch breaks I17 and
-   fails with their count; the copy of production on 2026-12-19 has none. It adds no enum value: the audit event of a batch change is `INCOMING_UPDATED`. It changes no row. It fails when
+   unique index of I12; the trigger of I15; the CHECK of I17. Before the CHECK, it counts the lots whose batch breaks the pattern
+   of I17 and fails when the count is not 0; the copy of production on 2026-12-19 has none. It adds no enum value: the audit event of a batch change is `INCOMING_UPDATED`. It changes no row. It fails when
    two lots of one item have the same batch; the copy of production on 2026-12-19 has no batch at all. It is forward-only: a
    rollback of the API keeps the table and the index, and the older API does not read them. Never drop the table after a batch
    change exists, because its rows are the history of BR45 (I14).
