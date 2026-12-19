@@ -248,6 +248,26 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
     expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
   });
 
+  // CODE branch r3 F1: the failed read belongs to the Incoming, not to the lot, so a lot change keeps it until a read succeeds.
+  it("AC53, AC54 a failed Muat Ulang stays through a lot change; the lot with a batch still saves, and a successful read removes it", async () => {
+    const { update } = openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
+    reload.mockResolvedValueOnce(false);
+    fireEvent.click(within(screen.getAllByRole("alert").find((shown) => shown.textContent?.includes(BATCH_ALERT))!).getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(alertText()).toContain("Data terbaru gagal dimuat. Coba lagi."));
+
+    pickLot("Lot 1 dari 2", /^LOT-0013/);
+    await waitFor(() => expect(button("Simpan").disabled).toBe(false));
+    expect(screen.queryByText(BATCH_ALERT)).toBeNull();
+    pickLot("Lot 2 dari 2", /^LOT-0012/);
+    await waitFor(() => expect(alertText()).toContain(BATCH_ALERT));
+    expect(alertText()).toContain("Data terbaru gagal dimuat. Coba lagi.");
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    update(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
+    await waitFor(() => expect(alertText()).not.toContain("Data terbaru gagal dimuat. Coba lagi."));
+    expect(alertText()).toContain(BATCH_ALERT);
+  });
+
   it("AC54 'Simpan' is off for the lot without a batch; the lot select moves to the lot with a batch, whose save is on", async () => {
     openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
     expect(button("Simpan").disabled).toBe(true);
