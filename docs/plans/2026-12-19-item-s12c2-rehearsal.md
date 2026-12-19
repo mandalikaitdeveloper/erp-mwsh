@@ -35,7 +35,7 @@ Hand-off order: SA → ARC → BE → ARC (records) → QA. `FE` is `n/a`.
 |---|---|---|---|---|
 | SA | Mikael | T1–T3 | Ready 2026-12-17 (`3e89b3eeb`, S12 README BR13, BR20, BR21) | ARC (Mikael) |
 | ARC | Mikael | T4–T5, T13, T14, T18–T19 | Start bundle approved, `self-review ARC` row; decision records; records: rehearsal result, runbook, statuses | BE (Mikael); after T19: QA (Mikael) |
-| BE | Mikael | T6–T12, T15–T17 | Dump, clones, builds, mapping file, script apply, gate in both modes, security self-review | ARC (Mikael) |
+| BE | Mikael | T6–T12, T15–T17, T24 | Dump, clones, builds, mapping file, script apply, gate in both modes, security self-review | ARC (Mikael) |
 | FE | n/a | – | – | – |
 | QA | Mikael | T20–T23 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop, release 1 decision) |
 
@@ -57,7 +57,8 @@ Hand-off order: SA → ARC → BE → ARC (records) → QA. `FE` is `n/a`.
 | T12 | be | BE | release gate | `/tmp/item-s12c2/<deployment>/gate/` (exports, reports) | `backend-testing` | – | Runbook §6 steps 4–8: token file for a system account on the clones only (mode 0600, N6); export and compare in production mode, then in RM Issuance mode (method `MODEL` and `fg_forecast_active` false together), with `--mapping`; saved settings restored on both clones and checked; every row of the "Intended differences applied" table of rule `ID1` read and explained by FG stock (N7); the "Corrected lines (Q30)" table read; the GAP count of each mode recorded | T11 |
 | T13 | docs | ARC | decision stop | `docs/modules/item/release/README.md` (Clarifications) | none (decision stop) | – | Blocker round through AskUserQuestion after T9: one answer per blocker (mapping row value, or a fix in the old system with the rehearsal choice of N8), and one answer per T7 schema difference. Each answer is a Q row in the README Clarifications, committed before T10 | T7, T9 |
 | T14 | docs | ARC | decision stop | `docs/modules/item/release/README.md` (Clarifications), the slice doc of each new intended difference | none (decision stop) | – | GAP round through AskUserQuestion after T12: one answer per GAP class (fix as a new task with its own Plan stop, or an intended difference with the rule the user names, BR21). Each answer is a Q row in the README Clarifications, committed before T15. Skipped when T12 finds 0 GAP in both modes | T12 |
-| T15 | be | BE | rerun | `/tmp/item-s12c2/<deployment>/gate/` | `backend-testing` | – | Only when T14 added a fix or a rule: the fix task is done with its own Verification, then T11 (fresh clone B when the script changed) and T12 run again; 0 GAP in both modes, or only GAP rows that the user accepted | T14 |
+| T24 | be | BE | gate rules (T14 decisions) | `apps/api/scripts/item-gate/export-results.ts`, `apps/api/scripts/item-gate/intended-relations.ts`, `apps/api/scripts/item-gate/intended-s12.json`, `apps/api/scripts/item-gate/intended-slices.json`, `apps/api/scripts/item-gate/intended.ts`, `apps/api/src/test/scripts/item-gate/`, `docs/modules/forecast/rm-items/README.md` (Intended differences rows), `docs/modules/item/release/data.md` §8 | `backend-testing` | – | Q35, Q37 (N14): tests fail first, then pass, one removed case and one kept case per rule: P (BR26a), R (ID5 own stock), S (own issuance outside ACTIVE and FAVOURITE), ID3 (category case merge), X1 with the MODEL M1 read (new export fields); the completeness test of `intended-slices.test.ts` passes with the new doc rows; `bun run --cwd apps/api test src/test/scripts/item-gate/`; `bun run --cwd apps/api typecheck:heap`; `bun run --cwd apps/api check:conventions` | T14 |
+| T15 | be | BE | rerun | `/tmp/item-s12c2/<deployment>/gate/` | `backend-testing` | – | Only when T14 added a fix or a rule: the fix task is done with its own Verification, then T11 (fresh clone B when the script changed) and T12 run again; 0 GAP in both modes, or only GAP rows that the user accepted | T14, T24 |
 | T16 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE`: no production write (command log), no secret printed (L372, L488, L498), dump and token files mode 0600 under `/tmp/item-s12c2/`, gate refusals intact; with a T15 code fix also `docs/reviews/2026-12-19-item-s12c2-be-security.md` with `Status: PASS` | T12, T15 |
 | T17 | be | BE | hand-off | – | none (hand-off) | – | Rehearsal results under `/tmp/item-s12c2/`; next ARC | T16 |
 | T18 | docs | ARC | docs | `docs/modules/item/release/rehearsal.md` (new, N9), `docs/modules/item/release/runbook.md` (§2 step 1 result, timing, §7 notes from the rehearsal), `docs/modules/item/release/README.md` (status), `docs/modules/item/release/gap-analysis.md` (link), `docs/modules/item/slices-todo.md` (S12 status), `docs/prd/README.md` (S12 row: S12c-2 records, `Next: QA`) | `module-documentation` | – | Links resolve; `rehearsal.md` holds the GAP counts, control totals, timings, blocker counts, mapping row counts per kind, and no personal data or secret (N9); `bun run check:workflow`; committed before the CODE branch review | T17 |
@@ -126,6 +127,17 @@ Notes:
   the clones are dropped: the session runs the clone cases of N10 and saves their output under
   `/tmp/item-s12c2/<deployment>/bb/`. T20 later writes the QA report from these files and runs only the cases that need
   no clone (AC24–AC27 tests on this branch). The user may decide release 1 per deployment.
+- N14: T24 rules (decisions Q35, Q37; investigation records in the ledger). P: a component of a flagged FG item (side B
+  `plan_purchase`): side B need = Σ lines of the allocation of the gross forecast against the item stock left after the
+  FG Forecast allocation plus the open PO (`recipe-bom.item.shared.ts:240`), side A as X1; the recommendation follows. R:
+  a paired FG without `count_fg_stock_in_rm_planning`: total and safety equal, recommendation per side = max(0, total +
+  safety − stock − open PO) from the exported fields. S: a paired FG outside ACTIVE and FAVOURITE: B safety − A safety =
+  the item issuance in the safety window / W (W exported from the settings). ID3: side A and side B category equal after
+  trim and case fold. X1-MODEL: the export adds `model_used`, `is_actionable`, `safety_stock_ratio`, `add_ss_ratio` per FG
+  month from the API after the run (not the READ ONLY snapshot, which runs before the FG run); the X1 rebuild uses the M1
+  read on a non-PERCENTAGE M1 row in FG Forecast mode, else the gross forecast. Every rule refuses a case it cannot rebuild
+  exactly. After T24, T15 restores the saved clone dumps (`/tmp/item-s12c2/<deployment>/clone-{a,b}.dump`) and runs T12 again
+  for `mandalika` and `performance`; `flamboyan` reruns compare on its saved exports.
 - N12: `item:migrate` checks only the database name against `--confirm-db` (`apps/api/scripts/item-migration/args.ts:62`),
   not the host. Before T9, T11, and every rerun, the session parses the `DATABASE_URL` it passes with a URL parser and
   prints only host, port, and database name (L372). The run stops unless the host is `localhost` or `127.0.0.1` and the
