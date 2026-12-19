@@ -95,8 +95,9 @@ describe("GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos", () => {
         return { lot, hold };
     };
 
-    test("an older decision with 30 photos over 3 lines gives 30 links in line and photo order", async () => {
-        const { lot, hold } = await seedOlderHold(30, 3);
+    // An older decision had at most 5 photos per line (QC_DECISION_MAX_PHOTOS_PER_DEFECT), so 30 photos fill 6 lines.
+    test("an older decision with 30 photos over 6 lines gives 30 links in line and photo order", async () => {
+        const { lot, hold } = await seedOlderHold(30, 6);
 
         const links = await linksOf(await read(pathOf(lot.slug, hold.slug)));
 
@@ -114,10 +115,10 @@ describe("GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos", () => {
         expect(presign).not.toHaveBeenCalled();
     });
 
-    test("D09, T09: one photo and 30 photos over 3 lines read with the same number of statements", async () => {
+    test("D09, T09: one photo and 30 photos over 6 lines read with the same number of statements", async () => {
         const lot = await seedSampledLot(observer, { lots: 2 });
         const one = await seedOlderHold(1, 1, { lot, index: 0 });
-        const many = await seedOlderHold(30, 3, { lot, index: 1 });
+        const many = await seedOlderHold(30, 6, { lot, index: 1 });
         const reader = await token(READ);
         const statements = (seeded: typeof one) => statementsOf(async () => {
             expect((await app.request(pathOf(seeded.lot.slug, seeded.hold.slug), { headers: auth(reader) })).status).toBe(200);
@@ -147,13 +148,17 @@ describe("GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos", () => {
         const other = await seedCountedLot({ qty: 10 });
         presign.mockClear();
 
+        // T01: the status and the code of each refusal.
+        const refusal = async (res: Response) => ({ status: res.status, code: ((await res.json()) as { code: string }).code });
+        const forbidden = { status: 403, code: "FORBIDDEN" };
+        const notFound = { status: 404, code: "QC_DOCUMENT_NOT_FOUND" };
         expect((await app.request(pathOf(lot.slug, decision!.slug))).status).toBe(401);
-        expect((await read(pathOf(lot.slug, decision!.slug), LOCAL_PURCHASE_KEYS)).status).toBe(403);
-        expect((await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.qc.incomingRead])).status).toBe(403);
-        expect((await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.purchase.localRead])).status).toBe(403);
-        expect((await read(pathOf(other.incoming.slug, decision!.slug))).status).toBe(404);
-        expect((await read(pathOf(lot.slug, "qcd-unknown"))).status).toBe(404);
-        expect((await read(pathOf("qci-unknown", decision!.slug))).status).toBe(404);
+        expect(await refusal(await read(pathOf(lot.slug, decision!.slug), LOCAL_PURCHASE_KEYS))).toEqual(forbidden);
+        expect(await refusal(await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.qc.incomingRead]))).toEqual(forbidden);
+        expect(await refusal(await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.purchase.localRead]))).toEqual(forbidden);
+        expect(await refusal(await read(pathOf(other.incoming.slug, decision!.slug)))).toEqual(notFound);
+        expect(await refusal(await read(pathOf(lot.slug, "qcd-unknown")))).toEqual(notFound);
+        expect(await refusal(await read(pathOf("qci-unknown", decision!.slug)))).toEqual(notFound);
         // BE-SEC-01: an encoded NUL is refused by the param schema, not by the database.
         expect((await read(pathOf(lot.slug, "qcd-a%00"))).status).toBe(422);
         expect((await read(pathOf("qci-a%00", decision!.slug))).status).toBe(422);

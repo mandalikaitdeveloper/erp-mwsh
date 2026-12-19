@@ -10,7 +10,8 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: incomingDeta
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), defectPhotoLink: vi.fn(async (_slug: string, photo: string) => ({ url: `https://files.example.com/${photo}.jpg`, expires_at: new Date() })),
   // The BA print reads every link of its decision in one call (final-decision BR52).
-  decisionPhotoLinks: vi.fn(async () => ({ photos: ["photo-1", "photo-2", "photo-3"].map((slug) => ({ slug, url: `https://files.example.com/${slug}.jpg`, expires_at: new Date() })) })),
+  // The link of the one photo of wireHold: the BA prints exactly the photos of its decision (final-decision BR52).
+  decisionPhotoLinks: vi.fn(async () => ({ photos: [{ slug: "photo-1", url: "https://files.example.com/photo-1.jpg", expires_at: new Date() }] })),
 }));
 vi.mock("@/features/qc/penyerahan/penyerahan.service", () => ({ listLots: vi.fn(), list: vi.fn(), detail: vi.fn(), create: vi.fn(), reverse: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({

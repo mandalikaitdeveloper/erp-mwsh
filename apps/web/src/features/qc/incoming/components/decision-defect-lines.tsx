@@ -70,6 +70,18 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
   const reason = form.watch(`${path}.reason`) ?? "";
   const input = useRef<HTMLInputElement>(null);
   const addPhoto = useRef<HTMLButtonElement>(null);
+  const line = useRef<HTMLDivElement>(null);
+  // The place of a removed photo. Its button is gone, so the focus moves once the line has rendered (FU05): to Tambah Foto when it
+  // is on, else to the photo that took the place, else to Keterangan.
+  const removedAt = useRef<number | null>(null);
+  useEffect(() => {
+    const at = removedAt.current;
+    if (at === null) return;
+    removedAt.current = null;
+    const views = Array.from(line.current?.querySelectorAll<HTMLElement>("[data-photo-view]") ?? []);
+    const next = addPhoto.current && !addPhoto.current.disabled ? addPhoto.current : views[Math.min(at, views.length - 1)];
+    (next ?? line.current?.querySelector<HTMLElement>(`[name="${path}.reason"]`))?.focus();
+  }, [photos, path]);
   const [preparing, setPreparing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // A copy runs longer than one render: the line can move up or go away meanwhile.
@@ -111,7 +123,7 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
   const messages = [form.getFieldState(photosPath, form.formState).error?.message, problem].filter((text): text is string => Boolean(text));
   const messageId = `${path}-photos-error`;
   return (
-    <div role="group" aria-label={`Issue ${index + 1}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
+    <div ref={line} role="group" aria-label={`Issue ${index + 1}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
           <InputForm name={`${path}.defect_qty`} control={form.control} label="Jumlah" required inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField} />
@@ -126,7 +138,7 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
           onRemove={(at) => {
             setProblem(null);
             setPhotos(photos.filter((_, position) => position !== at));
-            addPhoto.current?.focus();
+            removedAt.current = at;
           }} />
         <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={blocked}
           aria-invalid={messages.length > 0 || undefined} aria-describedby={messages.length > 0 ? messageId : undefined}
@@ -166,7 +178,7 @@ export function DefectPhotoButtons({ photos, reason, onOpen, onRemove }: DefectP
     const title = defectPhotoTitle(index, reason);
     return (
       <span key={"file" in photo ? photo.id : photo.slug} className="inline-flex min-w-0 max-w-full items-center rounded-md border border-border">
-        <Button type="button" variant="link" size="sm" className="min-w-0 max-w-40 px-2 text-xs max-sm:h-11" aria-label={`Lihat ${title}`} onClick={() => onOpen({ title, photo })}>
+        <Button type="button" variant="link" size="sm" className="min-w-0 max-w-40 px-2 text-xs max-sm:h-11" aria-label={`Lihat ${title}`} data-photo-view onClick={() => onOpen({ title, photo })}>
           <span className="truncate">{photoName(photo)}</span>
         </Button>
         {onRemove && (

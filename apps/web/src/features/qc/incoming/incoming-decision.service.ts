@@ -1,5 +1,6 @@
 import { ApiClientError, apiFetch } from "@/lib/api";
 import { isSafeFileUrl } from "@/lib/file-url";
+import { isPrintableImage } from "@/lib/utils/print-report";
 import {
   ResponseQCIncomingSamplingPlansSchema,
   type ResponseQCIncomingDTO,
@@ -47,6 +48,9 @@ export const decide = async (
 export const decideFinal = async (slug: string, body: RequestQCIncomingFinalDecisionDTO, isCurrent: () => boolean): Promise<ResponseQCIncomingDTO> =>
   parseIncoming(await apiFetch<unknown>(incomingPath(slug, "final-decisions"), { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }));
 
+// DS-W03: what happened and what to do. The user cannot fix a link, so the next step is the admin.
+const UNSAFE_PHOTO_LINK = "Tautan foto tidak aman. Hubungi admin untuk memeriksa tautan foto.";
+
 /** The short-lived link of one photo of a baris cacat (AB12). An unsafe address is refused before a component shows it. */
 export const defectPhotoLink = async (slug: string, photoSlug: string, isCurrent: () => boolean): Promise<ResponseQCDefectPhotoLinkDTO> => {
   const link = parseQCResponse(
@@ -54,7 +58,7 @@ export const defectPhotoLink = async (slug: string, photoSlug: string, isCurrent
     await apiFetch<unknown>(incomingPath(slug, `defect-photos/${encodeURIComponent(photoSlug)}`), { isCurrent }),
     INCOMING_INVALID,
   );
-  if (!isSafeFileUrl(link.url)) throw new ApiClientError(502, "Tautan foto tidak aman.");
+  if (!isSafeFileUrl(link.url)) throw new ApiClientError(502, UNSAFE_PHOTO_LINK);
   return link;
 };
 
@@ -65,6 +69,7 @@ export const decisionPhotoLinks = async (slug: string, decisionSlug: string, isC
     await apiFetch<unknown>(incomingPath(slug, `decisions/${encodeURIComponent(decisionSlug)}/defect-photos`), { isCurrent }),
     INCOMING_INVALID,
   );
-  if (links.photos.some((photo) => !isSafeFileUrl(photo.url))) throw new ApiClientError(502, "Tautan foto tidak aman.");
+  // The print shows only an absolute http(s) address: refuse here what it would print as an empty box (CODE branch r1 S2-02).
+  if (links.photos.some((photo) => !isSafeFileUrl(photo.url) || !isPrintableImage(photo.url))) throw new ApiClientError(502, UNSAFE_PHOTO_LINK);
   return links;
 };

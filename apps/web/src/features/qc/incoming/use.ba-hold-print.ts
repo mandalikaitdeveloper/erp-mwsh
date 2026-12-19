@@ -7,8 +7,8 @@ import { baHoldPhotoDecisionSlug, baHoldPhotoSlugs, renderBaHoldPrint, type BaHo
 
 /**
  * The HTML of one BA HOLD with its photos (form FRM-QC-11, III Dokumentasi; user decision 2026-12-19). One read gives a new
- * short-lived link for every photo of the decision whose lines the BA shows (final-decision BR52, AB12). A failed read, or a printed
- * photo without exactly one link, stops the print, so a BA never prints without its photos.
+ * short-lived link for every photo of the decision whose lines the BA shows (final-decision BR52, AB12). That decision has exactly the
+ * photos that the BA prints. A failed read, a printed photo without exactly one link, or an extra link stops the print.
  */
 export function useBaHoldRender() {
   const client = useQueryClient();
@@ -23,7 +23,7 @@ export function useBaHoldRender() {
       retry: false,
     });
     const links = new Map(photos.map((photo) => [photo.slug, photo.url]));
-    if (links.size !== photos.length || slugs.some((slug) => !links.has(slug))) {
+    if (links.size !== photos.length || links.size !== slugs.length || slugs.some((slug) => !links.has(slug))) {
       throw new ApiClientError(502, "Foto BA tidak lengkap. Muat ulang halaman, lalu cetak lagi.");
     }
     return renderBaHoldPrint({ ...data, photoLinks: new Map(slugs.map((slug) => [slug, links.get(slug)!])) });

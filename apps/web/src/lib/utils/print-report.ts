@@ -347,7 +347,8 @@ export interface PrintDocumentOptions {
     statement?: string;
 }
 
-const isPrintableImage = (src: string): boolean => /^https?:\/\//i.test(src);
+/** The print shows an image only at an absolute http(s) address; any other address prints a paste box. */
+export const isPrintableImage = (src: string): boolean => /^https?:\/\//i.test(src);
 
 const PHOTO_PASTE_BOXES = 2;
 const PHOTO_PENDING_NOTE = "Foto belum termuat. Tunggu sebentar, lalu cetak lagi.";
@@ -373,7 +374,7 @@ function renderPhotos({ title, items }: NonNullable<PrintDocumentOptions["photos
             ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(caption)}" />`
             : '<div class="photo-paste">[Tempel foto]</div>'}<figcaption>${escapeHtml(caption)}</figcaption></figure>`)
         .join("");
-    return `<h2 class="table-title">${escapeHtml(title)}</h2><div class="photo-grid">${boxes}</div>`;
+    return `<h2 class="table-title">${escapeHtml(title)}</h2><div class="photo-grid" data-photos="${items.length}">${boxes}</div>`;
 }
 
 const renderBlock = ({ title, lines }: PrintDocumentBlock): string => `<section class="text-block"><h2 class="table-title">${escapeHtml(title)}</h2>${lines
@@ -517,7 +518,10 @@ export function renderDocumentPrintHtml({
     ${footnote ? `<p class="footnote">${escapeHtml(footnote)}</p>` : ""}
     <script>
         window.addEventListener("load", () => {
-            const missing = Array.from(document.querySelectorAll(".photo img")).some((image) => !image.complete || image.naturalWidth === 0);
+            const images = Array.from(document.querySelectorAll(".photo img"));
+            // A photo whose address the page cannot show has no image, so fewer images than photos is a missing photo too.
+            const expected = Number(document.querySelector(".photo-grid")?.dataset.photos ?? 0);
+            const missing = images.length < expected || images.some((image) => !image.complete || image.naturalWidth === 0);
             document.body.classList.remove("photo-pending");
             if (missing) {
                 document.body.classList.add("photo-missing");

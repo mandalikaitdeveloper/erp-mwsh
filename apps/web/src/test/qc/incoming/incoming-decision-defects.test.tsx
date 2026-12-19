@@ -288,6 +288,8 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
     click("Hapus Foto 5: Tutup bocor");
     expect(addButtons().map((button) => button.disabled)).toEqual([false, false]);
     expect(screen.queryByText(LIMIT)).toBeNull();
+    // FU05: the removed button is gone, so the focus moves to Tambah Foto of the line, which is on again.
+    await waitFor(() => expect(document.activeElement).toBe(addButtons()[0]));
   });
 
   it("AC71: two lines that copy at once stay at 5", async () => {
@@ -383,6 +385,8 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
     expect(decideMock).not.toHaveBeenCalled();
 
     click("Hapus Foto 3: Bocor");
+    // FU05: Tambah Foto stays off at 5 photos, so the focus moves to the photo that took the place, here the last of the line.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Lihat Foto 2: Bocor" })));
     click(SAVE);
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
     expect(item().defects.flatMap((defect: { photos: unknown[] }) => defect.photos)).toHaveLength(5);

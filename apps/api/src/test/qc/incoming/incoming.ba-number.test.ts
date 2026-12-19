@@ -29,38 +29,46 @@ afterEach(async () => {
 
 const HOLD_9: Entry = { result: "HOLD", defects: [defectItem(9, "Tutup bocor")] };
 const next = (kind: "BAH" | "BAK", businessDate: string) => prisma.$transaction((tx) => nextBaNumber(tx, kind, businessDate));
-/** A stored quality Hold with the given BA number. */
-const storedHold = async (baNumber: string) => {
-    const lot = await seedSampledLot(observer);
-    const hold = await seedHold(lot.lot_ids[0]!);
-    await prisma.qCDecision.update({ where: { id: hold.id }, data: { ba_number: baNumber } });
+/** Stored quality Holds with the given BA numbers, one per lot of one Incoming (L580: one seedSampledLot per test). */
+const storedHolds = async (...baNumbers: string[]) => {
+    const lot = await seedSampledLot(observer, { lots: baNumbers.length });
+    await Promise.all(baNumbers.map(async (baNumber, index) => {
+        const hold = await seedHold(lot.lot_ids[index]!);
+        await prisma.qCDecision.update({ where: { id: hold.id }, data: { ba_number: baNumber } });
+    }));
 };
 
 describe("the number generator", () => {
     test("AC60: the first quality BA of a day is 001, the next one 002", async () => {
         expect(await next("BAH", "2031-03-04")).toBe("BA-QC-KUA-31-03-04-001");
 
-        await storedHold("BA-QC-KUA-31-03-04-001");
+        await storedHolds("BA-QC-KUA-31-03-04-001");
 
         expect(await next("BAH", "2031-03-04")).toBe("BA-QC-KUA-31-03-04-002");
     });
 
     test("AC61: the quantity BA counts on its own", async () => {
-        await storedHold("BA-QC-KUA-31-03-04-001");
+        await storedHolds("BA-QC-KUA-31-03-04-001");
 
         expect(await next("BAK", "2031-03-04")).toBe("BA-QC-KTS-31-03-04-001");
     });
 
     test("AC62: a new WIB day starts at 001 again", async () => {
-        await storedHold("BA-QC-KUA-31-03-04-002");
+        await storedHolds("BA-QC-KUA-31-03-04-002");
 
         expect(await next("BAH", "2031-03-05")).toBe("BA-QC-KUA-31-03-05-001");
     });
 
     test("AC63: 1000 follows 999", async () => {
-        await storedHold("BA-QC-KUA-31-03-04-999");
+        await storedHolds("BA-QC-KUA-31-03-04-999");
 
         expect(await next("BAH", "2031-03-04")).toBe("BA-QC-KUA-31-03-04-1000");
+    });
+
+    test("AC63: with 999 and 1000 stored, 1001 follows (the longer number is the higher one)", async () => {
+        await storedHolds("BA-QC-KUA-31-03-04-999", "BA-QC-KUA-31-03-04-1000");
+
+        expect(await next("BAH", "2031-03-04")).toBe("BA-QC-KUA-31-03-04-1001");
     });
 
     test("AC74: the number takes the business date that the caller passes, not the clock", async () => {
@@ -70,7 +78,7 @@ describe("the number generator", () => {
     });
 
     test("AC64: an older number of the month format stays and does not move the daily sequence", async () => {
-        await storedHold("BAH-203103-00001");
+        await storedHolds("BAH-203103-00001");
 
         expect(await next("BAH", "2031-03-04")).toBe("BA-QC-KUA-31-03-04-001");
         expect(await prisma.qCDecision.count({ where: { ba_number: "BAH-203103-00001" } })).toBe(1);
@@ -108,6 +116,8 @@ describe("a saved Hold", () => {
     });
 
     test("AB25: two quality Holds of independent lots at the same time get two consecutive numbers", async () => {
+        // Noon WIB, so both saves have one business date: a save after midnight would start at 001 again (AC62).
+        setSystemTime(new Date(`${jakartaDate()}T05:00:00.000Z`));
         const first = await seedSampledLot(observer);
         // A second Incoming of its own PO under the same sampling standard.
         const second = await seedPlanIncoming([pcsItem(countedLot("1000"))], { coverage_rule: "COUNT", hold_balance: true });
@@ -118,6 +128,7 @@ describe("a saved Hold", () => {
         const numbers = await Promise.all([first, second].map(async (lot) => (await decisionsOf(lot.lot_ids[0]!)).at(-1)!.ba_number!));
         const sequence = numbers.map((number) => Number(number.slice(number.lastIndexOf("-") + 1))).sort((a, b) => a - b);
         expect(new Set(numbers).size).toBe(2);
+        expect(new Set(numbers.map((number) => number.slice(0, number.lastIndexOf("-")))).size).toBe(1);
         expect(sequence[1]! - sequence[0]!).toBe(1);
     });
 });

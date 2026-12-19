@@ -99,6 +99,8 @@ describe("useBaHoldRender (FRM-QC-11 III Dokumentasi, final-decision BR52)", () 
     ["an unsafe link", () => vi.mocked(decisionPhotoLinks).mockRejectedValue(new ApiClientError(502, "Tautan foto tidak aman.")), "Tautan foto tidak aman."],
     ["a missing photo", () => vi.mocked(decisionPhotoLinks).mockResolvedValue(linksOf("photo-1")), "Foto BA tidak lengkap"],
     ["a photo named twice", () => vi.mocked(decisionPhotoLinks).mockResolvedValue(linksOf("photo-1", "photo-1", "photo-2")), "Foto BA tidak lengkap"],
+    // The decision has exactly the photos that the BA prints, so an extra link shows data that does not agree.
+    ["an extra link", () => vi.mocked(decisionPhotoLinks).mockResolvedValue(linksOf("photo-1", "photo-2", "photo-9")), "Foto BA tidak lengkap"],
   ])("stops the print on %s, so a BA never prints without its photos", async (_label, arrange, message) => {
     arrange();
     const { result } = mount();

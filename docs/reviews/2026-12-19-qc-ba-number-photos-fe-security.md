@@ -12,9 +12,9 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/lib/utils/print-report.ts
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4), the CODE fe r2 fix of F4, and the CODE fe r3 fixes
-(sections "CODE fe r1 fixes", "CODE fe r2 fixes", and "CODE fe r3 fixes"), no new finding. Scan
-`bun run check:security -- --base 3a20e5205 --head HEAD` on `49719bab1`: `security-quality: PASS (639 changed files, 2 security scope(s))`.
+Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4), the CODE fe r2 fix of F4, the CODE fe r3 fixes, and the
+CODE branch r1 fixes (sections "CODE fe r1 fixes" to "CODE branch r1 fixes"), no new finding. Scan
+`bun run check:security -- --base 3a20e5205 --head HEAD`: PENDING (after the fix commit).
 Status: PASS
 
 ## Entry points reviewed
@@ -162,5 +162,19 @@ Review record: `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r3.md` (APPR
 1. F11 (A08): tests only. The print gate test now reads the computed display of a print view, so a deleted rule that shows the
    waiting note or hides the BA fails the test. No product code changed.
 2. F12: plan Handoff only.
+
+Findings of this re-review: none. Status stays PASS.
+
+## CODE branch r1 fixes
+
+Review record: `docs/reviews/2026-12-19-qc-ba-number-photos-code-branch-r1.md`, slice 2 (REVISE, 2 medium and 3 low findings, all
+accepted). The security view:
+
+1. S2-01 (A08, A10): the BA print stops on an extra link too. The decision of the BA has exactly the printed photos, so the answer,
+   its link map, and the printed set must have one size.
+2. S2-02 (A08, A10): a link that parses as https but has no literal `https://` (`https:/host/…`) is refused by the service with the
+   predicate of the renderer (`isPrintableImage`). The print page counts its images against `data-photos`; fewer images stop the
+   print. No address reaches an attribute without `escapeHtml`, and the predicate allows only http(s).
+3. S2-03: focus only (FU05). S2-04: tests only. S2-05: the unsafe-link message names the next step.
 
 Findings of this re-review: none. Status stays PASS.

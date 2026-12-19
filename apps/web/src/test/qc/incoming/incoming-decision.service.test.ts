@@ -10,6 +10,8 @@ import * as incomingDecisionService from "@/features/qc/incoming/incoming-decisi
 import { KEY_1, wireIncoming } from "../qc.fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);
+// DS-W03: what happened and what to do. The user cannot fix a link, so the next step is the admin.
+const UNSAFE_LINK = { status: 502, message: "Tautan foto tidak aman. Hubungi admin untuk memeriksa tautan foto." };
 afterEach(() => {
     apiFetchMock.mockReset();
 });
@@ -67,7 +69,7 @@ describe("incomingDecisionService reads", () => {
 
         for (const url of ["javascript:alert(1)", "http://files.example.com/a"]) {
             apiFetchMock.mockResolvedValueOnce({ url, expires_at: "2026-12-16T03:00:00.000Z" });
-            await expect(incomingDecisionService.defectPhotoLink("inc-1", "photo-1", isCurrent)).rejects.toMatchObject({ status: 502 });
+            await expect(incomingDecisionService.defectPhotoLink("inc-1", "photo-1", isCurrent)).rejects.toMatchObject(UNSAFE_LINK);
         }
         vi.unstubAllGlobals();
     });
@@ -82,12 +84,28 @@ describe("incomingDecisionService reads", () => {
 
         expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc%2F1/decisions/qcd%2F1/defect-photos", { isCurrent }]]);
         expect(links.photos.map(({ slug, url }) => [slug, url])).toEqual([["photo-1", "https://files.example.com/a?sig=1"]]);
-        for (const url of ["javascript:alert(1)", "http://files.example.com/a"]) {
+        // "https:/files…" parses as https, but the print shows only an address that starts with "https://" (CODE branch r1 S2-02).
+        for (const url of ["javascript:alert(1)", "http://files.example.com/a", "https:/files.example.com/a.jpg"]) {
             apiFetchMock.mockResolvedValueOnce({ photos: [photo, { ...photo, slug: "photo-2", url }] });
-            await expect(incomingDecisionService.decisionPhotoLinks("inc-1", "qcd-1", isCurrent)).rejects.toMatchObject({ status: 502 });
+            await expect(incomingDecisionService.decisionPhotoLinks("inc-1", "qcd-1", isCurrent)).rejects.toMatchObject(UNSAFE_LINK);
         }
         apiFetchMock.mockResolvedValueOnce({ photos: [{ ...photo, slug: undefined }] });
         await expect(incomingDecisionService.decisionPhotoLinks("inc-1", "qcd-1", isCurrent)).rejects.toMatchObject({ status: 502 });
+        vi.unstubAllGlobals();
+    });
+
+    it.each([1, 3])("FQ07: decisionPhotoLinks with %i valid photos gives every link with one call", async (count) => {
+        vi.stubGlobal("window", { location: { protocol: "https:" } });
+        const isCurrent = () => true;
+        const photos = Array.from({ length: count }, (_value, index) => ({
+            slug: `photo-${index + 1}`, url: `https://files.example.com/${index + 1}.jpg?sig=1`, expires_at: "2026-12-16T03:00:00.000Z",
+        }));
+        apiFetchMock.mockResolvedValueOnce({ photos });
+
+        const links = await incomingDecisionService.decisionPhotoLinks("inc-1", "qcd-1", isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc-1/decisions/qcd-1/defect-photos", { isCurrent }]]);
+        expect(links.photos.map(({ slug, url, expires_at }) => [slug, url, expires_at.toISOString()])).toEqual(photos.map(({ slug, url, expires_at }) => [slug, url, expires_at]));
         vi.unstubAllGlobals();
     });
 

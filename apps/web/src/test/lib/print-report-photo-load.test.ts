@@ -101,6 +101,18 @@ describe("renderDocumentPrintHtml: the print waits for every photo (final-decisi
     expect([".header", ".signature-area", ".photo-pending-note"].map(display)).toEqual(["none", "none", "none"]);
   });
 
+  test.each([
+    ["one photo", [{ src: "https:/files.example.com/a.jpg", caption: "Foto a" }]],
+    ["one of two photos", [photo("a"), { src: "https:/files.example.com/b.jpg", caption: "Foto b" }]],
+  ])("%s with an address that the page cannot show stops the print (CODE branch r1 S2-02)", async (_label, photos) => {
+    // "https:/…" parses as https, but the page shows only an address that starts with "https://": no image, so nothing to wait for.
+    const { print, page } = await open(printed(photos), () => true);
+    await settle();
+    expect(print).not.toHaveBeenCalled();
+    expect(page.body.classList.contains("photo-missing")).toBe(true);
+    expect(printButton(page).disabled).toBe(true);
+  });
+
   test("a BA without photos (paste boxes) and a document without a photo part print as before", async () => {
     const paste = await open(printed([]), () => false);
     await vi.waitFor(() => expect(paste.print).toHaveBeenCalledTimes(1));
