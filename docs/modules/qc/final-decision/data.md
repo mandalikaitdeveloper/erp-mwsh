@@ -75,7 +75,7 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
 6. `20261217140100_qc_handover_receipt`: the two columns and the CHECKs I9 to I11. It fills `received_qty` of the posted documents.
    It fails when an old document has the same sender and receiver; the production dump of 2026-12-16 has none. Before a rollback of
    the API, receive or reverse every `SENT` document, because the old API does not know that status.
-7. Planned `<ts>_qc_lot_batch_changes`: the table with its key, slug, index on (`lot_id`, `changed_at`), CHECK, and trigger; the
+7. `20261219090000_qc_lot_batch_changes` (implemented): the table with its key, slug, index on (`lot_id`, `changed_at`), CHECK, and trigger; the
    unique index of I12; the trigger of I15; the CHECK of I17. Before the CHECK, it counts the lots whose batch breaks the pattern
    of I17 and fails when the count is not 0; the copy of production on 2026-12-19 has none. It adds no enum value: the audit event of a batch change is `INCOMING_UPDATED`. It changes no row. It fails when
    two lots of one item have the same batch; the copy of production on 2026-12-19 has no batch at all. It is forward-only: a

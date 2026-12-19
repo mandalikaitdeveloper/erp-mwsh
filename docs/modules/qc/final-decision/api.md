@@ -16,7 +16,7 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
 | `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, implemented: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
 | `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | implemented: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
-| `GET /qc/incoming/:slug` | as above | implemented, additive and optional: `lots[].batch_changes[]` with `slug`, `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot by `changed_at` and then `id`, shown oldest first, from one nested read of all lots (BR45, D09). Older rows stay in `qc_lot_batch_changes`. The `timeline` leaves out the audit events of batch changes | Incoming detail, Riwayat of the lot |
+| `GET /qc/incoming/:slug` | as above | implemented, additive and optional: `lots[].batch_changes[]` with `slug`, `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot by `changed_at` and then `id`, shown oldest first, from one history query for all lots (`LATERAL` with `LIMIT 20` per lot, BR45, D09, BE-SEC-01). Older rows stay in `qc_lot_batch_changes`. The `timeline` leaves out the audit events of batch changes | Incoming detail, Riwayat of the lot |
 
 ## Boxes of the Packing List
 

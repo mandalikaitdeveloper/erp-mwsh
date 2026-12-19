@@ -205,8 +205,8 @@ Simpan (off) @success | Tutup @muted
 |---|---|---|---|---|
 | Alert, Keputusan Akhir | warning `Alert` at the top: title "Batch supplier belum diisi", body with `lot_code` and "Ubah Terima Fisik" | – | `qc:incoming:release` + PO category `read` | AC53, AC54 |
 | Simpan | off while the lot of the view has no batch, also on Enter in the form. The "Lot 1 dari 3" select still moves to a lot with a batch, whose save is on. The API refuses a direct request with 422 `QC_SUPPLIER_BATCH_REQUIRED` | `POST /qc/incoming/:slug/final-decisions` | same | AC53, AC54 |
-| Tindak Lanjut Hold, "Tolak seluruh lot" | the same `Alert`; the choice is off while the lot has no batch. "Mulai Cek N" and "Release" stay | `POST /qc/incoming/:slug/decisions` (`REJECT_LOT`) | same | AC59 |
-| 422 `QC_SUPPLIER_BATCH_REQUIRED` from the server | a refusal after the replay check, not an unknown result: the dialog keeps the entries, shows the `Alert`, and reloads the lot. Other writes of the page stay possible (FS12) | both endpoints above | same | AC54 |
+| Tindak Lanjut Hold, "Tolak seluruh lot" | the same `Alert`; the choice is off while the lot has no batch. "Mulai Cek N" and "Release" stay | `POST /qc/incoming/:slug/decisions` (`REJECT_LOT`) | `qc:incoming:decide` + `qc:incoming:release` + PO category `read` (BR36); a missing key answers 403 | AC59 |
+| 422 `QC_SUPPLIER_BATCH_REQUIRED` from the server | a refusal after the replay check, not an unknown result: the dialog keeps the entries, shows the `Alert`, and reloads the lot. Other writes of the page stay possible (FS12) | both endpoints above | the key of each endpoint above | AC54 |
 
 ### Terima dialog (Penyerahan detail)
 
@@ -252,7 +252,8 @@ block. No company name, logo, or form number prints (AGENTS.md → Project). Ope
 |---|---|---|---|---|
 | Ubah Terima Fisik: open it and change a batch (`qc:incoming:receive` + PO category `read` and `receive`) | allow | deny | deny | deny |
 | See the batch and its rows in "Riwayat" (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
-| Keputusan Akhir, "Tolak seluruh lot" of a lot with a batch (`qc:incoming:release` + PO category `read`) | deny | deny | allow | deny |
+| Keputusan Akhir of a lot with a batch (`qc:incoming:release` + PO category `read`) | deny | deny | allow | deny |
+| "Tolak seluruh lot" of a lot with a batch (`qc:incoming:decide` + `qc:incoming:release` + PO category `read`; a missing key answers 403) | deny | deny | allow | deny |
 
 Roles are table-driven. The columns name the usual grants; an account with both keys can do both actions.
 
