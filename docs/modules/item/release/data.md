@@ -37,7 +37,7 @@ The item id is a new UUID. No item id equals an old FG or RM id (item master fre
 | `unit_conversion_id` | NULL | NULL |
 | `deleted_at` | `deleted_at` (ASSUMPTION A1) | `deleted_at` |
 | `updated_by` | the script actor `system:item-migration` | same |
-| `created_at`, `updated_at` | `created_at`, `updated_at` (S12e BR25, planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)); a paired RM merge keeps the FG values) | `created_at`, `updated_at` |
+| `created_at`, `updated_at` | `created_at`, `updated_at` (S12e BR25, planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)); a paired RM merge keeps the FG values) | `created_at`, `updated_at` (`created_at` when `updated_at` is NULL; `mandalika` has none) |
 
 An FG or RM column without a row above has no item twin: `slug`, `count_fg_stock_in_rm_planning`, `paired_fg_id`. Their
 values stay in the frozen tables. The release gate lists the effect of `count_fg_stock_in_rm_planning` as an intended

@@ -24,17 +24,18 @@ export const itemsStage: Stage = {
             const id = crypto.randomUUID();
             context.itemIdByRef.set(item.ref, id);
             const base = { id, sku: item.sku!, name: item.name, status: item.status!, deleted_at: item.deleted_at, updated_by: SCRIPT_ACTOR };
+            // S12e BR25: the item keeps the source timestamps; a paired RM has no item of its own, so its FG gives them.
             if (item.type === "FG") {
                 const fg = source.fgById.get(item.source_id)!;
                 return {
-                    ...base, type: "FG", category_id: categoryIdByName.get(nameKey(source.fgCategoryName.get(fg.category_id!)!))!, unit_id: overlay.units.get(`FG:${fg.id}`) ?? fg.unit_id!,
+                    ...base, created_at: fg.created_at, updated_at: fg.updated_at, type: "FG", category_id: categoryIdByName.get(nameKey(source.fgCategoryName.get(fg.category_id!)!))!, unit_id: overlay.units.get(`FG:${fg.id}`) ?? fg.unit_id!,
                     description: fg.description, size_id: fg.size_id!, gender: fg.gender, is_others: fg.is_others && !overlay.not_others.has(fg.id),
                     plan_purchase: hasLivePairedRm.has(fg.id),
                 };
             }
             const rm = source.rmById.get(item.source_id)!;
             return {
-                ...base, type: "RM", category_id: categoryIdByName.get(nameKey(source.rmCategoryName.get(rm.raw_mat_categories_id!)!))!, unit_id: rm.unit_id!,
+                ...base, created_at: rm.created_at, updated_at: rm.updated_at ?? rm.created_at, type: "RM", category_id: categoryIdByName.get(nameKey(source.rmCategoryName.get(rm.raw_mat_categories_id!)!))!, unit_id: rm.unit_id!,
                 min_stock: rm.min_stock, is_others: rm.is_others, plan_purchase: false,
             };
         });
@@ -68,10 +69,10 @@ const nameKey = (name: string): string => name.trim().toLowerCase();
 /** The legacy columns that the item rows need. FG and RM masters are a few hundred rows: one read each (D09). */
 async function loadItemSource(tx: StageContext["tx"]) {
     const fgs = await tx.finishGood.findMany({
-        select: { id: true, category_id: true, unit_id: true, size_id: true, gender: true, description: true, is_others: true },
+        select: { id: true, category_id: true, unit_id: true, size_id: true, gender: true, description: true, is_others: true, created_at: true, updated_at: true },
     });
     const rms = await tx.rawMaterial.findMany({
-        select: { id: true, raw_mat_categories_id: true, unit_id: true, min_stock: true, is_others: true, paired_fg_id: true, deleted_at: true },
+        select: { id: true, raw_mat_categories_id: true, unit_id: true, min_stock: true, is_others: true, paired_fg_id: true, deleted_at: true, created_at: true, updated_at: true },
     });
     const fgCategories = await tx.finishGoodCategory.findMany({ select: { id: true, name: true }, orderBy: { id: "asc" } });
     const rmCategories = await tx.rawMatCategories.findMany({ select: { id: true, name: true }, orderBy: { id: "asc" } });
