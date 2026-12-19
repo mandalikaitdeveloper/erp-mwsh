@@ -149,7 +149,9 @@ the other in this worktree. Another agent session also commits on this branch; e
 
 ## Execution Context
 
-- Execution mode: PENDING (start bundle)
+- Start bundle: approved by the user on 2026-12-19 ("Ya, setujui"), design delta and plan at `d0d9eaf8d`
+- Execution mode: 1 (Full execution; user 2026-12-19)
+- Deploy decision: the user accepts the residual risk of README SOP "Deploy of the change" ("Terima risikonya", 2026-12-19); no drain step
 - Transport: inline
 - Orchestrator: none
 - Doc author: claude:opus-5.5 (this session)
@@ -179,3 +181,4 @@ the other in this worktree. Another agent session also commits on this branch; e
 | T3 hand-off SA | none (hand-off) | – | next ARC (Kujangga), same session | – |
 | DESIGN+PLAN review r1–r5 | `.agents/prompt-review.md` | `c8ec1ca21`, `cb35b40c8`, `d2f3d8d41`, `a4f72cb97`, `3e1f8ca2a` | `docs/reviews/2026-12-19-qc-ba-number-photos-design-plan-r1.md` to `-r5.md`; 36 findings, all accepted or answered; fixes up to `a1b4b74e3` | cap 5 reached; R5-F1 and R5-F2 fixes unreviewed, shown to the user at the start bundle |
 | T4 self-review ARC | `feature-plan` | plan at `a1b4b74e3` | checklist: every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; Per position complete; QA scope copied; no shared path between tracks; every AC60–AC74 and AB23–AB26 mapped (AC map); the new endpoint has a consumer (BA print); plan-checks N7 | PASS |
+| T5 approval | `feature-plan` | start bundle answers 2026-12-19 | approval, mode 1, deploy decision recorded; PRD row `planned`, `Next: ARC` | – |
