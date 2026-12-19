@@ -320,4 +320,30 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
     expect(button("Tutup").disabled).toBe(false);
     expect(decideMock).toHaveBeenCalledTimes(1);
   });
+
+  // BR2-F2: Muat Ulang of the Alert runs the refresh cycle of the dialog, so it also ends a failed read of the refusal.
+  it("AC59 a 422 whose read fails, then a successful Muat Ulang with B-2412: Simpan sends REJECT_LOT without another read", async () => {
+    decideMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    reload.mockResolvedValueOnce(false);
+    const { update } = openDecision(withBatch("B-2411"));
+    pick("Tolak seluruh lot");
+    click(SAVE);
+    await waitFor(() => expect(alertText()).toContain("Rencana sampling terbaru gagal dimuat."));
+    expect(alertText()).toContain(BATCH_ALERT);
+    expect(button(SAVE).disabled).toBe(true);
+
+    const alert = within(screen.getAllByRole("alert").find((shown) => shown.textContent?.includes(BATCH_ALERT))!);
+    fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+    update(withBatch("B-2412"));
+    await waitFor(() => expect(button(SAVE).disabled).toBe(false));
+    expect(alertText()).not.toContain(BATCH_ALERT);
+    expect(alertText()).not.toContain("Rencana sampling terbaru gagal dimuat.");
+    expect(radio("Tolak seluruh lot").getAttribute("aria-checked")).toBe("true");
+
+    click(SAVE);
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(2));
+    expect(item(1)).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "REJECT_LOT" });
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
 });
