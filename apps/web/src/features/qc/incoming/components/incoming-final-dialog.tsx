@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { PackageCheck } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
@@ -94,6 +95,10 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const canSample = has(PERMISSIONS.qc.issueWrite);
   const goOn = useRef(false);
   const body = useRef<HTMLDivElement>(null);
+  const batchAlert = useRef<HTMLDivElement>(null);
+  // BR43: the lot needs its supplier batch. A server refusal holds for the lot version that it refused, until the reload shows the batch.
+  const [batchRefusedAt, setBatchRefusedAt] = useState<number | null>(null);
+  const batchMissing = lot.supplier_batch === null || batchRefusedAt === lot.version;
   const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
@@ -117,6 +122,13 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
       void recovery.reload();
       return;
     }
+    if (apiErrorCode(error) === "QC_SUPPLIER_BATCH_REQUIRED") {
+      // A sure refusal (N11): the entries stay, the page reloads the lot, and its other writes stay open.
+      setBatchRefusedAt(lot.version);
+      void recovery.onRefused();
+      setTimeout(() => batchAlert.current?.focus(), 0);
+      return;
+    }
     if (apiErrorCode(error) === "STALE_VERSION") form.setError("root", { type: "server", message: "Data Incoming berubah. Periksa lagi isian Anda." });
     else showQCApiError(error, form.setError, finalPathMapper(form.getValues(), canSample));
     if (error.status === 409) void recovery.onRefused();
@@ -128,7 +140,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     if (goOn.current) onSaved(version);
     else onClose();
   };
-  const save = (next: boolean) => form.handleSubmit(async (entered) => {
+  // Enter in a field submits the form too: a lot without a batch sends nothing and shows no field message.
+  const save = (next: boolean) => batchMissing ? (event?: { preventDefault: () => void }) => event?.preventDefault() : form.handleSubmit(async (entered) => {
     if (busy || uncertain || waiting) return;
     goOn.current = next;
     onSend({ row, values: entered });
@@ -165,10 +178,11 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
         onClose={guard.requestClose} methods={form} onSubmit={save(hasNext)} locked={busy || uncertain} loading={waiting}
         notice={<>
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
+          {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
         summary={!waiting && (overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`)}
-        actions={<LotSaveActions saveLabel="Simpan & Transfer" onSaveStay={hasNext ? () => void save(false)() : undefined} busy={busy} waiting={waiting}
+        actions={<LotSaveActions saveLabel="Simpan & Transfer" onSaveStay={hasNext ? () => void save(false)() : undefined} busy={busy} waiting={waiting || batchMissing}
           uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={draft.kept} />}
       >
         <div ref={body} className="flex flex-col gap-4">
@@ -200,5 +214,15 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
       <LotDiscardDialog {...guard.discard} />
       <LotDiscardDialog {...guard.leave} />
     </>
+  );
+}
+
+/** ui.md → Batch gate: the save waits for the supplier batch, which only "Ubah Terima Fisik" changes (DS-M01: a section status is an `Alert`). */
+function SupplierBatchAlert({ alertRef, lotCode }: { alertRef: Ref<HTMLDivElement>; lotCode: string }) {
+  return (
+    <Alert variant="warning" tabIndex={-1} ref={alertRef}>
+      <AlertTitle>Batch supplier belum diisi</AlertTitle>
+      <AlertDescription>Isi batch supplier {lotCode} lewat Ubah Terima Fisik sebelum keputusan akhir.</AlertDescription>
+    </Alert>
   );
 }

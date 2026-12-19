@@ -18,7 +18,8 @@ import { WithBaUpload } from "./ba-upload.render";
 export const DECIDE_GRANTS = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
 /** Kepala QC: releases a lot and decides a held one (final-decision BR36). */
 export const RELEASE_GRANTS = [...DECIDE_GRANTS, "qc:incoming:release"];
-const reload = vi.fn(async () => true);
+/** The reload of the page detail: `onRefused` and `reload` of the recovery. */
+export const reload = vi.fn(async () => true);
 
 type PageProps = { view: DecisionView; incoming: ResponseQCIncomingDTO; open: boolean; onOpenChange: (open: boolean) => void; onFinal: () => void };
 

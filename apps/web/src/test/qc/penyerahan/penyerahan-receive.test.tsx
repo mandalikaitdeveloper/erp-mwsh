@@ -56,6 +56,13 @@ it("AC46 the dialog starts with the sent quantity, and Terima sends it without a
   for (const key of ["qc.penyerahan", "qc.incoming", "inventory.rm.stock", "inventory.fg.stock"]) expect(keys).toContain(key);
 });
 
+it("AC58 the line shows the supplier batch of the final decision, B-2412, not the batch before the change", async () => {
+  await show({ items: [wireLine({ received_qty: null, lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "B-2412" } })] });
+  const row = screen.getByRole("row", { name: /LOT-0012/ });
+  expect(within(row).getByText("B-2412")).toBeTruthy();
+  expect(screen.queryByText("B-2411")).toBeNull();
+});
+
 it("AC47 a short line needs a reason and shows the difference", async () => {
   await show({ items: LINES });
   const { dialog, type, press } = open();

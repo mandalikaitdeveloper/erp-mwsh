@@ -3,7 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 
-const { decideFinalMock } = vi.hoisted(() => ({ decideFinalMock: vi.fn() }));
+const { decideFinalMock, storage } = vi.hoisted(() => ({ decideFinalMock: vi.fn(), storage: { on: false, drafts: new Map<string, object>() } }));
+// jsdom has no IndexedDB. The batch gate cases keep entries on the device (BR21), so a map stands in there; the others use the real module.
+vi.mock("@/lib/draft-store", async (original) => {
+  const real = await original<typeof import("@/lib/draft-store")>();
+  return {
+    ...real,
+    readDraft: async <T,>(key: string, parse: (value: unknown) => T | null) => storage.on ? { available: true, value: storage.drafts.has(key) ? parse(structuredClone(storage.drafts.get(key))) : null } : real.readDraft(key, parse),
+    writeDraft: async (key: string, value: object) => { if (!storage.on) return real.writeDraft(key, value); storage.drafts.set(key, structuredClone(value)); return true; },
+    removeDraft: async (key: string) => { if (!storage.on) return real.removeDraft(key); storage.drafts.delete(key); return true; },
+  };
+});
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decideFinal: decideFinalMock,
 }));
@@ -13,7 +23,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 
 import { incomingWith, planFields, wireDecision, wireDefect, wireLot } from "./decision.fixtures";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
-import { click, DECIDE_GRANTS, field, openFinal, type } from "./decision.render";
+import { click, DECIDE_GRANTS, field, openFinal, reload, type } from "./decision.render";
 
 const SAVE = "Simpan & Transfer";
 /** The example of the requirement: 1.000 received, 5 short at the count, 10 issue at the quality check. */
@@ -152,6 +162,69 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     openFinal(incomingWith([wireLot("lot-0012")]));
     expect(screen.getByText("Tidak ada lot yang menunggu keputusan akhir.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
+  });
+});
+
+describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
+  const BATCH_ALERT = "Batch supplier belum diisi";
+  beforeEach(() => { storage.on = true; });
+  afterEach(() => { storage.on = false; storage.drafts.clear(); });
+  const noBatch = (slug = "lot-0012") => finalLot(slug, { supplier_batch: null });
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  const alertText = () => screen.getAllByRole("alert").map((alert) => alert.textContent).join(" ");
+  const pickLot = (current: string, option: RegExp) => {
+    const select = screen.getByRole("combobox", { name: current });
+    fireEvent.click(select);
+    if (screen.queryAllByRole("option").length === 0) fireEvent.keyDown(select, { key: "Enter" });
+    fireEvent.click(screen.getByRole("option", { name: option }));
+  };
+
+  it("AC53 a lot without a batch names the lot and Ubah Terima Fisik; its save and Enter are off, and Tutup stays", async () => {
+    const { onOpenChange, update } = openFinal(incomingWith([noBatch()]));
+    expect(alertText()).toContain(BATCH_ALERT);
+    expect(alertText()).toContain("LOT-0012");
+    expect(alertText()).toContain("Ubah Terima Fisik");
+    expect(button(SAVE).disabled).toBe(true);
+    fill("Sampel QC", "8", "Uji segel");
+    fireEvent.submit(field("Jumlah", group("Sampel QC")).closest("form")!);
+    await waitFor(() => expect(button("Tutup").disabled).toBe(false));
+    expect(decideFinalMock).not.toHaveBeenCalled();
+
+    // AC53: after the warehouse enters "B-2412", the save passes.
+    update(incomingWith([finalLot("lot-0012", { supplier_batch: "B-2412" })]));
+    await waitFor(() => expect(button(SAVE).disabled).toBe(false));
+    expect(screen.queryByText(BATCH_ALERT)).toBeNull();
+    click(SAVE);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(sent()).toMatchObject({ lot_slug: "lot-0012", samples: [{ purpose: "SAMPLING", qty: 8 }] });
+  });
+
+  it("AC54 'Simpan & Lanjut' and 'Simpan' are off for the lot without a batch; the lot select moves to the lot with a batch, whose save is on", async () => {
+    openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
+    expect(button("Simpan & Lanjut").disabled).toBe(true);
+    expect(button("Simpan").disabled).toBe(true);
+    pickLot("Lot 1 dari 2", /^LOT-0013/);
+    await waitFor(() => expect(button("Simpan").disabled).toBe(false));
+    expect(screen.queryByText(BATCH_ALERT)).toBeNull();
+    click("Simpan");
+    await waitFor(() => expect(sent()).toMatchObject({ lot_slug: "lot-0013" }));
+  });
+
+  it("a server 422 QC_SUPPLIER_BATCH_REQUIRED keeps the entries, reloads, and names the lot and Ubah Terima Fisik; nothing is uncertain", async () => {
+    openFinal(one());
+    fill("Sampel QC", "8", "Uji segel");
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi: isi batch supplier LOT-0012 lewat Ubah Terima Fisik sebelum keputusan akhir.", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    click(SAVE);
+    await waitFor(() => expect(alertText()).toContain(BATCH_ALERT));
+    expect(alertText()).toContain("LOT-0012");
+    expect(alertText()).toContain("Ubah Terima Fisik");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(field("Jumlah", group("Sampel QC")).value).toBe("8");
+    expect(field("Jumlah", group("Sampel QC")).matches(":disabled")).toBe(false);
+    expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    expect(button(SAVE).disabled).toBe(true);
+    expect(button("Tutup").disabled).toBe(false);
+    expect(decideFinalMock).toHaveBeenCalledTimes(1);
   });
 });
 

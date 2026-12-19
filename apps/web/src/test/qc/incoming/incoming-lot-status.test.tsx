@@ -53,6 +53,20 @@ describe("the work of a lot (final-decision BR28, AC38)", () => {
     expect(start.mock.calls).toEqual([[lotOf({}).slug]]);
   });
 
+  it("AC53 the step Keputusan Akhir of a ready lot without a batch says so, and its button still opens the dialog (ui.md:60)", () => {
+    const { start, steps } = work({ decisions: [released], supplier_batch: null });
+    expect(steps[2]).toContain("Batch supplier belum diisi");
+    fireEvent.click(screen.getByRole("button", { name: "Keputusan Akhir" }));
+    expect(start.mock.calls).toEqual([[lotOf({}).slug]]);
+  });
+
+  it.each([
+    ["a ready lot with its batch", { decisions: [released], supplier_batch: "B-2412" }],
+    ["a lot without a batch that waits for its checks", { supplier_batch: null }],
+  ])("AC53 %s shows no batch notice", (_case, fields) => {
+    expect(work(fields).steps.join(" ")).not.toContain("Batch supplier belum diisi");
+  });
+
   it("a decided lot shows only its result", () => {
     const view = work({ quality_status: "RELEASE", hold_qty: 0, good_qty: 1000 });
     expect(view.steps).toEqual([]);
