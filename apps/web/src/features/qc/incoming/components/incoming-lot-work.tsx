@@ -1,4 +1,4 @@
-import { AlertTriangle, ClipboardCheck, PackageCheck, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ClipboardCheck, PackageCheck, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { lotSteps, type CheckStep } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ReactNode } from "react";
@@ -26,14 +26,17 @@ const checkBadge = (step: CheckStep, checks: readonly { reversed: boolean }[]): 
   return done > 0 ? { label: `Menunggu cek ke-${done + 1}`, tone: "info" } : { label: "Belum dicek", tone: "neutral" };
 };
 
-type StepProps = {
-  name: string; icon: LucideIcon; badge: Badge; open: boolean; action: LotAction | undefined; lot: Lot; held?: boolean; holdBa?: ReactNode;
-  /** What the step still waits for, below its name and status. */
-  note?: string | undefined;
+/** A ready lot without a supplier batch says so in place of its wait for the release (final-decision BR43, ui.md:47). */
+const finalBadge = (step: ReturnType<typeof lotSteps>["final"], lot: Lot): Badge => {
+  if (step === "DONE") return { label: "Selesai", tone: "success" };
+  if (step !== "READY") return { label: "Menunggu kedua cek", tone: "neutral" };
+  return { label: lot.supplier_batch === null ? "Batch supplier belum diisi" : "Menunggu keputusan rilis", tone: "warning" };
 };
 
+type StepProps = { name: string; icon: LucideIcon; badge: Badge; open: boolean; action: LotAction | undefined; lot: Lot; held?: boolean; holdBa?: ReactNode };
+
 /** One step of a lot: its button while the user may start it, otherwise its name; then its status. A held step has its BA and its follow-up (BR34). */
-function Step({ name, icon: Icon, badge, open, action, lot, held = false, holdBa, note }: StepProps) {
+function Step({ name, icon: Icon, badge, open, action, lot, held = false, holdBa }: StepProps) {
   if (held) {
     return (
       <li className="flex flex-col gap-1 rounded-md border border-warning/40 px-3 py-2">
@@ -58,7 +61,6 @@ function Step({ name, icon: Icon, badge, open, action, lot, held = false, holdBa
         <span className="flex min-h-8 items-center text-xs font-semibold"><Icon className="mr-1.5 size-3.5 text-muted-foreground" aria-hidden /> {name}</span>
       )}
       <QCStatusBadge {...badge} />
-      {note && <p className="flex w-full items-center gap-1 text-xs text-warning"><AlertTriangle className="size-3.5 shrink-0" aria-hidden /> {note}</p>}
     </li>
   );
 }
@@ -80,9 +82,7 @@ export function IncomingLotWork({ lot, uom, actions, countBa, qualityBa }: {
         <Step name="Cek Kuantitas" icon={ClipboardCheck} badge={checkBadge(steps.count, lot.counts)} open={steps.count !== "DONE"} action={actions.count} lot={lot} held={steps.count === "HOLD"} holdBa={countBa} />
         <Step name="Cek Kualitas" icon={ShieldCheck} badge={checkBadge(steps.quality, lot.decisions)} open={steps.quality !== "DONE"} action={actions.quality} lot={lot} held={steps.quality === "HOLD"} holdBa={qualityBa} />
         {/* The dialog still opens and names the way to the batch (final-decision BR43, ui.md → Batch gate). */}
-        <Step name="Keputusan Akhir" icon={PackageCheck} open={steps.final === "READY"} action={actions.final} lot={lot}
-          note={steps.final === "READY" && lot.supplier_batch === null ? "Batch supplier belum diisi" : undefined}
-          badge={steps.final === "DONE" ? { label: "Selesai", tone: "success" } : steps.final === "READY" ? { label: "Menunggu keputusan rilis", tone: "warning" } : { label: "Menunggu kedua cek", tone: "neutral" }} />
+        <Step name="Keputusan Akhir" icon={PackageCheck} badge={finalBadge(steps.final, lot)} open={steps.final === "READY"} action={actions.final} lot={lot} />
       </ul>
       {/* The rest of a partly decided older lot keeps its result. An open HOLD is on its own step. */}
       {lot.hold_qty > 0 && lot.quality_status !== "HOLD" && <div><IncomingLotStatus lot={lot} uom={uom} /></div>}

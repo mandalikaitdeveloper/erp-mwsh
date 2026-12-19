@@ -97,6 +97,13 @@ describe("Ubah Terima Fisik: the receipt as text (AC51)", () => {
     expect(absent.queryByText(/Gudang/)).toBeNull();
   });
 
+  it("AC51 an item that did not come shows only its name and Tidak datang, without its quantity (ui.md:117)", () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+
+    const absent = dialog().getByRole("group", { name: "Item BOTOL KACA" });
+    expect(absent.textContent).toBe("BOTOL KACATidak datang");
+  });
+
   it("AC51 only Batch supplier is a field: no upload area and no Item ini tidak datang", () => {
     const view = openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
 

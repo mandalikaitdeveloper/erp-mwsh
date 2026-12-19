@@ -106,11 +106,11 @@ Every Elements row and permission matrix line of the change 2026-12-19 against t
 |---|---|---|
 | `ui.md:58` "Ubah Terima Fisik" button | `incoming-detail.tsx` `canEditBatch`, outline `Button` | match |
 | `ui.md:59` "Lot / Batch" cell | `incoming-lot-quantities.tsx:72-73` | match |
-| `ui.md:60` step box "Keputusan Akhir" | `incoming-lot-work.tsx` `note` | match; see note 1 |
+| `ui.md:60` step box "Keputusan Akhir" | `incoming-lot-work.tsx` `finalBadge` | match; note 1 closed |
 | `ui.md:61` "Riwayat" row | `incoming-count-history.tsx` (`slug` key, `from ?? "-"`) | match |
 | `ui.md:115` Hint | `QCDialogHeader` description | match |
 | `ui.md:116` Packing List, Surat Jalan | `StoredDocuments` and the Surat Jalan text, no upload area | match |
-| `ui.md:117` Item | item group, "Tidak datang" | match; see note 2 |
+| `ui.md:117` Item | item group, "Tidak datang" | match; note 2 closed |
 | `ui.md:118` Lot | `boxesText`, `LotPlace` | match |
 | `ui.md:119` Batch supplier, open lot | `InputForm`, `changedLines`, schema messages, field mapping of refusals | match |
 | `ui.md:120` Batch supplier, closed lot | text with "-" and `ClosedLotStatus` | match |
@@ -126,10 +126,14 @@ Every Elements row and permission matrix line of the change 2026-12-19 against t
 
 Notes for the CODE review (not security findings):
 
-1. `ui.md:47` says the step box shows "Batch supplier belum diisi" "in place of" "Menunggu keputusan rilis". The component keeps
-   the badge "Menunggu keputusan rilis" and adds the note below it. The Elements row `ui.md:60` is met; the prose differs.
-2. `ui.md:117` says an item that did not come shows "only its name and 'Tidak datang'". The component also shows "Jumlah dikirim
-   supplier" (or "Jumlah surat jalan") with the quantity on the item line. No warehouse shows, as the AC51 case asserts.
+1. FE-N1, closed. `ui.md:47` says the step box shows "Batch supplier belum diisi" "in place of" "Menunggu keputusan rilis". The
+   component kept the badge and added a note below it. Fix: the warning badge of a ready lot without a batch says "Batch supplier
+   belum diisi" (`finalBadge`); the button stays (BR43). Test: `incoming-lot-status.test.tsx`, case "AC53 ... in place of Menunggu
+   keputusan rilis, and keeps its button (ui.md:47)", red before the fix, green after it.
+2. FE-N2, closed. `ui.md:117` says an item that did not come shows "only its name and 'Tidak datang'". The component also showed
+   "Jumlah dikirim supplier" (or "Jumlah surat jalan") with the quantity. Fix: that item shows only its name and "Tidak datang".
+   Test: `incoming-batch-dialog.test.tsx`, case "AC51 an item that did not come shows only its name and Tidak datang, without its
+   quantity (ui.md:117)", red before the fix, green after it.
 3. `incoming-detail.tsx` is 435 lines (F003 advisory warn; 417 lines before T15).
 
 ## Coverage (owasp.md)
@@ -165,3 +169,11 @@ Notes for the CODE review (not security findings):
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: 0 error, 3 warn (F005, F003 ×2); 516 files, 5101 tests passed,
   exit 0.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: no hit, exit 0.
+
+## Checks run after the FE-N1 and FE-N2 fixes
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: 0 error, 3 warn (F005, F003 ×2); 516 files, 5101 tests passed,
+  exit 0.
+- `vitest.ui.config.ts src/test/qc`: 44 files, 961 tests passed, exit 0.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: no hit, exit 0.
+- `bun run check:parity`: 0 error, 0 warn, exit 0.

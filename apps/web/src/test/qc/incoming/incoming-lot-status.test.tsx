@@ -60,6 +60,13 @@ describe("the work of a lot (final-decision BR28, AC38)", () => {
     expect(start.mock.calls).toEqual([[lotOf({}).slug]]);
   });
 
+  it("AC53 the step Keputusan Akhir of a ready lot without a batch says Batch supplier belum diisi in place of Menunggu keputusan rilis, and keeps its button (ui.md:47)", () => {
+    const { steps, buttons } = work({ decisions: [released], supplier_batch: null });
+    expect(steps[2]).not.toContain("Menunggu keputusan rilis");
+    expect(steps[2]).toContain("Batch supplier belum diisi");
+    expect(buttons).toEqual(["Keputusan Akhir"]);
+  });
+
   it.each([
     ["a ready lot with its batch", { decisions: [released], supplier_batch: "B-2412" }],
     ["a lot without a batch that waits for its checks", { supplier_batch: null }],

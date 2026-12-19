@@ -155,10 +155,17 @@ export function IncomingBatchDialog({ incoming, recovery, reload, canPreview, on
             <fieldset disabled={busy || uncertain} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
               {(incoming.items ?? []).map((item) => (
                 <div key={item.slug} role="group" aria-label={`Item ${item.rm.name}`} className="flex flex-col gap-3 rounded-md border border-border p-3">
-                  <p className="text-sm text-foreground">
-                    <strong>{item.rm.name}</strong>: {incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} <span className="tabular-nums">{qty(item.sj_qty, item.rm.uom)}</span>
-                  </p>
-                  {item.lots.length === 0 && <p className="text-sm text-muted-foreground">Tidak datang</p>}
+                  {/* An item that did not come shows only its name and "Tidak datang" (ui.md:117). */}
+                  {item.lots.length === 0 ? (
+                    <>
+                      <p className="text-sm text-foreground"><strong>{item.rm.name}</strong></p>
+                      <p className="text-sm text-muted-foreground">Tidak datang</p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-foreground">
+                      <strong>{item.rm.name}</strong>: {incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} <span className="tabular-nums">{qty(item.sj_qty, item.rm.uom)}</span>
+                    </p>
+                  )}
                   {item.lots.map((lot) => {
                     const index = lines.findIndex((line) => line.slug === lot.slug);
                     return (
