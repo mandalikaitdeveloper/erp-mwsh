@@ -16,7 +16,7 @@ Status: implemented; change 2026-12-19 (supplier batch): planned (docs/plans/202
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
 | `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, planned: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
 | `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | planned: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
-| `GET /qc/incoming/:slug` | as above | planned, additive and optional: `lots[].batch_changes[]` with `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot, shown oldest first, from one nested read of all lots (BR45, D09). Older rows stay in `qc_lot_batch_changes` | Incoming detail, Riwayat of the lot |
+| `GET /qc/incoming/:slug` | as above | planned, additive and optional: `lots[].batch_changes[]` with `slug`, `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot by `changed_at` and then `id`, shown oldest first, from one nested read of all lots (BR45, D09). Older rows stay in `qc_lot_batch_changes`. The `timeline` leaves out the audit events of batch changes | Incoming detail, Riwayat of the lot |
 
 ## Boxes of the Packing List
 
@@ -93,13 +93,14 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 - The change raises neither the lot `version` nor the Incoming `version`. An open count or decision of the lot stays valid; the
   batch gate under the lot lock reads the stored batch (I16).
 - A lot that is not open answers 400 `QC_STATE_INVALID` (AB17, I15).
-- A line with the stored value changes nothing and adds no history row. A request where no line changes answers 422 at `lots`:
-  "Tidak ada batch yang berubah".
-- Two lots of one item with the same batch after the change answer 422 at `lots[i].supplier_batch`: "Item PO dan batch supplier
-  tidak boleh duplikat" (AC57). Closed lots count too. Lots without a batch do not count (I12). Two lots that swap their batches
+- A line with the stored value changes nothing and adds no history row. A request where no line changes answers 422
+  `QC_SUPPLIER_BATCH_UNCHANGED` at `lots`: "Tidak ada batch yang berubah".
+- Two lots of one item with the same batch after the change answer 422 `QC_SUPPLIER_BATCH_DUPLICATE` at
+  `lots[i].supplier_batch`: "Item PO dan batch supplier tidak boleh duplikat" (AC57). Closed lots count too. Lots without a batch do not count (I12). Two lots that swap their batches
   are valid.
 - The answer is the Incoming detail with `replayed`, status 200, as the other writes. One audit event per accepted request holds
-  the key and the first answer. The same key replays, also when it arrives while the first request holds the lock; the same key
+  the key and the first answer. The key scope is the operation and the account; the hash covers the path slug and the lines with
+  their expected values. The same key replays, also when it arrives while the first request holds the lock; the same key
   with another body answers 409 `IDEMPOTENCY_CONFLICT` (S11).
 
 ## New error codes
@@ -109,6 +110,8 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
 | `QC_RECEIVER_INVALID` | 409 | the sender, or the person who released a lot, receives the goods (AB13) |
 | `QC_SUPPLIER_BATCH_REQUIRED` | 422 | planned: a final decision or a `REJECT_LOT` of a lot without a supplier batch. The message names the lot and "Ubah Terima Fisik" (BR43, AB20) |
+| `QC_SUPPLIER_BATCH_DUPLICATE` | 422 | planned: two lots of one item with the same batch after a batch change; field `lots[i].supplier_batch` (AC57) |
+| `QC_SUPPLIER_BATCH_UNCHANGED` | 422 | planned: a batch change where no line changes; field `lots` |
 | `QC_STATE_INVALID` | 400 | a receipt or a reversal of a document that no longer waits; a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39, and `QC_HOLD_BA_REQUIRED` with S2 BR53.

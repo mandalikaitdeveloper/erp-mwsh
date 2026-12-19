@@ -7,7 +7,7 @@ Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): pl
 
 ```mermaid
 flowchart LR
-  detail["/qc/incoming/$slug (entry: QC staff; warehouse for Terima Fisik and Ubah Terima Fisik)"] -->|"Terima Fisik"| receive{{"Terima Fisik"}}
+  detail["/qc/incoming/$slug (entry: QC staff, warehouse for Terima Fisik and Ubah Terima Fisik)"] -->|"Terima Fisik"| receive{{"Terima Fisik"}}
   receive -->|"Terima ke Gudang QC"| detail
   detail -->|"Ubah Terima Fisik"| edit{{"Ubah Terima Fisik"}}
   edit -->|"Simpan"| detail
@@ -58,7 +58,7 @@ Change 2026-12-19 (BR41–BR47), planned:
 | "Ubah Terima Fisik" (receipt panel) | outline button; shown when `isLotBatchOpen` is true for a lot of `GET /qc/incoming/:slug` → `items[].lots[]` | opens the dialog | `qc:incoming:receive` + PO category `read` and `receive`; hidden without them | AC51, AC56 |
 | "Lot / Batch" cell | `lots[].lot_code`, `lots[].supplier_batch`, or "Batch belum diisi" for an open lot without a batch | – | `qc:incoming:read` + PO category `read` | AC51 |
 | Step box "Keputusan Akhir" | "Batch supplier belum diisi" while `supplier_batch` is null and the step is ready | the button of the step opens the dialog | `qc:incoming:release` + PO category `read` for the button | AC53 |
-| "Riwayat" row of a batch change | `lots[].batch_changes[]`: `from` ("-" when null), `to`, `changed_by`, `changed_at` | – | `qc:incoming:read` + PO category `read` | AC55 |
+| "Riwayat" row of a batch change | `lots[].batch_changes[]`: `slug` (row key), `from` ("-" when null), `to`, `changed_by`, `changed_at` | – | `qc:incoming:read` + PO category `read` | AC55 |
 
 ### Terima Fisik dialog
 
@@ -106,7 +106,7 @@ HARDBOX 120ML NO1 PARFUM: Jumlah dikirim supplier 5.470 Pcs @card
 Masuk ke Gudang QC
 LOT-202612-00019: 54 box @ 100 · 1 box @ 70 = 5.470 Pcs
 Batch supplier [B-2412]
-LOT-202612-00020: 10 box @ 100 = 1.000 Pcs · Selesai
+LOT-202612-00020: 10 box @ 100 = 1.000 Pcs · RELEASE
 Batch supplier: B-2411 @muted
 Simpan @success | Batal @muted
 ```
@@ -118,8 +118,8 @@ Simpan @success | Batal @muted
 | Item | the RM name, "Jumlah dikirim supplier", "Masuk ke Gudang QC"; text only, no "Item ini tidak datang" | – | same | AC51 |
 | Lot | `lot_code`, `packing_lines` as "54 box @ 100", `received_qty`; text only | – | same | AC51 |
 | Batch supplier, open lot | input with the stored `supplier_batch`, at most 100 characters. A lot without a batch may stay empty. A lot with a batch cannot be emptied: "Batch supplier wajib diisi" (BR42). A refusal shows at the field: "Batch supplier maksimal 100 karakter", "Teks tidak boleh berisi karakter NUL", "Item PO dan batch supplier tidak boleh duplikat" | – | same | AC52, AC57 |
-| Batch supplier, closed lot | text, "-" when empty, beside the status badge of the lot as the page shows it, for example "Selesai" or "Penerimaan dikoreksi" | – | same | AC56 |
-| Simpan | sends only the changed lots; off while nothing changed. A changed batch of another account answers 409: an `Alert` "Batch sudah diubah. Muat ulang untuk melihat batch terbaru." | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC52, AC55, AC57 |
+| Batch supplier, closed lot | text, "-" when empty, beside the status badge of the lot as the page shows it (`IncomingLotStatus`: "RELEASE", "ISSUE", "Selesai diperiksa"; or "Penerimaan dikoreksi") | – | same | AC56 |
+| Simpan | sends only the changed lots; off while nothing changed. A changed batch of another account answers 409: an `Alert` "Batch sudah diubah. Muat ulang untuk melihat batch terbaru." `STALE_VERSION`, `QC_STATE_INVALID`, `QC_SUPPLIER_BATCH_DUPLICATE`, and `QC_SUPPLIER_BATCH_UNCHANGED` are sure refusals; another lost answer follows the uncertain-save rule | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC52, AC55, AC57 |
 | Batal | closes the dialog. With a changed field it asks "Buang perubahan?" first, with "Buang" and "Batal" (DS-M03, DS-W01). An unknown save result follows the uncertain-save rule of lot-inspection | – | – | – |
 
 ### Cek Kuantitas dialog
@@ -192,19 +192,20 @@ Simpan & Transfer @success | Tutup @muted
 
 ### Batch gate (change 2026-12-19, planned)
 
-Keputusan Akhir and "Tolak seluruh lot" of a lot without a batch (BR43). The dialog opens; its save stays off.
+Keputusan Akhir and "Tolak seluruh lot" of a lot without a batch (BR43). The dialog opens; its save stays off. The close button
+stays "Tutup", because the entries stay on the device (BR21).
 
 ```wireframe
 Keputusan Akhir @primary
 Batch supplier belum diisi: isi batch supplier LOT-202612-00019 lewat Ubah Terima Fisik sebelum keputusan akhir. @card
 Good 995 | Issue Kuantitas 2 | Issue Kualitas 3 @card
-Simpan & Transfer (off) @success | Batal @muted
+Simpan & Transfer (off) @success | Tutup @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Alert, Keputusan Akhir | warning `Alert` at the top: title "Batch supplier belum diisi", body with `lot_code` and "Ubah Terima Fisik" | – | `qc:incoming:release` + PO category `read` | AC53, AC54 |
-| Simpan & Transfer | off while the lot has no batch. The API refuses a direct request with 422 `QC_SUPPLIER_BATCH_REQUIRED` | `POST /qc/incoming/:slug/final-decisions` | same | AC53, AC54 |
+| Simpan & Transfer; with several ready lots "Simpan & Lanjut" and "Simpan" | off while the lot of the view has no batch, also on Enter in the form. The "Lot 1 dari 3" select still moves to a lot with a batch, whose save is on. The API refuses a direct request with 422 `QC_SUPPLIER_BATCH_REQUIRED` | `POST /qc/incoming/:slug/final-decisions` | same | AC53, AC54 |
 | Tindak Lanjut Hold, "Tolak seluruh lot" | the same `Alert`; the choice is off while the lot has no batch. "Mulai Cek N" and "Release" stay | `POST /qc/incoming/:slug/decisions` (`REJECT_LOT`) | same | AC59 |
 | 422 `QC_SUPPLIER_BATCH_REQUIRED` from the server | a refusal after the replay check, not an unknown result: the dialog keeps the entries, shows the `Alert`, and reloads the lot. Other writes of the page stay possible (FS12) | both endpoints above | same | AC54 |
 

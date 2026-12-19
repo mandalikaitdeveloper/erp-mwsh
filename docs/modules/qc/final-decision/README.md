@@ -96,13 +96,15 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
 - Exists: the final decision checks only the count and the quality Release
   (`apps/api/src/modules/application/qc/incoming/incoming.final-decision.service.ts:95-97`).
 - Data: in a copy of the production data on 2026-12-19, 25 of 25 lots have no supplier batch. The RM master has no batch flag.
-- Practice: SAP, Oracle EBS, Dynamics 365, and Odoo require an internal lot at the receipt. The supplier batch is an optional
+- Practice: SAP, Oracle EBS, and Dynamics 365 require an internal lot at the receipt. The supplier batch is an optional
   attribute of that lot, and it can change after the receipt. Sources:
   https://learning.sap.com/courses/implementing-sap-s-4hana-cloud-public-edition-sourcing-and-procurement/carrying-out-the-procurement-of-batch-material_f3660d22-020c-4ee1-bf46-3dc83c74d361;
   SAP KBA 3336822 (https://userapps.support.sap.com/sap/support/knowledge/en/3336822, vendor batch in the batch master, MSC2N);
   https://docs.oracle.com/cd/E26401_01/doc.122/e48820/T291651T427993.htm ("Optionally, enter the supplier lot number");
-  https://learn.microsoft.com/en-us/previous-versions/dynamicsax-2012/appuser-itpro/reset-vendor-batch-details;
-  Odoo 19 lots (https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/inventory/product_management/product_tracking/lots.html).
+  https://learn.microsoft.com/en-us/previous-versions/dynamicsax-2012/appuser-itpro/reset-vendor-batch-details.
+- Practice: Odoo 19 keeps a lot record per lot number, and the record has an optional "Internal Reference" as an alternative
+  number for the warehouse
+  (https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/inventory/product_management/product_tracking/lots.html).
 - Practice: no source shows a release that waits for the supplier batch. That gate is a rule of this ERP (research 2026-12-19).
 - Practice: one inspection lot holds units "of a single type, grade, class, size, and composition, manufactured under essentially
   the same conditions, and at essentially the same time" (ASTM E2234, https://store.astm.org/e2234-08.html, the wording of
@@ -279,7 +281,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC53 | BR43 | Given the lot released by both checks and without a batch, when Kepala QC opens "Keputusan Akhir", then a warning `Alert` names the lot code and "Ubah Terima Fisik", and "Simpan & Transfer" is off. A direct request of the same final decision answers 422 `QC_SUPPLIER_BATCH_REQUIRED`, and no stock moves. After the warehouse enters "B-2412", the save passes | Keputusan Akhir | FE UI test, API test |
 | AC54 | BR43 | Given two lots of one Incoming, "B-2411" and one without a batch, both released by both checks, when Kepala QC saves the final decision of the first, then it passes. The second is still refused | Keputusan Akhir | API test |
 | AC55 | BR45 | Given the batch "B-2411", when the warehouse changes it to "B-2412", then no reason is asked, and the lot history shows "B-2411 → B-2412" with the account and the time | Incoming | API test, FE UI test |
-| AC56 | BR44 | Given two lots of one Incoming, one with a saved final decision and "B-2411", and one open, when the warehouse opens "Ubah Terima Fisik", then the decided lot shows "B-2411" as text beside "Selesai", and a direct change of it answers 400. Nothing changes. A lot rejected whole acts the same. When no lot is open, the page has no "Ubah Terima Fisik" | Incoming | API test, FE UI test |
+| AC56 | BR44 | Given two lots of one Incoming, one with a saved final decision and "B-2411", and one open, when the warehouse opens "Ubah Terima Fisik", then the decided lot shows "B-2411" as text beside its status badge "RELEASE", and a direct change of it answers 400. Nothing changes. A lot rejected whole acts the same. When no lot is open, the page has no "Ubah Terima Fisik" | Incoming | API test, FE UI test |
 | AC57 | BR47 | Given BOX PARFUM in two lots, "B-2411" and no batch, when the warehouse sets the second lot to "B-2411", then it is refused with "Item PO dan batch supplier tidak boleh duplikat". Given two lots "B-2411" and "B-2412", when the warehouse swaps them in one save, then both are saved with two history rows | Incoming | API test |
 | AC58 | BR44 | Given the batch changed from "B-2411" to "B-2412" before the final decision, when Kepala QC saves it, then the `Penyerahan` of the lot shows "B-2412" | Keputusan Akhir, Penyerahan | API test |
 | AC59 | BR43 | Given a lot counted and held by the quality check, without a batch, when Kepala QC opens "Tindak Lanjut Hold", then "Tolak seluruh lot" is off and the warning `Alert` names the lot code and "Ubah Terima Fisik". A direct `REJECT_LOT` request answers 422 `QC_SUPPLIER_BATCH_REQUIRED`, and no stock moves. With the batch "B-2412" it is saved | Tindak Lanjut Hold | FE UI test, API test |
@@ -310,7 +312,7 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | AB18 | Lost update | Two changes of one lot, or two lots of one item set to the same batch, at the same time | One is saved; the other gets 409 `STALE_VERSION` or 422 at its line | D12–D14, BR47 | API test | planned |
 | AB19 | Cross-scope | An account without the PO category `read` or `receive` key changes a batch | 403 | S05, BR46 | API test | planned |
 | AB20 | Gate bypass | A direct final decision or "Tolak seluruh lot" of a lot without a batch | 422; no stock moves | BR43 | API test | planned |
-| AB21 | Double submit | The same batch request twice at the same time, with one key | One change and one history row; the second answer is the replay of the first, not a 409 | S11, BR45 | API test | planned |
+| AB21 | Double submit | The same batch request twice at the same time, with one key. The same key and body sent to another Incoming, or by another account | One change and one history row; the second answer is the replay of the first, not a 409. Another path or account does not get the replay: 409 `IDEMPOTENCY_CONFLICT`, or its own result for another account | S11, BR45 | API test | planned |
 | AB22 | Bad text | A batch with a NUL character, or a body over 2 MiB | 422 at the field; 413 before the parse | S06, H02 | API test | planned |
 
 ## SOP decisions
@@ -328,9 +330,11 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | Batch change (2026-12-19) | Its own endpoint on the lots of one Incoming. The receive endpoint stays a one-time receipt | S10, A08 |
 | Lost update of a batch | Compare the batch that the dialog showed, not a `version`. Neither the lot nor the Incoming `version` changes, so an open count or decision of the lot stays valid | D12 |
 | Lock of a batch change | Incoming, then the lots of the items by id: a part of the module order. No PO lock: no stock or coverage changes. The key is looked up again under the Incoming lock | D14, S11 |
-| Same batch twice | Unique index on the item and the batch (NULL values are distinct), plus the service check for the field message. Two writes (clear, then set) let two lots swap batches | D13 |
+| Same batch twice | Unique index on the item and the batch (NULL values are distinct), plus the service check for the field message. Two writes (clear, then set) let two lots swap batches. A violation of that index at the raw write maps to `QC_SUPPLIER_BATCH_DUPLICATE`, never to a replay | D13, E02 |
 | Batch history | Its own table, never deleted, with a forward-only migration. The detail reads the 20 newest rows per lot in one nested read, as the other rows of "Riwayat" read their tables | D11, D09 |
-| Audit and key of a batch change | One `INCOMING_UPDATED` event per accepted request, payload `kind: "SUPPLIER_BATCH"`, holds the key and the first answer. No new enum value, so an older build still parses it. A request that changes nothing is refused | S11, H06 |
+| Audit and key of a batch change | One `INCOMING_UPDATED` event per accepted request, `source_type` `QC_SUPPLIER_BATCH`, payload `kind: "SUPPLIER_BATCH"`, holds the key and the first answer. Scope per operation and account; the hash covers the path slug and the lines with their expected values. No new enum value, so an older build still parses it. The Incoming timeline leaves these events out: the lot history shows the change, and the stored answers do not grow | S11, H06, S22 |
+| Sure refusals of a batch change | `STALE_VERSION`, `QC_STATE_INVALID`, `QC_SUPPLIER_BATCH_DUPLICATE`, and `QC_SUPPLIER_BATCH_UNCHANGED` come only after the replay check; the web treats them as refusals, not as an unknown result | FS12, E01 |
+| Closed lot guard | Trigger `qc_lots_closed_batch_guard` refuses a batch change of a lot with `hold_qty` = 0; the service checks first for the message | D13 |
 | Activity log of a batch change | The handler writes it after a first save, not after a replay | S02, A04 |
 | Read scope of the batch | The batch and its history show to every holder of `qc:incoming:read` and the PO category `read`, as the rest of the detail | S05 |
 | Batch field | One shared field schema for the receive and the batch request: trimmed, 1 to 100 characters, no NUL | H02, S06 |

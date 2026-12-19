@@ -77,23 +77,30 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
 `PATCH /qc/incoming/:slug/supplier-batches`, planned (docs/plans/2026-12-19-qc-supplier-batch.md):
 
 1. The route has `incomingBodyLimit`, `validate("json")` with the strict body, and `requirePerm` `qc:incoming:receive`. The
-   service returns a stored answer of the same key before any lock (S11), and checks the PO category `receive` key for it.
+   service returns a stored answer of the same key before any lock (S11), and checks the PO category `receive` key for it. The
+   key scope is the operation `QC_INCOMING_SUPPLIER_BATCH` and the account; the hash covers the path slug and the validated lines
+   with their expected values, as the final decision does (`incoming.final-decision.service.ts:75-79`).
 2. One transaction locks the Incoming (`lockIncoming`). Under that lock it looks up the key again (`findQcReplay`, as
    `lockDecidableLot` at `internal/incoming-lock.shared.ts:77`): a concurrent identical request that committed first makes a
    replay, not a 409. Then it checks the PO category `read` and `receive` keys and that the Incoming is received.
-3. It locks every lot of the items in the request, sorted by id (`lockIncomingLots`). This order is a part of "PO, Incoming, lot"
-   above, so it cannot deadlock with a count or a decision (D14). No stock and no PO coverage change, so the PO is not locked.
+3. It finds the requested lots by slug inside the Incoming (404 for another lot), then the ids of every lot of their items, in two
+   reads. It locks all of them by id with `lockLots` (`internal/qc.shared.ts:307`); `lockIncomingLots` does not fit, because it
+   needs a lot version per line. This order is a part of "PO, Incoming, lot" above, so it cannot deadlock with a count or a
+   decision (D14). No stock and no PO coverage change, so the PO is not locked.
 4. Per line: the lot belongs to the Incoming (404), the lot is open (`hold_qty` > 0, else 400 `QC_STATE_INVALID`, I15), and the
-   stored batch equals `expected_supplier_batch` (409 `STALE_VERSION`). A line with the stored value is skipped. No changed line
-   answers 422.
-5. The batches after the change of all locked lots of each item are compared. A repeat answers 422 at its line (I12).
+   stored batch equals `expected_supplier_batch` (409 `STALE_VERSION`). Only the requested lots get these checks. A line with the
+   stored value is skipped. No changed line answers 422 `QC_SUPPLIER_BATCH_UNCHANGED`.
+5. The batches after the change of all locked lots of each item are compared, closed lots too. A repeat answers 422
+   `QC_SUPPLIER_BATCH_DUPLICATE` at its line (I12).
 6. Two writes set the batches, so a swap of two batches cannot hit the unique index: one `updateMany` sets the changed lots to
    `null`, then one tagged-template `UPDATE … FROM unnest(…)` sets the new values. One `createMany` adds a
-   `qc_lot_batch_changes` row per changed lot. One audit event `INCOMING_UPDATED` with the payload `kind: "SUPPLIER_BATCH"` and
-   the changed lots holds the key; `storeResult` stores the first answer on it. No `version` changes. The writes are a fixed
+   `qc_lot_batch_changes` row per changed lot. One audit event `INCOMING_UPDATED` with `source_type` `QC_SUPPLIER_BATCH`, the
+   payload `kind: "SUPPLIER_BATCH"`, and the changed lots holds the key; `storeResult` stores the first answer on it. The Incoming
+   timeline leaves these events out, so the stored answers do not grow with each change (S22). No `version` changes. The writes are a fixed
    number of queries for up to 200 lines (D09).
-7. A unique violation of `qc_lots_item_supplier_batch_key` answers the 422 of step 5; it is not a replay. Only the key index of
-   the audit event makes a replay (`isConcurrentUniqueViolation`).
+7. The raw write of step 6 maps a unique violation of `qc_lots_item_supplier_batch_key` to `QC_SUPPLIER_BATCH_DUPLICATE`. It
+   checks both driver shapes: P2002, and P2010 with SQLSTATE 23505 (`apps/api/src/lib/prisma-errors.ts:51`). An application
+   error is never a replay (`isConcurrentUniqueViolation`), so after this mapping only the key of the audit event makes a replay.
 8. The handler writes one activity log entry after a first save, not after a replay (`incoming.controller.ts:44`, S02).
 
 A corrected final decision gives the undecided quantity back, so the lot opens again (BR44).
