@@ -13,6 +13,7 @@ import {
     RequestQCIncomingCountCorrectionSchema,
     RequestQCIncomingCountSchema,
     RequestQCIncomingSchema,
+    RequestQCIncomingSupplierBatchSchema,
     validateQCIncomingRequest,
 } from "./incoming.schema.js";
 import {
@@ -24,6 +25,7 @@ import {
     listDestinationWarehousesHandler,
     listHandler,
     receiveHandler,
+    supplierBatchHandler,
     updateHandler,
 } from "./incoming.controller.js";
 import incomingDecisionRoute from "./incoming.decision.route.js";
@@ -91,6 +93,17 @@ incomingRoute.post(
     validate("param", ParamQCIncomingSchema),
     multipartFilesBodyLimit(),
     receiveHandler,
+);
+
+// Ubah Terima Fisik (final-decision BR41-BR47): the keys of Terima Fisik; the service checks the PO category read and receive keys
+// (BR46). The strict body refuses every other receive field (AB16); the body is bounded before it is parsed (S06, AB22).
+incomingRoute.patch(
+    "/:slug/supplier-batches",
+    requirePerm(PERMISSIONS.qc.incomingReceive),
+    validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCIncomingSupplierBatchSchema),
+    supplierBatchHandler,
 );
 
 incomingRoute.post(
