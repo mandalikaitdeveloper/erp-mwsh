@@ -189,15 +189,17 @@ Position: FE holder session (orchestrator), 2026-12-19. Skill: frontend-security
 
 Checks on 3040ec717: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exit 0 (0 error, 3 warn: F005, F003 ×2; 5115 logic tests); `vitest.ui.config.ts src/test/qc` 44 files, 987 tests passed; `verify-greps.ts --include-ui` no hit.
 
-## Re-review of the CODE branch fix deltas (966bbac73..2f0b25664)
+## Re-review of the CODE branch fix deltas (966bbac73..464a6c578)
 
-Position: FE holder session (orchestrator), 2026-12-19. Skill: frontend-security-review, applied to the deltas of the CODE branch reviews r1 and r2.
+Position: FE holder session (orchestrator), 2026-12-19. Skill: frontend-security-review, applied to the deltas of the CODE branch reviews r1 to r4 and the QA browser check.
 
-- Deltas: the branch r1 fixes `07564f1f2` (the batch Alert gets "Muat Ulang"), `7261cd71c` (the batch dialog reads again after `QC_STATE_INVALID` and shows a failed read), `1fb2acfaa` (the Penyerahan batch cell wraps), `cbaa438cf` (an errored batch field validates again on change), the branch r2 fixes `0c657b4ed` (the Keputusan Akhir Alert shows a failed read) and `c4073f6fb` (the hold Alert "Muat Ulang" runs the plan refresh cycle), and the branch r3 fix `2f0b25664` (the failed read stays through a lot change).
+- Deltas: the branch r1 fixes `07564f1f2` (the batch Alert gets "Muat Ulang"), `7261cd71c` (the batch dialog reads again after `QC_STATE_INVALID` and shows a failed read), `1fb2acfaa` (the Penyerahan batch cell wraps), `cbaa438cf` (an errored batch field validates again on change), the branch r2 fixes `0c657b4ed` (the Keputusan Akhir Alert shows a failed read) and `c4073f6fb` (the hold Alert "Muat Ulang" runs the plan refresh cycle), the branch r3 fix `2f0b25664` (the failed read stays through a lot change), the QA browser fix `5ef5dc312` (the Label of an outcome option that is off dims), and the branch r4 fix `464a6c578` (a 422 refusal stays per lot through a lot change).
 - A01: no gate changed. "Muat Ulang" runs the same `GET /qc/incoming/:slug` as the page, under the same keys; no new endpoint or write.
 - A05: the batch stays React text; `whitespace-pre-wrap` changes only the layout. The new failure lines are constant text.
-- A08, A10: a failed read never counts as an answer. The Alert keeps the gate closed and shows the failure until a read succeeds, also through a lot change (`2f0b25664`, CODE branch review r3 F1), and the hold dialog keeps "Simpan" off until a read succeeds. The entries stay (L472). The request body, the key per open, and the kept payload of an unknown attempt are unchanged (FS10, FS12).
+- A08, A10: a failed read never counts as an answer. The Alert keeps the gate closed and shows the failure until a read succeeds, also through a lot change (`2f0b25664`, `464a6c578`; CODE branch reviews r3 F1 and r4 F1). A lot refused with `QC_SUPPLIER_BATCH_REQUIRED` keeps "Simpan" off until a read succeeds, also when the detail still shows its old batch. The hold dialog keeps "Simpan" off until a read succeeds. The entries stay (L472). The request body, the key per open, and the kept payload of an unknown attempt are unchanged (FS10, FS12).
 - No new storage, URL parameter, redirect, raw HTML, or env read.
 - Findings of this re-review: none.
 
 Checks on 2073efdaa (plan branch after the r2 merges): `bun scripts/check-parity.ts --strict` 0 errors, 0 warnings; web typecheck exit 0; `vitest.ui.config.ts src/test/qc` 44 files, 1001 tests passed. The worker ran the web gate on c4073f6fb: exit 0 (5127 logic tests).
+
+Checks on 464a6c578 (branch -fe after the r4 fix): `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exit 0; `vitest.ui.config.ts src/test/qc` 44 files, 1003 tests passed; `verify-greps.ts --include-ui` no hit. Logs `/tmp/qc-supplier-batch/fe/br4-*.txt`.
