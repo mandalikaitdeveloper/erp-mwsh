@@ -184,12 +184,13 @@ Branch: on 2026-12-19 the user chose one PR. `feature/qc-receiving-final-decisio
 to `d033fa95d`, the tip of `feature/qc-receiving-final-decision-rh`. Continue on the PR 995 branch. Do not commit to `-rh`.
 
 State: be track closed (CODE be r5 APPROVED, T12 hand-off BE). fe track closed on `737161535` (CODE fe r4 APPROVED without
-findings, T16 hand-off FE); ARC T17 is next. fe history: security PASS; the 8 findings of CODE fe r1 are fixed in
+findings, T16 hand-off FE). ARC closed: T17 in `e4983e7fc`, T18 hand-off ARC (records). The whole-branch CODE review
+(Next item 4) is next. fe history: security PASS; the 8 findings of CODE fe r1 are fixed in
 `95604af64` (ledger row `CODE fe r1 fixes`). CODE fe r2 (Orca worker) answered REVISE with 4 findings, all fixed in `d5db80300`
 (ledger row `CODE fe r2 fixes`). CODE fe r3 on `c647c34b4` answered APPROVED with 2 low findings (F11, F12), both fixed in
 `1a92a04f3` (ledger row `CODE fe r3 fixes`); CODE fe r4 on the delta `c647c34b4..737161535` answered APPROVED. The review
 worktree `review-qc-ba-photos-fe` is removed. The Postman item of the photo links endpoint is committed
-(`postman:validate` passed); the rest of T17 is not.
+(`postman:validate` passed).
 
 Next, in order:
 
@@ -200,7 +201,7 @@ Next, in order:
 2. Done (`737161535`). CODE fe r2 (REVISE), r3 (APPROVED, 2 low, fixed), and r4 (APPROVED, no findings); ledger row T16
    `hand-off FE`. The prompt of a later CODE round: the fe r4 record (→ Prompt). In an Orca session, start the reviewer as an Orca
    worker in a separate detached review worktree (L274), not with a plain `codex exec`.
-3. T17 (ARC): in `docs/modules/qc/final-decision/*.md` and `docs/modules/qc/lot-inspection/api.md`, replace each
+3. Done (`e4983e7fc`). T17 (ARC): in `docs/modules/qc/final-decision/*.md` and `docs/modules/qc/lot-inspection/api.md`, replace each
    `planned (docs/plans/2026-12-19-qc-ba-number-photos.md)`, `(planned, docs/plans/...)`, `planned ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md))`,
    and the two `ui.md` permission rows `..., planned |` with `implemented`. Set the PRD row (`docs/prd/README.md`, the
    "QC final decision (S4)" row) from `contract-locked` / `BE, FE` to `qa` / `QA`. Write the deploy decision in the README SOP row
@@ -247,3 +248,5 @@ Stage explicit paths only. Deferred: CODE be r1 F7 (README SOP follow-up row).
 | CODE fe r3 fixes | `frontend-code-review` (codex `gpt-6.3-astra` high, Orca worker `ctx_b9254f3143b0`); fixes: `frontend-testing`, `print-report` | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r3.md` (reviewed `c647c34b4`) | APPROVED with F11 F12 low; F4 F7 F9 F10 of r2 confirmed fixed. Both accepted and fixed in `1a92a04f3`: F11 the print gate test reads the computed display of a print view; F12 the Handoff State and Next item 2 name CODE fe r4 on the delta since `c647c34b4`. A test changed after the approved commit, so r4 follows | Break-runs, one CSS rule removed at a time: the pending note rule fails 1 test, the hide rule fails 2, the missing note rule fails 1. `check` exit 0 (0 error, 3 warn in untouched files); `test:logic src/test/lib src/test/qc/incoming` 637 pass; verify-greps no hit; `check:security` PASS (637 changed files, 2 security scope(s)). Lessons L586, L587 (review) |
 | CODE fe r4 | `frontend-code-review` (codex `gpt-6.3-astra` high, Orca worker `ctx_76daccc70c16`) | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r4.md` (reviewed `737161535`, delta `c647c34b4..737161535`) | APPROVED, no findings; F11 F12 of r3 confirmed fixed | `git status --short` empty in both worktrees before and after; evidence of the r3 fixes row reused (no code change after `737161535`) |
 | T16 / hand-off FE | none (hand-off) | – | fe track closed on `737161535`: security PASS, CODE fe r4 APPROVED. Review worktree removed. Next: ARC (Kujangga) T17 | – |
+| T17 | `module-documentation` | Next item 3; the code at `c3bdecc96` (routes, `nextBaNumber`, `assertDecisionPhotoRules`, `decisionPhotoLinks`, `decision-defect-lines.tsx`, `print-report.ts`) | `e4983e7fc`: every planned item of this change in `docs/modules/qc/final-decision/` (README BR48–BR53 and AB23–AB26, api, data, ui) and `lot-inspection/api.md` is implemented; ui.md Prints row "BA (quality Hold)" describes the print gate of CODE fe r1 F4 and r2 F4 (waiting note, then the print or the missing note without the print button); PRD row `qa` / `QA`. The SOP row "Deploy of the change" already held the decision ("Terima risikonya", no drain step; `server.ts:50` checked), so it is unchanged. `docs/modules/README.md` stays `implemented` (not in the T17 files) | `rg` of the T17 Verification: no hit (and no `planned` left in the five files); `bun run --cwd apps/api postman:validate`: JSON valid; `check:workflow` 0 error |
+| T18 / hand-off ARC (records) | none (hand-off) | – | records closed on `e4983e7fc`. Next: the whole-branch CODE review (Next item 4), then QA (Kujangga) T19–T22 | – |
