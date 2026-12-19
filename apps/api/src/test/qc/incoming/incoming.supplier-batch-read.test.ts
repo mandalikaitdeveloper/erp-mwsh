@@ -171,13 +171,15 @@ describe("one snapshot (BR45, D03, BE1-11)", () => {
     test("a batch change that commits while the detail reads shows wholly or not at all: the batch and its history agree", async () => {
         const seeded = await seedOpen(1);
         await changeBatch(seeded, null, "B-2411");
+        const [lotId] = seeded.lot_ids;
+        if (lotId === undefined) throw new Error("one snapshot: seedOpen gave no lot");
         // A second connection writes what a change writes, the batch and its history row, and holds the history table. The
         // detail reads the lot first, then waits at the history read until the change commits.
         const change = await holdLock(async (tx) => {
             await tx.$executeRaw`LOCK TABLE qc_lot_batch_changes IN ACCESS EXCLUSIVE MODE`;
-            await tx.qCLot.update({ where: { id: seeded.lot_ids[0]! }, data: { supplier_batch: "B-2412" } });
+            await tx.qCLot.update({ where: { id: lotId }, data: { supplier_batch: "B-2412" } });
             await tx.qCLotBatchChange.create({
-                data: { slug: `qcbc-read-snapshot-${crypto.randomUUID()}`, lot_id: seeded.lot_ids[0]!, old_value: "B-2411", new_value: "B-2412", changed_by: "gudang@test.local", changed_by_id: "gudang" },
+                data: { slug: `qcbc-read-snapshot-${crypto.randomUUID()}`, lot_id: lotId, old_value: "B-2411", new_value: "B-2412", changed_by: "gudang@test.local", changed_by_id: "gudang" },
             });
         });
         const reading = lotsOf(seeded);
@@ -185,9 +187,10 @@ describe("one snapshot (BR45, D03, BE1-11)", () => {
         await change.release();
 
         const [lot] = await reading;
+        if (lot === undefined) throw new Error("one snapshot: the detail shows no lot");
 
         type Shown = [string | null | undefined, Array<Array<string | null>> | undefined];
-        const shown: Shown = [lot!.supplier_batch, lot!.batch_changes?.map((row) => [row.from, row.to])];
+        const shown: Shown = [lot.supplier_batch, lot.batch_changes?.map((row) => [row.from, row.to])];
         const before: Shown = ["B-2411", [[null, "B-2411"]]];
         const after: Shown = ["B-2412", [[null, "B-2411"], ["B-2411", "B-2412"]]];
         expect([before, after]).toContainEqual(shown);

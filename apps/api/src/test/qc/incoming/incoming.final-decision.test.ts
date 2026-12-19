@@ -479,7 +479,9 @@ test("the route: 401, 403 without each key (BR36: qc:incoming:decide alone does 
 test("the route, AC53, E01: a lot without a batch answers a 422 ValidationError QC_SUPPLIER_BATCH_REQUIRED that names the lot and Ubah Terima Fisik", async () => {
     const { local } = await routeTokens();
     const lot = await seedReleased({ batch: null });
-    const { lot_code } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } });
+    const [lotId] = lot.lot_ids;
+    if (lotId === undefined) throw new Error("AC53 route: seedReleased gave no lot");
+    const { lot_code } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lotId } });
     const { samples: _samples, ...request } = await finalRequestOf(lot);
     const before = await everything(lot);
 

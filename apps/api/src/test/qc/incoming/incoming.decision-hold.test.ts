@@ -363,7 +363,8 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
     /** The AC59 body of REJECT_LOT on a fresh detail read: no totals and no defects, as the shared schema asks (BE1-13). */
     const rejectLotRequestOf = async (lot: Lot) => {
         const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
-        const row = view.items![0]!.lots[0]!;
+        const row = view.items?.[0]?.lots[0];
+        if (row === undefined) throw new Error("rejectLotRequestOf: the detail shows no lot");
         return decisionBody(view, [{ lot_slug: row.slug, expected_lot_version: row.version, result: "REJECT_LOT" }]);
     };
 

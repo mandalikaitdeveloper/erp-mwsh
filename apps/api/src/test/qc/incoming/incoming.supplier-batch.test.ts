@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
+import { isPrismaUniqueViolationOn } from "../../../lib/prisma-errors.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { RequestQCIncomingSupplierBatchSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { changeSupplierBatches, type SupplierBatchInput } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
@@ -413,6 +414,77 @@ describe("unique violations of the audit key at the write (N6)", () => {
 
             await expect(running).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         });
+    });
+});
+
+describe("unique violations that are not a replay race (N6, I12)", () => {
+    /**
+     * Runs `run` while a probe trigger of the test database exists, and drops it in `finally` (fixture pattern of
+     * `sampling-standard.reset.test.ts`). The probe changes no constraint of the schema (L214).
+     */
+    const withProbe = async (create: readonly string[], drop: readonly string[], run: () => Promise<void>): Promise<void> => {
+        try {
+            for (const statement of create) await observer.query(statement);
+            await run();
+        } finally {
+            for (const statement of drop) await observer.query(statement);
+        }
+    };
+
+    test("a history slug that already exists: the P2002 of the slug propagates, and nothing changes", async () => {
+        const other = await seedOpen([[null]]);
+        await change(other, bodyOf(other, [{ lot: 0, expected: null, to: "B-2411" }]));
+        const seeded = await seedOpen([[null]]);
+
+        // Each new history row takes the slug of the history row of `other`.
+        await withProbe([
+            `CREATE FUNCTION "qcsb_probe_slug"() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+               SELECT slug INTO NEW.slug FROM "qc_lot_batch_changes" WHERE lot_id <> NEW.lot_id LIMIT 1;
+               RETURN NEW;
+             END;
+             $$`,
+            `CREATE TRIGGER "qcsb_probe_slug" BEFORE INSERT ON "qc_lot_batch_changes" FOR EACH ROW EXECUTE FUNCTION "qcsb_probe_slug"()`,
+        ], [
+            `DROP TRIGGER IF EXISTS "qcsb_probe_slug" ON "qc_lot_batch_changes"`,
+            `DROP FUNCTION IF EXISTS "qcsb_probe_slug"()`,
+        ], async () => {
+            await expectNothingChanged(seeded, async () => {
+                const refused = await change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }])).then(
+                    () => null,
+                    (err: unknown) => err,
+                );
+                expect(refused).toMatchObject({ code: "P2002" });
+                expect(isPrismaUniqueViolationOn(refused, "qc_lot_batch_changes_slug_key")).toBe(true);
+            });
+        });
+        expect(await historyOf(other)).toEqual([[0, null, "B-2411", SYSTEM_ACTOR.email]]);
+    });
+
+    test("I12 at the batch update: 400 QC_SUPPLIER_BATCH_DUPLICATE at the line, and nothing changes", async () => {
+        const seeded = await seedOpen([["B-2411", null]]);
+
+        // The set of "B-2412" writes the batch of the sibling lot instead, after the duplicate check of the service.
+        await withProbe([
+            `CREATE FUNCTION "qcsb_probe_batch"() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+               NEW.supplier_batch := 'B-2411';
+               RETURN NEW;
+             END;
+             $$`,
+            `CREATE TRIGGER "qcsb_probe_batch" BEFORE UPDATE OF supplier_batch ON "qc_lots"
+             FOR EACH ROW WHEN (NEW.supplier_batch = 'B-2412') EXECUTE FUNCTION "qcsb_probe_batch"()`,
+        ], [
+            `DROP TRIGGER IF EXISTS "qcsb_probe_batch" ON "qc_lots"`,
+            `DROP FUNCTION IF EXISTS "qcsb_probe_batch"()`,
+        ], async () => {
+            await expectNothingChanged(seeded, async () => {
+                await expect(change(seeded, bodyOf(seeded, [{ lot: 1, expected: null, to: "B-2412" }]))).rejects.toMatchObject({
+                    statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }],
+                });
+            });
+        });
+        expect(await batchesOf(seeded)).toEqual(["B-2411", null]);
     });
 });
 
