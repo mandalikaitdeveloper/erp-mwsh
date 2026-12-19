@@ -108,7 +108,9 @@ async function changeBatches(
     const bySlug = new Map(lots.map((lot) => [lot.slug, lot]));
     const changed: ChangedLine[] = [];
     for (const [index, line] of data.lots.entries()) {
-        const lot = bySlug.get(line.lot_slug)!;
+        const lot = bySlug.get(line.lot_slug);
+        // lockItemLots already answers 404 for a missing lot; this check keeps the type honest without an assertion (G07).
+        if (lot === undefined) throw qcNotFound("Lot tidak ditemukan pada Incoming ini");
         // I15, BR44: the batch is fixed from the final decision or "Tolak seluruh lot" on.
         if (!isLotBatchOpen({ hold_qty: toQty(lot.hold_qty) })) throw stateInvalid(`Lot ${lot.lot_code} sudah diputuskan. Batch supplier tidak dapat diubah.`);
         if (lot.supplier_batch !== line.expected_supplier_batch) throw staleVersion();

@@ -614,8 +614,9 @@ export const ResponseQCIncomingListSchema = z.object({
 });
 export type ResponseQCIncomingListDTO = z.infer<typeof ResponseQCIncomingListSchema>;
 
+// Hono decodes the path, so an encoded NUL reaches the schema; refuse it here instead of a 500 at the read (BR1-S1-01).
 export const ParamQCIncomingSchema = z.object({
-  slug: StockSlugSchema,
+  slug: refuseNulCharacter(StockSlugSchema),
 });
 export type ParamQCIncomingDTO = z.infer<typeof ParamQCIncomingSchema>;
 

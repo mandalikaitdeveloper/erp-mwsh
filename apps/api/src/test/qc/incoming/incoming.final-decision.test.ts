@@ -295,7 +295,11 @@ describe("supplier batch gate (final-decision BR43, BR44, AB20)", () => {
 
         expect(await refusalOf(finish(both, await finalRequestOf(both, {}, 1)))).toMatchObject(REQUIRED);
         const lots = await prisma.qCLot.findMany({ where: { id: { in: both.lot_ids } } });
-        const lotOf = (index: number) => lots.find((row) => row.id === both.lot_ids[index])!;
+        const lotOf = (index: number) => {
+            const lot = lots.find((row) => row.id === both.lot_ids[index]);
+            if (lot === undefined) throw new Error(`lotOf: no lot ${both.lot_ids[index]} (index ${index}) of the Incoming ${both.slug}`);
+            return lot;
+        };
         expect([0, 1].map((index) => [lotOf(index).supplier_batch, Number(lotOf(index).hold_qty), lotOf(index).quality_status])).toEqual([
             ["B-2411", 0, "RELEASE"],
             [null, 998, null],

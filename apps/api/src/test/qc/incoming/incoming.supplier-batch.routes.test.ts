@@ -196,6 +196,18 @@ describe("PATCH /qc/incoming/:slug/supplier-batches: the request (BR41, BR42, AC
         });
         expect(await stateOf(seeded)).toEqual(UNCHANGED);
     });
+
+    test("AB22, BR1-S1-01: an encoded NUL in the path slug answers 422 at the slug before any lookup; nothing changes", async () => {
+        const seeded = await seedOpen();
+
+        const res = await send(await token(RECEIVER_KEYS), "PATCH", `${BASE}/${seeded.slug}%00/supplier-batches`, bodyOf(seeded));
+
+        expect(res.status).toBe(422);
+        expect(await res.json()).toMatchObject({
+            code: "VALIDATION_ERROR", details: [{ path: ["slug"], message: "Teks tidak boleh berisi karakter NUL" }],
+        });
+        expect(await stateOf(seeded)).toEqual(UNCHANGED);
+    });
 });
 
 describe("PATCH /qc/incoming/:slug/supplier-batches: the activity log (S02)", () => {

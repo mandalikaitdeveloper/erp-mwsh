@@ -22,8 +22,12 @@ const BASE_TIME = Date.parse("2026-12-01T01:00:00.000Z");
 
 const detailOf = (seeded: Pick<SeededPlanIncoming, "slug">) => incomingService.detail(seeded.slug, SYSTEM_ACTOR);
 const lotsOf = async (seeded: Pick<SeededPlanIncoming, "slug" | "lot_slugs">) => {
-    const lots = (await detailOf(seeded)).items!.flatMap((item) => item.lots);
-    return seeded.lot_slugs.map((slug) => lots.find((lot) => lot.slug === slug)!);
+    const lots = (await detailOf(seeded)).items?.flatMap((item) => item.lots) ?? [];
+    return seeded.lot_slugs.map((slug) => {
+        const lot = lots.find((candidate) => candidate.slug === slug);
+        if (lot === undefined) throw new Error(`lotsOf: the detail of ${seeded.slug} shows no lot ${slug}`);
+        return lot;
+    });
 };
 const changeBatch = (seeded: Pick<SeededPlanIncoming, "slug" | "lot_slugs">, from: string | null, to: string, actor = SYSTEM_ACTOR) =>
     changeSupplierBatches(seeded.slug, { idempotency_key: crypto.randomUUID(), lots: [{ lot_slug: seeded.lot_slugs[0]!, expected_supplier_batch: from, supplier_batch: to }] }, actor);
