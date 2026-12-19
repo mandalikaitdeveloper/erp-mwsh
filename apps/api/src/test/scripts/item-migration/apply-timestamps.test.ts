@@ -63,4 +63,18 @@ describe("S12e BR25: source timestamps", () => {
         expect(iso(recipe.created_at)).toBe("2026-08-01T00:00:00.000Z");
         expect(iso(recipe.updated_at)).toBe("2026-08-02T00:00:00.000Z");
     });
+
+    test("AC42 (S12e QA C22): a recipe line keeps the timestamps of its source line", async () => {
+        const rm = await seedRm("BTL-60");
+        const fg = await seedFg("GOR-60");
+        await createFgRecipe(fg.id, [{ rm_id: rm.id, quantity: 3 }]);
+        await prisma.$executeRaw`UPDATE fg_recipe_items SET created_at = ${CREATED}, updated_at = ${UPDATED} WHERE fg_id = ${fg.id}`;
+
+        await runApply(prisma, { mapping: null });
+
+        const fgItem = await itemBySku("GOR-60");
+        const line = await prisma.productionRecipeLine.findFirstOrThrow({ where: { recipe_item_id: fgItem!.id } });
+        expect(iso(line.created_at)).toBe(CREATED.toISOString());
+        expect(iso(line.updated_at)).toBe(UPDATED.toISOString());
+    });
 });

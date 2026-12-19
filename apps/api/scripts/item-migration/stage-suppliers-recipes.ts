@@ -38,13 +38,14 @@ export const suppliersRecipesStage: Stage = {
         // BR8: a line whose component maps to the recipe's own item is dropped; a recipe with no line left is not created.
         // The unit stays NULL: the unit of the component item (F1 default).
         const recipes = await tx.fGRecipe.findMany({ select: { fg_id: true, description: true, created_at: true, updated_at: true } });
-        const lines = await tx.fGRecipeItem.findMany({ select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true }, orderBy: { id: "asc" } });
+        const lines = await tx.fGRecipeItem.findMany({ select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true, created_at: true, updated_at: true }, orderBy: { id: "asc" } });
         const keptLines: Prisma.ProductionRecipeLineCreateManyInput[] = [];
         for (const line of lines) {
             const recipeItem = identity.itemOfFg(line.fg_id);
             const component = identity.itemOfRm(line.rm_id);
             if (component.ref === recipeItem.ref) continue;
-            keptLines.push({ recipe_item_id: itemId(recipeItem.ref), component_item_id: itemId(component.ref), quantity: line.quantity, use_size_calc: line.use_size_calc });
+            // S12e BR25: a line keeps the timestamps of its source line (QA class C22).
+            keptLines.push({ recipe_item_id: itemId(recipeItem.ref), component_item_id: itemId(component.ref), quantity: line.quantity, use_size_calc: line.use_size_calc, created_at: line.created_at, updated_at: line.updated_at });
         }
         const recipesWithLines = new Set(keptLines.map((line) => line.recipe_item_id));
         const recipeRows: Prisma.ProductionRecipeCreateManyInput[] = recipes
