@@ -234,22 +234,36 @@ function matches(rule: IntendedRule, gap: Gap, context: IntendedContext): boolea
     return true;
 }
 
-/** Removes each GAP that the first matching row covers. `applied` counts the GAPs per row, rows with no match included. */
+/** A removed GAP that obeys two or more rows (S12e BR27): the report names every row for it. */
+export type MultiRuleGap = { gap: Gap; rules: string[] };
+
+/**
+ * Removes each GAP that a row covers. S12e BR27: `applied` counts, per row, every GAP that obeys the row (rows with no match
+ * included), so a GAP that obeys two rows counts in both; `multiRule` lists those GAPs with the ids of all their rows. A GAP
+ * leaves the remaining list once.
+ */
 export function applyIntended(
     gaps: readonly Gap[], intended: readonly IntendedDifference[], context: IntendedContext = {},
-): { gaps: Gap[]; applied: AppliedDifference[] } {
+): { gaps: Gap[]; applied: AppliedDifference[]; multiRule: MultiRuleGap[] } {
     const counts = new Map<IntendedDifference, number>(intended.map((row) => [row, 0]));
     const removed = new Map<IntendedDifference, RemovedValue[]>();
     const remaining: Gap[] = [];
+    const multiRule: MultiRuleGap[] = [];
     for (const gap of gaps) {
-        const row = intended.find((candidate) => matches(candidate.rule, gap, context));
-        if (row) {
+        const rows = intended.filter((candidate) => matches(candidate.rule, gap, context));
+        if (rows.length === 0) {
+            remaining.push(gap);
+            continue;
+        }
+        for (const row of rows) {
             counts.set(row, (counts.get(row) ?? 0) + 1);
             if (row.rule.list_values === true) removed.set(row, [...(removed.get(row) ?? []), { sku: gap.sku, key: gap.key, field: gap.field, a: gap.a, b: gap.b }]);
-        } else remaining.push(gap);
+        }
+        if (rows.length > 1) multiRule.push({ gap, rules: rows.map((row) => row.id) });
     }
     return {
         gaps: remaining,
         applied: intended.map((row) => ({ id: row.id, area: row.area, count: counts.get(row) ?? 0, ...(removed.has(row) ? { removed: removed.get(row)! } : {}) })),
+        multiRule,
     };
 }
