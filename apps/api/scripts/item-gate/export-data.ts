@@ -3,7 +3,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { Pool } from "pg";
 import { fetchItemOpenPoQuantityMap, fetchOpenPoQuantityMap } from "../../src/modules/application/forecast/rm/internal/rm-open-po.shared.js";
 import { conversionRatios, lineRatio, readLevels, type RatioLine } from "../../src/modules/application/forecast/recipe/recipe-bom.item.shared.js";
-import { carriedFgStock, carriedRmStock } from "../item-migration/carried-stock.js";
+import { carriedFgStock, carriedRmStock, rmItemIsLive } from "../item-migration/carried-stock.js";
 import { assertAllowedDatabase } from "./allow-list.js";
 import type { GateSide } from "./args.js";
 
@@ -90,10 +90,12 @@ const sideA: Record<DataGroup, (db: Reader) => Promise<DataRow[]>> = {
             SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS condition, s.qty::numeric AS qty,
                    'FG' AS src_type, NULL::text AS src_id
             FROM ${carriedFgStock(MONTH_START)} s JOIN finish_goods fg ON fg.id = s.fg_id
+            WHERE fg.deleted_at IS NULL
             UNION ALL
             SELECT COALESCE(pfg.code, rm.barcode, ''), s.location_id, s.stock_condition::text, s.qty,
                    CASE WHEN pfg.id IS NULL THEN 'RM' ELSE 'FG' END, CASE WHEN pfg.id IS NULL THEN rm.id::text END
             FROM ${carriedRmStock(MONTH_START)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+            WHERE ${rmItemIsLive}
         ) legacy
         GROUP BY sku, location_id, condition, src_type, src_id
         HAVING SUM(qty) <> 0`,

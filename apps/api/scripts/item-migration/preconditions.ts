@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { ITEM_KEY_TABLES } from "./item-key-tables.js";
-import { carriedFgStock, carriedRmStock } from "./carried-stock.js";
+import { carriedFgStock, carriedRmStock, rmItemIsLive } from "./carried-stock.js";
 import { rmLabelSql } from "./item-label.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
@@ -66,19 +66,19 @@ export async function checkLegacyOpnames(db: Db): Promise<Refusal[]> {
     return rows.map((row): Refusal => ({ kind: "OPNAME_OPEN", message: `Opname lama masih terbuka: ${row.document_number}` }));
 }
 
-/** BR9: a negative carried balance (the latest row up to the cutover month, Q38). Set-based: one query over both stock tables. */
+/** BR9: a negative carried balance (the latest row up to the cutover month, Q38). A balance of an item in Trash is skipped, not refused (Q40). Set-based: one query over both stock tables. */
 export async function checkNegativeBalances(db: Db, month: string): Promise<Refusal[]> {
     const rows = await db.$queryRaw<Array<{ sku: string; location_id: string; stock_condition: string }>>`
         SELECT ${rmLabelSql({ paired: true })} AS sku, s.location_id, s.stock_condition::text AS stock_condition
         FROM ${carriedRmStock(month)} s
         JOIN raw_materials rm ON rm.id = s.rm_id
         LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
-        WHERE s.qty < 0
+        WHERE s.qty < 0 AND ${rmItemIsLive}
         UNION ALL
         SELECT fg.code, s.location_id, s.stock_condition::text
         FROM ${carriedFgStock(month)} s
         JOIN finish_goods fg ON fg.id = s.fg_id
-        WHERE s.qty < 0
+        WHERE s.qty < 0 AND fg.deleted_at IS NULL
         ORDER BY 1, 2, 3`;
     return rows.map((row): Refusal => ({ kind: "NEGATIVE_BALANCE", message: `Saldo negatif: ${row.sku} ${row.location_id} ${row.stock_condition}` }));
 }

@@ -1,5 +1,6 @@
 import { lockItemStockItems, lockItemStockOutlets, lockItemStockWarehouse, postItemStockEntries, type ItemStockEntry } from "../../src/lib/item-stock-ledger.js";
-import { carriedFgStock, carriedRmStock } from "./carried-stock.js";
+import { Prisma } from "@prisma/client";
+import { carriedFgStock, carriedRmStock, loadSkippedTrashStock, rmItemIsLive } from "./carried-stock.js";
 import type { ControlTotal } from "./control-totals.js";
 import { asTotal, chunksOf, SCRIPT_ACTOR, type ItemMapEntry, type Stage, type StageContext } from "./stage.js";
 
@@ -22,8 +23,9 @@ const compareText = (left: string, right: string) => (left < right ? -1 : left >
 /**
  * The carried balance per item, location, and condition (BR9). A paired RM row lands on its FG item, so its qty adds to the FG row
  * on the same key. The carried row of a key is the latest month up to the cutover month (`carried-stock.ts`). A zero sum is not posted. One set-based query over both legacy stock tables (D09).
+ * The ledger refuses stock on an item in Trash, so a key of such an item is not posted (Q40): `inTrash` false reads the keys to post, true reads the keys that are skipped.
  */
-async function readOpeningBalances(tx: Tx, month: string, itemMap: readonly ItemMapEntry[]): Promise<OpeningBalance[]> {
+async function readOpeningBalances(tx: Tx, month: string, itemMap: readonly ItemMapEntry[], inTrash = false): Promise<OpeningBalance[]> {
     const mapped = itemMap.map((entry) => ({ source: entry.source, old_id: entry.old_id, item_id: entry.item_id }));
     return tx.$queryRaw<OpeningBalance[]>`
         SELECT m.item_id, i.type::text AS item_type, s.location_id,
@@ -40,6 +42,7 @@ async function readOpeningBalances(tx: Tx, month: string, itemMap: readonly Item
         JOIN unnest(${mapped.map((entry) => entry.source)}::text[], ${mapped.map((entry) => entry.old_id)}::text[], ${mapped.map((entry) => entry.item_id)}::text[])
             AS m(source, old_id, item_id) ON m.source = s.source AND m.old_id = s.old_id
         JOIN items i ON i.id = m.item_id
+        WHERE (i.deleted_at IS NOT NULL) = ${inTrash}
         GROUP BY m.item_id, i.type, s.location_id, s.stock_condition
         HAVING sum(s.qty) <> 0
         ORDER BY m.item_id, s.location_id, s.stock_condition`;
@@ -79,13 +82,20 @@ export const stockStage: Stage = {
     },
 
     async totals({ tx, month, itemMap }) {
-        // Rows: the distinct keys after the item map. Quantity: the raw carried legacy sum per location and condition, so a row that the map drops shows as a mismatch (AB5).
+        // Rows: the distinct keys after the item map. Quantity: the legacy carried sum per location and condition of the keys to post, so a row that the map drops shows as a mismatch (AB5).
+        // The keys of items in Trash are not posted (Q40); `stock_skipped_trash_*` counts them on the legacy side and through the item map, so source = posted + skipped stays visible.
         const keys = await readOpeningBalances(tx, month, itemMap);
+        const skippedTarget = await readOpeningBalances(tx, month, itemMap, true);
+        const skippedSource = await loadSkippedTrashStock(tx, month);
         const [target] = await tx.$queryRaw<Array<{ rows: number }>>`SELECT count(*)::int AS rows FROM item_stock_balances`;
         const source = await tx.$queryRaw<LocationSum[]>`
-            SELECT location_id, stock_condition::text AS stock_condition, sum(qty)::numeric(30, 2)::text AS qty FROM (
-                SELECT location_id, stock_condition, qty::numeric AS qty FROM ${carriedFgStock(month)} fg_carried
-                UNION ALL SELECT location_id, stock_condition, qty FROM ${carriedRmStock(month)} rm_carried
+            SELECT location_id, stock_condition, sum(qty)::numeric(30, 2)::text AS qty FROM (
+                SELECT s.location_id, s.stock_condition::text AS stock_condition, s.qty::numeric AS qty
+                FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id WHERE fg.deleted_at IS NULL
+                UNION ALL
+                SELECT s.location_id, s.stock_condition::text, s.qty
+                FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+                WHERE ${rmItemIsLive}
             ) legacy GROUP BY location_id, stock_condition`;
         const landed = await tx.$queryRaw<LocationSum[]>`
             SELECT COALESCE(warehouse_id, outlet_id) AS location_id, stock_condition::text AS stock_condition, sum(qty)::numeric(30, 2)::text AS qty
@@ -95,9 +105,12 @@ export const stockStage: Stage = {
         const sourceByKey = new Map(source.map((row) => [keyOf(row), row.qty] as const));
         const targetByKey = new Map(landed.map((row) => [keyOf(row), row.qty] as const));
         const names = [...new Set([...sourceByKey.keys(), ...targetByKey.keys()])].sort(compareText);
+        const sumOf = (rows: ReadonlyArray<{ qty: string }>) => rows.reduce((total, row) => total.plus(row.qty), new Prisma.Decimal(0)).toFixed(2);
         return [
             { name: "stock_rows", source: asTotal(keys.length), target: asTotal(target!.rows) },
             ...names.map((name): ControlTotal => ({ name: `stock_qty:${name}`, source: sourceByKey.get(name) ?? "0.00", target: targetByKey.get(name) ?? "0.00" })),
+            { name: "stock_skipped_trash_rows", source: asTotal(skippedSource.length), target: asTotal(skippedTarget.length) },
+            { name: "stock_skipped_trash_qty", source: sumOf(skippedSource), target: sumOf(skippedTarget) },
         ];
     },
 };

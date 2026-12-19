@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { carriedFgStock, carriedRmStock } from "./carried-stock.js";
+import { carriedFgStock, carriedRmStock, loadSkippedTrashStock, rmItemIsLive, type SkippedStock } from "./carried-stock.js";
 import { rmLabelSql } from "./item-label.js";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
 import { loadIncompleteItems, loadKeyCollisions, loadLongCategoryNames } from "./snapshot-items.js";
@@ -7,7 +7,7 @@ import { loadFractionalIssuances, loadFractionalStock, loadInvalidRecipeQuantiti
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw" | "finishGood" | "rawMaterial" | "supplierMaterial">;
 
-/** Row counts of the legacy source (the report prints them next to the planned item counts). */
+/** Row counts of the legacy source (the report prints them next to the planned item counts). `stock_rows` leaves out the keys of items in Trash (Q40). */
 export type SourceCounts = {
     fg: number;
     rm: number;
@@ -24,7 +24,7 @@ export type SourceCounts = {
  * Reads the legacy rows that the identity map and the blockers need, in the read-only transaction of the dry run.
  * Masters and supplier rows are small; the two collision checks and the counts are set-based SQL (D09).
  */
-export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: LegacySnapshot; counts: SourceCounts }> {
+export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: LegacySnapshot; counts: SourceCounts; stock_skipped_trash: SkippedStock[] }> {
     const fgs = await db.finishGood.findMany({
         select: { id: true, code: true, name: true, status: true, deleted_at: true }, orderBy: { code: "asc" },
     });
@@ -54,7 +54,7 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
         SELECT sku, location_id, stock_condition FROM (
             SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS stock_condition
             FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id
-            WHERE s.qty <> 0
+            WHERE s.qty <> 0 AND fg.deleted_at IS NULL
               AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id)
               AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.id = s.location_id)
             UNION ALL
@@ -62,7 +62,7 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             FROM ${carriedRmStock(month)} s
             JOIN raw_materials rm ON rm.id = s.rm_id
             LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
-            WHERE s.qty <> 0
+            WHERE s.qty <> 0 AND ${rmItemIsLive}
               AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id)
               AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.id = s.location_id)
         ) unknown ORDER BY 1, 2, 3`;
@@ -78,8 +78,10 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             (SELECT count(*) FROM fg_recipes)::int AS recipes,
             (SELECT count(*) FROM fg_recipe_items)::int AS recipe_lines,
             ((SELECT count(*) FROM fg_issuances) + (SELECT count(*) FROM rm_issuances))::int AS issuance_rows,
-            ((SELECT count(*) FROM ${carriedFgStock(month)} fg_carried WHERE qty <> 0)
-                + (SELECT count(*) FROM ${carriedRmStock(month)} rm_carried WHERE qty <> 0))::int AS stock_rows`;
+            ((SELECT count(*) FROM ${carriedFgStock(month)} fg_carried JOIN finish_goods fg ON fg.id = fg_carried.fg_id
+                    WHERE fg_carried.qty <> 0 AND fg.deleted_at IS NULL)
+                + (SELECT count(*) FROM ${carriedRmStock(month)} rm_carried JOIN raw_materials rm ON rm.id = rm_carried.rm_id
+                    LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id WHERE rm_carried.qty <> 0 AND ${rmItemIsLive}))::int AS stock_rows`;
 
     return {
         snapshot: {
@@ -97,5 +99,6 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             stock_refused: await loadRefusedStock(db, month),
         },
         counts: counts!,
+        stock_skipped_trash: await loadSkippedTrashStock(db, month),
     };
 }

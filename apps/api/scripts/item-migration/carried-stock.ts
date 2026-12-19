@@ -1,4 +1,7 @@
 import { Prisma } from "@prisma/client";
+import { rmLabelSql } from "./item-label.js";
+
+type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
 /**
  * The carried balance of the legacy stock (BR9, Q38): per key (source id, location, condition) the row of the latest
@@ -15,3 +18,40 @@ export const carriedRmStock = (month: string | Prisma.Sql): Prisma.Sql => Prisma
     SELECT DISTINCT ON (rm_id, location_id, stock_condition) rm_id, location_id, stock_condition, qty
     FROM rm_stocks WHERE period_month <= ${month}::date
     ORDER BY rm_id, location_id, stock_condition, period_month DESC)`;
+
+/**
+ * True when the item that a carried RM row lands on is live (Q40). A paired RM follows its FG (BR2), so its own `deleted_at` does not
+ * count; an unpaired RM uses its own. Needs the aliases `rm` and `pfg` (LEFT JOIN of the paired FG). An FG row tests `fg.deleted_at IS NULL`.
+ */
+export const rmItemIsLive: Prisma.Sql = Prisma.sql`(CASE WHEN rm.paired_fg_id IS NULL THEN rm.deleted_at ELSE pfg.deleted_at END IS NULL)`;
+
+/** A carried balance that the script does not post because its item is in Trash (Q40). `sku` is the legacy label, before the mapping file. */
+export type SkippedStock = { sku: string; location_id: string; stock_condition: string; qty: string };
+
+/**
+ * The nonzero carried balances of items in Trash, summed per item, location, and condition. The ledger refuses stock on a deleted item,
+ * so the script posts none of them; the dry run and the report list them instead. One set-based query (D09).
+ */
+export async function loadSkippedTrashStock(db: Db, month: string): Promise<SkippedStock[]> {
+    return db.$queryRaw<SkippedStock[]>`
+        SELECT sku, location_id, stock_condition, sum(qty)::numeric(30, 2)::text AS qty FROM (
+            SELECT fg.code AS sku, s.location_id, s.stock_condition::text AS stock_condition, s.qty::numeric AS qty
+            FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id
+            WHERE fg.deleted_at IS NOT NULL
+            UNION ALL
+            SELECT ${rmLabelSql({ paired: true })}, s.location_id, s.stock_condition::text, s.qty
+            FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+            WHERE NOT ${rmItemIsLive}
+        ) trash_balance
+        GROUP BY sku, location_id, stock_condition HAVING sum(qty) <> 0
+        ORDER BY sku, location_id, stock_condition`;
+}
+
+/** One line per skipped key for the printed report; empty when nothing is skipped. */
+export function formatSkippedTrashStock(rows: readonly SkippedStock[]): string[] {
+    if (rows.length === 0) return [];
+    return [
+        `Saldo tidak dimigrasi karena item ada di Trash: ${rows.length} kunci (SKU lokasi kondisi jumlah)`,
+        ...rows.map((row) => `  - ${row.sku} ${row.location_id} ${row.stock_condition} ${row.qty}`),
+    ];
+}

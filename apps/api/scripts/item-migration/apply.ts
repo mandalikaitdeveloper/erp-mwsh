@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { logActivityForTransaction } from "../../src/lib/activity-logger.js";
+import { formatSkippedTrashStock } from "./carried-stock.js";
 import { ControlTotalMismatch, findMismatches, formatTotals, type ControlTotal } from "./control-totals.js";
 import { ITEM_KEY_TABLES } from "./item-key-tables.js";
 import { parseMappingFile } from "./mapping-file.js";
@@ -120,8 +121,8 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
 
             return {
                 exitCode: 0 as const,
-                lines: ["APPLY: selesai.", ...formatCounts(planned), ...formatTotals(totals)],
-                report: { ...base, cutover_month: plan.month, counts: planned, control_totals: totals, item_map: context.itemMap },
+                lines: ["APPLY: selesai.", ...formatCounts(planned), ...formatSkippedTrashStock(plan.stock_skipped_trash), ...formatTotals(totals)],
+                report: { ...base, cutover_month: plan.month, counts: planned, stock_skipped_trash: plan.stock_skipped_trash, control_totals: totals, item_map: context.itemMap },
             };
         }, { maxWait: 10_000, timeout: 900_000 });
     } catch (error) {

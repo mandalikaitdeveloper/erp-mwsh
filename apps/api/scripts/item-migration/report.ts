@@ -1,4 +1,5 @@
 import { BLOCKER_KIND_ORDER, type Blocker } from "./blockers.js";
+import type { SkippedStock } from "./carried-stock.js";
 import type { ControlTotal } from "./control-totals.js";
 import type { MappingRefusal } from "./mapping-file.js";
 import type { Refusal } from "./preconditions.js";
@@ -16,6 +17,8 @@ export type RunReport = {
     refusals: Refusal[];
     mapping_refusals: MappingRefusal[];
     blockers: Blocker[];
+    /** Carried balances of items in Trash that the script does not post (Q40): SKU, location, condition, quantity. */
+    stock_skipped_trash?: SkippedStock[];
     /** Set by `--apply`: the control totals of every stage, source against target (BR13). */
     control_totals?: ControlTotal[];
     /** Set by `--apply`: the map of every old FG and RM id to its item (BR11). */

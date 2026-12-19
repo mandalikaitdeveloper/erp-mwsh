@@ -521,6 +521,27 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         expect(gateRows(b, "stock").filter((row) => row.sku === `${PREFIX}FG-CARRY`)).toEqual([]);
     });
 
+    test("side A leaves out the stock of an FG or RM in Trash; a paired RM follows its FG (Q40)", async () => {
+        const { warehouse } = await buildFixture();
+        const month = await cutoverMonthDate();
+        const category = await createFgCategory("GATE Cat FG");
+        const rmCategory = await createRmCategory("GATE Cat RM");
+        const trashed = new Date("2026-11-25T03:00:00Z");
+        const goneFg = await createFg({ code: `${PREFIX}FG-TRASH`, category_id: category, unit_id: await fixtureUnit(), deleted_at: trashed });
+        const goneRm = await createRm({ barcode: `${PREFIX}RM-TRASH`, category_id: rmCategory, unit_id: await fixtureUnit(), deleted_at: trashed });
+        const liveFg = await createFg({ code: `${PREFIX}FG-PAIR`, category_id: category, unit_id: await fixtureUnit() });
+        const pairedInTrash = await createRm({ barcode: `${PREFIX}FG-PAIR`, paired_fg_id: liveFg.id, category_id: rmCategory, unit_id: await fixtureUnit(), deleted_at: trashed });
+        await createFgStock(goneFg.id, warehouse, 6, month);
+        await createRmStock(goneRm.id, warehouse, 7, month);
+        await createFgStock(liveFg.id, warehouse, 1, month);
+        await createRmStock(pairedInTrash.id, warehouse, 2, month);
+
+        const a = await withExportTransaction(prisma, (tx) => exportData(tx, "A"));
+
+        const rows = gateRows(a, "stock").filter((row) => String(row.sku).startsWith(`${PREFIX}FG-`) || row.sku === `${PREFIX}RM-TRASH`);
+        expect(rows.map((row) => [row.sku, row.qty])).toEqual([[`${PREFIX}FG-PAIR`, "3.00"]]);
+    });
+
     test("a changed value on side B shows as a different row", async () => {
         const { itemRm, warehouse } = await buildFixture();
         await prisma.itemStockBalance.update({
