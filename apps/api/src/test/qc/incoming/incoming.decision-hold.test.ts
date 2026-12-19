@@ -354,6 +354,15 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
     ];
     const holdLot = (lot: Lot) => holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lot.lot_ids[0]!}::uuid FOR UPDATE`; });
     const REJECTED = { good: 0, reject: 1000, hold: 0 };
+    /** The RM stock of the lot in Gudang QC as [GOOD, HOLD, REJECT]. */
+    const rmStockOf = (lot: Lot) => Promise.all((["GOOD", "HOLD", "REJECT"] as const).map((condition) =>
+        balanceOf(lot.rm_ids[0]!, lot.qc_warehouse_id, condition, jakartaPeriod()).then((qty) => qty ?? 0)));
+    /** The AC59 body of REJECT_LOT on a fresh detail read: no totals and no defects, as the shared schema asks (BE1-13). */
+    const rejectLotRequestOf = async (lot: Lot) => {
+        const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
+        const row = view.items![0]!.lots[0]!;
+        return decisionBody(view, [{ lot_slug: row.slug, expected_lot_version: row.version, result: "REJECT_LOT" }]);
+    };
 
     test("AC59: a multipart REJECT_LOT of a held lot without a batch answers 422 that names the lot and Ubah Terima Fisik, and no stock moves; with B-2412 the same body saves", async () => {
         const lot = await seedSampledLot(observer, { batch: null });
@@ -384,15 +393,16 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
         await save(lot, HOLD_9);
         const before = await decisionStateOf(lot);
 
-        expect(await refusalOf(save(lot, { result: "REJECT_LOT" }))).toMatchObject(REQUIRED);
+        expect(await refusalOf(decide(lot, await rejectLotRequestOf(lot)))).toMatchObject(REQUIRED);
         expect(await decisionStateOf(lot)).toEqual(before);
     });
 
     test("races: a batch change that waits behind a REJECT_LOT sees the closed lot and adds no history", async () => {
         const { lot } = await seedHeldLot(0);
         await prisma.qCLot.update({ where: { id: lot.lot_ids[0]! }, data: { supplier_batch: "B-2411" } });
-        const request = await requestOf(lot, { result: "REJECT_LOT" });
+        const request = await rejectLotRequestOf(lot);
         const before = await trailOf(lot);
+        const versions = await versionsOf(lot);
         const held = await holdLot(lot);
         const decided = decide(lot, request);
         await waitForLockWaiters(1);
@@ -400,20 +410,23 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
         await waitForLockWaiters(2);
         await held.release();
 
-        const { incoming, replayed } = await decided;
+        const { replayed } = await decided;
         expect(replayed).toBe(false);
         expect(await changed).toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject(REJECTED);
+        expect(await rmStockOf(lot)).toEqual([0, 0, 1000]);
         expect(await batchOf(lot)).toBe("B-2411");
-        expect(await versionsOf(lot)).toEqual([incoming.version, incoming.items![0]!.lots[0]!.version]);
+        // From before the race: the rejection adds one to the Incoming and one to the lot; the refused change adds none.
+        expect(await versionsOf(lot)).toEqual(versions.map((version) => version + 1));
         expect(await trailOf(lot)).toEqual({ ...before, keyed_events: before.keyed_events + 1 });
     });
 
     test("races: a REJECT_LOT that waits behind a batch change sees the batch and saves", async () => {
         const lot = await seedSampledLot(observer, { batch: null });
         await save(lot, HOLD_9);
-        const request = await requestOf(lot, { result: "REJECT_LOT" });
+        const request = await rejectLotRequestOf(lot);
         const before = await trailOf(lot);
+        const versions = await versionsOf(lot);
         const held = await holdLot(lot);
         const changed = changeBatch(lot, null, "B-2412");
         await waitForLockWaiters(1);
@@ -425,7 +438,9 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
         const { incoming, replayed } = await decided;
         expect([replayed, incoming.items![0]!.lots[0]!.supplier_batch]).toEqual([false, "B-2412"]);
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject(REJECTED);
-        expect(await versionsOf(lot)).toEqual([incoming.version, incoming.items![0]!.lots[0]!.version]);
+        expect(await rmStockOf(lot)).toEqual([0, 0, 1000]);
+        // From before the race: the batch change adds no version; the rejection adds one to the Incoming and one to the lot.
+        expect(await versionsOf(lot)).toEqual(versions.map((version) => version + 1));
         expect(await trailOf(lot)).toEqual({ history: before.history + 1, batch_events: before.batch_events + 1, keyed_events: before.keyed_events + 2 });
     });
 });

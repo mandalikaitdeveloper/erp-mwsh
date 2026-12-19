@@ -258,6 +258,11 @@ describe("supplier batch gate (final-decision BR43, BR44, AB20)", () => {
         (await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } })).version,
     ];
     const holdLot = (lotId: string) => holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lotId}::uuid FOR UPDATE`; });
+    /**
+     * The versions [Incoming, lot] after one final decision, from the versions before the race: one step for the Incoming; two for
+     * the lot, the decision and the reservation of its Penyerahan. A batch change adds no version.
+     */
+    const afterFinalDecision = ([incoming = 0, lot = 0]: number[]) => [incoming + 1, lot + 2];
 
     test("AC53: a lot without a batch answers 422 that names the lot and Ubah Terima Fisik, and no stock moves; after B-2412 the save passes", async () => {
         const lot = await seedReleased({ batch: null });
@@ -301,6 +306,7 @@ describe("supplier batch gate (final-decision BR43, BR44, AB20)", () => {
         const lot = await seedReleased({ batch: "B-2411" });
         const request = await finalRequestOf(lot);
         const before = await trailOf(lot);
+        const versions = await versionsOf(lot);
         const held = await holdLot(lot.lot_ids[0]!);
         const decided = finish(lot, request);
         await waitForLockWaiters(1);
@@ -308,12 +314,12 @@ describe("supplier batch gate (final-decision BR43, BR44, AB20)", () => {
         await waitForLockWaiters(2);
         await held.release();
 
-        const { incoming, replayed } = await decided;
+        const { replayed } = await decided;
         expect(replayed).toBe(false);
         expect(await changed).toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
         expect(await lot.stock()).toEqual(RELEASED_STOCK);
         expect(await batchOf(lot.lot_ids[0]!)).toBe("B-2411");
-        expect(await versionsOf(lot)).toEqual([incoming.version, incoming.items![0]!.lots[0]!.version]);
+        expect(await versionsOf(lot)).toEqual(afterFinalDecision(versions));
         expect(await trailOf(lot)).toEqual({ ...before, keyed_events: before.keyed_events + 1 });
     });
 
@@ -321,6 +327,7 @@ describe("supplier batch gate (final-decision BR43, BR44, AB20)", () => {
         const lot = await seedReleased({ batch: null });
         const request = await finalRequestOf(lot);
         const before = await trailOf(lot);
+        const versions = await versionsOf(lot);
         const held = await holdLot(lot.lot_ids[0]!);
         const changed = changeBatch(lot, null, "B-2412");
         await waitForLockWaiters(1);
@@ -332,7 +339,7 @@ describe("supplier batch gate (final-decision BR43, BR44, AB20)", () => {
         const { incoming, replayed } = await decided;
         expect([replayed, incoming.items![0]!.lots[0]!.supplier_batch]).toEqual([false, "B-2412"]);
         expect(await lot.stock()).toEqual(RELEASED_STOCK);
-        expect(await versionsOf(lot)).toEqual([incoming.version, incoming.items![0]!.lots[0]!.version]);
+        expect(await versionsOf(lot)).toEqual(afterFinalDecision(versions));
         expect(await trailOf(lot)).toEqual({ history: before.history + 1, batch_events: before.batch_events + 1, keyed_events: before.keyed_events + 2 });
     });
 });
