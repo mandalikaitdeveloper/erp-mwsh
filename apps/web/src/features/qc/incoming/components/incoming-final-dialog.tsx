@@ -52,13 +52,23 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
   const uncertainRow = recovery.command.attempt?.replay ? rows.find(({ lot }) => lot.slug === sent?.row.lot.slug) ?? sent?.row : undefined;
   const row = uncertainRow ?? rows.find(({ lot }) => lot.slug === slug) ?? rows[0];
 
+  // BR2-F1: a failed read of the Incoming holds until the next successful read, so the Alert never shows it as an answer.
+  // The read belongs to the Incoming, so the state lives above the lot key and stays through a lot change (CODE branch r3 F1).
+  const [batchReadFailedAt, setBatchReadFailedAt] = useState<number | null>(null);
+  const readBatch = async () => {
+    const readAt = recovery.readAt;
+    const fresh = await recovery.onRefused().catch(() => false);
+    setBatchReadFailedAt(fresh ? null : readAt);
+    return fresh;
+  };
+
   // FS10: a new open without an active or uncertain attempt starts with a new key, also after a sure refusal.
   useEffect(() => { if (!recovery.command.attempt) recovery.command.discard(); }, []);
 
   if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." onClose={onClose} onCloseAutoFocus={returnFocus} />;
   return (
     <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={uncertainRow ? [uncertainRow] : rows} row={row} sent={sent} onSend={onSend} onClose={onClose}
-      onLotChange={setSlug} />
+      onLotChange={setSlug} readBatch={readBatch} batchReadFailed={batchReadFailedAt === recovery.readAt} />
   );
 }
 
@@ -66,9 +76,13 @@ type FinalLotDialogProps = OpenFinalDialogProps & {
   rows: readonly DecisionLotRow[];
   row: DecisionLotRow;
   onLotChange: (slug: string) => void;
+  /** Reads the Incoming again for the batch; false when the read failed. */
+  readBatch: () => Promise<boolean>;
+  /** The last read for the batch failed and no read succeeded since (BR2-F1). */
+  batchReadFailed: boolean;
 };
 
-function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange }: FinalLotDialogProps) {
+function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, readBatch, batchReadFailed }: FinalLotDialogProps) {
   const { item, lot } = row;
   const uom = item.rm.uom;
   const { command } = recovery;
@@ -83,14 +97,6 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   // no lot version (api.md), so the next successful read decides from its own batch.
   const [batchRefusedAt, setBatchRefusedAt] = useState<number | null>(null);
   const batchMissing = lot.supplier_batch === null || batchRefusedAt === recovery.readAt;
-  // BR2-F1: a failed read of the batch holds until the next successful read, so the Alert never shows it as an answer.
-  const [batchReadFailedAt, setBatchReadFailedAt] = useState<number | null>(null);
-  const readBatch = async () => {
-    const readAt = recovery.readAt;
-    const fresh = await recovery.onRefused().catch(() => false);
-    setBatchReadFailedAt(fresh ? null : readAt);
-    return fresh;
-  };
   const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
@@ -171,7 +177,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {/* The read of a refusal: the page keeps the dialog through a failed read, so the entries stay (L472). */}
           {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={readBatch}
-            readFailed={batchReadFailedAt === recovery.readAt} />}
+            readFailed={batchReadFailed} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
         summary={overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}
