@@ -119,6 +119,9 @@ Notes:
   `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b` (the gate allow list); before the next deployment, the session saves
   the results under `/tmp/item-s12c2/<deployment>/` and drops only its own two clones. Each deployment has its own
   mapping file, its own T13 and T14 rounds, and its own section in `rehearsal.md`. Every artefact of T7–T15 goes to `/tmp/item-s12c2/<deployment>/`.
+  T8 keeps one side A worktree (`/tmp/item-s12c2/side-a`) for all three deployments: per deployment the session stops the
+  side A API and worker before the clone drop and starts them again on the new clone A, with logs under
+  `/tmp/item-s12c2/<deployment>/logs/`. The side B API and worker restart the same way.
   Black box evidence that needs a live clone is collected inside each deployment cycle, after T12 (or T15) and before
   the clones are dropped: the session runs the clone cases of N10 and saves their output under
   `/tmp/item-s12c2/<deployment>/bb/`. T20 later writes the QA report from these files and runs only the cases that need
