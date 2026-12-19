@@ -330,6 +330,13 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   cutover month (user 2026-12-19). Changes BR9. Applied: plan S12c-2 T25–T27.
 - Q39 (S12c-2 T20): the `performance` role slug `purchase-kontol-kepala-purchasing` (a typo of "kontrol")? → A: The runbook
   adds a step before the window: rename the role in the old system; the release does not change it (user 2026-12-19).
+- Q40 (S12c-2 T27): the carried balance holds stock of items in Trash (`performance` FG `PCB-EXT001` 15,000 and `PCB-ABS001`
+  10,000, deleted 2026-11-25, November rows at `gfg-sby`); the item ledger refuses stock on a deleted item, so the apply
+  rolled back. → A: Skip: the script posts no balance of an item in Trash; the dry run and the report list each skipped
+  key with its quantity, and the control totals count both (user 2026-12-19). Applied: plan S12c-2 T28.
+- Q41 (S12c-2 T27, `mandalika` RM Issuance mode, 38 GAP): `main` plans an RM with the stock of the current month only (a key
+  without a December row shows only "Belum SO bulan ini"); items plan with the carried balance (Q38), so the recommendation
+  drops by exactly the carried stock. → A: Intended; the gate gets a value rule (user 2026-12-19). Applied: plan S12c-2 T29.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
