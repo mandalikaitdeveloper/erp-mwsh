@@ -504,6 +504,23 @@ describe("exportData: side A (legacy tables) equals side B (item tables) for one
         expect(b.count_fg_stock_skus).toEqual([]);
     });
 
+    test("side A exports the carried balance: an older-month row shows, a newer zero row hides it (Q38)", async () => {
+        const { warehouse } = await buildFixture();
+        const month = await cutoverMonthDate();
+        const older = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1));
+        const carried = await createFg({ code: `${PREFIX}FG-CARRY`, category_id: await createFgCategory("GATE Cat FG"), unit_id: await fixtureUnit() });
+        const hidden = await createFg({ code: `${PREFIX}FG-ZERO`, category_id: await createFgCategory("GATE Cat FG"), unit_id: await fixtureUnit() });
+        await createFgStock(carried.id, warehouse, 9, older);
+        await createFgStock(hidden.id, warehouse, 4, older);
+        await createFgStock(hidden.id, warehouse, 0, month);
+
+        const [a, b] = await withExportTransaction(prisma, async (tx) => [await exportData(tx, "A"), await exportData(tx, "B")] as const);
+
+        expect(gateRows(a, "stock").filter((row) => row.sku === `${PREFIX}FG-CARRY`).map((row) => [row.condition, row.qty])).toEqual([["GOOD", "9.00"]]);
+        expect(gateRows(a, "stock").filter((row) => row.sku === `${PREFIX}FG-ZERO`)).toEqual([]);
+        expect(gateRows(b, "stock").filter((row) => row.sku === `${PREFIX}FG-CARRY`)).toEqual([]);
+    });
+
     test("a changed value on side B shows as a different row", async () => {
         const { itemRm, warehouse } = await buildFixture();
         await prisma.itemStockBalance.update({
