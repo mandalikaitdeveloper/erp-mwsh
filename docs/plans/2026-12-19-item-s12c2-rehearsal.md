@@ -154,3 +154,6 @@ Notes:
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `3e89b3eeb` | S12 SA hand-off note | pass | README → SA hand-off note |
 | self-review ARC | T4 | claude:claude-opus-5-5 | plan commit | plan checklist; plan-checks greps (no code path, no hit) | pass | every runbook §6 step maps to T7–T12; every AC1–AC35 maps to T20 (AC28, AC29 n/a, S12d); BR13, BR20, BR21 map to T11, T12, T14, T15 |
+| review-PLAN | r1 | codex:gpt-6-luna high | `463ad531e` | 1 slice | REVISE, 1 high + 1 medium accepted | `docs/reviews/2026-12-19-item-s12c2-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna high | `c1b6de0ef` | delta | REVISE, 1 medium (rerun order) accepted | `docs/reviews/2026-12-19-item-s12c2-plan-r2.md` |
+| review-PLAN | r3 | codex:gpt-6-luna high | `dba8215f4` | delta | APPROVED, 0 open | `docs/reviews/2026-12-19-item-s12c2-plan-r3.md` |
