@@ -37,6 +37,6 @@ Limitations
 - F1 (high) — Rejected. "Head commit" is the last code commit that QA tested; the report commit is always later (`docs/qa/template.md` line 7, L384). `953da5663` is the last code commit.
 - F2, F4, F6, F9 — No finding (the reviewer states each check passed).
 - F3 (high) — Accepted. WB12 now names `intended-slices.json:142-147` and quotes the four completeness test titles.
-- F5 (high) — Rejected. The ledger holds `self-review SA` (plan line 156, `95163783e`), `self-review ARC` (line 157, `ec563509d`), and `self-review BE` (line 168, `196436cdc`); the reviewer could not read the ledger section. `self-review QA` is written after this round (plan T18).
+- F5 (high) — Rejected. The ledger holds `self-review SA` (plan line 156, `95163783e`), `self-review ARC` (line 157, `ec563509d`), and `self-review BE` (line 168, `196431069`); the reviewer could not read the ledger section. `self-review QA` is written after this round (plan T18).
 - F7 (high) — Rejected. The QA report template requires the QA holder name (`docs/qa/template.md` line 5); `mandalika` is the deployment label used in `rehearsal.md` and the audit report; no customer or supplier name appears. The privacy rule of plan note N9 binds the audit report, not the holder line of the QA report.
 - F8 (medium) — Accepted. The environment line no longer names the token file.
