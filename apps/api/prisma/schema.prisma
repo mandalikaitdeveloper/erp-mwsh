@@ -3398,6 +3398,8 @@ model QCLot {
   qc_warehouse_id          String    @db.VarChar(255)
   // History of the handover; null while the lot has no destination.
   destination_warehouse_id String?   @db.VarChar(255)
+  // Changes only while hold_qty > 0 (final-decision I15, I17).
+  // SQL only (migration): the CHECK qc_lots_supplier_batch_check and the trigger qc_lots_closed_batch_guard.
   supplier_batch           String?   @db.VarChar(100)
   receipt_item_id          String    @unique
   received_qty             Decimal   @db.Decimal(18, 2)
@@ -3432,10 +3434,13 @@ model QCLot {
   issue_items         QCIssueItem[]
   handover_items      QCHandoverItem[]
   audit_events        QCAuditEvent[]
+  batch_changes       QCLotBatchChange[]
 
   @@unique([id, incoming_id])
   @@unique([id, qc_warehouse_id])
   @@unique([id, qc_warehouse_id, destination_warehouse_id])
+  // Two lots of one item never share a batch; NULL values are distinct (final-decision I12).
+  @@unique([incoming_item_id, supplier_batch], map: "qc_lots_item_supplier_batch_key")
   @@index([incoming_id])
   @@index([incoming_item_id])
   @@index([po_item_id])
@@ -3459,6 +3464,26 @@ model QCLotBoxLine {
 
   @@unique([lot_id, position])
   @@map("qc_lot_box_lines")
+}
+
+// One supplier batch change of a lot (final-decision BR45). History: never updated or deleted (I14, D11).
+// The Incoming comes through the lot. changed_by and changed_by_id are a snapshot of the account at the change.
+// SQL only (migration): the CHECK qc_lot_batch_changes_values_check (I13) and the trigger qc_lot_batch_changes_frozen_guard (I14).
+model QCLotBatchChange {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique @db.VarChar(255)
+  lot_id        String   @db.Uuid
+  // Null for the first batch of a lot.
+  old_value     String?  @db.VarChar(100)
+  new_value     String   @db.VarChar(100)
+  changed_by    String   @db.VarChar(100)
+  changed_by_id String   @db.VarChar(36)
+  changed_at    DateTime @default(now())
+
+  lot QCLot @relation(fields: [lot_id], references: [id], onDelete: Restrict)
+
+  @@index([lot_id, changed_at])
+  @@map("qc_lot_batch_changes")
 }
 
 // Immutable quantity count of one lot. delta_qty = actual_qty - previous_qty.

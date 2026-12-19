@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DecisionLot, LotDecision } from "./decision-calculation.js";
-import { lotSteps, openRechecks, rechecksLeft, summarizeFinalDecision } from "./final-decision-calculation.js";
+import { isLotBatchOpen, lotSteps, openRechecks, rechecksLeft, summarizeFinalDecision } from "./final-decision-calculation.js";
 
 // The numbers are the examples of docs/modules/qc/final-decision/README.md (AC2–AC24), computed by hand.
 const PLAN = { sample_size: 80, ac: 7 };
@@ -74,5 +74,27 @@ describe("lotSteps (data.md, BR28)", () => {
   test("AC38 the quality check can end first; the final decision waits for the count", () => {
     expect(lotSteps({ ...open, decisions: decisions("RELEASED") })).toEqual({ count: "OPEN", quality: "DONE", final: "WAITING" });
     expect(lotSteps({ ...open, counts: counts("HOLD"), decisions: decisions("HOLD") })).toEqual({ count: "HOLD", quality: "HOLD", final: "WAITING" });
+  });
+});
+
+describe("isLotBatchOpen (data.md I15, BR44)", () => {
+  test("a lot with an undecided quantity is open, down to 0.01", () => {
+    expect(isLotBatchOpen({ hold_qty: 1_000 })).toBe(true);
+    expect(isLotBatchOpen({ hold_qty: 0.01 })).toBe(true);
+  });
+
+  test("a lot without an undecided quantity is closed", () => {
+    expect(isLotBatchOpen({ hold_qty: 0 })).toBe(false);
+  });
+
+  test("a lot after a receipt correction is closed: the correction sets accepted and hold to 0", () => {
+    const corrected = { counted_at: null, accepted_qty: 0, hold_qty: 0, counts: [], decisions: [] };
+    expect(isLotBatchOpen(corrected)).toBe(false);
+  });
+
+  test("an older lot with a part decision and an undecided rest stays open (BR13)", () => {
+    const partlyDecided = { counted_at: new Date(), hold_qty: 400, counts: [], decisions: [{ result: "DECIDED" as const, reversed: false }] };
+    expect(isLotBatchOpen(partlyDecided)).toBe(true);
+    expect(lotSteps(partlyDecided).final).not.toBe("DONE");
   });
 });

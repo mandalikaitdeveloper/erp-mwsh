@@ -29,6 +29,13 @@ export function lotSteps(lot: StagedLot): LotSteps {
   return { count, quality, final: count === "DONE" && quality === "DONE" ? "READY" : "WAITING" };
 }
 
+/**
+ * The supplier batch of a lot can change while the lot has an undecided quantity (data.md I15, BR44). A final decision, a
+ * REJECT_LOT, and a receipt correction set it to 0; a corrected final decision gives it back. The trigger qc_lots_closed_batch_guard
+ * and the service apply the same rule.
+ */
+export const isLotBatchOpen = (lot: Pick<StagedLot, "hold_qty">): boolean => lot.hold_qty > 0;
+
 type CheckRow = { result: QCCountOutcomeDTO | QCDecisionResultDTO; reversed: boolean };
 export const openRechecks = (checks: readonly CheckRow[]): number => checks.filter((check) => check.result === "RECHECK" && !check.reversed).length;
 export const rechecksLeft = (checks: readonly CheckRow[]): number => Math.max(0, QC_MAX_RECHECKS - openRechecks(checks));

@@ -25,7 +25,9 @@ import {
   QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD,
   QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
+  QC_SUPPLIER_BATCH_MAX_LOTS,
   QCIncomingItemInputSchema,
+  QCSupplierBatchSchema,
   type QCDestinationWarehouseReferenceDTO,
   QCLotReferenceSchema,
   QCSamplingPlanApplicableSchema,
@@ -35,6 +37,7 @@ import {
   QueryQCIncomingSamplingPlansSchema,
   QueryQCIncomingSchema,
   RequestQCIncomingSchema,
+  RequestQCIncomingSupplierBatchSchema,
   ResponseQCIncomingListSchema,
   ResponseQCIncomingSamplingPlansSchema,
   ResponseQCIncomingSchema,
@@ -654,4 +657,162 @@ test("contents beyond the number range are a field error, not a crash of the tot
   const Receive = z.strictObject({ items: z.array(QCIncomingItemInputSchema) }).superRefine(validateQCIncomingRequest);
   const result = Receive.safeParse({ items: [{ po_item_slug: "poi-a", received_qty: 1, packing_lines: [{ box_count: 1, box_content_qty: 1e21 }] }] });
   expect(result.error?.issues.map((issue) => issue.path.join("."))).toContain("items.0.packing_lines.0.box_content_qty");
+});
+
+// ─── Supplier batch (final-decision BR41–BR47; plan 2026-12-19-qc-supplier-batch N1) ──
+const issueAt = (result: z.ZodSafeParseResult<unknown>, path: string): string[] =>
+  result.success ? [] : result.error.issues.filter((issue) => issue.path.join(".") === path).map((issue) => issue.message);
+
+describe("QCSupplierBatchSchema (final-decision BR42, I17)", () => {
+  test("trims the JavaScript whitespace set at both ends and keeps whitespace inside", () => {
+    expect(QCSupplierBatchSchema.parse("  B 2412\u00a0\t")).toBe("B 2412");
+    expect(QCSupplierBatchSchema.parse("\u3000B-2411\u2028")).toBe("B-2411");
+  });
+
+  test("an empty batch answers \"Batch supplier wajib diisi\"", () => {
+    for (const value of ["", "   ", "\u00a0\t\n"]) {
+      expect(issueAt(QCSupplierBatchSchema.safeParse(value), "")).toEqual(["Batch supplier wajib diisi"]);
+    }
+  });
+
+  test("100 characters pass after the trim; 101 answer \"Batch supplier maksimal 100 karakter\"", () => {
+    expect(QCSupplierBatchSchema.parse(`  ${"B".repeat(100)}  `)).toBe("B".repeat(100));
+    expect(issueAt(QCSupplierBatchSchema.safeParse("B".repeat(101)), "")).toEqual(["Batch supplier maksimal 100 karakter"]);
+  });
+
+  test("a NUL character answers \"Teks tidak boleh berisi karakter NUL\"", () => {
+    expect(issueAt(QCSupplierBatchSchema.safeParse("B-24\u000012"), "")).toEqual(["Teks tidak boleh berisi karakter NUL"]);
+  });
+});
+
+describe("receive supplier batch (final-decision BR41, N1)", () => {
+  const receive = (item: Record<string, unknown>) => receiveRequest.safeParse({
+    expected_version: 2, expected_po_version: 3, idempotency_key: KEY, received_on: "2026-10-05",
+    items: [{ po_item_slug: "poi-a", received_qty: 60, ...item }],
+  });
+
+  test("a receipt without a batch is valid (BR41)", () => {
+    const result = receive({});
+    expect(result.success).toBe(true);
+    expect(result.data?.items[0]?.supplier_batch).toBeUndefined();
+  });
+
+  test("the receipt trims the batch", () => {
+    expect(receive({ supplier_batch: "  B-2411  " }).data?.items[0]?.supplier_batch).toBe("B-2411");
+  });
+
+  test("the receipt refuses a NUL character in the batch at its field", () => {
+    expect(issueAt(receive({ supplier_batch: "B\u00002411" }), "items.0.supplier_batch")).toEqual(["Teks tidak boleh berisi karakter NUL"]);
+  });
+
+  test("the receipt keeps the length messages of the field schema", () => {
+    expect(issueAt(receive({ supplier_batch: "B".repeat(101) }), "items.0.supplier_batch")).toEqual(["Batch supplier maksimal 100 karakter"]);
+    expect(issueAt(receive({ supplier_batch: " " }), "items.0.supplier_batch")).toEqual(["Batch supplier wajib diisi"]);
+  });
+});
+
+describe("RequestQCIncomingSupplierBatchSchema (api.md → Supplier batch request)", () => {
+  const line = (index: number, rest: Record<string, unknown> = {}) => ({
+    lot_slug: `qcl-${index}`, expected_supplier_batch: null, supplier_batch: `B-${index}`, ...rest,
+  });
+  const lines = (count: number) => Array.from({ length: count }, (_, index) => line(index));
+  const request = (lots: unknown[], rest: Record<string, unknown> = {}) =>
+    RequestQCIncomingSupplierBatchSchema.safeParse({ idempotency_key: KEY, lots, ...rest });
+
+  test("accepts a first batch of a lot without one, and a change of a shown batch", () => {
+    const result = request([line(1), line(2, { expected_supplier_batch: "B-2411", supplier_batch: " B-2412 " })]);
+    expect(result.success).toBe(true);
+    expect(result.data?.lots).toEqual([
+      { lot_slug: "qcl-1", expected_supplier_batch: null, supplier_batch: "B-1" },
+      { lot_slug: "qcl-2", expected_supplier_batch: "B-2411", supplier_batch: "B-2412" },
+    ]);
+  });
+
+  test("expected_supplier_batch is required: null names a lot without a batch, an omitted value is refused", () => {
+    const { expected_supplier_batch: _omitted, ...withoutExpected } = line(1);
+    expect(request([line(1, { expected_supplier_batch: null })]).success).toBe(true);
+    expect(issueAt(request([withoutExpected]), "lots.0.expected_supplier_batch")).toHaveLength(1);
+  });
+
+  test("expected_supplier_batch: 100 characters pass, 101 and a NUL character are refused at the line", () => {
+    expect(request([line(1, { expected_supplier_batch: "E".repeat(100) })]).success).toBe(true);
+    expect(issueAt(request([line(1, { expected_supplier_batch: "E".repeat(101) })]), "lots.0.expected_supplier_batch"))
+      .toEqual(["Batch supplier maksimal 100 karakter"]);
+    expect(issueAt(request([line(1, { expected_supplier_batch: "E\u0000" })]), "lots.0.expected_supplier_batch"))
+      .toEqual(["Teks tidak boleh berisi karakter NUL"]);
+  });
+
+  test("supplier_batch is never null and never empty (BR42)", () => {
+    expect(issueAt(request([line(1, { supplier_batch: null })]), "lots.0.supplier_batch")).toHaveLength(1);
+    expect(issueAt(request([line(1, { supplier_batch: "" })]), "lots.0.supplier_batch")).toEqual(["Batch supplier wajib diisi"]);
+    expect(issueAt(request([line(1, { expected_supplier_batch: "B-2412", supplier_batch: "   " })]), "lots.0.supplier_batch"))
+      .toEqual(["Batch supplier wajib diisi"]);
+  });
+
+  test("supplier_batch: 100 characters pass, 101 and a NUL character are refused at the line (AC52)", () => {
+    expect(request([line(1, { supplier_batch: "B".repeat(100) })]).success).toBe(true);
+    expect(issueAt(request([line(1, { supplier_batch: "B".repeat(101) })]), "lots.0.supplier_batch")).toEqual(["Batch supplier maksimal 100 karakter"]);
+    expect(issueAt(request([line(1, { supplier_batch: "B\u00002412" })]), "lots.0.supplier_batch")).toEqual(["Teks tidak boleh berisi karakter NUL"]);
+  });
+
+  test("lots has 1 to 200 lines", () => {
+    expect(QC_SUPPLIER_BATCH_MAX_LOTS).toBe(200);
+    expect(issueAt(request([]), "lots")).toHaveLength(1);
+    expect(request(lines(1)).success).toBe(true);
+    expect(request(lines(200)).success).toBe(true);
+    expect(issueAt(request(lines(201)), "lots")).toHaveLength(1);
+  });
+
+  test("a repeated lot_slug is refused at the later line", () => {
+    const result = request([line(1), line(2), line(1, { supplier_batch: "B-9" })]);
+    expect(result.success).toBe(false);
+    expect(issueAt(result, "lots.2.lot_slug")).toHaveLength(1);
+    expect(issueAt(result, "lots.0.lot_slug")).toEqual([]);
+  });
+
+  test("a quantity, a box line, an item, or a Surat Jalan field answers unrecognized keys (AB16)", () => {
+    for (const extra of [
+      { items: [{ po_item_slug: "poi-a", received_qty: 1 }] }, { sj_number: "SJ-002" }, { sj_date: "2026-10-05" },
+      { received_on: "2026-10-05" }, { expected_version: 2 },
+    ]) {
+      expect(request([line(1)], extra).error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: Object.keys(extra) });
+    }
+    for (const extra of [
+      { received_qty: 10 }, { packing_lines: [{ box_content_qty: 1, box_count: 1 }] }, { po_item_slug: "poi-a" }, { sj_number: "SJ-002" },
+    ]) {
+      const result = request([line(1, extra)]);
+      expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: Object.keys(extra), path: ["lots", 0] });
+    }
+  });
+
+  test("requires a UUID idempotency key", () => {
+    expect(RequestQCIncomingSupplierBatchSchema.safeParse({ lots: [line(1)] }).success).toBe(false);
+    expect(request([line(1)], { idempotency_key: "not-a-uuid" }).success).toBe(false);
+  });
+});
+
+describe("lots[].batch_changes (api.md → GET /qc/incoming/:slug, BR45)", () => {
+  const lotSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element;
+  const changes = [
+    { slug: "qcb-1", from: null, to: "B-2411", changed_by: "gudang@test.local", changed_at: "2026-12-19T02:00:00.000Z" },
+    { slug: "qcb-2", from: "B-2411", to: "B-2412", changed_by: "gudang@test.local", changed_at: "2026-12-19T03:00:00.000Z" },
+  ];
+
+  test("an answer stored before batch_changes still parses (L212)", () => {
+    const parsed = lotSchema.parse(lot);
+    expect(parsed.batch_changes).toBeUndefined();
+  });
+
+  test("parses the changes of a lot; a first batch has from null", () => {
+    const parsed = lotSchema.parse({ ...lot, supplier_batch: "B-2412", batch_changes: changes });
+    expect(parsed.batch_changes?.map((change) => [change.from, change.to])).toEqual([[null, "B-2411"], ["B-2411", "B-2412"]]);
+    expect(parsed.batch_changes?.[0]?.changed_at).toBeInstanceOf(Date);
+  });
+
+  test("a change always has a new batch, an account, and a time", () => {
+    const [first] = changes;
+    expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, to: null }] }).success).toBe(false);
+    expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_by: undefined }] }).success).toBe(false);
+    expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_at: "kemarin" }] }).success).toBe(false);
+  });
 });

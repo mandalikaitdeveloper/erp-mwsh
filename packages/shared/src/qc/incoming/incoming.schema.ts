@@ -43,6 +43,15 @@ export type QCIdempotencyKeyDTO = z.infer<typeof QCIdempotencyKeySchema>;
 export const refuseNulCharacter = (schema: z.ZodString): z.ZodString =>
   schema.refine((value) => !value.includes("\u0000"), "Teks tidak boleh berisi karakter NUL");
 
+// The supplier batch of a lot, at the receipt and at a batch change (final-decision BR42, I17). The trim removes the
+// whitespace set of the CHECK qc_lots_supplier_batch_check, so a valid value never meets that CHECK.
+export const QC_SUPPLIER_BATCH_MAX_LENGTH = 100;
+const SUPPLIER_BATCH_MAX_MESSAGE = "Batch supplier maksimal 100 karakter";
+export const QCSupplierBatchSchema = refuseNulCharacter(
+  z.string().trim().min(1, "Batch supplier wajib diisi").max(QC_SUPPLIER_BATCH_MAX_LENGTH, SUPPLIER_BATCH_MAX_MESSAGE),
+);
+export type QCSupplierBatchDTO = z.infer<typeof QCSupplierBatchSchema>;
+
 // Signed response quantity (count delta, count adjustment, difference to SJ).
 export const QCSignedQuantitySchema = z
   .number()
@@ -223,7 +232,7 @@ export const QCIncomingItemInputSchema = z.strictObject({
   sj_qty: RMStockQuantitySchema.optional(),
   received_qty: RMStockQuantitySchema.optional(),
   over_receipt_reason: StockReasonSchema.optional(),
-  supplier_batch: z.string().trim().min(1, "Batch supplier wajib diisi").max(100, "Batch supplier maksimal 100 karakter").optional(),
+  supplier_batch: QCSupplierBatchSchema.optional(),
   // Part B (BR14): QC may change the destination of a receive row; without it the arrival destination stays.
   destination_warehouse_slug: StockSlugSchema.optional(),
   // The receive form always sends them. Optional, so a request from before this field keeps its answer (S11).
@@ -286,6 +295,36 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
     ctx.addIssue({ code: "custom", path: ["source_event_slug"], message: "Koreksi wajib menyebut jenis dan event sumber" });
   }
 }
+
+// ─── Request: supplier batch change ──────────────────────────────────────────
+// PATCH /api/app/qc/incoming/:slug/supplier-batches (final-decision api.md → Supplier batch request, BR41–BR47). It changes
+// only the supplier batch of open lots. The objects are strict: a quantity, a box line, an item, or a Surat Jalan field answers 422 (AB16).
+export const QC_SUPPLIER_BATCH_MAX_LOTS = 200;
+
+export const QCSupplierBatchLotInputSchema = z.strictObject({
+  lot_slug: StockSlugSchema,
+  // The batch that the dialog showed; null for a lot without a batch. Another stored value answers 409 STALE_VERSION (AB18).
+  expected_supplier_batch: refuseNulCharacter(z.string().max(QC_SUPPLIER_BATCH_MAX_LENGTH, SUPPLIER_BATCH_MAX_MESSAGE)).nullable(),
+  // Never null: the dialog cannot remove a batch (BR42).
+  supplier_batch: QCSupplierBatchSchema,
+});
+export type QCSupplierBatchLotInputDTO = z.input<typeof QCSupplierBatchLotInputSchema>;
+
+export const RequestQCIncomingSupplierBatchSchema = z.strictObject({
+  idempotency_key: QCIdempotencyKeySchema,
+  lots: z
+    .array(QCSupplierBatchLotInputSchema)
+    .min(1, "Minimal 1 lot")
+    .max(QC_SUPPLIER_BATCH_MAX_LOTS, "Maksimal 200 lot")
+    .superRefine((lots, ctx) => {
+      const seen = new Set<string>();
+      lots.forEach((line, index) => {
+        if (seen.has(line.lot_slug)) ctx.addIssue({ code: "custom", path: [index, "lot_slug"], message: "Lot tidak boleh duplikat" });
+        seen.add(line.lot_slug);
+      });
+    }),
+});
+export type RequestQCIncomingSupplierBatchDTO = z.input<typeof RequestQCIncomingSupplierBatchSchema>;
 
 // ─── Arrival document limits ─────────────────────────────────────────────────
 // The multipart create of POST /qc/incoming is withdrawn. The shipment save of Purchase Tracking
@@ -401,6 +440,16 @@ const QCIncomingCorrectionResponseSchema = z.object({
   created_at: zDate,
 });
 
+// One supplier batch change of a lot (final-decision BR45). from is null for the first batch of a lot.
+export const ResponseQCLotBatchChangeSchema = z.object({
+  slug: z.string(),
+  from: z.string().nullable(),
+  to: z.string(),
+  changed_by: z.string(),
+  changed_at: zDate,
+});
+export type ResponseQCLotBatchChangeDTO = z.infer<typeof ResponseQCLotBatchChangeSchema>;
+
 // QC custody of one lot: good + hold + reject + permanent issue + outstanding loan + handed over = accepted.
 const QCIncomingLotResponseSchema = z.object({
   slug: z.string(),
@@ -441,6 +490,8 @@ const QCIncomingLotResponseSchema = z.object({
   total_box_count: z.number().int().nonnegative().nullable(),
   // Additive: the boxes of the Packing List (final-decision BR22). Empty or absent for a lot that was received before them.
   packing_lines: z.array(QCPackingLineSchema).optional(),
+  // Additive (final-decision BR45): the 20 newest batch changes of the lot, oldest first. Absent in an answer stored before them.
+  batch_changes: z.array(ResponseQCLotBatchChangeSchema).optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({
