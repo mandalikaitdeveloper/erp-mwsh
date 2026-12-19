@@ -13,8 +13,8 @@ Skill: frontend-security-review
 Findings: none
 Remediation: none needed
 Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4), the CODE fe r2 fix of F4, the CODE fe r3 fixes, and the
-CODE branch r1 fixes (sections "CODE fe r1 fixes" to "CODE branch r1 fixes"), no new finding. Scan
-`bun run check:security -- --base 3a20e5205 --head HEAD` on `9e223747f`: `security-quality: PASS (647 changed files, 2 security scope(s))`.
+CODE branch r1 and r2 fixes (sections "CODE fe r1 fixes" to "CODE branch r2 fixes"), no new finding. Scan
+`bun run check:security -- --base 3a20e5205 --head HEAD`: PENDING (after the fix commit).
 Status: PASS
 
 ## Entry points reviewed
@@ -176,5 +176,15 @@ accepted). The security view:
    predicate of the renderer (`isPrintableImage`). The print page counts its images against `data-photos`; fewer images stop the
    print. No address reaches an attribute without `escapeHtml`, and the predicate allows only http(s).
 3. S2-03: focus only (FU05). S2-04: tests only. S2-05: the unsafe-link message names the next step.
+
+Findings of this re-review: none. Status stays PASS.
+
+## CODE branch r2 fixes
+
+Review record: `docs/reviews/2026-12-19-qc-ba-number-photos-code-branch-r2.md` (REVISE, R2-01 high, R2-02 and R2-03 low, all accepted).
+
+1. R2-01 (FS03, A05): the photo count in `data-photos` passes through `escapeHtml`, as every interpolated value of a print builder.
+   The value was an array length, so no markup could enter; the output is the same.
+2. R2-02, R2-03: tests and their evidence only.
 
 Findings of this re-review: none. Status stays PASS.

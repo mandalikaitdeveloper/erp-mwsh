@@ -10,7 +10,7 @@ Scope: apps/api (qc/internal `nextBaNumber`; qc/incoming the photo rules of the 
 Skill: backend-security-review
 Findings: 1 found, 0 open. Severity count: High 0, Medium 0, Low 1. BE-SEC-01 (low, S05, H02, A10): fixed in the T11 commit.
 Remediation: BE-SEC-01 was fixed test first (shared schema case and route case RED, then GREEN). Details under the finding.
-Re-review: after the fix: `packages/shared` test of the decision schema 20 pass, 0 fail; `incoming.decision-photos.routes.test.ts` 5 pass, 0 fail. On `6d587a21b`: shared gate 2651 pass, `check:parity` 0 warn, API gate exit 0, `bun run check:security` PASS (`security-quality: PASS (619 changed files, 2 security scope(s))`). The CODE review be r1 fixes and the CODE branch r1 fixes are re-checked below. Branch scan `bun run check:security -- --base 3a20e5205 --head HEAD` on `9e223747f`: `security-quality: PASS (647 changed files, 2 security scope(s))`.
+Re-review: after the fix: `packages/shared` test of the decision schema 20 pass, 0 fail; `incoming.decision-photos.routes.test.ts` 5 pass, 0 fail. On `6d587a21b`: shared gate 2651 pass, `check:parity` 0 warn, API gate exit 0, `bun run check:security` PASS (`security-quality: PASS (619 changed files, 2 security scope(s))`). The CODE review be r1 fixes and the CODE branch r1 fixes are re-checked below. Branch scan `bun run check:security -- --base 3a20e5205 --head HEAD`: PENDING (after the fix commit).
 Status: PASS
 
 ## Routes reviewed

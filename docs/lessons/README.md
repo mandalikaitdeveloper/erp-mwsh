@@ -532,3 +532,6 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L592 | 2026-12-19 | backend | Build a fixture of older data within the limits of the old contract; an impossible shape hides a wrong limit. | fixture, legacy, older, contract, limit, photos, lines, seed | active |
 | L593 | 2026-12-19 | docs | Add each new error code of an endpoint to its Postman description in the task that adds the code. | postman, error, code, description, endpoint, api9, inventory, docs | active |
 | L594 | 2026-12-19 | process | At each branch scan, update the Re-review line of every track security evidence file of the plan. | security, evidence, re-review, scan, track, branch, gate-protocol | active |
+| L595 | 2026-12-19 | frontend | In a print builder, pass every interpolated value through escapeHtml, also a number such as a count. | escapeHtml, FS03, print, number, data-attribute, print-report, interpolation | active |
+| L596 | 2026-12-19 | frontend | When a new check refuses the cases of an older check, add a case that only the older check refuses. | check, mask, coverage, test, mutation, slug, size, both | active |
+| L597 | 2026-12-19 | process | In a read-only reviewer spec, forbid bun run team:whoami; it runs git fetch and writes Git metadata. | reviewer, spec, read-only, team:whoami, git fetch, orca, worker | active |

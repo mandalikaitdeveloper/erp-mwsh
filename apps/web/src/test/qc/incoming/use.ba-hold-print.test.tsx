@@ -101,6 +101,8 @@ describe("useBaHoldRender (FRM-QC-11 III Dokumentasi, final-decision BR52)", () 
     ["a photo named twice", () => vi.mocked(decisionPhotoLinks).mockResolvedValue(linksOf("photo-1", "photo-1", "photo-2")), "Foto BA tidak lengkap"],
     // The decision has exactly the photos that the BA prints, so an extra link shows data that does not agree.
     ["an extra link", () => vi.mocked(decisionPhotoLinks).mockResolvedValue(linksOf("photo-1", "photo-2", "photo-9")), "Foto BA tidak lengkap"],
+    // One size on both sides, so only the slug check refuses it (CODE branch r2 R2-02).
+    ["a link of another photo", () => vi.mocked(decisionPhotoLinks).mockResolvedValue(linksOf("photo-1", "photo-9")), "Foto BA tidak lengkap"],
   ])("stops the print on %s, so a BA never prints without its photos", async (_label, arrange, message) => {
     arrange();
     const { result } = mount();

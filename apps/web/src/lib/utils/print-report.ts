@@ -374,7 +374,7 @@ function renderPhotos({ title, items }: NonNullable<PrintDocumentOptions["photos
             ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(caption)}" />`
             : '<div class="photo-paste">[Tempel foto]</div>'}<figcaption>${escapeHtml(caption)}</figcaption></figure>`)
         .join("");
-    return `<h2 class="table-title">${escapeHtml(title)}</h2><div class="photo-grid" data-photos="${items.length}">${boxes}</div>`;
+    return `<h2 class="table-title">${escapeHtml(title)}</h2><div class="photo-grid" data-photos="${escapeHtml(items.length)}">${boxes}</div>`;
 }
 
 const renderBlock = ({ title, lines }: PrintDocumentBlock): string => `<section class="text-block"><h2 class="table-title">${escapeHtml(title)}</h2>${lines
