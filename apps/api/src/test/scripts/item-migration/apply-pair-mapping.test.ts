@@ -241,7 +241,76 @@ describe("runApply: UNIT rows (Q36)", () => {
     });
 });
 
+describe("runApply: UNIT rows resolve one open condition each (CODE review T30 r1)", () => {
+    test("two UNIT rows, one per side, to a third unit both resolve the pair (GB-3ML: FG ML, RM CC, both PCS)", async () => {
+        const fgUnit = await createUnit();
+        const rmUnit = await createUnit();
+        const third = await prisma.unit.findUniqueOrThrow({ where: { id: await createUnit() } });
+        await seedFg("GB-3ML", { unit_id: fgUnit });
+        await seedRm("GB-3ML", { unit_id: rmUnit });
+
+        const result = await runApply(prisma, { mapping: csvOf("PAIR,RM,GB-3ML,GB-3ML", `UNIT,FG,GB-3ML,${third.name}`, `UNIT,RM,GB-3ML,${third.name}`) });
+
+        expect(output(result)).not.toContain("DITOLAK");
+        expect(result.exitCode).toBe(0);
+        expect((await itemBySku("GB-3ML"))?.unit_id).toBe(third.id);
+    });
+
+    test("a UNIT row to a third unit that the partner does not take is refused with its line", async () => {
+        const fgUnit = await createUnit();
+        const rmUnit = await createUnit();
+        const third = await prisma.unit.findUniqueOrThrow({ where: { id: await createUnit() } });
+        await seedFg("GB-3ML", { unit_id: fgUnit });
+        await seedRm("GB-3ML", { unit_id: rmUnit });
+
+        const result = await runApply(prisma, { mapping: csvOf("PAIR,RM,GB-3ML,GB-3ML", `UNIT,RM,GB-3ML,${third.name}`) });
+
+        expect(result.exitCode).toBe(1);
+        expect(output(result)).toContain("baris 3");
+        expect(await stageOneTwoCounts()).toEqual(NOTHING_WRITTEN);
+    });
+
+    test("a second UNIT row for the same source is refused with its line (mapping file parser)", async () => {
+        const rmUnit = await createUnit();
+        const fg = await seedFg("MB100XJ-HM");
+        await seedRm("MB100XJ-HM", { unit_id: rmUnit });
+        const unit = await prisma.unit.findUniqueOrThrow({ where: { id: fg.unit_id! } });
+
+        const result = await runApply(prisma, { mapping: csvOf("PAIR,RM,MB100XJ-HM,MB100XJ-HM", `UNIT,RM,MB100XJ-HM,${unit.name}`, `UNIT,RM,MB100XJ-HM,${unit.name}`) });
+
+        expect(result.exitCode).toBe(1);
+        expect(output(result)).toContain("baris 4");
+        expect(output(result)).toContain("Baris ganda");
+        expect(await stageOneTwoCounts()).toEqual(NOTHING_WRITTEN);
+    });
+
+    test("a UNIT row on the partner after the pair is already equal is refused", async () => {
+        const rmUnit = await createUnit();
+        const fg = await seedFg("MB100XJ-PM");
+        await seedRm("MB100XJ-PM", { unit_id: rmUnit });
+        const fgUnitRow = await prisma.unit.findUniqueOrThrow({ where: { id: fg.unit_id! } });
+        const rmUnitRow = await prisma.unit.findUniqueOrThrow({ where: { id: rmUnit } });
+
+        // Row 3 makes the RM unit equal to the FG unit; row 4 changes the FG to the old RM unit and opens the difference again.
+        const result = await runApply(prisma, { mapping: csvOf("PAIR,RM,MB100XJ-PM,MB100XJ-PM", `UNIT,RM,MB100XJ-PM,${fgUnitRow.name}`, `UNIT,FG,MB100XJ-PM,${rmUnitRow.name}`) });
+
+        expect(result.exitCode).toBe(1);
+        expect(output(result)).toContain("baris 4");
+    });
+});
+
 describe("runApply: OTHERS rows (Q37)", () => {
+    test("a second OTHERS row for the same FG is refused with its line (mapping file parser)", async () => {
+        await seedCollision("A10M-UNS", {}, { is_others: true });
+
+        const result = await runApply(prisma, { mapping: csvOf("PAIR,RM,A10M-UNS,A10M-UNS", "OTHERS,FG,A10M-UNS,false", "OTHERS,FG,A10M-UNS,false") });
+
+        expect(result.exitCode).toBe(1);
+        expect(output(result)).toContain("baris 4");
+        expect(output(result)).toContain("Baris ganda");
+        expect(await stageOneTwoCounts()).toEqual(NOTHING_WRITTEN);
+    });
+
     test("an Others FG paired with an RM that is not Others becomes a non-Others item; the FG row stays Others", async () => {
         const { fg } = await seedCollision("A10M-ONL", {}, { is_others: true });
 

@@ -127,6 +127,8 @@ The gate compares side A (the `main` build) and side B (the `staging` build afte
    Rule `ID1` (`count_fg_stock`) has no value relation (S12a design). It removes every `recommendation_quantity` difference of a flagged paired FG. The S12c-2 reviewer reads every row it removes in the "Intended differences applied" table. The reviewer stops on a value that FG stock does not explain.
 8. Read the "Corrected lines (Q30)" table (§2 step 8).
 
+Side A is the `main` build, and `main` cannot read the mapping file. When the mapping file holds `PAIR`, `UNIT`, or `OTHERS` rows (Q42), apply the same steps on clone A only, through the `main` endpoints (pair, unit, Others), before the gate runs; clone B takes the raw dump and the mapping file. Production is never changed.
+
 Start every API and worker on a clone with empty `GOOGLE_*` credentials, sheet sync off, and dummy S3 values (L575): a clone holds the production sheet ids. The export also reads the forecast settings of each build, so the MODEL M1 read and rule S can rebuild their values.
 
 The tool refuses a database that is not `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, a host that is not `localhost` or `127.0.0.1`, and a port that does not match the side. Its only writes are the forecast runs on the clone builds.

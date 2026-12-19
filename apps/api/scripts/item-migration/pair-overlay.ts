@@ -72,6 +72,7 @@ export function resolveOverlay(rows: readonly MappingRow[], masters: Masters): {
     }
 
     const effectiveUnit = (key: string, own: number | null): number | null => overlay.units.get(key) ?? own;
+    const unitRows: Array<{ row: (typeof rows)[number]; sourceKey: string; partnerKey: string; partnerUnit: number | null }> = [];
     for (const row of rows.filter((candidate) => candidate.kind === "UNIT")) {
         const source = sourceOf(row.source_type, row.source_code);
         if (!source) { refuse(row, `Sumber ${row.source_type} ${row.source_code} tidak ditemukan`); continue; }
@@ -83,11 +84,24 @@ export function resolveOverlay(rows: readonly MappingRow[], masters: Masters): {
             : (fgOfRm(source.rm.id) ? fgById.get(fgOfRm(source.rm.id)!) : undefined);
         if (!partner) { refuse(row, "UNIT hanya berlaku untuk FG atau RM yang berpasangan; baris ini tidak menyelesaikan satu kondisi yang terbuka"); continue; }
         const sourceUnit = source.kind === "FG" ? source.fg.unit_id : source.rm.unit_id;
-        if (partner.unit_id === sourceUnit) { refuse(row, "Unit FG dan RM pasangannya sudah sama; baris ini tidak menyelesaikan satu kondisi yang terbuka"); continue; }
+        const sourceKey = source.kind === "FG" ? `FG:${source.fg.id}` : `RM:${source.rm.id}`;
+        const partnerKey = source.kind === "FG" ? `RM:${partner.id}` : `FG:${partner.id}`;
+        // CODE review T30 r1: each row resolves one open condition, judged on the effective units after the earlier rows.
+        // A second row for the same source and kind is refused earlier by the mapping file parser ("Baris ganda").
+        if (effectiveUnit(partnerKey, partner.unit_id) === effectiveUnit(sourceKey, sourceUnit)) { refuse(row, "Unit FG dan RM pasangannya sudah sama; baris ini tidak menyelesaikan satu kondisi yang terbuka"); continue; }
         if (ids[0] === sourceUnit) { refuse(row, "VALUE sama dengan unit sumber saat ini"); continue; }
-        overlay.units.set(source.kind === "FG" ? `FG:${source.fg.id}` : `RM:${source.rm.id}`, ids[0]!);
+        overlay.units.set(sourceKey, ids[0]!);
+        unitRows.push({ row, sourceKey, partnerKey, partnerUnit: partner.unit_id });
         valid.add(row.line);
     }
+    // A UNIT row must leave its pair with one unit: a value that the partner does not reach (directly or by its own row) is refused.
+    for (const { row, sourceKey, partnerKey, partnerUnit } of unitRows) {
+        if (overlay.units.get(sourceKey) !== effectiveUnit(partnerKey, partnerUnit)) {
+            refuse(row, "VALUE tidak menyamakan unit FG dan RM pasangannya; baris ini tidak menyelesaikan satu kondisi yang terbuka");
+            valid.delete(row.line);
+        }
+    }
+    for (const { row, sourceKey } of unitRows) if (!valid.has(row.line)) overlay.units.delete(sourceKey);
 
     // A PAIR row needs equal units, after the UNIT rows (the trigger fg_rm_pair_invariant of the old system).
     for (const { row, rmId, fgId } of accepted) {
