@@ -342,3 +342,7 @@ the user's approval).
 | docs after fe fix | T22 (ui.md for BR2-F1, F2) | orchestrator claude:opus-5.5 (ARC) | 7a349f238 → aaa42a150 (branch -docs) | – | – | The read failure of the batch Alert in Keputusan Akhir and Tindak Lanjut Hold is named in ui.md |
 | merge fixes | branch r2 | orchestrator claude:opus-5.5 (ARC) | 160d5e89e → 2073efdaa | merges of -fe, -docs (no conflict); `check-parity --strict`; web typecheck; `test:ui src/test/qc` | 0; 0; 1001 pass | – |
 | security re-review | T13, T19 | orchestrator claude:opus-5.5 (BE and FE holder) | 2073efdaa | backend-security-review and frontend-security-review over the branch fix deltas | 0 findings | both evidence files → Re-review of the CODE branch (r1) fix deltas |
+| review-CODE branch | r3 | codex:gpt-6.3-astra high | 9fe052581 | Orca ctx_5c1d27bf71fa | REVISE (1 medium, 2 low) | `docs/reviews/2026-12-19-qc-supplier-batch-code-branch-r3.md`: F1, F2, F3 accepted; the defect photo NUL slug is a follow-up |
+| CODE fix branch r3 | T19 (F1), T13 and T19 evidence (F2, F3) | orchestrator claude:opus-5.5 (FE, BE holder) | 9fe052581 → 2f0b25664 (-fe), 80ba48eba (-docs) | RED then GREEN (test:ui incoming-final-dialog); web gate; test:ui src/test/qc; verify-greps | 1 → 0; 0; 1002 pass; 0 | `/tmp/qc-supplier-batch/fe/br3-*.txt` |
+| merge fixes | branch r3 | orchestrator claude:opus-5.5 (ARC) | 9fe052581 → 2b78f1e8a | merges of -fe, -docs (no conflict) | – | – |
+
