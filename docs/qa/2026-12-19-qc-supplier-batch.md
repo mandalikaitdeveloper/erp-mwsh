@@ -1,6 +1,6 @@
 # QA: qc-supplier-batch
 
-Date: 2026-12-19 · Branch: `feature/qc-receiving-final-decision-qa` · Plan: [2026-12-19-qc-supplier-batch](../plans/2026-12-19-qc-supplier-batch.md)
+Date: 2026-12-19 · Branch: `feature/qc-receiving-final-decision` (PR #995) · Plan: [2026-12-19-qc-supplier-batch](../plans/2026-12-19-qc-supplier-batch.md)
 Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 Head commit: `ccfb0a603` · Base: `3a20e5205` · Team mode: team · QA holder: Kujangga
 Result: PASS · Sign-off: Kujangga (QA), 2026-12-19
@@ -222,8 +222,8 @@ CODE review (another model family): codex `gpt-6.3-astra`, effort high.
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | BB82 (browser B6, `bd/hold-radios.png`) | The Label of the disabled outcome option "Tolak seluruh lot" looked active | FE | fixed in `5ef5dc312` (`bd/hold-radios-after.png`) |
-| Q2 | low | BB15 | AC14 says that the lot shows "Menunggu keputusan akhir". The screens say "Menunggu keputusan rilis" (BR36, AC45), and no code has the AC14 text. The behavior is correct; the AC text is stale | SA | open: a docs fix of AC14 in a later change |
-| Q3 | low | Environment | The plan ledger row "QA browser check (part)" names `/tmp/qc-supplier-batch/browser/EVIDENCE.md`. A restart deletes `/tmp` (L208). The durable copy is `.design-board/qa/qc-supplier-batch/` of the `ridgehead` worktree | QA | open: fix the path in the QA ledger row at T27 |
+| Q2 | low | BB15 | AC14 says that the lot shows "Menunggu keputusan akhir". The screens say "Menunggu keputusan rilis" (BR36, AC45), and no code has the AC14 text. The behavior is correct; the AC text is stale | SA | fixed in the commit of this sign-off (AC14 now says "Menunggu keputusan rilis" (BR36)) |
+| Q3 | low | Environment | The plan ledger row "QA browser check (part)" names `/tmp/qc-supplier-batch/browser/EVIDENCE.md`. A restart deletes `/tmp` (L208). The durable copy is `.design-board/qa/qc-supplier-batch/` of the `ridgehead` worktree | QA | fixed in the commit of this sign-off (the ledger row names `.design-board/qa/qc-supplier-batch/EVIDENCE.md`) |
 | F1 | medium (review) | branch r1 BR1-S2-01 | A resend refusal can be overtaken by the original request | FE, BE | accepted risk, follow-up (branch r1 record) |
 | F2 | medium (review) | branch r1 BR1-S2-05 | A batch with a line feed that entered through the API loses it at an edit | ARC (contract), FE | accepted risk, follow-up (branch r1 record) |
 | F3 | medium (review) | branch r1 BR1-S2-04, print part | Inner spaces of a batch collapse in the prints. The Penyerahan screen part is fixed | FE | follow-up to the QC form print work (branch r1 record) |

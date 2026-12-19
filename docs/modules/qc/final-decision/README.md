@@ -245,7 +245,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC11 | BR12 | Given 9 rejects and Release without a reason, then it is refused. With a reason it is saved, and the Laporan Kualitas shows the reason | Cek Kualitas | API test, FE UI test |
 | AC12 | BR13 | Given a Hold with 9 rejects and no BA file, then a Release with a reason and 91 sorted defects give Reject kualitas 100 | Cek Kualitas | API test |
 | AC13 | BR13 | Given that Hold, when QC rejects the whole lot, then REJECT is 998 and nothing goes to Gudang RM | Cek Kualitas | API test |
-| AC14 | BR14 | Given a Release with 3 rejects, then Gudang QC holds HOLD 998 and the lot shows "Menunggu keputusan akhir" | Incoming | API test |
+| AC14 | BR14 | Given a Release with 3 rejects, then Gudang QC holds HOLD 998 and the lot shows "Menunggu keputusan rilis" (BR36) | Incoming | API test |
 | AC15 | BR15 | Given AC14, then Card 1 shows Good 995, Reject kuantitas 2, and Reject kualitas 3, without an input | Keputusan Akhir | FE UI test |
 | AC16 | BR16, BR17 | Given samples QC 5, Prodev 10, and one more line of 2, then Total Good is 978 and Total Reject is 22 | Keputusan Akhir | shared test, FE UI test |
 | AC17 | BR18 | Given samples of 996, then the save is refused with "Paling banyak 995 Pcs" | Keputusan Akhir | API test, FE UI test |
