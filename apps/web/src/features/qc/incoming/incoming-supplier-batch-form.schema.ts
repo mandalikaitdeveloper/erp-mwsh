@@ -45,10 +45,25 @@ export function supplierBatchRows(incoming: ResponseQCIncomingDTO, attempt?: Sup
   };
 }
 
-/** After a sure refusal: the open lots in their order, each with its typed row. A lot that closed leaves the form. */
+const sameRow = (a: Row, b: Row): boolean =>
+  a.lot_slug === b.lot_slug && a.expected_supplier_batch === b.expected_supplier_batch && a.supplier_batch === b.supplier_batch;
+
+/**
+ * A fresh read or a sure refusal without an active attempt: the open lots in their order. A typed row keeps its entry and
+ * the batch that the dialog showed (L461); an untouched row shows the stored batch. A lot that closed leaves the form.
+ * The same values come back when no row changes, so the form keeps its messages.
+ */
 export function rematchSupplierBatchRows(values: SupplierBatchFormValues, incoming: ResponseQCIncomingDTO): SupplierBatchFormValues {
   const open = new Map(lotsOf(incoming).filter(isLotBatchOpen).map((lot) => [lot.slug, lot]));
-  return { lots: [...syncRows(values.lots, [...open.keys()], (row) => row.lot_slug, (slug) => rowOf(open.get(slug)!))] };
+  const current = values.lots.map((row) => {
+    const lot = open.get(row.lot_slug);
+    if (!lot || isChanged(row)) return row;
+    const stored = rowOf(lot);
+    return sameRow(stored, row) ? row : stored;
+  });
+  const next = syncRows(current, [...open.keys()], (row) => row.lot_slug, (slug) => rowOf(open.get(slug)!));
+  const same = next.length === values.lots.length && next.every((row, index) => row === values.lots[index]);
+  return same ? values : { lots: [...next] };
 }
 
 /** The request: the changed rows only, trimmed. */

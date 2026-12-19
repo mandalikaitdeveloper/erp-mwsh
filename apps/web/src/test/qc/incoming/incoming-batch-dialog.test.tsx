@@ -378,6 +378,51 @@ describe("Ubah Terima Fisik: an attempt whose lot closed", () => {
     await screen.findByText("Dialog tertutup");
     expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
   });
+
+  // F1 (r2): Periksa Data, then Kirim Ulang before its read ends; the refusal comes first, the read after it.
+  it("a read that ends after the refusal of Kirim Ulang turns the closed lot into text, keeps the message, and the next save sends only the open lot", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(400, "Lot sudah diputuskan", { code: "QC_STATE_INVALID" }));
+    typeBatch(LOT_A, "B2");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await dialog().findByText("Lot sudah diputuskan");
+    expect(batchField(LOT_A).value).toBe("B2");
+
+    update(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B3" }), wireBatchLot("lot-d", LOT_D)]));
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(lotGroup(LOT_A).getByText("Batch supplier: B3")).toBeDefined();
+    expect(dialog().getByText("Lot sudah diputuskan")).toBeDefined();
+
+    save.mockResolvedValueOnce(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B3" }), wireBatchLot("lot-d", LOT_D)]));
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
+  });
+
+  it("a 409 of Kirim Ulang after the read closed another lot turns that lot into text and keeps the entry of the open lot", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
+    typeBatch(LOT_A, "B2");
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+
+    update(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B3" }), wireBatchLot("lot-d", LOT_D)]));
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await dialog().findByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.");
+
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(lotGroup(LOT_A).getByText("Batch supplier: B3")).toBeDefined();
+    expect(batchField(LOT_D).value).toBe("B-2412");
+
+    save.mockResolvedValueOnce(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B3" }), wireBatchLot("lot-d", LOT_D)]));
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
+  });
 });
 
 // FE1-05 (FU05, DS-O04): the focus on open, on a refusal, and on close.

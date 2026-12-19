@@ -35,6 +35,21 @@ describe("rematchSupplierBatchRows", () => {
 
     expect(rematchSupplierBatchRows(shown, incoming)).toEqual({ lots: [line("lot-b", null, "B-2412"), line("lot-c", null, "")] });
   });
+
+  // F1 (r2): a fresh read without an active attempt matches the rows again, also while a field is typed.
+  it("an untouched row takes the stored batch of a fresh read; a typed row keeps its entry and its start value", () => {
+    const incoming = incomingWith([wireBatchLot("lot-a", "LOT-A", { supplier_batch: "B-2420" }), wireBatchLot("lot-b", "LOT-B", { supplier_batch: "B-2421" })]);
+    const shown = { lots: [line("lot-a", "B-2410", "B-2410"), line("lot-b", "B-2411", "B-2412")] };
+
+    expect(rematchSupplierBatchRows(shown, incoming)).toEqual({ lots: [line("lot-a", "B-2420", "B-2420"), line("lot-b", "B-2411", "B-2412")] });
+  });
+
+  it("gives the same values back when the read changes no row, so the form keeps its messages", () => {
+    const incoming = incomingWith([wireBatchLot("lot-a", "LOT-A", { supplier_batch: "B-2410" }), wireBatchLot("lot-b", "LOT-B")]);
+    const shown = { lots: [line("lot-a", "B-2410", "B-2410"), line("lot-b", null, "B-2412")] };
+
+    expect(rematchSupplierBatchRows(shown, incoming)).toBe(shown);
+  });
 });
 
 describe("SupplierBatchFormSchema", () => {

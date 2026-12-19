@@ -83,10 +83,28 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   // FS10: a new open without an active or uncertain attempt starts with a new key, also after a sure refusal.
   useEffect(() => { if (!command.attempt) command.discard(); }, []);
 
-  // A kept attempt shows what it sent (DS-M07). Otherwise a fresh read replaces the rows while nothing is typed, and after "Muat Ulang".
+  // The rows are the open lots of the read: a lot that closed is text now, and the typed rows stay (BR44, F1).
+  // A field message moves with its lot, and the form message stays (DS-O04).
+  const rematch = (): SupplierBatchFormValues => {
+    const current = form.getValues();
+    const next = rematchSupplierBatchRows(current, incoming);
+    if (next === current) return current;
+    const { errors } = form.formState;
+    const messages = current.lots.map((row, index) => [row.lot_slug, errors.lots?.[index]?.supplier_batch?.message] as const);
+    const root = errors.root?.message;
+    form.reset(next);
+    for (const [slug, message] of messages) {
+      const index = next.lots.findIndex((row) => row.lot_slug === slug);
+      if (message && index >= 0) form.setError(`lots.${index}.supplier_batch`, { type: "server", message });
+    }
+    if (root) form.setError("root", { type: "server", message: root });
+    return next;
+  };
+
+  // A kept attempt shows what it sent (DS-M07). "Muat Ulang" shows the latest batches. Any other read matches the rows again.
   useEffect(() => {
-    if (!attempt && !resync && changed) return;
-    form.reset(supplierBatchRows(incoming, attempt));
+    if (attempt || resync) form.reset(supplierBatchRows(incoming, attempt));
+    else rematch();
     setResync(false);
   }, [incoming, resync]);
 
@@ -95,12 +113,12 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     setTimeout(() => body.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(), 0);
   };
 
-  // A server refusal shows once at its field; 409 STALE_VERSION has its own Alert (ui.md → Simpan).
+  // A server refusal shows once at its field; 409 STALE_VERSION has its own Alert (ui.md → Simpan). Each sure refusal ends
+  // the attempt, so the rows match the latest read again: a lot that closed while the attempt was kept is text now.
   useQCRefusal(recovery, (error, payload) => {
+    form.reset(form.getValues());
+    const values = rematch();
     if (apiErrorCode(error) === "STALE_VERSION") return setStale(true);
-    // The rows are the open lots again: a lot that closed while the attempt was kept is text now.
-    const values = rematchSupplierBatchRows(form.getValues(), incoming);
-    form.reset(values);
     showQCApiError(error, form.setError, supplierBatchFieldOf(values, payload));
     focusFirstError();
   });
