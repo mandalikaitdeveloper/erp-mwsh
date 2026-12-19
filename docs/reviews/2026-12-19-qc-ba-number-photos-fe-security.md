@@ -13,7 +13,7 @@ Skill: frontend-security-review
 Findings: none
 Remediation: none needed
 Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4) and the CODE fe r2 fix of F4 (sections "CODE fe r1 fixes"
-and "CODE fe r2 fixes"), no new finding. Scan `bun run check:security -- --base 3a20e5205 --head HEAD`: PENDING (after the fix commit).
+and "CODE fe r2 fixes"), no new finding. Scan `bun run check:security -- --base 3a20e5205 --head HEAD` on `3d16edca5`: `security-quality: PASS (635 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
