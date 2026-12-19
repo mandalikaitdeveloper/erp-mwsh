@@ -2,7 +2,7 @@
 
 # Item S12 — migration, FG and RM removal, release
 
-Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12c1.md); [plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md), PR #1012): the gate reads the intended differences of every earlier slice, 0 GAP on development clones in both modes ([gap analysis](gap-analysis.md)), and the [runbook](runbook.md) is written. S12c-2 (production clone rehearsal and final gate run) is planned. S12d designed.
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12c1.md); [plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md), PR #1012): the gate reads the intended differences of every earlier slice, 0 GAP on development clones in both modes ([gap analysis](gap-analysis.md)), and the [runbook](runbook.md) is written. S12c-2 implemented, QA pending ([rehearsal](rehearsal.md); [plan](../../../plans/2026-12-19-item-s12c2-rehearsal.md)): read-only dumps of the three production deployments, 0 GAP in both forecast modes on each after the decisions Q33–Q37 and the gate rules of T24. S12d designed.
 Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
 Base path: none (no new endpoint expected)
 Plans: [S12a](../../../plans/2026-12-17-item-s12a-migration-script.md) (approved 2026-12-17); S12b–S12d plans follow after S12a merges. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
@@ -101,7 +101,7 @@ Sub-slices, one PR each into `staging` (user 2026-12-17, Q7). Release 1 ships S1
 |---|---|---|---|
 | S12a | Migration script with dry run and mapping file, pair removal step 1, release gate tool | BR1–BR13 | 1 |
 | S12b | Removal of the FG and RM code (API, web, `@erp/shared`, queues, category endpoints and pickers, sheet sync), frozen-table arch test, permission key copy, item seeds, pair code (step 2 code part), docs and terms | BR14–BR16, BR18, BR19 | 1 |
-| S12c | Runbook, rehearsal on a fresh production clone, release gate run and GAP report. S12c-1 (implemented): gate rules of the earlier slices, GAP analysis on development clones, [runbook](runbook.md). S12c-2 (planned): production clone rehearsal and final gate run | BR13, BR20, BR21 | 1 |
+| S12c | Runbook, rehearsal on a fresh production clone, release gate run and GAP report. S12c-1 (implemented): gate rules of the earlier slices, GAP analysis on development clones, [runbook](runbook.md). S12c-2 (implemented, [rehearsal](rehearsal.md)): production clone rehearsal on three deployments and final gate run | BR13, BR20, BR21 | 1 |
 | S12d | Contract migration: drop old keys, the CHECKs that name them, the pair column, triggers, function, and `count_fg_stock_in_rm_planning` | BR17 | 2 |
 
 Out of scope:

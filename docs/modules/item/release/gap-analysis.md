@@ -2,7 +2,7 @@
 
 Status: implemented ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md), branch `feature/item-s12c-gap`). Rules: [README](README.md) BR20, BR21. Gate flow: [flow.md §4](flow.md#4-release-gate-s12c-br20-br21). Intended differences: [data.md §8](data.md#8-intended-differences-of-s12) and the slice docs of the plan (note N4). Runbook: [runbook.md](runbook.md).
 
-This file records the S12c-1 run on development clones. It is not the production result. The production clone run is S12c-2 (BR21 applies again there).
+This file records the S12c-1 run on development clones. It is not the production result. The production clone run is S12c-2: [rehearsal.md](rehearsal.md).
 
 ## 1. Result
 

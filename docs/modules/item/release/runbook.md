@@ -1,6 +1,6 @@
 # Item S12 — runbook for release 1
 
-Status: written in S12c-1 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)). Rehearsal on a production clone: S12c-2 (planned). Rules: [README](README.md). Data: [data.md](data.md). Flow: [flow.md](flow.md). Gate result on development data: [gap-analysis.md](gap-analysis.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: written in S12c-1 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)). Rehearsal on the production clones: S12c-2 done 2026-12-19, 0 GAP on all three deployments ([rehearsal.md](rehearsal.md)). Rules: [README](README.md). Data: [data.md](data.md). Flow: [flow.md](flow.md). Gate result on development data: [gap-analysis.md](gap-analysis.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 The user owns the deploy (ASSUMPTION A4). This runbook lists constraints, checks, and order. It does not choose a deploy tool, a window, or a person. It holds no token, password, key, or env value.
 
@@ -18,9 +18,14 @@ Release 1 carries every `staging` migration except S12d. It also carries the cod
 
 Do these steps in order. Each step names its source.
 
-1. **Rehearse on a fresh production clone (S12c-2).** Run the migrations, the script, and the release gate on the clone (§6). The clone run must end with 0 GAP, or with GAP rows that the user accepted as intended differences.
+1. **Rehearse on a fresh production clone (S12c-2).** Run the migrations, the script, and the release gate on the clone (§6). The clone run must end with 0 GAP, or with GAP rows that the user accepted as intended differences. Done 2026-12-19 for `mandalika`, `flamboyan`, and `performance` ([rehearsal.md](rehearsal.md)). Repeat the dry run on a fresh dump before the window: new data can add blockers.
+1a. **Do the data steps of the rehearsal in the old system.** The 0 GAP result of the rehearsal holds only with them:
+   - `mandalika` (Q34): pair the FG and RM of `A10M-CHA`, `A10M-GOR`, `A10M-HOL`, `A10M-HOL-EX`, `A10M-NO1`, `A10M-ONL`, `A10M-UNS`, `PB15-HS` (Edit FG → RM pasangan → link the existing RM).
+   - `performance` (Q36): set the unit PCS on the FG and the RM of `GB-3ML`, `KT-PP`, `PP-01`. Then pair the FG and RM of `GB-3ML`, `KT-PP`, `MB100XJ-HM`, `MB100XJ-PM`, `MBC-XJ100M`, `PP-01`, `SP100XJ`, `SPRG-FP100`.
+   - `performance` (Q37): remove the Others flag of every paired FG whose RM is not Others (17 FG after the pairs above).
+   - `flamboyan`: no data step.
 2. **Fix the data blockers in the old system.** The dry run lists every blocker in one run ([data.md §4](data.md#4-preconditions-br12)). Use §5 to see which blocker the mapping file resolves.
-3. **Write the mapping file** (§5) and keep it with the rehearsal report. The final run uses the file that the clone run used.
+3. **Write the mapping file** (§5) and keep it with the rehearsal report. One file per deployment. The final run uses the file that the clone run used (`mandalika`: 9 rows; `flamboyan` and `performance`: header only).
 4. **Check the open legacy documents.** The script refuses when a legacy transfer is not final, or when a legacy opname is not POSTED or CANCELLED (BR12). Close them in the old system first. An active legacy opname also freezes the item ledger (S7c2).
 5. **Check the QC Warehouse.** This query must return at most one row. If it returns two or more rows, migration `20261215090000_warehouse_main_mark_qc_guard` stops:
 
@@ -31,7 +36,7 @@ Do these steps in order. Each step names its source.
    The owner decides which row leaves the role. A row with stock history cannot change its role.
 6. **Check the Warehouse slugs.** No Warehouse may use the slug `stock` or `item-stock` (item stock route mount, S7a). The check on the production clone is the user's step.
 7. **Send the notices** (§7): integration clients (S8, S11), planners (S3b-2, Q26, Q28, Q32), POS (S11), API key holders (S4-1), web users (S4, S10).
-8. **Read the "Corrected lines (Q30)" table** of the clone GAP report. Each line shows the old and the new KT recipe line value ([gap-analysis.md §3](gap-analysis.md#3-corrected-lines-q30)). A strange old value is a data error. The user decides to fix it before the cutover.
+8. **Read the "Corrected lines (Q30)" table** of the clone GAP report. The 2026-12-19 run lists 63 lines on `mandalika`; only KTP-PEL (0.001724) is a strange old value. Each line shows the old and the new KT recipe line value ([gap-analysis.md §3](gap-analysis.md#3-corrected-lines-q30)). A strange old value is a data error. The user decides to fix it before the cutover.
 
 ## 3. Queue drain list
 
@@ -120,6 +125,8 @@ The gate compares side A (the `main` build) and side B (the `staging` build afte
    Rule `ID1` (`count_fg_stock`) has no value relation (S12a design). It removes every `recommendation_quantity` difference of a flagged paired FG. The S12c-2 reviewer reads every row it removes in the "Intended differences applied" table. The reviewer stops on a value that FG stock does not explain.
 8. Read the "Corrected lines (Q30)" table (§2 step 8).
 
+Start every API and worker on a clone with empty `GOOGLE_*` credentials, sheet sync off, and dummy S3 values (L575): a clone holds the production sheet ids. The export also reads the forecast settings of each build, so the MODEL M1 read and rule S can rebuild their values.
+
 The tool refuses a database that is not `flamboyan_s12_gate_a` or `flamboyan_s12_gate_b`, a host that is not `localhost` or `127.0.0.1`, and a port that does not match the side. Its only writes are the forecast runs on the clone builds.
 
 ## 7. Rollout notes of every slice
@@ -138,6 +145,7 @@ These notes come from the module docs. The first column names the source. The us
 | S10 Outlet on items ([outlet items](../../outlet/items/README.md)) | The old FG outlet stock screen and its role key `outlet:stock:read` are removed. The outlet item stock moves from `/outlet/item-stock` to `/outlet/stock` with no redirect: tell users to reload and use the new menu entry. The Sales and BARDAT upload match the product code to the item SKU, so they work after the script. Production gets S10 and S11 in one release |
 | S11 Integration API ([integration items](../../integration/items/README.md#rollout)) | Ecommerce catalog: read `code` instead of `slug`. Drop every stored cursor and run one full sync (an old cursor answers 422). Map the status values to ACTIVE, NEW_LAUNCHING, DISCONTINUE; a `status` filter of PENDING or FAVOURITE answers 422. `category` and `category_slug` name item categories: read the new slugs from `/filter-options`. POS and Ecommerce outlet stock: read `fg_code` instead of `fg_slug`; `qty` now includes RETURN stock. POS stock documents: send in posting order, handle 400 `STOCK_INSUFFICIENT` as "retry later", send `fg_code` as the item SKU, a `refund` goes to RETURN stock, and send no `receipt` or `transfer_in` for goods that an ERP item transfer delivered (BR17). ERP users: at an outlet set on an integration client, adjust, condition move, and sales import are refused |
 | S12 gate decisions | Q26: a paired FG with paired RM stock shows FG Forecast 0 while the stock holds the need. Planners know it. Q28: a paired FG with "Rencanakan Pembelian" is planned by the RM run (its FG Forecast stays by hand). Q27, Q30: the script creates the KA unit conversion and sets the KT line of an anchor member to 1 piece. Q32: a switch to RM Issuance mode gives KT anchor members need 0 until KT issuance exists. Production runs the FG Forecast mode |
+| S12c-2 rehearsal ([rehearsal.md](rehearsal.md)) | The three deployments run the same release with their own mapping file. Production modes differ: `mandalika` PERCENTAGE with FG Forecast, `flamboyan` MODEL without it, `performance` MODEL with it. The script runs in about 1.5 s per deployment. Planners: the components of an FG item with "Rencanakan Pembelian" get no need for the months that its stock and open PO cover (Q35, BR26a); a paired FG without the stock flag counts its own stock (Q35). `mandalika` keeps 73 paired FG with the Others flag (mostly KT testers, Q28); after the release a planner checks the `safety_percentage` of the non-KT ones (`GB-10`, `GBS-10`, `BUK-*`, `KEM-*`, `PB15-HS`), because the safety of an Others item is the usage average times that percentage |
 | Role keys | Release 1 copies the item keys to roles that hold the legacy keys (BR15). Roles that held `outlet:stock:read` lose it (S10). S12b removes the legacy keys from `roles.permissions`. After the deploy the administrator checks the roles of the main users |
 
 ## 8. Rollback
