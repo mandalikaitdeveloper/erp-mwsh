@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { activeDecisions, decisionsBeforeRecheck, entryRecommendation, needsDeviationReason, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
-import type { RequestQCIncomingDecisionSchema, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import type { RequestQCIncomingDecisionSchema, ResponseQCDecisionPhotoLinksDTO, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { presignedFileLink } from "../../../../lib/file-link.js";
@@ -126,6 +126,25 @@ export const defectPhotoLink = async (slug: string, photoSlug: string, actor: QC
     });
     if (!photo) throw qcNotFound("Foto tidak ditemukan");
     return presignedFileLink(photo);
+};
+
+/**
+ * The short-lived links of every photo of one decision of the Incoming, in line and photo order (final-decision BR52). The BA print
+ * asks the decision whose lines it prints. One Incoming read, one photo read, and a decision read only when no photo is found;
+ * each link is signed locally (D09). 404 for a decision of another Incoming (AB24), 403 without the PO category read key.
+ */
+export const decisionPhotoLinks = async (slug: string, decisionSlug: string, actor: QCActor): Promise<ResponseQCDecisionPhotoLinksDTO> => {
+    const incoming = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po: { select: { supplier: { select: { source: true, is_fragrance: true } } } } } });
+    if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
+    assertPurchaseCategory(actor, incoming.po.supplier, "read");
+    const decision = { slug: decisionSlug, incoming_id: incoming.id };
+    const photos = await prisma.qCDecisionDefectPhoto.findMany({
+        where: { defect: { decision } },
+        orderBy: [{ defect: { position: "asc" } }, { position: "asc" }],
+        select: { slug: true, file_key: true, original_name: true },
+    });
+    if (photos.length === 0 && (await prisma.qCDecision.count({ where: decision })) === 0) throw qcNotFound("Keputusan tidak ditemukan");
+    return { photos: photos.map((photo) => ({ slug: photo.slug, ...presignedFileLink(photo) })) };
 };
 
 // ─── Quality check of a lot (final-decision api.md → Quality check item) ──────

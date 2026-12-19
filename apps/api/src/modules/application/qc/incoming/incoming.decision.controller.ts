@@ -5,6 +5,7 @@ import {
     QC_DECISION_PAYLOAD_FIELD,
     QC_DECISION_PHOTOS_FIELD,
     RequestQCIncomingDecisionSchema,
+    type ParamQCDecisionPhotosDTO,
     type ParamQCDefectPhotoDTO,
     type RequestQCIncomingFinalDecisionSchema,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
@@ -30,6 +31,12 @@ export const samplingPlansHandler = async (c: QCContext) => {
 export const defectPhotoHandler = async (c: QCContext) => {
     const { slug, photoSlug } = getValidated<ParamQCDefectPhotoDTO>(c, "param");
     return sendSuccess(c, await incomingDecisionService.defectPhotoLink(slug, photoSlug, c.get("user")), 200);
+};
+
+/** final-decision BR52: the links of every photo of one decision, for the BA print. */
+export const decisionPhotosHandler = async (c: QCContext) => {
+    const { slug, decisionSlug } = getValidated<ParamQCDecisionPhotosDTO>(c, "param");
+    return sendSuccess(c, await incomingDecisionService.decisionPhotoLinks(slug, decisionSlug, c.get("user")), 200);
 };
 
 // The decision is multipart (lot-inspection api.md → Decision request): the part `payload` holds the JSON, `photos` the new files.

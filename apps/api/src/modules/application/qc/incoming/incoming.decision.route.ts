@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { ParamQCDefectPhotoSchema, RequestQCIncomingFinalDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { ParamQCDecisionPhotosSchema, ParamQCDefectPhotoSchema, RequestQCIncomingFinalDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
@@ -8,7 +8,7 @@ import {
     ParamQCIncomingSchema,
     QueryQCIncomingSamplingPlansSchema,
 } from "./incoming.schema.js";
-import { decisionHandler, defectPhotoHandler, finalDecisionHandler, samplingPlansHandler } from "./incoming.decision.controller.js";
+import { decisionHandler, decisionPhotosHandler, defectPhotoHandler, finalDecisionHandler, samplingPlansHandler } from "./incoming.decision.controller.js";
 import { incomingBodyLimit, multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
 
 // The decision part of an Incoming, mounted at the root of incoming.route.ts.
@@ -29,6 +29,14 @@ incomingDecisionRoute.get(
     requirePerm(PERMISSIONS.qc.incomingRead),
     validate("param", ParamQCDefectPhotoSchema),
     defectPhotoHandler,
+);
+// final-decision BR52: every photo of one decision for the BA print. The service checks the PO category read key and that the
+// decision is of this Incoming (S05, AB24).
+incomingDecisionRoute.get(
+    "/:slug/decisions/:decisionSlug/defect-photos",
+    requirePerm(PERMISSIONS.qc.incomingRead),
+    validate("param", ParamQCDecisionPhotosSchema),
+    decisionPhotosHandler,
 );
 // S06, S22: the photo total of 100 MiB plus the multipart overhead, checked before the body is parsed.
 incomingDecisionRoute.post(
