@@ -15,7 +15,7 @@ import { incomingWith, planFields, wireDecision, wireDefect, wireLot } from "./d
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { click, DECIDE_GRANTS, field, openFinal, type } from "./decision.render";
 
-const SAVE = "Simpan & Transfer";
+const SAVE = "Simpan";
 /** The example of the requirement: 1.000 received, 5 short at the count, 10 issue at the quality check. */
 const finalLot = (slug = "lot-0012", fields = {}) => wireLot(slug, {
   version: 3, accepted_qty: 995, hold_qty: 995, sampling_plan: planFields, quality_status: null,
@@ -135,17 +135,15 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     expect(decideFinalMock).not.toHaveBeenCalled();
   });
 
-  it("'Simpan & Lanjut' waits for the fresh Incoming, then shows the next lot empty", async () => {
-    const { onOpenChange, update } = openFinal(incomingWith([finalLot(), finalLot("lot-0013")]));
+  it("has only 'Simpan' and 'Tutup', and 'Simpan' closes, also with another lot after it", async () => {
+    const { onOpenChange } = openFinal(incomingWith([finalLot(), finalLot("lot-0013")]));
+    expect(screen.queryByRole("button", { name: "Simpan & Lanjut" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Batal" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Tutup" }).some((button) => button.textContent === "Tutup")).toBe(true);
     fill("Sampel QC", "8", "Uji segel");
-    click("Simpan & Lanjut");
-    await waitFor(() => expect(decideFinalMock).toHaveBeenCalledTimes(1));
-    update(incomingWith([finalLot("lot-0012", { hold_qty: 0, good_qty: 985, reject_qty: 10 }), finalLot("lot-0013")], { version: 4 }));
-    await waitFor(() => expect(screen.getByText("LOT-0013 · Box Parfum 50 ml")).toBeTruthy());
-    await waitFor(() => expect(field("Jumlah", group("Sampel QC")).value).toBe(""));
-    expect(onOpenChange).not.toHaveBeenCalled();
     click(SAVE);
-    await waitFor(() => expect(sent(1)).toMatchObject({ expected_version: 4, lot_slug: "lot-0013" }));
+    await waitFor(() => expect(decideFinalMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it("a page without a released lot says so", () => {

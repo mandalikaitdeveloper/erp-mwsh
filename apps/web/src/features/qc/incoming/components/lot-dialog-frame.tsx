@@ -56,7 +56,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
     return Boolean(field);
   };
 
-  // "Simpan & Lanjut" waits for the next lot; its button lost the focus meanwhile.
+  // The next check of a Cek ulang waits for the fresh Incoming; its button lost the focus meanwhile.
   useEffect(() => {
     if (wasLoading.current && !loading) focusFirstField();
     wasLoading.current = loading;
@@ -132,10 +132,8 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
 }
 
 type LotSaveActionsProps = {
-  /** The name of the save on the last or only lot, for example "Simpan Koreksi". */
+  /** The name of the save, for example "Simpan Koreksi". */
   saveLabel: string;
-  /** Another lot follows: the submit is "Simpan & Lanjut", and this is "Simpan". */
-  onSaveStay?: () => void;
   busy: boolean;
   /** A read must end before a save, for example the next lot. */
   waiting?: boolean;
@@ -148,7 +146,7 @@ type LotSaveActionsProps = {
 };
 
 /** The footer buttons of a save (D3). The primary is the submit of the form; an uncertain save offers its resend (DS-M07). */
-export function LotSaveActions({ saveLabel, onSaveStay, busy, waiting = false, uncertain, canResend, onResend, onClose, kept = false }: LotSaveActionsProps) {
+export function LotSaveActions({ saveLabel, busy, waiting = false, uncertain, canResend, onResend, onClose, kept = false }: LotSaveActionsProps) {
   if (uncertain) {
     return (
       <>
@@ -160,9 +158,8 @@ export function LotSaveActions({ saveLabel, onSaveStay, busy, waiting = false, u
   return (
     <>
       <Button type="submit" variant="success" size="sm" disabled={busy || waiting}>
-        {busy ? "Menyimpan…" : onSaveStay ? "Simpan & Lanjut" : saveLabel}
+        {busy ? "Menyimpan…" : saveLabel}
       </Button>
-      {onSaveStay && <Button type="button" variant="outline" size="sm" disabled={busy || waiting} onClick={onSaveStay}>Simpan</Button>}
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{kept ? "Tutup" : "Batal"}</Button>
     </>
   );

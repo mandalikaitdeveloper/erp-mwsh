@@ -25,7 +25,7 @@ flowchart LR
   quality -->|"Hold"| detail
   quality -->|"Release, count done"| final
   detail -->|"Keputusan Akhir"| final
-  final -->|"Simpan & Transfer"| detail
+  final -->|"Simpan"| detail
   final -.->|"waits for the warehouse"| waiting["Penyerahan, tab Menunggu Diterima (entry: warehouse)"]
   waiting -->|"open the number"| handover["/qc/penyerahan/$slug"]
   handover -->|"Terima"| receive{{"Terima QCH-..."}}
@@ -36,7 +36,7 @@ Under the quantities of each lot, a second row has one box per step of the lot: 
 status ("Belum dicek", "Menunggu cek ke-N", "Hold", "Selesai", "Menunggu kedua cek", "Siap diputuskan") and an outline button while the step
 is open. The button opens the dialog on that lot. A decided lot shows only its result. The header of the page has no button of a check.
 After a Hold the dialog closes. The step of the lot then has "Tindak Lanjut Hold" and "Unduh BA" in place of the button of the check (BR34). A check that releases the
-last lot opens "Keputusan Akhir" only when both checks of a lot are done. Cek Kuantitas and Cek Kualitas have only "Simpan" and "Batal" (user 2026-12-19, lot-inspection D3); their entries still stay on the device. In Keputusan Akhir the close button is "Tutup" while the entries stay on the device, and "Batal" when they do not.
+last lot opens "Keputusan Akhir" only when both checks of a lot are done. Cek Kuantitas and Cek Kualitas have only "Simpan" and "Batal" (user 2026-12-19, lot-inspection D3); their entries still stay on the device. Keputusan Akhir has only "Simpan" and "Tutup" (user 2026-12-19): "Simpan" closes the dialog, and the saved lot shows in Penyerahan. No save moves to the next lot.
 
 Change 2026-12-19 (BR41–BR47), planned:
 
@@ -178,7 +178,7 @@ Sampel Prodev: Jumlah | Penerima | Keterangan | Tambah Pengambilan @card
 Total Good 978 · Total Issue 22 @primary
 Gudang tujuan: Gudang RM
 978 Pcs dikirim ke Gudang RM
-Simpan & Transfer @success | Tutup @muted
+Simpan @success | Tutup @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -187,7 +187,7 @@ Simpan & Transfer @success | Tutup @muted
 | Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready with their Penerima filled in; an empty quantity is no sample | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
 | Gudang tujuan | the destination of Tandai Tiba, filled in; RM warehouses, and FG warehouses for an item with a paired FG. Hidden when the goods are not in Gudang QC; off when nothing is left | select; `GET /qc/incoming/destination-warehouses` | same | AC35 |
 | Totals | Total Good, Total Issue, the quantity and its warehouse | – | same | AC16 |
-| Simpan & Transfer | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
+| Simpan | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
 
 ### Batch gate (change 2026-12-19, planned)
 
@@ -198,13 +198,13 @@ stays "Tutup", because the entries stay on the device (BR21).
 Keputusan Akhir @primary
 Batch supplier belum diisi: isi batch supplier LOT-202612-00019 lewat Ubah Terima Fisik sebelum keputusan akhir. @card
 Good 995 | Issue Kuantitas 2 | Issue Kualitas 3 @card
-Simpan & Transfer (off) @success | Tutup @muted
+Simpan (off) @success | Tutup @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Alert, Keputusan Akhir | warning `Alert` at the top: title "Batch supplier belum diisi", body with `lot_code` and "Ubah Terima Fisik" | – | `qc:incoming:release` + PO category `read` | AC53, AC54 |
-| Simpan & Transfer; with several ready lots "Simpan & Lanjut" and "Simpan" | off while the lot of the view has no batch, also on Enter in the form. The "Lot 1 dari 3" select still moves to a lot with a batch, whose save is on. The API refuses a direct request with 422 `QC_SUPPLIER_BATCH_REQUIRED` | `POST /qc/incoming/:slug/final-decisions` | same | AC53, AC54 |
+| Simpan | off while the lot of the view has no batch, also on Enter in the form. The "Lot 1 dari 3" select still moves to a lot with a batch, whose save is on. The API refuses a direct request with 422 `QC_SUPPLIER_BATCH_REQUIRED` | `POST /qc/incoming/:slug/final-decisions` | same | AC53, AC54 |
 | Tindak Lanjut Hold, "Tolak seluruh lot" | the same `Alert`; the choice is off while the lot has no batch. "Mulai Cek N" and "Release" stay | `POST /qc/incoming/:slug/decisions` (`REJECT_LOT`) | same | AC59 |
 | 422 `QC_SUPPLIER_BATCH_REQUIRED` from the server | a refusal after the replay check, not an unknown result: the dialog keeps the entries, shows the `Alert`, and reloads the lot. Other writes of the page stay possible (FS12) | both endpoints above | same | AC54 |
 

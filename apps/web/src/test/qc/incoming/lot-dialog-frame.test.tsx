@@ -21,11 +21,11 @@ const LOTS = [
   { slug: "lot-2", label: "BOX PARFUM 50 ML · LOT-0012" },
   { slug: "lot-3", label: "BOX PARFUM 100 ML · LOT-0013" },
 ];
-const on = { close: vi.fn(), lot: vi.fn(), submit: vi.fn(), stay: vi.fn(), resend: vi.fn(), check: vi.fn() };
+const on = { close: vi.fn(), lot: vi.fn(), submit: vi.fn(), resend: vi.fn(), check: vi.fn() };
 
-type State = { lots?: typeof LOTS; lot?: string; busy?: boolean; uncertain?: boolean; canResend?: boolean; loading?: boolean; next?: boolean };
+type State = { lots?: typeof LOTS; lot?: string; busy?: boolean; uncertain?: boolean; canResend?: boolean; loading?: boolean };
 
-function Dialog({ lots = LOTS, lot = "lot-2", busy = false, uncertain = false, canResend = true, loading = false, next = true }: State) {
+function Dialog({ lots = LOTS, lot = "lot-2", busy = false, uncertain = false, canResend = true, loading = false }: State) {
   const form = useForm({ defaultValues: { boxes: "34" } });
   return (
     <LotDialogFrame
@@ -34,7 +34,7 @@ function Dialog({ lots = LOTS, lot = "lot-2", busy = false, uncertain = false, c
       methods={form} onSubmit={form.handleSubmit(on.submit)} locked={busy || uncertain} loading={loading}
       notice={uncertain && <Button onClick={on.check}>Periksa Data</Button>}
       summary="Hasil hitung 998 · Selisih −2"
-      actions={<LotSaveActions saveLabel="Simpan Koreksi" onSaveStay={next ? on.stay : undefined} busy={busy} waiting={loading}
+      actions={<LotSaveActions saveLabel="Simpan Koreksi" busy={busy} waiting={loading}
         uncertain={uncertain} canResend={canResend} onResend={on.resend} onClose={on.close} />}
     >
       <InputForm name="boxes" control={form.control} label="Jumlah Box Fisik" />
@@ -44,7 +44,7 @@ function Dialog({ lots = LOTS, lot = "lot-2", busy = false, uncertain = false, c
 
 const dialog = () => screen.getByRole("dialog", { name: "Cek Kuantitas" });
 const footerButtons = () => within(dialog()).getAllByRole("button").map((button) => button.textContent)
-  .filter((text) => text && ["Simpan & Lanjut", "Simpan", "Simpan Koreksi", "Menyimpan…", "Kirim Ulang", "Batal", "Tutup"].includes(text));
+  .filter((text) => text && ["Simpan", "Simpan Koreksi", "Menyimpan…", "Kirim Ulang", "Batal", "Tutup"].includes(text));
 
 describe("LotDialogFrame: the lot bar (D2, AC16)", () => {
   it("names the place of the lot and changes it through the select", async () => {
@@ -60,7 +60,7 @@ describe("LotDialogFrame: the lot bar (D2, AC16)", () => {
   });
 
   it("shows one lot as plain text", () => {
-    render(<Dialog lots={[LOTS[1]!]} next={false} />);
+    render(<Dialog lots={[LOTS[1]!]} />);
     expect(within(dialog()).queryByRole("combobox")).toBeNull();
     expect(within(dialog()).getByText("BOX PARFUM 50 ML · LOT-0012")).toBeTruthy();
     expect(within(dialog()).queryByText(/Lot 1 dari 1/)).toBeNull();
@@ -68,23 +68,14 @@ describe("LotDialogFrame: the lot bar (D2, AC16)", () => {
 });
 
 describe("LotSaveActions (D3, D7)", () => {
-  it("orders 'Simpan & Lanjut', 'Simpan', 'Batal', and Enter in a field saves and goes on", async () => {
+  it("has one save and 'Batal', also with another lot after it, and Enter in a field saves", async () => {
     render(<Dialog />);
-    expect(footerButtons()).toEqual(["Simpan & Lanjut", "Simpan", "Batal"]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-    expect(on.stay).toHaveBeenCalledTimes(1);
-    expect(on.submit).not.toHaveBeenCalled();
+    expect(footerButtons()).toEqual(["Simpan Koreksi", "Batal"]);
+    expect(screen.getByRole("button", { name: "Simpan Koreksi" }).getAttribute("type")).toBe("submit");
     fireEvent.submit(screen.getByLabelText("Jumlah Box Fisik").closest("form")!);
     await waitFor(() => expect(on.submit).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("button", { name: "Simpan & Lanjut" }).getAttribute("type")).toBe("submit");
     fireEvent.click(screen.getByRole("button", { name: "Batal" }));
     expect(on.close).toHaveBeenCalledTimes(1);
-  });
-
-  it("the last lot has one save button with its full name", () => {
-    render(<Dialog lot="lot-3" next={false} />);
-    expect(footerButtons()).toEqual(["Simpan Koreksi", "Batal"]);
   });
 
   it("keeps the result in a polite live region of the footer", () => {
@@ -95,8 +86,8 @@ describe("LotSaveActions (D3, D7)", () => {
 
   it("a running save locks the fields, the lot, and the buttons", () => {
     render(<Dialog busy />);
-    expect(footerButtons()).toEqual(["Menyimpan…", "Simpan", "Batal"]);
-    for (const name of ["Menyimpan…", "Simpan", "Batal"]) expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
+    expect(footerButtons()).toEqual(["Menyimpan…", "Batal"]);
+    for (const name of ["Menyimpan…", "Batal"]) expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
     expect(screen.getByLabelText("Jumlah Box Fisik").matches(":disabled")).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>("combobox", { name: "Lot 2 dari 3" }).disabled).toBe(true);
   });
@@ -119,11 +110,11 @@ describe("LotSaveActions (D3, D7)", () => {
 });
 
 describe("LotDialogFrame: loading and focus", () => {
-  it("the next lot shows a skeleton and the footer waits; then the first field has the focus", () => {
+  it("a fresh read shows a skeleton and the footer waits; then the first field has the focus", () => {
     const view = render(<Dialog loading />);
     expect(screen.queryByLabelText("Jumlah Box Fisik")).toBeNull();
     expect(within(dialog()).getByLabelText("Memuat data")).toBeTruthy();
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Simpan & Lanjut" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Simpan Koreksi" }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Batal" }).disabled).toBe(false);
 
     view.rerender(<Dialog lot="lot-3" />);

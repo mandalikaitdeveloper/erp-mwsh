@@ -40,7 +40,7 @@ const forms = [
     values: () => [total().value, screen.queryByRole("group", { name: "Issue 1" }) && line(1).getByRole<HTMLInputElement>("textbox", { name: /^Keterangan/ }).value], typed: ["2", "Bocor"], blank: ["", null],
   },
   {
-    name: "Keputusan Akhir", open: () => void openFinal(checked()), save: "Simpan & Transfer", close: "Tutup", sent: decideFinalMock, finish: () => {},
+    name: "Keputusan Akhir", open: () => void openFinal(checked()), save: "Simpan", close: "Tutup", sent: decideFinalMock, finish: () => {},
     enter: async () => { type("Jumlah", "8", sampleQc()); type("Keterangan", "Uji segel", sampleQc()); },
     values: () => [field("Jumlah", sampleQc()).value, field("Keterangan", sampleQc()).value], typed: ["8", "Uji segel"], blank: ["", ""],
   },
