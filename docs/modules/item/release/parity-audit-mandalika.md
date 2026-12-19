@@ -131,7 +131,7 @@ an outbound proxy and wrote uploads to a local fake S3 (lesson L575 update).
 
 | Check | Before the fixes | After the fixes | Record |
 |---|---|---|---|
-| Release gate, FG Forecast mode | 0 GAP (409 raw) | 0 GAP; `ID1-Y3` removes 3 rows (was 8); `ID11` counts 47 (was 0); 65 GAPs listed with several rules | BR27 |
+| Release gate, FG Forecast mode | 0 GAP (409 raw) | 0 GAP left; `ID1-Y3` removes 3 rows (was 8); `ID11` counts 47 (was 0); the new table names 61 removed GAPs that obey two or more rules (65 before the Y3 limit) | BR27 |
 | Release gate, RM Issuance mode | 0 GAP (340 raw) | 0 GAP | – |
 | PO detail | 78 of 152 answer 200 on B | 152 of 152 on both sides; 753 old audit entries map to item entries | BR22 |
 | RM Open PO: monthly, Work Order gaps, quantity | 177 / 5 items empty on B | equal on 310 of 310 rows; dialog equal on 279 of 279 months | BR23 |
